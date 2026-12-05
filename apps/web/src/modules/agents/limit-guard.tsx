@@ -1,11 +1,11 @@
 import { chatChannelsResponseSchema } from '@hive/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleCheck, CircleSlash, Forward, Gauge, PauseCircle, Play, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
+import { ArrowRight, CircleCheck, CircleSlash, Forward, Gauge, Hash, PauseCircle, Play, Plus, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
 import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type AgentChainSettings, type ChainBrake, type Id, type LimitPause, type LimitPauseAction } from '@hive/contracts';
 import { Link } from '@tanstack/react-router';
 import { api, HandoffDialog, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, Field, formatRenewsAt, formatRenewsIn, Input, Select, Spinner, toast } from '@/ui';
+import { Badge, Button, cn, Dialog, Field, formatRenewsAt, formatRenewsIn, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { OrgAutonomyCard } from './autonomy';
 import { guardMessages } from './guard.messages';
@@ -212,7 +212,7 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
   if (restart) return <RestartPause pause={pause} inChat={inChat} canDecide={canDecide} busy={busy} pending={decide.variables?.action ?? null} onDecide={run} />;
 
   return (
-    <section aria-label={t('pause.label', { agent: pause.agentName, percent: LIMIT_PAUSE_PERCENT })} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('pause.label', { agent: pause.agentName, percent: LIMIT_PAUSE_PERCENT })} className={cn('rounded-xl border border-border-faint', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
         <PauseCircle className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
         <div className="min-w-0 flex-1 space-y-2">
@@ -289,7 +289,7 @@ function RestartPause({
   onDecide: (action: LimitPauseAction) => void;
 }) {
   return (
-    <section aria-label={t('restart.label', { agent: pause.agentName })} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('restart.label', { agent: pause.agentName })} className={cn('rounded-xl border border-border-faint', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
         <RotateCcw className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
         <div className="min-w-0 flex-1 space-y-2">
@@ -405,7 +405,7 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
   const lastAgent = brake.steps.at(-1)?.agentName ?? '';
 
   return (
-    <section aria-label={t('chain.label', { count: brake.runCount })} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('chain.label', { count: brake.runCount })} className={cn('rounded-xl border border-border-faint', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
         <Waypoints className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
         <div className="min-w-0 flex-1 space-y-2">
@@ -621,10 +621,10 @@ const CHAIN_BRAKE_SETTINGS = { to: '/settings', search: { tab: CHAIN_BRAKE_TAB }
 /** Settings → Autonomy: the org default level (PLQ-430: Ask / Auto; no org-wide Full). */
 export function AgentAutonomyPanel() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <OrgAutonomyCard />
       {/* PLQ-601: old links to this tab (`?tab=agents-autonomy`) still land here; the brake has its own tab */}
-      <p className="max-w-prose px-1 text-sm text-muted">
+      <p className="max-w-prose text-sm text-muted">
         {t('settings.brakeMoved')}{' '}
         <Link {...CHAIN_BRAKE_SETTINGS} className="font-medium text-link hover:text-link-hover hover:underline">
           {t('settings.openBrake')}
@@ -640,9 +640,9 @@ export function ChainBrakePanel() {
   return brake ? (
     <ChainBrakeForm />
   ) : (
-    <Card>
-      <CardHeader title={t('settings.brake')} description={t('settings.unsupported')} />
-    </Card>
+    <ListSection title={t('settings.brake')}>
+      <ListEmpty>{t('settings.unsupported')}</ListEmpty>
+    </ListSection>
   );
 }
 
@@ -686,8 +686,10 @@ function ChainBrakeForm() {
   const settingsQ = useChainSettings();
   const channelsQ = useChannels();
   const [form, setForm] = useState<{ runs: string; percent: string } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [newChannel, setNewChannel] = useState<Id | ''>('');
   const [newLimits, setNewLimits] = useState(toForm(DEFAULT_AGENT_CHAIN_LIMITS));
+  const addFormId = useId();
   const save = useMutation({
     mutationFn: (body: { org?: AgentChainLimits; channels?: { channelId: Id; limits: AgentChainLimits | null }[] }) => api.put<{ settings: AgentChainSettings }>('/api/agents/chain-settings', body),
     onSuccess: ({ settings }) => {
@@ -705,12 +707,22 @@ function ChainBrakeForm() {
   const overridden = new Set(settings.channels.map((c) => c.channelId));
   const free = (channelsQ.data ?? []).filter((c) => !overridden.has(c.id));
   const parsedNew = fromForm(newLimits);
+  const addingException = save.isPending && Boolean(save.variables?.channels?.[0]?.limits);
+  const closeAdd = () => {
+    setAdding(false);
+    setNewChannel('');
+    setNewLimits(toForm(DEFAULT_AGENT_CHAIN_LIMITS));
+  };
+  const addButton = (
+    <Button variant={settings.channels.length ? 'outline' : 'primary'} icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+      {t('settings.addException')}
+    </Button>
+  );
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader title={t('settings.brake')} description={t('settings.brakeHelp')} />
-        <div className="space-y-3 p-4">
+    <div className="space-y-8">
+      <ListSection title={t('settings.brake')} description={t('settings.brakeHelp')}>
+        <div className="space-y-3">
           <LimitsFields idPrefix="chain-org" value={current} onChange={setForm} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted">
@@ -726,67 +738,74 @@ function ChainBrakeForm() {
             </Button>
           </div>
         </div>
-      </Card>
+      </ListSection>
 
-      <Card>
-        <CardHeader title={t('settings.exceptions')} description={t('settings.exceptionsHelp')} />
-        <div className="space-y-3 p-4">
-          {settings.channels.length === 0 ? (
-            <p className="text-sm text-muted">{t('settings.noExceptions')}</p>
-          ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {settings.channels.map((c) => (
-                <li key={c.channelId} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate font-medium">#{c.channelName}</span>
-                  <span className="text-muted tabular-nums">{t('settings.exceptionLimits', { runs: c.limits.maxRuns, percent: c.limits.maxFiveHourPercent })}</span>
-                  <Button size="sm" variant="ghost" icon={<X className="size-4" />} disabled={save.isPending} onClick={() => save.mutate({ channels: [{ channelId: c.channelId, limits: null }] })}>
+      <ListSection title={t('settings.exceptions')} description={t('settings.exceptionsHelp')} actions={settings.channels.length > 0 && addButton}>
+        {settings.channels.length === 0 ? (
+          <ListEmpty action={addButton}>{t('settings.noExceptions')}</ListEmpty>
+        ) : (
+          <ListGroup aria-label={t('settings.exceptions')}>
+            {settings.channels.map((c) => (
+              <ListRow
+                key={c.channelId}
+                leading={<Hash className="text-muted" aria-hidden />}
+                title={c.channelName}
+                description={<span className="tabular-nums">{t('settings.exceptionLimits', { runs: c.limits.maxRuns, percent: c.limits.maxFiveHourPercent })}</span>}
+                actions={
+                  <Button variant="ghost" icon={<X className="size-4" />} disabled={save.isPending} onClick={() => save.mutate({ channels: [{ channelId: c.channelId, limits: null }] })}>
                     {t('delete')}
                   </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="space-y-3 rounded-lg border border-border p-3">
-            <Field label={t('settings.channel')}>
-              {(p) => (
-                <Select {...p} value={newChannel} onChange={(e) => setNewChannel(e.target.value)}>
-                  <option value="">{t('settings.pickChannel')}</option>
-                  {free.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      #{c.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <LimitsFields idPrefix="chain-new" value={newLimits} onChange={setNewLimits} />
-            <div className="flex justify-end">
-              <Button
-                variant="outline"
-                disabled={!newChannel || !parsedNew || save.isPending}
-                loading={save.isPending && Boolean(save.variables?.channels?.[0]?.limits)}
-                onClick={() =>
-                  newChannel &&
-                  parsedNew &&
-                  save.mutate(
-                    { channels: [{ channelId: newChannel, limits: parsedNew }] },
-                    {
-                      onSuccess: () => {
-                        setNewChannel('');
-                        setNewLimits(toForm(DEFAULT_AGENT_CHAIN_LIMITS));
-                      },
-                    },
-                  )
                 }
-              >
-                {t('settings.addException')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Card>
+              />
+            ))}
+          </ListGroup>
+        )}
+      </ListSection>
 
-      <p className="max-w-prose px-1 text-sm text-muted">{t('settings.pauseNote', { percent: LIMIT_PAUSE_PERCENT })}</p>
+      <p className="max-w-prose text-sm text-muted">{t('settings.pauseNote', { percent: LIMIT_PAUSE_PERCENT })}</p>
+
+      {/* D63: the new exception is a dialog form, [Cancel] [Add an exception] in the footer */}
+      <Dialog
+        open={adding}
+        onClose={closeAdd}
+        persistent={addingException}
+        title={t('settings.addException')}
+        description={t('settings.exceptionsHelp')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeAdd} disabled={addingException}>
+              {t('cancel')}
+            </Button>
+            <Button type="submit" form={addFormId} variant="primary" disabled={!newChannel || !parsedNew || (save.isPending && !addingException)} loading={addingException}>
+              {t('settings.addException')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={addFormId}
+          className="space-y-4"
+          aria-label={t('settings.addException')}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newChannel && parsedNew) save.mutate({ channels: [{ channelId: newChannel, limits: parsedNew }] }, { onSuccess: closeAdd });
+          }}
+        >
+          <Field label={t('settings.channel')}>
+            {(p) => (
+              <Select {...p} value={newChannel} onChange={(e) => setNewChannel(e.target.value)} data-autofocus>
+                <option value="">{t('settings.pickChannel')}</option>
+                {free.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    #{c.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <LimitsFields idPrefix="chain-new" value={newLimits} onChange={setNewLimits} />
+        </form>
+      </Dialog>
     </div>
   );
 }

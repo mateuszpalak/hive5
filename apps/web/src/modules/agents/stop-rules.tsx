@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, OctagonPause, Plus, Trash2 } from 'lucide-react';
 import { parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo, type StopRulesListing } from '@hive/contracts';
 import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, Field, Input, Select, Spinner, toast } from '@/ui';
+import { Badge, Button, Dialog, Field, Input, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
 
@@ -53,9 +53,12 @@ function useRemoveStopRule() {
   });
 }
 
+/** a row of a stop-rule list: a `ListRow`'s geometry, but the pattern, examples and chips wrap onto more lines */
+const ROW = 'flex min-h-12 min-w-0 items-start gap-3 px-4 py-2.5';
+
 function BuiltinRow({ rule }: { rule: StopRuleInfo }) {
   return (
-    <li className="flex min-w-0 items-start gap-3 py-2.5">
+    <li className={ROW}>
       <OctagonPause className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm font-medium text-fg">{rule.label}</p>
@@ -82,7 +85,7 @@ function BuiltinRow({ rule }: { rule: StopRuleInfo }) {
 function CustomRow({ rule, canManage }: { rule: AgentStopRule; canManage: boolean }) {
   const remove = useRemoveStopRule();
   return (
-    <li className="flex min-w-0 items-start gap-3 py-2.5">
+    <li className={ROW}>
       <OctagonPause className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm font-medium text-fg">{rule.label}</p>
@@ -98,7 +101,6 @@ function CustomRow({ rule, canManage }: { rule: AgentStopRule; canManage: boolea
       </div>
       {canManage && (
         <Button
-          size="sm"
           variant="ghost"
           icon={<Trash2 className="size-4" />}
           loading={remove.isPending}
@@ -113,9 +115,11 @@ function CustomRow({ rule, canManage }: { rule: AgentStopRule; canManage: boolea
   );
 }
 
-function AddStopRuleForm({ onDone }: { onDone: () => void }) {
+/** D63: a new stop rule is a dialog form, [Cancel] [Add rule] in the footer */
+function AddStopRuleDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { projects } = useSession();
   const add = useAddStopRule();
+  const formId = useId();
   const [label, setLabel] = useState('');
   const [pattern, setPattern] = useState('');
   const [description, setDescription] = useState('');
@@ -124,123 +128,130 @@ function AddStopRuleForm({ onDone }: { onDone: () => void }) {
   const parsed = pattern.trim() ? parseStopPattern(pattern) : null;
   const patternError = touched && parsed && !parsed.ok ? parsed.reason : add.error ? (add.error as Error).message : undefined;
 
+  const close = () => {
+    onClose();
+    add.reset();
+    setLabel('');
+    setPattern('');
+    setDescription('');
+    setProjectId('');
+    setTouched(false);
+  };
   const submit = () => {
     setTouched(true);
     if (!label.trim() || !parsed?.ok) return;
-    add.mutate({ label: label.trim(), pattern: pattern.trim(), ...(description.trim() ? { description: description.trim() } : {}), projectId: projectId || null }, { onSuccess: onDone });
+    add.mutate({ label: label.trim(), pattern: pattern.trim(), ...(description.trim() ? { description: description.trim() } : {}), projectId: projectId || null }, { onSuccess: close });
   };
 
   return (
-    <form
-      className="space-y-3 rounded-lg border border-border bg-surface-2/50 p-3"
-      aria-label={t('stop.new')}
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onDone();
-      }}
+    <Dialog
+      open={open}
+      onClose={close}
+      persistent={add.isPending}
+      title={t('stop.new')}
+      description={t('stop.orgManage')}
+      footer={
+        <>
+          <Button variant="ghost" disabled={add.isPending} onClick={close}>
+            {t('cancel')}
+          </Button>
+          {/* a long form: the primary stays on and marks what needs fixing (D63) */}
+          <Button type="submit" form={formId} variant="primary" icon={<Plus className="size-4" />} loading={add.isPending}>
+            {t('stop.add')}
+          </Button>
+        </>
+      }
     >
-      <Field label={t('stop.command')} help={t('stop.commandHelp')} error={patternError}>
-        {(p) => (
-          <Input
-            {...p}
-            autoFocus
-            value={pattern}
-            onChange={(e) => setPattern(e.target.value)}
-            onBlur={() => setTouched(true)}
-            placeholder="docker system prune"
-            className="font-mono"
-            maxLength={300}
-          />
-        )}
-      </Field>
-      <Field label={t('stop.name')} help={t('stop.nameHelp')} error={touched && !label.trim() ? t('stop.nameRequired') : undefined}>
-        {(p) => <Input {...p} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('stop.namePlaceholder')} maxLength={120} />}
-      </Field>
-      <Field label={t('stop.why')}>{(p) => <Input {...p} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('stop.whyPlaceholder')} maxLength={500} />}</Field>
-      <Field label={t('stop.where')}>
-        {(p) => (
-          <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            <option value="">{t('stop.wholeOrg')}</option>
-            {projects.map((pr) => (
-              <option key={pr.id} value={pr.id}>
-                {t('projectOption', { name: pr.name })}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" variant="primary" icon={<Plus className="size-4" />} loading={add.isPending}>
-          {t('stop.add')}
-        </Button>
-        <Button size="sm" variant="ghost" disabled={add.isPending} onClick={onDone}>
-          {t('cancel')}
-        </Button>
-      </div>
-    </form>
+      <form
+        id={formId}
+        className="space-y-4"
+        aria-label={t('stop.new')}
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <Field label={t('stop.command')} help={t('stop.commandHelp')} error={patternError}>
+          {(p) => (
+            <Input
+              {...p}
+              data-autofocus
+              value={pattern}
+              onChange={(e) => setPattern(e.target.value)}
+              onBlur={() => setTouched(true)}
+              placeholder="docker system prune"
+              className="font-mono"
+              maxLength={300}
+            />
+          )}
+        </Field>
+        <Field label={t('stop.name')} help={t('stop.nameHelp')} error={touched && !label.trim() ? t('stop.nameRequired') : undefined}>
+          {(p) => <Input {...p} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('stop.namePlaceholder')} maxLength={120} />}
+        </Field>
+        <Field label={t('stop.why')}>{(p) => <Input {...p} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('stop.whyPlaceholder')} maxLength={500} />}</Field>
+        <Field label={t('stop.where')}>
+          {(p) => (
+            <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              <option value="">{t('stop.wholeOrg')}</option>
+              {projects.map((pr) => (
+                <option key={pr.id} value={pr.id}>
+                  {t('projectOption', { name: pr.name })}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </form>
+    </Dialog>
   );
 }
 
-/** Settings › Stop rules */
+/** Settings › Stop rules: two flat sections (D69), the built-in rules and the organisation's own */
 export function StopRulesPanel() {
   const supported = useServerCapability('stop-rules') !== false;
   const query = useStopRules();
   const [adding, setAdding] = useState(false);
   if (!supported)
     return (
-      <Card>
-        <CardHeader title={t('stop.title')} description={t('stop.unsupported')} />
-      </Card>
+      <ListSection title={t('stop.title')}>
+        <ListEmpty>{t('stop.unsupported')}</ListEmpty>
+      </ListSection>
     );
   const data = query.data;
+  const addButton = (primary: boolean) => (
+    <Button variant={primary ? 'primary' : 'outline'} icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+      {t('stop.add')}
+    </Button>
+  );
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader title={t('stop.title')} description={t('stop.description')} />
-        <div className="px-4 pb-2">
-          {query.isLoading ? (
-            <Spinner />
-          ) : query.error || !data ? (
-            <p className="pb-2 text-sm text-muted">{t('stop.loadFailed')}</p>
-          ) : (
-            <ul className="divide-y divide-border" aria-label={t('stop.builtin')}>
-              {data.builtin.map((r) => (
-                <BuiltinRow key={r.id} rule={r} />
-              ))}
-            </ul>
-          )}
-        </div>
-      </Card>
+    <div className="space-y-8">
+      <ListSection title={t('stop.title')} description={t('stop.description')}>
+        {query.isLoading ? (
+          <Spinner />
+        ) : query.error || !data ? (
+          <ListEmpty>{t('stop.loadFailed')}</ListEmpty>
+        ) : (
+          <ListGroup aria-label={t('stop.builtin')}>
+            {data.builtin.map((r) => (
+              <BuiltinRow key={r.id} rule={r} />
+            ))}
+          </ListGroup>
+        )}
+      </ListSection>
       {data && (
-        <Card>
-          <CardHeader
-            title={t('stop.orgTitle')}
-            description={data.canManage ? t('stop.orgManage') : t('stop.orgMember')}
-            actions={
-              data.canManage && !adding ? (
-                <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-                  {t('stop.add')}
-                </Button>
-              ) : undefined
-            }
-          />
-          <div className="space-y-3 px-4 pb-3">
-            {adding && <AddStopRuleForm onDone={() => setAdding(false)} />}
-            {data.custom.length ? (
-              <ul className="divide-y divide-border" aria-label={t('stop.orgList')}>
-                {data.custom.map((r) => (
-                  <CustomRow key={r.id} rule={r} canManage={data.canManage} />
-                ))}
-              </ul>
-            ) : (
-              !adding && <p className="text-sm text-muted">{t('stop.orgEmpty')}</p>
-            )}
-          </div>
-        </Card>
+        <ListSection title={t('stop.orgTitle')} description={data.canManage ? t('stop.orgManage') : t('stop.orgMember')} actions={data.canManage && data.custom.length > 0 && addButton(false)}>
+          {data.custom.length ? (
+            <ListGroup aria-label={t('stop.orgList')}>
+              {data.custom.map((r) => (
+                <CustomRow key={r.id} rule={r} canManage={data.canManage} />
+              ))}
+            </ListGroup>
+          ) : (
+            <ListEmpty action={data.canManage && addButton(true)}>{t('stop.orgEmpty')}</ListEmpty>
+          )}
+        </ListSection>
       )}
+      {data?.canManage && <AddStopRuleDialog open={adding} onClose={() => setAdding(false)} />}
     </div>
   );
 }

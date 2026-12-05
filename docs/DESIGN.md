@@ -455,6 +455,10 @@ far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Bac
 **Settings cards** (profile, integrations, egress policy, repositories) keep their actions in the
 card's footer row, right-aligned: `[Undo / Reset / Cancel]` (ghost) `[other]` (outline)
 `[Save]` (primary); a destructive one (Disconnect) at the far left of that row.
+In Settings these blocks are flat sections, not boxed cards (D69): each part is a `ListSection`
+(title, one muted line, small actions), its fields sit on the content plane, its rows are a
+`ListGroup`, and the actions row closes the section after a faint hairline (`border-border-faint`).
+A "new item" form in a Settings section opens as a dialog form, never as an inline band.
 
 **Shortcuts**: ⌘/Ctrl+S saves the knowledge document, the workflow and the channel document;
 ⌘/Ctrl+Enter submits the agent run prompt and a task comment. They are **not** written on the

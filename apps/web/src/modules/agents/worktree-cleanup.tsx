@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FolderGit2, Trash2 } from 'lucide-react';
 import type { Id, WorktreeCleanup, WorktreeCleanupBlocker, WorktreeCleanupListing, WorktreeCleanupStatus, WorktreeMergeCleanup } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, Field, Select, Spinner, toast, type BadgeTone } from '@/ui';
+import { Badge, Button, Field, ListEmpty, ListGroup, ListSection, Select, Spinner, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
 
@@ -71,8 +71,10 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
   const state = status(cleanup.status);
   const busy = decide.isPending ? decide.variables?.action : null;
   return (
-    <li className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-start">
-      <FolderGit2 className="mt-0.5 hidden size-4 shrink-0 text-muted sm:block" aria-hidden />
+    <li className="flex min-h-12 min-w-0 flex-col gap-x-3 gap-y-2 px-4 py-3 sm:flex-row sm:items-start">
+      <span className="hidden size-8 shrink-0 place-items-center text-muted sm:grid" aria-hidden>
+        <FolderGit2 className="size-4" />
+      </span>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-mono text-[13px] [overflow-wrap:anywhere] text-fg">{cleanup.branch}</p>
         <p className="text-xs text-muted">
@@ -103,7 +105,6 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
       {cleanup.canDecide && (
         <div className="flex shrink-0 flex-wrap gap-2">
           <Button
-            size="sm"
             variant="primary"
             icon={<Trash2 className="size-4" />}
             loading={busy === 'remove'}
@@ -113,7 +114,7 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
           >
             {t('wt.remove')}
           </Button>
-          <Button size="sm" variant="ghost" loading={busy === 'keep'} disabled={decide.isPending} onClick={() => decide.mutate({ id: cleanup.id, action: 'keep' })}>
+          <Button variant="ghost" loading={busy === 'keep'} disabled={decide.isPending} onClick={() => decide.mutate({ id: cleanup.id, action: 'keep' })}>
             {t('wt.keep')}
           </Button>
         </div>
@@ -122,25 +123,24 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
   );
 }
 
-/** Settings > Agent worktrees */
+/** Settings > Agent worktrees: two flat sections (D69), the setting and the worktrees as a grouped list */
 export function WorktreeCleanupPanel() {
   const supported = useServerCapability('worktree-cleanup') !== false;
   const query = useWorktreeCleanups();
   const setMode = useSetMode();
   if (!supported)
     return (
-      <Card>
-        <CardHeader title={t('wt.title')} description={t('wt.unsupported')} />
-      </Card>
+      <ListSection title={t('wt.title')}>
+        <ListEmpty>{t('wt.unsupported')}</ListEmpty>
+      </ListSection>
     );
   const data = query.data;
   const pending = data?.cleanups.filter((c) => c.status === 'pending') ?? [];
   const history = data?.cleanups.filter((c) => c.status !== 'pending') ?? [];
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader title={t('wt.settingTitle')} description={t('wt.settingHelp')} />
-        <div className="space-y-2 px-4 pb-4">
+    <div className="space-y-8">
+      <ListSection title={t('wt.settingTitle')} description={t('wt.settingHelp')}>
+        <div className="space-y-2">
           {query.isLoading ? (
             <Spinner />
           ) : !data ? (
@@ -160,22 +160,19 @@ export function WorktreeCleanupPanel() {
           )}
           <p className="text-xs text-subtle">{t('wt.webhook')}</p>
         </div>
-      </Card>
+      </ListSection>
       {data && (
-        <Card>
-          <CardHeader title={t('wt.listTitle')} description={data.canManage ? t('wt.listAdmin') : t('wt.listMember')} />
-          <div className="px-4 pb-3">
-            {pending.length + history.length === 0 ? (
-              <p className="pb-2 text-sm text-muted">{t('wt.empty')}</p>
-            ) : (
-              <ul className="divide-y divide-border" aria-label={t('wt.listTitle')}>
-                {[...pending, ...history].map((c) => (
-                  <CleanupRow key={c.id} cleanup={c} />
-                ))}
-              </ul>
-            )}
-          </div>
-        </Card>
+        <ListSection title={t('wt.listTitle')} description={data.canManage ? t('wt.listAdmin') : t('wt.listMember')}>
+          {pending.length + history.length === 0 ? (
+            <ListEmpty>{t('wt.empty')}</ListEmpty>
+          ) : (
+            <ListGroup aria-label={t('wt.listTitle')}>
+              {[...pending, ...history].map((c) => (
+                <CleanupRow key={c.id} cleanup={c} />
+              ))}
+            </ListGroup>
+          )}
+        </ListSection>
       )}
     </div>
   );

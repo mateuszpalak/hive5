@@ -100,6 +100,7 @@ describe('Settings › Stop rules', () => {
   it('lists built-in rules as locked and custom ones read-only for members', async () => {
     wrap(<StopRulesPanel />);
     const builtin = await screen.findByRole('list', { name: 'Wbudowane reguły zatrzymania' });
+    expect(builtin.hasAttribute('data-list-group')).toBe(true);
     expect(within(builtin).getByText('Forced push (git push --force)')).toBeTruthy();
     expect(within(builtin).getAllByText('Wbudowana').length).toBe(listing.builtin.length);
     expect(within(builtin).queryByRole('button')).toBeNull();
@@ -112,17 +113,21 @@ describe('Settings › Stop rules', () => {
     admin = true;
     listing = { ...listing, canManage: true };
     wrap(<StopRulesPanel />);
+    // D63: the new rule is a dialog form, the primary sits in the dialog's footer
     fireEvent.click(await screen.findByRole('button', { name: 'Dodaj regułę' }));
-    const form = screen.getByRole('form', { name: 'Nowa reguła zatrzymania' });
+    const dialog = screen.getByRole('dialog', { name: 'Nowa reguła zatrzymania' });
+    const form = within(dialog).getByRole('form', { name: 'Nowa reguła zatrzymania' });
+    const submit = within(dialog).getByRole('button', { name: 'Dodaj regułę' });
+    expect(submit.getAttribute('form')).toBe(form.id);
     fireEvent.change(within(form).getByLabelText('Polecenie'), { target: { value: 'docker prune && ls' } });
     fireEvent.change(within(form).getByLabelText('Nazwa'), { target: { value: 'Docker' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Dodaj regułę' }));
+    fireEvent.submit(form);
     expect(await within(form).findByText(/without ;, &&, \|/)).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
 
     fireEvent.change(within(form).getByLabelText('Polecenie'), { target: { value: 'gh repo delete' } });
     fireEvent.change(within(form).getByLabelText('Gdzie'), { target: { value: 'p1' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Dodaj regułę' }));
+    fireEvent.submit(form);
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/stop-rules', { label: 'Docker', pattern: 'gh repo delete', projectId: 'p1' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Usuń regułę Czyszczenie Dockera' }));

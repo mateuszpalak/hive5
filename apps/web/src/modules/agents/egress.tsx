@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import { effectiveEgress, parseEgressEntry, type EgressOrgPolicy, type EgressProjectOverride, type EgressProjectPolicy, type EgressSettingsResponse, type Id } from '@hive/contracts';
 import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, Disclosure, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, Spinner, Switch, toast } from '@/ui';
 import { egressMessages } from './egress.messages';
 import { networkMessages } from './network.messages';
 import { relativeTime } from './format';
@@ -149,7 +149,7 @@ function SwitchRow({ label, help, checked, onChange, disabled }: { label: string
   );
 }
 
-function OrgCard({ data }: { data: EgressSettingsResponse }) {
+function OrgSection({ data }: { data: EgressSettingsResponse }) {
   const { t } = egressMessages.useT();
   const invalidate = useInvalidate();
   const [draft, setDraft] = useState<EgressOrgPolicy>(data.org);
@@ -165,13 +165,12 @@ function OrgCard({ data }: { data: EgressSettingsResponse }) {
   });
   const ro = !data.canManage || save.isPending;
   return (
-    <Card>
-      <CardHeader
-        title={t('title')}
-        description={t('description')}
-        actions={<Badge tone={data.org.enforced ? 'success' : 'neutral'}>{data.org.enforced ? t('state.restricted') : t('state.open')}</Badge>}
-      />
-      <div className="space-y-4 px-4 pb-4">
+    <ListSection
+      title={t('title')}
+      description={t('description')}
+      actions={<Badge tone={data.org.enforced ? 'success' : 'neutral'}>{data.org.enforced ? t('state.restricted') : t('state.open')}</Badge>}
+    >
+      <div className="space-y-4">
         {!data.canManage && <p className="text-sm text-muted">{t('adminOnly')}</p>}
         <SwitchRow label={t('enforce')} help={t('enforceHelp')} checked={draft.enforced} disabled={ro} onChange={(enforced) => setDraft({ ...draft, enforced })} />
         {draft.enforced && (
@@ -186,7 +185,7 @@ function OrgCard({ data }: { data: EgressSettingsResponse }) {
           <EntryChips entries={draft.allow} empty={t('noEntries')} {...(ro ? {} : { onRemove: (e: string) => setDraft({ ...draft, allow: draft.allow.filter((x) => x !== e) }) })} />
         </div>
         <AgentPermissions draft={draft} disabled={ro} onChange={setDraft} />
-        <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 border-t border-border-faint pt-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted">{data.updatedAt ? t('updated', { when: relativeTime(data.updatedAt) }) : ''}</p>
           {data.canManage && (
             <div className="flex flex-wrap gap-2">
@@ -201,7 +200,7 @@ function OrgCard({ data }: { data: EgressSettingsResponse }) {
           )}
         </div>
       </div>
-    </Card>
+    </ListSection>
   );
 }
 
@@ -210,7 +209,7 @@ function AgentPermissions({ draft, disabled, onChange }: { draft: EgressOrgPolic
   const { t } = networkMessages.useT();
   if (useServerCapability('agent-network') === false) return null;
   return (
-    <div className="space-y-3 border-t border-border pt-3">
+    <div className="space-y-3 border-t border-border-faint pt-3">
       <div className="space-y-0.5">
         <p className="text-sm font-medium text-fg">{t('permsTitle')}</p>
         <p className="text-xs text-muted">{t('permsHelp')}</p>
@@ -221,28 +220,37 @@ function AgentPermissions({ draft, disabled, onChange }: { draft: EgressOrgPolic
   );
 }
 
-function DefaultsCard({ data }: { data: EgressSettingsResponse }) {
+function DefaultsSection({ data }: { data: EgressSettingsResponse }) {
   const { t } = egressMessages.useT();
   return (
-    <Card>
-      <CardHeader title={t('defaultsTitle')} description={t('defaultsHelp')} actions={!data.org.includeDefaults ? <Badge tone="neutral">{t('defaultsOff')}</Badge> : undefined} />
-      <div className="space-y-1 px-4 pb-4">
+    <ListSection title={t('defaultsTitle')} description={t('defaultsHelp')} actions={!data.org.includeDefaults ? <Badge tone="neutral">{t('defaultsOff')}</Badge> : undefined}>
+      <div className="divide-y divide-border-faint rounded-xl bg-fill px-4 py-1">
         {data.defaults.map((g) => (
           <Disclosure key={g.id} title={t(`group.${g.id}`)} trailing={<Badge tone="neutral">{t('entries', { count: g.domains.length })}</Badge>}>
             <EntryChips entries={g.domains} />
           </Disclosure>
         ))}
       </div>
-    </Card>
+    </ListSection>
   );
 }
 
 const EMPTY_PROJECT: EgressProjectPolicy = { enforce: false, add: [], remove: [] };
 
-function ProjectEditor({ data, projectId, initial, onClose }: { data: EgressSettingsResponse; projectId: Id; initial: EgressProjectPolicy; onClose: () => void }) {
+/** what the override dialog edits: a project that has one, or a new one (the project is picked in the dialog) */
+type OverrideTarget = { projectId: Id; projectName: string; initial: EgressProjectPolicy } | 'new';
+
+/**
+ * D63: a project override is a dialog form, [Cancel] [Save] in the footer. A new one picks its
+ * project first; the effective list shows what that project's runs may reach.
+ */
+function ProjectOverrideDialog({ data, target, free, onClose }: { data: EgressSettingsResponse; target: OverrideTarget; free: readonly { id: Id; name: string }[]; onClose: () => void }) {
   const { t } = egressMessages.useT();
   const invalidate = useInvalidate();
-  const [draft, setDraft] = useState<EgressProjectPolicy>(initial);
+  const isNew = target === 'new';
+  const [picked, setPicked] = useState<Id | ''>('');
+  const projectId = isNew ? picked : target.projectId;
+  const [draft, setDraft] = useState<EgressProjectPolicy>(isNew ? EMPTY_PROJECT : target.initial);
   const base = useMemo(() => effectiveEgress({ ...data.org, enforced: true }, null).entries, [data.org]);
   const eff = effectiveEgress(data.org, draft);
   const save = useMutation({
@@ -256,43 +264,68 @@ function ProjectEditor({ data, projectId, initial, onClose }: { data: EgressSett
   });
   const busy = save.isPending;
   return (
-    <div className="space-y-4 rounded-md border border-border bg-surface-2 p-3">
-      {data.org.enforced ? (
-        <p className="text-sm text-muted">{t('projectEnforceOrg')}</p>
-      ) : (
-        <SwitchRow label={t('projectEnforce')} checked={draft.enforce} disabled={busy} onChange={(enforce) => setDraft({ ...draft, enforce })} />
-      )}
-      <div className="space-y-2">
-        <EntryAdder label={t('projectAdd')} entries={[...draft.add, ...draft.remove]} disabled={busy} onAdd={(e) => setDraft({ ...draft, add: [...draft.add, e] })} />
-        <EntryChips entries={draft.add} onRemove={(e) => setDraft({ ...draft, add: draft.add.filter((x) => x !== e) })} />
-      </div>
-      <div className="space-y-2">
-        <EntryAdder
-          label={t('projectRemove')}
-          help={t('projectRemoveHelp')}
-          entries={[...draft.add, ...draft.remove]}
-          suggestions={base.filter((e) => !draft.remove.includes(e))}
-          disabled={busy}
-          onAdd={(e) => setDraft({ ...draft, remove: [...draft.remove, e] })}
-        />
-        <EntryChips entries={draft.remove} onRemove={(e) => setDraft({ ...draft, remove: draft.remove.filter((x) => x !== e) })} />
-        {eff.unmatchedRemovals.length > 0 && (
-          <p className="flex gap-2 text-xs [overflow-wrap:anywhere] text-muted">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>{t('unmatched', { entries: eff.unmatchedRemovals.join(', ') })}</span>
-          </p>
+    <Dialog
+      open
+      onClose={onClose}
+      persistent={busy}
+      size="lg"
+      title={isNew ? t('addOverride') : target.projectName}
+      description={t('projectsHelp')}
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" loading={busy} disabled={!projectId} onClick={() => save.mutate(draft)}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {isNew && (
+          <Field label={t('pickProject')}>
+            {(p) => (
+              <Select {...p} value={picked} onChange={(e) => setPicked(e.target.value)} data-autofocus>
+                <option value="">{t('pickProject')}</option>
+                {free.map((pr) => (
+                  <option key={pr.id} value={pr.id}>
+                    {pr.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
         )}
+        {data.org.enforced ? (
+          <p className="text-sm text-muted">{t('projectEnforceOrg')}</p>
+        ) : (
+          <SwitchRow label={t('projectEnforce')} checked={draft.enforce} disabled={busy} onChange={(enforce) => setDraft({ ...draft, enforce })} />
+        )}
+        <div className="space-y-2">
+          <EntryAdder label={t('projectAdd')} entries={[...draft.add, ...draft.remove]} disabled={busy} onAdd={(e) => setDraft({ ...draft, add: [...draft.add, e] })} />
+          <EntryChips entries={draft.add} onRemove={(e) => setDraft({ ...draft, add: draft.add.filter((x) => x !== e) })} />
+        </div>
+        <div className="space-y-2">
+          <EntryAdder
+            label={t('projectRemove')}
+            help={t('projectRemoveHelp')}
+            entries={[...draft.add, ...draft.remove]}
+            suggestions={base.filter((e) => !draft.remove.includes(e))}
+            disabled={busy}
+            onAdd={(e) => setDraft({ ...draft, remove: [...draft.remove, e] })}
+          />
+          <EntryChips entries={draft.remove} onRemove={(e) => setDraft({ ...draft, remove: draft.remove.filter((x) => x !== e) })} />
+          {eff.unmatchedRemovals.length > 0 && (
+            <p className="flex gap-2 text-xs [overflow-wrap:anywhere] text-muted">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>{t('unmatched', { entries: eff.unmatchedRemovals.join(', ') })}</span>
+            </p>
+          )}
+        </div>
+        <EffectiveList data={data} policy={draft} />
       </div>
-      <EffectiveList data={data} policy={draft} />
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" disabled={busy} onClick={onClose}>
-          {t('cancel')}
-        </Button>
-        <Button variant="primary" loading={busy} onClick={() => save.mutate(draft)}>
-          {t('save')}
-        </Button>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -319,118 +352,93 @@ function ProjectRow({ data, override, onEdit }: { data: EgressSettingsResponse; 
     onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
   });
   const p = override.policy;
+  const chips = (
+    <>
+      {p.enforce && !data.org.enforced && <Badge tone="success">{t('summary.enforce')}</Badge>}
+      {p.add.length > 0 && <Badge tone="neutral">{t('summary.added', { count: p.add.length })}</Badge>}
+      {p.remove.length > 0 && <Badge tone="neutral">{t('summary.removed', { count: p.remove.length })}</Badge>}
+    </>
+  );
   return (
-    <li className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-start">
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm font-medium [overflow-wrap:anywhere] text-fg">{override.projectName}</p>
-        <div className="flex flex-wrap gap-1">
-          {p.enforce && !data.org.enforced && <Badge tone="success">{t('summary.enforce')}</Badge>}
-          {p.add.length > 0 && <Badge tone="neutral">{t('summary.added', { count: p.add.length })}</Badge>}
-          {p.remove.length > 0 && <Badge tone="neutral">{t('summary.removed', { count: p.remove.length })}</Badge>}
-        </div>
-      </div>
-      {data.canManage && (
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button size="sm" variant="secondary" icon={<Pencil className="size-4" />} onClick={onEdit}>
-            {t('edit')}
-          </Button>
-          <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} loading={remove.isPending} onClick={() => remove.mutate()}>
-            {t('delete')}
-          </Button>
-        </div>
-      )}
-    </li>
+    <ListRow
+      leading={<Globe className="text-muted" aria-hidden />}
+      title={override.projectName}
+      description={<span className="flex flex-wrap gap-1 py-0.5">{chips}</span>}
+      {...(data.canManage
+        ? {
+            actions: (
+              <>
+                <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={onEdit}>
+                  {t('edit')}
+                </Button>
+                <Button variant="ghost" icon={<Trash2 className="size-4" />} loading={remove.isPending} onClick={() => remove.mutate()}>
+                  {t('delete')}
+                </Button>
+              </>
+            ),
+          }
+        : {})}
+    />
   );
 }
 
-function ProjectsCard({ data }: { data: EgressSettingsResponse }) {
+function ProjectsSection({ data }: { data: EgressSettingsResponse }) {
   const { t } = egressMessages.useT();
   const { projects } = useSession();
-  const [editing, setEditing] = useState<Id | null>(null);
-  const [picked, setPicked] = useState('');
+  const [target, setTarget] = useState<OverrideTarget | null>(null);
   const withOverride = new Set(data.projects.map((p) => p.projectId));
   const free = projects.filter((p) => !withOverride.has(p.id));
-  const newProject = editing && !withOverride.has(editing) ? editing : null;
+  const addButton = (primary: boolean) => (
+    <Button
+      variant={primary ? 'primary' : 'outline'}
+      icon={<Plus className="size-4" />}
+      disabled={free.length === 0}
+      title={free.length === 0 ? t('noProjectsLeft') : undefined}
+      onClick={() => setTarget('new')}
+    >
+      {t('addOverride')}
+    </Button>
+  );
   return (
-    <Card>
-      <CardHeader title={t('projectsTitle')} description={t('projectsHelp')} />
-      <div className="space-y-3 px-4 pb-4">
-        {data.projects.length === 0 && !newProject && <p className="text-sm text-muted">{t('noOverrides')}</p>}
-        {data.projects.length > 0 && (
-          <ul className="divide-y divide-border">
-            {data.projects.map((o) =>
-              editing === o.projectId ? (
-                <li key={o.projectId} className="space-y-2 py-3">
-                  <p className="text-sm font-medium text-fg">{o.projectName}</p>
-                  <ProjectEditor data={data} projectId={o.projectId} initial={o.policy} onClose={() => setEditing(null)} />
-                </li>
-              ) : (
-                <ProjectRow key={o.projectId} data={data} override={o} onEdit={() => setEditing(o.projectId)} />
-              ),
-            )}
-          </ul>
-        )}
-        {newProject && (
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-fg">{projects.find((p) => p.id === newProject)?.name}</p>
-            <ProjectEditor data={data} projectId={newProject} initial={EMPTY_PROJECT} onClose={() => setEditing(null)} />
-          </div>
-        )}
-        {data.canManage && !newProject && (
-          <Field label={t('addOverride')} {...(free.length === 0 ? { help: t('noProjectsLeft') } : {})}>
-            {(p) => (
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Select {...p} value={picked} disabled={free.length === 0} onChange={(e) => setPicked(e.target.value)} className="sm:flex-1">
-                  <option value="">{t('pickProject')}</option>
-                  {free.map((pr) => (
-                    <option key={pr.id} value={pr.id}>
-                      {pr.name}
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  variant="secondary"
-                  icon={<Plus className="size-4" />}
-                  disabled={!picked}
-                  onClick={() => {
-                    setEditing(picked as Id);
-                    setPicked('');
-                  }}
-                >
-                  {t('add')}
-                </Button>
-              </div>
-            )}
-          </Field>
-        )}
-      </div>
-    </Card>
+    <ListSection title={t('projectsTitle')} description={t('projectsHelp')} actions={data.canManage && data.projects.length > 0 && addButton(false)}>
+      {data.projects.length === 0 ? (
+        <ListEmpty action={data.canManage && addButton(true)}>{t('noOverrides')}</ListEmpty>
+      ) : (
+        <ListGroup aria-label={t('projectsTitle')}>
+          {data.projects.map((o) => (
+            <ProjectRow key={o.projectId} data={data} override={o} onEdit={() => setTarget({ projectId: o.projectId, projectName: o.projectName, initial: o.policy })} />
+          ))}
+        </ListGroup>
+      )}
+      {data.canManage && data.projects.length > 0 && free.length === 0 && <p className="text-xs text-muted">{t('noProjectsLeft')}</p>}
+      {target && <ProjectOverrideDialog key={target === 'new' ? 'new' : target.projectId} data={data} target={target} free={free} onClose={() => setTarget(null)} />}
+    </ListSection>
   );
 }
 
-/** Settings → Agent network */
+/** Settings → Agent network: three flat sections (D69), the org's list, the default list and the project overrides */
 export function AgentNetworkPanel() {
   const { t } = egressMessages.useT();
   const { supported, query } = useEgressSettings();
   if (!supported)
     return (
-      <Card>
-        <CardHeader title={t('title')} description={t('unsupported')} />
-      </Card>
+      <ListSection title={t('title')}>
+        <ListEmpty>{t('unsupported')}</ListEmpty>
+      </ListSection>
     );
   if (query.isLoading) return <Spinner />;
   const data = query.data;
   if (!data)
     return (
-      <Card>
-        <CardHeader title={t('title')} description={t('loadFailed')} />
-      </Card>
+      <ListSection title={t('title')}>
+        <ListEmpty>{t('loadFailed')}</ListEmpty>
+      </ListSection>
     );
   return (
-    <div className="space-y-4">
-      <OrgCard data={data} />
-      <DefaultsCard data={data} />
-      <ProjectsCard data={data} />
+    <div className="space-y-8">
+      <OrgSection data={data} />
+      <DefaultsSection data={data} />
+      <ProjectsSection data={data} />
     </div>
   );
 }

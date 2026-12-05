@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ChannelSlotProps, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, ListEmpty, ListGroup, PageHeader, SectionToolbar, Select, Spinner, Tabs, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, ListEmpty, ListGroup, ListSection, PageHeader, SectionToolbar, Select, Spinner, Tabs, toast } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
 import { guardMessages } from './guard.messages';
@@ -208,7 +208,7 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   );
 }
 
-/** A card with the picker (agent page, project settings, Settings › Autonomy). */
+/** A card with the picker (the agent page's profile column, beside the other profile cards). */
 export function AutonomyCard({ place, title = t('autonomy.title'), description }: { place: AutonomyPlaceQuery; title?: string; description?: string }) {
   if (!useAutonomySupported()) return null;
   return (
@@ -243,11 +243,15 @@ export function AutonomyButton({ place, title }: { place: AutonomyPlaceQuery; ti
   );
 }
 
-/** Settings › Autonomy: the org default (admins; Ask or Auto). */
+/** Settings › Autonomy: the org default (admins; Ask or Auto), a flat section (D69). */
 export function OrgAutonomyCard() {
   const { org } = useSession();
   if (!useAutonomySupported()) return null;
-  return <AutonomyCard place={{}} title={t('autonomy.orgTitle')} description={t('autonomy.orgHelp', { org: org.name })} key={org.id} />;
+  return (
+    <ListSection title={t('autonomy.orgTitle')} description={t('autonomy.orgHelp', { org: org.name })}>
+      <AutonomyPicker place={{}} key={org.id} />
+    </ListSection>
+  );
 }
 
 // ---- the level of one run when starting it ------------------------------------------------------
