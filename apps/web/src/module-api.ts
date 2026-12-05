@@ -237,6 +237,7 @@ export interface AgentProfileSlotProps {
  * - `profile.agent`: an agent's profile outside the agent page (the chat's profile dialog, PLQ-463, D61)
  * - `workflow.run.decisions`: the agent decisions of a workflow run (run page, PLQ-561 part 6)
  * - `dashboard.limits`: actions in the header of the Dashboard's "My limits" card (the link to team limits, D59)
+ * - `onboarding.device` / `onboarding.ai` / `onboarding.agents`: steps of the first-run onboarding (D76, `OnboardingStepSlotProps`)
  * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -307,6 +308,26 @@ export interface HostRunnerSlotProps {
   sshHost?: string;
 }
 
+/**
+ * Props of the onboarding step slots (D76): `onboarding.device` (the runners module: this computer
+ * or the ways to add a device), `onboarding.ai` (the agents module: the Claude account) and
+ * `onboarding.agents` (the marketplace module: the first agents from templates). The flow renders
+ * only the first entry of a slot and leaves the step out when no module fills it.
+ *
+ * The entry renders a `<form id={formId}>`; the flow's primary button ("Continue") submits it, so
+ * Enter in a field works too. The entry reports whether its work is done (`onStatus`), does its
+ * work on submit and calls `next()` when the flow may move on. "Skip" is the flow's, not the entry's.
+ */
+export interface OnboardingStepSlotProps {
+  formId: string;
+  /**
+   * `ready`: Continue is enabled (the work is done or a choice is made); `done`: the step's work is
+   * done, so "Skip" goes away (default: `ready`); `busy`: Continue shows a spinner; `label` replaces "Continue"
+   */
+  onStatus: (status: { ready: boolean; done?: boolean; busy?: boolean; label?: string }) => void;
+  next: () => void;
+}
+
 export interface ModuleSlotProps {
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
@@ -324,6 +345,9 @@ export interface ModuleSlotProps {
   'dashboard.limits': DashboardLimitsSlotProps;
   'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
   'devices.hostRunner': HostRunnerSlotProps;
+  'onboarding.device': OnboardingStepSlotProps;
+  'onboarding.ai': OnboardingStepSlotProps;
+  'onboarding.agents': OnboardingStepSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 
