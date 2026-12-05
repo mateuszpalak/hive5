@@ -15,8 +15,8 @@ import { PL } from './src/i18n/pl.ts';
 const root = dirname(fileURLToPath(import.meta.url));
 const icons: Record<string, { title: string; viewBox: string; paths: { d: string }[] }> = LOGOS;
 
-const cell = (inner: string) =>
-  `<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 2l18 13-6.9 21H8.9L2 15z" fill="var(--comb)" stroke="var(--honey)" stroke-width="1.5" stroke-linejoin="round"/><g transform="translate(11 11)" fill="none" stroke="var(--fg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+/** A feature icon (18x18 strokes) for the honey tile of a feature block (D73: the app's quiet card icon, in honey). */
+const cell = (inner: string) => `<svg viewBox="-.5 -.5 19 19" aria-hidden="true" fill="none" stroke="var(--link)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 const glyphs: Record<string, string> = {
   chat: cell('<path d="M17 11a1.5 1.5 0 0 1-1.5 1.5H6L3 15.5V3.5A1.5 1.5 0 0 1 4.5 2h11A1.5 1.5 0 0 1 17 3.5z"/>'),
   market: cell('<path d="M2 6l1.5-4h11L16 6"/><path d="M2 6h14v2.5a2.3 2.3 0 0 1-4.6 0 2.3 2.3 0 0 1-4.6 0A2.3 2.3 0 0 1 2 8.5z"/><path d="M3.5 11v5h11v-5"/>'),
@@ -32,12 +32,8 @@ const glyphs: Record<string, string> = {
 
 const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(join(root, 'src', f), 'utf8') : '');
 const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
-/** The latin web fonts for preview fragments (the page itself loads them with the `webfonts` script in src/page.html). */
-const PREVIEW_FONTS: [string, string, string][] = [
-  ['Bricolage Grotesque', 'bricolage-grotesque-v9-latin.woff2', '200 800'],
-  ['Instrument Sans', 'instrument-sans-v4-latin.woff2', '400 700'],
-  ['JetBrains Mono', 'jetbrains-mono-v24-latin.woff2', '400 500'],
-];
+/** The latin web font for preview fragments (the page itself loads it with the `webfonts` script in src/page.html). Text uses the system face (D73). */
+const PREVIEW_FONTS: [string, string, string][] = [['Nunito', 'nunito-v3.602-latin.woff2', '200 1000']];
 /**
  * Preview fragments have no file server next to them, so img/* references become data URIs, the preloads go and the
  * font script is replaced by @font-face rules with the latin files inlined.
@@ -213,7 +209,7 @@ function page(body: string, lang: Lang): string {
     `<link rel="alternate" hreflang="pl" href="${ORIGIN}/pl/">`,
     `<link rel="alternate" hreflang="x-default" href="${ORIGIN}/">`,
     ...openGraph(lang),
-    '<meta name="theme-color" content="#0c0e13">',
+    '<meta name="theme-color" content="#0f0e0c">',
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
     '<link rel="icon" href="/favicon.ico" sizes="32x32">',
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
@@ -252,6 +248,6 @@ if (args[0] === '--preview') {
   for (const [to, from] of Object.entries(ICONS)) copyFileSync(join(root, '../desktop/src-tauri/icons', from), join(dist, to));
   cpSync(join(root, 'public/img'), join(dist, 'img'), { recursive: true });
   cpSync(join(root, 'public/video'), join(dist, 'video'), { recursive: true }); // hero loop, rendered by video/render.mjs
-  cpSync(join(root, 'public/fonts'), join(dist, 'fonts'), { recursive: true }); // self-hosted woff2 + OFL licences (PLQ-518)
+  cpSync(join(root, 'public/fonts'), join(dist, 'fonts'), { recursive: true }); // self-hosted Nunito woff2 + its OFL licence (PLQ-518, D73)
   console.log(`built -> ${join(dist, 'index.html')}, ${join(dist, 'pl/index.html')}`);
 }
