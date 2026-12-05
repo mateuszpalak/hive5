@@ -272,6 +272,15 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   Marketplace browse tiles, image grids in Files. They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
 
+- **Settings sections** (D69): a Settings panel is flat sections on the content plane, never a
+  `Card`: `<ListSection title description actions>` for the heading (a section switch or a state chip
+  goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
+  the right; it wraps under the text on a phone) for switches and choices, or the faint well
+  (`rounded-xl bg-fill p-4`) for a form, its actions in a footer row under a `border-border-faint`
+  hairline. Something nested in a well (a sub-list, a code box) sits on `bg-surface` with a
+  `border-border-faint` stroke. Sections are `space-y-8` apart. A create form for a list opens in a
+  dialog (D63), with the create button in the empty state or the section's heading.
+
 ## Empty states
 
 - **Inside a list** (no items, nothing matches the filter): `<ListEmpty action={…}>` from `@/ui`:
@@ -452,12 +461,10 @@ new channel from a template) use `<FormHeader>` from `@/ui`:
 secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the
 far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Back" is ghost too.
 
-**Settings cards** (profile, integrations, egress policy, repositories) keep their actions in the
-card's footer row, right-aligned: `[Undo / Reset / Cancel]` (ghost) `[other]` (outline)
-`[Save]` (primary); a destructive one (Disconnect) at the far left of that row.
-In Settings these blocks are flat sections, not boxed cards (D69): each part is a `ListSection`
-(title, one muted line, small actions), its fields sit on the content plane, its rows are a
-`ListGroup`, and the actions row closes the section after a faint hairline (`border-border-faint`).
+**Settings sections** (profile, integrations, egress policy, repositories) keep their actions in the
+footer row of their well (see "Settings sections" under "Grouped lists"), right-aligned:
+`[Undo / Reset / Cancel]` (ghost) `[other]` (outline) `[Save]` (primary); a destructive one
+(Disconnect) at the far left of that row.
 A "new item" form in a Settings section opens as a dialog form, never as an inline band.
 
 **Shortcuts**: ⌘/Ctrl+S saves the knowledge document, the workflow and the channel document;

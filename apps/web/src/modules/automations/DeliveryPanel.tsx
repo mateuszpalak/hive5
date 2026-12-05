@@ -39,7 +39,7 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
       },
     );
   return (
-    <section className="space-y-3 rounded-lg border border-border p-3" aria-label={t('eventDelivery')}>
+    <section className="space-y-3 rounded-lg border border-border-faint bg-surface p-3" aria-label={t('eventDelivery')}>
       <div className="flex flex-wrap items-center gap-2">
         <p className="flex-1 text-sm font-medium">{t('eventDelivery')}</p>
         <DeliveryBadge delivery={d} />

@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { CheckCircle2, Copy, Cpu, FileText, FolderOpen, Link2, Link2Off, LogIn, RefreshCw, Sparkles, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { Device, PairingStartResponse } from '@hive/contracts';
 import { platform, useSession, runnerStateLabel, type LocalCoreSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Markdown, Select, Spinner, StatusDot, Switch, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListSection, Markdown, Select, Spinner, StatusDot, Switch, toast } from '@/ui';
 import { pairingApi, runnerKeys, useClaudeLogin, useDeviceRepos, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
 import { devicePathGroups, mappedDirectories, pathPatch, type DeviceMapping, type DevicePathRow } from './repo-paths';
 import { osLabel, pairThisDevice, PairingCancelled } from './pairing';
@@ -32,9 +32,9 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
   if (!platform.core.available) return null;
   if (local.isLoading) {
     return (
-      <Card className="flex justify-center p-6">
+      <div className="flex justify-center rounded-xl bg-fill p-6">
         <Spinner />
-      </Card>
+      </div>
     );
   }
   const info = local.data?.info ?? null;
@@ -50,17 +50,17 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
   );
 
   return (
-    <Card>
-      <CardHeader
-        title={t('this.title')}
-        description={t('this.description')}
-        actions={
-          <Button size="icon-sm" variant="ghost" aria-label={t('refresh')} onClick={refresh}>
-            <RefreshCw className="size-4" />
-          </Button>
-        }
-      />
-      <div className="space-y-4 p-4">
+    <ListSection
+      title={t('this.title')}
+      description={t('this.description')}
+      actions={
+        <Button size="icon" variant="ghost" aria-label={t('refresh')} title={t('refresh')} onClick={refresh}>
+          <RefreshCw className="size-4" />
+        </Button>
+      }
+    >
+      {/* a flat section (D69): the device's settings in the faint well, nested lists on the surface */}
+      <div className="space-y-4 rounded-xl bg-fill p-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Cpu className="size-4 text-muted" />
           <span className="font-medium">{device?.name ?? t('thisComputer')}</span>
@@ -68,7 +68,7 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
           {device && <Badge tone={device.online ? 'success' : 'neutral'}>{device.online ? t('this.visible') : t('this.offline')}</Badge>}
         </div>
         {info?.error && !info.connected && (
-          <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
+          <p className="flex items-start gap-2 rounded-lg border border-border-faint bg-surface px-3 py-2 text-sm">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
             <span className="min-w-0 flex-1">{info.error}</span>
             {info.installed && (
@@ -80,7 +80,7 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
         )}
 
         {!paired ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border-strong p-3">
             <p className="min-w-0 flex-1 text-sm text-muted">{binding && !device ? t('this.removedFromAccount') : t('this.pairHint')}</p>
             <Button variant="primary" icon={<Link2 className="size-4" />} disabled={!info?.connected && !info?.installed} onClick={() => setPairing(true)}>
               {t('this.pair')}
@@ -114,7 +114,7 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
           }
         }}
       />
-    </Card>
+    </ListSection>
   );
 }
 
@@ -264,7 +264,7 @@ function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; enabled: b
       ) : groups.length === 0 ? (
         <p className="text-sm text-muted">{t('paths.noProjects')}</p>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border">
+        <ul className="divide-y divide-border-faint rounded-lg border border-border-faint bg-surface">
           {groups.map((g) =>
             g.rows.length === 1 && g.rows[0]!.kind === 'project' ? (
               <li key={g.project.id} className="px-3 py-2">
@@ -291,7 +291,7 @@ export function LocalClaude() {
   const s = status.data;
   const installCommand = 'npm install -g @anthropic-ai/claude-code && claude auth login';
   return (
-    <div className="rounded-lg bg-surface-2/60 p-3 text-sm" data-testid="local-claude">
+    <div className="rounded-lg border border-border-faint bg-surface p-3 text-sm" data-testid="local-claude">
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles className="size-4 text-muted" />
         <span className="font-medium">{t('claude.title')}</span>
@@ -507,7 +507,7 @@ function LocalSessions() {
         </Button>
       </div>
       {list.length === 0 && <p className="text-xs text-muted">{t('sessions.none')}</p>}
-      <ul className={list.length ? 'divide-y divide-border rounded-lg border border-border' : 'hidden'}>
+      <ul className={list.length ? 'divide-y divide-border-faint rounded-lg border border-border-faint bg-surface' : 'hidden'}>
         {list.map((s) => {
           const st = { label: t(`session.${s.status}`), dot: SESSION_DOT[s.status] };
           const fromHive = s.labels['hive.source'] === 'runner';

@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, Copy, Plug, Store, Trash2, TriangleAlert, Wrench, 
 import type { Json, JsonObject } from '@hive/contracts';
 import { compareText, slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
-import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Field, Input, ListEmpty, Select, Spinner, Switch, cn, toast } from '@/ui';
 import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
 import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
@@ -21,10 +21,10 @@ const SETUP: Record<string, () => string[]> = {
 /** The marketplace's own logo (slot `catalog.icon`), so Integracje and the Marketplace always match. */
 function IntegrationMark({ integration }: { integration: IntegrationSummary }) {
   const Logo = slotEntries('catalog.icon')[0]?.component;
-  if (Logo) return <Logo kind="app" slug={integration.slug} icon={integration.icon} />;
+  if (Logo) return <Logo kind="app" slug={integration.slug} icon={integration.icon} size="sm" />;
   return (
-    <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface-2 text-muted" aria-hidden>
-      <Plug className="size-6" />
+    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-fill text-muted" aria-hidden>
+      <Plug className="size-4" />
     </span>
   );
 }
@@ -56,21 +56,28 @@ export function IntegrationsPanel() {
       </div>
     );
   }
-  if (integrations.isError) return <EmptyState icon={<Plug />} title={tr('couldNotLoadTheIntegrations')} description={(integrations.error as Error).message} />;
+  if (integrations.isError)
+    return (
+      <ListEmpty icon={<Plug />}>
+        <span className="block font-medium text-fg">{tr('couldNotLoadTheIntegrations')}</span>
+        {(integrations.error as Error).message}
+      </ListEmpty>
+    );
   // available first, then by name; an unavailable leftover should not push working ones down
   const list = [...(integrations.data ?? [])].sort((a, b) => Number(b.available) - Number(a.available) || compareText(a.name, b.name));
   if (list.length === 0) {
     return (
-      <EmptyState
+      <ListEmpty
         icon={<Plug />}
-        title={tr('noIntegrationsInstalled')}
-        description={tr('installAnAppGithubSentry')}
         action={
-          <Button variant="outline" size="sm" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace', search: { tab: 'app' } as never })}>
+          <Button variant="primary" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace', search: { tab: 'app' } as never })}>
             {tr('browseIntegrationsInTheMarketplace')}
           </Button>
         }
-      />
+      >
+        <span className="block font-medium text-fg">{tr('noIntegrationsInstalled')}</span>
+        {tr('installAnAppGithubSentry')}
+      </ListEmpty>
     );
   }
   return (
@@ -79,14 +86,17 @@ export function IntegrationsPanel() {
         <p className="max-w-prose text-sm text-muted">{tr('installedIntegrationsGiveAgentsTools')}</p>
         <MarketplaceAppsLink />
       </div>
-      {list.map((i) => (
-        <IntegrationCard key={i.slug} integration={i} canEdit={isAdmin} />
-      ))}
+      {/* one flat section per app (D69, like Settings → AI accounts): no card, a faint hairline between them */}
+      <div className="divide-y divide-border-faint [&>section]:py-6 [&>section:first-child]:pt-2 [&>section:last-child]:pb-0">
+        {list.map((i) => (
+          <IntegrationSection key={i.slug} integration={i} canEdit={isAdmin} />
+        ))}
+      </div>
     </div>
   );
 }
 
-function IntegrationCard({ integration: i, canEdit }: { integration: IntegrationSummary; canEdit: boolean }) {
+function IntegrationSection({ integration: i, canEdit }: { integration: IntegrationSummary; canEdit: boolean }) {
   const save = useSaveIntegration();
   const test = useTestIntegration();
   const remove = useRemoveIntegration();
@@ -123,17 +133,17 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
   }
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
+    <section className="space-y-4" data-integration={i.slug}>
+      <div className="flex flex-wrap items-center gap-3">
         <IntegrationMark integration={i} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold">{i.name}</h3>
+            <h3 className="text-sm font-semibold">{i.name}</h3>
             {i.version && <span className="text-xs text-subtle">v{i.version}</span>}
             <Badge tone={status.tone}>{status.label}</Badge>
             {i.available && i.configured && <DeliveryBadge delivery={i.delivery} />}
           </div>
-          {i.description && <p className="mt-0.5 text-sm text-muted">{i.description}</p>}
+          {i.description && <p className="text-xs text-pretty text-muted">{i.description}</p>}
         </div>
         {canEdit && i.available && (
           <Switch
@@ -147,8 +157,8 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
 
       {!i.available ? (
         // settings stay stored server-side; nothing here can be saved or tested without the plugin
-        <div className="space-y-3 p-4">
-          <div className="flex gap-2.5 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-sm" role="status">
+        <div className="space-y-3 rounded-xl bg-fill p-4">
+          <div className="flex gap-2.5 text-sm" role="status">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <p className="text-muted">
               {rich('pluginMissing', {
@@ -170,10 +180,11 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
           )}
         </div>
       ) : !canEdit ? (
-        <p className="p-4 text-sm text-muted">{tr('anOrganizationAdminCanChange')}</p>
+        <p className="rounded-xl bg-fill px-4 py-3 text-sm text-muted">{tr('anOrganizationAdminCanChange')}</p>
       ) : (
+        // the settings form sits in the faint well, its actions in the well's footer row
         <form
-          className="space-y-4 p-4"
+          className="space-y-4 rounded-xl bg-fill p-4"
           onSubmit={(e) => {
             e.preventDefault();
             submit(i.configured ? undefined : true);
@@ -212,7 +223,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
           {i.slug === 'github' && <GithubReposList />}
 
           {i.webhookUrl && i.webhookEvents.length > 0 && (
-            <div className="space-y-2 rounded-lg bg-surface-2/60 p-3">
+            <div className="space-y-2 rounded-lg border border-border-faint bg-surface p-3">
               <p className="text-sm font-medium">Webhook</p>
               <div className="flex gap-2">
                 <Input readOnly value={i.webhookUrl} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" aria-label={tr('webhookAddress')} />
@@ -263,7 +274,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
             </p>
           )}
 
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-border-faint px-4 pt-4">
             {(i.configured || i.enabled) && (
               <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
                 {tr('disconnect')}
@@ -296,7 +307,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
           })
         }
       />
-    </Card>
+    </section>
   );
 }
 
@@ -394,7 +405,7 @@ function GithubReposList() {
   const repos = useOrgRepos();
   const rows = githubRepoRows(repos.data ?? [], projects);
   return (
-    <div className="space-y-2 rounded-lg border border-border p-3">
+    <div className="space-y-2 rounded-lg border border-border-faint bg-surface p-3">
       <div>
         <p className="text-sm font-medium">{tr('projectRepositories')}</p>
         <p className="text-xs text-muted">{tr('webhooksFromARepositoryGo')}</p>
@@ -404,7 +415,7 @@ function GithubReposList() {
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted">{tr('noProjectHasAGithub')}</p>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className="divide-y divide-border-faint">
           {rows.map((r) => (
             <li key={`${r.projectId}:${r.repo}`} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
               <code className="font-mono text-xs">{r.repo}</code>
@@ -442,7 +453,7 @@ function SentryProjectsList({ integration: i }: { integration: IntegrationSummar
     );
   }
   return (
-    <div className="space-y-2 rounded-lg border border-border p-3">
+    <div className="space-y-2 rounded-lg border border-border-faint bg-surface p-3">
       <div>
         <p className="text-sm font-medium">{tr('sentry.title')}</p>
         <p className="text-xs text-muted">{tr('sentry.help')}</p>
@@ -452,7 +463,7 @@ function SentryProjectsList({ integration: i }: { integration: IntegrationSummar
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted">{tr('sentry.empty')}</p>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className="divide-y divide-border-faint">
           {rows.map((r, idx) => (
             <li key={`${r.source}:${r.projectId}:${r.repoName ?? ''}:${r.sentryProject}:${idx}`} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
               <code className="font-mono text-xs">{r.sentryProject}</code>

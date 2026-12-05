@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { LimitVisibility, TeamSettings } from '@hive/contracts';
 import { api, RunnerField, useSession } from '@/shell';
-import { Button, Card, CardHeader, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
+import { Button, Field, Input, ListSection, Select, Spinner, Switch, toast } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { OrgMembersResponse } from '@hive/contracts';
 import { useSaveTeamSettings, useTeamSettings } from './api';
@@ -33,10 +33,9 @@ export function TeamSettingsPanel() {
       onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
     });
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader title={t('share.title')} description={t('share.description')} />
-        <div className="space-y-3 p-4">
+    <div className="space-y-8">
+      <ListSection title={t('share.title')} description={t('share.description')}>
+        <div className="space-y-3 rounded-xl bg-fill p-4">
           <Field label={t('share.field')}>
             {(p) => (
               <Select {...p} value={draft.visibility} onChange={(e) => set('visibility', e.target.value as LimitVisibility)}>
@@ -59,10 +58,9 @@ export function TeamSettingsPanel() {
             </ul>
           )}
         </div>
-      </Card>
-      <Card>
-        <CardHeader title={t('requests.title')} description={t('requests.description')} />
-        <div className="space-y-3 p-4">
+      </ListSection>
+      <ListSection title={t('requests.title')} description={t('requests.description')}>
+        <div className="space-y-3 rounded-xl bg-fill p-4">
           <label className="flex items-center gap-3 text-sm">
             <Switch checked={draft.acceptsRequests} onChange={(v) => set('acceptsRequests', v)} label={t('requests.switch')} />
             {t('requests.accepts')}
@@ -110,7 +108,7 @@ export function TeamSettingsPanel() {
             </Field>
           </div>
         </div>
-      </Card>
+      </ListSection>
       <div className="flex justify-end gap-2">
         <a href="/team">
           <Button variant="ghost">{t('teamLimits')}</Button>

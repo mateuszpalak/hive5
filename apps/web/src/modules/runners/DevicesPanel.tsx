@@ -60,11 +60,11 @@ export function DevicesPanel() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <ThisDeviceCard devices={devices.data ?? []} />
       <HostClaimCard />
       {/* the device list is a grouped list (D69): a heading, then one faint well with hairlines */}
-      <section className="space-y-3 pt-2">
+      <section className="space-y-3">
         {/* three actions: the long description gets the full width under them */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="min-w-0 flex-1 text-sm font-semibold">{t('devices.title')}</h3>
