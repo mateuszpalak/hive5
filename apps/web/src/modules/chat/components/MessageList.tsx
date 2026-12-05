@@ -6,6 +6,7 @@ import { Button, cn, Spinner } from '@/ui';
 import { buildRows, firstUnreadId, type NameLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
+import { DaySeparator } from './DaySeparator';
 import { jumpLabel, summarizeUnseen } from '../unseen';
 import { CHAT_COLUMN, chatFrameProps, useChatAppearance } from '../appearance/appearance';
 import { chatComponentMessages } from './messages';
@@ -211,13 +212,7 @@ export function MessageList(props: MessageListProps) {
           )}
           {messages.length === 0 && empty}
           {rows.map((row) => {
-            if (row.type === 'day')
-              return (
-                // D70: small muted text in the middle; a pill of the plane's own tone keeps it readable while it sticks
-                <div key={row.key} className="sticky top-0 z-10 flex justify-center px-4 pt-3 pb-1 md:px-5" data-chat-day="">
-                  <span className="rounded-full bg-bg px-2.5 py-0.5 text-xs font-medium text-muted first-letter:uppercase">{row.label}</span>
-                </div>
-              );
+            if (row.type === 'day') return <DaySeparator key={row.key} label={row.label} />;
             if (row.type === 'unread')
               return (
                 <div key={row.key} className="flex items-center gap-2 px-4 py-1 md:px-5" role="separator" aria-label={tr('list.newMessages')}>
