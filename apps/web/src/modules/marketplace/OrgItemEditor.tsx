@@ -263,7 +263,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
     if (!saved) return;
     try {
       const published = await publish.mutateAsync({ id: saved.id, notes });
-      toast.success(tr('publishedToTheOrganizationS'), { description: tr('anAdminCanInstallIt', { name: published.name, version: published.version }) });
+      toast.success(tr('publishedToTheOrganizationS'), { description: tr('youCanInstallItNow', { name: published.name, version: published.version }) });
       setPublishOpen(false);
       guard.allowLeave();
       void navigate({ to: '/marketplace/item/$kind/$slug', params: { kind, slug: published.slug } });
