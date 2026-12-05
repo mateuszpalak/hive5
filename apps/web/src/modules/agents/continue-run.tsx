@@ -14,7 +14,7 @@ import {
   type RunStatus,
 } from '@hive/contracts';
 import { api, formatDateParts, formatTime, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, Input, Switch, toast } from '@/ui';
+import { Badge, Button, cn, ComposerField, Input, Switch, toast } from '@/ui';
 import type { AgentRunDetails } from './types';
 import { continueMessages } from './continue.messages';
 
@@ -80,46 +80,69 @@ export function ContinuationNote({ run }: { run: Pick<AgentRunDetails, 'context'
   );
 }
 
-/** The instruction field: the text, "Start fresh" for the payer while the same session is there, Send. */
+/**
+ * The instruction field: the text, "Start fresh" for the payer while the same session is there, Send.
+ * On the run page it is the chat composer's field (D70: one rounded field with the round send button
+ * inside, Enter sends, Shift+Enter adds a line); the compact form in a chat work block stays one row.
+ */
 function ContinueForm({ runId, preview, autoFocus = false, compact = false, onCancel }: { runId: Id; preview: ContinueRunPreview; autoFocus?: boolean; compact?: boolean; onCancel?: () => void }) {
   const [text, setText] = useState('');
   const [fresh, setFresh] = useState(false);
   const [requestId] = useState(() => crypto.randomUUID());
   const input = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const send = useContinueRun();
   useEffect(() => {
-    if (autoFocus) input.current?.focus();
-  }, [autoFocus]);
+    if (autoFocus) (compact ? input.current : field.current)?.focus();
+  }, [autoFocus, compact]);
   const canFresh = preview.payer && preview.mode === 'same_session';
+  const submit = () => {
+    const value = text.trim();
+    if (value) send.mutate({ runId, text: value, requestId, ...(canFresh && fresh ? { fresh: true } : {}) });
+  };
   return (
     <form
       className="space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
-        const value = text.trim();
-        if (value) send.mutate({ runId, text: value, requestId, ...(canFresh && fresh ? { fresh: true } : {}) });
+        submit();
       }}
     >
-      <div className="flex items-center gap-2">
-        <Input
-          ref={input}
+      {compact ? (
+        <div className="flex items-center gap-2">
+          <Input
+            ref={input}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t('placeholder')}
+            aria-label={t('label')}
+            className="flex-1"
+            maxLength={MAX_CONTINUE_TEXT}
+            controlSize="sm"
+          />
+          {onCancel && (
+            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+              {t('cancel')}
+            </Button>
+          )}
+          <Button type="submit" size="sm" variant="primary" icon={<Send className="size-3.5" />} loading={send.isPending} disabled={!text.trim()}>
+            {t('send')}
+          </Button>
+        </div>
+      ) : (
+        <ComposerField
+          ref={field}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={setText}
+          onSubmit={submit}
           placeholder={t('placeholder')}
           aria-label={t('label')}
-          className="flex-1"
           maxLength={MAX_CONTINUE_TEXT}
-          controlSize={compact ? 'sm' : 'md'}
+          sendLabel={t('send')}
+          sendTitle={t('sendTitle')}
+          sending={send.isPending}
         />
-        {onCancel && (
-          <Button type="button" variant="ghost" size={compact ? 'sm' : 'md'} onClick={onCancel}>
-            {t('cancel')}
-          </Button>
-        )}
-        <Button type="submit" size={compact ? 'sm' : 'md'} variant="primary" icon={<Send className="size-3.5" />} loading={send.isPending} disabled={!text.trim()}>
-          {t('send')}
-        </Button>
-      </div>
+      )}
       {canFresh && (
         <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs text-muted sm:min-h-0" title={t('freshHint')}>
           <Switch checked={fresh} onChange={setFresh} label={t('fresh')} />
@@ -162,7 +185,7 @@ function useEndRun(runId: Id) {
  * Also: a same-session continuation whose device never came online (g1) offers "Start fresh on
  * another device" for its payer.
  */
-export function RunContinueBox({ run, status }: { run: AgentRunDetails; status: RunStatus }) {
+export function RunContinueBox({ run, status, className }: { run: AgentRunDetails; status: RunStatus; /** the page column (width and side padding) */ className?: string }) {
   const { user } = useSession();
   const ended = isContinuable(status);
   const preview = useContinuePreview(run.id, ended);
@@ -175,7 +198,8 @@ export function RunContinueBox({ run, status }: { run: AgentRunDetails; status: 
   const end = useEndRun(run.id);
   if (!ended || !p?.mode) return null;
   return (
-    <section className="space-y-2 border-t border-border bg-surface px-3 py-2.5 sm:px-6" aria-label={t('action')} data-testid="run-continue">
+    // D70: like the chat composer, the field sits on the plane under the transcript, in the page column
+    <section className={cn('shrink-0 space-y-2 pt-2 pb-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]', className)} aria-label={t('action')} data-testid="run-continue">
       {blocked && continuation && (
         <div className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center" data-testid="run-continue-blocked">
           <p className="min-w-0 flex-1 text-muted">{t('blocked.text')}</p>

@@ -467,7 +467,7 @@ export function RunPage() {
       </div>
       {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} />}
       {/* PLQ-613 (D67): after the end, "Add an instruction" where the correction field was */}
-      <RunContinueBox run={run} status={status} />
+      <RunContinueBox run={run} status={status} className={column} />
     </div>
   );
 }
