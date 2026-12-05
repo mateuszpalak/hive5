@@ -86,6 +86,7 @@ follows in code and product), **links**.
 | [D73](#d73) | 2026-12-05 | The landing page follows the app's design language |
 | [D74](#d74) | 2026-12-05 | Members install from the Marketplace and create their own items |
 | [D75](#d75) | 2026-12-05 | The conversation header has a Members button; DMs have no details dialog |
+| [D77](#d77) | 2026-12-05 | "What's new" after an update: release notes in the repo, one app version, shown once per person per version |
 
 ---
 
@@ -2168,3 +2169,49 @@ follows in code and product), **links**.
   "Conversation appearance in the details dialog" line of D70's design rules (`docs/DESIGN.md`,
   "Chat appearance").
 - **Links:** D11, D14, D61, D70.
+
+<a id="d77"></a>
+## D77 (2026-12-05) "What's new" after an update: release notes in the repo, one app version, shown once per person per version
+
+- **Context:** the owner, 2026-12-05 (chat, no Linear issue: the workspace hit its issue limit): "I
+  want a 'What's new' screen after an update." Nothing told people what changed after a desktop
+  update or a server deploy. The desktop app had its own version (`apps/desktop/package.json`,
+  `tauri.conf.json`, `Cargo.toml`, 0.2.0, tied to the release tag), the web bundle none it could
+  read (`apps/web/package.json` said 0.1.0).
+- **Decision:**
+  - **One app version.** The desktop package's version is the version of the app; the web build
+    injects it as `__APP_VERSION__` (`apps/web/vite.config.ts`), so the desktop app and the web
+    bundle the server serves say the same number. `apps/web/package.json` carries it too (now
+    0.2.0); a unit test and the release gate (`.github/workflows/release.yml`) fail when the
+    numbers disagree. The server keeps its own package version.
+  - **Release notes are data in the repo:** `apps/web/src/app/whats-new/releases.ts` (version, date,
+    title, summary, 3 to 5 highlights with an icon, an optional image and link, the smaller changes
+    under "See all changes"), the text in English and Polish in `releases.messages.ts` through the
+    i18n catalogs (D42), so the catalog parity test covers it.
+  - **When it shows:** after sign-in, once per person per version, when the running version is newer
+    than `UserSettings.lastSeenRelease`. It lists every release newer than the last seen one and not
+    newer than the running app: the newest open, older skipped ones folded under "N earlier
+    updates". A version without an entry shows nothing new (a later entry still shows). Closing the
+    dialog in any way ("Got it", Esc, the close button, opening a highlight's link or "All updates")
+    stores the running version. Opening `/whats-new` directly counts as seen.
+  - **Not on a first run.** A person without `lastSeenRelease` is new: the client stores the running
+    version and shows nothing, so first-run onboarding (a parallel change) is the only greeting.
+    Core migration 034 gives everyone who signed in before this change `lastSeenRelease: "0.1.0"`,
+    so existing people see the 0.2.0 notes once; people who never signed in stay new.
+  - **The server** validates `lastSeenRelease` as a semver on `PATCH /api/me/settings` and only
+    moves it forward (an older build or a stale tab cannot bring the notes back; null does not
+    clear it). Semver comparison is in `@hive/contracts` (`release.ts`), shared by both sides.
+  - **Look (D68-D71):** a centred dialog (a sheet on phones): the plush news bee
+    (`/mascots/team-digest.webp`) on the faint fill with a "Version, date" chip as the brand moment,
+    the title in Nunito, highlight rows with a quiet icon tile, one primary "Got it" and "All
+    updates" on the left of the footer. Always reachable: Support → Help ("What's new"), ⌘K "What's
+    new" and the page `/whats-new`, which lists every release up to the running version.
+  - **Desktop updates:** the updater installs and relaunches the app (D23); the new bundle carries
+    the new version, so the dialog shows on that start with no extra code. No server or R2
+    publishing of the notes.
+- **Consequences:** **every release adds an entry** to `releases.ts` and its text in both languages
+  before the tag is pushed (`docs/GUIDE.md`, "Releases from GitHub Actions"), and bumps
+  `apps/web/package.json` with the desktop version. `Dialog` takes an optional `media` (a full-width
+  band above the header). The first-run onboarding change adds its own settings field; the two
+  meet only in `UserSettings` and in the "not on a first run" rule above.
+- **Links:** D23, D42, D68, D69, D70, D71.
