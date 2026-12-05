@@ -6,7 +6,7 @@ import type { Device, DevicesResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { platform } from '@/platform';
 import { ModuleSlot } from '@/lib/slots';
-import { Badge, Button, Card, cn, Collapse } from '@/ui';
+import { Badge, Button, cn, Collapse } from '@/ui';
 import { useSession } from './session';
 import { deviceSetupMessages } from './devices.messages';
 
@@ -117,7 +117,7 @@ export function NoDeviceHint({ className }: { className?: string }) {
 
 function Option({ icon, title, help, action }: { icon: ReactNode; title: string; help: string; action: ReactNode }) {
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 p-3">
+    <li className="flex flex-col gap-2 rounded-lg bg-fill p-3">
       <p className="flex items-center gap-2 text-sm font-medium">
         <span className="text-muted [&>svg]:size-4">{icon}</span>
         {title}
@@ -156,7 +156,7 @@ export function AddDeviceCard({ className }: { className?: string }) {
   if (hasDevice) {
     if (!keepHost) return null;
     return (
-      <Card className="mb-4 sm:mb-5" data-testid="add-device-card">
+      <section className="card-quiet mb-4 sm:mb-5" data-testid="add-device-card">
         <div className={cn('space-y-2 p-4', className)}>
           <div className="flex items-start gap-3">
             <h2 className="min-w-0 flex-1 text-[15px] font-semibold">{t('host.title')}</h2>
@@ -164,7 +164,7 @@ export function AddDeviceCard({ className }: { className?: string }) {
           </div>
           <ModuleSlot name="devices.hostRunner" props={sshHost ? { sshHost } : {}} />
         </div>
-      </Card>
+      </section>
     );
   }
   if (hidden && !fresh) return null;
@@ -175,7 +175,8 @@ export function AddDeviceCard({ className }: { className?: string }) {
     setHidden(true);
   };
   return (
-    <Card className="mb-4 sm:mb-5" data-testid="add-device-card">
+    // docs/DESIGN.md: the quiet card (D70): the faint stroke, no fill; the ways to add a device are faint wells (`bg-fill`)
+    <section className="card-quiet mb-4 sm:mb-5" data-testid="add-device-card">
       <div className={cn('space-y-4 p-4', className)}>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -243,13 +244,13 @@ export function AddDeviceCard({ className }: { className?: string }) {
         </ul>
         {admin && (
           <Collapse open={hostOpen}>
-            <div id="host-runner" className="rounded-lg border border-border p-3">
+            <div id="host-runner" className="rounded-lg border border-border-faint p-3">
               <h3 className="mb-2 text-sm font-semibold">{t('host.title')}</h3>
               <ModuleSlot name="devices.hostRunner" props={sshHost ? { sshHost } : {}} />
             </div>
           </Collapse>
         )}
       </div>
-    </Card>
+    </section>
   );
 }
