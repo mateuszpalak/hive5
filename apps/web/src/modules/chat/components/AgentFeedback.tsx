@@ -135,7 +135,7 @@ export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 
       ref={ref}
       role="group"
       aria-label={tr('feedback.panel')}
-      className="mt-2 max-w-xl animate-pop-in rounded-xl border border-border bg-surface p-3 shadow-raised"
+      className="card-quiet mt-2 max-w-xl animate-pop-in p-3"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();

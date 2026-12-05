@@ -111,7 +111,7 @@ export function ChatCodeReviewCard({ runId, streaming }: AgentReplySlotProps) {
   const review = summary?.review ?? null;
   if (!runId || streaming || !review) return null;
   return (
-    <div className="mt-1 flex max-w-2xl flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs" data-testid="chat-code-review">
+    <div className="card-quiet mt-1 flex max-w-2xl flex-wrap items-center gap-2 px-3 py-1.5 text-xs" data-testid="chat-code-review">
       <SearchCheck className="size-4 shrink-0 text-muted" aria-hidden />
       <span className="font-medium text-fg">{rf('title')}</span>
       {review.verdict && <Badge tone={review.verdict === 'approve' ? 'success' : 'warning'}>{rf(`verdict.${review.verdict}`)}</Badge>}

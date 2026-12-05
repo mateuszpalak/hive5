@@ -148,7 +148,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
       aria-describedby={hint ? hintId : undefined}
       data-choice-card={open ? 'open' : 'closed'}
       onKeyDown={onCardKey}
-      className={cn(!bare && 'mt-1 max-w-xl rounded-xl border border-border bg-surface p-3 sm:p-4')}
+      className={cn(!bare && 'card-quiet mt-1 max-w-xl p-3 sm:p-4')}
     >
       {decision && (
         <p className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">

@@ -35,7 +35,7 @@ export function ChatReviewCard({ runId }: AgentReplySlotProps) {
   if (!runId || !review) return null;
   const target = reviewRunId(review);
   return (
-    <div className="mt-1 flex max-w-2xl flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs" data-testid="chat-review-card">
+    <div className="card-quiet mt-1 flex max-w-2xl flex-wrap items-center gap-2 px-3 py-1.5 text-xs" data-testid="chat-review-card">
       <GitCompare className="size-4 shrink-0 text-muted" aria-hidden />
       <Summary review={review} />
       <Badge tone={REVIEW_STATUS_TONE[review.status]}>{REVIEW_STATUS_LABEL[review.status]}</Badge>

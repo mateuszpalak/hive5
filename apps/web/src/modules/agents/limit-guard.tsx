@@ -212,9 +212,11 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
   if (restart) return <RestartPause pause={pause} inChat={inChat} canDecide={canDecide} busy={busy} pending={decide.variables?.action ?? null} onDecide={run} />;
 
   return (
-    <section aria-label={t('pause.label', { agent: pause.agentName, percent: LIMIT_PAUSE_PERCENT })} className={cn('rounded-xl border border-border-faint', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('pause.label', { agent: pause.agentName, percent: LIMIT_PAUSE_PERCENT })} className={cn('card-quiet', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
-        <PauseCircle className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
+        <span className="card-quiet-icon" aria-hidden>
+          <PauseCircle />
+        </span>
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">{t('pause.stopped', { agent: pause.agentName, when: relativeTime(pause.createdAt) })}</p>
@@ -289,9 +291,11 @@ function RestartPause({
   onDecide: (action: LimitPauseAction) => void;
 }) {
   return (
-    <section aria-label={t('restart.label', { agent: pause.agentName })} className={cn('rounded-xl border border-border-faint', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('restart.label', { agent: pause.agentName })} className={cn('card-quiet', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
-        <RotateCcw className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
+        <span className="card-quiet-icon" aria-hidden>
+          <RotateCcw />
+        </span>
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">
@@ -405,9 +409,11 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
   const lastAgent = brake.steps.at(-1)?.agentName ?? '';
 
   return (
-    <section aria-label={t('chain.label', { count: brake.runCount })} className={cn('rounded-xl border border-border-faint', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={t('chain.label', { count: brake.runCount })} className={cn('card-quiet', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
-        <Waypoints className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
+        <span className="card-quiet-icon" aria-hidden>
+          <Waypoints />
+        </span>
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">{t('chain.meta', { when: relativeTime(brake.createdAt) })}</p>

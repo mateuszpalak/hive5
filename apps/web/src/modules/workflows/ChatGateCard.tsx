@@ -36,7 +36,7 @@ function GateSummary({ runId, nodeId, approvalId }: { runId: string; nodeId: str
   if (isLoading) return null;
   if (!pending)
     return (
-      <p className="mt-1.5 flex max-w-2xl items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-1.5 text-sm text-muted">
+      <p className="card-quiet mt-1.5 flex max-w-2xl items-center gap-2 px-3 py-1.5 text-sm text-muted">
         <ShieldCheck className="size-4 shrink-0 text-subtle" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{t('theGateIsNoLonger')}</span>
         <button type="button" onClick={open} className="shrink-0 text-xs font-medium text-link underline-offset-2 hover:underline">
@@ -45,8 +45,10 @@ function GateSummary({ runId, nodeId, approvalId }: { runId: string; nodeId: str
       </p>
     );
   return (
-    <section aria-label={t('approvalGate', { title: pending.title })} className="mt-1.5 flex max-w-2xl flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-raised">
-      <ShieldCheck className="size-5 shrink-0 text-waiting-ink" aria-hidden />
+    <section aria-label={t('approvalGate', { title: pending.title })} className="card-quiet mt-1.5 flex max-w-2xl flex-wrap items-center gap-3 p-3">
+      <span className="card-quiet-icon" aria-hidden>
+        <ShieldCheck />
+      </span>
       <div className="min-w-0 flex-1 basis-48">
         <p className="truncate font-medium text-fg">{pending.title}</p>
         <p className="truncate text-xs text-muted">
