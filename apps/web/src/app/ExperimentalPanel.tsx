@@ -3,7 +3,7 @@ import { FlaskConical } from 'lucide-react';
 import type { FeaturePlatform, FeaturesResponse, PreviewFeatureState } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { currentFeaturePlatform, featureKeys, useFeatures } from '@/lib/features';
-import { Badge, Card, CardHeader, EmptyState, Spinner, Switch, toast } from '@/ui';
+import { Badge, ListEmpty, ListGroup, ListSection, SettingRow, Spinner, Switch, toast } from '@/ui';
 import { useSession } from './session';
 import { settingsMessages } from './settings.messages';
 
@@ -54,16 +54,18 @@ export function ExperimentalPanel() {
   });
 
   return (
-    <Card>
-      <CardHeader title={t('exp.title')} description={isAdmin ? t('exp.descriptionAdmin') : t('exp.description')} />
+    <ListSection title={t('exp.title')} description={isAdmin ? t('exp.descriptionAdmin') : t('exp.description')}>
       {isLoading ? (
-        <div className="flex justify-center p-6">
+        <div className="flex justify-center rounded-xl bg-fill p-6">
           <Spinner />
         </div>
       ) : features.length === 0 ? (
-        <EmptyState icon={<FlaskConical />} title={t('exp.empty')} description={t('exp.emptyBody')} />
+        <ListEmpty icon={<FlaskConical />}>
+          <span className="block font-medium text-fg">{t('exp.empty')}</span>
+          {t('exp.emptyBody')}
+        </ListEmpty>
       ) : (
-        <ul className="divide-y divide-border">
+        <ListGroup aria-label={t('exp.title')}>
           {features.map((f) => (
             <FeatureRow
               key={f.id}
@@ -75,9 +77,9 @@ export function ExperimentalPanel() {
               onToggleOrg={(enabled) => orgFlag.mutate({ id: f.id, enabled })}
             />
           ))}
-        </ul>
+        </ListGroup>
       )}
-    </Card>
+    </ListSection>
   );
 }
 
@@ -101,27 +103,31 @@ function FeatureRow({
   const mineOn = f.userEnabled ?? f.default;
   const name = featureText(f, 'name');
   return (
-    <li className="space-y-2 px-4 py-3">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-            {name}
-            <Badge>{t('exp.preview')}</Badge>
-            {!f.orgEnabled && <Badge tone="warning">{t('exp.orgOff')}</Badge>}
-            {!supported && <Badge>{t('exp.unsupported')}</Badge>}
-          </p>
-          <p className="mt-0.5 text-sm text-muted">{featureText(f, 'description')}</p>
-          <p className="mt-1 text-xs text-subtle">{t('exp.platforms', { list: f.platforms.map((p: FeaturePlatform) => t(`exp.platform.${p}`)).join(', ') })}</p>
-          {!f.orgEnabled && <p className="mt-1 text-xs text-muted">{isAdmin ? t('exp.orgOffAdmin') : t('exp.orgOffMember')}</p>}
-        </div>
-        <Switch checked={mineOn && f.orgEnabled} disabled={busy || !f.orgEnabled} label={t('exp.toggleMine', { name, action: mineOn ? t('turnOff') : t('turnOn') })} onChange={onToggle} />
-      </div>
+    <SettingRow
+      title={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {name}
+          <Badge>{t('exp.preview')}</Badge>
+          {!f.orgEnabled && <Badge tone="warning">{t('exp.orgOff')}</Badge>}
+          {!supported && <Badge>{t('exp.unsupported')}</Badge>}
+        </span>
+      }
+      description={
+        <>
+          <span className="block">{featureText(f, 'description')}</span>
+          <span className="mt-0.5 block text-subtle">{t('exp.platforms', { list: f.platforms.map((p: FeaturePlatform) => t(`exp.platform.${p}`)).join(', ') })}</span>
+          {!f.orgEnabled && <span className="mt-0.5 block">{isAdmin ? t('exp.orgOffAdmin') : t('exp.orgOffMember')}</span>}
+        </>
+      }
+      control={<Switch checked={mineOn && f.orgEnabled} disabled={busy || !f.orgEnabled} label={t('exp.toggleMine', { name, action: mineOn ? t('turnOff') : t('turnOn') })} onChange={onToggle} />}
+    >
       {isAdmin && (
-        <div className="flex items-center gap-3 rounded-md bg-surface-2 px-3 py-2">
+        // the org switch is a sub-option of the row: indented under a hairline, no tinted band
+        <div className="flex items-center gap-3 border-t border-border-faint pt-2">
           <p className="min-w-0 flex-1 text-xs text-muted">{t('exp.orgAvailable')}</p>
           <Switch checked={f.orgEnabled} disabled={busy} label={t('exp.toggleOrg', { name, action: f.orgEnabled ? t('turnOff') : t('turnOn') })} onChange={onToggleOrg} />
         </div>
       )}
-    </li>
+    </SettingRow>
   );
 }

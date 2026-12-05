@@ -5,7 +5,7 @@ import { MIN_GAP_MS, SOUND_TOGGLE, soundPrefs } from '@/lib/notification-sound';
 import { previewSound, type SoundEvent } from '@/lib/sounds';
 import { useSplashSound } from '@/lib/splash-sound';
 import { platform } from '@/platform';
-import { Badge, Button, Card, CardHeader, cn, Switch, toast } from '@/ui';
+import { Badge, Button, ListGroup, ListSection, SettingRow, Switch, toast } from '@/ui';
 import { useSession } from './session';
 import { settingsMessages } from './settings.messages';
 
@@ -37,20 +37,20 @@ export function NotificationKindsCard() {
   const set = (id: keyof NotificationPrefs, on: boolean) =>
     void updateSettings({ notifications: { ...prefs, [id]: on } }).catch((err: unknown) => toast.error(t('saveFailed'), { description: err instanceof Error ? err.message : String(err) }));
   return (
-    <Card>
-      <CardHeader title={t('notif.kinds.title')} description={t('notif.kinds.description')} />
-      <ul className="divide-y divide-border">
+    <ListSection title={t('notif.kinds.title')} description={t('notif.kinds.description')}>
+      <ListGroup aria-label={t('notif.kinds.title')}>
         {KINDS.map((k) => (
-          <li key={k} className="flex items-start gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t(`notif.kind.${k}`)}</p>
-              <p className="text-sm text-muted">{t(`notif.kind.${k}.description`)}</p>
-            </div>
-            <Switch checked={prefs[k] !== false} label={t('notif.toggle', { label: t(`notif.kind.${k}`), action: prefs[k] !== false ? t('turnOff') : t('turnOn') })} onChange={(on) => set(k, on)} />
-          </li>
+          <SettingRow
+            key={k}
+            title={t(`notif.kind.${k}`)}
+            description={t(`notif.kind.${k}.description`)}
+            control={
+              <Switch checked={prefs[k] !== false} label={t('notif.toggle', { label: t(`notif.kind.${k}`), action: prefs[k] !== false ? t('turnOff') : t('turnOn') })} onChange={(on) => set(k, on)} />
+            }
+          />
         ))}
-      </ul>
-    </Card>
+      </ListGroup>
+    </ListSection>
   );
 }
 
@@ -97,74 +97,81 @@ export function NotificationSoundCard() {
   const percent = Math.round(volume * 100);
   const VolumeIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   return (
-    <Card>
-      <CardHeader
-        title={t('sound.title')}
-        description={t('sound.description', { seconds: MIN_GAP_MS / 1000 })}
-        actions={<Switch checked={prefs.enabled} label={prefs.enabled ? t('sound.disable') : t('sound.enable')} onChange={(on) => save({ enabled: on })} />}
-      />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border px-4 py-3">
-        <label htmlFor="notification-volume" className="text-sm font-medium">
-          {t('sound.volume')}
-        </label>
-        <div className="flex min-w-[12rem] flex-1 items-center gap-3">
-          <VolumeIcon aria-hidden className="size-4 shrink-0 text-muted" />
-          <input
-            id="notification-volume"
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={volume}
-            disabled={off}
-            aria-valuetext={`${percent}%`}
-            onChange={(e) => changeVolume(Number(e.target.value))}
-            style={{ '--fill': `${percent}%` } as CSSProperties}
-            className="range-honey min-w-0 flex-1"
-          />
-          <span className="w-10 text-right text-sm tabular-nums text-muted">{percent}%</span>
-        </div>
-        {blocked && <p className="basis-full text-sm text-muted">{t('sound.blocked')}</p>}
-      </div>
-      <ul className="divide-y divide-border" aria-label={t('sound.when')}>
+    <ListSection
+      title={t('sound.title')}
+      description={t('sound.description', { seconds: MIN_GAP_MS / 1000 })}
+      actions={<Switch checked={prefs.enabled} label={prefs.enabled ? t('sound.disable') : t('sound.enable')} onChange={(on) => save({ enabled: on })} />}
+    >
+      <ListGroup aria-label={t('sound.title')}>
+        <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+          <label htmlFor="notification-volume" className="text-sm font-medium">
+            {t('sound.volume')}
+          </label>
+          <div className="flex min-w-[12rem] flex-1 items-center gap-3">
+            <VolumeIcon aria-hidden className="size-4 shrink-0 text-muted" />
+            <input
+              id="notification-volume"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={volume}
+              disabled={off}
+              aria-valuetext={`${percent}%`}
+              onChange={(e) => changeVolume(Number(e.target.value))}
+              style={{ '--fill': `${percent}%` } as CSSProperties}
+              className="range-honey min-w-0 flex-1"
+            />
+            <span className="w-10 text-right text-sm text-muted tabular-nums">{percent}%</span>
+          </div>
+          {blocked && <p className="basis-full text-xs text-muted">{t('sound.blocked')}</p>}
+        </li>
+      </ListGroup>
+      <ListGroup label={t('sound.when')} aria-label={t('sound.when')}>
         {SOUND_ROWS.map((event) => {
           const key = SOUND_TOGGLE[event];
           const row = { label: t(`sound.${event}.label`), sound: t(`sound.${event}.sound`), description: t(`sound.${event}.description`) };
           return (
-            <li key={event} className={cn('flex items-center gap-3 px-4 py-3', off && 'opacity-60')}>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t('sound.previewLabel', { label: row.label, sound: row.sound })}
-                title={t('sound.previewTitle', { sound: row.sound })}
-                disabled={volume === 0}
-                loading={playing === event}
-                onClick={() => void preview(event)}
-              >
-                <Play className="size-3.5" />
-              </Button>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">
+            <SettingRow
+              key={event}
+              dimmed={off}
+              leading={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t('sound.previewLabel', { label: row.label, sound: row.sound })}
+                  title={t('sound.previewTitle', { sound: row.sound })}
+                  disabled={volume === 0}
+                  loading={playing === event}
+                  onClick={() => void preview(event)}
+                >
+                  <Play className="size-3.5" />
+                </Button>
+              }
+              title={
+                <>
                   {row.label} <span className="font-normal text-muted">· {row.sound}</span>
-                </p>
-                <p className="text-sm text-muted">{row.description}</p>
-              </div>
-              <Switch checked={prefs[key]} disabled={off} label={t('sound.toggle', { label: row.label, action: prefs[key] ? t('turnOff') : t('turnOn') })} onChange={(on) => save({ [key]: on })} />
-            </li>
+                </>
+              }
+              description={row.description}
+              control={
+                <Switch checked={prefs[key]} disabled={off} label={t('sound.toggle', { label: row.label, action: prefs[key] ? t('turnOff') : t('turnOn') })} onChange={(on) => save({ [key]: on })} />
+              }
+            />
           );
         })}
-      </ul>
+      </ListGroup>
       {platform.kind === 'desktop' && (
         // PLQ-598: the startup bees live with the other sounds; a per-device preference, not muted by the switch above
-        <div className="flex items-center gap-3 border-t border-border px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">{t('sound.splash')}</p>
-            <p className="text-sm text-muted">{t('sound.splashBody')}</p>
-          </div>
-          <Switch checked={splashSound} label={t('sound.splashToggle', { action: splashSound ? t('turnOff') : t('turnOn') })} onChange={setSplashSound} />
-        </div>
+        <ListGroup>
+          <SettingRow
+            title={t('sound.splash')}
+            description={t('sound.splashBody')}
+            control={<Switch checked={splashSound} label={t('sound.splashToggle', { action: splashSound ? t('turnOff') : t('turnOn') })} onChange={setSplashSound} />}
+          />
+        </ListGroup>
       )}
-    </Card>
+    </ListSection>
   );
 }
 
@@ -193,12 +200,12 @@ export function DeviceNotificationsCard() {
   };
 
   return (
-    <Card>
-      <CardHeader title={t('device.title')} description={t('device.description')} actions={<Badge tone={PERMISSION_TONE[permission]}>{t(`notif.perm.${permission}`)}</Badge>} />
-      <div className="space-y-4 p-4">
-        {permission === 'denied' && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{t('device.denied')}</p>}
-        {permission === 'unsupported' && <p className="text-sm text-muted">{t('device.unsupported')}</p>}
-        <div className="flex flex-wrap gap-2">
+    <ListSection
+      title={t('device.title')}
+      description={t('device.description')}
+      actions={
+        <>
+          <Badge tone={PERMISSION_TONE[permission]}>{t(`notif.perm.${permission}`)}</Badge>
           {permission === 'default' && (
             <Button variant="primary" icon={<BellRing className="size-4" />} onClick={() => void request()}>
               {t('device.allow')}
@@ -209,12 +216,16 @@ export function DeviceNotificationsCard() {
               {t('device.test')}
             </Button>
           )}
-        </div>
-        <div className="flex items-start gap-3 rounded-lg bg-surface-2 px-3 py-2.5">
-          <MonitorSmartphone className="mt-0.5 size-4 shrink-0 text-muted" />
-          <p className="text-sm text-muted">{t('device.otherDevice')}</p>
-        </div>
+        </>
+      }
+    >
+      {/* an alert that stops the feature keeps its soft danger tint (DESIGN.md: a message, not a card) */}
+      {permission === 'denied' && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-pretty text-danger">{t('device.denied')}</p>}
+      {permission === 'unsupported' && <p className="text-sm text-muted">{t('device.unsupported')}</p>}
+      <div className="flex items-start gap-3 rounded-xl bg-fill px-4 py-3">
+        <MonitorSmartphone className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+        <p className="text-sm text-pretty text-muted">{t('device.otherDevice')}</p>
       </div>
-    </Card>
+    </ListSection>
   );
 }

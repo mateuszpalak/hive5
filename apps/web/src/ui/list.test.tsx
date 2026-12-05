@@ -10,7 +10,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
-import { ListEmpty, ListGroup, ListRow } from './List';
+import { ListEmpty, ListGroup, ListRow, SettingRow } from './List';
 import { Tabs } from './Tabs';
 
 afterEach(cleanup);
@@ -113,5 +113,21 @@ describe('<Tabs variant="pill">', () => {
     expect(all!.className).toContain('bg-selected');
     expect(today!.className).toContain('rounded-full');
     expect(today!.className).not.toContain('bg-selected');
+  });
+});
+
+describe('<SettingRow> (D69)', () => {
+  it('renders a setting as a list item: the label, a hint that wraps, the control on the right', () => {
+    render(
+      <ListGroup aria-label="Notifications">
+        <SettingRow title="Mentions" description="Someone tagged you in a channel or thread." control={<button type="button">toggle</button>} dimmed />
+      </ListGroup>,
+    );
+    const row = screen.getByRole('listitem');
+    expect(row.hasAttribute('data-setting-row')).toBe(true);
+    expect(row.className).toContain('opacity-60');
+    const hint = screen.getByText('Someone tagged you in a channel or thread.');
+    expect(hint.className).not.toContain('truncate');
+    expect(row.contains(screen.getByRole('button', { name: 'toggle' }))).toBe(true);
   });
 });

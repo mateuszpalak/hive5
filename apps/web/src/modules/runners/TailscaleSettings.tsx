@@ -9,7 +9,7 @@ import {
   type TailscaleConnectBody,
 } from '@hive/contracts';
 import { formatDateParts, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Field, Input, Spinner, Switch, Tabs, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Field, Input, ListSection, Spinner, Switch, Tabs, toast } from '@/ui';
 import { useConnectTailscale, useDisconnectTailscale, useTailscaleIntegration } from './vps-api';
 import { vpsMessages } from './vps.messages';
 
@@ -98,10 +98,10 @@ export function TailscalePanel() {
         <p className="text-xs text-muted">{t('ts.connectedAt', { when: formatDateParts(s.connectedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
         {!s.secretReadable && <p className="text-sm">{t('ts.unreadable')}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant={s.secretReadable ? 'outline' : 'primary'} onClick={() => setEditing(true)}>
+          <Button variant={s.secretReadable ? 'outline' : 'primary'} onClick={() => setEditing(true)}>
             {s.secretReadable ? t('ts.replace') : t('ts.reconnect')}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
+          <Button variant="ghost" onClick={() => setConfirming(true)}>
             {t('ts.disconnect')}
           </Button>
         </div>
@@ -118,10 +118,11 @@ export function TailscalePanel() {
     );
 
   return (
-    <Card>
-      <CardHeader title={t('ts.title')} description={t('ts.description')} actions={chip} />
-      {content}
-      <p className="border-t border-border px-4 py-3 text-xs text-muted">{t('ts.docs')}</p>
+    <ListSection title={t('ts.title')} description={t('ts.description')} actions={chip}>
+      <div className="rounded-xl bg-fill">
+        {content}
+        <p className="border-t border-border-faint px-4 py-3 text-xs text-muted">{t('ts.docs')}</p>
+      </div>
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}
@@ -141,7 +142,7 @@ export function TailscalePanel() {
         description={t('ts.disconnectBody')}
         confirmLabel={t('ts.disconnect')}
       />
-    </Card>
+    </ListSection>
   );
 }
 

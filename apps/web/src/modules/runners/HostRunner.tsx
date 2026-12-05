@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, RefreshCw, Server } from 'lucide-react';
 import { buildRunnerInstallPromptCommand, buildRunnerPairCommand, type Device, type HostRunnerInfo, type ProviderAccountStatus, type RunnerInstallCommandResponse } from '@hive/contracts';
 import { api, formatTime, platform, useSession, vpsHostSchema, type HostRunnerSlotProps } from '@/shell';
-import { Badge, Button, Card, cn, ConfirmDialog, Field, Input, Spinner, toast } from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, Field, Input, ListSection, Spinner, toast } from '@/ui';
 import { addVpsReducer, pairedDevice, tokenProblem, type AddVpsState } from './add-vps';
 import { DeviceClaudeLogin } from './ProviderLogin';
 import { useDevices } from './api';
@@ -102,12 +102,11 @@ export function HostClaimCard() {
   const info = host.data;
   if (!info || info.state === 'claimed' || !showsHostClaim(info, user.id)) return null;
   return (
-    <Card data-testid="host-claim-card">
-      <div className="space-y-2 p-4">
-        <h2 className="text-[15px] font-semibold">{t('claim.cardTitle')}</h2>
+    <div data-testid="host-claim-card">
+      <ListSection title={t('claim.cardTitle')}>
         <ClaimHost info={info} />
-      </div>
-    </Card>
+      </ListSection>
+    </div>
   );
 }
 
