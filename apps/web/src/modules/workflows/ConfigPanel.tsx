@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Lock, Plus, Trash2, X } from 'lucide-react';
 import { MAX_REVIEWERS, type Json, type JsonObject, type WorkflowNodeKind } from '@hive/contracts';
-import { Badge, Button, cn, Field, Input, Select, Switch, Textarea } from '@/ui';
+import { Badge, Button, cn, Field, Input, ListGroup, pillClass, Select, Switch, Textarea } from '@/ui';
 import { edgeKind, type HiveFlowEdge, type HiveFlowNode } from './graph-utils';
 import { NODE_KIND_META } from './meta';
 import type { Catalog, CatalogAction, CatalogAgent } from './types';
@@ -16,8 +16,8 @@ const num = (v: unknown) => (typeof v === 'number' ? String(v) : typeof v === 's
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">{title}</h4>
+    <section className="space-y-3 border-t border-border-faint pt-4 first:border-t-0 first:pt-0">
+      <h4 className="text-sm font-semibold text-fg">{title}</h4>
       {children}
     </section>
   );
@@ -27,7 +27,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function VariablesHelp({ nodeIds, onInsert }: { nodeIds: string[]; onInsert?: (v: string) => void }) {
   const vars = ['task.title', 'task.description', tr('var.contextKey'), 'prev.result', ...nodeIds.slice(0, 8).map((id) => `steps.${id}.result`), tr('var.artifactTitle'), 'lastRejection.comment'];
   return (
-    <div className="rounded-lg bg-surface-2 p-2.5 text-xs text-muted">
+    <div className="rounded-xl bg-fill p-3 text-xs text-muted">
       <p className="mb-1.5">
         {rich('variablesHelp', {
           braces: <code className="font-mono">{'{{…}}'}</code>,
@@ -37,7 +37,12 @@ function VariablesHelp({ nodeIds, onInsert }: { nodeIds: string[]; onInsert?: (v
       </p>
       <div className="flex flex-wrap gap-1">
         {vars.map((v) => (
-          <button key={v} type="button" onClick={() => onInsert?.(`{{${v}}}`)} className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-fg ring-1 ring-border hover:ring-accent">
+          <button
+            key={v}
+            type="button"
+            onClick={() => onInsert?.(`{{${v}}}`)}
+            className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-xs text-fg ring-1 ring-border-faint transition-colors hover:ring-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
             {`{{${v}}}`}
           </button>
         ))}
@@ -383,8 +388,8 @@ export const approvalLockMessage = () => tr('approvalLock');
 
 function LockNote({ children }: { children: ReactNode }) {
   return (
-    <p role="note" className="flex items-start gap-2 rounded-lg bg-accent-soft px-3 py-2 text-xs text-warning">
-      <Lock className="mt-0.5 size-3.5 shrink-0" />
+    <p role="note" className="flex items-start gap-2 rounded-xl bg-fill px-3 py-2.5 text-xs text-muted">
+      <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       <span>{children}</span>
     </p>
   );
@@ -407,9 +412,9 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
           <option value="specific">{tr('selectedPeople')}</option>
         </Select>
         {mode === 'specific' && (
-          <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border p-1.5">
+          <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-xl bg-fill p-1">
             {(catalog?.members ?? []).map((m) => (
-              <label key={m.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2">
+              <label key={m.id} className="flex min-h-control-md cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-hover">
                 <input
                   type="checkbox"
                   className="size-4 accent-[var(--color-accent)]"
@@ -504,14 +509,14 @@ function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | '
           </label>
         ))}
       </div>
-      <details className="rounded-lg border border-border p-2" open={users.size > 0}>
-        <summary className="cursor-pointer text-sm font-medium">
+      <details className="rounded-xl bg-fill px-3 py-2" open={users.size > 0}>
+        <summary className="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
           {tr('requiredPeople')}
           {users.size ? ` (${users.size})` : ''}
         </summary>
         <div className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
           {(catalog?.members ?? []).map((m) => (
-            <label key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1 text-sm">
+            <label key={m.id} className="flex min-h-control-sm cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-hover">
               <input type="checkbox" className="size-4 accent-accent" checked={users.has(m.id)} onChange={(e) => toggle('requiredUsers', users, m.id, e.target.checked)} />
               <span className="min-w-0 flex-1 truncate">{m.name}</span>
             </label>
@@ -556,7 +561,7 @@ function ConditionForm({ config, set }: FormProps) {
       <Field label={tr('condition')} help="Np. task.priority in ['high', 'urgent'] && len(steps.review.result) > 0">
         {(p) => <Textarea {...p} rows={3} className="font-mono text-[13px]" value={str(config['expression'])} onChange={(e) => set('expression', e.target.value)} />}
       </Field>
-      <div className="rounded-lg bg-surface-2 p-2.5 text-xs leading-relaxed text-muted">
+      <div className="rounded-xl bg-fill p-3 text-xs leading-relaxed text-muted">
         {rich('operatorsHelp', {
           operators: <code>== != &lt; &gt; &amp;&amp; || not in contains startsWith matches</code>,
           functions: <code>len lower upper exists empty</code>,
@@ -812,7 +817,7 @@ export function NodeConfigPanel({
   const Form = FORMS[node.data.kind];
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-2.5 border-b border-border px-4 py-3">
+      <header className="flex items-center gap-2.5 border-b border-border-faint px-4 py-3">
         <span className={cn('grid size-8 place-items-center rounded-lg [&>svg]:size-4', meta.chip)}>
           <Icon />
         </span>
@@ -831,13 +836,16 @@ export function NodeConfigPanel({
       </header>
       <fieldset disabled={readOnly} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 scrollbar-thin">
         {node.data.issues?.length ? (
-          <ul className="space-y-1">
+          <ListGroup aria-label={tr('draft.issuesTitle')}>
             {node.data.issues.map((i, k) => (
-              <li key={k} className={cn('rounded-md px-2.5 py-1.5 text-xs', i.level === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-warning')}>
-                {i.message}
+              <li key={k} className="flex items-start gap-2 px-3 py-2 text-sm text-fg">
+                <Badge tone={i.level === 'error' ? 'danger' : 'warning'} className="shrink-0">
+                  {i.level === 'error' ? tr('draft.issueError') : tr('draft.issueWarning')}
+                </Badge>
+                <span className="min-w-0">{i.message}</span>
               </li>
             ))}
-          </ul>
+          </ListGroup>
         ) : null}
         <Section title={tr('general')}>
           <Field label={tr('name')}>{(p) => <Input {...p} value={node.data.label} onChange={(e) => onChange({ label: e.target.value })} />}</Field>
@@ -896,7 +904,7 @@ export function EdgeConfigPanel({
   const isPreset = presets.some((p) => p.value === condition) || (condition === '' && sourceKind !== 'condition');
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-2 border-b border-border px-4 py-3">
+      <header className="flex items-center gap-2 border-b border-border-faint px-4 py-3">
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold">{tr('connection')}</div>
           <div className="truncate font-mono text-[11px] text-subtle">
@@ -923,19 +931,17 @@ export function EdgeConfigPanel({
           <>
             <Section title={tr('whenToGoOn')}>
               <div className="flex flex-wrap gap-1.5">
-                {presets.map((p) => (
-                  <Button
-                    key={p.value || 'always'}
-                    size="sm"
-                    variant={condition === p.value || (p.value === 'approve' && kind === 'approve' && condition === '') ? 'primary' : 'outline'}
-                    onClick={() => onChange({ condition: p.value })}
-                  >
-                    {p.label}
-                  </Button>
-                ))}
-                <Button size="sm" variant={!isPreset ? 'primary' : 'outline'} onClick={() => onChange({ condition: isPreset ? 'context.x == 1' : condition })}>
+                {presets.map((p) => {
+                  const on = condition === p.value || (p.value === 'approve' && kind === 'approve' && condition === '');
+                  return (
+                    <button key={p.value || 'always'} type="button" aria-pressed={on} className={pillClass(on)} onClick={() => onChange({ condition: p.value })}>
+                      {p.label}
+                    </button>
+                  );
+                })}
+                <button type="button" aria-pressed={!isPreset} className={pillClass(!isPreset)} onClick={() => onChange({ condition: isPreset ? 'context.x == 1' : condition })}>
                   {tr('expression2')}
-                </Button>
+                </button>
               </div>
               {!isPreset && (
                 <Field label={tr('expression')} help={tr('availableOutputDecisionResultComment')}>

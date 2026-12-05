@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Info, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { WORKFLOW_DRAFT_INSTRUCTION_MAX, type WorkflowDraftGateChange, type WorkflowDraftResponse, type WorkflowDraftTrigger, type WorkflowGraph } from '@hive/contracts';
-import { Badge, Button, Field, Textarea } from '@/ui';
+import { Badge, Button, Field, ListGroup, Textarea } from '@/ui';
 import { requestWorkflowDraft } from './api';
 import { DraftErrorNote, DraftWorking, useElapsedSeconds } from './DescribeWorkflowDialog';
 import { draftErrorView, isAbort, type DraftErrorView, type DraftSession } from './draft';
@@ -40,8 +40,8 @@ export function GateChangeList({ changes }: { changes: WorkflowDraftGateChange[]
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">{title}</h4>
+    <section className="space-y-2 border-t border-border-faint pt-4 first:border-t-0 first:pt-0">
+      <h4 className="text-sm font-semibold text-fg">{title}</h4>
       {children}
     </section>
   );
@@ -104,8 +104,8 @@ export function DraftPanel({ session, view, issues, nodeLabel, onSelectNode, cur
 
   return (
     <div className="flex h-full flex-col" data-testid="draft-panel">
-      <header className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-        <span className="grid size-8 place-items-center rounded-lg bg-surface-2 text-muted">
+      <header className="flex items-center gap-2.5 border-b border-border-faint px-4 py-3">
+        <span className="card-quiet-icon">
           <Sparkles className="size-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
@@ -120,7 +120,7 @@ export function DraftPanel({ session, view, issues, nodeLabel, onSelectNode, cur
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 scrollbar-thin">
         {view.gateChanges.length > 0 && (
-          <section className="space-y-2 rounded-lg border border-border bg-surface p-3" aria-labelledby="draft-gate-changes">
+          <section className="space-y-2 rounded-xl bg-fill p-3" aria-labelledby="draft-gate-changes">
             <h4 id="draft-gate-changes" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
               <ShieldAlert className="size-4 text-danger" aria-hidden />
               {tr('draft.gateChangesTitle')}
@@ -173,7 +173,7 @@ export function DraftPanel({ session, view, issues, nodeLabel, onSelectNode, cur
           {issues.length === 0 ? (
             <p className="text-sm text-muted">{tr('noProblemsFound')}</p>
           ) : (
-            <ul className="space-y-1.5">
+            <ListGroup aria-label={tr('draft.issuesTitle')}>
               {issues.map((i, k) => {
                 const label = i.nodeId ? nodeLabel(i.nodeId) : undefined;
                 const body = (
@@ -193,18 +193,18 @@ export function DraftPanel({ session, view, issues, nodeLabel, onSelectNode, cur
                       <button
                         type="button"
                         onClick={() => onSelectNode(i.nodeId!)}
-                        className="flex min-h-control-md w-full items-start gap-1.5 rounded-md px-2 py-1.5 text-left text-sm text-fg hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring"
+                        className="flex min-h-control-lg w-full items-start gap-2 px-3 py-2 text-left text-sm text-fg transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         title={tr('draft.showStep')}
                       >
                         {body}
                       </button>
                     ) : (
-                      <div className="flex items-start gap-1.5 px-2 py-1.5 text-sm text-fg">{body}</div>
+                      <div className="flex items-start gap-2 px-3 py-2 text-sm text-fg">{body}</div>
                     )}
                   </li>
                 );
               })}
-            </ul>
+            </ListGroup>
           )}
         </Section>
         <Section title={tr('draft.refineTitle')}>

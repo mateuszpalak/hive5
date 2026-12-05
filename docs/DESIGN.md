@@ -272,6 +272,14 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   Marketplace browse tiles, image grids in Files. They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
 
+- **Kanban boards** (Tasks, like an issue tracker): a column is a flat lane on the content plane, no box: a
+  32 px header row (status dot, name, a small count chip, a quiet "+"), then the cards. A card is a
+  quiet card (`bg-surface`, `border-border-faint`, radius 12, no shadow at rest; hover adds the
+  stronger stroke and the hover overlay; only the drag overlay floats with `shadow-lifted`); labels,
+  due date, source and board are 20 px chips. An empty lane is a small hint in the faint well (like
+  `ListEmpty`), never a dashed box. On a phone the lanes scroll sideways with snap. The task panel
+  is flat sections (`ListSection`), its properties one grouped well, its comments chat bubbles (D70).
+
 - **Settings sections** (D69): a Settings panel is flat sections on the content plane, never a
   `Card`: `<ListSection title description actions>` for the heading (a section switch or a state chip
   goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
@@ -293,6 +301,12 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   (usage, ratings) are quiet stat rows: the label muted on the left, the value right in `tabular-nums`.
   Option tiles inside a well sit on `bg-surface` with a faint stroke; the chosen one gets the honey
   stroke, never a tinted fill.
+- **Dashboard widgets** (D69, D70): flat sections on the content plane, never a `Card`: a
+  `ListSection` heading (the widget's actions on its right) over a `ListGroup` of `ListRow`s, a
+  `ListEmpty`, or a faint `bg-fill` well (limit meters, the cost table). Numbers are quiet stat rows
+  (the value on the right in tabular numerals), not big tiles; a state is a chip, an error its red
+  icon. Only a box that holds actions is a `card-quiet` (the decision card, "First steps"), and the
+  Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
 
 ## Empty states
 
@@ -302,6 +316,19 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 - **A brand moment** (the very first run of a section, a whole empty screen): `<EmptyState>` with
   the plush art and the Nunito title (D68). Use it sparingly; a filtered list that comes back empty
   is never a brand moment.
+
+## Run pages
+
+- The workflow and agent run pages follow "Page header": a flat header (the agent run keeps its live
+  avatar), then one row of chips and muted meta under the title (status, version, where it runs, who
+  started it, who pays). No band under the header: not for an error, not for a waiting decision.
+- An error is text with a red icon next to the status chip (D15), never a red band or a tinted box.
+- Steps are a grouped list (`ListGroup`): the agent's activity rows, the steps of a private workflow
+  run (a status dot on the step's kind, the state as a chip), artifacts. A failed row keeps a neutral
+  background; its icon is red and its short outcome is a danger chip.
+- Gate, decision point, "review manually", human task and manual result boxes are `card-quiet` with a
+  `card-quiet-icon`, decided like the chat cards: a chip (a pending gate is `waiting`), no fill.
+- Logs, step input / output and the run context are a plain mono block on `bg-fill`.
 
 ## Cursors: the hand means "clickable"
 
@@ -416,7 +443,11 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   and the one-line outcome of a decided card. A leading icon sits in `card-quiet-icon` (32 px tile,
   the faint fill, a muted 16 px icon). Pending and decided differ by chips and text (a "Waiting for
   you" chip and buttons vs a one-line outcome with its icon), never by a fill; wells inside the card
-  (a plan, tool input) use `bg-fill`.
+  (a plan, tool input) use `bg-fill`. The same quiet card holds the pieces around the conversation:
+  the agent setup checklist pinned at the top of a new agent's DM (its steps are `ListRow`s, each state
+  a check icon), the imported-conversation bar in the composer's place, the "waiting for a device" /
+  "no device" notice (`DeviceWaitNotice`, also on run pages, workflow steps and automations) and
+  "Add a device" on the Dashboard (its three ways are `bg-fill` wells).
 - **Empty conversation.** The intro stays: a big avatar (an agent's bee) or #, the name, one line;
   a brand-new conversation gets the plush welcome.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
@@ -496,4 +527,11 @@ says ⌘ on macOS and Ctrl elsewhere.
 
 Editors that are tools rather than forms (the workflow graph editor, the channel document) keep
 their own toolbar, but follow the same rules: Save is the rightmost primary, leaving with unsaved
-changes asks first, shortcuts live in tooltips.
+changes asks first, shortcuts live in tooltips. Such a toolbar is one row of compact controls
+(`size="sm"`, 24 px) from a laptop with the sidebar open (1280 px) up: as the editor narrows (a
+container query on the toolbar, not the window) secondary actions keep their icon and lose their label
+(the label stays as the accessible name and tooltip), settings that are rarely changed sit in its "…"
+menu, and on a phone the actions take a second row. The workflow editor's side panels are flat on the
+content plane (hairline `border-border-faint`, sentence-case section headings, wells and lists in
+`bg-fill`); its steps are quiet cards (`bg-surface`, the default stroke, radius 12, no shadow) and the
+selected step is a honey outline, never a fill.

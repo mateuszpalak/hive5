@@ -5,8 +5,7 @@ import { Link, useRouter } from '@tanstack/react-router';
 import { ArrowUp, Check, ChevronDown, MessageSquareText, X } from 'lucide-react';
 import type { DashboardSettings, Id, Message } from '@hive/contracts';
 import { api, isModalOpen, isTypingEvent, lazyRecord, useSession, useWsEvent } from '@/shell';
-import { Avatar, Button, Card, cn, Kbd, Menu, Spinner, Switch, toast } from '@/ui';
-import './hive-alive.css';
+import { Avatar, Button, cn, Kbd, Menu, Spinner, Switch, toast } from '@/ui';
 import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, isAskKey, type AskAgent, type AskProgress } from './ask';
 import { dashboardMessages } from './messages';
 
@@ -36,6 +35,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
   const stay = settings.askStay === true;
   const [runs, setRuns] = useState<AskProgress[]>([]);
   const busy = runs.some((r) => r.status === 'sending');
+  const canSend = !!text.trim() && !!agent && !busy;
   const local = useRef<HTMLTextAreaElement | null>(null);
 
   // "/" puts the cursor in the composer (listed in the shortcuts help as `ask-agent`). The widget is mounted
@@ -97,25 +97,28 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
 
   if (agentsQ.isSuccess && agents.length === 0) {
     return (
-      <Card className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <MessageSquareText className="size-5 text-muted" aria-hidden />
+      <div className="card-quiet flex flex-wrap items-center gap-3 px-3 py-2.5">
+        <span className="card-quiet-icon" aria-hidden>
+          <MessageSquareText />
+        </span>
         <p className="min-w-0 flex-1 text-sm">
           <span className="font-semibold">{t('ask.title')}</span>: <span className="text-muted">{t('ask.noAgents')}</span>
         </p>
         <Link to="/agents" className="text-sm font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
           {t('ask.addAgent')}
         </Link>
-      </Card>
+      </div>
     );
   }
 
   return (
-    <Card className="p-1.5">
+    <div>
       <form onSubmit={(e) => void submit(e)} aria-labelledby={`${ids}-label`}>
         <h2 id={`${ids}-label`} className="sr-only">
           {t('ask.title')}
         </h2>
-        <div className="rounded-[10px] bg-surface-2/60 transition-colors focus-within:bg-surface-2/40 focus-within:ring-2 focus-within:ring-accent/25">
+        {/* D70: the chat composer's field: one rounded box a step lighter than the plane, a faint stroke, a round send button */}
+        <div className="min-h-control-field rounded-4xl border border-border bg-surface p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong focus-within:ring-[3px] focus-within:ring-ring/15 hover:border-border-strong">
           <label htmlFor={`${ids}-text`} className="sr-only">
             {t('ask.field')}
           </label>
@@ -129,9 +132,9 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
             maxLength={8000}
             placeholder={agent ? t('ask.placeholderAgent', { name: agent.name }) : t('ask.placeholder')}
             aria-describedby={`${ids}-hint`}
-            className="field-sizing-content block max-h-48 min-h-12 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-[15px] leading-relaxed text-fg placeholder:text-subtle focus:outline-none"
+            className="field-sizing-content block max-h-48 min-h-12 w-full resize-none bg-transparent px-2 pt-1.5 pb-1 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:text-subtle pointer-coarse:text-base"
           />
-          <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1 pb-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Menu
               items={agents.map((a) => ({
                 label: <span className="block max-w-56 truncate">{a.name}</span>,
@@ -145,11 +148,11 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
               trigger={(p) => (
                 <Button
                   {...p}
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   disabled={!agent}
                   aria-label={agent ? t('ask.changeAgent', { name: agent.name }) : t('ask.pickAgent')}
-                  className="max-w-60 min-w-0 shrink gap-1.5 pr-2 pl-1.5"
+                  className="max-w-60 min-w-0 shrink gap-1.5 rounded-full pr-2 pl-1"
                 >
                   {agent ? <Avatar kind="agent" name="" src={agent.avatar} slug={agent.slug} size="xs" /> : <Spinner className="size-4" />}
                   <span className="min-w-0 truncate">{agent?.name ?? t('ask.agents')}</span>
@@ -171,27 +174,27 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
               </label>
               <Button
                 type="submit"
-                size="icon-sm"
-                variant="primary"
-                className="rounded-full"
-                disabled={!text.trim() || !agent || busy}
+                size="icon"
+                variant={canSend || busy ? 'primary' : 'ghost'}
+                className={cn('shrink-0 rounded-full', !canSend && !busy && 'bg-hover text-subtle disabled:opacity-100')}
+                disabled={!canSend}
                 aria-label={agent ? t('ask.sendTo', { name: agent.name }) : t('ask.send')}
                 title={t('ask.sendTitle')}
               >
-                {busy ? <Spinner className="size-4" /> : <ArrowUp className="size-4" />}
+                {busy ? <Spinner className="size-4" /> : <ArrowUp className="size-4" strokeWidth={2.25} />}
               </Button>
             </span>
           </div>
         </div>
       </form>
       {runs.length > 0 && (
-        <ul aria-live="polite" className="mt-1.5 space-y-0.5">
+        <ul aria-live="polite" className="mt-2 divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
           {runs.map((r) => (
             <AskRow key={r.id} run={r} agent={agents.find((a) => a.id === r.agentId)} onDismiss={() => setRuns((list) => list.filter((x) => x.id !== r.id))} />
           ))}
         </ul>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -201,8 +204,8 @@ function AskRow({ run, agent, onDismiss }: { run: AskProgress; agent: AskAgent |
   const link = askLink(run);
   const live = run.status === 'sending' || run.status === 'sent' || run.status === 'working';
   return (
-    <li className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-sm">
-      <span className={cn('mt-0.5 inline-flex rounded-[32%]', run.status === 'working' && 'hive-ring')}>
+    <li className="flex items-start gap-2.5 px-4 py-2 text-sm">
+      <span className="mt-0.5 inline-flex">
         <Avatar kind="agent" name={run.agentName} src={agent?.avatar ?? null} slug={agent?.slug ?? null} size="xs" />
       </span>
       <span className="min-w-0 flex-1">
@@ -224,13 +227,18 @@ function AskRow({ run, agent, onDismiss }: { run: AskProgress; agent: AskAgent |
             e.preventDefault();
             router.history.push(link);
           }}
-          className="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium text-link hover:bg-surface-2 hover:text-link-hover"
+          className="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium text-link hover:bg-hover hover:text-link-hover"
         >
           {t('ask.openConversation')}
         </a>
       )}
       {!live && (
-        <button type="button" onClick={onDismiss} aria-label={t('ask.dismiss')} className="grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg">
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label={t('ask.dismiss')}
+          className="grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-fg pointer-coarse:size-10"
+        >
           <X className="size-3.5" />
         </button>
       )}

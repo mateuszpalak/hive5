@@ -1,9 +1,8 @@
-import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SquareTerminal } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type ExternalWorkspaceSource, type LocalSession, type LocalSessionsResponse } from '@hive/contracts';
 import { api, lazyRecord, useFeature, useServerCapability, useSession, useWsEvent } from '@/shell';
-import { Badge, type BadgeTone } from '@/ui';
+import { Badge, ListGroup, ListRow, type BadgeTone } from '@/ui';
 import { dashboardMessages } from './messages';
 
 const STATUS_TEXT = lazyRecord(['working', 'blocked', 'done', 'idle', 'unknown'] as const satisfies readonly LocalSession['status'][], (s) => dashboardMessages.t(`local.${s}`));
@@ -95,41 +94,35 @@ export function LocalSessionsSection({ source = 'herdr' }: { source?: ExternalWo
   // herdr (PLQ-470), Rex (PLQ-547) and Orca (PLQ-545, with the server's `orca-live`) have a live view
   const live = (source === 'herdr' ? serverLive : source === 'orca' ? serverOrcaLive : source === 'rex') && list.some((d) => d.live === true);
   const titleId = `local-sessions-title-${source}`;
+  // a grouped list of its own under the agents (D69): a small muted heading, rows with a state chip
   return (
-    <section aria-labelledby={titleId} className="border-t border-border px-1.5 pt-3 pb-1.5" data-source={source}>
-      <h3 id={titleId} className="flex items-center gap-2 px-2.5 text-xs font-semibold text-muted">
+    <section aria-labelledby={titleId} className="space-y-2" data-source={source}>
+      <h3 id={titleId} className="flex min-h-control-sm items-center gap-2 text-xs font-medium text-muted">
         <SquareTerminal className="size-3.5" aria-hidden />
         {t(WORDS[source].title)}
         {!live && <span className="font-normal">{t('local.previewOnly')}</span>}
       </h3>
       {sessions.length === 0 ? (
-        <p className="px-2.5 py-2 text-xs text-muted">{hints[0] ?? t(WORDS[source].empty)}</p>
+        <p className="rounded-xl bg-fill px-4 py-3 text-xs text-muted">{hints[0] ?? t(WORDS[source].empty)}</p>
       ) : (
-        <ul className="mt-1">
+        <ListGroup>
           {sessions.map(({ device, session }) => {
             const where = [session.agent, shortCwd(session.cwd), many ? device.deviceName : null].filter(Boolean).join(' · ');
             return (
-              <li key={`${device.deviceId}:${session.id}`}>
-                <Link
-                  to={TOOLS[source].link}
-                  params={{ deviceId: device.deviceId, sessionId: session.id }}
-                  className="flex min-h-control-md w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-[32%] bg-surface-2">
-                    <SquareTerminal className="size-4 text-muted" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{session.title ?? session.agent ?? t(WORDS[source].session)}</span>
-                    {where && <span className="block truncate text-xs text-muted">{where}</span>}
-                  </span>
-                  <Badge tone={STATUS_TONE[session.status]}>{STATUS_TEXT[session.status]}</Badge>
-                </Link>
-              </li>
+              <ListRow
+                key={`${device.deviceId}:${session.id}`}
+                to={TOOLS[source].link}
+                params={{ deviceId: device.deviceId, sessionId: session.id }}
+                leading={<SquareTerminal className="text-muted" aria-hidden />}
+                title={<span className="font-medium">{session.title ?? session.agent ?? t(WORDS[source].session)}</span>}
+                {...(where ? { description: where } : {})}
+                meta={<Badge tone={STATUS_TONE[session.status]}>{STATUS_TEXT[session.status]}</Badge>}
+              />
             );
           })}
-        </ul>
+        </ListGroup>
       )}
-      {sessions.length > 0 && hints.length > 0 && <p className="px-2.5 pb-1 text-xs text-muted">{hints.join(' · ')}</p>}
+      {sessions.length > 0 && hints.length > 0 && <p className="text-xs text-muted">{hints.join(' · ')}</p>}
     </section>
   );
 }

@@ -15,7 +15,8 @@ export function DashboardGrid({ widgets, render, after }: { widgets: ResolvedWid
   const visible = widgets.filter((w) => w.visible);
   const spans = widgetSpans(visible.map((w) => w.id));
   return (
-    <div className="mx-auto grid max-w-6xl gap-4 sm:gap-5 lg:grid-cols-2">
+    // flat sections on the content plane (D68, D69): air between them instead of card edges
+    <div className="mx-auto grid max-w-6xl gap-x-8 gap-y-8 sm:gap-y-10 lg:grid-cols-2">
       {visible.map((w, i) => (
         <div key={w.id} className={cn('min-w-0', spanClass(spans[i]!))}>
           {render(w.id)}
