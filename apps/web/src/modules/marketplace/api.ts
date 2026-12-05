@@ -27,12 +27,12 @@ export function useInstallations() {
 
 /** Number of installed items with a newer catalog version (nav badge). */
 export function useUpdatesCount(): number {
-  const { org, hasRole } = useSession();
+  const { org } = useSession();
+  // D74: every member may update, so every member sees the count
   const q = useQuery({
     queryKey: mkKeys.updates(org.id),
     queryFn: () => api.get<{ updates: InstallationView[] }>(`${BASE}/updates`).then((r) => r.updates),
     staleTime: 5 * 60_000,
-    enabled: hasRole('admin'),
   });
   return q.data?.length ?? 0;
 }

@@ -93,8 +93,6 @@ export function NewChannelFromTemplate({
 }
 
 function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[]; onPick: (slug: string) => void }) {
-  const { hasRole } = useSession();
-  const isAdmin = hasRole('admin');
   if (!templates.length) {
     return <EmptyState icon={<LayoutTemplate />} title={tr('noChannelTemplates')} description={tr('youWillFindTemplatesIn')} />;
   }
@@ -102,7 +100,8 @@ function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[
     <div className="space-y-3">
       <ul className="grid gap-2 sm:grid-cols-2" aria-label={tr('channelTemplates')}>
         {templates.map((t) => {
-          const usable = (t.installedVersion !== null && t.enabled) || isAdmin;
+          // D74: a template that is not installed yet installs on creation, for every member
+          const usable = t.installedVersion === null || t.enabled;
           return (
             <li key={t.slug}>
               <button
@@ -142,7 +141,7 @@ function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[
                       {t.agents.map((a) => a.name).join(', ')}
                     </Badge>
                   )}
-                  {t.installedVersion === null && <Badge>{isAdmin ? tr('installsOnCreation') : tr('notInstalled')}</Badge>}
+                  {t.installedVersion === null && <Badge>{tr('installsOnCreation')}</Badge>}
                   {t.installedVersion !== null && !t.enabled && <Badge tone="danger">{tr('off')}</Badge>}
                 </span>
               </button>
@@ -150,7 +149,6 @@ function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[
           );
         })}
       </ul>
-      {!isAdmin && templates.some((t) => t.installedVersion === null) && <p className="text-xs text-muted">{tr('anOrganizationAdminCanAdd')}</p>}
     </div>
   );
 }
