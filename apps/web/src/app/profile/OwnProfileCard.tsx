@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Crown, ExternalLink, ImageIcon, LocateFixed, ShieldCheck, SmilePlus, User as UserIcon, X, type LucideIcon } from 'lucide-react';
 import type { OrgRole, UpdateProfileBody, User } from '@hive/contracts';
 import { ApiError } from '@/lib/api';
-import { Avatar, Badge, Button, Field, Input, ListSection, Select, cn, personStatus, statusUntil, toast } from '@/ui';
+import { Avatar, Badge, Button, Field, Input, ListSection, Select, SettingsWell, cn, personStatus, statusUntil, toast } from '@/ui';
 import { useSession } from '../session';
 import { useUpdateProfile } from './api';
 import { ORG_ROLE_LABEL, STATUS_EXPIRY_LABEL, browserTimeZone, statusExpiry, timeZoneLabel, timeZones, toLocalInput, type StatusExpiryChoice } from './format';
@@ -172,204 +172,208 @@ export function OwnProfileCard() {
       }
     >
       {/* the form sits in the faint well; its actions in the well's footer row (DESIGN.md "Settings sections") */}
-      <form onSubmit={submit} noValidate className="rounded-xl bg-fill">
-        <div className="space-y-5 p-4">
-          {/* avatar */}
-          <div className="flex flex-wrap items-center gap-4">
-            <Avatar name={draft.name || user.name} src={previewAvatar} size="xl" />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <p className="truncate text-base font-semibold">{draft.name.trim() || user.name}</p>
-                <Badge title={t('own.roleIn', { org: org.name })}>
-                  <RoleIcon aria-hidden />
-                  {ORG_ROLE_LABEL[org.role]} · {org.name}
-                </Badge>
-              </div>
-              <p className="truncate text-sm text-muted">
-                {user.email} <span className="text-subtle">{t('own.fromGoogle')}</span>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" icon={<SmilePlus className="size-3.5" />} aria-expanded={avatarPicker} aria-controls="avatar-emoji-grid" onClick={() => setAvatarPicker((v) => !v)}>
-                  {draft.avatarEmoji ? t('own.changeEmoji') : t('own.useEmoji')}
-                </Button>
-                {draft.avatarEmoji && (
-                  <Button size="sm" variant="ghost" icon={<ImageIcon className="size-3.5" />} onClick={() => set('avatarEmoji', '')}>
-                    {t('own.restorePhoto')}
-                  </Button>
-                )}
-              </div>
-              <p className="text-xs text-subtle">{draft.avatarEmoji ? t('own.avatarEmoji') : t('own.avatarGoogle')}</p>
+      <SettingsWell
+        as="form"
+        onSubmit={submit}
+        noValidate
+        actionsStart={dirty ? t('own.unsaved') : undefined}
+        actions={
+          <>
+            <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(baseline)}>
+              {t('own.undo')}
+            </Button>
+            <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
+              {t('own.save')}
+            </Button>
+          </>
+        }
+      >
+        {/* avatar */}
+        <div className="flex flex-wrap items-center gap-4">
+          <Avatar name={draft.name || user.name} src={previewAvatar} size="xl" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="truncate text-base font-semibold">{draft.name.trim() || user.name}</p>
+              <Badge title={t('own.roleIn', { org: org.name })}>
+                <RoleIcon aria-hidden />
+                {ORG_ROLE_LABEL[org.role]} · {org.name}
+              </Badge>
             </div>
-            {avatarPicker && (
-              <div id="avatar-emoji-grid" className="w-full rounded-lg border border-border-faint bg-surface p-2">
-                <EmojiGrid label={t('own.avatarEmojiGrid')} options={AVATAR_EMOJIS} value={draft.avatarEmoji} onPick={(e) => set('avatarEmoji', e)} />
-              </div>
-            )}
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('own.name')} error={fieldError('name')}>
-              {(p) => <Input {...p} value={draft.name} maxLength={80} autoComplete="name" onChange={(e) => set('name', e.target.value)} />}
-            </Field>
-            <Field label={t('own.jobTitle')} help={t('own.jobTitleHelp')} error={fieldError('title')}>
-              {(p) => <Input {...p} value={draft.title} maxLength={80} autoComplete="organization-title" placeholder={t('own.jobTitlePlaceholder')} onChange={(e) => set('title', e.target.value)} />}
-            </Field>
-          </div>
-
-          {/* status */}
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">{t('own.status')}</legend>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label={draft.statusEmoji ? t('own.statusEmojiChange', { emoji: draft.statusEmoji }) : t('own.statusEmojiPick')}
-                aria-expanded={statusPicker}
-                aria-controls="status-emoji-grid"
-                onClick={() => setStatusPicker((v) => !v)}
-                className="text-lg"
-              >
-                {draft.statusEmoji || <SmilePlus className="size-4 text-muted" />}
+            <p className="truncate text-sm text-muted">
+              {user.email} <span className="text-subtle">{t('own.fromGoogle')}</span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" icon={<SmilePlus className="size-3.5" />} aria-expanded={avatarPicker} aria-controls="avatar-emoji-grid" onClick={() => setAvatarPicker((v) => !v)}>
+                {draft.avatarEmoji ? t('own.changeEmoji') : t('own.useEmoji')}
               </Button>
-              <Input
-                value={draft.statusText}
-                maxLength={100}
-                aria-label={t('own.statusText')}
-                aria-invalid={Boolean(fieldError('statusText') || fieldError('statusEmoji')) || undefined}
-                placeholder={t('own.statusPlaceholder')}
-                onChange={(e) => set('statusText', e.target.value)}
-                className="flex-1"
-              />
-              {(draft.statusEmoji || draft.statusText) && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('own.clearStatus')}
-                  title={t('own.clearStatus')}
-                  onClick={() => {
-                    set('statusEmoji', '');
-                    set('statusText', '');
-                  }}
-                >
-                  <X className="size-4" />
+              {draft.avatarEmoji && (
+                <Button size="sm" variant="ghost" icon={<ImageIcon className="size-3.5" />} onClick={() => set('avatarEmoji', '')}>
+                  {t('own.restorePhoto')}
                 </Button>
               )}
             </div>
-            {statusPicker && (
-              <div id="status-emoji-grid" className="rounded-lg border border-border-faint bg-surface p-2">
-                <EmojiGrid
-                  label={t('own.statusEmojiGrid')}
-                  options={STATUS_EMOJIS}
-                  value={draft.statusEmoji}
-                  onPick={(e) => {
-                    set('statusEmoji', e);
-                    setStatusPicker(false);
-                  }}
-                />
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1.5" aria-label={t('own.presets')} role="group">
-              {STATUS_PRESETS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => {
-                    set('statusEmoji', s.emoji);
-                    set('statusText', t(`preset.${s.id}`));
-                  }}
-                  className="inline-flex h-control-sm items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg"
-                >
-                  <span aria-hidden>{s.emoji}</span>
-                  {t(`preset.${s.id}`)}
-                </button>
-              ))}
+            <p className="text-xs text-subtle">{draft.avatarEmoji ? t('own.avatarEmoji') : t('own.avatarGoogle')}</p>
+          </div>
+          {avatarPicker && (
+            <div id="avatar-emoji-grid" className="w-full rounded-lg border border-border-faint bg-surface p-2">
+              <EmojiGrid label={t('own.avatarEmojiGrid')} options={AVATAR_EMOJIS} value={draft.avatarEmoji} onPick={(e) => set('avatarEmoji', e)} />
             </div>
-            {hasStatus && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <label htmlFor="status-expiry" className="text-sm text-muted">
-                  {t('own.clearAfter')}
-                </label>
-                <Select
-                  id="status-expiry"
-                  controlSize="sm"
-                  value={draft.statusExpiry ?? 'never'}
-                  onChange={(e) => {
-                    const v = e.target.value as StatusExpiryChoice;
-                    set('statusExpiry', v);
-                    // "Custom time…" starts an hour from now, rounded to the quarter
-                    if (v === 'custom' && !draft.statusCustom) {
-                      const d = new Date(Date.now() + 60 * 60_000);
-                      d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
-                      set('statusCustom', toLocalInput(d));
-                    }
-                  }}
-                  className="w-auto"
-                >
-                  {baseline.statusKeepAt && <option value="keep">{((until) => (until ? t('own.keepAsNow', { until }) : t('own.keep')))(statusUntil(baseline.statusKeepAt))}</option>}
-                  {(Object.keys(STATUS_EXPIRY_LABEL) as (keyof typeof STATUS_EXPIRY_LABEL)[]).map((k) => (
-                    <option key={k} value={k}>
-                      {STATUS_EXPIRY_LABEL[k]}
-                    </option>
-                  ))}
-                </Select>
-                {draft.statusExpiry === 'custom' && (
-                  <Input
-                    type="datetime-local"
-                    controlSize="sm"
-                    aria-label={t('own.clearAt')}
-                    value={draft.statusCustom ?? ''}
-                    min={toLocalInput(new Date())}
-                    aria-invalid={customInvalid || Boolean(fieldError('statusExpiresAt')) || undefined}
-                    onChange={(e) => set('statusCustom', e.target.value)}
-                    className="w-auto"
-                  />
-                )}
-                {draft.statusExpiry && draft.statusExpiry !== 'never' && draft.statusExpiry !== 'keep' && !customInvalid && (
-                  <span className="text-xs text-subtle">{t('own.visible', { until: statusUntil(statusExpiry(draft.statusExpiry, draft.statusCustom ?? '') ?? null) ?? '' })}</span>
-                )}
-              </div>
-            )}
-            {(fieldError('statusText') || fieldError('statusEmoji') || fieldError('statusExpiresAt')) && (
-              <p className="text-xs text-danger">{fieldError('statusText') ?? fieldError('statusEmoji') ?? fieldError('statusExpiresAt')}</p>
-            )}
-          </fieldset>
-
-          <Field label={t('timezone')} help={t('own.timezoneHelp')} error={fieldError('timezone')}>
-            {(p) => (
-              <div className="flex flex-wrap gap-2">
-                <Select {...p} value={draft.timezone} onChange={(e) => set('timezone', e.target.value)} className="min-w-0 flex-1">
-                  <option value="">{t('own.dontShow')}</option>
-                  {zones.map((z) => (
-                    <option key={z} value={z}>
-                      {timeZoneLabel(z, now)}
-                    </option>
-                  ))}
-                </Select>
-                {draft.timezone !== detected && (
-                  <Button variant="outline" icon={<LocateFixed className="size-4" />} onClick={() => set('timezone', detected)}>
-                    {t('own.setMine', { zone: detected.split('/').at(-1)?.replace(/_/g, ' ') ?? detected })}
-                  </Button>
-                )}
-              </div>
-            )}
-          </Field>
-
-          {error && !error.field && (
-            <p role="alert" className="rounded-lg bg-danger-soft/60 px-3 py-2 text-sm text-danger">
-              {error.message}
-            </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-faint px-4 py-3">
-          {dirty && <span className="mr-auto text-xs text-muted">{t('own.unsaved')}</span>}
-          <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(baseline)}>
-            {t('own.undo')}
-          </Button>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
-            {t('own.save')}
-          </Button>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('own.name')} error={fieldError('name')}>
+            {(p) => <Input {...p} value={draft.name} maxLength={80} autoComplete="name" onChange={(e) => set('name', e.target.value)} />}
+          </Field>
+          <Field label={t('own.jobTitle')} help={t('own.jobTitleHelp')} error={fieldError('title')}>
+            {(p) => <Input {...p} value={draft.title} maxLength={80} autoComplete="organization-title" placeholder={t('own.jobTitlePlaceholder')} onChange={(e) => set('title', e.target.value)} />}
+          </Field>
         </div>
-      </form>
+
+        {/* status */}
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">{t('own.status')}</legend>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={draft.statusEmoji ? t('own.statusEmojiChange', { emoji: draft.statusEmoji }) : t('own.statusEmojiPick')}
+              aria-expanded={statusPicker}
+              aria-controls="status-emoji-grid"
+              onClick={() => setStatusPicker((v) => !v)}
+              className="text-lg"
+            >
+              {draft.statusEmoji || <SmilePlus className="size-4 text-muted" />}
+            </Button>
+            <Input
+              value={draft.statusText}
+              maxLength={100}
+              aria-label={t('own.statusText')}
+              aria-invalid={Boolean(fieldError('statusText') || fieldError('statusEmoji')) || undefined}
+              placeholder={t('own.statusPlaceholder')}
+              onChange={(e) => set('statusText', e.target.value)}
+              className="flex-1"
+            />
+            {(draft.statusEmoji || draft.statusText) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('own.clearStatus')}
+                title={t('own.clearStatus')}
+                onClick={() => {
+                  set('statusEmoji', '');
+                  set('statusText', '');
+                }}
+              >
+                <X className="size-4" />
+              </Button>
+            )}
+          </div>
+          {statusPicker && (
+            <div id="status-emoji-grid" className="rounded-lg border border-border-faint bg-surface p-2">
+              <EmojiGrid
+                label={t('own.statusEmojiGrid')}
+                options={STATUS_EMOJIS}
+                value={draft.statusEmoji}
+                onPick={(e) => {
+                  set('statusEmoji', e);
+                  setStatusPicker(false);
+                }}
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-1.5" aria-label={t('own.presets')} role="group">
+            {STATUS_PRESETS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  set('statusEmoji', s.emoji);
+                  set('statusText', t(`preset.${s.id}`));
+                }}
+                className="inline-flex h-control-sm items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg"
+              >
+                <span aria-hidden>{s.emoji}</span>
+                {t(`preset.${s.id}`)}
+              </button>
+            ))}
+          </div>
+          {hasStatus && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <label htmlFor="status-expiry" className="text-sm text-muted">
+                {t('own.clearAfter')}
+              </label>
+              <Select
+                id="status-expiry"
+                controlSize="sm"
+                value={draft.statusExpiry ?? 'never'}
+                onChange={(e) => {
+                  const v = e.target.value as StatusExpiryChoice;
+                  set('statusExpiry', v);
+                  // "Custom time…" starts an hour from now, rounded to the quarter
+                  if (v === 'custom' && !draft.statusCustom) {
+                    const d = new Date(Date.now() + 60 * 60_000);
+                    d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+                    set('statusCustom', toLocalInput(d));
+                  }
+                }}
+                className="w-auto"
+              >
+                {baseline.statusKeepAt && <option value="keep">{((until) => (until ? t('own.keepAsNow', { until }) : t('own.keep')))(statusUntil(baseline.statusKeepAt))}</option>}
+                {(Object.keys(STATUS_EXPIRY_LABEL) as (keyof typeof STATUS_EXPIRY_LABEL)[]).map((k) => (
+                  <option key={k} value={k}>
+                    {STATUS_EXPIRY_LABEL[k]}
+                  </option>
+                ))}
+              </Select>
+              {draft.statusExpiry === 'custom' && (
+                <Input
+                  type="datetime-local"
+                  controlSize="sm"
+                  aria-label={t('own.clearAt')}
+                  value={draft.statusCustom ?? ''}
+                  min={toLocalInput(new Date())}
+                  aria-invalid={customInvalid || Boolean(fieldError('statusExpiresAt')) || undefined}
+                  onChange={(e) => set('statusCustom', e.target.value)}
+                  className="w-auto"
+                />
+              )}
+              {draft.statusExpiry && draft.statusExpiry !== 'never' && draft.statusExpiry !== 'keep' && !customInvalid && (
+                <span className="text-xs text-subtle">{t('own.visible', { until: statusUntil(statusExpiry(draft.statusExpiry, draft.statusCustom ?? '') ?? null) ?? '' })}</span>
+              )}
+            </div>
+          )}
+          {(fieldError('statusText') || fieldError('statusEmoji') || fieldError('statusExpiresAt')) && (
+            <p className="text-xs text-danger">{fieldError('statusText') ?? fieldError('statusEmoji') ?? fieldError('statusExpiresAt')}</p>
+          )}
+        </fieldset>
+
+        <Field label={t('timezone')} help={t('own.timezoneHelp')} error={fieldError('timezone')}>
+          {(p) => (
+            <div className="flex flex-wrap gap-2">
+              <Select {...p} value={draft.timezone} onChange={(e) => set('timezone', e.target.value)} className="min-w-0 flex-1">
+                <option value="">{t('own.dontShow')}</option>
+                {zones.map((z) => (
+                  <option key={z} value={z}>
+                    {timeZoneLabel(z, now)}
+                  </option>
+                ))}
+              </Select>
+              {draft.timezone !== detected && (
+                <Button variant="outline" icon={<LocateFixed className="size-4" />} onClick={() => set('timezone', detected)}>
+                  {t('own.setMine', { zone: detected.split('/').at(-1)?.replace(/_/g, ' ') ?? detected })}
+                </Button>
+              )}
+            </div>
+          )}
+        </Field>
+
+        {error && !error.field && (
+          <p role="alert" className="rounded-lg bg-danger-soft/60 px-3 py-2 text-sm text-danger">
+            {error.message}
+          </p>
+        )}
+      </SettingsWell>
     </ListSection>
   );
 }

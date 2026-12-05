@@ -3,7 +3,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { ShieldCheck, Trash2 } from 'lucide-react';
 import type { Id, OrgRole } from '@hive/contracts';
 import { ProjectOverrideRow, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Field, Input, ListSection, Select, Spinner, Switch, pillClass, toast } from '@/ui';
+import { Badge, Button, Field, Input, ListSection, Select, SettingsWell, Spinner, Switch, pillClass, toast } from '@/ui';
 import { useCatalog, useDeleteProjectGateRules, useGateRules, useSaveGateRules } from './api';
 import { formFromRules, ROLE_OPTIONS, rulesFromForm, rulesSummary, type RuleForm } from './gate-logic';
 import type { GateRulesRow } from './types';
@@ -64,30 +64,29 @@ export function GateRulesSettings() {
             ))}
           </ul>
         )}
-        <div className="space-y-4 rounded-xl bg-fill p-4">
-          <Field label={t('pickAProject')}>
-            {(p) => (
-              <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">–</option>
-                {projects.map((pr) => (
-                  <option key={pr.id} value={pr.id}>
-                    {pr.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {projectId && (
-            <RuleSetEditor
-              key={`${projectId}:${selected?.updatedAt ?? ''}`}
-              title={projects.find((p) => p.id === projectId)?.name ?? t('project')}
-              row={selected}
-              projectId={projectId}
-              canEdit={canEdit}
-              embedded
-            />
+        {/* the picker stays outside the editor's well: the editor remounts per project, the picker keeps focus */}
+        <Field label={t('pickAProject')} className="max-w-sm">
+          {(p) => (
+            <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              <option value="">–</option>
+              {projects.map((pr) => (
+                <option key={pr.id} value={pr.id}>
+                  {pr.name}
+                </option>
+              ))}
+            </Select>
           )}
-        </div>
+        </Field>
+        {projectId && (
+          <RuleSetEditor
+            key={`${projectId}:${selected?.updatedAt ?? ''}`}
+            title={projects.find((p) => p.id === projectId)?.name ?? t('project')}
+            row={selected}
+            projectId={projectId}
+            canEdit={canEdit}
+            bare
+          />
+        )}
       </ListSection>
     </div>
   );
@@ -99,14 +98,15 @@ function RuleSetEditor({
   row,
   projectId,
   canEdit,
-  embedded = false,
+  bare = false,
 }: {
   title: string;
   description?: string;
   row: GateRulesRow | null;
   projectId: Id | null;
   canEdit: boolean;
-  embedded?: boolean;
+  /** only the well (inside the project section); otherwise the editor is its own section */
+  bare?: boolean;
 }) {
   const catalog = useCatalog();
   const save = useSaveGateRules();
@@ -129,8 +129,37 @@ function RuleSetEditor({
       toast.error(t('couldNotSaveTheRules'), { description: (err as Error).message });
     }
   };
-  const body = (
-    <div className="space-y-4">
+  // the form sits in the faint well, its actions in the well's footer row (DESIGN.md "Settings sections");
+  // deleting a project's rules is destructive, so it sits at the far left of that row
+  const well = (
+    <SettingsWell
+      actionsStart={
+        canEdit &&
+        projectId &&
+        row && (
+          <Button
+            variant="ghost"
+            icon={<Trash2 className="size-4" />}
+            loading={remove.isPending}
+            onClick={() =>
+              void remove.mutateAsync(projectId).then(
+                () => toast.success(t('projectRulesDeleted')),
+                (err: Error) => toast.error(t('couldNotDeleteTheRules'), { description: err.message }),
+              )
+            }
+          >
+            {t('deleteProjectRules')}
+          </Button>
+        )
+      }
+      actions={
+        canEdit && (
+          <Button variant="primary" disabled={!!error} loading={save.isPending} onClick={() => void onSave()}>
+            {t('save')}
+          </Button>
+        )
+      }
+    >
       <div className="flex flex-wrap gap-1.5" aria-label={t('currentRules')}>
         {summary.length ? summary.map((line) => <Badge key={line}>{line}</Badge>) : <span className="text-xs text-muted">{t('noExtraRules')}</span>}
       </div>
@@ -178,35 +207,13 @@ function RuleSetEditor({
           <Switch checked={form.independentReview} label={t('independentReview')} onChange={(v) => patch({ independentReview: v })} />
         </div>
       </fieldset>
-      {canEdit && (
-        <div className="flex flex-wrap justify-end gap-2">
-          {projectId && row && (
-            <Button
-              variant="ghost"
-              icon={<Trash2 className="size-4" />}
-              loading={remove.isPending}
-              onClick={() =>
-                void remove.mutateAsync(projectId).then(
-                  () => toast.success(t('projectRulesDeleted')),
-                  (err: Error) => toast.error(t('couldNotDeleteTheRules'), { description: err.message }),
-                )
-              }
-            >
-              {t('deleteProjectRules')}
-            </Button>
-          )}
-          <Button variant="primary" disabled={!!error} loading={save.isPending} onClick={() => void onSave()}>
-            {t('save')}
-          </Button>
-        </div>
-      )}
-    </div>
+    </SettingsWell>
   );
   // the organization's rules are a flat section (D69): the heading, then the form in the faint well
-  if (embedded) return body;
+  if (bare) return well;
   return (
     <ListSection title={title} description={description}>
-      <div className="rounded-xl bg-fill p-4">{body}</div>
+      {well}
     </ListSection>
   );
 }

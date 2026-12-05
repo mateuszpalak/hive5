@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { LimitVisibility, TeamSettings } from '@hive/contracts';
+import type { LimitVisibility, TeamSettings, TeamSettingsBody } from '@hive/contracts';
 import { api, RunnerField, useSession } from '@/shell';
-import { Button, Field, Input, ListSection, Select, Spinner, Switch, toast } from '@/ui';
+import { Button, Field, Input, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { OrgMembersResponse } from '@hive/contracts';
 import { useSaveTeamSettings, useTeamSettings } from './api';
@@ -27,15 +27,41 @@ export function TeamSettingsPanel() {
   const others = (members.data?.members ?? []).filter((m) => m.userId !== user.id);
   const set = <K extends keyof TeamSettings>(k: K, v: TeamSettings[K]) => setDraft({ ...draft, [k]: v });
   const toggle = (k: 'selectedUserIds' | 'autoAcceptFrom', id: string) => set(k, draft[k].includes(id) ? draft[k].filter((x) => x !== id) : [...draft[k], id]);
-  const submit = () =>
-    save.mutate(draft, {
+  // each section's well has its own Save in its footer row (DESIGN.md "Settings sections"); the body
+  // is a partial patch, so a section saves only its own fields and keeps the other section's draft
+  const submit = (section: 'share' | 'requests') => {
+    const body: TeamSettingsBody =
+      section === 'share'
+        ? { visibility: draft.visibility, selectedUserIds: draft.selectedUserIds }
+        : {
+            acceptsRequests: draft.acceptsRequests,
+            autoAcceptFrom: draft.autoAcceptFrom,
+            autoAcceptMinFree5h: draft.autoAcceptMinFree5h,
+            autoAcceptMaxTurns: draft.autoAcceptMaxTurns,
+            defaultRunner: draft.defaultRunner,
+          };
+    save.mutate(body, {
       onSuccess: () => toast.success(t('saved')),
       onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
     });
+  };
+  const saveButton = (section: 'share' | 'requests') => (
+    <Button variant="primary" loading={save.isPending && 'visibility' in (save.variables ?? {}) === (section === 'share')} disabled={save.isPending} onClick={() => submit(section)}>
+      {t('save')}
+    </Button>
+  );
   return (
     <div className="space-y-8">
-      <ListSection title={t('share.title')} description={t('share.description')}>
-        <div className="space-y-3 rounded-xl bg-fill p-4">
+      <ListSection
+        title={t('share.title')}
+        description={t('share.description')}
+        actions={
+          <a href="/team">
+            <Button variant="ghost">{t('teamLimits')}</Button>
+          </a>
+        }
+      >
+        <SettingsWell actions={saveButton('share')}>
           <Field label={t('share.field')}>
             {(p) => (
               <Select {...p} value={draft.visibility} onChange={(e) => set('visibility', e.target.value as LimitVisibility)}>
@@ -57,10 +83,10 @@ export function TeamSettingsPanel() {
               ))}
             </ul>
           )}
-        </div>
+        </SettingsWell>
       </ListSection>
       <ListSection title={t('requests.title')} description={t('requests.description')}>
-        <div className="space-y-3 rounded-xl bg-fill p-4">
+        <SettingsWell actions={saveButton('requests')}>
           <label className="flex items-center gap-3 text-sm">
             <Switch checked={draft.acceptsRequests} onChange={(v) => set('acceptsRequests', v)} label={t('requests.switch')} />
             {t('requests.accepts')}
@@ -107,16 +133,8 @@ export function TeamSettingsPanel() {
               )}
             </Field>
           </div>
-        </div>
+        </SettingsWell>
       </ListSection>
-      <div className="flex justify-end gap-2">
-        <a href="/team">
-          <Button variant="ghost">{t('teamLimits')}</Button>
-        </a>
-        <Button variant="primary" loading={save.isPending} onClick={submit}>
-          {t('save')}
-        </Button>
-      </div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { ArrowRight, CircleCheck, CircleSlash, Forward, Gauge, Hash, PauseCircle
 import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type AgentChainSettings, type ChainBrake, type Id, type LimitPause, type LimitPauseAction } from '@hive/contracts';
 import { Link } from '@tanstack/react-router';
 import { api, HandoffDialog, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
-import { Badge, Button, cn, Dialog, Field, formatRenewsAt, formatRenewsIn, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, Spinner, toast } from '@/ui';
+import { Badge, Button, cn, Dialog, Field, formatRenewsAt, formatRenewsIn, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { OrgAutonomyCard } from './autonomy';
 import { guardMessages } from './guard.messages';
@@ -722,12 +722,10 @@ function ChainBrakeForm() {
   return (
     <div className="space-y-8">
       <ListSection title={t('settings.brake')} description={t('settings.brakeHelp')}>
-        <div className="space-y-3">
-          <LimitsFields idPrefix="chain-org" value={current} onChange={setForm} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted">
-              {settings.orgIsDefault ? t('settings.defaults', { runs: DEFAULT_AGENT_CHAIN_LIMITS.maxRuns, percent: DEFAULT_AGENT_CHAIN_LIMITS.maxFiveHourPercent }) : t('settings.sameChain')}
-            </p>
+        {/* the form sits in the faint well, its actions in the well's footer row (DESIGN.md "Settings sections") */}
+        <SettingsWell
+          actionsStart={settings.orgIsDefault ? t('settings.defaults', { runs: DEFAULT_AGENT_CHAIN_LIMITS.maxRuns, percent: DEFAULT_AGENT_CHAIN_LIMITS.maxFiveHourPercent }) : t('settings.sameChain')}
+          actions={
             <Button
               variant="primary"
               disabled={!parsed || save.isPending}
@@ -736,8 +734,10 @@ function ChainBrakeForm() {
             >
               {t('save')}
             </Button>
-          </div>
-        </div>
+          }
+        >
+          <LimitsFields idPrefix="chain-org" value={current} onChange={setForm} />
+        </SettingsWell>
       </ListSection>
 
       <ListSection title={t('settings.exceptions')} description={t('settings.exceptionsHelp')} actions={settings.channels.length > 0 && addButton}>

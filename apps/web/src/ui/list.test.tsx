@@ -10,7 +10,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
-import { ListEmpty, ListGroup, ListRow, SettingRow } from './List';
+import { ListEmpty, ListGroup, ListRow, SettingRow, SettingsWell } from './List';
 import { Tabs } from './Tabs';
 
 afterEach(cleanup);
@@ -129,5 +129,39 @@ describe('<SettingRow> (D69)', () => {
     const hint = screen.getByText('Someone tagged you in a channel or thread.');
     expect(hint.className).not.toContain('truncate');
     expect(row.contains(screen.getByRole('button', { name: 'toggle' }))).toBe(true);
+  });
+});
+
+describe('<SettingsWell> (D69, Settings sections)', () => {
+  it('puts the fields in the faint well and the actions in its footer row under a hairline', () => {
+    render(
+      <SettingsWell actionsStart={<span>Unsaved changes</span>} actions={<button type="button">Save</button>}>
+        <input aria-label="Name" />
+      </SettingsWell>,
+    );
+    const well = document.querySelector('[data-settings-well]')!;
+    expect(well.className).toContain('rounded-xl');
+    expect(well.className).toContain('bg-fill');
+    const footer = well.querySelector('[data-settings-actions]')!;
+    expect(footer.className).toContain('border-t');
+    expect(footer.className).toContain('border-border-faint');
+    expect(footer.className).toContain('justify-end');
+    // the start slot sits at the far left, the actions after it
+    expect(footer.firstElementChild?.className).toContain('mr-auto');
+    expect(footer.textContent).toBe('Unsaved changesSave');
+  });
+
+  it('draws no footer row without actions, and is the form with as="form"', () => {
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(
+      <SettingsWell as="form" onSubmit={onSubmit} aria-label="Profile">
+        <input aria-label="Name" />
+      </SettingsWell>,
+    );
+    const form = screen.getByRole('form', { name: 'Profile' });
+    expect(form.hasAttribute('data-settings-well')).toBe(true);
+    expect(form.querySelector('[data-settings-actions]')).toBeNull();
+    fireEvent.submit(form);
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 });

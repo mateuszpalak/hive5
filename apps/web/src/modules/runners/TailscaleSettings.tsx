@@ -9,7 +9,7 @@ import {
   type TailscaleConnectBody,
 } from '@hive/contracts';
 import { formatDateParts, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Field, Input, ListSection, Spinner, Switch, Tabs, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Field, Input, ListSection, SettingsWell, Spinner, Switch, Tabs, toast } from '@/ui';
 import { useConnectTailscale, useDisconnectTailscale, useTailscaleIntegration } from './vps-api';
 import { vpsMessages } from './vps.messages';
 
@@ -64,15 +64,33 @@ export function TailscalePanel() {
   const s = status.data;
 
   let content: React.ReactNode;
-  if (supported === false) content = <p className="p-4 text-sm text-muted">{t('ts.unsupported')}</p>;
-  else if (!admin) content = <p className="p-4 text-sm text-muted">{t('ts.adminOnly')}</p>;
+  // every state is the faint well; a form's actions are the well's footer row (DESIGN.md "Settings sections")
+  if (supported === false)
+    content = (
+      <SettingsWell>
+        <p className="text-sm text-muted">{t('ts.unsupported')}</p>
+      </SettingsWell>
+    );
+  else if (!admin)
+    content = (
+      <SettingsWell>
+        <p className="text-sm text-muted">{t('ts.adminOnly')}</p>
+      </SettingsWell>
+    );
   else if (status.isLoading)
     content = (
-      <div className="flex justify-center p-6">
-        <Spinner />
-      </div>
+      <SettingsWell>
+        <div className="flex justify-center py-2">
+          <Spinner />
+        </div>
+      </SettingsWell>
     );
-  else if (status.error) content = <p className="p-4 text-sm text-danger">{(status.error as Error).message}</p>;
+  else if (status.error)
+    content = (
+      <SettingsWell>
+        <p className="text-sm text-danger">{(status.error as Error).message}</p>
+      </SettingsWell>
+    );
   else if (!s?.connected || editing)
     content = (
       <TailscaleConnectForm
@@ -83,7 +101,19 @@ export function TailscalePanel() {
     );
   else
     content = (
-      <div className="space-y-3 p-4 text-sm">
+      <SettingsWell
+        className="text-sm"
+        actionsStart={
+          <Button variant="ghost" onClick={() => setConfirming(true)}>
+            {t('ts.disconnect')}
+          </Button>
+        }
+        actions={
+          <Button variant={s.secretReadable ? 'outline' : 'primary'} onClick={() => setEditing(true)}>
+            {s.secretReadable ? t('ts.replace') : t('ts.reconnect')}
+          </Button>
+        }
+      >
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
           <dt className="text-muted">{t('ts.kind')}</dt>
           <dd>{t(s.authKind === 'oauth' ? 'ts.kind.oauth' : 'ts.kind.api_key')}</dd>
@@ -97,15 +127,7 @@ export function TailscalePanel() {
         </dl>
         <p className="text-xs text-muted">{t('ts.connectedAt', { when: formatDateParts(s.connectedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
         {!s.secretReadable && <p className="text-sm">{t('ts.unreadable')}</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button variant={s.secretReadable ? 'outline' : 'primary'} onClick={() => setEditing(true)}>
-            {s.secretReadable ? t('ts.replace') : t('ts.reconnect')}
-          </Button>
-          <Button variant="ghost" onClick={() => setConfirming(true)}>
-            {t('ts.disconnect')}
-          </Button>
-        </div>
-      </div>
+      </SettingsWell>
     );
 
   const chip =
@@ -119,10 +141,8 @@ export function TailscalePanel() {
 
   return (
     <ListSection title={t('ts.title')} description={t('ts.description')} actions={chip}>
-      <div className="rounded-xl bg-fill">
-        {content}
-        <p className="border-t border-border-faint px-4 py-3 text-xs text-muted">{t('ts.docs')}</p>
-      </div>
+      {content}
+      <p className="text-xs text-muted">{t('ts.docs')}</p>
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}
@@ -171,13 +191,25 @@ export function TailscaleConnectForm({ onDone, onCancel, initialTailnet, initial
   };
 
   return (
-    <form
-      className="space-y-4 p-4"
+    <SettingsWell
+      as="form"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
       autoComplete="off"
+      actions={
+        <>
+          {onCancel && (
+            <Button variant="ghost" onClick={onCancel}>
+              {t('cancel')}
+            </Button>
+          )}
+          <Button type="submit" variant="primary" loading={connect.isPending}>
+            {t('ts.connect')}
+          </Button>
+        </>
+      }
     >
       <Tabs
         variant="pill"
@@ -240,16 +272,6 @@ export function TailscaleConnectForm({ onDone, onCancel, initialTailnet, initial
           {error}
         </p>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
-        {onCancel && (
-          <Button variant="ghost" onClick={onCancel}>
-            {t('cancel')}
-          </Button>
-        )}
-        <Button type="submit" variant="primary" loading={connect.isPending}>
-          {t('ts.connect')}
-        </Button>
-      </div>
-    </form>
+    </SettingsWell>
   );
 }
