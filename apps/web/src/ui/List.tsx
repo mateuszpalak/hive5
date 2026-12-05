@@ -1,4 +1,4 @@
-import type { HTMLAttributes, MouseEvent, ReactNode } from 'react';
+import type { FormHTMLAttributes, HTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { cn } from './cn';
 
@@ -202,6 +202,56 @@ export function SettingRow({
       </div>
       {children && <div className="mt-2 space-y-2">{children}</div>}
     </li>
+  );
+}
+
+type SettingsWellProps = {
+  /** the section's actions (Undo / Reset ghost, other outline, Save primary), right-aligned in the footer row */
+  actions?: ReactNode;
+  /** the far left of the footer row: a destructive action (Disconnect) or a short status ("Unsaved changes", "Updated …") */
+  actionsStart?: ReactNode;
+  /** no padding around the body, for a body that pads itself (a nested list with its own rows) */
+  flush?: boolean;
+  children?: ReactNode;
+  className?: string;
+};
+
+/**
+ * The faint well of a Settings section's form (D69, docs/DESIGN.md "Settings sections"): radius 12,
+ * `bg-fill`, the fields padded inside, and the section's actions as the well's footer row under a
+ * `border-border-faint` hairline. Every Settings section with an actions row uses it, so the row looks
+ * the same in every panel. `as="form"` makes the well the form (Enter submits, a submit button in
+ * `actions` works); other props go to the form.
+ */
+export function SettingsWell({
+  as = 'div',
+  actions,
+  actionsStart,
+  flush,
+  children,
+  className,
+  ...rest
+}: SettingsWellProps & ({ as?: 'div' } | ({ as: 'form' } & Omit<FormHTMLAttributes<HTMLFormElement>, keyof SettingsWellProps>))) {
+  const body = (
+    <>
+      <div className={cn(!flush && 'space-y-4 p-4')}>{children}</div>
+      {(actions || actionsStart) && (
+        <div data-settings-actions className="flex flex-wrap items-center justify-end gap-2 border-t border-border-faint px-4 py-3">
+          {actionsStart && <div className="mr-auto flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted">{actionsStart}</div>}
+          {actions}
+        </div>
+      )}
+    </>
+  );
+  const cls = cn('rounded-xl bg-fill', className);
+  return as === 'form' ? (
+    <form data-settings-well className={cls} {...(rest as FormHTMLAttributes<HTMLFormElement>)}>
+      {body}
+    </form>
+  ) : (
+    <div data-settings-well className={cls}>
+      {body}
+    </div>
   );
 }
 

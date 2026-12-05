@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import { effectiveEgress, parseEgressEntry, type EgressOrgPolicy, type EgressProjectOverride, type EgressProjectPolicy, type EgressSettingsResponse, type Id } from '@hive/contracts';
 import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
 import { egressMessages } from './egress.messages';
 import { networkMessages } from './network.messages';
 import { relativeTime } from './format';
@@ -170,7 +170,23 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
       description={t('description')}
       actions={<Badge tone={data.org.enforced ? 'success' : 'neutral'}>{data.org.enforced ? t('state.restricted') : t('state.open')}</Badge>}
     >
-      <div className="space-y-4">
+      {/* the form sits in the faint well, its actions in the well's footer row (DESIGN.md "Settings sections") */}
+      <SettingsWell
+        actionsStart={data.updatedAt ? t('updated', { when: relativeTime(data.updatedAt) }) : undefined}
+        actions={
+          data.canManage && (
+            <>
+              <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(data.org)}>
+                {t('reset')}
+              </Button>
+              {/* PLQ-560: the unsaved default can be saved as it is, which makes it binding */}
+              <Button variant="primary" loading={save.isPending} disabled={!dirty && data.updatedAt !== null} onClick={() => save.mutate(draft)}>
+                {t('save')}
+              </Button>
+            </>
+          )
+        }
+      >
         {!data.canManage && <p className="text-sm text-muted">{t('adminOnly')}</p>}
         <SwitchRow label={t('enforce')} help={t('enforceHelp')} checked={draft.enforced} disabled={ro} onChange={(enforced) => setDraft({ ...draft, enforced })} />
         {draft.enforced && (
@@ -185,21 +201,7 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
           <EntryChips entries={draft.allow} empty={t('noEntries')} {...(ro ? {} : { onRemove: (e: string) => setDraft({ ...draft, allow: draft.allow.filter((x) => x !== e) }) })} />
         </div>
         <AgentPermissions draft={draft} disabled={ro} onChange={setDraft} />
-        <div className="flex flex-col gap-2 border-t border-border-faint pt-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-muted">{data.updatedAt ? t('updated', { when: relativeTime(data.updatedAt) }) : ''}</p>
-          {data.canManage && (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(data.org)}>
-                {t('reset')}
-              </Button>
-              {/* PLQ-560: the unsaved default can be saved as it is, which makes it binding */}
-              <Button variant="primary" loading={save.isPending} disabled={!dirty && data.updatedAt !== null} onClick={() => save.mutate(draft)}>
-                {t('save')}
-              </Button>
-            </div>
-          )}
-        </div>
-      </div>
+      </SettingsWell>
     </ListSection>
   );
 }
