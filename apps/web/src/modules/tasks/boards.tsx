@@ -128,12 +128,13 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
           </Button>
         }
       >
-        <ul className="space-y-2">
+        {/* D69: one grouped list, rows split by hairlines, no card per board */}
+        <ul className="divide-y divide-border-faint rounded-xl bg-fill">
           {boards.map((b, i) => {
             const d = drafts[b.id] ?? draftOf(b);
             const set = (patch: Partial<Draft>) => setDrafts((all) => ({ ...all, [b.id]: { ...d, ...patch } }));
             return (
-              <li key={b.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-2/50 p-2 sm:flex-nowrap">
+              <li key={b.id} className="flex flex-wrap items-center gap-2 px-2 py-2 sm:flex-nowrap">
                 <div className="flex shrink-0 flex-col">
                   <Button variant="ghost" size="icon-sm" aria-label={tr('moveUp')} onClick={() => move(i, -1)} disabled={i === 0 || m.reorder.isPending}>
                     <ArrowUp className="size-3.5" />
@@ -233,7 +234,7 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
           })}
         </ul>
 
-        <form onSubmit={add} className="mt-4 space-y-3 rounded-xl border border-border p-3">
+        <form onSubmit={add} className="mt-6 space-y-3 rounded-xl bg-fill p-4">
           <h3 className="text-sm font-semibold">{tr('newBoard')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={tr('name')}>{(p) => <Input {...p} value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} placeholder={tr('eGPaymentsTeam')} />}</Field>
