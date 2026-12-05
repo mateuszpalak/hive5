@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleHelp, ShieldCheck, XCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession, detectMac, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from '@/shell';
-import { Badge, Button, Card, cn, Textarea, toast } from '@/ui';
+import { Badge, Button, cn, Textarea, toast } from '@/ui';
 import { useDecideGate, useRefreshGate, useSetGateCriterion } from './api';
 import { gateDecisionState, voteFeedback } from './gate-decision';
 import { hasCiRequirement } from './gate-logic';
@@ -26,7 +26,7 @@ export function GateHelp({ className }: { className?: string }) {
         <CircleHelp className="size-3.5" aria-hidden />
         {tr('whatIsAGate')}
       </summary>
-      <p className="mt-1.5 max-w-prose rounded-lg bg-surface-2 px-3 py-2 text-xs leading-relaxed text-muted">{tr('aGateIsACheckpoint')}</p>
+      <p className="mt-1.5 max-w-prose rounded-lg bg-fill px-3 py-2 text-xs leading-relaxed text-muted">{tr('aGateIsACheckpoint')}</p>
     </details>
   );
 }
@@ -129,11 +129,14 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
     void tick.mutateAsync({ nodeId: approval.nodeId, itemId, checked }).catch((err: Error) => toast.error(tr('couldNotSaveTheCriterion'), { description: err.message }));
 
   return (
-    <Card className="space-y-3 p-3" data-testid="gate-decision">
+    // the quiet card (D70), like the gate summary in chat: pending ("waiting for a person", amber) and decided differ by the chip, never by a fill
+    <section className="card-quiet space-y-3 p-3" data-testid="gate-decision">
       <div className="flex items-center gap-2">
-        <ShieldCheck className="size-4 shrink-0 text-warning" aria-hidden />
+        <span className="card-quiet-icon" aria-hidden>
+          <ShieldCheck />
+        </span>
         <span className="min-w-0 flex-1 font-medium">{approval.title}</span>
-        <Badge tone={approval.status === 'approved' ? 'success' : approval.status === 'rejected' ? 'danger' : approval.status === 'pending' ? 'warning' : 'neutral'}>
+        <Badge tone={approval.status === 'approved' ? 'success' : approval.status === 'rejected' ? 'danger' : approval.status === 'pending' ? 'waiting' : 'neutral'}>
           {approval.status === 'approved' ? tr('gatePassed') : approval.status === 'rejected' ? tr('gateRejected') : approval.status === 'pending' ? tr('waitingForADecision') : tr('closed')}
         </Badge>
       </div>
@@ -181,11 +184,11 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
       </div>
       <AgentOpinions opinions={approval.agentOpinions ?? []} memberName={memberName} />
       {approval.decisions.length > 0 && (
-        <ul className="space-y-1.5 border-t border-border pt-2">
+        <ul className="space-y-1.5 border-t border-border-faint pt-2">
           {approval.decisions.map((d, i) => (
             <li key={i} className="text-sm">
-              <span className={cn('font-medium', d.decision === 'approve' ? 'text-success' : 'text-danger')}>{d.decision === 'approve' ? tr('approved2') : tr('rejected2')}</span>{' '}
-              {memberName(d.userId)} <span className="text-xs text-subtle">{formatDateTime(d.at)}</span>
+              <Badge tone={d.decision === 'approve' ? 'success' : 'danger'}>{d.decision === 'approve' ? tr('approved2') : tr('rejected2')}</Badge> {memberName(d.userId)}{' '}
+              <span className="text-xs text-subtle">{formatDateTime(d.at)}</span>
               {approval.card && d.decision === 'approve' && approval.status === 'pending' && !approval.card.countedApproverIds.includes(d.userId) && (
                 <span className="ml-1 text-xs text-warning">{tr('doesNotCountTheAuthor')}</span>
               )}
@@ -195,7 +198,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
         </ul>
       )}
       {mayDecide && (
-        <div className="space-y-2 border-t border-border pt-3">
+        <div className="space-y-2 border-t border-border-faint pt-3">
           <Textarea
             ref={commentRef}
             aria-label={rejecting ? tr('whatNeedsFixing') : tr('comment')}
@@ -268,6 +271,6 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
         </div>
       )}
       {current && !mayDecide && approval.status === 'pending' && <p className="text-xs text-muted">{access?.reason ?? tr('youAreNotAnApprover')}</p>}
-    </Card>
+    </section>
   );
 }

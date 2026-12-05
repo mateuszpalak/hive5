@@ -5,7 +5,7 @@ import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useNodesSt
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
 import { parseRunnerHold, reviewViewOfStepOutput, type Id, type RunnerHold } from '@hive/contracts';
 import { DeviceWaitNotice, HandoffButton, ModelChip, ModuleSlot, ReviewFindingsPanel, slotEntries, useProviderNames, useSession } from '@/shell';
-import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, ListGroup, ListRow, Markdown, PageHeader, pillClass, Tabs, Textarea, toast } from '@/ui';
 import { celebrate } from '@/ui/celebrate';
 import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useRetryRunnerHold, useReviewStep, useRunDetail, useSkipReviewer } from './api';
 import { celebrationFor, celebrationSnapshot, type CelebrationSnapshot } from './gate-decision';
@@ -173,85 +173,93 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface px-3 py-2.5 sm:px-4">
-        <Link to="/workflows" search={{ tab: 'runs' } as never} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label={tr('backToRuns')}>
-          <ArrowLeft className="size-4" />
-        </Link>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-base font-semibold">{run.workflowName}</h1>
+      {/* docs/DESIGN.md "Page header": flat on the content plane; the run's state and meta are chips in the row under the title */}
+      <RunHeader
+        back={
+          <Link to="/workflows" search={{ tab: 'runs' } as never} aria-label={tr('backToRuns')} title={tr('backToRuns')}>
+            <ArrowLeft />
+          </Link>
+        }
+        title={run.workflowName}
+        actions={
+          <>
+            {detail.workflow && (
+              <Link
+                to="/workflows/$workflowId"
+                params={{ workflowId: detail.workflow.id }}
+                className="inline-flex h-control-md items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors hover:bg-hover hover:text-fg"
+              >
+                <Pencil className="size-3.5" />
+                <span className="hidden sm:inline">{tr('editWorkflow')}</span>
+              </Link>
+            )}
+            {active && (
+              <Button size="sm" variant="outline" icon={<Ban className="size-4" />} onClick={() => setConfirmCancel(true)}>
+                {tr('cancel')}
+              </Button>
+            )}
+            {(run.status === 'failed' || run.status === 'cancelled') && (
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<RotateCcw className="size-4" />}
+                loading={retry.isPending}
+                onClick={() => void retry.mutateAsync({}).catch((err: Error) => toast.error(tr('couldNotRetry'), { description: err.message }))}
+              >
+                {tr('retry')}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
+          <span className="inline-flex flex-wrap items-center gap-1.5">
             <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
             <Badge>v{run.workflowVersion}</Badge>
             {run.longFlow && <LongFlowChip />}
+          </span>
+          <span>{tr('start', { dateTime: formatDateTime(run.startedAt) })}</span>
+          <span>{tr('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
+          <ProvenanceInline run={run} catalog={catalog} />
+          {task?.title && <span className="truncate">{tr('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
+        </div>
+        <RevisionLinks run={run} graph={graph} />
+        {/* D15: the error is text beside the status chip, not a red band */}
+        {run.error && (
+          <p className="flex items-start gap-1.5 text-sm text-fg">
+            <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+            <span className="min-w-0 break-words">{withSettingsLinks(run.error)}</span>
+          </p>
+        )}
+        {pending.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-sm">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <ShieldCheck className="size-4 text-waiting-ink" aria-hidden />
+              {tr('waitingForADecision2')}
+            </span>
+            {pending.map((a) => (
+              <button key={a.id} type="button" onClick={() => setSelected(a.nodeId)} className={pillClass(selected === a.nodeId)}>
+                {a.title}
+              </button>
+            ))}
           </div>
-          <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
-            <span>{tr('start', { dateTime: formatDateTime(run.startedAt) })}</span>
-            <span>{tr('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
-            <ProvenanceInline run={run} catalog={catalog} />
-            {task?.title && <span className="truncate">{tr('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
+        )}
+        {toReview.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-sm" role="status">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <SearchCheck className="size-4 text-(--wf-review)" aria-hidden />
+              {tr('reviewManually')}
+            </span>
+            {toReview.map((st) => (
+              <button key={st.id} type="button" onClick={() => setSelected(st.nodeId)} className={pillClass(selected === st.nodeId)}>
+                {graph.nodes.find((n) => n.id === st.nodeId)?.label || st.nodeId}
+              </button>
+            ))}
           </div>
-          <RevisionLinks run={run} graph={graph} />
-        </div>
-        <div className="flex items-center gap-2">
-          {detail.workflow && (
-            <Link
-              to="/workflows/$workflowId"
-              params={{ workflowId: detail.workflow.id }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg"
-            >
-              <Pencil className="size-3.5" />
-              <span className="hidden sm:inline">{tr('editWorkflow')}</span>
-            </Link>
-          )}
-          {active && (
-            <Button size="sm" variant="outline" icon={<Ban className="size-4" />} onClick={() => setConfirmCancel(true)}>
-              {tr('cancel')}
-            </Button>
-          )}
-          {(run.status === 'failed' || run.status === 'cancelled') && (
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<RotateCcw className="size-4" />}
-              loading={retry.isPending}
-              onClick={() => void retry.mutateAsync({}).catch((err: Error) => toast.error(tr('couldNotRetry'), { description: err.message }))}
-            >
-              {tr('retry')}
-            </Button>
-          )}
-        </div>
-      </div>
-      {run.error && (
-        <div className="flex items-start gap-2 border-b border-border bg-danger-soft px-4 py-2 text-sm text-danger">
-          <XCircle className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 break-words">{withSettingsLinks(run.error)}</span>
-        </div>
-      )}
-      {pending.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm">
-          <ShieldCheck className="size-4 text-warning" />
-          <span className="font-medium">{tr('waitingForADecision2')}</span>
-          {pending.map((a) => (
-            <button key={a.id} type="button" onClick={() => setSelected(a.nodeId)} className="rounded-md bg-surface px-2 py-0.5 text-sm font-medium ring-1 ring-border hover:ring-accent">
-              {a.title}
-            </button>
-          ))}
-        </div>
-      )}
+        )}
+      </RunHeader>
 
-      {toReview.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-(--wf-review)/10 px-4 py-2 text-sm" role="status">
-          <SearchCheck className="size-4 text-(--wf-review)" />
-          <span className="font-medium">{tr('reviewManually')}</span>
-          {toReview.map((st) => (
-            <button key={st.id} type="button" onClick={() => setSelected(st.nodeId)} className="rounded-md bg-surface px-2 py-0.5 text-sm font-medium ring-1 ring-border hover:ring-accent">
-              {graph.nodes.find((n) => n.id === st.nodeId)?.label || st.nodeId}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="relative flex min-h-0 flex-1 flex-col border-t border-border-faint lg:flex-row">
         <div className="relative flex min-h-[340px] flex-1 flex-col">
           <Legend />
           <div className="relative min-h-0 flex-1">
@@ -279,7 +287,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
           </div>
         </div>
         {/* the step's details and decisions: the run page's own panel next to the graph (below it on narrow screens), D61 */}
-        <aside aria-label={tr('stepDetails')} className="flex max-h-[55%] min-h-0 flex-col border-t border-border bg-surface lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
+        <aside aria-label={tr('stepDetails')} className="flex max-h-[55%] min-h-0 flex-col border-t border-border-faint lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
           <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
         </aside>
       </div>
@@ -299,6 +307,20 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
         }
       />
     </div>
+  );
+}
+
+/**
+ * The run page's header (docs/DESIGN.md "Page header"): `PageHeader` with the back link, the title
+ * and the actions, then the run's chips and meta in rows under it, flat on the content plane (no
+ * band, no border). Full width, so it lines up with the graph below.
+ */
+export function RunHeader({ back, title, actions, children }: { back: ReactNode; title: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+  return (
+    <>
+      <PageHeader width="full" back={back} title={title} actions={actions} className="[&>div]:pb-2 sm:[&>div]:pb-2" />
+      {children && <div className="w-full shrink-0 space-y-1.5 px-4 pb-3 sm:px-6">{children}</div>}
+    </>
   );
 }
 
@@ -359,7 +381,7 @@ export function Legend() {
   return (
     <div
       aria-label={tr('statusLegend')}
-      className="flex shrink-0 gap-x-3 overflow-x-auto border-b border-border bg-surface px-4 py-1.5 text-[11px] whitespace-nowrap text-muted scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible"
+      className="flex shrink-0 gap-x-3 overflow-x-auto border-b border-border-faint px-4 py-1.5 text-[11px] whitespace-nowrap text-muted scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible"
     >
       {LEGEND_STATUSES.map((s) => {
         const m = STEP_STATUS_META[s];
@@ -408,8 +430,12 @@ function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: str
   );
 }
 
+/** a small muted heading in the step panel (sentence case, like a list group's label) */
+const SECTION_LABEL = 'text-xs font-medium text-muted';
+
+/** output, input and context: a plain mono block on the faint fill */
 function JsonBlock({ value }: { value: unknown }) {
-  return <pre className="overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{JSON.stringify(value, null, 2)}</pre>;
+  return <pre className="overflow-x-auto rounded-lg bg-fill p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{JSON.stringify(value, null, 2)}</pre>;
 }
 
 function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: string; catalog: Catalog | undefined }) {
@@ -454,13 +480,8 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-muted">{tr('attempts')}</span>
           {attempts.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => setAttemptNo(a.attempt)}
-              className={cn('rounded-md px-2 py-0.5 font-medium ring-1', a.id === step?.id ? 'bg-accent-soft ring-accent' : 'ring-border hover:bg-surface-2')}
-            >
-              #{a.attempt} <span className={cn('ml-0.5 inline-block size-1.5 rounded-full align-middle', STEP_STATUS_META[a.status].dot)} />
+            <button key={a.id} type="button" onClick={() => setAttemptNo(a.attempt)} className={pillClass(a.id === step?.id)}>
+              #{a.attempt} <span className={cn('inline-block size-1.5 rounded-full', STEP_STATUS_META[a.status].dot)} />
             </button>
           ))}
         </div>
@@ -487,12 +508,16 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       )}
       {step?.error &&
         (errorShownAbove ? (
-          <p className="flex items-center gap-1.5 text-sm text-danger">
-            <XCircle className="size-4 shrink-0" aria-hidden />
+          <p className="flex items-center gap-1.5 text-sm text-fg">
+            <XCircle className="size-4 shrink-0 text-danger" aria-hidden />
             {tr('thisStepStoppedTheRun')}
           </p>
         ) : (
-          <div className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{withSettingsLinks(step.error)}</div>
+          // D15: the error is text with the status chip above, not a red box
+          <p className="flex items-start gap-1.5 text-sm text-fg">
+            <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+            <span className="min-w-0 break-words">{withSettingsLinks(step.error)}</span>
+          </p>
         ))}
 
       {step && isCurrent && step.status === 'needs_review' && detail.run.status !== 'cancelled' && <ReviewBox runId={detail.run.id} nodeId={nodeId} step={step} run={detail.run} />}
@@ -502,7 +527,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       )}
       {/* PLQ-414: the step waits; its payer (the workflow's acting user) has no account / limit; no fallback */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && typeof step.output?.['payerBlocked'] === 'string' && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+        <div role="status" className="card-quiet flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">
             {step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : step.output['payerBlocked'] === 'no_runner' ? tr('payerBlocked.runner') : tr('payerBlocked.account')}
           </span>
@@ -521,7 +546,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       )}
       {/* PLAN §5a: an agent step that failed (e.g. exhausted Claude limits) can run on a teammate's account */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'failed' && !node.config['remoteAgent'] && !node.config['remoteAgentId'] && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm">
+        <div className="card-quiet flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
           <span className="text-muted">{tr('theAgentDidNotStart')}</span>
           <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
         </div>
@@ -534,15 +559,15 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
         (review ? (
           // the findings above come from this text; keep the full answer one click away
           <details>
-            <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">{tr('fullReviewText')}</summary>
-            <div className="mt-1.5 rounded-lg border border-border p-3 text-sm">
+            <summary className={SECTION_LABEL}>{tr('fullReviewText')}</summary>
+            <div className="card-quiet mt-1.5 p-3 text-sm">
               <Markdown>{result || tr('emptyMarkdown')}</Markdown>
             </div>
           </details>
         ) : (
           <section className="space-y-1.5">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">{tr('result2')}</h4>
-            <div className="rounded-lg border border-border p-3 text-sm">
+            <h4 className={SECTION_LABEL}>{tr('result2')}</h4>
+            <div className="card-quiet p-3 text-sm">
               <Markdown>{result || tr('emptyMarkdown')}</Markdown>
             </div>
           </section>
@@ -550,7 +575,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {output && node.kind !== 'approval' && (result === null || Object.keys(output).length > 1) && (
         // a decision point's output is shown in its box above; the raw JSON stays one click away
         <details className="group" open={result === null && node.kind !== 'decision'}>
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">{tr('output')}</summary>
+          <summary className={SECTION_LABEL}>{tr('output')}</summary>
           <div className="mt-1.5">
             <JsonBlock value={result !== null ? Object.fromEntries(Object.entries(output).filter(([k]) => k !== 'result')) : output} />
           </div>
@@ -558,7 +583,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       )}
       {step && Object.keys(step.input).length > 0 && (
         <details>
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">{tr('inputAfterVariableSubstitution')}</summary>
+          <summary className={SECTION_LABEL}>{tr('inputAfterVariableSubstitution')}</summary>
           <div className="mt-1.5">
             <JsonBlock value={step.input} />
           </div>
@@ -567,17 +592,17 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {step?.log ? (
         // a failed step's log mostly repeats the cause shown above; keep it one click away
         <details className="group" open={!step.error}>
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">
+          <summary className={SECTION_LABEL}>
             {tr('log')}
             {step.error ? ` (${step.log.trim().split('\n').length})` : ''}
           </summary>
-          <pre ref={logRef} className="mt-1.5 max-h-72 overflow-y-auto rounded-lg bg-sidebar p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-sidebar-fg scrollbar-thin">
+          <pre ref={logRef} className="mt-1.5 max-h-72 overflow-y-auto rounded-lg bg-fill p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-fg scrollbar-thin">
             {localizeLog(step.log, step.startedAt ?? detail.run.startedAt)}
           </pre>
         </details>
       ) : (
         <section className="space-y-1.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">{tr('log')}</h4>
+          <h4 className={SECTION_LABEL}>{tr('log')}</h4>
           <p className="text-sm text-muted">{step?.status === 'pending' ? tr('theStepHasNotStarted') : tr('noEntries')}</p>
         </section>
       )}
@@ -606,15 +631,19 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
     }
   };
   return (
-    <Card className="space-y-3 border-(--wf-review)/60 p-3" data-testid="review-box">
+    // the quiet card (D70): the state is the chip, never a coloured border
+    <section className="card-quiet space-y-3 p-3" data-testid="review-box">
       <div className="flex items-center gap-2">
-        <SearchCheck className="size-4 text-(--wf-review)" />
-        <span className="font-medium">{tr('reviewManually2')}</span>
+        <span className="card-quiet-icon" aria-hidden>
+          <SearchCheck />
+        </span>
+        <span className="min-w-0 flex-1 font-medium">{tr('reviewManually2')}</span>
+        <Badge tone={STEP_STATUS_META.needs_review.tone}>{STEP_STATUS_META.needs_review.label}</Badge>
       </div>
       {step.review?.reason && <p className="text-sm whitespace-pre-wrap">{step.review.reason}</p>}
       {step.idempotencyKey && <p className="text-xs text-muted">{rich('idempotencyKey', { key: <code className="font-mono break-all">{step.idempotencyKey}</code> })}</p>}
       {mayDecide ? (
-        <div className="space-y-2 border-t border-border pt-3">
+        <div className="space-y-2 border-t border-border-faint pt-3">
           <Textarea aria-label={tr('comment')} rows={2} placeholder={rejecting ? tr('whyReject') : tr('whatWasCheckedOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />
           <div className="flex flex-wrap justify-end gap-2">
             {rejecting ? (
@@ -645,7 +674,7 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
       ) : (
         <p className="text-xs text-muted">{tr('thePersonWhoStartedThe2')}</p>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -657,7 +686,7 @@ function ManualResultBox({ runId, nodeId, hasArtifact }: { runId: Id; nodeId: st
   const [comment, setComment] = useState('');
   if (!open) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm">
+      <div className="card-quiet flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
         <span className="text-muted">{tr('youCanFillInThe')}</span>
         <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setOpen(true)}>
           {tr('fillInManually')}
@@ -676,7 +705,7 @@ function ManualResultBox({ runId, nodeId, hasArtifact }: { runId: Id; nodeId: st
     }
   };
   return (
-    <Card className="space-y-2 p-3">
+    <div className="card-quiet space-y-2 p-3">
       <div className="text-sm font-medium">{tr('stepResultMarkdown')}</div>
       <Textarea aria-label={tr('stepResult')} rows={8} value={output} onChange={(e) => setOutput(e.target.value)} placeholder={tr('eGThePrdOr')} />
       {hasArtifact && <p className="text-xs text-muted">{tr('theTextIsSavedAs')}</p>}
@@ -689,7 +718,7 @@ function ManualResultBox({ runId, nodeId, hasArtifact }: { runId: Id; nodeId: st
           {tr('saveAndContinue')}
         </Button>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -700,10 +729,12 @@ function HumanTaskBox({ runId, nodeId, step, canComplete }: { runId: Id; nodeId:
   const taskNumber = typeof output['taskNumber'] === 'number' ? output['taskNumber'] : null;
   const taskId = typeof output['taskId'] === 'string' ? output['taskId'] : null;
   return (
-    <Card className="space-y-3 p-3">
+    <section className="card-quiet space-y-3 p-3">
       <div className="flex items-center gap-2">
-        <ClipboardCheck className="size-4 text-success" />
-        <span className="font-medium">{typeof output['title'] === 'string' ? output['title'] : tr('taskForAPerson')}</span>
+        <span className="card-quiet-icon" aria-hidden>
+          <ClipboardCheck />
+        </span>
+        <span className="min-w-0 flex-1 font-medium">{typeof output['title'] === 'string' ? output['title'] : tr('taskForAPerson')}</span>
       </div>
       {taskNumber !== null && taskId ? (
         <Link to="/tasks/$taskId" params={{ taskId }} className="inline-flex items-center gap-1 text-sm text-info hover:underline">
@@ -713,7 +744,7 @@ function HumanTaskBox({ runId, nodeId, step, canComplete }: { runId: Id; nodeId:
         <p className="text-sm text-muted">{tr('theStepDidNotCreate')}</p>
       )}
       {canComplete && (
-        <div className="space-y-2 border-t border-border pt-3">
+        <div className="space-y-2 border-t border-border-faint pt-3">
           <Input aria-label={tr('comment')} placeholder={tr('commentOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />
           <div className="flex flex-wrap justify-end gap-2">
             <Button
@@ -742,7 +773,7 @@ function HumanTaskBox({ runId, nodeId, step, canComplete }: { runId: Id; nodeId:
           </div>
         </div>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -752,29 +783,36 @@ function ArtifactsTab({ detail }: { detail: RunDetail }) {
   return (
     <div className="space-y-3">
       {detail.artifacts.length === 0 && <p className="text-sm text-muted">{tr('theStepsHaveNotSaved')}</p>}
-      <ul className="space-y-2">
-        {detail.artifacts.map((a) => (
-          <li key={a.id} className="flex items-center gap-2 rounded-lg border border-border p-2.5">
-            <FileText className="size-4 shrink-0 text-muted" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{a.title}</div>
-              <div className="font-mono text-[11px] text-subtle">
-                {a.name}
-                {a.nodeId ? ` · ${detail.graph.nodes.find((n) => n.id === a.nodeId)?.label ?? a.nodeId}` : ''}
-              </div>
-            </div>
-            {a.docId ? (
-              <Link to="/knowledge/doc/$docId" params={{ docId: a.docId }} className="text-sm text-info hover:underline">
-                {tr('open')}
-              </Link>
-            ) : (
-              <Button size="sm" variant="ghost" onClick={() => setPreview(a)}>
-                {tr('preview')}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {detail.artifacts.length > 0 && (
+        // D69: row-shaped data is one grouped list
+        <ListGroup>
+          {detail.artifacts.map((a) => (
+            <ListRow
+              key={a.id}
+              leading={<FileText className="text-muted" />}
+              title={a.title}
+              description={
+                <span className="font-mono text-[11px] text-subtle">
+                  {a.name}
+                  {a.nodeId ? ` · ${detail.graph.nodes.find((n) => n.id === a.nodeId)?.label ?? a.nodeId}` : ''}
+                </span>
+              }
+              actionsVisible
+              actions={
+                a.docId ? (
+                  <Link to="/knowledge/doc/$docId" params={{ docId: a.docId }} className="text-sm text-link hover:underline">
+                    {tr('open')}
+                  </Link>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={() => setPreview(a)}>
+                    {tr('preview')}
+                  </Button>
+                )
+              }
+            />
+          ))}
+        </ListGroup>
+      )}
       <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
         {tr('addArtifact')}
       </Button>
