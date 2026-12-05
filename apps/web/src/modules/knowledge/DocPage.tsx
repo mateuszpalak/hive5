@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Copy, FileText, History, Link2, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
 import { ApiError, platform } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, Tabs, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, PageHeader, Tabs, toast } from '@/ui';
 import { useDeleteDoc, useDoc } from './api';
 import { ScopeBadge, TagList, TypeBadge, useInternalLinkHandler } from './components';
 import { DocDetails } from './DocDetails';
@@ -51,45 +51,44 @@ export function DocPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="shrink-0 border-b border-border bg-surface px-4 py-3 sm:px-6">
-        <div className="flex items-start gap-2">
-          <Button variant="ghost" size="icon-sm" aria-label={t('back')} onClick={() => (window.history.length > 1 ? window.history.back() : void navigate({ to: '/knowledge' }))}>
+      {/* flat header on the content plane (DESIGN.md "Page header"): back, the title, one muted meta line, Edit and "…" on the right */}
+      <PageHeader
+        width="wide"
+        back={
+          <Button variant="ghost" size="icon" aria-label={t('back')} title={t('back')} onClick={() => (window.history.length > 1 ? window.history.back() : void navigate({ to: '/knowledge' }))}>
             <ArrowLeft className="size-4" />
           </Button>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <TypeBadge type={doc.type} short={false} />
-              <ScopeBadge scope={doc.scope} />
-              {detail.data.source === 'marketplace' && (
-                <Badge>
-                  <Store className="size-3" /> {detail.data.sourceSlug}@{detail.data.sourceVersion}
-                </Badge>
-              )}
-            </div>
-            <h1 className="mt-1.5 text-xl font-semibold break-words sm:text-2xl">{doc.title}</h1>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
-              <span className="inline-flex items-center gap-1">
-                {doc.author.kind === 'agent' && <Bot className="size-3.5" />}
-                {detail.data.authorName}
-              </span>
-              <span>·</span>
-              <span title={formatDateTime(doc.updatedAt)}>{t('changedAgo', { ago: timeAgo(doc.updatedAt) })}</span>
-              <span>·</span>
-              <button type="button" className="hover:text-fg hover:underline" onClick={() => setTab('history')}>
-                {t('version', { version: doc.version })}
-              </button>
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
+        }
+        title={<span title={doc.title}>{doc.title}</span>}
+        description={
+          // one muted line that truncates on a phone (inline text, not a wrapping flex row)
+          <>
+            {doc.author.kind === 'agent' && <Bot className="mr-1 inline size-3.5 align-[-2px]" />}
+            {detail.data.authorName}
+            <span aria-hidden> · </span>
+            <span title={formatDateTime(doc.updatedAt)}>{t('changedAgo', { ago: timeAgo(doc.updatedAt) })}</span>
+            <span aria-hidden> · </span>
+            <button type="button" className="hover:text-fg hover:underline" onClick={() => setTab('history')}>
+              {t('version', { version: doc.version })}
+            </button>
+          </>
+        }
+        actions={
+          <>
             {detail.data.canEdit && (
-              <Button variant="primary" size="sm" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/knowledge/doc/$docId/edit', params: { docId: doc.id } as never })}>
+              <Button
+                variant="primary"
+                icon={<Pencil className="size-4" />}
+                aria-label={t('edit2')}
+                onClick={() => void navigate({ to: '/knowledge/doc/$docId/edit', params: { docId: doc.id } as never })}
+              >
                 <span className="hidden sm:inline">{t('edit2')}</span>
               </Button>
             )}
             <Menu
               align="end"
               trigger={(p) => (
-                <Button {...p} variant="ghost" size="icon" aria-label={t('more')}>
+                <Button {...p} variant="ghost" size="icon" aria-label={t('more')} title={t('more')}>
                   <MoreHorizontal className="size-4" />
                 </Button>
               )}
@@ -100,28 +99,34 @@ export function DocPage() {
                 ...(detail.data.canDelete ? [{ type: 'separator' as const }, { label: t('deleteDocument'), icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) }] : []),
               ]}
             />
-          </div>
+          </>
+        }
+      />
+      {/* one row of chips (type, scope, source, tags), then the in-page tabs as pills, on the header's left edge */}
+      <div className="mx-auto w-full max-w-6xl shrink-0 space-y-3 px-4 pb-3 sm:px-6">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <TypeBadge type={doc.type} short={false} />
+          <ScopeBadge scope={doc.scope} />
+          {detail.data.source === 'marketplace' && (
+            <Badge>
+              <Store className="size-3" /> {detail.data.sourceSlug}@{detail.data.sourceVersion}
+            </Badge>
+          )}
+          {doc.tags.length > 0 && <TagList tags={doc.tags} onClick={(tag) => void navigate({ to: '/knowledge', search: { tag } as never })} />}
         </div>
-        {doc.tags.length > 0 && (
-          <div className="mt-2 pl-9">
-            <TagList tags={doc.tags} onClick={(tag) => void navigate({ to: '/knowledge', search: { tag } as never })} />
-          </div>
-        )}
-      </header>
-      <div className="shrink-0 border-b border-border bg-surface px-2 sm:px-4">
         <Tabs
+          variant="pill"
           items={[
             { id: 'content', label: t('content'), icon: <FileText /> },
             { id: 'history', label: t('history'), icon: <History /> },
           ]}
           value={tab}
           onChange={setTab}
-          className="border-b-0"
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'content' ? (
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 lg:flex-row">
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-3 pb-6 sm:px-6 lg:flex-row">
             <article className="min-w-0 flex-1" onClick={onLinkClick}>
               {doc.body.trim() ? (
                 <Markdown className="text-[15px] [&_h1]:text-2xl [&_h2]:text-xl [&_li]:my-0.5 [&_p]:my-2">{doc.body}</Markdown>

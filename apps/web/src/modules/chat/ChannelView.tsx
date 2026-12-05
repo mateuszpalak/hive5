@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, ChevronDown, Hash, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, Eye, Hash, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
 import { Avatar, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Menu, PlushArt, StatusText, agentStatus, personStatus, toast } from '@/ui';
@@ -15,6 +15,7 @@ import { CLOSE_TAB_KEYS, ConversationTabs, NEW_TAB_KEYS, openTabs } from './comp
 import { conversationLabel, tabAfterClose, tabAt, tabUnread } from './conversations';
 import { MessageList } from './components/MessageList';
 import { ContinuedImportLine, ImportedConversationBar } from './components/ImportedConversationBar';
+import { ConversationStateBar } from './components/ConversationStateBar';
 import { NotificationMenu } from './components/NotificationMenu';
 import { TtlCountdown } from './components/TtlCountdown';
 import { ThreadPanel } from './components/ThreadPanel';
@@ -591,39 +592,45 @@ function ChannelView({ channelId }: { channelId: Id }) {
         <div className="shrink-0 px-3 pb-3 md:px-5 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className={CHAT_COLUMN}>
             {channel.archivedAt ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
-                <span className="flex items-center gap-2">
-                  <Archive className="size-4 shrink-0" />
-                  {channel.archiveReason === 'ttl' && channel.ttlDays ? t('archived.ttl', { after: afterDaysLabel(channel.ttlDays) }) : t('archived.channel')}
-                </span>
-                {canManage && !channel.isDefault && (
-                  <Button variant="outline" size="sm" loading={restore.isPending} onClick={() => restore.mutate()}>
-                    {t('restoreChannel')}
-                  </Button>
-                )}
-              </div>
+              <ConversationStateBar
+                icon={<Archive />}
+                actions={
+                  canManage &&
+                  !channel.isDefault && (
+                    <Button variant="outline" size="sm" icon={<ArchiveRestore className="size-4" />} loading={restore.isPending} onClick={() => restore.mutate()}>
+                      {t('restoreChannel')}
+                    </Button>
+                  )
+                }
+              >
+                {channel.archiveReason === 'ttl' && channel.ttlDays ? t('archived.ttl', { after: afterDaysLabel(channel.ttlDays) }) : t('archived.channel')}
+              </ConversationStateBar>
             ) : tabArchived && currentTab ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
-                <span className="flex items-center gap-2">
-                  <Archive className="size-4 shrink-0" />
-                  {t('archived.tab')}
-                </span>
-                {canWrite && (
-                  <Button variant="outline" size="sm" loading={updateTab.isPending} onClick={() => reopenTab(currentTab)}>
-                    <ArchiveRestore className="size-4" />
-                    {t('reopen')}
-                  </Button>
-                )}
-              </div>
+              <ConversationStateBar
+                icon={<Archive />}
+                actions={
+                  canWrite && (
+                    <Button variant="outline" size="sm" icon={<ArchiveRestore className="size-4" />} loading={updateTab.isPending} onClick={() => reopenTab(currentTab)}>
+                      {t('reopen')}
+                    </Button>
+                  )
+                }
+              >
+                {t('archived.tab')}
+              </ConversationStateBar>
             ) : tabImport && !tabImport.continuedAt && currentTab ? (
               <ImportedConversationBar meta={tabImport} mine={tabImport.importedBy === user.id} busy={continueImport.isPending} onContinue={() => continueImport.mutate(currentTab.id)} />
             ) : !isMember && channel.kind === 'public' ? (
-              <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row">
-                <span className="text-muted">{rich('browsing', { name: <span className="font-medium text-fg">#{channel.name}</span> })}</span>
-                <Button variant="primary" size="sm" loading={join.isPending} onClick={() => join.mutate()}>
-                  {t('join')}
-                </Button>
-              </div>
+              <ConversationStateBar
+                icon={<Eye />}
+                actions={
+                  <Button variant="primary" size="sm" loading={join.isPending} onClick={() => join.mutate()}>
+                    {t('join')}
+                  </Button>
+                }
+              >
+                {rich('browsing', { name: <span className="font-medium text-fg">#{channel.name}</span> })}
+              </ConversationStateBar>
             ) : (
               <>
                 {tabImport?.continuedAt && <ContinuedImportLine meta={tabImport} />}

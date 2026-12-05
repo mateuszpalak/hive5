@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Bot, RotateCcw } from 'lucide-react';
-import { Badge, Button, ConfirmDialog, EmptyState, Markdown, Select, Spinner, Tabs, cn, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, ListGroup, ListRow, Markdown, Select, Spinner, Tabs, cn, toast } from '@/ui';
 import { useRestoreVersion, useVersions } from './api';
 import { collapseDiff, diffLines, diffStats, type DiffLine } from './diff';
 import { formatDateTime, timeAgo } from './labels';
@@ -32,14 +32,12 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
   if (!current) return <EmptyState title={tr('noHistory')} />;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6 md:flex-row">
-      <ol className="w-full shrink-0 space-y-1 md:w-72" aria-label={tr('versions')}>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-3 pb-6 sm:px-6 md:flex-row">
+      <ListGroup className="w-full shrink-0 self-start md:w-72" aria-label={tr('versions')}>
         {list.map((v) => (
-          <li key={v.version}>
-            <VersionItem v={v} active={v.version === current.version} isCurrent={v.version === currentVersion} onClick={() => setSelected(v.version)} />
-          </li>
+          <VersionItem key={v.version} v={v} active={v.version === current.version} isCurrent={v.version === currentVersion} onClick={() => setSelected(v.version)} />
         ))}
-      </ol>
+      </ListGroup>
       <section className="min-w-0 flex-1 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-semibold">{tr('version2', { version: current.version })}</h2>
@@ -55,7 +53,7 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
             onChange={setView}
           />
           {canRestore && current.version !== currentVersion && (
-            <Button size="sm" variant="outline" icon={<RotateCcw className="size-4" />} onClick={() => setConfirm(true)}>
+            <Button variant="outline" icon={<RotateCcw className="size-4" />} onClick={() => setConfirm(true)}>
               {tr('restore')}
             </Button>
           )}
@@ -83,7 +81,7 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
             <VersionDiff before={base} after={current} />
           </>
         ) : (
-          <div className="rounded-xl border border-border bg-surface p-4">
+          <div className="rounded-xl bg-fill p-4">
             <h3 className="mb-3 text-lg font-semibold">{current.title}</h3>
             <Markdown>{current.body || tr('emptyMarkdown')}</Markdown>
           </div>
@@ -111,27 +109,22 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
   );
 }
 
+/** one version as a row of a grouped list (D69): the selected one is `bg-selected`, never a honey fill */
 function VersionItem({ v, active, isCurrent, onClick }: { v: DocVersion; active: boolean; isCurrent: boolean; onClick: () => void }) {
   return (
-    <button
-      type="button"
+    <ListRow
       onClick={onClick}
-      aria-current={active}
-      className={cn('flex w-full flex-col gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors', active ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-surface-2')}
-    >
-      <span className="flex items-center gap-2 text-sm font-medium">
-        v{v.version}
-        {isCurrent && <Badge tone="success">{tr('currentVersion')}</Badge>}
-        <span className="ml-auto text-xs font-normal text-subtle" title={formatDateTime(v.createdAt)}>
-          {timeAgo(v.createdAt)}
+      selected={active}
+      title={`v${v.version}`}
+      titleExtra={isCurrent && <Badge tone="success">{tr('currentVersion')}</Badge>}
+      description={
+        <span className="inline-flex min-w-0 items-center gap-1">
+          {v.author.kind === 'agent' && <Bot className="size-3 shrink-0" />}
+          <span className="truncate">{v.message ? `${v.authorName} · ${v.message}` : v.authorName}</span>
         </span>
-      </span>
-      <span className="flex items-center gap-1 text-xs text-muted">
-        {v.author.kind === 'agent' && <Bot className="size-3" />}
-        {v.authorName}
-      </span>
-      {v.message && <span className="line-clamp-2 text-xs text-subtle">{v.message}</span>}
-    </button>
+      }
+      meta={<span title={formatDateTime(v.createdAt)}>{timeAgo(v.createdAt)}</span>}
+    />
   );
 }
 
@@ -147,14 +140,14 @@ function VersionDiff({ before, after }: { before: DocVersion | undefined; after:
     meta.push(tr('tagsChange', { from: before.tags.map((t) => `#${t}`).join(' ') || '–', to: after.tags.map((t) => `#${t}`).join(' ') || '–' }));
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2 text-xs">
+    <div className="overflow-hidden rounded-xl bg-fill">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border-faint px-3 py-2 text-xs">
         <span className="text-success">+{stats.added}</span>
         <span className="text-danger">−{stats.removed}</span>
         <span className="text-muted">{before ? tr('comparedWithVersion', { version: before.version }) : tr('firstVersion')}</span>
       </div>
       {meta.length > 0 && (
-        <ul className="space-y-0.5 border-b border-border bg-surface-2 px-3 py-2 text-xs text-muted">
+        <ul className="space-y-0.5 border-b border-border-faint px-3 py-2 text-xs text-muted">
           {meta.map((m) => (
             <li key={m}>{m}</li>
           ))}
@@ -168,7 +161,12 @@ function VersionDiff({ before, after }: { before: DocVersion | undefined; after:
             b.kind === 'lines' || expanded.has(i) ? (
               b.lines.map((l, j) => <DiffRow key={`${i}-${j}`} line={l} />)
             ) : (
-              <button key={i} type="button" className="block w-full bg-surface-2 px-3 py-1 text-left text-muted hover:text-fg" onClick={() => setExpanded((s) => new Set(s).add(i))}>
+              <button
+                key={i}
+                type="button"
+                className="block w-full px-3 py-1 text-left text-muted transition-colors hover:bg-hover hover:text-fg"
+                onClick={() => setExpanded((s) => new Set(s).add(i))}
+              >
                 {tr('showUnchangedLines', { count: b.count })}
               </button>
             ),

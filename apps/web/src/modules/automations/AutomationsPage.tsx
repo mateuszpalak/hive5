@@ -143,14 +143,21 @@ function AutomationRow({
   canEdit: boolean;
 }) {
   const save = useSaveAutomation();
-  // a row of the grouped list (D69): the whole row opens the automation, the switch sits above it
+  const lastRun = (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <RunStatusIcon status={a.lastStatus} className="size-3" />
+      {a.lastRunAt ? `${a.lastStatus ? RUN_STATUS[a.lastStatus].label : ''} · ${timeAgo(a.lastRunAt)}` : tr('notRunYet')}
+    </span>
+  );
+  // a row of the grouped list (D69, like a code editor's Automations): the trigger in a quiet tile, the name and
+  // the trigger on the left, the last run, the owner and the switch on the right; the whole row opens it
   return (
     <ListRow
       to="/automations/$automationId"
       params={{ automationId: a.id }}
       label={a.name}
       leading={
-        <span className={cn('grid size-8 place-items-center rounded-lg', a.enabled ? 'bg-accent-soft text-accent-hover dark:text-accent' : 'bg-surface-2 text-subtle')}>
+        <span className={cn('card-quiet-icon', !a.enabled && 'text-subtle')}>
           <TriggerIcon kind={a.trigger.kind} />
         </span>
       }
@@ -165,35 +172,42 @@ function AutomationRow({
       description={
         <span className="inline-flex max-w-full items-center gap-x-3">
           <span className="truncate">{triggerLabel}</span>
-          <span className="inline-flex shrink-0 items-center gap-1">
-            <RunStatusIcon status={a.lastStatus} className="size-3" />
-            {a.lastRunAt ? `${a.lastStatus ? RUN_STATUS[a.lastStatus].label : ''} · ${timeAgo(a.lastRunAt)}` : tr('notRunYet')}
-          </span>
           {a.enabled && (
             <span className="shrink-0 max-sm:hidden">
               <NextRun iso={a.nextRunAt} />
             </span>
           )}
+          {/* on a phone the last run stays on the second line; from sm up it sits on the right */}
+          <span className="inline-flex shrink-0 items-center gap-1 sm:hidden">
+            <RunStatusIcon status={a.lastStatus} className="size-3" />
+            {a.lastRunAt ? timeAgo(a.lastRunAt) : tr('notRunYet')}
+          </span>
         </span>
       }
       meta={
         <>
+          <span className="max-sm:hidden">{lastRun}</span>
           {ownerName && (
             <span className="hidden md:block" title={tr('runsOnBehalfOf2', { ownerName })}>
               <Avatar name={ownerName} size="sm" />
             </span>
           )}
-          <Switch
-            checked={a.enabled}
-            disabled={!canEdit || save.isPending}
-            label={a.enabled ? tr('turnTheAutomationOff') : tr('turnTheAutomationOn')}
-            onChange={(enabled) =>
-              save.mutate(
-                { id: a.id, input: { enabled } },
-                { onSuccess: () => toast.success(enabled ? tr('turnedOn') : tr('turnedOff')), onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) },
-              )
-            }
-          />
+          {canEdit ? (
+            <Switch
+              checked={a.enabled}
+              disabled={save.isPending}
+              label={a.enabled ? tr('turnTheAutomationOff') : tr('turnTheAutomationOn')}
+              onChange={(enabled) =>
+                save.mutate(
+                  { id: a.id, input: { enabled } },
+                  { onSuccess: () => toast.success(enabled ? tr('turnedOn') : tr('turnedOff')), onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) },
+                )
+              }
+            />
+          ) : (
+            // someone who may not change it sees the state as a chip, not a dead switch
+            <Badge tone={a.enabled ? 'success' : 'neutral'}>{a.enabled ? tr('on') : tr('off')}</Badge>
+          )}
         </>
       }
     />
@@ -213,7 +227,7 @@ function Templates({ compact }: { compact?: boolean }) {
             to="/automations/new"
             search={{ template: id }}
             leading={
-              <span className="grid size-8 place-items-center rounded-lg bg-surface-2 text-muted">
+              <span className="card-quiet-icon">
                 <Icon className="size-4" aria-hidden />
               </span>
             }

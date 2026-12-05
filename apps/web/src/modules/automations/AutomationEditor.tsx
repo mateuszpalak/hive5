@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowDown, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X, XCircle } from 'lucide-react';
 import { ApiError, formatDateParts, RunWhereField, useLeaveGuard, useSession } from '@/shell';
-import { Button, EmptyState, Field, FormHeader, Input, Menu, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from '@/ui';
+import { Button, EmptyState, Field, FormHeader, Input, ListSection, Select, SettingsWell, Spinner, Switch, Textarea, cn, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation, useSchedulePreview } from './api';
-import { EntityPicker, Section, TriggerIcon, VariableChips } from './components';
+import { EntityPicker, OptionTiles, TriggerIcon, VariableChips, optionTileClass } from './components';
 import {
   ACTION_LABEL,
   FILTER_OPS,
@@ -111,14 +111,12 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
           void submit();
         }}
       >
-        <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6 sm:pb-12">
-          {serverError && (
-            <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
-              {serverError}
-            </p>
-          )}
+        {/* flat sections on the content plane, each form in a faint well (D69); the one primary stays in FormHeader (D63) */}
+        <div className="mx-auto w-full max-w-3xl space-y-8 p-4 sm:p-6 sm:pb-12">
+          {/* D15: an error is text with a red icon, not a red band */}
+          {serverError && <FieldErrorText text={serverError} className="text-sm" />}
 
-          <Section title={tr('basics')}>
+          <FormSection title={tr('basics')}>
             <Field label={tr('name')} error={shown['name']}>
               {(p) => <Input {...p} value={draft.name} onChange={(e) => update({ name: e.target.value })} placeholder={tr('eGDailyDigestAt')} data-autofocus />}
             </Field>
@@ -153,16 +151,16 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
             </div>
             {/* PLQ-574 (D60, b2): automatic starts run on a device of the owner */}
             <RunWhereField value={draft.runWhere ?? null} onChange={(runWhere) => update({ runWhere })} authorId={draft.ownerId} disabled={draft.ownerId !== user.id && !hasRole('admin')} />
-            <label className="flex items-center gap-3 text-sm">
+            <label className="flex items-center gap-3 border-t border-border-faint pt-4 text-sm">
               <Switch checked={draft.enabled} onChange={(enabled) => update({ enabled })} label={tr('on')} />
               {tr('on')}
             </label>
-          </Section>
+          </FormSection>
 
           <TriggerSection draft={draft} update={update} options={options.data} errors={shown} />
 
-          <Section title={tr('actions')} description={tr('runInOrderAnError')}>
-            {draft.actions.length === 0 && <p className={cn('text-sm', shown['actions'] ? 'text-danger' : 'text-muted')}>{shown['actions'] ?? tr('addTheFirstAction')}</p>}
+          <FormSection title={tr('actions')} description={tr('runInOrderAnError')}>
+            {draft.actions.length === 0 && (shown['actions'] ? <FieldErrorText text={shown['actions']} className="text-sm" /> : <p className="text-sm text-muted">{tr('addTheFirstAction')}</p>)}
             <ol className="space-y-3">
               {draft.actions.map((action, i) => (
                 <ActionCard
@@ -184,18 +182,31 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
                 />
               ))}
             </ol>
-            <Menu
-              trigger={(p) => (
-                <Button {...p} variant="outline" icon={<Plus className="size-4" />} disabled={draft.actions.length >= 10}>
-                  {tr('addAction')}
-                </Button>
-              )}
-              items={(Object.keys(ACTION_LABEL) as ActionKind[]).map((kind) => {
-                const Icon = ACTION_ICONS[kind];
-                return { label: ACTION_LABEL[kind], icon: <Icon className="size-4" />, onSelect: () => update({ actions: [...draft.actions, emptyAction(kind)] }) };
-              })}
-            />
-            <div className="space-y-1.5 border-t border-border pt-3">
+            {/* the action kinds as quiet tiles: one click adds that action at the end */}
+            <div className="space-y-1.5">
+              <p id="automation-add-action" className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                <Plus className="size-3.5" aria-hidden /> {tr('addAction')}
+              </p>
+              <div role="group" aria-labelledby="automation-add-action" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {(Object.keys(ACTION_LABEL) as ActionKind[]).map((kind) => {
+                  const Icon = ACTION_ICONS[kind];
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      className={optionTileClass(false)}
+                      disabled={draft.actions.length >= 10}
+                      aria-label={`${tr('addAction')}: ${ACTION_LABEL[kind]}`}
+                      onClick={() => update({ actions: [...draft.actions, emptyAction(kind)] })}
+                    >
+                      <Icon aria-hidden />
+                      <span className="min-w-0 truncate">{ACTION_LABEL[kind]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="space-y-1.5 border-t border-border-faint pt-4">
               <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
                 <Braces className="size-3.5" aria-hidden /> {tr('variablesToUseInAction')}
               </p>
@@ -208,16 +219,16 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
                 })}
               </p>
             </div>
-          </Section>
+          </FormSection>
 
           {draft.triggerKind !== 'schedule' && (
-            <Section title={tr('noDuplicates')} description={tr('aKeyHandledBeforeGives')}>
+            <FormSection title={tr('noDuplicates')} description={tr('aKeyHandledBeforeGives')}>
               <Field label={tr('deduplicationKey')} help={tr('emptyTheKeyTheIntegration')}>
                 {(p) => (
                   <Input {...p} value={draft.dedupeKey} onChange={(e) => update({ dedupeKey: e.target.value })} placeholder={tr('eG', { example: '{{issue.id}}' })} className="font-mono text-sm" />
                 )}
               </Field>
-            </Section>
+            </FormSection>
           )}
         </div>
       </form>
@@ -227,6 +238,25 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
 }
 
 const AUTOMATION_FORM_ID = 'automation-form';
+
+/** one part of the form: a flat `ListSection` heading over a `SettingsWell` with its fields (D69, like the agent form) */
+function FormSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <ListSection title={title} description={description}>
+      <SettingsWell>{children}</SettingsWell>
+    </ListSection>
+  );
+}
+
+/** an error as text with a red icon (D15), never a tinted box or a red border */
+function FieldErrorText({ text, className }: { text: string; className?: string }) {
+  return (
+    <p role="alert" className={cn('flex items-start gap-1.5 text-xs text-fg', className)}>
+      <XCircle className="mt-0.5 size-3.5 shrink-0 text-danger" aria-hidden />
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
+  );
+}
 
 function formatApiError(err: ApiError): string {
   const issues = Array.isArray(err.details) ? (err.details as { path?: (string | number)[]; message?: string }[]) : [];
@@ -247,10 +277,12 @@ function formatApiError(err: ApiError): string {
 function TriggerSection({ draft, update, options, errors }: { draft: Draft; update: (p: Partial<Draft>) => void; options: AutomationOptions | undefined; errors: Record<string, string> }) {
   const kinds: TriggerKind[] = ['schedule', 'webhook', 'poll', 'event'];
   return (
-    <Section title={tr('trigger')} description={tr('whenTheAutomationShouldRun')}>
-      <Tabs
-        variant="pill"
-        items={kinds.map((k) => ({ id: k, label: TRIGGER_LABEL[k], icon: <TriggerIcon kind={k} /> }))}
+    <FormSection title={tr('trigger')} description={tr('whenTheAutomationShouldRun')}>
+      {/* the trigger kinds as quiet option tiles; the chosen one has the honey stroke */}
+      <OptionTiles
+        label={tr('trigger')}
+        className="grid-cols-2"
+        options={kinds.map((k) => ({ id: k, label: TRIGGER_LABEL[k], icon: <TriggerIcon kind={k} /> }))}
         value={draft.triggerKind}
         onChange={(triggerKind) => update({ triggerKind })}
       />
@@ -286,7 +318,7 @@ function TriggerSection({ draft, update, options, errors }: { draft: Draft; upda
         </Field>
       )}
       {draft.triggerKind !== 'schedule' && <FilterEditor draft={draft} update={update} error={errors['filter']} variables={variablesFor(draft, options)} />}
-    </Section>
+    </FormSection>
   );
 }
 
@@ -307,20 +339,7 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
   ];
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={tr('scheduleType')}>
-        {presets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="radio"
-            aria-checked={s.preset === p.id}
-            onClick={() => set({ preset: p.id })}
-            className={cn('rounded-lg border px-3 py-1.5 text-sm transition-colors', s.preset === p.id ? 'border-accent bg-accent-soft font-medium' : 'border-border hover:bg-surface-2')}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
+      <OptionTiles label={tr('scheduleType')} className="grid-cols-2 sm:grid-cols-4" options={presets} value={s.preset} onChange={(preset) => set({ preset })} />
       <div className="grid gap-3 sm:grid-cols-2">
         {(s.preset === 'daily' || s.preset === 'weekdays') && (
           <Field label={tr('time')} error={error}>
@@ -364,7 +383,7 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <CalendarClock className="size-3.5" aria-hidden /> {tr('next')}
           {preview.data.nextRuns.map((r) => (
-            <span key={r} className="rounded bg-surface-2 px-1.5 py-0.5">
+            <span key={r} className="rounded-sm border border-border-faint bg-surface px-1.5 py-0.5 tabular-nums">
               {formatDateParts(r, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </span>
           ))}
@@ -442,7 +461,7 @@ export function FilterEditor({ draft, update, error, variables }: { draft: Draft
   const rows = draft.filters;
   const setRow = (i: number, patch: Partial<(typeof rows)[number]>) => update({ filters: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   return (
-    <div className="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
+    <div className="space-y-2 rounded-lg border border-border-faint bg-surface p-3">
       <div className="flex items-center gap-2">
         <p className="flex-1 text-sm font-medium">
           {tr('conditions')} <span className="font-normal text-muted">{tr('allMustBeMet')}</span>
@@ -561,9 +580,10 @@ function ActionCard({
 }) {
   const Icon = ACTION_ICONS[action.kind];
   return (
-    <li className={cn('rounded-lg border bg-surface', error ? 'border-danger' : 'border-border')}>
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <span className="grid size-6 place-items-center rounded-md bg-surface-2 text-xs font-semibold text-muted">{index + 1}</span>
+    // nested in the well: the surface with a faint stroke; an error is text with a red icon, not a red border (D15)
+    <li className="rounded-lg border border-border-faint bg-surface">
+      <div className="flex items-center gap-2 border-b border-border-faint px-3 py-2">
+        <span className="grid size-6 place-items-center rounded-md bg-fill text-xs font-semibold text-muted tabular-nums">{index + 1}</span>
         <Icon className="size-4 text-muted" aria-hidden />
         <span className="flex-1 text-sm font-medium">{ACTION_LABEL[action.kind]}</span>
         <Button variant="ghost" size="icon-sm" aria-label={tr('moveUp')} disabled={index === 0} onClick={() => onMove(-1)}>
@@ -578,11 +598,7 @@ function ActionCard({
       </div>
       <div className="space-y-3 p-3">
         <ActionFields action={action} onChange={onChange} options={options} draft={draft} />
-        {error && (
-          <p className="text-xs text-danger" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <FieldErrorText text={error} />}
       </div>
     </li>
   );
