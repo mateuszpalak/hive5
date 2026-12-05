@@ -307,6 +307,9 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   (the value on the right in tabular numerals), not big tiles; a state is a chip, an error its red
   icon. Only a box that holds actions is a `card-quiet` (the decision card, "First steps"), and the
   Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
+- **Version history** (the channel document): the versions are a `ListGroup` (the author's avatar, the time as
+  meta, the selected one `bg-selected`); the diff is flat (counts as muted text, the lines in a `bg-fill` well,
+  only the inserted / deleted lines keep their colours).
 
 ## Empty states
 
@@ -452,6 +455,8 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   a brand-new conversation gets the plush welcome.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
   that before making one stronger.
+- **No composer** (an archived channel or tab, a public channel I only browse): the same quiet inline bar as
+  the imported conversation (`ConversationStateBar`): an icon tile, one line of text, compact actions on the right.
 
 ## Sounds
 
