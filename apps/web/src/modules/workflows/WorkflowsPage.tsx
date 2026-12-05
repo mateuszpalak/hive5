@@ -337,7 +337,7 @@ export function WorkflowsPage() {
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader
-        title="Workflow"
+        title={tr('page.title')}
         description={tr('processesWithAgentsAndApproval')}
         actions={
           <div className="flex items-center gap-2">

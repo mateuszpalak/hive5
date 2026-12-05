@@ -654,7 +654,7 @@ export function AgentCard({
           <ShieldCheck className="size-3.5" />
           {PERMISSIONS[agent.permissions].label}
         </span>
-        {agent.skills.length > 0 && <span>{agent.skills.length} skill(i)</span>}
+        {agent.skills.length > 0 && <span>{t('card.skills', { count: agent.skills.length })}</span>}
         {agent.source === 'marketplace' && <Badge>Marketplace</Badge>}
         <span className="ml-auto">{agent.lastRunAt ? t('list.lastRun', { when: relativeTime(agent.lastRunAt) }) : t('list.neverRan')}</span>
       </div>

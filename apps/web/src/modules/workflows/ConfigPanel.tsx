@@ -321,8 +321,8 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
   };
   return (
     <>
-      <Section title="Agent">
-        <Field label="Agent" help={agents.length === 0 && remoteAgents.length === 0 ? tr('noAgentsInTheOrganization') : remote ? tr('remoteA2aAgentItGets') : undefined}>
+      <Section title={tr('config.agent')}>
+        <Field label={tr('config.agent')} help={agents.length === 0 && remoteAgents.length === 0 ? tr('noAgentsInTheOrganization') : remote ? tr('remoteA2aAgentItGets') : undefined}>
           {(p) =>
             agents.length || remoteAgents.length ? (
               <Select {...p} value={known ? agentChoiceValue(config, catalog) : ''} onChange={(e) => choose(e.target.value)}>

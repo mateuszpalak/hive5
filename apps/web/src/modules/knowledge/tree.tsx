@@ -60,7 +60,7 @@ function TreeNode({
         style={{ paddingLeft: 8 + depth * 14 }}
         className={cn(
           'flex w-full items-center gap-2 rounded-lg py-1.5 pr-2 text-left text-sm transition-colors [&_svg]:size-4',
-          active ? 'bg-accent-soft font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+          active ? 'bg-selected font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg',
         )}
       >
         {icon && <span className="shrink-0">{icon}</span>}
@@ -94,7 +94,7 @@ export function DocTree({ counts, filters, onSelect }: { counts: TreeCount[]; fi
         </TreeNode>
       </ul>
       <div>
-        <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">{tr('projects')}</p>
+        <p className="px-2 pb-1 text-xs font-medium text-muted">{tr('projects')}</p>
         <ul className="space-y-0.5">
           {projects.length === 0 && <li className="px-2 text-xs text-subtle">{tr('noProjects')}</li>}
           {projects.map((p) => {
@@ -125,20 +125,24 @@ export function DocTree({ counts, filters, onSelect }: { counts: TreeCount[]; fi
       </ul>
       {!filters.scope && (
         <div>
-          <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">{tr('types')}</p>
+          <p className="px-2 pb-1 text-xs font-medium text-muted">{tr('types')}</p>
           <ul className="space-y-0.5">{typeChildren({}, () => true, 0)}</ul>
         </div>
       )}
       {(tags.data?.length ?? 0) > 0 && (
         <div>
-          <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-subtle uppercase">{tr('tags')}</p>
+          <p className="px-2 pb-1 text-xs font-medium text-muted">{tr('tags')}</p>
           <div className="flex flex-wrap gap-1 px-1">
             {tags.data!.slice(0, 24).map((t) => (
               <button
                 key={t.tag}
                 type="button"
                 onClick={() => onSelect({ ...filters, tag: filters.tag === t.tag ? undefined : t.tag })}
-                className={cn('rounded-md px-1.5 py-0.5 text-xs transition-colors', filters.tag === t.tag ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-muted hover:text-fg')}
+                aria-pressed={filters.tag === t.tag}
+                className={cn(
+                  'rounded-md px-1.5 py-0.5 text-xs transition-colors',
+                  filters.tag === t.tag ? 'bg-selected font-medium text-fg ring-1 ring-border-strong ring-inset' : 'bg-fill text-muted hover:bg-hover hover:text-fg',
+                )}
               >
                 #{t.tag} <span className="opacity-60">{t.count}</span>
               </button>
