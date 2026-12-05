@@ -134,11 +134,11 @@ export function CodeLines({ text, startLine, query, className, focus }: { text: 
   const lines = text.split('\n');
   const width = String(startLine + lines.length - 1).length;
   return (
-    <pre className={cn('overflow-x-auto rounded-lg border border-border bg-surface-2 py-2 font-mono text-xs leading-5 scrollbar-thin', className)}>
+    <pre className={cn('overflow-x-auto rounded-lg border border-border-faint bg-surface py-2 font-mono text-xs leading-5 scrollbar-thin', className)}>
       <code>
         {lines.map((line, i) => (
           <span key={i} data-line={startLine + i} className={cn('flex', focus && startLine + i >= focus.from && startLine + i <= focus.to && 'bg-accent-soft/60')}>
-            <span className="sticky left-0 shrink-0 bg-surface-2 pr-3 pl-3 text-right text-subtle tabular-nums select-none" style={{ minWidth: `${width + 2.5}ch` }}>
+            <span className="sticky left-0 shrink-0 bg-surface pr-3 pl-3 text-right text-subtle tabular-nums select-none" style={{ minWidth: `${width + 2.5}ch` }}>
               {startLine + i}
             </span>
             <span className="pr-3 whitespace-pre">{mark(line, terms)}</span>

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Bot, Building2, ChevronDown, FolderKanban, Plus, ScrollText, Store } from 'lucide-react';
 import { PickProjectState, useSession, useWsEvent, queryClient } from '@/shell';
-import { Badge, Button, Card, Collapse, EmptyState, ListEmpty, ListGroup, ListRow, Markdown, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, Collapse, EmptyState, ListEmpty, ListGroup, ListRow, Markdown, Spinner, Switch, cn, toast } from '@/ui';
 import { kKeys, useRules, useSetDisabledGuidelines } from './api';
 import { KNOWLEDGE_CONTENT, KnowledgeHeader, ListSection } from './components';
 import { timeAgo } from './labels';
@@ -43,7 +43,7 @@ export function RulesPage() {
           <Spinner className="mx-auto my-10 size-5" />
         ) : (
           <div className={KNOWLEDGE_CONTENT}>
-            <div className="max-w-3xl space-y-6">
+            <div className="max-w-3xl space-y-8">
               <ListSection
                 title={
                   <>
@@ -169,18 +169,24 @@ function OrgGuidelines({ projectId, rules, canManage }: { projectId: string; rul
 function PreviewCard({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <Bot className="size-4 text-muted" />
+    // a folding well, not a card (D69): the heading row is the toggle, the merged text opens under a hairline
+    <section className="overflow-hidden rounded-xl bg-fill">
+      <button
+        type="button"
+        className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+      >
+        <Bot className="size-4 shrink-0 text-muted" />
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold">{tr('whatAgentsSee')}</span>
-          <span className="block text-sm text-muted">{tr('theCombinedRulesAddedTo')}</span>
+          <span className="block text-sm font-medium">{tr('whatAgentsSee')}</span>
+          <span className="block text-xs text-muted">{tr('theCombinedRulesAddedTo')}</span>
         </span>
-        <ChevronDown className={cn('size-4 text-muted transition-transform', open && 'rotate-180')} />
+        <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-(--motion-layout) motion-reduce:transition-none', open && 'rotate-180')} />
       </button>
       <Collapse open={open}>
-        <div className="border-t border-border p-4">{text ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted">{tr('noRulesAgentsGetNo')}</p>}</div>
+        <div className="border-t border-border-faint p-4">{text ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted">{tr('noRulesAgentsGetNo')}</p>}</div>
       </Collapse>
-    </Card>
+    </section>
   );
 }

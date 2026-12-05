@@ -15,13 +15,13 @@ export function DocDetails({ detail }: { detail: DocDetail }) {
     <>
       <div>
         <SectionTitle>{t('links', { count: detail.links.length })}</SectionTitle>
-        <DocMiniList docs={detail.links} empty={t('thisDocumentDoesNotLink')} onOpen={open} />
+        <DocMiniList docs={detail.links} empty={t('thisDocumentDoesNotLink')} onOpen={open} label={t('links', { count: detail.links.length })} />
       </div>
       <div>
         <SectionTitle>{t('backlinks', { length: detail.backlinks.length })}</SectionTitle>
-        <DocMiniList docs={detail.backlinks} empty={t('noDocumentPointsToThis')} onOpen={open} />
+        <DocMiniList docs={detail.backlinks} empty={t('noDocumentPointsToThis')} onOpen={open} label={t('backlinks', { length: detail.backlinks.length })} />
       </div>
-      <div className="rounded-xl border border-border bg-surface p-3 text-xs text-muted">
+      <div className="rounded-xl bg-fill px-4 py-3 text-xs text-muted">
         <p>
           <span className="font-medium text-fg">{TYPE_LABEL[doc.type]}</span> · {t('createdAt', { date: formatDateTime(doc.createdAt) })}
         </p>
