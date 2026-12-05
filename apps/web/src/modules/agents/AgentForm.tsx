@@ -13,7 +13,7 @@ import {
   type OrgMembersResponse,
 } from '@hive/contracts';
 import { api, coreKeys, lazyRecord, useLeaveGuard, useSession } from '@/shell';
-import { Avatar, Badge, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, FormHeader, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
+import { Avatar, Badge, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, FormHeader, Input, ListSection, Select, SettingsWell, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
 import { NetworkAccessField } from './network';
@@ -73,7 +73,10 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
         {AGENT_INVOCATION_MODES.map((mode) => (
           <label
             key={mode}
-            className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', value.mode === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}
+            className={cn(
+              'flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors',
+              value.mode === mode ? 'border-accent bg-surface ring-1 ring-accent/40' : 'border-border-faint bg-surface hover:border-border',
+            )}
           >
             <span className="flex items-center gap-2 text-sm font-medium">
               <input type="radio" name="invocation" value={mode} checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} className="accent-[var(--color-accent)]" />
@@ -84,7 +87,7 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
         ))}
       </div>
       {value.mode === 'allowlist' && (
-        <div className="rounded-lg border border-border p-2">
+        <div className="rounded-lg border border-border-faint bg-surface p-2">
           {members.isLoading ? (
             <Spinner />
           ) : (
@@ -93,7 +96,7 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
                 .filter((m) => m.userId !== ownerId)
                 .map((m) => (
                   <li key={m.userId}>
-                    <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2">
+                    <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hover">
                       <input type="checkbox" checked={selected.has(m.userId)} onChange={() => toggle(m.userId)} className="accent-[var(--color-accent)]" />
                       <Avatar name={m.user.name || m.user.email} src={m.user.avatarUrl} size="xs" />
                       <span className="min-w-0 flex-1 truncate">{m.user.name || m.user.email}</span>
@@ -158,12 +161,12 @@ export function GuardsField({ value, onChange }: { value: AgentGuardSettings; on
   );
 }
 
+/** one part of the agent form: a flat section with its fields in the faint well (D69); the form's one primary lives in the header (D63) */
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <Card>
-      <CardHeader title={title} description={description} />
-      <div className="space-y-4 p-4">{children}</div>
-    </Card>
+    <ListSection title={title} description={description}>
+      <SettingsWell>{children}</SettingsWell>
+    </ListSection>
   );
 }
 
@@ -217,8 +220,8 @@ export function Picker({
                 onClick={() => toggle(o.slug)}
                 className={cn(
                   'flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors',
-                  on ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2',
-                  disabled && 'cursor-not-allowed opacity-60 hover:bg-transparent',
+                  on ? 'border-accent bg-surface ring-1 ring-accent/40' : 'border-border-faint bg-surface hover:border-border',
+                  disabled && 'cursor-not-allowed opacity-60 hover:border-border-faint',
                 )}
               >
                 <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded border', on ? 'border-accent bg-accent text-accent-fg' : 'border-border')}>
@@ -238,7 +241,7 @@ export function Picker({
         })}
         {unknown.map((slug) => (
           <li key={slug}>
-            <button type="button" onClick={() => toggle(slug)} className="flex w-full items-center gap-3 rounded-lg border border-danger/40 p-3 text-left text-sm">
+            <button type="button" onClick={() => toggle(slug)} className="flex w-full items-center gap-3 rounded-lg border border-border-faint bg-surface p-3 text-left text-sm">
               <span className="grid size-5 place-items-center rounded border border-accent bg-accent text-accent-fg">
                 <Check className="size-3.5" />
               </span>
@@ -262,7 +265,10 @@ export function PermissionsField({ value, onChange }: { value: AgentFormValues['
         {(Object.keys(PERMISSIONS) as AgentFormValues['permissions'][]).map((mode) => (
           <label
             key={mode}
-            className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', value === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}
+            className={cn(
+              'flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors',
+              value === mode ? 'border-accent bg-surface ring-1 ring-accent/40' : 'border-border-faint bg-surface hover:border-border',
+            )}
           >
             <span className="flex items-center gap-2 text-sm font-medium">
               <input type="radio" name="permissions" value={mode} checked={value === mode} onChange={() => onChange(mode)} className="accent-[var(--color-accent)]" />
@@ -319,7 +325,7 @@ export function WhereFields({
       </Field>
       <div className="space-y-1.5" data-testid="agent-runs-on">
         <p className="text-sm font-medium">{tr('where.runs')}</p>
-        <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm">
+        <p className="flex items-start gap-2 rounded-lg border border-border-faint bg-surface px-3 py-2 text-sm">
           <Laptop className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
           <span>{tr('where.payerDevice')}</span>
         </p>
@@ -392,7 +398,7 @@ export function AgentForm({
   return (
     <form
       id={id}
-      className="space-y-4 pb-8"
+      className="space-y-8 pb-8"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -412,7 +418,7 @@ export function AgentForm({
                   type="button"
                   aria-label={tr('avatarOption', { emoji: e })}
                   onClick={() => set('avatar', e)}
-                  className={cn('grid size-9 place-items-center rounded-lg text-lg hover:bg-surface-2', v.avatar === e && 'bg-accent-soft ring-1 ring-accent')}
+                  className={cn('grid size-9 place-items-center rounded-lg text-lg hover:bg-hover', v.avatar === e && 'bg-selected ring-1 ring-accent')}
                 >
                   {e === '🐝' ? <img src={DEFAULT_MASCOT} alt="" className="size-7 object-contain" /> : e}
                 </button>

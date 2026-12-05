@@ -144,7 +144,7 @@ function StartOption({ title, description, meta, art, onClick, autoFocus }: { ti
       type="button"
       onClick={onClick}
       autoFocus={autoFocus}
-      className="group flex h-full flex-col gap-4 rounded-xl border border-border bg-surface p-5 text-left shadow-[0_1px_2px_rgb(28_25_20/0.05)] transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:border-accent/70 hover:bg-accent-soft/25 hover:shadow-[0_6px_18px_-8px_rgb(120_53_15/0.35)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg focus-visible:outline-none"
+      className="group flex h-full flex-col gap-4 rounded-xl border border-border-faint bg-surface p-5 text-left transition-colors hover:border-border hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg focus-visible:outline-none"
     >
       <span className="flex h-16 items-end">{art}</span>
       <span className="space-y-1">
@@ -205,7 +205,7 @@ function TemplateCard({ item, detail, onPick, autoFocus }: { item: CatalogItemVi
       type="button"
       onClick={onPick}
       autoFocus={autoFocus}
-      className="group flex h-full w-full flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-left transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:border-accent/70 hover:bg-accent-soft/25 hover:shadow-[0_6px_18px_-8px_rgb(120_53_15/0.35)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg focus-visible:outline-none"
+      className="group flex h-full w-full flex-col gap-3 rounded-xl border border-border-faint bg-surface p-4 text-left transition-colors hover:border-border hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg focus-visible:outline-none"
     >
       <span className="flex items-start gap-3">
         <AgentAvatar agent={{ name: item.name, avatar: t?.avatar ?? item.icon, status: 'idle', slug: item.slug }} size="lg" />
@@ -229,8 +229,8 @@ function TemplateCard({ item, detail, onPick, autoFocus }: { item: CatalogItemVi
 function DependencyRow({ dep, canInstall, onInstall }: { dep: DependencyView; canInstall: boolean; onInstall: () => void }) {
   const installed = dep.installedVersion !== null;
   return (
-    <li className="flex items-center gap-3 px-3 py-2">
-      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-2 text-muted [&>svg]:size-4">{KIND_ICON[dep.kind] ?? <Sparkles />}</span>
+    <li className="flex min-h-12 items-center gap-3 px-4 py-2">
+      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface text-muted [&>svg]:size-4">{KIND_ICON[dep.kind] ?? <Sparkles />}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{dep.name ?? dep.slug}</span>
         <span className="block truncate text-xs text-muted">{dep.kind === 'app' ? tr('dep.app') : dep.kind === 'skill' ? tr('dep.skill') : dep.kind}</span>
@@ -273,8 +273,8 @@ function TemplateReview({ slug, onSaved, onStatus }: { slug: string; onSaved: (a
   const existing = (agents.data ?? []).find((a) => a.source === 'marketplace' && a.sourceSlug === slug);
 
   return (
-    <div className="space-y-4">
-      <section aria-label={tr('template.label')} className="rounded-xl border border-border bg-surface p-4">
+    <div className="space-y-8">
+      <section aria-label={tr('template.label')}>
         <div className="flex items-start gap-3">
           <AgentAvatar agent={{ name: detail.name, avatar: t.avatar, status: 'idle', slug }} size="xl" />
           <div className="min-w-0 flex-1 space-y-1">
@@ -289,7 +289,7 @@ function TemplateReview({ slug, onSaved, onStatus }: { slug: string; onSaved: (a
           </div>
         </div>
         {existing && (
-          <p className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
+          <p className="mt-4 rounded-xl bg-fill px-4 py-2.5 text-xs text-muted">
             {rich('template.existing', {
               agent: (
                 <Link to="/agents/$agentId" params={{ agentId: existing.id }} className="font-medium text-link hover:underline">
@@ -302,7 +302,7 @@ function TemplateReview({ slug, onSaved, onStatus }: { slug: string; onSaved: (a
         {deps.length > 0 && (
           <div className="mt-4 space-y-2">
             <h3 className="text-sm font-semibold">{tr('template.needs')}</h3>
-            <ul className="divide-y divide-border rounded-lg border border-border" aria-label={tr('template.needsLabel')}>
+            <ul className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill" aria-label={tr('template.needsLabel')}>
               {deps.map((d) => (
                 <DependencyRow key={`${d.kind}:${d.slug}`} dep={d} canInstall={isAdmin} onInstall={() => setInstalling(d)} />
               ))}

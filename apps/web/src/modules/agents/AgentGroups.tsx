@@ -356,7 +356,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                       <AgentCard agent={draggedAgent} pending={pending.get(draggedAgent.id) ?? 0} />
                     </div>
                   ) : active?.type === 'group' ? (
-                    <div className="flex h-control-sm w-60 cursor-grabbing items-center gap-1.5 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg uppercase shadow-pop">
+                    <div className="flex h-control-sm w-60 cursor-grabbing items-center gap-1.5 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg shadow-pop">
                       <ChevronRight aria-hidden className="size-4 rotate-90 text-subtle" />
                       <span className="min-w-0 truncate">{groupName(active.id)}</span>
                     </div>
@@ -442,11 +442,11 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
               aria-label={label}
               onClick={() => onCollapsedChange(!collapsed)}
               onKeyDown={onKeyDown}
-              className="flex min-h-control-sm max-w-full items-center gap-1.5 rounded-lg px-1 text-left text-sm font-semibold text-muted uppercase outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-control-md"
+              className="flex min-h-control-sm max-w-full items-center gap-1.5 rounded-lg px-1 text-left text-sm font-semibold text-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-control-md"
             >
               <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-subtle transition-transform duration-150 motion-reduce:transition-none', !collapsed && 'rotate-90')} />
               <span className="min-w-0 truncate">{name}</span>
-              <span aria-hidden className="shrink-0 font-normal text-subtle normal-case tabular-nums">
+              <span aria-hidden className="shrink-0 font-normal text-subtle tabular-nums">
                 {members.length}
               </span>
               {collapsed && waiting > 0 && (

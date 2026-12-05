@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ChannelSlotProps, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, ListEmpty, ListGroup, ListSection, PageHeader, SectionToolbar, Select, Spinner, Tabs, toast } from '@/ui';
+import { Badge, Button, cn, Dialog, Disclosure, HoldButton, ListEmpty, ListGroup, ListSection, PageHeader, SectionToolbar, Select, Spinner, Tabs, toast } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
 import { guardMessages } from './guard.messages';
@@ -208,16 +208,13 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   );
 }
 
-/** A card with the picker (the agent page's profile column, beside the other profile cards). */
+/** The picker as a flat section (the agent page's profile column), like the org default in Settings (D69). */
 export function AutonomyCard({ place, title = t('autonomy.title'), description }: { place: AutonomyPlaceQuery; title?: string; description?: string }) {
   if (!useAutonomySupported()) return null;
   return (
-    <Card>
-      <CardHeader title={title} description={description ?? t('autonomy.cardHelp')} />
-      <div className="px-4 pb-4">
-        <AutonomyPicker place={place} />
-      </div>
-    </Card>
+    <ListSection title={title} description={description ?? t('autonomy.cardHelp')}>
+      <AutonomyPicker place={place} />
+    </ListSection>
   );
 }
 

@@ -73,7 +73,7 @@ function onGridKeyDown(e: KeyboardEvent<HTMLElement>) {
 }
 
 const CARD =
-  'group flex h-full w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:border-accent/70 hover:bg-accent-soft/25 hover:shadow-[0_6px_18px_-8px_rgb(120_53_15/0.35)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none';
+  'group flex h-full w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors hover:border-border hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none';
 
 function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: () => void }) {
   const items = useCatalogItems('agent');
@@ -97,7 +97,7 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
               </span>
             </button>
           </li>
-          {items.isLoading && [0, 1, 2, 3, 4].map((n) => <li key={n} aria-hidden className="h-[4.75rem] animate-pulse rounded-xl bg-surface-2" />)}
+          {items.isLoading && [0, 1, 2, 3, 4].map((n) => <li key={n} aria-hidden className="h-[4.75rem] animate-pulse rounded-xl bg-fill" />)}
           {list.map((item, n) => (
             <li key={item.slug}>
               <TemplatePickCard item={item} detail={details[n]?.data ?? null} onPick={() => onPick({ kind: 'template', slug: item.slug })} />
@@ -117,7 +117,7 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
             <ul className="grid gap-2 sm:grid-cols-2" onKeyDown={onGridKeyDown}>
               {teams.map((t) => (
                 <li key={t.id}>
-                  <button type="button" data-pick onClick={() => onPick({ kind: 'team', id: t.id })} className={cn(CARD, 'border-border')}>
+                  <button type="button" data-pick onClick={() => onPick({ kind: 'team', id: t.id })} className={cn(CARD, 'border-border-faint')}>
                     <span className="min-w-0 flex-1 space-y-2">
                       <span className="flex items-center justify-between gap-2">
                         <span className="font-semibold">{t.name}</span>
@@ -156,7 +156,7 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
 function TemplatePickCard({ item, detail, onPick }: { item: CatalogItemView; detail: CatalogItemDetail | null; onPick: () => void }) {
   const t = detail ? templateFields(detail) : null;
   return (
-    <button type="button" data-pick onClick={onPick} className={cn(CARD, 'border-border')}>
+    <button type="button" data-pick onClick={onPick} className={cn(CARD, 'border-border-faint')}>
       <AgentAvatar agent={{ name: item.name, avatar: t?.avatar ?? item.icon, status: 'idle', slug: item.slug }} size="md" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
@@ -295,8 +295,8 @@ function CustomizeStep({
                   aria-pressed={v.avatar === m.avatar}
                   onClick={() => set('avatar', m.avatar)}
                   className={cn(
-                    'grid size-10 place-items-center rounded-lg transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    v.avatar === m.avatar && 'bg-accent-soft ring-1 ring-accent',
+                    'grid size-10 place-items-center rounded-lg transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    v.avatar === m.avatar && 'bg-selected ring-1 ring-accent',
                   )}
                 >
                   <AgentAvatar agent={{ name: m.label, avatar: m.avatar, status: 'idle' }} size="sm" />
@@ -401,14 +401,14 @@ function TeamStep({
         <Spinner className="mx-auto my-10 size-6" />
       ) : (
         <div className="space-y-3 pt-1">
-          <ul aria-label={tr('dialog.teamAgents')} className="divide-y divide-border rounded-xl border border-border">
+          <ul aria-label={tr('dialog.teamAgents')} className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
             {members.map((m, n) => {
               const d = details[n]?.data ?? null;
               const t = d ? templateFields(d) : null;
               const on = !skipped.has(m.slug);
               return (
                 <li key={m.slug}>
-                  <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
+                  <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-hover">
                     <input
                       type="checkbox"
                       checked={on}
