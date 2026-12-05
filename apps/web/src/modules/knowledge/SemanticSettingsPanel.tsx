@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { AlertTriangle, Code2, RefreshCw, Sparkles } from 'lucide-react';
-import { Badge, Button, ConfirmDialog, ListSection, Spinner, Switch, toast, type BadgeTone } from '@/ui';
+import { Badge, Button, ConfirmDialog, ListSection, SettingsWell, Spinner, Switch, toast, type BadgeTone } from '@/ui';
 import { useCodeIndex, useSemantic, useSemanticMutations } from './api';
 import { CoverageList } from './code';
 import { formatDateTime } from './labels';
@@ -54,7 +54,17 @@ export function SemanticSettingsPanel() {
           />
         }
       >
-        <div className="space-y-4 rounded-xl bg-fill p-4 text-sm">
+        <SettingsWell
+          className="text-sm"
+          actions={
+            canManage &&
+            active && (
+              <Button variant="outline" icon={<RefreshCw className="size-4" />} loading={reindex.isPending} onClick={() => setConfirmReindex(true)}>
+                {t('rebuildTheIndex')}
+              </Button>
+            )
+          }
+        >
           {!s.available && (
             <p className="flex items-start gap-2 text-muted">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
@@ -106,15 +116,7 @@ export function SemanticSettingsPanel() {
               <span>{t('lastModelErrorUntilThe', { lastError: s.lastError })}</span>
             </p>
           )}
-
-          {canManage && active && (
-            <div className="flex justify-end">
-              <Button variant="outline" icon={<RefreshCw className="size-4" />} loading={reindex.isPending} onClick={() => setConfirmReindex(true)}>
-                {t('rebuildTheIndex')}
-              </Button>
-            </div>
-          )}
-        </div>
+        </SettingsWell>
         <ConfirmDialog
           open={confirmReindex}
           onClose={() => setConfirmReindex(false)}
@@ -134,19 +136,21 @@ export function SemanticSettingsPanel() {
         />
       </ListSection>
       <ListSection title={t('whatIsIndexed')} description={t('theScopeOfTheKnowledge')}>
-        <div className="rounded-xl bg-fill">
-          <CoverageList overview={code.data} className="divide-border-faint px-4" />
-          {/* PLQ-598: the code index switch is per repository and lives on Knowledge → Code */}
-          <div className="flex flex-wrap items-center gap-3 border-t border-border-faint px-4 py-3">
-            <p className="min-w-0 flex-1 text-sm text-muted">{t('codeIndexPerRepository')}</p>
+        {/* PLQ-598: the code index switch is per repository and lives on Knowledge → Code */}
+        <SettingsWell
+          flush
+          actionsStart={<span className="text-sm">{t('codeIndexPerRepository')}</span>}
+          actions={
             <Link
               to="/knowledge/code"
               className="inline-flex h-control-md items-center gap-1.5 rounded-lg border border-border-strong px-3 text-sm transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
             >
               <Code2 className="size-4" aria-hidden /> {t('manageCodeIndexing')}
             </Link>
-          </div>
-        </div>
+          }
+        >
+          <CoverageList overview={code.data} className="divide-border-faint px-4" />
+        </SettingsWell>
       </ListSection>
     </div>
   );
