@@ -36,7 +36,7 @@ export const SECTION_SIDEBAR_ID = 'section-sidebar';
  * section and even with the sidebar hidden); `panel`: stacked, at the top of the phone drawer.
  */
 export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
-  const { org, orgs, projects, project, setOrg, setProject, hasRole } = useSession();
+  const { org, orgs, projects, project, setOrg, setProject } = useSession();
   const [creating, setCreating] = useState(false);
   const bar = variant === 'bar';
   return (
@@ -69,7 +69,9 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
           { label: shellMessages.t('sidebar.allProjects'), icon: project === null ? <Check /> : <FolderKanban />, onSelect: () => setProject(null) },
           ...(projects.length ? [{ type: 'separator' as const }] : []),
           ...projects.map((p) => ({ label: p.name, icon: p.id === project?.id ? <Check /> : <FolderKanban />, onSelect: () => setProject(p.id) })),
-          ...(hasRole('admin') ? [{ type: 'separator' as const }, { label: shellMessages.t('sidebar.newProject'), icon: <Plus />, onSelect: () => setCreating(true) }] : []),
+          // D76: every member may create a project (without a repository; admins add those in Settings → Projects)
+          { type: 'separator' as const },
+          { label: shellMessages.t('sidebar.newProject'), icon: <Plus />, onSelect: () => setCreating(true) },
         ]}
         trigger={(p) => (
           <button

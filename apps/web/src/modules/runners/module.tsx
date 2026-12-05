@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
 import { LocalNoticeWatcher } from './HerdrNotices';
 import { HostRunnerSteps } from './HostRunner';
+import { OnboardingDeviceStep } from './OnboardingDeviceStep';
 import { OrcaHandoffPanel } from './OrcaHandoffPanel';
 import { runnersMessages } from './messages';
 import { TailscalePanel } from './TailscaleSettings';
@@ -19,6 +20,8 @@ export default defineWebModule({
     'task.panel': [{ id: 'runners.orca-handoff', order: 30, component: OrcaHandoffPanel }],
     // PLQ-580 (D60 h3): this server's host as the admin's runner, with a one-time pairing token
     'devices.hostRunner': [{ id: 'runners.host-runner', order: 10, component: HostRunnerSteps }],
+    // D76: the onboarding's "Add a device to run agents" step
+    'onboarding.device': [{ id: 'runners.onboarding-device', order: 10, component: OnboardingDeviceStep }],
   },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/import/claude-code', component: lazyRouteComponent(() => import('./ClaudeImportPage'), 'ClaudeImportPage') }),
