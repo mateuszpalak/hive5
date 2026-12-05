@@ -35,13 +35,13 @@ export function PlanList({ steps }: { steps: PlanStepView[] }) {
     <div className="space-y-3">
       {install.length > 0 && (
         <section>
-          <h4 className="mb-1 text-xs font-semibold text-muted uppercase">{t('willInstall', { count: install.length })}</h4>
+          <h4 className="mb-1 text-xs font-medium text-muted">{t('willInstall', { count: install.length })}</h4>
           <ul className="divide-y divide-border rounded-lg border border-border">{install.map(row)}</ul>
         </section>
       )}
       {update.length > 0 && (
         <section>
-          <h4 className="mb-1 text-xs font-semibold text-muted uppercase">{t('willUpdate', { count: update.length })}</h4>
+          <h4 className="mb-1 text-xs font-medium text-muted">{t('willUpdate', { count: update.length })}</h4>
           <ul className="divide-y divide-border rounded-lg border border-border">{update.map(row)}</ul>
         </section>
       )}

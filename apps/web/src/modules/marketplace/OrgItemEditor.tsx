@@ -275,8 +275,8 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
   const preview = (
     <div className="min-h-64 rounded-lg border border-border bg-surface p-4">
       {kind === 'skill' && state.description && (
-        <div className="mb-4 rounded-lg border border-accent/30 bg-accent-soft/40 p-3 text-sm">
-          <p className="text-xs font-semibold text-muted uppercase">{tr('whenTheAgentUsesThis')}</p>
+        <div className="mb-4 rounded-xl bg-fill px-4 py-3 text-sm">
+          <p className="text-xs text-muted">{tr('whenTheAgentUsesThis')}</p>
           <p className="mt-1">{state.description}</p>
         </div>
       )}
