@@ -1,7 +1,7 @@
-import { useEffect, useId, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { Bug, Copy, ExternalLink, Keyboard, Mail, RotateCcw } from 'lucide-react';
+import { Bug, Copy, ExternalLink, Globe, Keyboard, Mail, RotateCcw } from 'lucide-react';
 import type { SupportContact } from '@hive/contracts';
 import { openShortcutsHelp } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
@@ -9,7 +9,7 @@ import { useServerContract } from '@/lib/server-contract';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import type { WsStatus } from '@/lib/ws';
 import { platform } from '@/platform';
-import { Button, Card, CardHeader, NavTabs, PageHeader, Textarea, toast } from '@/ui';
+import { Button, ListGroup, ListRow, ListSection, NavTabs, PageHeader, SettingsWell, Textarea, toast } from '@/ui';
 import { ShortcutKeys } from '../CommandPalette';
 import { buildReport } from './report';
 import { supportMessages } from './messages';
@@ -51,73 +51,93 @@ function shortUrl(url: string): string {
   return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 }
 
-function ContactCard({ support }: { support: SupportContact }) {
+const STRETCH =
+  'outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset';
+
+/**
+ * A link row of a grouped list (D69), drawn like `ListRow`: the link's hit area stretches over the
+ * whole row. `ListRow` takes a plain `href`; these links go through the platform (the external
+ * browser, the system mail app), so they need their own click handler.
+ */
+function LinkRow({
+  icon,
+  term,
+  href,
+  onClick,
+  children,
+  external,
+}: {
+  icon: ReactNode;
+  term: string;
+  href: string;
+  onClick: (e: MouseEvent<HTMLAnchorElement>) => void;
+  children: string;
+  external?: boolean;
+}) {
   return (
-    <Card>
-      <CardHeader title={supportMessages.t('contact.title')} description={supportMessages.t('contact.description')} />
-      <dl className="divide-y divide-border">
+    <li data-list-row className="relative flex min-h-12 items-center gap-3 px-4 py-2 transition-colors duration-(--motion-exit) hover:bg-hover motion-reduce:transition-none">
+      <div className="grid size-8 shrink-0 place-items-center text-muted [&>svg]:size-4" aria-hidden>
+        {icon}
+      </div>
+      <div className="min-w-0 flex-1">
+        <a href={href} onClick={onClick} className={`flex min-w-0 items-center text-sm font-medium text-fg ${STRETCH}`}>
+          <span className="truncate">{children}</span>
+        </a>
+        <div className="truncate text-xs text-muted">{term}</div>
+      </div>
+      {external && <ExternalLink className="size-3.5 shrink-0 text-muted" aria-hidden />}
+    </li>
+  );
+}
+
+function ContactSection({ support }: { support: SupportContact }) {
+  return (
+    <ListSection title={supportMessages.t('contact.title')} description={supportMessages.t('contact.description')}>
+      <ListGroup aria-label={supportMessages.t('contact.title')}>
         {support.url && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-            <dt className="w-32 shrink-0 text-sm text-muted">{supportMessages.t('contact.site')}</dt>
-            <dd className="min-w-0 flex-1">
-              <a
-                href={support.url}
-                onClick={openOutside(support.url)}
-                className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium text-fg underline decoration-border underline-offset-4 hover:decoration-accent"
-              >
-                <span className="truncate">{shortUrl(support.url)}</span>
-                <ExternalLink className="size-3.5 shrink-0 text-muted" aria-hidden />
-              </a>
-            </dd>
-          </div>
+          <LinkRow icon={<Globe />} term={supportMessages.t('contact.site')} href={support.url} onClick={openOutside(support.url)} external>
+            {shortUrl(support.url)}
+          </LinkRow>
         )}
         {support.email && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-            <dt className="w-32 shrink-0 text-sm text-muted">{supportMessages.t('contact.email')}</dt>
-            <dd className="min-w-0 flex-1">
-              <a
-                href={`mailto:${support.email}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  openMail(`mailto:${support.email}`);
-                }}
-                className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium text-fg underline decoration-border underline-offset-4 hover:decoration-accent"
-              >
-                <span className="truncate">{support.email}</span>
-              </a>
-            </dd>
-          </div>
+          <LinkRow
+            icon={<Mail />}
+            term={supportMessages.t('contact.email')}
+            href={`mailto:${support.email}`}
+            onClick={(e) => {
+              e.preventDefault();
+              openMail(`mailto:${support.email}`);
+            }}
+          >
+            {support.email}
+          </LinkRow>
         )}
-      </dl>
-    </Card>
+      </ListGroup>
+    </ListSection>
   );
 }
 
-function ShortcutsCard() {
+function ShortcutsSection() {
   return (
-    <Card>
-      <CardHeader
-        title={supportMessages.t('shortcuts.title')}
-        description={supportMessages.t('shortcuts.description')}
-        actions={
-          <Button size="sm" variant="outline" icon={<Keyboard className="size-4" />} onClick={() => openShortcutsHelp()}>
-            {supportMessages.t('shortcuts.all')}
-          </Button>
-        }
-      />
-      <ul className="divide-y divide-border">
+    <ListSection
+      title={supportMessages.t('shortcuts.title')}
+      description={supportMessages.t('shortcuts.description')}
+      actions={
+        <Button size="sm" variant="outline" icon={<Keyboard className="size-4" />} onClick={() => openShortcutsHelp()}>
+          {supportMessages.t('shortcuts.all')}
+        </Button>
+      }
+    >
+      <ListGroup aria-label={supportMessages.t('shortcuts.title')}>
         {KEY_SHORTCUTS.map((s) => (
-          <li key={s.keys} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-            <span className="min-w-0 flex-1">{supportMessages.t(`key.${s.label}`)}</span>
-            <ShortcutKeys keys={s.keys} />
-          </li>
+          <ListRow key={s.keys} title={supportMessages.t(`key.${s.label}`)} meta={<ShortcutKeys keys={s.keys} />} />
         ))}
-      </ul>
-    </Card>
+      </ListGroup>
+    </ListSection>
   );
 }
 
-function ReportCard({ serverVersion, email }: { serverVersion: string | null; email: string | null }) {
+function ReportSection({ serverVersion, email }: { serverVersion: string | null; email: string | null }) {
   const contract = useServerContract();
   const connection = useWsStatus();
   const appVersion = useQuery({ queryKey: ['support', 'app-version'], queryFn: () => platform.appVersion(), enabled: platform.isNative, staleTime: Infinity });
@@ -148,34 +168,39 @@ function ReportCard({ serverVersion, email }: { serverVersion: string | null; em
     );
 
   return (
-    <Card id={REPORT_ID} className="scroll-mt-4">
-      <CardHeader title={supportMessages.t('report.cardTitle')} description={supportMessages.t('report.cardDescription')} />
-      <div className="space-y-3 p-4">
-        <label htmlFor={fieldId} className="sr-only">
-          {supportMessages.t('report.field')}
-        </label>
-        <Textarea id={fieldId} value={value} onChange={(e) => setText(e.target.value)} rows={17} spellCheck={false} className="font-mono text-xs leading-5" />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" icon={<Copy className="size-4" />} onClick={copy}>
-            {supportMessages.t('report.copy')}
-          </Button>
-          {email && (
-            <Button
-              variant="outline"
-              icon={<Mail className="size-4" />}
-              onClick={() => openMail(`mailto:${email}?subject=${encodeURIComponent(supportMessages.t('report.title'))}&body=${encodeURIComponent(value)}`)}
-            >
-              {supportMessages.t('report.email')}
-            </Button>
-          )}
-          {text !== null && (
-            <Button variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => setText(null)}>
-              {supportMessages.t('report.reset')}
-            </Button>
-          )}
-        </div>
-      </div>
-    </Card>
+    <div id={REPORT_ID} className="scroll-mt-4">
+      <ListSection title={supportMessages.t('report.cardTitle')} description={supportMessages.t('report.cardDescription')}>
+        {/* the report is a form in the faint well (D69): its actions are the well's footer row, the primary rightmost */}
+        <SettingsWell
+          actions={
+            <>
+              {text !== null && (
+                <Button variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => setText(null)}>
+                  {supportMessages.t('report.reset')}
+                </Button>
+              )}
+              {email && (
+                <Button
+                  variant="outline"
+                  icon={<Mail className="size-4" />}
+                  onClick={() => openMail(`mailto:${email}?subject=${encodeURIComponent(supportMessages.t('report.title'))}&body=${encodeURIComponent(value)}`)}
+                >
+                  {supportMessages.t('report.email')}
+                </Button>
+              )}
+              <Button variant="primary" icon={<Copy className="size-4" />} onClick={copy}>
+                {supportMessages.t('report.copy')}
+              </Button>
+            </>
+          }
+        >
+          <label htmlFor={fieldId} className="sr-only">
+            {supportMessages.t('report.field')}
+          </label>
+          <Textarea id={fieldId} value={value} onChange={(e) => setText(e.target.value)} rows={17} spellCheck={false} className="font-mono text-xs leading-5" />
+        </SettingsWell>
+      </ListSection>
+    </div>
   );
 }
 
@@ -183,14 +208,15 @@ type SupportTab = 'help' | 'report';
 
 /**
  * /support: two tabs (D59): Help (the support contact and the key shortcuts) and Report a problem
- * (`?tab=report`; `#zglos-problem` also opens it and puts the cursor in the report).
+ * (`?tab=report`; `#zglos-problem` also opens it and puts the cursor in the report). Flat sections
+ * on the content plane (D69).
  */
 export function SupportPage() {
   const health = useQuery({ queryKey: SERVER_HEALTH_KEY, queryFn: fetchServerHealth, retry: false, staleTime: 30_000 });
   const support = health.data?.support ?? null;
   const tab: SupportTab = useRouterState({ select: (s) => ((s.location.search as Record<string, unknown>)['tab'] === 'report' || s.location.hash === REPORT_ID ? 'report' : 'help') });
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader width="narrow" title={supportMessages.t('page.title')} description={supportMessages.t('page.description')} />
       <NavTabs<SupportTab>
         width="narrow"
@@ -202,13 +228,13 @@ export function SupportPage() {
         ]}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-4 p-4 sm:px-6">
+        <div className="mx-auto max-w-3xl space-y-8 p-4 sm:p-6">
           {tab === 'report' ? (
-            <ReportCard serverVersion={health.data?.version ?? null} email={support?.email ?? null} />
+            <ReportSection serverVersion={health.data?.version ?? null} email={support?.email ?? null} />
           ) : (
             <>
-              {support && <ContactCard support={support} />}
-              <ShortcutsCard />
+              {support && <ContactSection support={support} />}
+              <ShortcutsSection />
             </>
           )}
         </div>
@@ -218,7 +244,7 @@ export function SupportPage() {
 }
 
 function focusReport() {
-  const card = document.getElementById(REPORT_ID);
-  card?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  card?.querySelector('textarea')?.focus({ preventScroll: true });
+  const section = document.getElementById(REPORT_ID);
+  section?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  section?.querySelector('textarea')?.focus({ preventScroll: true });
 }

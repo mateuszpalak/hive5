@@ -1,7 +1,7 @@
-import { CalendarClock, CircleDot, Flag, GitBranch, Hand, Play, ShieldCheck, Webhook, Wrench, Zap } from 'lucide-react';
+import { Bot, CalendarClock, CircleDot, Flag, GitBranch, Hand, ListTodo, MessageSquare, Play, ShieldCheck, TriangleAlert, Webhook, Wrench, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
-import { Badge, Card, Markdown, cn } from '@/ui';
+import { Badge, ListSection, Markdown, cn } from '@/ui';
 import { channelTemplateSpecSchema } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
 import { KIND_META, TEMPLATE_TYPE_LABEL } from './lib';
@@ -96,22 +96,43 @@ const NODE_META: Record<string, { readonly label: string; readonly icon: ReactNo
 
 const APPROVERS: Readonly<Record<string, string>> = lazyRecord(['project_admins', 'org_admins', 'task_assignee', 'workflow_starter'] as const, (k) => tr(`approvers.${k}`));
 
+/** a grouped list of facts (D69): one faint well, rows split by hairlines, the term muted on the left */
+function Details({ children }: { children: ReactNode }) {
+  return <dl className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill text-sm">{children}</dl>;
+}
+
+function Detail({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
+      <dt className="w-40 shrink-0 text-muted">{term}</dt>
+      <dd className="min-w-0 flex-1 break-words text-fg">{children}</dd>
+    </div>
+  );
+}
+
+/** one row of a step / action list: a 32 px icon slot (like `ListRow`), then the text */
+const STEP_ROW = 'flex gap-3 px-4 py-2.5';
+const STEP_ICON = 'grid size-8 shrink-0 place-items-center [&>svg]:size-4';
+
 export function WorkflowSteps({ json }: { json: string }) {
   const graph = parseCatalogJson(json, workflowPreviewSchema);
   if (!graph) return <p className="text-sm text-danger">{tr('invalidWorkflowJson')}</p>;
   const nodes = [...graph.nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.data.label ?? id;
   return (
-    <ol className="relative space-y-2 border-l border-border pl-5">
+    // the steps are one grouped list (D69, like a run's steps): the kind's icon in its colour, the kind as a chip
+    <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
       {nodes.map((n) => {
         const meta = NODE_META[n.type] ?? NODE_META['action']!;
         const branches = graph.edges.filter((e) => e.source === n.id && e.condition && e.condition !== 'approved' && e.condition !== 'true');
         return (
-          <li key={n.id} className="relative">
-            <span className={cn('absolute top-2.5 -left-[27px] grid size-3.5 place-items-center rounded-full bg-surface [&>svg]:size-3.5', meta.tone)}>{meta.icon}</span>
-            <div className="rounded-lg border border-border bg-surface px-3 py-2">
+          <li key={n.id} className={STEP_ROW}>
+            <span aria-hidden className={cn(STEP_ICON, meta.tone)}>
+              {meta.icon}
+            </span>
+            <div className="min-w-0 flex-1 py-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{n.data.label}</span>
+                <span className="text-sm font-medium">{n.data.label}</span>
                 <Badge>{meta.label}</Badge>
                 {typeof n.data['agentSlug'] === 'string' && <Badge>{n.data['agentSlug']}</Badge>}
                 {typeof n.data['action'] === 'string' && <Badge>{n.data['action']}</Badge>}
@@ -136,6 +157,7 @@ export function WorkflowSteps({ json }: { json: string }) {
 }
 
 const TRIGGER_ICON: Readonly<Record<string, ReactNode>> = { schedule: <CalendarClock />, webhook: <Webhook />, event: <Zap /> };
+const ACTION_ICON: Readonly<Record<string, ReactNode>> = { run_agent: <Bot />, run_workflow: <GitBranch />, create_task: <ListTodo />, post_message: <MessageSquare /> };
 const ACTION_LABEL: Readonly<Record<string, string>> = lazyRecord(['run_agent', 'run_workflow', 'create_task', 'post_message'] as const, (k) => tr(`actionKind.${k}`));
 
 export function AutomationSummary({ json }: { json: string }) {
@@ -149,26 +171,34 @@ export function AutomationSummary({ json }: { json: string }) {
         ? `Webhook ${String(t['source'])}: ${String(t['event'])}`
         : tr('event', { event: String(t['event']) });
   return (
+    // the trigger, then the actions, as one grouped list (D69): no card around the trigger
     <div className="space-y-3">
-      <Card className="flex items-center gap-3 p-3 [&>svg]:size-5 [&>svg]:text-accent">
-        {TRIGGER_ICON[t.kind] ?? <Zap />}
-        <div>
-          <p className="text-xs font-semibold text-muted uppercase">{tr('trigger')}</p>
-          <p className="text-sm">{triggerText}</p>
-        </div>
-      </Card>
-      <ol className="space-y-2">
+      <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+        <li className={cn(STEP_ROW, 'items-center')}>
+          <span aria-hidden className={cn(STEP_ICON, 'text-muted')}>
+            {TRIGGER_ICON[t.kind] ?? <Zap />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted">{tr('trigger')}</p>
+            <p className="text-sm font-medium">{triggerText}</p>
+          </div>
+        </li>
         {a.actions.map((act, i) => (
-          <li key={i} className="rounded-lg border border-border bg-surface px-3 py-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">
-                {i + 1}. {ACTION_LABEL[act.kind] ?? act.kind}
-              </span>
-              {typeof act['agentSlug'] === 'string' && <Badge>{act['agentSlug']}</Badge>}
-              {typeof act['workflowSlug'] === 'string' && <Badge>{act['workflowSlug']}</Badge>}
+          <li key={i} className={STEP_ROW}>
+            <span aria-hidden className={cn(STEP_ICON, 'text-muted')}>
+              {ACTION_ICON[act.kind] ?? <Wrench />}
+            </span>
+            <div className="min-w-0 flex-1 py-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium">
+                  {i + 1}. {ACTION_LABEL[act.kind] ?? act.kind}
+                </span>
+                {typeof act['agentSlug'] === 'string' && <Badge>{act['agentSlug']}</Badge>}
+                {typeof act['workflowSlug'] === 'string' && <Badge>{act['workflowSlug']}</Badge>}
+              </div>
+              {typeof act['title'] === 'string' && <p className="mt-1 text-sm text-muted">{act['title']}</p>}
+              {typeof act['instruction'] === 'string' && <p className="mt-1 line-clamp-3 text-sm text-muted">{act['instruction']}</p>}
             </div>
-            {typeof act['title'] === 'string' && <p className="mt-1 text-sm text-muted">{act['title']}</p>}
-            {typeof act['instruction'] === 'string' && <p className="mt-1 line-clamp-3 text-sm text-muted">{act['instruction']}</p>}
           </li>
         ))}
       </ol>
@@ -182,29 +212,37 @@ export function AutomationSummary({ json }: { json: string }) {
 function AppSummary({ item }: { item: CatalogItemDetail }) {
   const parsed = appSectionSchema.safeParse(item.manifest['app'] ?? item.manifest['provider'] ?? {});
   const section = parsed.success ? parsed.data : {};
-  const list = (title: string, values: string[] | undefined) =>
-    values && values.length > 0 ? (
-      <div>
-        <p className="mb-1 text-xs font-semibold text-muted uppercase">{title}</p>
-        <div className="flex flex-wrap gap-1.5">
-          {values.map((v) => (
-            <Badge key={v} className="font-mono">
-              {v}
-            </Badge>
-          ))}
-        </div>
-      </div>
-    ) : null;
+  const lists = [
+    [tr('toolsForAgents'), section.tools],
+    [tr('workflowActions'), section.actions],
+    [tr('webhooks'), section.webhooks],
+    [tr('models'), section.models?.map((m) => m.label)],
+  ] as const;
+  const shown = lists.filter((l): l is readonly [string, string[]] => !!l[1] && l[1].length > 0);
   return (
     <div className="space-y-3">
-      {list(tr('toolsForAgents'), section.tools)}
-      {list(tr('workflowActions'), section.actions)}
-      {list(tr('webhooks'), section.webhooks)}
-      {list(
-        tr('models'),
-        section.models?.map((m) => m.label),
+      {shown.length > 0 && (
+        <Details>
+          {shown.map(([title, values]) => (
+            <Detail key={title} term={title}>
+              <span className="flex flex-wrap gap-1.5">
+                {values.map((v) => (
+                  <Badge key={v} className="font-mono">
+                    {v}
+                  </Badge>
+                ))}
+              </span>
+            </Detail>
+          ))}
+        </Details>
       )}
-      {item.codeAvailable === false && item.installable && <p className="text-sm text-warning">{tr('theCodeOfThisApp')}</p>}
+      {/* D15: a caution is text with its icon, not a coloured line */}
+      {item.codeAvailable === false && item.installable && (
+        <p className="flex items-start gap-2 text-sm text-muted">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {tr('theCodeOfThisApp')}
+        </p>
+      )}
     </div>
   );
 }
@@ -214,26 +252,12 @@ function AgentSummary({ item }: { item: CatalogItemDetail }) {
   const a = parsed.success ? parsed.data : {};
   const PERM: Readonly<Record<string, string>> = lazyRecord(['read_only', 'ask_first', 'full'] as const, (k) => tr(`perm.${k}`));
   return (
-    <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-2/50 p-3 text-sm sm:grid-cols-3">
-      <div>
-        <dt className="text-xs text-muted">{tr('role')}</dt>
-        <dd>{a.role}</dd>
-      </div>
-      <div>
-        <dt className="text-xs text-muted">Model</dt>
-        <dd>{a.model}</dd>
-      </div>
-      <div>
-        <dt className="text-xs text-muted">{tr('permissions')}</dt>
-        <dd>{PERM[a.permissions ?? ''] ?? a.permissions}</dd>
-      </div>
-      {a.persona && (
-        <div className="sm:col-span-3">
-          <dt className="text-xs text-muted">{tr('traits')}</dt>
-          <dd>{a.persona}</dd>
-        </div>
-      )}
-    </dl>
+    <Details>
+      <Detail term={tr('role')}>{a.role}</Detail>
+      <Detail term="Model">{a.model}</Detail>
+      <Detail term={tr('permissions')}>{PERM[a.permissions ?? ''] ?? a.permissions}</Detail>
+      {a.persona && <Detail term={tr('traits')}>{a.persona}</Detail>}
+    </Details>
   );
 }
 
@@ -242,38 +266,33 @@ export function ChannelTemplateSummary({ item }: { item: CatalogItemDetail }) {
   const parsed = channelTemplateSpecSchema.safeParse(item.manifest['channelTemplate']);
   if (!parsed.success) return null;
   const t = parsed.data;
-  const row = (label: string, value: ReactNode) => (
-    <div>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
   return (
-    <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-2/50 p-3 text-sm sm:grid-cols-3">
-      {row(tr('type'), TEMPLATE_TYPE_LABEL[t.type])}
-      {row(tr('visibility'), t.visibility === 'private' ? tr('private') : tr('public'))}
-      {row(tr('lifetime'), ttlLabel(t.ttlDays))}
-      {row(tr('channelName'), <code className="font-mono text-xs">{t.namePattern}</code>)}
-      {row(tr('agents'), t.agents.length ? t.agents.join(', ') : '–')}
-      {row(tr('pinned'), [...t.workflows, ...t.automations].join(', ') || '–')}
+    <Details>
+      <Detail term={tr('type')}>{TEMPLATE_TYPE_LABEL[t.type]}</Detail>
+      <Detail term={tr('visibility')}>{t.visibility === 'private' ? tr('private') : tr('public')}</Detail>
+      <Detail term={tr('lifetime')}>{ttlLabel(t.ttlDays)}</Detail>
+      <Detail term={tr('channelName')}>
+        <code className="font-mono text-xs">{t.namePattern}</code>
+      </Detail>
+      <Detail term={tr('agents')}>{t.agents.length ? t.agents.join(', ') : '–'}</Detail>
+      <Detail term={tr('pinned')}>{[...t.workflows, ...t.automations].join(', ') || '–'}</Detail>
       {t.variables.length > 0 && (
-        <div className="sm:col-span-3">
-          <dt className="text-xs text-muted">{tr('formFields')}</dt>
-          <dd className="mt-1 flex flex-wrap gap-1">
+        <Detail term={tr('formFields')}>
+          <span className="flex flex-wrap gap-1">
             {t.variables.map((v) => (
               <Badge key={v.key} title={v.help}>
                 {v.label}
                 {v.required ? ' *' : ''}
               </Badge>
             ))}
-          </dd>
-        </div>
+          </span>
+        </Detail>
       )}
-    </dl>
+    </Details>
   );
 }
 
-/** "Opis" tab of the detail page. */
+/** "Opis" tab of the detail page: the facts as grouped lists, the item's own text as prose under them. */
 export function ContentView({ item }: { item: CatalogItemDetail }) {
   const content = item.content;
   switch (item.kind) {
@@ -284,41 +303,40 @@ export function ContentView({ item }: { item: CatalogItemDetail }) {
     case 'app':
     case 'provider':
       return (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <AppSummary item={item} />
           {content && <Markdown>{content}</Markdown>}
         </div>
       );
     case 'agent':
       return (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <AgentSummary item={item} />
           {content && <Markdown>{content}</Markdown>}
         </div>
       );
     case 'channel-template':
       return (
-        <div className="space-y-4">
+        <div className="space-y-8">
           <ChannelTemplateSummary item={item} />
           {content && (
-            <section>
-              <h3 className="mb-2 text-sm font-semibold">{tr('startingDocument')}</h3>
-              <p className="mb-2 text-xs text-muted">{tr('canvasVariables', { example: `{{${tr('bracesWord')}}}` })}</p>
-              <div className="rounded-xl border border-border bg-surface p-4">
+            <ListSection title={tr('startingDocument')} description={tr('canvasVariables', { example: `{{${tr('bracesWord')}}}` })}>
+              <div className="rounded-xl bg-fill p-4">
                 <Markdown>{content}</Markdown>
               </div>
-            </section>
+            </ListSection>
           )}
         </div>
       );
     case 'skill': {
       const { meta, body } = stripFrontmatter(content ?? '');
       return (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {meta['description'] && (
-            <div className="rounded-xl border border-accent/30 bg-accent-soft/40 p-3 text-sm">
-              <p className="text-xs font-semibold text-muted uppercase">{tr('whenTheAgentUsesThis')}</p>
-              <p className="mt-1">{meta['description']}</p>
+            // a quiet well (D69), not a honey-tinted box: honey stays for the brand
+            <div className="rounded-xl bg-fill px-4 py-3 text-sm">
+              <p className="text-xs text-muted">{tr('whenTheAgentUsesThis')}</p>
+              <p className="mt-1 text-pretty">{meta['description']}</p>
             </div>
           )}
           <Markdown>{body}</Markdown>
