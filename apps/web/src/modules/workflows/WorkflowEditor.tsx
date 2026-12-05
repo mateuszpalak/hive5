@@ -2,10 +2,10 @@ import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Gauge, History, Laptop, Play, Save, Sparkles, Store } from 'lucide-react';
+import { ArrowLeft, Gauge, History, Laptop, ListChecks, MoreHorizontal, Play, Save, Sparkles, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowDraftResponse, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
 import { api, useLeaveGuard, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, Menu, shortcutTooltip, toast, usePresence } from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Input, ListGroup, Menu, shortcutTooltip, toast, usePresence } from '@/ui';
 import { useCatalog, useCreateWorkflow, useSaveWorkflow, useWorkflow, validateGraph, wfKeys } from './api';
 import { draftStore, keepNodePositions, mergeGateChanges, useDraftSession, type DraftSession } from './draft';
 import { DraftPanel, GateChangeList, type DraftView } from './DraftPanel';
@@ -476,121 +476,136 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2 sm:px-4">
-        <Link to="/workflows" className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label={tr('backToTheWorkflowList')}>
-          <ArrowLeft className="size-4" />
-        </Link>
-        <Input aria-label={tr('workflowName')} value={name} onChange={(e) => setName(e.target.value)} className="w-full min-w-40 max-w-xs flex-1 font-semibold sm:w-auto" />
-        {isDraft ? <Badge>{tr('draft.unsavedDraft')}</Badge> : <Badge>v{detail.workflow.version}</Badge>}
-        {detail.workflow.source === 'marketplace' && (
-          <Badge title={tr('anUpdateFromTheMarketplace')}>
-            <Store className="size-3" /> Marketplace
-          </Badge>
-        )}
-        <button
-          type="button"
-          onClick={() => setShowIssues(true)}
-          className={cn(
-            'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium',
-            errors.length ? 'bg-danger-soft text-danger' : issues.length ? 'bg-accent-soft text-warning' : 'bg-success-soft text-success',
-          )}
-        >
-          {issues.length ? <AlertTriangle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
-          {errors.length ? tr('errorsCount', { count: errors.length }) : issues.length ? tr('issuesCount', { count: issues.length }) : tr('valid')}
-        </button>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {isDraft && !draftPanelOpen && (
-            <Button variant="ghost" size="sm" icon={<Sparkles className="size-4" />} onClick={() => (setSelection(null), setShowDraft(true))}>
-              {tr('draft.panelTitle')}
-            </Button>
-          )}
-          {!isDraft && (
-            <>
-              <Menu
-                align="end"
-                trigger={(p) => (
-                  <Button {...p} variant="ghost" size="sm" icon={<History className="size-4" />}>
-                    <span className="hidden md:inline">{tr('versions')}</span>
-                  </Button>
-                )}
-                items={[
-                  { type: 'label', label: tr('restoreVersion') },
-                  ...detail.versions.map((v) => ({
-                    label: `v${v.version}${v.note ? `: ${v.note}` : ''}`,
-                    hint: formatDateTime(v.createdAt),
-                    onSelect: () => void restoreVersion(v.version),
-                  })),
-                ]}
-              />
-              {decideSupported && (
-                <Button variant="ghost" size="sm" icon={<Gauge className="size-4" />} onClick={() => setShowLongFlow(true)} title={tr('longFlow.dialogTitle')}>
-                  <span className="hidden md:inline">{tr('longFlow.button')}</span>
-                  {detail.workflow.longFlow && (
-                    <span className="hidden sm:inline-flex">
-                      <LongFlowChip />
-                    </span>
-                  )}
-                </Button>
+      {/* toolbar: one compact row from ~760 px of editor width (a laptop with the sidebar open); the
+          secondary actions turn into icons with tooltips as it narrows, the workflow settings live in
+          the "…" menu, Save stays the rightmost primary (DESIGN.md "Editors that are tools") */}
+      <div data-editor-toolbar className="@container shrink-0 border-b border-border-faint px-3 py-1.5 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
+            <Link
+              to="/workflows"
+              className="grid size-control-sm shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
+              aria-label={tr('backToTheWorkflowList')}
+              title={tr('backToTheWorkflowList')}
+            >
+              <ArrowLeft className="size-4" />
+            </Link>
+            <Input aria-label={tr('workflowName')} controlSize="sm" value={name} onChange={(e) => setName(e.target.value)} className="w-auto max-w-64 min-w-24 flex-1 font-medium" />
+            <span className="flex min-w-0 shrink-0 items-center gap-1.5">
+              {isDraft ? <Badge>{tr('draft.unsavedDraft')}</Badge> : <Badge>v{detail.workflow.version}</Badge>}
+              {detail.workflow.source === 'marketplace' && (
+                <Badge title={tr('anUpdateFromTheMarketplace')} className="hidden @4xl:inline-flex">
+                  <Store className="size-3" /> Marketplace
+                </Badge>
               )}
-              <Button variant="ghost" size="sm" icon={<Laptop className="size-4" />} onClick={() => setShowRunWhere(true)} title={tr('runWhere.title')}>
-                <span className="hidden md:inline">{tr('runWhere.button')}</span>
+              {!isDraft && detail.workflow.longFlow && (
+                <span className="hidden @4xl:inline-flex">
+                  <LongFlowChip />
+                </span>
+              )}
+              <button type="button" onClick={() => setShowIssues(true)} className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring" aria-haspopup="dialog">
+                <Badge tone={errors.length ? 'danger' : issues.length ? 'warning' : 'success'} className="cursor-pointer hover:ring-border-strong">
+                  {errors.length ? tr('errorsCount', { count: errors.length }) : issues.length ? tr('issuesCount', { count: issues.length }) : tr('valid')}
+                </Badge>
+              </button>
+            </span>
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {isDraft && !draftPanelOpen && (
+              <Button variant="ghost" size="sm" icon={<Sparkles className="size-4" />} onClick={() => (setSelection(null), setShowDraft(true))}>
+                {tr('draft.panelTitle')}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setShowRuns(true)}>
-                {tr('runs')}
-              </Button>
-              <PublishButton
-                kind="workflow"
-                slug={detail.workflow.slug}
-                name={detail.workflow.name}
-                disabledReason={
-                  detail.workflow.source === 'marketplace'
-                    ? tr('thisWorkflowComesFromThe')
-                    : dirty
-                      ? tr('saveTheChangesBeforePublishing')
-                      : errors.length
-                        ? tr('fixTheErrorsBeforePublishing')
-                        : undefined
-                }
-                build={() => ({
-                  kind: 'workflow',
-                  slug: detail.workflow.slug,
-                  name: detail.workflow.name,
-                  description: detail.workflow.description,
-                  category: 'workflow',
-                  content: JSON.stringify(graphToWorkflowFile(detail.workflow.graph, new Map((catalog?.agents ?? []).map((a) => [a.id, a.slug]))), null, 2),
-                })}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Play className="size-4" />}
-                disabled={dirty || errors.length > 0}
-                title={dirty ? tr('saveTheChangesBeforeRunning') : errors.length ? tr('fixTheErrorsBeforeRunning') : undefined}
-                onClick={() => setLaunch(true)}
-              >
-                {tr('run2')}
-              </Button>
-            </>
-          )}
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Save className="size-4" />}
-            disabled={!dirty}
-            loading={save.isPending || create.isPending}
-            onClick={() => void doSave()}
-            title={shortcutTooltip(tr('save'), 'mod+s')}
-          >
-            {tr('save')}
-          </Button>
+            )}
+            {!isDraft && (
+              <>
+                <Button variant="ghost" size="sm" icon={<ListChecks className="size-4" />} onClick={() => setShowRuns(true)} aria-label={tr('runs')} title={tr('runs')}>
+                  <span className="hidden @3xl:inline">{tr('runs')}</span>
+                </Button>
+                <Menu
+                  align="end"
+                  trigger={(p) => (
+                    <Button {...p} variant="ghost" size="sm" icon={<History className="size-4" />} aria-label={tr('versions')} title={tr('versions')}>
+                      <span className="hidden @3xl:inline">{tr('versions')}</span>
+                    </Button>
+                  )}
+                  items={[
+                    { type: 'label', label: tr('restoreVersion') },
+                    ...detail.versions.map((v) => ({
+                      label: `v${v.version}${v.note ? `: ${v.note}` : ''}`,
+                      hint: formatDateTime(v.createdAt),
+                      onSelect: () => void restoreVersion(v.version),
+                    })),
+                  ]}
+                />
+                <Menu
+                  align="end"
+                  trigger={(p) => (
+                    <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('moreActions')} title={tr('moreActions')}>
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  )}
+                  items={[
+                    ...(decideSupported
+                      ? [{ label: tr('longFlow.button'), icon: <Gauge />, ...(detail.workflow.longFlow ? { hint: tr('longFlow.chip') } : {}), onSelect: () => setShowLongFlow(true) }]
+                      : []),
+                    { label: tr('runWhere.button'), icon: <Laptop />, onSelect: () => setShowRunWhere(true) },
+                  ]}
+                />
+                <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+                <PublishButton
+                  kind="workflow"
+                  slug={detail.workflow.slug}
+                  name={detail.workflow.name}
+                  disabledReason={
+                    detail.workflow.source === 'marketplace'
+                      ? tr('thisWorkflowComesFromThe')
+                      : dirty
+                        ? tr('saveTheChangesBeforePublishing')
+                        : errors.length
+                          ? tr('fixTheErrorsBeforePublishing')
+                          : undefined
+                  }
+                  build={() => ({
+                    kind: 'workflow',
+                    slug: detail.workflow.slug,
+                    name: detail.workflow.name,
+                    description: detail.workflow.description,
+                    category: 'workflow',
+                    content: JSON.stringify(graphToWorkflowFile(detail.workflow.graph, new Map((catalog?.agents ?? []).map((a) => [a.id, a.slug]))), null, 2),
+                  })}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<Play className="size-4" />}
+                  disabled={dirty || errors.length > 0}
+                  aria-label={tr('run2')}
+                  title={dirty ? tr('saveTheChangesBeforeRunning') : errors.length ? tr('fixTheErrorsBeforeRunning') : tr('run2')}
+                  onClick={() => setLaunch(true)}
+                >
+                  <span className="hidden @md:inline">{tr('run2')}</span>
+                </Button>
+              </>
+            )}
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Save className="size-4" />}
+              disabled={!dirty}
+              loading={save.isPending || create.isPending}
+              onClick={() => void doSave()}
+              title={shortcutTooltip(tr('save'), 'mod+s')}
+            >
+              {tr('save')}
+            </Button>
+          </div>
         </div>
       </div>
 
       <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
         {/* palette */}
-        <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border bg-surface p-2 scrollbar-thin md:w-48 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
-          <p className="hidden px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-subtle md:block">{tr('addStep')}</p>
+        <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border-faint px-3 py-2 scrollbar-thin md:w-44 md:flex-col md:gap-0.5 md:overflow-y-auto md:border-r md:border-b-0 md:p-2">
+          <p className="hidden px-2 pt-1 pb-1.5 text-xs font-medium text-muted md:block">{tr('addStep')}</p>
           {PALETTE.filter((kind) => kind !== 'decision' || decideSupported).map((kind) => {
             const meta = NODE_KIND_META[kind];
             const Icon = meta.icon;
@@ -600,16 +615,16 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
                 type="button"
                 onClick={() => addNode(kind)}
                 title={meta.description}
-                className="flex shrink-0 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-left text-sm transition-colors hover:border-accent hover:bg-surface-2 md:w-full"
+                className="flex h-control-md shrink-0 items-center gap-2 rounded-lg border border-border px-2 text-left text-sm text-fg transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring md:w-full md:border-transparent"
               >
-                <span className={cn('grid size-6 place-items-center rounded-md [&>svg]:size-3.5', meta.chip)}>
+                <span className={cn('grid size-5 shrink-0 place-items-center rounded-md [&>svg]:size-3', meta.chip)}>
                   <Icon />
                 </span>
-                <span className="whitespace-nowrap">{meta.label}</span>
+                <span className="truncate whitespace-nowrap">{meta.label}</span>
               </button>
             );
           })}
-          <p className="hidden px-1 pt-2 text-[11px] leading-snug text-subtle md:block">{tr('selectANodeAndThe')}</p>
+          <p className="hidden px-2 pt-3 text-xs text-pretty text-subtle md:block">{tr('selectANodeAndThe')}</p>
         </div>
 
         {/* canvas */}
@@ -651,7 +666,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
                 data-state={sidePanel.state}
                 inert={!sidePanelOpen}
                 aria-label={sidePanelLabel}
-                className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop max-md:motion-sheet md:static md:max-h-none md:w-96 md:motion-drawer-right md:rounded-none md:border-t-0 md:border-l md:shadow-none"
+                className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop max-md:motion-sheet md:static md:max-h-none md:w-96 md:motion-drawer-right md:rounded-none md:border-t-0 md:border-l md:border-border-faint md:bg-bg md:shadow-none"
               >
                 {content}
               </aside>
@@ -664,12 +679,12 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
         {issues.length === 0 ? (
           <p className="text-sm text-muted">{tr('noProblemsFound')}</p>
         ) : (
-          <ul className="space-y-1.5">
+          <ListGroup>
             {issues.map((i, k) => (
               <li key={k}>
                 <button
                   type="button"
-                  className={cn('w-full rounded-md px-3 py-2 text-left text-sm', i.level === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-warning')}
+                  className="flex min-h-control-lg w-full items-start gap-2 px-3 py-2 text-left text-sm text-fg transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   onClick={() => {
                     if (i.nodeId) {
                       setSelection({ type: 'node', id: i.nodeId });
@@ -679,11 +694,14 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
                     setShowIssues(false);
                   }}
                 >
-                  {i.message}
+                  <Badge tone={i.level === 'error' ? 'danger' : 'warning'} className="shrink-0">
+                    {i.level === 'error' ? tr('draft.issueError') : tr('draft.issueWarning')}
+                  </Badge>
+                  <span className="min-w-0">{i.message}</span>
                 </button>
               </li>
             ))}
-          </ul>
+          </ListGroup>
         )}
       </Dialog>
       {showLongFlow && !isDraft && (
