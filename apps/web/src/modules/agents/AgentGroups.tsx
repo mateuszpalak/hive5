@@ -20,7 +20,7 @@ import { arrayMove, rectSortingStrategy, SortableContext, useSortable, verticalL
 import { CSS } from '@dnd-kit/utilities';
 import { Bot, ChevronRight, Ellipsis, FolderPlus, ShieldCheck, Sparkles } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
-import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, useGroupActions, useSidebarGroups, type GroupCopy } from '@/shell';
+import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, pinAgentMenuItem, useGroupActions, usePinnedAgents, useSidebarGroups, type GroupCopy } from '@/shell';
 import { Badge, Button, Collapse, CountBadge, Menu, SectionToolbar, StatusText, agentStatus, cn, type MenuItem } from '@/ui';
 import { AgentAvatar, AgentStatusBadge } from './components';
 import { PERMISSIONS, relativeTime } from './format';
@@ -141,6 +141,8 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
   const navigate = useNavigate();
   const sg = useSidebarGroups('agents');
   const actions = useGroupActions(sg, GROUP_COPY);
+  // D71: "Pin to sidebar" puts the agent's mascot tile at the top of the chat sidebar
+  const pins = usePinnedAgents();
   const { groups } = sg;
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
   const [lists, setLists] = useState<Lists | null>(null);
@@ -339,7 +341,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                                   kind={b.kind}
                                   pending={pending.get(agent.id) ?? 0}
                                   onOpen={() => open(agent.id)}
-                                  menu={actions.itemMenu(agent.id, [{ label: t('open'), icon: <Bot />, onSelect: () => open(agent.id) }])}
+                                  menu={actions.itemMenu(agent.id, [{ label: t('open'), icon: <Bot />, onSelect: () => open(agent.id) }, pinAgentMenuItem(pins, agent.id)])}
                                   {...(b.kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, agent.id, delta)) } : {})}
                                 />
                               ))}

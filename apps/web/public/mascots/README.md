@@ -11,6 +11,8 @@ on agent cards, the agent page, chat (messages, mentions, DMs), marketplace agen
    shows `/mascots/<slug>.webp` **if the slug is listed in `MASCOT_ART`** in `src/ui/mascots.ts`.
    Otherwise it shows `default.webp` (the placeholder bee) with the role emoji as a small badge.
 3. 🐝 is the plush bee itself (`default.webp`); any other emoji stays an emoji on a plush tile.
+4. An agent with no avatar at all (D71) gets one of the default bees `default-1.webp` … `default-6.webp`,
+   picked from its slug (`defaultMascotFor`, so always the same one), instead of initials.
 
 **When you add a file, add its slug to `MASCOT_ART`.** There is no runtime existence check, so the app never
 requests files that are not there.
@@ -24,6 +26,7 @@ new art; without one the mascot still breathes, tilts and hops, but doesn't blin
 | File | Status | Agent (catalog) | Role prop |
 | --- | --- | --- | --- |
 | `default.webp` | in place (the splash bee + wings, 512×512) | shared fallback, 🐝 | none |
+| `default-1.webp` … `default-6.webp` | in place (512×512, D71) | agents without an avatar | a mint scarf, a blue beanie, a coral bow tie, lavender headphones, a green satchel, a teal bandana |
 | `bug-triager.webp` | in place (256×256) | Bug Triager 🐞 | a magnifier held over a tiny felt ladybug, a little first-aid cross patch on the bee |
 | `code-reviewer.webp` | in place (256×256) | Code Reviewer 🔍 | round reading glasses and a big felt magnifying glass, a small checklist card |
 | `implementer.webp` | in place (256×256) | Implementer 🛠️ | a yellow felt hard hat and a plush wrench / screwdriver |

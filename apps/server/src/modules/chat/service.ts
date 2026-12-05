@@ -31,6 +31,8 @@ import {
   chatSearchFilters,
   isEmptyChatSearch,
   type ChatSearchParams,
+  type ChatLastMessage,
+  chatPreviewText,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable, ServerMessage } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm, renderServerMessage, serverLocaleOf } from '../../sdk.ts';
@@ -653,7 +655,41 @@ export class Chat implements ChatService {
        ORDER BY c.kind, lower(c.name)`,
       [userId, orgId],
     );
-    return this.#withDmMembers(rows.map(toSummary));
+    return this.#withLastMessages(await this.#withDmMembers(rows.map(toSummary)));
+  }
+
+  /**
+   * D71: the sidebar preview of each conversation: its newest top-level message (a thread reply
+   * only when it was also sent to the channel), people's and agents' messages only (system notices
+   * are not a conversation), cut to one plain line here so a long message never travels to the
+   * list. One query for the whole list (a lateral index lookup per channel, no N+1). Callers pass
+   * only channels the user is a member of (`listMyChannels`), so it shows nothing the user could
+   * not open: every DM tab is shared by the DM's members (PLQ-407), so the newest tab counts too.
+   */
+  async #withLastMessages(list: ChannelSummary[]): Promise<ChannelSummary[]> {
+    if (!list.length) return list;
+    const rows = await this.db<{ channelId: Id; id: Id; authorKind: 'user' | 'agent'; authorId: Id; body: string; attachments: number; createdAt: Date }[]>`
+      SELECT ch.id AS channel_id, m.id, m.author_kind, m.author_id, m.body, m.attachments, m.created_at
+      FROM unnest(${list.map((c) => c.id)}::uuid[]) AS ch(id)
+      CROSS JOIN LATERAL (
+        SELECT x.id, x.author_kind, x.author_id, left(x.body, 4000) AS body, (CASE WHEN jsonb_typeof(x.attachments) = 'array' THEN jsonb_array_length(x.attachments) ELSE 0 END)::int AS attachments, x.created_at
+        FROM chat_messages x
+        WHERE x.channel_id = ch.id AND x.deleted_at IS NULL AND x.author_kind IN ('user', 'agent')
+          AND (x.thread_id IS NULL OR x.also_sent_to_channel)
+        ORDER BY x.created_at DESC
+        LIMIT 1
+      ) m`;
+    const by = new Map<Id, ChatLastMessage>();
+    for (const r of rows) {
+      by.set(r.channelId, {
+        id: r.id,
+        author: { kind: r.authorKind, id: r.authorId },
+        text: chatPreviewText(r.body),
+        attachments: r.attachments,
+        createdAt: new Date(r.createdAt).toISOString(),
+      });
+    }
+    return list.map((c) => ({ ...c, lastMessage: by.get(c.id) ?? null }));
   }
 
   /** Public channels (and private ones the user belongs to) for the browse dialog. */

@@ -24,6 +24,8 @@ vi.mock('@/shell', async () => ({
     publishDefault,
     canPublish: true,
   }),
+  usePinnedAgents: () => ({ pinned: [], isPinned: () => false, setPinned: vi.fn() }),
+  pinAgentMenuItem: () => ({ label: 'Pin to sidebar', onSelect: vi.fn() }),
 }));
 
 import { AgentGroups, agentBlocks, WORKING_GROUP } from './AgentGroups';

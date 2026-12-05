@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, ChevronDown, Hash, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
-import { Avatar, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast } from '@/ui';
+import { Avatar, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Menu, PlushArt, StatusText, agentStatus, personStatus, toast } from '@/ui';
+import { welcomeArt } from './welcome-art';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
@@ -416,11 +417,10 @@ function ChannelView({ channelId }: { channelId: Id }) {
     : {};
 
   // a brand-new conversation gets a warm, illustrated welcome instead of the plain header
-  const agentArt = agentPeer ? resolveAgentAvatar(agentPeer.avatar, agentPeer.slug).image : null;
   // same look as <EmptyState>, but its heading sits under the page <h1>, so it is an <h2>
   const welcome = (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
-      <PlushArt src={agentArt?.startsWith('/mascots/') ? agentArt : ILLUSTRATIONS.bee} className="mb-1" />
+      <PlushArt src={welcomeArt(agentPeer)} className="mb-1" />
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-balance">
           {conversationId

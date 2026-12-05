@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { Bot, ChevronRight, Laptop, Pencil, Pin, PinOff, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
 import {
   checkDecideAndReport,
@@ -17,6 +17,8 @@ import {
   useProjectScope,
   useRunnerDeviceList,
   useServerCapability,
+  pinAgentLabel,
+  usePinnedAgents,
   useSession,
   type PlanContext,
 } from '@/shell';
@@ -404,6 +406,18 @@ export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; c
   );
 }
 
+/** D71: pin the agent's mascot tile to the top of the chat sidebar (or unpin it) */
+function PinButton({ agentId }: { agentId: string }) {
+  const pins = usePinnedAgents();
+  const pinned = pins.isPinned(agentId);
+  const label = pinAgentLabel(pinned);
+  return (
+    <Button variant="ghost" size="icon" aria-pressed={pinned} aria-label={label} title={label} onClick={() => pins.setPinned(agentId, !pinned)}>
+      {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+    </Button>
+  );
+}
+
 export function AgentPage() {
   const { agentId } = useParams({ strict: false }) as { agentId: string };
   const navigate = useNavigate();
@@ -471,6 +485,7 @@ export function AgentPage() {
               <span className="hidden sm:inline">{tr('page.disable')}</span>
             </Button>
           )}
+          <PinButton agentId={agent.id} />
           <PublishButton
             kind="agent"
             slug={agent.slug}
