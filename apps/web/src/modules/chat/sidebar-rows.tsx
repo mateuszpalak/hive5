@@ -144,7 +144,11 @@ export function ConversationRow({ channel: c, me, title, lookup, active, unread,
               {isDirect(c) && <PeerStatus channel={c} me={me} />}
               {extra}
             </span>
-            {time && <span className={cn('shrink-0 text-xs text-sidebar-muted tabular-nums', hasMenu && 'group-focus-within/row:invisible group-hover/row:invisible pointer-coarse:invisible')}>{compactTime(time)}</span>}
+            {time && (
+              <span className={cn('shrink-0 text-xs text-sidebar-muted tabular-nums', hasMenu && 'group-focus-within/row:invisible group-hover/row:invisible pointer-coarse:invisible')}>
+                {compactTime(time)}
+              </span>
+            )}
           </span>
           {(preview !== null || unread) && (
             <span className="flex min-w-0 items-center gap-1.5">
