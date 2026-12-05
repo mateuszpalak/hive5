@@ -336,7 +336,9 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   bubble, cards (choices, approvals, work block, guest notes, attachments, reactions) under it.
 - **The column.** Messages, the typing line, the composer and the cards pinned above the messages sit in one
   centred column (`CHAT_COLUMN`, ~736 px) on the flat content plane: no fill of its own, no header bar.
-  Date separators are small muted text in the middle (a pill of the plane's tone while it sticks).
+  Date separators are small muted text (12 px) in the middle, in a pill that sticks to the top while its day
+  scrolls by: its own opaque fill (`bg-surface`, `surface-3` in the dark theme, so it stands off the plane and
+  the bubbles) and a faint stroke, so messages passing under it never collide with the date.
 - **Bubbles.** Radius 18, 8 / 14 px padding, no stroke, no shadow. Everyone else's bubble is the ink at
   ~6 %, mine a step stronger (~10 %, so lighter in the dark theme), right-aligned without avatar or name.
   Honey is for mentions, links, my reactions and selection, **never a bubble fill**; no state colours in
