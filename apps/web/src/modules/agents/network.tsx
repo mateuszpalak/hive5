@@ -202,17 +202,28 @@ function useServerRuntime(enabled: boolean): AgentsRuntimeResponse | null {
 }
 
 /**
- * The agent page: the agent's effective network outside a project (chip + one line). `target` is the
+ * The agent page: the agent's effective network for the next run (chip + one line), in `project` (the
+ * project chosen in the top bar, with its override) or outside a project. `target` is the
  * runner the next run goes to (`server` | `my-device` | `device:<id>`); on the server without a
  * sandbox the line says the restriction does not hold there (PLQ-558, a neutral warning chip, D15).
  */
-export function AgentNetworkSummary({ agent, target }: { agent: Pick<AgentDetails, 'provider' | 'network'>; target?: string | null | undefined }) {
+export function AgentNetworkSummary({
+  agent,
+  target,
+  project = null,
+}: {
+  agent: Pick<AgentDetails, 'provider' | 'network'>;
+  target?: string | null | undefined;
+  project?: { id: string; name: string } | null;
+}) {
   const { t } = networkMessages.useT();
   const supported = useServerCapability('agent-network') !== false;
   const { query } = useEgressSettings();
   const runtime = useServerRuntime(supported && target === 'server');
   if (!supported || !query.data) return null;
-  const eff = effectiveAgentEgress(query.data.org, null, { provider: agent.provider, network: agent.network ?? DEFAULT_AGENT_NETWORK });
+  const override = project ? (query.data.projects.find((p) => p.projectId === project.id) ?? null) : null;
+  const eff = effectiveAgentEgress(query.data.org, override?.policy ?? null, { provider: agent.provider, network: agent.network ?? DEFAULT_AGENT_NETWORK });
+  const where = !eff.restricted ? '' : !project ? t('line.orgOnly') : override ? t('line.inProject', { name: project.name }) : t('line.inProjectOrg', { name: project.name });
   // the response carries the defaults when the org never saved its settings; the server then counts
   // the restriction as the default one (D55), which the built-in runtime skips instead of refusing
   const restrictedBy = eff.restrictedBy === 'org' && query.data.updatedAt === null ? 'default' : eff.restrictedBy;
@@ -222,7 +233,7 @@ export function AgentNetworkSummary({ agent, target }: { agent: Pick<AgentDetail
       <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
         <NetworkChip access={eff.access} restricted={eff.restricted} downgraded={eff.downgraded !== null} />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {lineOf(t, eff.access, eff.restricted, eff.entries.length)} {eff.downgraded ? t('line.downgraded', { mode: t(`mode.${eff.requested}`) }) : eff.restricted ? t('line.orgOnly') : ''}
+          {lineOf(t, eff.access, eff.restricted, eff.entries.length)} {eff.downgraded ? t('line.downgraded', { mode: t(`mode.${eff.requested}`) }) : where}
         </span>
       </div>
       {gap && (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { Bot, Laptop, Pencil, Pin, PinOff, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { Bot, FolderKanban, Laptop, Pencil, Pin, PinOff, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
 import {
   checkDecideAndReport,
@@ -12,9 +12,7 @@ import {
   RunnerSettingsLink,
   runnerLabel,
   ServerSandboxWarning,
-  ProjectScopeSelect,
   useProjectRepos,
-  useProjectScope,
   useRunnerDeviceList,
   useServerCapability,
   pinAgentLabel,
@@ -138,14 +136,15 @@ function RunRow({ run }: { run: AgentRunDetails }) {
 }
 
 function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped to put the cursor in the prompt (setup checklist "First task") */ focusSignal?: number }) {
-  const { project, projects, settings } = useSession();
+  const { project, settings } = useSession();
   // PLQ-617 (D67 b1): "Wait for me" for this run; the person's default from Settings → Agents
   const resumeServer = useServerCapability('run-resume-window') === true;
   const [waitForMe, setWaitForMe] = useState(() => runEndOf(settings).mode === 'wait');
   const navigate = useNavigate();
   const start = useStartRun(agent.id);
   const [prompt, setPrompt] = useState('');
-  const [projectId, setProjectId] = useState<string>(project?.id ?? '');
+  // the run goes to the project chosen in the top bar (D36); "All projects" there = a run without a project
+  const projectId = project?.id ?? '';
   const [runner, setRunner] = useState<string | null>(null);
   // PLQ-453 (D36): the repository the run works in (a git worktree); empty = the agent's own directory
   const repoServer = useServerCapability('task-repos') === true;
@@ -277,14 +276,11 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
         />
         {decideAvailable && <DecideAndReportFields draft={decide} onChange={setDecide} plan={planContext} errors={decideCheck.errors} />}
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label={tr('start.project')}>
-            <option value="">{tr('start.noProject')}</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
+          {/* read only: the project comes from the top bar switcher */}
+          <span className="inline-flex h-control-md max-w-full min-w-0 items-center gap-1.5 px-1 text-sm text-muted" title={tr('start.projectHint')} data-testid="start-project">
+            <FolderKanban className="size-4 shrink-0" aria-hidden />
+            <span className="truncate">{project ? tr('start.inProject', { name: project.name }) : tr('start.noProject')}</span>
+          </span>
           {repos.length > 0 && (
             <Select
               value={repoValue}
@@ -327,7 +323,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
           )}
         </div>
         <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
-        <AgentNetworkSummary agent={agent} target={runner ?? agent.runnerTarget} />
+        <AgentNetworkSummary agent={agent} target={runner ?? agent.runnerTarget} project={project} />
       </SettingsWell>
     </ListSection>
   );
@@ -454,10 +450,9 @@ export function AgentPage() {
   const { agentId } = useParams({ strict: false }) as { agentId: string };
   const navigate = useNavigate();
   const { data, isLoading, error } = useAgent(agentId);
-  const { user, hasRole } = useSession();
-  // PLQ-609: the run history follows the current project ("All projects", "No project")
-  const scope = useProjectScope();
-  const runs = useAgentRuns(agentId, scope.query);
+  const { user, hasRole, project } = useSession();
+  // PLQ-609: the run history follows the project chosen in the top bar; "All projects" there shows every run
+  const runs = useAgentRuns(agentId, project?.id);
   const toggle = useSetAgentDisabled();
   const setDisabled = (disabled: boolean) =>
     toggle.mutate(
@@ -490,7 +485,7 @@ export function AgentPage() {
 
   const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
   // the agent's own recent runs (unfiltered) are the fallback only while the list shows all projects
-  const list = runs.data ?? (scope.scope === 'all' ? data.runs : []);
+  const list = runs.data ?? (project ? [] : data.runs);
   const activeRunId = [...list, ...data.runs].find((r) => r.status === 'running' || r.status === 'blocked')?.id ?? null;
   const canManage = (agent.ownerId ?? agent.authorId) === user.id || hasRole('admin');
 
@@ -559,7 +554,7 @@ export function AgentPage() {
               </div>
             )}
             <StartRun agent={agent} focusSignal={taskFocus} />
-            <ListSection title={tr('page.history')} actions={<ProjectScopeSelect state={scope} />}>
+            <ListSection title={tr('page.history')} description={project ? tr('page.historyInProject', { name: project.name }) : tr('page.historyAll')}>
               {list.length > 0 ? (
                 <ListGroup aria-label={tr('page.history')}>
                   {list.map((r) => (
@@ -567,7 +562,7 @@ export function AgentPage() {
                   ))}
                 </ListGroup>
               ) : (
-                <ListEmpty>{scope.scope === 'all' ? tr('page.noHistory') : tr('page.noHistoryInScope')}</ListEmpty>
+                <ListEmpty>{project ? tr('page.noHistoryInProject', { name: project.name }) : tr('page.noHistory')}</ListEmpty>
               )}
             </ListSection>
           </div>

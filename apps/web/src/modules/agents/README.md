@@ -24,3 +24,12 @@ session / new session with context / "Revise"), "Start fresh" for the payer and 
 workflow" for a workflow step; the new run opens after sending. A same-session continuation whose
 device never came online offers "Start fresh on another device" (`fresh: true` on the source run).
 The chat work block (channels, not DMs) and the task's agent runs (link with `#continue`) lead to it.
+On the run page the field looks and behaves like the chat composer (D70, `ComposerField` from
+`@/ui`): one rounded field in the page column, an auto-growing textarea, the round send button inside
+it (honey with text, muted when empty), Enter sends and Shift+Enter adds a line. The chat work block
+keeps its one-row compact form.
+
+The agent page has no project pickers of its own: "Delegate a task" starts the run in the project
+chosen in the top bar (a read-only "Project: <name>" / "No project" line under the prompt; "All
+projects" in the top bar = a run without a project), the network line uses that project's override,
+and "Work history" lists the runs of that project (all runs with "All projects").
