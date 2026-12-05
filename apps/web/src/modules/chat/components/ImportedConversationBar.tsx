@@ -17,8 +17,11 @@ export function importDetails(meta: Pick<ChatConversationImport, 'projectPath' |
  */
 export function ImportedConversationBar({ meta, mine, busy, onContinue }: { meta: ChatConversationImport; mine: boolean; busy: boolean; onContinue: () => void }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row sm:items-center">
-      <SquareTerminal className="hidden size-5 shrink-0 text-muted sm:block" aria-hidden />
+    // docs/DESIGN.md: the quiet card of the conversation (D70), an inline bar in the composer's place, no tinted band
+    <div className="card-quiet flex flex-col gap-3 px-3 py-2.5 text-sm sm:flex-row sm:items-center">
+      <span className="card-quiet-icon max-sm:hidden" aria-hidden>
+        <SquareTerminal />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="font-medium text-fg">{tr('import.title')}</p>
         <p className="truncate text-muted" title={importDetails(meta)}>
