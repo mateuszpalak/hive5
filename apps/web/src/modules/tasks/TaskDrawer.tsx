@@ -3,7 +3,26 @@ import { Link } from '@tanstack/react-router';
 import { CONTINUABLE_RUN_STATUSES } from '@hive/contracts';
 import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquarePlus, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffButton, ModuleSlot, platform, useServerCapability, useSession } from '@/shell';
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, shortcutTooltip, Spinner, Tabs, Textarea, toast, type PresenceState } from '@/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ListGroup,
+  ListRow,
+  ListSection,
+  Markdown,
+  Menu,
+  Select,
+  shortcutTooltip,
+  Spinner,
+  Tabs,
+  Textarea,
+  cn,
+  toast,
+  type PresenceState,
+} from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { CommentBody } from './CommentBody';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
@@ -60,7 +79,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }
       <aside
         aria-label={t('taskDetails')}
         data-state={state}
-        className="relative flex h-full w-full flex-col max-md:motion-drawer-right border-l border-border bg-surface shadow-pop safe-area-pad sm:max-w-xl md:w-[34rem] md:max-w-none md:shadow-none"
+        className="relative flex h-full w-full flex-col max-md:motion-drawer-right border-l border-border bg-bg shadow-pop safe-area-pad sm:max-w-xl md:w-[34rem] md:max-w-none md:shadow-none"
       >
         {body}
       </aside>
@@ -96,7 +115,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
 
   return (
     <>
-      <header className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+      <header className="flex shrink-0 items-center gap-2 border-b border-border-faint px-4 py-2">
         <span className="font-mono text-xs text-muted">{key}</span>
         <SourceBadge kind={task.source.kind} />
         {task.source.url && (
@@ -124,10 +143,10 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-        <div className="space-y-5 px-4 py-4 sm:px-5">
+        <div className="space-y-6 px-4 py-4 sm:px-5">
           <EditableTitle key={task.id} value={task.title} onSave={(title) => update.mutate({ title })} />
 
-          <dl className="grid grid-cols-[7rem_1fr] items-center gap-x-3 gap-y-2.5 text-sm">
+          <dl className="divide-y divide-border-faint rounded-xl bg-fill text-sm">
             {(detail.boards?.length ?? 0) > 1 && (
               <Prop label={t('board2')}>
                 {/* D36: another board of the project; the task keeps its number, its column maps by key or to the first one */}
@@ -192,76 +211,93 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
           <Description key={`d-${task.id}`} value={task.description} onSave={(description) => update.mutate({ description })} />
 
           {conversation && (
-            <Section icon={<MessageSquareText />} title={t('contextConversation')}>
-              <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-surface-2/60 px-3 py-2 text-sm scrollbar-thin">
+            <ListSection
+              title={
+                <>
+                  <MessageSquareText />
+                  {t('contextConversation')}
+                </>
+              }
+            >
+              <div className="max-h-72 overflow-y-auto rounded-xl bg-fill px-3 py-2 text-sm scrollbar-thin">
                 <Markdown>{conversation.transcript || t('emptyConversation')}</Markdown>
               </div>
               <Link
                 to={`/chat/${conversation.channelId}`}
                 search={{ message: conversation.messageId } as never}
-                className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent-hover hover:underline dark:text-accent"
+                className="inline-flex items-center gap-1 text-xs font-medium text-accent-hover hover:underline dark:text-accent"
               >
                 <MessageSquare className="size-3.5" /> {t('openInChat')}
               </Link>
-            </Section>
+            </ListSection>
           )}
 
           <ModuleSlot name="task.panel" props={{ taskId: task.id, projectId: task.projectId }} />
 
           {agentRuns.length > 0 && (
-            <Section icon={<Bot />} title={t('agentRuns')}>
-              <ul className="space-y-1.5">
+            <ListSection
+              title={
+                <>
+                  <Bot />
+                  {t('agentRuns')}
+                </>
+              }
+            >
+              <ListGroup>
                 {agentRuns.map((r) => (
-                  <li key={r.runId} className="flex items-center gap-2 text-sm">
-                    <ActorAvatar actor={{ kind: 'agent', id: r.agentId }} />
-                    <span className="min-w-0 flex-1 truncate">{r.agentName}</span>
-                    <Badge tone={r.status === 'succeeded' ? 'success' : r.status === 'failed' ? 'danger' : r.status === 'running' ? 'info' : 'neutral'}>{RUN_STATUS_LABEL[r.status]}</Badge>
-                    <span className="text-xs text-subtle">{relativeTime(r.startedAt)}</span>
-                    {canContinue && FINISHED_RUN.includes(r.status) && (
-                      <Link
-                        to="/agents/runs/$runId"
-                        params={{ runId: r.runId }}
-                        hash="continue"
-                        className="inline-flex min-h-10 items-center gap-1 text-xs font-medium text-link hover:text-link-hover hover:underline sm:min-h-0"
-                        data-testid="task-run-continue"
-                      >
-                        <MessageSquarePlus className="size-3.5" aria-hidden />
-                        {t('agentRuns.continue')}
-                      </Link>
-                    )}
-                  </li>
+                  <ListRow
+                    key={r.runId}
+                    className="min-h-11 px-3"
+                    leading={<ActorAvatar actor={{ kind: 'agent', id: r.agentId }} size="sm" />}
+                    title={r.agentName}
+                    meta={
+                      <>
+                        <Badge tone={r.status === 'succeeded' ? 'success' : r.status === 'failed' ? 'danger' : r.status === 'running' ? 'info' : 'neutral'}>{RUN_STATUS_LABEL[r.status]}</Badge>
+                        <span className="text-subtle">{relativeTime(r.startedAt)}</span>
+                      </>
+                    }
+                    actionsVisible
+                    actions={
+                      canContinue && FINISHED_RUN.includes(r.status) ? (
+                        <Link
+                          to="/agents/runs/$runId"
+                          params={{ runId: r.runId }}
+                          hash="continue"
+                          className="inline-flex min-h-10 items-center gap-1 text-xs font-medium text-link hover:text-link-hover hover:underline sm:min-h-0"
+                          data-testid="task-run-continue"
+                        >
+                          <MessageSquarePlus className="size-3.5" aria-hidden />
+                          {t('agentRuns.continue')}
+                        </Link>
+                      ) : undefined
+                    }
+                  />
                 ))}
-              </ul>
-            </Section>
+              </ListGroup>
+            </ListSection>
           )}
 
           {task.links.length > 0 && (
-            <Section icon={<Link2 />} title={t('related')}>
-              <ul className="space-y-1">
+            <ListSection
+              title={
+                <>
+                  <Link2 />
+                  {t('related')}
+                </>
+              }
+            >
+              <ListGroup>
                 {task.links.map((l, i) => {
                   const v = linkView(l);
-                  return (
-                    <li key={i} className="text-sm">
-                      {v.to ? (
-                        <Link to={v.to} className="inline-flex items-center gap-1.5 text-accent-hover hover:underline dark:text-accent">
-                          {l.kind === 'workflow_run' ? <Workflow className="size-3.5" /> : <MessageSquare className="size-3.5" />}
-                          {v.label}
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => void platform.openExternal(v.href!)}
-                          className="inline-flex max-w-full items-center gap-1.5 text-left text-accent-hover hover:underline dark:text-accent"
-                        >
-                          <ExternalLink className="size-3.5 shrink-0" />
-                          <span className="truncate">{v.label}</span>
-                        </button>
-                      )}
-                    </li>
+                  const icon = !v.to ? <ExternalLink className="text-muted" /> : l.kind === 'workflow_run' ? <Workflow className="text-muted" /> : <MessageSquare className="text-muted" />;
+                  return v.to ? (
+                    <ListRow key={i} className="min-h-10 px-3" leading={icon} title={v.label} to={v.to} />
+                  ) : (
+                    <ListRow key={i} className="min-h-10 px-3" leading={icon} title={v.label} onClick={() => void platform.openExternal(v.href!)} />
                   );
                 })}
-              </ul>
-            </Section>
+              </ListGroup>
+            </ListSection>
           )}
 
           <div>
@@ -302,24 +338,13 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   );
 }
 
+/** One property of the task: a grouped row (D69) in the drawer's faint well, the label left, the control filling the rest. */
 function Prop({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <>
+    <div className="grid min-h-11 grid-cols-[7rem_minmax(0,1fr)] items-center gap-3 px-3 py-1.5">
       <dt className="text-muted">{label}</dt>
       <dd className="min-w-0">{children}</dd>
-    </>
-  );
-}
-
-function Section({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted uppercase [&>svg]:size-3.5">
-        {icon}
-        {title}
-      </h3>
-      {children}
-    </section>
+    </div>
   );
 }
 
@@ -349,7 +374,7 @@ function EditableTitle({ value, onSave }: { value: string; onSave: (v: string) =
       rows={1}
       maxLength={500}
       aria-label={t('taskTitle')}
-      className="field-sizing-content w-full resize-none rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg leading-snug font-semibold text-fg hover:border-border focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
+      className="-mx-1 field-sizing-content w-[calc(100%+0.5rem)] resize-none rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg leading-snug font-semibold text-fg hover:bg-hover focus:border-accent focus:bg-transparent focus:ring-2 focus:ring-accent/25 focus:outline-none"
     />
   );
 }
@@ -361,7 +386,14 @@ function Description({ value, onSave }: { value: string; onSave: (v: string) => 
     if (!editing) setDraft(value);
   }, [value, editing]);
   return (
-    <Section icon={<Pencil />} title={t('description')}>
+    <ListSection
+      title={
+        <>
+          <Pencil />
+          {t('description')}
+        </>
+      }
+    >
       {editing ? (
         <div className="space-y-2">
           <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={8} autoFocus placeholder={t('descriptionInMarkdown')} />
@@ -385,13 +417,13 @@ function Description({ value, onSave }: { value: string; onSave: (v: string) => 
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="block w-full rounded-xl border border-transparent px-1 py-1 text-left text-sm hover:border-border"
+          className="-mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 py-1.5 text-left text-sm transition-colors duration-(--motion-normal) hover:bg-hover motion-reduce:transition-none"
           aria-label={t('editDescription')}
         >
           {value.trim() ? <Markdown>{value}</Markdown> : <span className="text-subtle">{t('addADescription')}</span>}
         </button>
       )}
-    </Section>
+    </ListSection>
   );
 }
 
@@ -410,24 +442,27 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {comments.length === 0 && <p className="text-sm text-subtle">{t('noComments')}</p>}
+      {/* D70: the thread reads like chat: everyone else's bubble on the left under their face and name, mine on the right, a step stronger, without a face */}
       <ul className="space-y-3">
         {comments.map((c) => {
           const mine = c.author.kind === 'user' && c.author.id === user.id;
           const external = typeof c.metadata['author'] === 'string' ? (c.metadata['author'] as string) : null;
           const name = external ?? actorDisplayName(c.author, lookup);
+          const isEditing = editing?.id === c.id;
           return (
-            <li key={c.id} className="flex gap-2.5">
-              {external ? <Avatar name={external} size="sm" /> : <ActorAvatar actor={c.author} size="sm" />}
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
-                  <span className="font-semibold text-fg">{name}</span>
+            <li key={c.id} className={cn('group/comment flex gap-2.5', mine && 'flex-row-reverse')}>
+              {!mine && (external ? <Avatar name={external} size="sm" /> : <ActorAvatar actor={c.author} size="sm" />)}
+              <div className={cn('flex min-w-0 flex-col', mine ? 'max-w-[85%] items-end' : 'flex-1 items-start', isEditing && 'w-full max-w-none')}>
+                <div className={cn('flex flex-wrap items-baseline gap-x-2 text-xs', mine && 'justify-end')}>
+                  {/* my own name stays for screen readers, the side already says it is mine */}
+                  <span className={cn('font-semibold text-fg', mine && 'sr-only')}>{name}</span>
                   {c.metadata['source'] === 'linear' && <Badge>Linear</Badge>}
                   <span className="text-subtle">{relativeTime(c.createdAt)}</span>
                   {c.editedAt && <span className="text-subtle">(edytowany)</span>}
-                  {mine && editing?.id !== c.id && (
-                    <span className="ml-auto flex gap-1">
+                  {mine && !isEditing && (
+                    <span className="flex gap-2 transition-opacity duration-(--motion-exit) pointer-fine:opacity-0 pointer-fine:group-focus-within/comment:opacity-100 pointer-fine:group-hover/comment:opacity-100 motion-reduce:transition-none">
                       <button type="button" className="text-subtle hover:text-fg" onClick={() => setEditing({ id: c.id, body: c.body })}>
                         {t('edit')}
                       </button>
@@ -437,9 +472,9 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
                     </span>
                   )}
                 </div>
-                {editing?.id === c.id ? (
-                  <div className="mt-1 space-y-2">
-                    <Textarea value={editing.body} onChange={(e) => setEditing({ id: c.id, body: e.target.value })} rows={3} autoFocus />
+                {isEditing ? (
+                  <div className="mt-1 w-full space-y-2">
+                    <Textarea value={editing.body} onChange={(e) => setEditing({ id: c.id, body: e.target.value })} rows={3} autoFocus className="rounded-xl" />
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
                         {t('cancel')}
@@ -450,14 +485,18 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
                     </div>
                   </div>
                 ) : (
-                  <CommentBody comment={c} />
+                  <CommentBody comment={c} mine={mine} />
                 )}
               </div>
             </li>
           );
         })}
       </ul>
-      <div ref={endRef} className="space-y-2">
+      {/* D70 composer: one rounded field (radius 20, faint stroke, the surface), the action inside its bottom row */}
+      <div
+        ref={endRef}
+        className="rounded-4xl border border-border bg-surface transition-colors duration-(--motion-normal) focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25 motion-reduce:transition-none"
+      >
         <Textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
@@ -467,12 +506,13 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
               submit();
             }
           }}
-          rows={3}
+          rows={2}
           placeholder={t('writeAComment')}
           aria-label={t('newComment')}
+          className="min-h-16 resize-none rounded-4xl border-0 bg-transparent px-4 pt-2.5 pb-0 focus:ring-0"
         />
-        <div className="flex justify-end">
-          <Button variant="primary" size="sm" onClick={submit} loading={add.isPending} disabled={!body.trim()} title={shortcutTooltip(t('comment'), 'mod+enter')}>
+        <div className="flex justify-end px-2 pb-2">
+          <Button variant="primary" size="sm" className="rounded-full" onClick={submit} loading={add.isPending} disabled={!body.trim()} title={shortcutTooltip(t('comment'), 'mod+enter')}>
             {t('comment')}
           </Button>
         </div>
@@ -489,7 +529,7 @@ function ActivityList({ detail }: { detail: TaskDetailResponse }) {
     <ol className="relative space-y-3 border-l border-border pl-4">
       {items.map((a) => (
         <li key={a.id} className="relative text-sm">
-          <span className="absolute top-1.5 -left-[1.3rem] size-2 rounded-full bg-surface-3 ring-2 ring-surface" aria-hidden />
+          <span className="absolute top-1.5 -left-[1.3rem] size-2 rounded-full bg-surface-3 ring-2 ring-bg" aria-hidden />
           <span className="font-medium">{actorDisplayName(a.actor, lookup)}</span> <span className="text-muted">{activityText(a, lookup.name)}</span>
           <span className="ml-1.5 text-xs text-subtle">{relativeTime(a.createdAt)}</span>
         </li>

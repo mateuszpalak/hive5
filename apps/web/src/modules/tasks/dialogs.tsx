@@ -1,7 +1,7 @@
 import { RunnerField, useServerCapability, useSession } from '@/shell';
 import { DueDateField } from './DueDateField';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Bot, Plus, Trash2, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, Check, Plus, Trash2, Workflow } from 'lucide-react';
 import { runEndOf, type Actor, type Id, type Task, type TaskPriority } from '@hive/contracts';
 import { Button, Dialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, cn } from '@/ui';
 import { useAssignAgent, useAssignees, useCreateTask, useRunWorkflow, useSetColumns, useWorkflowOptions } from './api';
@@ -265,9 +265,10 @@ export function ColumnsDialog({
         </>
       }
     >
-      <ul className="space-y-2">
+      {/* D69: one grouped list, rows split by hairlines, no card per column */}
+      <ul className="divide-y divide-border-faint rounded-xl bg-fill">
         {draft.map((c, i) => (
-          <li key={c.uid} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-2/50 p-2 sm:flex-nowrap">
+          <li key={c.uid} className="flex flex-wrap items-center gap-2 px-2 py-2 sm:flex-nowrap">
             <div className="flex shrink-0 flex-col">
               <Button variant="ghost" size="icon-sm" aria-label={tr('moveUp')} onClick={() => move(i, -1)} disabled={i === 0}>
                 <ArrowUp className="size-3.5" />
@@ -285,7 +286,7 @@ export function ColumnsDialog({
                   aria-checked={c.color === col}
                   aria-label={col}
                   onClick={() => update(c.uid, { color: col })}
-                  className={cn('size-5 rounded-full ring-offset-2 ring-offset-surface transition', c.color === col && 'ring-2 ring-fg/60')}
+                  className={cn('size-5 rounded-full ring-offset-2 ring-offset-bg transition', c.color === col && 'ring-2 ring-fg/60')}
                   style={{ backgroundColor: col }}
                 />
               ))}
@@ -315,7 +316,7 @@ export function ColumnsDialog({
         {tr('addColumn')}
       </Button>
       {removedWithTasks.length > 0 && (
-        <div className="mt-4 rounded-xl border border-border bg-accent-soft/40 p-3 text-sm">
+        <div className="mt-4 rounded-xl bg-fill p-4 text-sm">
           <p className="mb-2">{tr('theColumnsBeingRemovedContain', { value: removedWithTasks.map((c) => c.name).join(', ') })}</p>
           <Select value={moveTo || targets[0]?.key || ''} onChange={(e) => setMoveTo(e.target.value)} className="max-w-xs" aria-label={tr('targetColumn')}>
             {targets.map((t) => (
@@ -488,7 +489,8 @@ export function RunWorkflowDialog({ open, onClose, task }: { open: boolean; onCl
       ) : list.length === 0 ? (
         <EmptyState icon={<Workflow />} title={tr('noWorkflows')} description={workflows.data?.available === false ? tr('theWorkflowsModuleIsNot') : tr('createAWorkflowOrInstall')} />
       ) : (
-        <ul className="space-y-2" role="radiogroup" aria-label="Workflow">
+        // D69: a grouped list; the chosen row is the selected overlay with a check, not a honey card
+        <ul className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill" role="radiogroup" aria-label="Workflow">
           {list.map((w) => (
             <li key={w.id}>
               <button
@@ -497,15 +499,16 @@ export function RunWorkflowDialog({ open, onClose, task }: { open: boolean; onCl
                 aria-checked={selected === w.id}
                 onClick={() => setSelected(w.id)}
                 className={cn(
-                  'flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors',
-                  selected === w.id ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2',
+                  'flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-(--motion-normal) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none',
+                  selected === w.id ? 'bg-selected' : 'hover:bg-hover',
                 )}
               >
                 <Workflow className="mt-0.5 size-4 shrink-0 text-muted" />
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium">{w.name}</span>
                   {w.description && <span className="mt-0.5 block text-xs text-muted">{w.description}</span>}
                 </span>
+                {selected === w.id && <Check className="mt-0.5 size-4 shrink-0 text-accent-hover" aria-hidden />}
               </button>
             </li>
           ))}
