@@ -4,7 +4,7 @@ import { Link, useRouter, useRouterState } from '@tanstack/react-router';
 import { AlertTriangle, Check, FileDiff, MessageSquareText, Pencil, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentFeedbackSummary, type AgentInstructionProposal, type AgentReplyStyle, type Id } from '@hive/contracts';
 import { api, useSession, useWsEvent, type DecisionSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, ListSection, Spinner, Textarea, toast } from '@/ui';
+import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Spinner, Textarea, toast } from '@/ui';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
 import { ProseDiff } from './ProseDiff';
@@ -250,65 +250,67 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
   const d = q.data;
   const total = (d?.up ?? 0) + (d?.down ?? 0);
   return (
-    <Card>
-      <CardHeader title={t('learn.ratings')} description={t('learn.ratingsHelp')} />
-      <div className="space-y-3 p-4 text-sm">
-        {q.isLoading ? (
-          <Spinner />
-        ) : q.error || !d ? (
-          <p className="text-muted">{t('learn.ratingsFailed')}</p>
-        ) : total === 0 ? (
-          <p className="text-muted">{t('learn.noRatings')}</p>
-        ) : (
-          <>
-            <div className="flex items-center gap-4 tabular-nums">
-              <span className="inline-flex items-center gap-1.5">
-                <ThumbsUp className="size-4 text-success" aria-hidden />
-                <span className="font-semibold">{d.up}</span>
-                <span className="sr-only">{t('learn.good')}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <ThumbsDown className="size-4 text-danger" aria-hidden />
-                <span className="font-semibold">{d.down}</span>
-                <span className="sr-only">{t('learn.poor')}</span>
-              </span>
-              {d.reasons.length > 0 && (
-                <span className="flex min-w-0 flex-wrap gap-1">
-                  {d.reasons.slice(0, 3).map((r) => (
-                    <Badge key={r.reason}>
-                      {t(`reason.${r.reason}`)} · {r.count}
-                    </Badge>
-                  ))}
-                </span>
-              )}
+    <ListSection title={t('learn.ratings')} description={t('learn.ratingsHelp')}>
+      {q.isLoading ? (
+        <Spinner />
+      ) : q.error || !d ? (
+        <ListEmpty className="py-6">{t('learn.ratingsFailed')}</ListEmpty>
+      ) : total === 0 ? (
+        <ListEmpty className="py-6">{t('learn.noRatings')}</ListEmpty>
+      ) : (
+        <>
+          {/* quiet stat rows (tabular numerals), the reasons as chips */}
+          <p className="flex min-h-10 items-center gap-4 rounded-xl bg-fill px-4 py-2 text-sm tabular-nums">
+            <span className="inline-flex items-center gap-1.5">
+              <ThumbsUp className="size-4 text-success" aria-hidden />
+              <span className="font-medium text-fg">{d.up}</span>
+              <span className="sr-only">{t('learn.good')}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ThumbsDown className="size-4 text-danger" aria-hidden />
+              <span className="font-medium text-fg">{d.down}</span>
+              <span className="sr-only">{t('learn.poor')}</span>
+            </span>
+          </p>
+          {d.reasons.length > 0 && (
+            <div className="flex min-w-0 flex-wrap gap-1">
+              {d.reasons.slice(0, 3).map((r) => (
+                <Badge key={r.reason}>
+                  {t(`reason.${r.reason}`)} · {r.count}
+                </Badge>
+              ))}
             </div>
-            <ul className="divide-y divide-border">
-              {d.recent
-                .filter((r) => r.rating === 'down' && (r.comment || r.reasons.length))
-                .slice(0, 6)
-                .map((r) => (
-                  <li key={r.id} className="space-y-1 py-2 first:pt-0 last:pb-0">
-                    <p className="flex items-baseline gap-2 text-xs text-muted">
-                      <ThumbsDown className="size-3 shrink-0 translate-y-0.5 text-danger" aria-hidden />
-                      <span className="font-medium text-fg">{r.user.name}</span>
-                      <span>· {relativeTime(r.createdAt)}</span>
-                      <button
-                        type="button"
-                        onClick={() => router.history.push(`/chat/${r.channelId}?message=${r.messageId}`)}
-                        className="ml-auto shrink-0 rounded underline-offset-2 hover:text-fg hover:underline"
-                      >
-                        {t('learn.reply')}
-                      </button>
-                    </p>
-                    {r.reasons.length > 0 && <p className="text-xs">{r.reasons.map((x) => t(`reason.${x}`)).join(' · ')}</p>}
-                    {r.comment && <p className="break-words whitespace-pre-wrap">{r.comment}</p>}
-                  </li>
-                ))}
-            </ul>
-          </>
-        )}
-      </div>
-    </Card>
+          )}
+          {(() => {
+            const recent = d.recent.filter((r) => r.rating === 'down' && (r.comment || r.reasons.length)).slice(0, 6);
+            return (
+              recent.length > 0 && (
+                <ListGroup>
+                  {recent.map((r) => (
+                    <li key={r.id} className="space-y-1 px-4 py-2.5 text-sm">
+                      <p className="flex items-baseline gap-2 text-xs text-muted">
+                        <ThumbsDown className="size-3 shrink-0 translate-y-0.5 text-danger" aria-hidden />
+                        <span className="font-medium text-fg">{r.user.name}</span>
+                        <span>· {relativeTime(r.createdAt)}</span>
+                        <button
+                          type="button"
+                          onClick={() => router.history.push(`/chat/${r.channelId}?message=${r.messageId}`)}
+                          className="ml-auto shrink-0 rounded underline-offset-2 hover:text-fg hover:underline"
+                        >
+                          {t('learn.reply')}
+                        </button>
+                      </p>
+                      {r.reasons.length > 0 && <p className="text-xs">{r.reasons.map((x) => t(`reason.${x}`)).join(' · ')}</p>}
+                      {r.comment && <p className="break-words whitespace-pre-wrap">{r.comment}</p>}
+                    </li>
+                  ))}
+                </ListGroup>
+              )
+            );
+          })()}
+        </>
+      )}
+    </ListSection>
   );
 }
 

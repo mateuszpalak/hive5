@@ -2,7 +2,7 @@ import { useEffect, useId } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ExternalLink } from 'lucide-react';
 import { PersonProfileCard, slotEntries, type ProfileTarget } from '@/shell';
-import { Button, Card, Dialog } from '@/ui';
+import { Button, Dialog } from '@/ui';
 import { closeChatProfile, profileHref, useChatProfile } from '../profile-panel';
 import { chatComponentMessages } from './messages';
 
@@ -33,13 +33,14 @@ function ChatProfileView({ target }: { target: ProfileTarget }) {
   return (
     <div data-chat-profile={target.kind} className="space-y-4">
       {target.kind === 'user' ? (
-        <Card>
+        // a quiet well (D69) instead of a card, like the agent profile beside it
+        <div className="overflow-hidden rounded-xl bg-fill">
           <PersonProfileCard userId={target.id} titleId={titleId} heading="h3" fullProfileLabel={tr('profile.full')} onAction={() => closeChatProfile()} />
-        </Card>
+        </div>
       ) : Agent ? (
         <Agent agentId={target.id} titleId={titleId} />
       ) : (
-        <Card className="space-y-3 p-4 text-sm">
+        <div className="space-y-3 text-sm">
           <h3 id={titleId} className="font-semibold">
             {tr('profile.agent')}
           </h3>
@@ -54,7 +55,7 @@ function ChatProfileView({ target }: { target: ProfileTarget }) {
           >
             {tr('profile.full')}
           </Button>
-        </Card>
+        </div>
       )}
     </div>
   );

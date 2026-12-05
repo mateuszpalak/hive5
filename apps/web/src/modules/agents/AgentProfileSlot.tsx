@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { AlertCircle, Bot, MessageSquare } from 'lucide-react';
 import { useSession, useStartDm, type AgentProfileSlotProps } from '@/shell';
-import { Badge, Button, Card, Spinner, StatusText, agentStatus } from '@/ui';
+import { Badge, Button, Spinner, StatusText, agentStatus } from '@/ui';
 import { useAgent } from './api';
 import { AgentAvatar, AgentStatusBadge } from './components';
 import { agentsMessages } from './messages';
@@ -42,9 +42,10 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
   const canManage = (agent.ownerId ?? agent.authorId) === user.id || hasRole('admin');
   const status = agentStatus(agent);
   return (
-    <>
-      <Card>
-        <div className="flex items-start gap-3 p-4 pb-3">
+    <div className="space-y-8">
+      {/* the profile header, flat like the agent page (D69): the live bee, name, role, the state chip, then the two actions */}
+      <section aria-labelledby={titleId} className="space-y-3">
+        <div className="flex items-start gap-3">
           <AgentAvatar agent={agent} size="xl" live />
           <div className="min-w-0 flex-1 pt-0.5">
             <h3 id={titleId} className="font-display text-lg leading-tight font-bold break-words">
@@ -55,11 +56,11 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
           </div>
         </div>
         {status && (
-          <p className="mx-4 mb-3 flex rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg ring-1 ring-border/60 ring-inset">
+          <p className="flex rounded-xl bg-fill px-4 py-2.5 text-sm text-fg">
             <StatusText status={status} until />
           </p>
         )}
-        <div className="flex flex-wrap gap-2 border-t border-border p-3">
+        <div className="flex flex-wrap gap-2">
           <Button
             className="flex-auto whitespace-nowrap"
             size="sm"
@@ -80,10 +81,10 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
             {t('profile.open')}
           </Button>
         </div>
-      </Card>
+      </section>
       <Suspense fallback={<Loading />}>
         <AgentProfileBlock agent={agent} canManage={canManage} />
       </Suspense>
-    </>
+    </div>
   );
 }

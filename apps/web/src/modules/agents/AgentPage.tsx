@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { Bot, ChevronRight, Laptop, Pencil, Pin, PinOff, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { Bot, Laptop, Pencil, Pin, PinOff, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
 import {
   checkDecideAndReport,
@@ -22,7 +22,26 @@ import {
   useSession,
   type PlanContext,
 } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, EmptyState, shortcutTooltip, HoldButton, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
+import {
+  Badge,
+  Button,
+  cn,
+  EmptyState,
+  shortcutTooltip,
+  HoldButton,
+  ListEmpty,
+  ListGroup,
+  ListRow,
+  ListSection,
+  Markdown,
+  Select,
+  SettingsWell,
+  Spinner,
+  StatusText,
+  Textarea,
+  agentStatus,
+  toast,
+} from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
 import { providerPlanSupport } from './plan-first';
@@ -84,32 +103,37 @@ function RunnerBadge({ run }: { run: AgentRunDetails }) {
   );
 }
 
+/** one run of the work history: a grouped-list row (D69) that opens the run page */
 function RunRow({ run }: { run: AgentRunDetails }) {
-  const navigate = useNavigate();
   return (
-    <li>
-      <button type="button" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: run.id } })} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{runTitle(run)}</p>
-          <p className="truncate text-xs text-muted">
+    <ListRow
+      to="/agents/runs/$runId"
+      params={{ runId: run.id }}
+      title={runTitle(run)}
+      description={
+        <>
+          <span className="tabular-nums">
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
-            {run.provenance
-              ? ` · ${RUN_TRIGGER_LABEL[run.provenance.kind]}${run.context.channelId ? tr('row.chat') : ''}`
-              : run.context.channelId
-                ? tr('row.fromChat')
-                : run.context.workflowRunId
-                  ? tr('row.fromWorkflow')
-                  : run.context.automationId
-                    ? tr('row.fromAutomation')
-                    : ''}
-            {run.payer?.name ? tr('row.onLimit', { name: run.payer.name }) : ''}
-          </p>
-        </div>
-        <RunnerBadge run={run} />
-        <RunStatusBadge status={run.status} />
-        <ChevronRight className="size-4 shrink-0 text-subtle" />
-      </button>
-    </li>
+          </span>
+          {run.provenance
+            ? ` · ${RUN_TRIGGER_LABEL[run.provenance.kind]}${run.context.channelId ? tr('row.chat') : ''}`
+            : run.context.channelId
+              ? tr('row.fromChat')
+              : run.context.workflowRunId
+                ? tr('row.fromWorkflow')
+                : run.context.automationId
+                  ? tr('row.fromAutomation')
+                  : ''}
+          {run.payer?.name ? tr('row.onLimit', { name: run.payer.name }) : ''}
+        </>
+      }
+      meta={
+        <>
+          <RunnerBadge run={run} />
+          <RunStatusBadge status={run.status} />
+        </>
+      }
+    />
   );
 }
 
@@ -192,15 +216,50 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
     }
     launch();
   };
+  const runButton =
+    autonomy === 'full' ? (
+      <HoldButton
+        size="md"
+        variant="primary"
+        hint={tr('start.holdFull')}
+        confirmLabel={tr('start.confirmFull')}
+        loading={start.isPending}
+        disabled={!prompt.trim() || decideInvalid}
+        onConfirm={launch}
+      >
+        {tr('start.holdButton')}
+      </HoldButton>
+    ) : (
+      <Button
+        type="submit"
+        variant="primary"
+        icon={<Play className="size-4" />}
+        loading={start.isPending}
+        disabled={!prompt.trim() || decideInvalid}
+        title={shortcutTooltip(tr('start.run'), 'mod+enter')}
+      >
+        {tr('start.run')}
+      </Button>
+    );
+  // a flat section, the form in a well; "Run" is the well's footer action (D69, D63)
   return (
-    <Card>
-      <CardHeader title={tr('start.title')} description={providerName ? tr('start.description', { provider: providerName }) : tr('start.descriptionAi')} />
-      <form
-        className="space-y-3 p-4"
+    <ListSection title={tr('start.title')} description={providerName ? tr('start.description', { provider: providerName }) : tr('start.descriptionAi')}>
+      <SettingsWell
+        as="form"
+        aria-label={tr('start.title')}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
+        actions={runButton}
+        actionsStart={
+          // D65: the only default for where a run goes is the preferred device in Settings → Devices
+          !runner && (
+            <span>
+              {tr('start.whereHelp')} <RunnerSettingsLink />.
+            </span>
+          )
+        }
       >
         <Textarea
           ref={promptRef}
@@ -266,143 +325,116 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               {tr('start.waitForMe')}
             </label>
           )}
-          {autonomy === 'full' ? (
-            <HoldButton
-              size="md"
-              variant="primary"
-              className="ml-auto"
-              hint={tr('start.holdFull')}
-              confirmLabel={tr('start.confirmFull')}
-              loading={start.isPending}
-              disabled={!prompt.trim() || decideInvalid}
-              onConfirm={launch}
-            >
-              {tr('start.holdButton')}
-            </HoldButton>
-          ) : (
-            <Button
-              type="submit"
-              variant="primary"
-              className="ml-auto"
-              icon={<Play className="size-4" />}
-              loading={start.isPending}
-              disabled={!prompt.trim() || decideInvalid}
-              title={shortcutTooltip(tr('start.run'), 'mod+enter')}
-            >
-              {tr('start.run')}
-            </Button>
-          )}
         </div>
-        {/* D65: the only default for where a run goes is the preferred device in Settings → Devices */}
-        {!runner && (
-          <p className="text-xs text-muted">
-            {tr('start.whereHelp')} <RunnerSettingsLink />.
-          </p>
-        )}
         <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
         <AgentNetworkSummary agent={agent} target={runner ?? agent.runnerTarget} />
-      </form>
-    </Card>
+      </SettingsWell>
+    </ListSection>
   );
 }
 
-function Details({ agent }: { agent: AgentDetails }) {
+/** one fact of the "About" list: a muted icon, the value (13 px, medium) and an optional hint */
+function Fact({ icon, term, children, hint }: { icon: ReactNode; term: string; children: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-start gap-3 px-4 py-2.5">
+      <span className="mt-0.5 shrink-0 text-muted [&>svg]:size-4" aria-hidden>
+        {icon}
+      </span>
+      <dt className="sr-only">{term}</dt>
+      <dd className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-fg">{children}</div>
+        {hint && <div className="text-xs text-pretty text-muted">{hint}</div>}
+      </dd>
+    </div>
+  );
+}
+
+/** "About": the description, traits and persona, then the agent's facts as one grouped list (D69) */
+function AboutSection({ agent }: { agent: AgentDetails }) {
   const [showInstructions, setShowInstructions] = useState(false);
   return (
-    <Card>
-      <dl className="space-y-3 p-4 text-sm">
-        {agent.description && <p className="text-muted">{agent.description}</p>}
-        {agent.traits.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {agent.traits.map((t) => (
-              <Badge key={t}>{t}</Badge>
-            ))}
-          </div>
-        )}
-        {agent.persona && <p className="italic">{agent.persona}</p>}
-        <div className="flex items-center gap-2">
-          <Sparkles className="size-4 text-muted" />
-          <dt className="sr-only">{tr('details.model')}</dt>
-          <dd>
-            {agent.provider} · {agent.model}
-          </dd>
+    <ListSection title={tr('details.title')}>
+      {(agent.description || agent.persona || agent.traits.length > 0) && (
+        <div className="space-y-2 text-sm">
+          {agent.description && <p className="text-pretty text-muted">{agent.description}</p>}
+          {agent.persona && <p className="text-pretty italic">{agent.persona}</p>}
+          {agent.traits.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {agent.traits.map((t) => (
+                <Badge key={t}>{t}</Badge>
+              ))}
+            </div>
+          )}
         </div>
-        <div className="flex items-start gap-2">
-          {/* D60 (d1, PLQ-577): an agent names no device; it runs on a device of the person who pays */}
-          <Laptop className="mt-0.5 size-4 text-muted" />
-          <dt className="sr-only">{tr('details.where')}</dt>
-          <dd>
-            <span className="font-medium">{tr('details.payerDevice')}</span>
-            <span className="block text-xs text-muted">{tr('details.payerDeviceHelp')}</span>
-          </dd>
-        </div>
-        <div className="flex items-start gap-2">
-          <ShieldCheck className="mt-0.5 size-4 text-muted" />
-          <dd>
-            <span className="font-medium">{PERMISSIONS[agent.permissions].label}</span>
-            <span className="block text-xs text-muted">{PERMISSIONS[agent.permissions].description}</span>
-          </dd>
-        </div>
-        <div className="flex items-start gap-2">
-          <UserCheck className="mt-0.5 size-4 text-muted" />
-          <dt className="sr-only">{tr('details.whoCalls')}</dt>
-          <dd>
-            <span className="font-medium">{tr('details.whoCallsValue', { mode: INVOCATION_MODE_LABEL[(agent.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY).mode].toLowerCase() })}</span>
-            <span className="block text-xs text-muted">{tr('details.commands')}</span>
-          </dd>
-        </div>
+      )}
+      <dl data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+        <Fact icon={<Sparkles />} term={tr('details.model')}>
+          {agent.provider} · {agent.model}
+        </Fact>
+        {/* D60 (d1, PLQ-577): an agent names no device; it runs on a device of the person who pays */}
+        <Fact icon={<Laptop />} term={tr('details.where')} hint={tr('details.payerDeviceHelp')}>
+          {tr('details.payerDevice')}
+        </Fact>
+        <Fact icon={<ShieldCheck />} term={tr('details.permissions')} hint={PERMISSIONS[agent.permissions].description}>
+          {PERMISSIONS[agent.permissions].label}
+        </Fact>
+        <Fact icon={<UserCheck />} term={tr('details.whoCalls')} hint={tr('details.commands')}>
+          {tr('details.whoCallsValue', { mode: INVOCATION_MODE_LABEL[(agent.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY).mode].toLowerCase() })}
+        </Fact>
         {agent.skills.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
-            <Sparkles className="mr-1 size-4 text-muted" />
-            {agent.skills.map((s) => (
-              <Badge key={s}>{s}</Badge>
-            ))}
-          </div>
+          <Fact icon={<Sparkles />} term={tr('details.skills')}>
+            <span className="flex flex-wrap gap-1 font-normal">
+              {agent.skills.map((s) => (
+                <Badge key={s}>{s}</Badge>
+              ))}
+            </span>
+          </Fact>
         )}
         {agent.apps.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
-            <Plug className="mr-1 size-4 text-muted" />
-            {agent.apps.map((s) => (
-              <Badge key={s}>{s}</Badge>
-            ))}
-          </div>
+          <Fact icon={<Plug />} term={tr('details.apps')}>
+            <span className="flex flex-wrap gap-1 font-normal">
+              {agent.apps.map((s) => (
+                <Badge key={s}>{s}</Badge>
+              ))}
+            </span>
+          </Fact>
         )}
-        <AgentSetupResume agent={agent} />
-        <p className="text-xs text-subtle">
+      </dl>
+      <AgentSetupResume agent={agent} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="min-w-0 flex-1 text-xs text-subtle">
           {agent.source === 'marketplace' ? tr('details.marketplace', { slug: agent.sourceSlug ?? '', version: agent.version }) : tr('details.own', { version: agent.version })}
         </p>
         {agent.instructions && (
-          <div>
-            <button type="button" className="text-sm font-medium text-accent-hover hover:underline dark:text-accent" onClick={() => setShowInstructions((s) => !s)}>
-              {showInstructions ? tr('details.hideInstructions') : tr('details.showInstructions')}
-            </button>
-            {showInstructions && (
-              <div className="mt-2 max-h-96 overflow-y-auto rounded-lg border border-border bg-surface-2 p-3 scrollbar-thin">
-                <Markdown>{agent.instructions}</Markdown>
-              </div>
-            )}
-          </div>
+          <Button size="sm" variant="ghost" aria-expanded={showInstructions} onClick={() => setShowInstructions((s) => !s)}>
+            {showInstructions ? tr('details.hideInstructions') : tr('details.showInstructions')}
+          </Button>
         )}
-      </dl>
-    </Card>
+      </div>
+      {agent.instructions && showInstructions && (
+        <div className="max-h-96 overflow-y-auto rounded-xl bg-fill p-4 text-sm scrollbar-thin">
+          <Markdown>{agent.instructions}</Markdown>
+        </div>
+      )}
+    </ListSection>
   );
 }
 
 /**
  * The "Agent profile" block: the agent page's profile column (beside the runs on wide screens, below
  * them on narrow ones, D61), and the agent profile other screens show through the `profile.agent`
- * slot (the chat's profile dialog, PLQ-463).
+ * slot (the chat's profile dialog, PLQ-463). Flat sections on the content plane (D69), like Settings.
  */
 export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {
   return (
-    <>
-      <Details agent={agent} />
-      <AgentUsageCard agent={agent} />
-      <AgentFeedbackCard agent={agent} canManage={canManage} />
-      <AgentMemoryCard agentId={agent.id} />
+    <div className="space-y-8">
+      <AboutSection agent={agent} />
       <AutonomyCard place={{ agentId: agent.id }} description={tr('autonomy.description')} />
       <AgentPermissionRulesCard agentId={agent.id} />
-    </>
+      <AgentMemoryCard agentId={agent.id} />
+      <AgentUsageCard agent={agent} />
+      <AgentFeedbackCard agent={agent} canManage={canManage} />
+    </div>
   );
 }
 
@@ -470,13 +502,12 @@ export function AgentPage() {
           <AgentAvatar agent={agent} size="lg" withStatus live runId={activeRunId} />
           {/* phones: the name keeps its room, the actions wrap to the next row */}
           <div className="min-w-[min(12rem,60%)] flex-1">
-            <h1 className="truncate text-lg sm:text-xl">{agent.name}</h1>
-            {agentStatus(agent) ? (
+            <h1 className="truncate text-lg font-semibold sm:text-xl">{agent.name}</h1>
+            <p className="truncate text-sm text-muted">{agent.role || tr('agent')}</p>
+            {agentStatus(agent) && (
               <p className="flex text-sm text-fg">
                 <StatusText status={agentStatus(agent)} until />
               </p>
-            ) : (
-              <p className="truncate text-sm text-muted">{agent.role || tr('agent')}</p>
             )}
           </div>
           {agent.disabledAt ? <Badge tone="danger">{tr('disabled')}</Badge> : <AgentStatusBadge status={agent.status} />}
@@ -498,47 +529,51 @@ export function AgentPage() {
           </Button>
         </div>
       </div>
-      {agent.disabledAt && (
-        <div role="status" className="flex flex-wrap items-center gap-3 border-b border-danger/30 bg-danger-soft/30 px-4 py-2.5 text-sm sm:px-6">
-          <PowerOff className="size-4 shrink-0 text-danger" aria-hidden />
-          <p className="min-w-0 flex-1">
-            {tr('page.disabledSince', { when: relativeTime(agent.disabledAt) })}
-            {!canManage && tr('page.ownerCanEnable')}
-          </p>
-          {canManage && (
-            <Button size="sm" variant="primary" icon={<Power className="size-3.5" />} loading={toggle.isPending} onClick={() => setDisabled(false)}>
-              {tr('page.enable')}
-            </Button>
-          )}
-        </div>
-      )}
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-6xl gap-4 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-          <div className="min-w-0 space-y-4">
-            {pending.map((a) => (
-              <ApprovalCard key={a.id} approval={a} />
-            ))}
-            <AgentProposals agent={agent} canManage={canManage} />
-            {canManage && <AgentSetupCard agent={agent} onFirstTask={() => setTaskFocus((n) => n + 1)} />}
+        {/* turned off: a neutral well with the state in words (D15: no tinted band), aligned with the content */}
+        {agent.disabledAt && (
+          <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
+            <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-fill px-4 py-2.5 text-sm">
+              <PowerOff className="size-4 shrink-0 text-danger" aria-hidden />
+              <p className="min-w-0 flex-1">
+                {tr('page.disabledSince', { when: relativeTime(agent.disabledAt) })}
+                {!canManage && tr('page.ownerCanEnable')}
+              </p>
+              {canManage && (
+                <Button size="sm" variant="primary" icon={<Power className="size-3.5" />} loading={toggle.isPending} onClick={() => setDisabled(false)}>
+                  {tr('page.enable')}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+        <div className="mx-auto grid w-full max-w-6xl gap-8 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-10">
+          <div className="min-w-0 space-y-8">
+            {(pending.length > 0 || canManage) && (
+              <div className="space-y-4 empty:hidden">
+                {pending.map((a) => (
+                  <ApprovalCard key={a.id} approval={a} />
+                ))}
+                <AgentProposals agent={agent} canManage={canManage} />
+                {canManage && <AgentSetupCard agent={agent} onFirstTask={() => setTaskFocus((n) => n + 1)} />}
+              </div>
+            )}
             <StartRun agent={agent} focusSignal={taskFocus} />
-            <Card>
-              <CardHeader
-                title={tr('page.history')}
-                description={list.length ? undefined : scope.scope === 'all' ? tr('page.noHistory') : tr('page.noHistoryInScope')}
-                actions={<ProjectScopeSelect state={scope} />}
-              />
-              {list.length > 0 && (
-                <ul className="divide-y divide-border">
+            <ListSection title={tr('page.history')} actions={<ProjectScopeSelect state={scope} />}>
+              {list.length > 0 ? (
+                <ListGroup aria-label={tr('page.history')}>
                   {list.map((r) => (
                     <RunRow key={r.id} run={r} />
                   ))}
-                </ul>
+                </ListGroup>
+              ) : (
+                <ListEmpty>{scope.scope === 'all' ? tr('page.noHistory') : tr('page.noHistoryInScope')}</ListEmpty>
               )}
-            </Card>
+            </ListSection>
           </div>
-          {/* the agent's profile (details, usage, feedback, memory, autonomy, permission rules): beside the runs on wide screens, below them otherwise (D61) */}
+          {/* the agent's profile (about, autonomy, permission rules, memory, usage, feedback): beside the runs on wide screens, below them otherwise (D61) */}
           <aside aria-labelledby="agent-profile-heading" className="min-w-0 space-y-4">
-            <h2 id="agent-profile-heading" className="px-1 text-sm font-semibold text-muted">
+            <h2 id="agent-profile-heading" className="sr-only">
               {tr('page.profile')}
             </h2>
             <AgentProfileBlock agent={agent} canManage={canManage} />

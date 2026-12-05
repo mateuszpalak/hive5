@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Coins } from 'lucide-react';
 import type { RunTriggerKind } from '@hive/contracts';
 import { formatDate, formatNumber } from '@/shell';
-import { Card, CardHeader, cn, Collapse, Select, Spinner } from '@/ui';
+import { cn, Collapse, ListGroup, ListRow, ListSection, Select, Spinner } from '@/ui';
 import { useAgentUsage, useRunUsage } from './api';
 import { formatCost, formatTokens, formatTotals, preview, relativeTime, RUN_TRIGGER_LABEL, totalTokens } from './format';
 import type { AgentDetails, UsageTotals } from './types';
@@ -36,11 +35,12 @@ export function DailyBars({ days }: { days: { day: string; totals: UsageTotals }
   );
 }
 
+/** one quiet stat row: the label muted on the left, the value on the right in tabular numerals */
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="truncate font-semibold tabular-nums">{value}</p>
+    <div className="flex min-h-10 items-center gap-3 px-4 py-2 text-sm">
+      <dt className="min-w-0 flex-1 truncate text-muted">{label}</dt>
+      <dd className="truncate font-medium text-fg tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -74,71 +74,66 @@ export function PerPersonUsage({ people }: { people: { userId: string; name: str
   );
 }
 
-/** Agent page: usage of the last N days (owner and admins; `agent.usage30d` is null for others). */
+/** Agent page: usage of the last N days (owner and admins; `agent.usage30d` is null for others), a flat section (D69). */
 export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
-  const navigate = useNavigate();
   const [days, setDays] = useState(30);
   const visible = agent.usage30d !== null && agent.usage30d !== undefined;
   const usage = useAgentUsage(agent.id, days, visible);
   if (!visible) return null;
   const report = usage.data;
   return (
-    <Card>
-      <CardHeader
-        title={tr('usage.title')}
-        description={tr('usage.description')}
-        actions={
-          <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-auto" aria-label={tr('usage.period')}>
-            <option value="7">{tr('usage.days', { n: 7 })}</option>
-            <option value="30">{tr('usage.days', { n: 30 })}</option>
-            <option value="90">{tr('usage.days', { n: 90 })}</option>
-          </Select>
-        }
-      />
-      <div className="space-y-4 p-4">
-        {usage.isLoading || !report ? (
-          <Spinner />
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <ListSection
+      title={tr('usage.title')}
+      description={tr('usage.description')}
+      actions={
+        <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-auto" aria-label={tr('usage.period')}>
+          <option value="7">{tr('usage.days', { n: 7 })}</option>
+          <option value="30">{tr('usage.days', { n: 30 })}</option>
+          <option value="90">{tr('usage.days', { n: 90 })}</option>
+        </Select>
+      }
+    >
+      {usage.isLoading || !report ? (
+        <Spinner />
+      ) : (
+        <>
+          {/* quiet stat rows: the label on the left, the number on the right in tabular numerals */}
+          <div data-list-group className="overflow-hidden rounded-xl bg-fill">
+            <dl className="divide-y divide-border-faint">
               <Stat label={tr('usage.costLabel')} value={formatCost(report.totals.costUsd, report.totals.costPartial)} />
               <Stat label={tr('usage.turns')} value={formatNumber(report.totals.turns)} />
               <Stat label={tr('usage.io')} value={`${formatTokens(report.totals.inputTokens)} / ${formatTokens(report.totals.outputTokens)}`} />
               <Stat label={tr('usage.cache')} value={formatTokens(report.totals.cacheReadTokens + report.totals.cacheWriteTokens)} />
+            </dl>
+            <div className="border-t border-border-faint px-4 py-3">
+              <DailyBars days={report.perDay} />
             </div>
-            <DailyBars days={report.perDay} />
-            {report.totals.costPartial && <p className="text-xs text-muted">{tr('usage.partial')}</p>}
-            {(report.perUser?.length ?? 0) > 0 && <PerPersonUsage people={report.perUser} />}
-            {report.perRun.length > 0 && (
-              <div>
-                <p className="mb-1 text-xs font-medium text-muted">{tr('usage.runs')}</p>
-                <ul className="divide-y divide-border rounded-lg border border-border">
-                  {report.perRun.slice(0, 10).map((r) => (
-                    <li key={r.runId}>
-                      <button
-                        type="button"
-                        onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: r.runId } })}
-                        className="flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className={cn('line-clamp-2 break-words', r.private && 'italic text-muted')}>{r.private ? tr('usage.privateRun') : preview(r.prompt, 160)}</span>
-                          <span className="block truncate text-xs text-muted">
-                            {relativeTime(r.startedAt)}
-                            {triggerLabel(r.trigger) ? ` · ${triggerLabel(r.trigger)}` : ''}
-                            {r.payer?.name ? tr('row.onLimit', { name: r.payer.name }) : ''}
-                          </span>
-                        </span>
-                        <span className="text-xs tabular-nums text-muted sm:max-w-[45%] sm:shrink-0 sm:text-right">{formatTotals(r.totals)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </Card>
+          </div>
+          {report.totals.costPartial && <p className="text-xs text-muted">{tr('usage.partial')}</p>}
+          {(report.perUser?.length ?? 0) > 0 && <PerPersonUsage people={report.perUser} />}
+          {report.perRun.length > 0 && (
+            <ListGroup label={tr('usage.runs')}>
+              {report.perRun.slice(0, 10).map((r) => (
+                <ListRow
+                  key={r.runId}
+                  to="/agents/runs/$runId"
+                  params={{ runId: r.runId }}
+                  title={<span className={cn(r.private && 'font-normal text-muted italic')}>{r.private ? tr('usage.privateRun') : preview(r.prompt, 160)}</span>}
+                  description={
+                    <>
+                      {relativeTime(r.startedAt)}
+                      {triggerLabel(r.trigger) ? ` · ${triggerLabel(r.trigger)}` : ''}
+                      {r.payer?.name ? tr('row.onLimit', { name: r.payer.name }) : ''}
+                      <span className="block truncate tabular-nums">{formatTotals(r.totals)}</span>
+                    </>
+                  }
+                />
+              ))}
+            </ListGroup>
+          )}
+        </>
+      )}
+    </ListSection>
   );
 }
 
