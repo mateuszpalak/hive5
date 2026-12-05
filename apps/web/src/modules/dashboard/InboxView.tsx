@@ -7,6 +7,7 @@ import {
   Bot,
   CheckCheck,
   CheckCircle2,
+  CircleAlert,
   Clock,
   ExternalLink,
   FileText,
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react';
 import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, isTypingEvent, ModuleSlot, useSession, useWsEvent } from '@/shell';
-import { Badge, Button, CountBadge, Dialog, EmptyState, HoldButton, Input, ListEmpty, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import {
   INBOX_SHORTCUTS,
@@ -242,7 +243,8 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
           </>
         }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* a size container: on wide screens the detail pane sticks and scrolls within its height (`cqh`) */}
+      <div className="min-h-0 flex-1 overflow-y-auto [container-type:size]">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 p-4 sm:p-6">
           {lead}
 
@@ -251,34 +253,50 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
               <Spinner />
             </div>
           ) : query.error ? (
-            <EmptyState icon={<ShieldAlert />} title={t('inbox.loadFailed')} description={(query.error as Error).message} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>} />
+            // D15: an error is text with its red icon, in the list's own faint well
+            <ListEmpty icon={<ShieldAlert className="text-danger" />} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>}>
+              <span className="block font-medium text-fg">{t('inbox.loadFailed')}</span>
+              <span className="block break-words">{(query.error as Error).message}</span>
+            </ListEmpty>
           ) : (
-            <div className="grid min-h-[60vh] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            // like an issue tracker's inbox: the grouped list on the left, the flat detail pane on the right (lg+);
+            // on a phone the list, then the detail as its own full view
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               {/* a grouped list (D69): one faint well, hairlines between rows; a listbox for j / k selection */}
-              <section aria-label={t('inbox.list')} className={cn('min-w-0 self-start overflow-hidden rounded-xl bg-fill', detailOpen && selected ? 'hidden lg:block' : '')}>
+              <section ref={listRef} aria-label={t('inbox.list')} className={cn('min-w-0 space-y-2 self-start', detailOpen && selected ? 'hidden lg:block' : '')}>
                 {items.length === 0 ? (
                   <ListEmpty icon={<CheckCheck />}>{t('inbox.emptyTitle')}</ListEmpty>
                 ) : (
-                  <ul ref={listRef} role="listbox" aria-label={t('inbox.items')} className="divide-y divide-border-faint">
+                  <ListGroup role="listbox" aria-label={t('inbox.items')}>
                     {items.map((it) => (
                       <InboxRow key={it.id} item={it} selected={it.id === selectedId} onSelect={() => select(it.id)} />
                     ))}
-                  </ul>
+                  </ListGroup>
                 )}
                 {query.hasNextPage && (
-                  <div className="border-t border-border-faint p-2 text-center">
+                  <div className="text-center">
                     <Button size="sm" variant="ghost" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
                       {t('inbox.older')}
                     </Button>
                   </div>
                 )}
-                {first && first.unavailable.length > 0 && <p className="px-4 py-2 text-xs text-muted">{t('inbox.unavailable', { list: first.unavailable.join(', ') })}</p>}
+                {first && first.unavailable.length > 0 && <p className="px-4 text-xs text-muted">{t('inbox.unavailable', { list: first.unavailable.join(', ') })}</p>}
               </section>
-              <section aria-label={t('inbox.details')} className={cn('min-w-0 rounded-xl border border-border-faint bg-surface', !(detailOpen && selected) ? 'hidden lg:block' : '')}>
+              {/* flat on the content plane (no box): a hairline parts it from the list on wide screens */}
+              <section
+                aria-label={t('inbox.details')}
+                className={cn(
+                  'min-w-0 lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100cqh-3rem)] lg:flex-col lg:self-start lg:border-l lg:border-border-faint lg:pl-6',
+                  !(detailOpen && selected) && 'hidden',
+                )}
+              >
                 {selected ? (
                   <InboxDetail key={selected.id} item={selected} replyRef={replyRef} onBack={() => setDetailOpen(false)} onState={(patch) => setState.mutate({ items: [selected], patch })} />
                 ) : (
-                  <EmptyState icon={<MailOpen />} title={t('inbox.pick')} description={t('inbox.pickHint')} />
+                  <ListEmpty icon={<MailOpen />} className="w-full">
+                    <span className="block font-medium text-fg">{t('inbox.pick')}</span>
+                    <span className="block">{t('inbox.pickHint')}</span>
+                  </ListEmpty>
                 )}
               </section>
             </div>
@@ -315,37 +333,49 @@ const KIND_ICON: Record<InboxItem['kind'], React.ReactNode> = {
 function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boolean; onSelect: () => void }) {
   const { t } = dashboardMessages.useT();
   return (
+    // a `ListRow` look (D69: 48 px, the 32 px quiet icon tile, title, one muted line, trailing meta) on a
+    // listbox option, so j / k selection and `aria-selected` stay; a state is a chip (D15), never a tint
     <li role="option" aria-selected={selected} data-item-id={item.id}>
       <button
         type="button"
         onClick={onSelect}
         className={cn(
-          'flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none',
+          'flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none',
           selected && 'bg-selected hover:bg-selected',
         )}
       >
-        <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-surface [&>svg]:size-4', item.needsAction ? 'text-warning' : 'text-muted')}>{KIND_ICON[item.kind]}</span>
+        <span className="card-quiet-icon" aria-hidden>
+          {KIND_ICON[item.kind]}
+        </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            {item.unread && <span className="size-2 shrink-0 rounded-full bg-accent" aria-label={t('inbox.unread')} />}
-            <span className={cn('truncate text-sm', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
-          </span>
-          {item.preview && <span className="mt-0.5 block truncate text-xs text-muted">{item.preview}</span>}
-          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            <Badge tone={item.needsAction ? 'warning' : 'neutral'}>
-              {item.kind === 'agent_decision' && <Signpost aria-hidden />}
-              {item.needsAction ? t('inbox.needsDecision') : KIND_LABEL[item.kind]}
-            </Badge>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="sr-only">{KIND_LABEL[item.kind]}: </span>
+            <span className={cn('truncate text-sm', item.unread ? 'font-semibold text-fg' : 'font-medium text-fg/85')}>{item.title}</span>
+            {item.needsAction && (
+              <Badge tone="waiting" className="shrink-0">
+                {t('inbox.needsDecision')}
+              </Badge>
+            )}
             {/* PLQ-617 (D67 e1): a "Wait for me" run: a neutral chip, not "needs a decision" */}
             {item.ref?.['waiting'] === '1' && (
-              <Badge tone="neutral" data-testid="inbox-waiting">
+              <Badge tone="neutral" className="shrink-0" data-testid="inbox-waiting">
                 <Hourglass aria-hidden />
                 {t('inbox.waitingForYou')}
               </Badge>
             )}
-            {item.from && <span className="truncate">{item.from.name}</span>}
-            <span>· {relativeTime(item.at)}</span>
           </span>
+          {(item.from || item.preview) && (
+            <span className="block truncate text-xs text-muted">
+              {item.from && <span className="font-medium text-fg/75">{item.from.name}</span>}
+              {item.from && item.preview && ': '}
+              {item.preview}
+            </span>
+          )}
+        </span>
+        <span className="flex shrink-0 items-center gap-2 text-xs text-muted tabular-nums">
+          <time dateTime={item.at}>{relativeTime(item.at)}</time>
+          {/* a fixed slot, so the times line up whether the row is read or not */}
+          <span className="grid size-2 place-items-center">{item.unread && <span className="size-2 rounded-full bg-accent" aria-label={t('inbox.unread')} />}</span>
         </span>
       </button>
     </li>
@@ -453,22 +483,27 @@ export function InboxDetail({
   });
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex flex-col gap-2 border-b border-border p-4">
+    // flat sections on the content plane (no box): the header (back on a phone, chips, title, actions)
+    // over a hairline, then the content; on a phone the header stays on top while the content scrolls
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-col gap-3 border-b border-border-faint pb-4 max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:-mx-4 max-lg:bg-bg max-lg:px-4 max-lg:pt-2 sm:max-lg:-mx-6 sm:max-lg:px-6">
         <div className="flex items-start gap-2">
-          <Button size="icon-sm" variant="ghost" aria-label={t('inbox.back')} className="lg:hidden" onClick={onBack}>
+          <Button size="icon-sm" variant="ghost" aria-label={t('inbox.back')} className="-ml-1 lg:hidden" onClick={onBack}>
             <ArrowLeft className="size-4" />
           </Button>
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-              <Badge tone={item.needsAction ? 'warning' : 'neutral'}>
-                {item.kind === 'agent_decision' && <Signpost aria-hidden />}
+              <Badge tone="neutral">
+                {KIND_ICON[item.kind]}
                 {KIND_LABEL[item.kind]}
               </Badge>
-              {item.from && <span>{item.from.name}</span>}
-              <span className="whitespace-nowrap">· {relativeTime(item.at)}</span>
+              {item.needsAction && <Badge tone="waiting">{t('inbox.needsDecision')}</Badge>}
+              {item.from && <span className="font-medium text-fg/80">{item.from.name}</span>}
+              <time dateTime={item.at} className="whitespace-nowrap">
+                {relativeTime(item.at)}
+              </time>
             </p>
-            <h2 className="mt-1 text-base font-semibold break-words">{item.title}</h2>
+            <h2 className="mt-1.5 text-lg font-semibold text-balance break-words">{item.title}</h2>
           </div>
         </div>
         <div className="flex flex-wrap gap-1">
@@ -501,11 +536,12 @@ export function InboxDetail({
           </Button>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col">
         {item.reply.kind === 'message' ? (
           <Conversation item={item} channelId={item.reply.channelId} threadId={item.reply.threadId} replyRef={replyRef} />
         ) : (
-          <div className="space-y-4 p-4 text-sm">
+          // the decision: its text, then the quiet card a module puts in the slot, then the actions
+          <div className="min-h-0 flex-1 space-y-4 py-4 text-sm lg:overflow-y-auto">
             {/* PLQ-561 (D57): the agents module lists the flow's decisions: keep or change each one */}
             {agentDecisions && <ModuleSlot name="dashboard.decision" props={{ decision: agentDecisions, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id] }) }} />}
             {agentDecisions || (decision && DECIDED_IN_SLOT.has(decision.kind)) ? null : item.preview ? (
@@ -578,8 +614,13 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
   const endRef = useRef<HTMLDivElement | null>(null);
   // Block body on purpose: Chromium's scrollIntoView returns a Promise, and an effect must never
   // return anything but a cleanup function (React would call the Promise as `destroy`).
+  // On wide screens the conversation scrolls in its own box: scroll only that box, so the page and
+  // the list keep their place. On a phone the page scrolls (the detail header stays on top).
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end' });
+    const end = endRef.current;
+    const box = end?.closest<HTMLElement>('[data-inbox-scroll]');
+    if (box && box.scrollHeight > box.clientHeight) box.scrollTop = box.scrollHeight;
+    else if (!window.matchMedia?.('(min-width: 1024px)').matches) end?.scrollIntoView?.({ block: 'end' });
   }, [conv.data?.messages.length]);
 
   if (conv.isLoading)
@@ -588,13 +629,20 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
         <Spinner />
       </div>
     );
-  if (conv.error) return <p className="p-4 text-sm text-danger">{(conv.error as Error).message}</p>;
+  if (conv.error)
+    return (
+      <p className="flex items-start gap-2 py-4 text-sm text-danger">
+        <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span className="break-words">{(conv.error as Error).message}</span>
+      </p>
+    );
   const data = conv.data!;
   return (
-    <div className="flex h-full flex-col">
-      <ol className="flex-1 space-y-3 p-4" aria-label={t('inbox.conversation')}>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ol data-inbox-scroll className="min-h-0 flex-1 space-y-3 py-4 lg:overflow-y-auto" aria-label={t('inbox.conversation')}>
         {data.messages.map((m) => (
-          <li key={m.id} className={cn('text-sm', m.id === item.messageId && 'rounded-lg bg-accent/5 p-2 ring-1 ring-accent/30')}>
+          // the message the item points at: the neutral selected fill, never a honey tint (D15)
+          <li key={m.id} aria-current={m.id === item.messageId || undefined} className={cn('text-sm', m.id === item.messageId && 'rounded-lg bg-selected px-3 py-2')}>
             <p className="text-xs text-muted">
               <span className="font-medium text-fg">{m.author.name}</span> · {relativeTime(m.createdAt)}
             </p>
@@ -613,7 +661,7 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
           onSent={() => void qc.invalidateQueries({ queryKey: key })}
         />
       ) : (
-        <p className="border-t border-border p-3 text-xs text-muted">{t('inbox.cannotWrite')}</p>
+        <p className="border-t border-border-faint py-3 text-xs text-muted">{t('inbox.cannotWrite')}</p>
       )}
     </div>
   );
@@ -696,7 +744,7 @@ export function ReplyComposer({
 
   return (
     <form
-      className="border-t border-border p-3"
+      className="border-t border-border-faint py-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
