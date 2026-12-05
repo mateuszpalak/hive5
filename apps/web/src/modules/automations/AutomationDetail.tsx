@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon, XCircle } from 'lucide-react';
 import { DeviceWaitNotice, lazyRecord, PublishButton, useSession, WaitCountdown } from '@/shell';
 import { runProvenanceText } from './provenance';
-import { Badge, Button, cn, Collapse, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, cn, Collapse, ConfirmDialog, EmptyState, ListEmpty, ListGroup, ListSection, PAGE_WIDTH, PageHeader, Spinner, Switch, toast } from '@/ui';
 import { useAutomation, useAutomationPoll, useDeleteAutomation, useOptions, usePollAutomationNow, useRunNow, useRuns, useSaveAutomation } from './api';
-import { NextRun, RunStatusBadge, RunStatusIcon, Section, TriggerIcon } from './components';
+import { NextRun, RunStatusBadge, RunStatusIcon, TriggerIcon } from './components';
 import { ACTION_LABEL, CATCH_UP_OPTIONS, RUN_TRIGGER_LABEL, TRIGGER_LABEL, automationToCatalogFile, describeAction, describePoller, describeTrigger, duration, formatDateTime, timeAgo } from './logic';
 import type { RunnerHold } from '@hive/contracts';
 import type { AutomationDef, AutomationRunRecord, RunStep } from './types';
@@ -74,77 +74,65 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
     channel: (id: string) => options.data?.channels?.find((x) => x.id === id)?.name,
     project: (id: string) => projects.find((p) => p.id === id)?.name,
   };
+  const projectName = a.projectId ? lookup.project(a.projectId) : undefined;
 
+  // the definition: a flat section with one faint well of label / value rows (D69), no card
   const definition = (
-    <>
-      <Section title={t('definition')}>
-        {a.description && <p className="text-sm text-muted">{a.description}</p>}
-        <dl className="space-y-3 text-sm">
-          <div>
-            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('trigger')}</dt>
-            <dd className="mt-1 flex items-start gap-2">
-              <TriggerIcon kind={a.trigger.kind} className="mt-0.5 text-muted" />
-              <span>
-                <span className="block">{describeTrigger(a.trigger, options.data)}</span>
-                <span className="text-xs text-muted">{TRIGGER_LABEL[a.trigger.kind]}</span>
-                {a.trigger.kind !== 'schedule' && a.trigger.filter && (
-                  <code className="mt-1 block rounded bg-surface-2 p-1.5 font-mono text-[11px] break-all text-muted">{JSON.stringify(a.trigger.filter)}</code>
-                )}
-              </span>
-            </dd>
-            {a.enabled && a.trigger.kind === 'schedule' && (
-              <div className="mt-1 pl-6">
-                <NextRun iso={a.nextRunAt} />
-              </div>
-            )}
-            {a.trigger.kind === 'schedule' && <p className="mt-1 pl-6 text-xs text-muted">{t('afterServerDowntime', { catchUpLabel: catchUpLabel(a) })}</p>}
-            {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canEdit} />}
-          </div>
-          <div>
-            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('actions')}</dt>
-            <dd>
-              <ol className="mt-1 space-y-1.5">
-                {a.actions.map((action, i) => (
-                  <li key={i} className="flex gap-2">
-                    <span className="grid size-5 shrink-0 place-items-center rounded bg-surface-2 text-[11px] font-semibold text-muted">{i + 1}</span>
-                    <span className="min-w-0">
-                      <span className="block text-xs text-muted">{ACTION_LABEL[action.kind]}</span>
-                      <span className="block truncate">{describeAction(action, lookup)}</span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('onBehalfOf')}</dt>
-            <dd className="mt-1 flex items-center gap-2">
-              <UserIcon className="size-4 text-muted" aria-hidden />
-              {owner?.name ?? '–'}
-            </dd>
-          </div>
-          {a.projectId && (
-            <div>
-              <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('project')}</dt>
-              <dd className="mt-1">{lookup.project(a.projectId) ?? '–'}</dd>
+    <ListSection title={t('definition')} description={a.description || undefined}>
+      <dl className="divide-y divide-border-faint rounded-xl bg-fill text-sm">
+        <DefinitionItem label={t('trigger')}>
+          <span className="flex items-start gap-2">
+            <TriggerIcon kind={a.trigger.kind} className="mt-0.5 text-muted" />
+            <span className="min-w-0">
+              <span className="block">{describeTrigger(a.trigger, options.data)}</span>
+              <span className="text-xs text-muted">{TRIGGER_LABEL[a.trigger.kind]}</span>
+            </span>
+          </span>
+          {a.trigger.kind !== 'schedule' && a.trigger.filter && (
+            <code className="mt-2 block rounded-lg border border-border-faint bg-surface p-1.5 font-mono text-[11px] break-all text-muted">{JSON.stringify(a.trigger.filter)}</code>
+          )}
+          {a.enabled && a.trigger.kind === 'schedule' && (
+            <div className="mt-1 pl-6">
+              <NextRun iso={a.nextRunAt} />
             </div>
           )}
-          {a.dedupeKey && (
-            <div>
-              <dt className="text-xs font-medium tracking-wide text-subtle uppercase">{t('deduplicationKey')}</dt>
-              <dd className="mt-1 font-mono text-xs">{a.dedupeKey}</dd>
-            </div>
-          )}
-        </dl>
-        {!a.enabled && <Badge>{t('off')}</Badge>}
-      </Section>
-    </>
+          {a.trigger.kind === 'schedule' && <p className="mt-1 pl-6 text-xs text-muted">{t('afterServerDowntime', { catchUpLabel: catchUpLabel(a) })}</p>}
+          {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canEdit} />}
+        </DefinitionItem>
+        <DefinitionItem label={t('actions')}>
+          <ol className="space-y-1.5">
+            {a.actions.map((action, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="grid size-5 shrink-0 place-items-center rounded-sm bg-surface text-[11px] font-semibold text-muted tabular-nums">{i + 1}</span>
+                <span className="min-w-0">
+                  <span className="block text-xs text-muted">{ACTION_LABEL[action.kind]}</span>
+                  <span className="block truncate">{describeAction(action, lookup)}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </DefinitionItem>
+        <DefinitionItem label={t('onBehalfOf')}>
+          <span className="flex items-center gap-2">
+            <UserIcon className="size-4 text-muted" aria-hidden />
+            {owner?.name ?? '–'}
+          </span>
+        </DefinitionItem>
+        {a.projectId && <DefinitionItem label={t('project')}>{lookup.project(a.projectId) ?? '–'}</DefinitionItem>}
+        {a.dedupeKey && (
+          <DefinitionItem label={t('deduplicationKey')}>
+            <span className="font-mono text-xs">{a.dedupeKey}</span>
+          </DefinitionItem>
+        )}
+      </dl>
+    </ListSection>
   );
 
   return (
     <div className="flex h-full flex-col">
       <PageHeader
         width="medium"
+        className="[&>div]:pb-2 sm:[&>div]:pb-2"
         back={
           <Link to="/automations" aria-label={t('backToTheList')} title={t('backToTheList')}>
             <ArrowLeft />
@@ -199,26 +187,38 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
           )
         }
       />
-      <div className="flex-1 overflow-y-auto">
+      {/* one row of chips and muted meta under the title, like the run pages; no band under the header */}
+      <div className={cn('mx-auto w-full shrink-0 space-y-1.5 px-4 sm:px-6', PAGE_WIDTH.medium)}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <Badge tone={a.enabled ? 'success' : 'neutral'}>{a.enabled ? t('on') : t('off')}</Badge>
+            {a.lastStatus && <RunStatusBadge status={a.lastStatus} />}
+            {projectName && <Badge>{projectName}</Badge>}
+            {a.catalogSlug && <Badge>Marketplace</Badge>}
+          </span>
+          {a.lastRunAt && <span title={formatDateTime(a.lastRunAt)}>{timeAgo(a.lastRunAt)}</span>}
+          {a.enabled && <NextRun iso={a.nextRunAt} />}
+        </div>
+        {/* a marketplace automation with settings still to fill in: a warning chip and a sentence, not a tinted band (D15) */}
         {a.catalogSlug && missing.length > 0 && (
-          <div className="mx-auto mt-4 w-full max-w-5xl px-4 sm:px-6">
-            <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-              <Badge tone="warning">{t('needsSetup')}</Badge>
-              <span className="min-w-0 flex-1">{rich('fillInSettings', { fields: <strong>{missing.join(', ')}</strong> })}</span>
-              {hasRole('admin') && (
-                <a href={`/marketplace/item/automation/${a.catalogSlug}?tab=settings`} className="font-medium text-accent-hover hover:underline dark:text-accent">
-                  {t('openSettings')}
-                </a>
-              )}
-            </div>
-          </div>
+          <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <Badge tone="warning">{t('needsSetup')}</Badge>
+            <span className="min-w-0">{rich('fillInSettings', { fields: <strong className="font-medium">{missing.join(', ')}</strong> })}</span>
+            {hasRole('admin') && (
+              <a href={`/marketplace/item/automation/${a.catalogSlug}?tab=settings`} className="font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
+                {t('openSettings')}
+              </a>
+            )}
+          </p>
         )}
-        <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <div className={cn('mx-auto grid w-full gap-8 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6', PAGE_WIDTH.medium)}>
           <div className="order-2 min-w-0 lg:order-1">
             <RunHistory automationId={a.id} />
           </div>
           {/* the definition: beside the history (above it on narrow screens), D61 */}
-          <aside aria-label={t('automationDefinition')} className="order-1 space-y-4 lg:order-2">
+          <aside aria-label={t('automationDefinition')} className="order-1 min-w-0 lg:order-2">
             {definition}
           </aside>
         </div>
@@ -249,22 +249,26 @@ function RunHistory({ automationId }: { automationId: string }) {
   const [limit, setLimit] = useState(30);
   const runs = useRuns(automationId, limit);
   return (
-    <Section title={t('runHistory')} description={t('consecutiveRunsWithNoChanges')}>
+    // a flat section with the runs as one grouped list (D69), like the run pages' steps
+    <ListSection title={t('runHistory')} description={t('consecutiveRunsWithNoChanges')}>
       {runs.isLoading ? (
         <div className="flex justify-center py-8">
           <Spinner />
         </div>
       ) : (runs.data ?? []).length === 0 ? (
-        <EmptyState icon={<History />} title={t('noRunsYet')} description={t('runTheAutomationManuallyOr')} className="py-8" />
+        <ListEmpty icon={<History />}>
+          <span className="block font-medium text-fg">{t('noRunsYet')}</span>
+          {t('runTheAutomationManuallyOr')}
+        </ListEmpty>
       ) : (
         <>
-          <ul className="-mx-4 -my-4 divide-y divide-border">
+          <ListGroup aria-label={t('runHistory')}>
             {runs.data!.map((run) => (
               <RunRow key={run.id} run={run} />
             ))}
-          </ul>
+          </ListGroup>
           {runs.data!.length >= limit && (
-            <div className="pt-4 text-center">
+            <div className="text-center">
               <Button size="sm" variant="ghost" onClick={() => setLimit((l) => l + 50)}>
                 {t('showOlder')}
               </Button>
@@ -272,7 +276,7 @@ function RunHistory({ automationId }: { automationId: string }) {
           )}
         </>
       )}
-    </Section>
+    </ListSection>
   );
 }
 
@@ -282,8 +286,13 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
   const provenance = runProvenanceText(run.provenance, { actor: run.provenance?.actorId === user.id ? t('you') : undefined });
   const hold = (run.status === 'waiting' || run.status === 'blocked') && run.runnerHold ? run.runnerHold : null;
   return (
-    <li>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2/60">
+    <li data-list-row>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-(--motion-exit) outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
+      >
         <RunStatusIcon status={run.status} />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 text-sm">
@@ -315,7 +324,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
         {open ? <ChevronDown className="size-4 text-subtle" /> : <ChevronRight className="size-4 text-subtle" />}
       </button>
       <Collapse open={open}>
-        <div className="space-y-3 bg-surface-2/40 px-4 py-3">
+        <div className="space-y-3 border-t border-border-faint px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             {/* PLQ-577: the device notice below carries the state */}
             {!hold && <RunStatusBadge status={run.status} />}
@@ -329,7 +338,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
             </p>
           )}
           {run.steps.length > 0 && (
-            <ol className="space-y-2">
+            <ol className="divide-y divide-border-faint rounded-lg border border-border-faint bg-surface">
               {run.steps.map((s) => (
                 <StepRow key={s.index} step={s} />
               ))}
@@ -338,7 +347,9 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
           {run.output && 'message' in run.output && <p className="text-sm text-muted">{String(run.output['message'])}</p>}
           <details className="text-xs">
             <summary className="cursor-pointer text-muted">{t('triggerData')}</summary>
-            <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-surface p-2 font-mono text-[11px] whitespace-pre-wrap">{JSON.stringify(run.triggerPayload, null, 2)}</pre>
+            <pre className="mt-2 max-h-72 overflow-auto rounded-lg border border-border-faint bg-surface p-2 font-mono text-[11px] whitespace-pre-wrap">
+              {JSON.stringify(run.triggerPayload, null, 2)}
+            </pre>
           </details>
         </div>
       </Collapse>
@@ -355,13 +366,19 @@ function StepRow({ step }: { step: RunStep }) {
   const result = typeof out['result'] === 'string' ? out['result'] : null;
   const task = out['task'] as { number?: number; title?: string } | undefined;
   return (
-    <li className="rounded-lg border border-border bg-surface p-2.5">
+    <li className="px-3 py-2.5">
       <div className="flex items-center gap-2 text-sm">
-        <span className="grid size-5 place-items-center rounded bg-surface-2 text-[11px] font-semibold text-muted">{step.index + 1}</span>
+        <span className="grid size-5 place-items-center rounded-sm bg-fill text-[11px] font-semibold text-muted tabular-nums">{step.index + 1}</span>
         <span className="flex-1 font-medium">{ACTION_LABEL[step.kind]}</span>
-        <span className={cn('text-xs', step.status === 'failed' ? 'text-danger' : step.status === 'succeeded' ? 'text-success' : 'text-muted')}>{STEP_STATUS[step.status]}</span>
+        {/* the step's state is a chip (D15) */}
+        <Badge tone={step.status === 'failed' ? 'danger' : step.status === 'succeeded' ? 'success' : 'neutral'}>{STEP_STATUS[step.status]}</Badge>
       </div>
-      {step.error && <p className="mt-1 text-xs text-danger">{step.error}</p>}
+      {step.error && (
+        <p className="mt-1 flex items-start gap-1.5 text-xs text-fg">
+          <XCircle className="mt-px size-3.5 shrink-0 text-danger" aria-hidden />
+          <span className="min-w-0 break-words">{step.error}</span>
+        </p>
+      )}
       {task?.title && <p className="mt-1 text-xs text-muted">{t('task', { number: task.number ?? '', title: task.title })}</p>}
       {/* PLQ-542: the run behind the step is one click away (e.g. the merged code review findings of the PR review workflow) */}
       {typeof out['workflowRunId'] === 'string' && (
@@ -398,6 +415,16 @@ function summary(run: AutomationRunRecord): string {
   if (run.status === 'no_changes') return run.output && 'reason' in run.output && run.output['reason'] === 'duplicate' ? t('alreadyHandledBefore') : t('noChangesNothingWasPublished');
   const done = run.steps.filter((s) => s.status === 'succeeded').length;
   return t('actionsDone', { done, count: run.steps.length });
+}
+
+/** one label / value row of the definition well */
+function DefinitionItem({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="px-4 py-3">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-1 min-w-0">{children}</dd>
+    </div>
+  );
 }
 
 function catchUpLabel(a: AutomationDef): string {
