@@ -9,13 +9,18 @@
  * - `above`: over the bubble's top edge at its far corner (its lower edge only on the bubble's
  *   padding), when that clears the name line, the message above and the top of the scroll viewport;
  * - `below`: under the bubble's bottom edge at the far corner, when that clears what is under it;
- * - otherwise `above` while it is in view (else `below`).
+ * - `inside`: with wide neighbours both above and under it (or the viewport edge in the way), inside
+ *   its own bubble's far top corner, so it covers only its own bubble, never a neighbour's name, time
+ *   or text (`inside-low`: its far bottom corner, when its top is scrolled out of view).
+ *
+ * The flat layout keeps its toolbar at the row's top right (`corner`, raised over the line above),
+ * unless that line has ink there (the message above, a long name line): then it goes `inside` too.
  *
  * The geometry is measured when the pointer enters the row or something in it gets focus; the
  * result goes on the toolbar as `data-placement` (and the gap as `--chat-tools-offset`), and
- * `appearance.css` places it. The flat layout keeps its corner toolbar.
+ * `appearance.css` places it.
  */
-export type ToolsPlacement = 'beside' | 'beside-low' | 'above' | 'below';
+export type ToolsPlacement = 'beside' | 'beside-low' | 'above' | 'below' | 'inside' | 'inside-low' | 'corner';
 
 export interface Box {
   top: number;
@@ -25,6 +30,8 @@ export interface Box {
 }
 
 export interface ToolsGeometry {
+  /** the chat layout (appearance): bubbles float the toolbar around the bubble, flat keeps a corner */
+  layout: 'bubbles' | 'flat';
   /** my own message: right-aligned, so "beside" is on the left */
   mine: boolean;
   bubble: Box;
@@ -47,6 +54,11 @@ export const TOOLS_PADDING_OVERLAP = 4;
 export const TOOLS_BESIDE_INSET = 4;
 /** the gap between the bubble and a toolbar beside it */
 export const TOOLS_GAP = 6;
+/** inset of a toolbar inside the bubble from its edges (appearance.css `--chat-tools-inset`) */
+export const TOOLS_INSIDE_INSET = 4;
+/** the flat corner toolbar: raised 22 px over the text and 8 px past its right edge (MessageItem classes) */
+export const FLAT_CORNER_RAISE = 22;
+export const FLAT_CORNER_OUTSET = 8;
 /** the space kept between the toolbar and the row edge or anything it must not cover */
 const CLEARANCE = 2;
 
@@ -54,6 +66,11 @@ const hits = (a: Box, boxes: Box[]) => boxes.some((b) => a.left < b.right + CLEA
 
 export function chooseToolsPlacement(g: ToolsGeometry): ToolsPlacement {
   const { bubble, tools } = g;
+  if (g.layout === 'flat') {
+    const top = bubble.top - FLAT_CORNER_RAISE;
+    const corner = { left: bubble.right + FLAT_CORNER_OUTSET - tools.width, right: bubble.right + FLAT_CORNER_OUTSET, top, bottom: top + tools.height };
+    return hits(corner, g.above) ? 'inside' : 'corner';
+  }
   const besideFits = g.mine ? bubble.left - g.offset - tools.width >= g.bounds.left + CLEARANCE : bubble.right + g.offset + tools.width <= g.bounds.right - CLEARANCE;
   if (besideFits) return bubble.top + TOOLS_BESIDE_INSET >= g.viewport.top ? 'beside' : 'beside-low';
   // at the far corner: [right - width, right] for others, [left, left + width] for mine
@@ -63,6 +80,9 @@ export function chooseToolsPlacement(g: ToolsGeometry): ToolsPlacement {
   const upInView = up.top >= g.viewport.top;
   if (upInView && !hits(up, g.above)) return 'above';
   if (down.bottom <= g.viewport.bottom && !hits(down, g.below)) return 'below';
+  // sandwiched: neither edge is clear, so it stays on its own bubble (only its own text under it)
+  if (bubble.top + TOOLS_INSIDE_INSET >= g.viewport.top && bubble.top + TOOLS_INSIDE_INSET + tools.height <= g.viewport.bottom) return 'inside';
+  if (bubble.bottom - TOOLS_INSIDE_INSET <= g.viewport.bottom && bubble.bottom - TOOLS_INSIDE_INSET - tools.height >= g.viewport.top) return 'inside-low';
   return upInView ? 'above' : 'below';
 }
 
@@ -110,6 +130,7 @@ export function measureToolsPlacement(tools: HTMLElement): { placement: ToolsPla
   const at = parts.indexOf(bubble);
   const r = row.getBoundingClientRect();
   const placement = chooseToolsPlacement({
+    layout: row.closest('[data-chat-layout]')?.getAttribute('data-chat-layout') === 'bubbles' ? 'bubbles' : 'flat',
     mine,
     bubble: box(bubble) ?? { top: 0, bottom: 0, left: 0, right: 0 },
     bounds: { left: r.left, right: r.right },
