@@ -44,6 +44,7 @@ import {
 import { invalidateInbox } from './inbox-count';
 import type { ConversationResponse } from './types';
 import { dashboardMessages } from './messages';
+import { DASHBOARD_CONTENT } from './layout';
 
 const { t: tr } = dashboardMessages;
 
@@ -245,7 +246,8 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
       />
       {/* a size container: on wide screens the detail pane sticks and scrolls within its height (`cqh`) */}
       <div className="min-h-0 flex-1 overflow-y-auto [container-type:size]">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 p-4 sm:p-6">
+        {/* the same column as the Overview, so the lead cards sit at the same width and position */}
+        <div className={DASHBOARD_CONTENT}>
           {lead}
 
           {query.isLoading ? (

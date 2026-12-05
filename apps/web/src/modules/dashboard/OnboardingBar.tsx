@@ -62,7 +62,7 @@ export function OnboardingBar() {
 
   return (
     // the quiet card (D70), like the agent setup checklist: the faint stroke, no fill, no shadow; a step's state is its check icon
-    <section aria-label={t('onboarding.label')} className="card-quiet relative mx-auto mb-4 max-w-6xl">
+    <section aria-label={t('onboarding.label')} className="card-quiet relative mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 pr-12 pl-3 sm:flex-nowrap sm:gap-x-4 sm:pl-4">
         <img key={hop} src={DEFAULT_MASCOT} alt="" draggable={false} className={cn('size-10 shrink-0 object-contain select-none sm:size-12', hop > 0 && 'onboarding-hop')} />
         <div className="min-w-0 flex-1">
