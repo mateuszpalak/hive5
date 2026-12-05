@@ -171,7 +171,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
                 />
               </Prop>
             )}
-            <Prop label="Status">
+            <Prop label={t('status')}>
               <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className="h-control-sm" />
             </Prop>
             <Prop label={t('priority')}>
@@ -427,7 +427,8 @@ function Description({ value, onSave }: { value: string; onSave: (v: string) => 
   );
 }
 
-function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[] }) {
+/** the task's comment thread (exported for tests) */
+export function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[] }) {
   const { user } = useSession();
   const { add, edit, remove } = useCommentMutations(taskId);
   const lookup = useActorLookup();
@@ -460,7 +461,7 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
                   <span className={cn('font-semibold text-fg', mine && 'sr-only')}>{name}</span>
                   {c.metadata['source'] === 'linear' && <Badge>Linear</Badge>}
                   <span className="text-subtle">{relativeTime(c.createdAt)}</span>
-                  {c.editedAt && <span className="text-subtle">(edytowany)</span>}
+                  {c.editedAt && <span className="text-subtle">({t('edited')})</span>}
                   {mine && !isEditing && (
                     <span className="flex gap-2 transition-opacity duration-(--motion-exit) pointer-fine:opacity-0 pointer-fine:group-focus-within/comment:opacity-100 pointer-fine:group-hover/comment:opacity-100 motion-reduce:transition-none">
                       <button type="button" className="text-subtle hover:text-fg" onClick={() => setEditing({ id: c.id, body: c.body })}>

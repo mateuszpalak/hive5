@@ -73,7 +73,7 @@ export function PrioritySelect({ value, onChange, id, className }: { value: Task
 
 export function StatusSelect({ value, onChange, columns, id, className }: { value: string; onChange: (s: string) => void; columns: TaskColumn[]; id?: string; className?: string }) {
   return (
-    <Select id={id} className={className} value={value} onChange={(e) => onChange(e.target.value)} aria-label="Status">
+    <Select id={id} className={className} value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('status')}>
       {columns.map((c) => (
         <option key={c.key} value={c.key}>
           {c.name}

@@ -108,7 +108,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       <div className="mt-2 flex h-5 items-center gap-2 text-xs text-subtle">
         <span className="shrink-0 font-mono whitespace-nowrap">{taskKey}</span>
         {hasConversation && <MessageSquareText className="size-3.5" aria-label={t('fromAConversation')} />}
-        {workflowRuns > 0 && <Workflow className="size-3.5" aria-label="Workflow" />}
+        {workflowRuns > 0 && <Workflow className="size-3.5" aria-label={t('workflow')} />}
         {agentWorking && (
           <span className="inline-flex items-center gap-1 text-status-working" title={t('anAgentIsWorking')}>
             <Bot className="size-3.5 animate-pulse" />
