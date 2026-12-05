@@ -12,6 +12,7 @@ import { LoginPage } from './LoginPage';
 import { moduleProviders } from './modules';
 import { SessionProvider, useMeQuery } from './session';
 import { Shell } from './Shell';
+import { OnboardingGate } from './onboarding/OnboardingGate';
 import { shellMessages } from './messages';
 
 function ModuleProviders({ children }: { children: ReactNode }) {
@@ -103,7 +104,9 @@ export function AppGate() {
   return (
     <SessionProvider me={me.data}>
       <ModuleProviders>
-        <Shell />
+        <OnboardingGate>
+          <Shell />
+        </OnboardingGate>
       </ModuleProviders>
     </SessionProvider>
   );

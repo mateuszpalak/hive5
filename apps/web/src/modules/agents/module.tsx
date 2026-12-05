@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
+import { OnboardingAiStep } from './OnboardingAiStep';
 import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
 import { ChatApprovals } from './ChatApprovals';
 import { AgentAutonomyPanel, CHAIN_BRAKE_TAB, ChainBrakePanel, ChannelChainBrakeRow, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
@@ -199,6 +200,8 @@ export default defineWebModule({
   ],
   // idea W1: "N steps · tools · time" under an agent's reply in chat
   slots: {
+    // D76: the onboarding's "Connect your Claude account" step
+    'onboarding.ai': [{ id: 'agents.onboarding-ai', order: 10, component: OnboardingAiStep }],
     'chat.agent-reply': [
       { id: 'agents.work-block', order: 10, component: AgentWorkBlock },
       // PLQ-429: the result version of this turn: "Open review" on the run page

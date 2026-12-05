@@ -16,6 +16,7 @@ import {
   Palette,
   Pencil,
   Plus,
+  RotateCcw,
   Sun,
   Trash2,
   User as UserIcon,
@@ -23,7 +24,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
-import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsResponse, ThemePreference } from '@hive/contracts';
+import { reopenOnboardingFlowPatch, type ApiTokenInfo, type OrgMembersResponse, type OrgRole, type Project, type ProjectsResponse, type ThemePreference } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
@@ -171,7 +172,7 @@ function AppearancePanel() {
 }
 
 function ProfilePanel() {
-  const { projects, hasRole, settings } = useSession();
+  const { projects, hasRole, settings, updateSettings } = useSession();
   const [theme] = useTheme();
   const { t } = settingsMessages.useT();
   const openSection = useContext(OpenSection);
@@ -206,6 +207,18 @@ function ProfilePanel() {
           </ListGroup>
         </ListSection>
       )}
+      {/* D76: the first-run onboarding once more (the gate shows it as soon as the setting is saved) */}
+      <ListSection title={t('setup.title')}>
+        <ListGroup>
+          <ListRow
+            onClick={() => void updateSettings(reopenOnboardingFlowPatch()).catch((err: unknown) => toast.error((err as Error).message))}
+            leading={<RotateCcw className="text-muted" aria-hidden />}
+            title={t('setup.rerun')}
+            description={t('setup.rerunHint')}
+            meta={<ChevronRight className="size-4 text-subtle" aria-hidden />}
+          />
+        </ListGroup>
+      </ListSection>
     </div>
   );
 }

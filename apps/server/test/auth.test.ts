@@ -112,16 +112,21 @@ describe('dev login, sessions and guards', () => {
     expect((await t.app.inject({ url: '/api/me', headers: t.bearer(s.token) })).statusCode).toBe(401);
   });
 
-  it('requireOrgRole: members cannot create projects, admins can', async () => {
-    const denied = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member.token), payload: { name: 'Nope' } });
+  it('requireOrgRole: members create projects without a repository (D76), admins with one', async () => {
+    const denied = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member.token), payload: { name: 'Nope', settings: { githubRepo: 'acme/nope' } } });
     expect(denied.statusCode).toBe(403);
+    // an admin route still refuses a member
+    const orgId = (await t.app.inject({ url: '/api/me', headers: t.bearer(member.token) })).json().orgs[0].id;
+    expect((await t.app.inject({ url: `/api/orgs/${orgId}/invites`, headers: t.bearer(member.token) })).statusCode).toBe(403);
     const created = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Sklep Internetowy' } });
     expect(created.statusCode).toBe(201);
     expect(created.json().project.slug).toBe('sklep-internetowy');
     const dup = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Sklep internetowy' } });
     expect(dup.statusCode).toBe(409);
+    const mine = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member.token), payload: { name: 'Member project' } });
+    expect(mine.statusCode).toBe(201);
     const list = await t.app.inject({ url: '/api/projects', headers: t.bearer(member.token) });
-    expect(list.json().projects).toHaveLength(1);
+    expect(list.json().projects).toHaveLength(2);
   });
 
   it('requireOrgRole rejects foreign org ids', async () => {
