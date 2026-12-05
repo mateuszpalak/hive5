@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { AlertTriangle, Code2, ExternalLink, FolderKanban, GitBranch, RefreshCw, Search, Settings, Sparkles, Star } from 'lucide-react';
 import { compareText } from '@/shell';
-import { Badge, Button, Dialog, ListEmpty, ListGroup, SectionToolbar, Select, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, Dialog, ListEmpty, ListGroup, ListSection, SectionToolbar, Select, Spinner, Switch, toast } from '@/ui';
 import { codeRepoKey, useCodeFile, useCodeIndex, useCodeMutations, useCodeSearch } from './api';
 import { CodeHitRow, CodeLines, CodeStatusBadge, CoverageList, embeddedProgress, formatBytes, repoSentence, skippedSummary } from './code';
-import { KNOWLEDGE_CONTENT, KNOWLEDGE_WIDTH, KnowledgeHeader, SectionTitle, useSearchParams } from './components';
+import { KNOWLEDGE_CONTENT, KNOWLEDGE_WIDTH, KnowledgeHeader, useSearchParams } from './components';
 import { timeAgo } from './labels';
 import { SearchModeNote, SearchModeSelect, parseMode } from './semantic';
 import type { CodeIndexOverview, CodeRepoInfo, CodeSearchHit, SearchMode } from './types';
@@ -109,18 +109,19 @@ export function CodePage() {
               <>
                 {indexedRepos.length === 0 && <NothingIndexed overview={overview.data} />}
                 <Repositories overview={overview.data} />
-                <section>
-                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                    <SectionTitle className="pb-0">{t('whatTheKnowledgeSearchCovers')}</SectionTitle>
-                    {/* PLQ-598: back to Settings → Knowledge, which links here for the per-repository switch */}
+                <ListSection
+                  title={t('whatTheKnowledgeSearchCovers')}
+                  actions={
+                    // PLQ-598: back to Settings → Knowledge, which links here for the per-repository switch
                     <Link to="/settings" search={{ tab: 'knowledge-search' } as never} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
                       <Sparkles className="size-3.5" aria-hidden /> {t('knowledgeSearchSettings')}
                     </Link>
-                  </div>
+                  }
+                >
                   <div className="rounded-xl bg-fill px-4">
                     <CoverageList overview={overview.data} className="divide-border-faint" />
                   </div>
-                </section>
+                </ListSection>
                 <Limits overview={overview.data} />
               </>
             )}
@@ -164,15 +165,16 @@ function Repositories({ overview }: { overview: CodeIndexOverview }) {
   const sorted = [...groups.entries()].sort(([, a], [, b]) => Number(b.repos.some((r) => r.source)) - Number(a.repos.some((r) => r.source)) || compareText(a.name, b.name));
   const perRepo = overview.repos.some((r) => r.repoId) || !!overview.projects;
   return (
-    <section>
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <SectionTitle className="pb-0">{t('projectRepositories')}</SectionTitle>
-        {overview.canManage && (
+    <ListSection
+      title={t('projectRepositories')}
+      actions={
+        overview.canManage && (
           <Link to="/settings" search={{ tab: 'projects' } as never} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
             <Settings className="size-3.5" /> {t('connectARepositoryInSettings')}
           </Link>
-        )}
-      </div>
+        )
+      }
+    >
       {perRepo ? (
         <div className="space-y-4">
           {sorted.map(([projectId, g]) => (
@@ -208,7 +210,7 @@ function Repositories({ overview }: { overview: CodeIndexOverview }) {
           )}
         </ListGroup>
       )}
-    </section>
+    </ListSection>
   );
 }
 
