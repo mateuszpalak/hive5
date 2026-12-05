@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
-import { useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, Tabs, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemCard, ItemIcon, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
+import { canInstallMarketplaceKind, canManageInstallation, useMarketplaceActor } from './permissions';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
 import { useMarketplaceTabs, type MarketplaceTab } from './tabs';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
@@ -165,8 +165,7 @@ function Grid({ children }: { children: React.ReactNode }) {
 }
 
 function InstalledTab({ query, installations, loading }: { query: string; installations: InstallationView[] | undefined; loading: boolean }) {
-  const { hasRole } = useSession();
-  const isAdmin = hasRole('admin');
+  const actor = useMarketplaceActor();
   const patch = usePatchInstallation();
   const [update, setUpdate] = useState<InstallationView | null>(null);
   const [kindFilter, setKindFilter] = useState<CatalogKind | 'all'>('all');
@@ -238,7 +237,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
               meta={
                 <>
                   {i.updateAvailable &&
-                    (isAdmin ? (
+                    (canInstallMarketplaceKind(actor.role, i.kind) ? (
                       <Button size="sm" variant="outline" icon={<ArrowUpCircle className="size-4" />} onClick={() => setUpdate(i)}>
                         {i.latestVersion}
                       </Button>
@@ -250,7 +249,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
                   <Switch
                     checked={i.enabled}
                     label={i.enabled ? tr('turnOff') : tr('turnOn')}
-                    disabled={!isAdmin || patch.isPending}
+                    disabled={!canManageInstallation(actor, i) || patch.isPending}
                     onChange={(enabled) => patch.mutate({ kind: i.kind, slug: i.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })}
                   />
                 </>

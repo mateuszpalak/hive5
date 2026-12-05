@@ -73,13 +73,30 @@ describe('AskAgentWidget', () => {
 });
 
 describe('AskAgentWidget hint', () => {
-  it('says only "/ to start": no limit and no project', async () => {
+  it('says what "/" does: no limit and no project', async () => {
     session.mockReturnValue({ org: { id: 'org-1' }, projects: PROJECTS, project: PROJECTS[1] });
     renderWidget();
     const box = await screen.findByPlaceholderText('Poproś Bug Triager o…');
     const hint = document.getElementById(box.getAttribute('aria-describedby')!)!;
-    expect(hint.textContent).toBe('/ aby zacząć');
+    expect(hint.textContent).toBe('Naciśnij /, aby tu pisać');
     expect(screen.queryByText(/limicie|w projekcie|Projekt testowy/)).toBeNull();
+  });
+
+  it('is hidden while the field has focus or text', async () => {
+    session.mockReturnValue({ org: { id: 'org-1' }, projects: PROJECTS, project: null });
+    renderWidget();
+    const box = await screen.findByPlaceholderText('Poproś Bug Triager o…');
+    const hint = () => screen.queryByText(/aby tu pisać/);
+    expect(hint()).not.toBeNull();
+    fireEvent.focus(box);
+    expect(hint()).toBeNull();
+    expect(box.hasAttribute('aria-describedby')).toBe(false);
+    fireEvent.change(box, { target: { value: 'draft' } });
+    fireEvent.blur(box);
+    expect(hint()).toBeNull();
+    fireEvent.change(box, { target: { value: '' } });
+    expect(hint()).not.toBeNull();
+    expect(box.getAttribute('aria-describedby')).toBeTruthy();
   });
 });
 

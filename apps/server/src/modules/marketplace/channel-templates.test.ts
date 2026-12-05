@@ -201,6 +201,7 @@ describe('"New channel from a template" API', () => {
       },
       { 'CANVAS.md': '# {{name}}\n\nKoordynuje {{owner}} na #{{channel}}.\n\n## Oś czasu\n' },
     );
+    await fx.item('automation', 'standup', '1.0.0');
     await fx.item('channel-template', 'plain', '1.0.0', { name: 'Plain', channelTemplate: { namePattern: 'plain-{{name}}', visibility: 'private' } }, {});
 
     t = await createTestApp({ modules: ['marketplace', 'chat', 'canvas'], env: { HIVE_CATALOG_DIR: fx.catalogDir, HIVE_PLUGINS_DIR: fx.pluginsDir } });
@@ -268,9 +269,14 @@ describe('"New channel from a template" API', () => {
     expect(res.body.preview.canvas.body).toContain('Koordynuje Bob na #inc-platnosci-nie-dzialaja.');
   });
 
-  it('members cannot install a template on the fly', async () => {
-    const res = await api('POST', '/api/marketplace/channels/from-template', bob.token, { slug: 'inc', variables: { name: 'x' } });
-    expect(res.status).toBe(403);
+  it('a member installs a template on the fly when creating a channel from it (D74)', async () => {
+    const res = await api<CreateFromTemplateResult>('POST', '/api/marketplace/channels/from-template', bob.token, { slug: 'plain', variables: { name: 'Bob notes' } });
+    expect(res.status).toBe(201);
+    expect(res.body.channel.name).toBe('plain-bob-notes');
+    const installed = await api<{ installations: InstallationView[] }>('GET', '/api/marketplace/installations?kind=channel-template', bob.token);
+    expect(installed.body.installations).toEqual([expect.objectContaining({ slug: 'plain', installedBy: bob.id })]);
+    const [audit] = await t.db<{ actorId: string }[]>`SELECT actor_id FROM audit_log WHERE org_id = ${orgId} AND action = 'marketplace.install' AND target = 'channel-template:plain'`;
+    expect(audit?.actorId).toBe(bob.id);
   });
 
   it('an admin creates a channel: installs the template, adds agents, writes the canvas, pins workflows', async () => {
@@ -286,7 +292,7 @@ describe('"New channel from a template" API', () => {
     expect(r.canvas).toMatchObject({ revision: 1, title: 'Incydent: Awaria API', body: expect.stringContaining('Koordynuje Ala na #inc-awaria-api.') });
 
     const installed = await api<{ installations: InstallationView[] }>('GET', '/api/marketplace/installations?kind=channel-template', ala.token);
-    expect(installed.body.installations.map((i) => i.slug)).toEqual(['inc']);
+    expect(installed.body.installations.map((i) => i.slug)).toEqual(['inc', 'plain']);
 
     const channel = await t.services.chat.getChannel(r.channel.id);
     expect(channel).toMatchObject({ kind: 'public', topic: 'SEV-2: Awaria API' });
@@ -329,6 +335,16 @@ describe('"New channel from a template" API', () => {
     expect(priv.body.canvas).toBeNull();
     expect((await t.services.chat.getChannel(priv.body.channel.id))?.kind).toBe('private');
     expect((await api('GET', `/api/marketplace/channels/${priv.body.channel.id}/pins`, bob.token)).status).toBe(404);
+  });
+
+  it('a member configures their automation only with channels they can read (D74)', async () => {
+    expect((await api('POST', '/api/marketplace/installations', bob.token, { kind: 'automation', slug: 'standup' })).status).toBe(201);
+    const [secret] = await t.db<{ id: string }[]>`SELECT id FROM chat_channels WHERE org_id = ${orgId} AND name = 'plain-tajne'`;
+    const [open] = await t.db<{ id: string }[]>`SELECT id FROM chat_channels WHERE org_id = ${orgId} AND name = 'inc-awaria-api'`;
+    const hidden = await api('PATCH', '/api/marketplace/installations/automation/standup', bob.token, { settings: { channelId: secret!.id } });
+    expect(hidden.status).toBe(400);
+    const readable = await api('PATCH', '/api/marketplace/installations/automation/standup', bob.token, { settings: { channelId: open!.id } });
+    expect(readable.status).toBe(200);
   });
 
   it('refuses a disabled template and a version that is not installed', async () => {

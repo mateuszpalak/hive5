@@ -23,6 +23,7 @@ import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
 import { OnboardingBar } from './OnboardingBar';
 import { dashboardTab, type DashboardTab } from './tab';
+import { DASHBOARD_CONTENT } from './layout';
 
 const when = (iso: string) => relativeTime(iso);
 
@@ -151,8 +152,7 @@ export function DashboardPage() {
         <InboxView lead={lead} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {/* the padding sits inside the max width, so the cards line up with the page header */}
-          <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
+          <div className={DASHBOARD_CONTENT}>
             {lead}
             {q.isLoading ? (
               <div className="flex justify-center p-10">

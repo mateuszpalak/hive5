@@ -97,21 +97,22 @@ describe('NewChannelFromTemplate', () => {
   });
   afterEach(cleanup);
 
-  it('lists templates; members cannot pick a template that is not installed', async () => {
+  it('lists templates; members pick a template that is not installed yet, it installs on creation (D74)', async () => {
     renderFlow();
     const inc = await screen.findByRole('button', { name: /Incydent/ });
     expect(inc.textContent).toContain('Tymczasowy · 7 dni');
     expect(inc.textContent).toContain('Bug Triager');
-    expect((screen.getByRole('button', { name: /Sprint/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/może dodać administrator/)).toBeTruthy();
+    const sprint = screen.getByRole('button', { name: /Sprint/ }) as HTMLButtonElement;
+    expect(sprint.disabled).toBe(false);
+    expect(sprint.textContent).toContain('Zainstaluje się przy tworzeniu');
+    expect(screen.queryByText(/administrator/)).toBeNull();
   });
 
-  it('admins can pick a template that will be installed on creation', async () => {
+  it('nobody picks a template the organization turned off', async () => {
     admin = true;
+    templates = [template({ enabled: false })];
     renderFlow();
-    const sprint = await screen.findByRole('button', { name: /Sprint/ });
-    expect((sprint as HTMLButtonElement).disabled).toBe(false);
-    expect(sprint.textContent).toContain('Zainstaluje się przy tworzeniu');
+    expect(((await screen.findByRole('button', { name: /Incydent/ })) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('fills the variables, previews the name and creates the channel', async () => {

@@ -102,6 +102,20 @@ describe('Network access of an agent (PLQ-562)', () => {
     expect(await screen.findByText('Full access')).toBeTruthy();
   });
 
+  it('the agent page line follows the project chosen in the top bar, with its override', async () => {
+    const agent = { provider: 'claude', network: { mode: 'allowlist' as const, extraDomains: [] } };
+    const count = EGRESS_DEFAULT_ALLOWLIST.length + 1;
+    wrap(<AgentNetworkSummary agent={agent} />);
+    expect(await screen.findByText(new RegExp(`\\(${count} entries\\).*For runs outside a project`))).toBeTruthy();
+    cleanup();
+    wrap(<AgentNetworkSummary agent={agent} project={{ id: 'p1', name: 'Shop' }} />);
+    expect(await screen.findByText(new RegExp(`\\(${count} entries\\).*For runs in Shop, which does not change`))).toBeTruthy();
+    cleanup();
+    settings.projects = [{ projectId: 'p1', projectName: 'Shop', policy: { enforce: false, add: ['api.shop.example'], remove: [] }, updatedAt: '2026-12-01T00:00:00.000Z' }];
+    wrap(<AgentNetworkSummary agent={agent} project={{ id: 'p1', name: 'Shop' }} />);
+    expect(await screen.findByText(new RegExp(`\\(${count + 1} entries\\).*For runs in Shop, with its changes`))).toBeTruthy();
+  });
+
   it('PLQ-558: says when the restriction does not hold on the server', () => {
     const def = { restricted: true, restrictedBy: 'default' } as const;
     const own = { restricted: true, restrictedBy: 'agent' } as const;

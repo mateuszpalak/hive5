@@ -181,7 +181,7 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
           <p className="text-xs text-muted">
             {tr('setup.missing')}{' '}
             <Link to="/marketplace" search={{ tab: step === 'skills' ? 'skill' : 'app' }} onClick={onClose} className="font-medium text-link hover:text-link-hover hover:underline">
-              {hasRole('admin') ? tr('setup.installInMarketplace') : tr('setup.seeInMarketplace')}
+              {tr('setup.installInMarketplace')}
             </Link>
           </p>
         </div>
