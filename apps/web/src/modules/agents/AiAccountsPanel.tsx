@@ -403,7 +403,7 @@ function ProviderHead({ provider, chips, line, action }: { provider: ProviderInf
  * grouped list, the limits and the server login notice. `uninstalled`: the org removed the provider
  * from the marketplace, but this user's account is still connected.
  */
-function ProviderSection({ provider, uninstalled = false }: { provider: ProviderInfo; uninstalled?: boolean }) {
+export function ProviderSection({ provider, uninstalled = false }: { provider: ProviderInfo; uninstalled?: boolean }) {
   const { hasRole } = useSession();
   const status = useProviderStatus(provider.id, provider.available);
   const update = useUpdateProvider();
@@ -569,7 +569,7 @@ function MoreInMarketplace() {
   );
 }
 
-function NoProviders() {
+export function NoProviders() {
   const { hasRole } = useSession();
   const navigate = useNavigate();
   const admin = hasRole('admin');

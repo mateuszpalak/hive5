@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { CircleCheck, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
-import type { Id, OrgMembersResponse } from '@hive/contracts';
+import { reopenOnboardingFlowPatch, type Id, type OrgMembersResponse } from '@hive/contracts';
 import { api, coreKeys, useSession } from '@/shell';
 import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
 /* eslint-disable hive/module-boundaries -- onboarding walks across modules (Claude account, agents, a first DM): until the web has a typed
@@ -41,7 +41,11 @@ function useOnboardingFacts() {
   };
 }
 
-/** U7: the "First steps" bar at the top of the Dashboard. */
+/**
+ * U7: the "First steps" bar at the top of the Dashboard. D76: it stays after the full-screen setup as
+ * the short list of what is left (every step ticks itself from real state, so what the setup did is
+ * already ticked) and can run the setup again.
+ */
 export function OnboardingBar() {
   const { t } = dashboardMessages.useT();
   const { org, user, settings, updateSettings } = useSession();
@@ -76,6 +80,10 @@ export function OnboardingBar() {
         </div>
         <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-13">
           {current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>{t('onboarding.close')}</Button>}
+          {/* D76: the full-screen setup once more (the app shows it as soon as the setting is saved) */}
+          <Button variant="ghost" onClick={() => void updateSettings(reopenOnboardingFlowPatch()).catch((err: unknown) => toast.error((err as Error).message))}>
+            {t('onboarding.rerun')}
+          </Button>
         </div>
         <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label={t('onboarding.hide')} title={t('onboarding.hideTitle')} onClick={hide}>
           <X className="size-4" />
