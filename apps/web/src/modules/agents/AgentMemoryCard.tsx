@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, GraduationCap, Lock, Share2, Trash2, User, Users } from 'lucide-react';
 import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Id, type MemoryItem, type PendingMemoryChoice } from '@hive/contracts';
 import { api } from '@/shell';
-import { Badge, Button, Card, CardHeader, Spinner, toast } from '@/ui';
+import { Badge, Button, ListEmpty, ListGroup, ListSection, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
 import { profileMessages } from './profile.messages';
 
@@ -69,110 +69,111 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
   const pendingCount = memories.filter((m) => m.visibility === 'pending').length;
 
   return (
-    <Card>
-      <CardHeader title={t('memory.title')} description={data?.canShare ? t('memory.descriptionOwner') : t('memory.description')} />
-      <div className="p-4">
-        {query.isLoading ? (
-          <Spinner />
-        ) : query.error ? (
-          <p className="text-sm text-muted">{t('memory.loadFailed')}</p>
-        ) : memories.length === 0 ? (
-          <p className="text-sm text-muted">{t('memory.empty')}</p>
-        ) : (
-          <>
-            {pendingCount > 0 && <p className="mb-2 text-xs text-muted">{t('memory.pending', { count: pendingCount })}</p>}
-            {data?.canShare && suggestions > 0 && <p className="mb-2 text-xs text-muted">{t('memory.suggestions', { count: suggestions })}</p>}
-            {data?.canShare && privateCount > 0 && <p className="mb-2 text-xs text-muted">{t('memory.private', { count: privateCount })}</p>}
-            <ul className="divide-y divide-border">
-              {memories.map((m) => (
-                <li key={m.id} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
-                  <p className="line-clamp-4 text-sm whitespace-pre-wrap break-words">{m.content}</p>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-subtle">
-                    <span>{relativeTime(m.createdAt)}</span>
-                    {m.tags.includes(LESSON_TAG) && (
-                      <Badge tone="neutral" dot={false}>
-                        <GraduationCap className="size-3" aria-hidden />
-                        {t('memory.lesson')}
-                      </Badge>
-                    )}
-                    {m.visibility === 'pending' ? (
-                      <Badge tone="waiting">{t('memory.pendingBadge')}</Badge>
-                    ) : isSuggestion(m) ? (
-                      <Badge tone="waiting">{t('memory.suggestion')}</Badge>
-                    ) : m.visibility === 'owner' ? (
-                      <Badge tone="warning" dot={false}>
-                        <Lock className="size-3" aria-hidden />
-                        {t('memory.privateBadge')}
-                      </Badge>
-                    ) : (
-                      <Badge tone="neutral" dot={false}>
-                        <Users className="size-3" aria-hidden />
-                        {t('memory.team')}
-                      </Badge>
-                    )}
-                    {m.visibility === 'pending' && (
-                      <span className="ml-auto flex flex-wrap gap-1">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon={<Trash2 className="size-3.5" />}
-                          loading={resolving(m.id, 'discard')}
-                          disabled={resolve.isPending}
-                          onClick={() => resolve.mutate({ id: m.id, choice: 'discard' })}
-                        >
-                          {t('memory.discard')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon={<User className="size-3.5" />}
-                          loading={resolving(m.id, 'personal')}
-                          disabled={resolve.isPending}
-                          onClick={() => resolve.mutate({ id: m.id, choice: 'personal' })}
-                        >
-                          {t('memory.keepPersonal')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          icon={<Users className="size-3.5" />}
-                          loading={resolving(m.id, 'team')}
-                          disabled={resolve.isPending}
-                          onClick={() => resolve.mutate({ id: m.id, choice: 'team' })}
-                        >
-                          {t('memory.saveForTeam')}
-                        </Button>
-                      </span>
-                    )}
-                    {data?.canShare && isSuggestion(m) && (
-                      <span className="ml-auto flex gap-1">
-                        <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={drop.isPending && drop.variables === m.id} onClick={() => drop.mutate(m.id)}>
-                          {t('reject')}
-                        </Button>
-                        <Button size="sm" variant="outline" icon={<Check className="size-3.5" />} loading={share.isPending && share.variables === m.id} onClick={() => share.mutate(m.id)}>
-                          {t('approve')}
-                        </Button>
-                      </span>
-                    )}
-                    {data?.canShare && m.visibility === 'owner' && !isSuggestion(m) && (
+    <ListSection title={t('memory.title')} description={data?.canShare ? t('memory.descriptionOwner') : t('memory.description')}>
+      {query.isLoading ? (
+        <Spinner />
+      ) : query.error ? (
+        <ListEmpty className="py-6">{t('memory.loadFailed')}</ListEmpty>
+      ) : memories.length === 0 ? (
+        <ListEmpty className="py-6">{t('memory.empty')}</ListEmpty>
+      ) : (
+        <>
+          {(pendingCount > 0 || (data?.canShare && (suggestions > 0 || privateCount > 0))) && (
+            <div className="space-y-1 text-xs text-muted">
+              {pendingCount > 0 && <p>{t('memory.pending', { count: pendingCount })}</p>}
+              {data?.canShare && suggestions > 0 && <p>{t('memory.suggestions', { count: suggestions })}</p>}
+              {data?.canShare && privateCount > 0 && <p>{t('memory.private', { count: privateCount })}</p>}
+            </div>
+          )}
+          <ListGroup aria-label={t('memory.title')}>
+            {memories.map((m) => (
+              <li key={m.id} className="space-y-1.5 px-4 py-2.5">
+                <p className="line-clamp-4 text-sm whitespace-pre-wrap break-words">{m.content}</p>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-subtle">
+                  <span>{relativeTime(m.createdAt)}</span>
+                  {m.tags.includes(LESSON_TAG) && (
+                    <Badge tone="neutral" dot={false}>
+                      <GraduationCap className="size-3" aria-hidden />
+                      {t('memory.lesson')}
+                    </Badge>
+                  )}
+                  {m.visibility === 'pending' ? (
+                    <Badge tone="waiting">{t('memory.pendingBadge')}</Badge>
+                  ) : isSuggestion(m) ? (
+                    <Badge tone="waiting">{t('memory.suggestion')}</Badge>
+                  ) : m.visibility === 'owner' ? (
+                    <Badge tone="warning" dot={false}>
+                      <Lock className="size-3" aria-hidden />
+                      {t('memory.privateBadge')}
+                    </Badge>
+                  ) : (
+                    <Badge tone="neutral" dot={false}>
+                      <Users className="size-3" aria-hidden />
+                      {t('memory.team')}
+                    </Badge>
+                  )}
+                  {m.visibility === 'pending' && (
+                    <span className="ml-auto flex flex-wrap gap-1">
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="ml-auto"
-                        icon={<Share2 className="size-3.5" />}
-                        loading={share.isPending && share.variables === m.id}
-                        onClick={() => share.mutate(m.id)}
+                        icon={<Trash2 className="size-3.5" />}
+                        loading={resolving(m.id, 'discard')}
+                        disabled={resolve.isPending}
+                        onClick={() => resolve.mutate({ id: m.id, choice: 'discard' })}
                       >
-                        {t('memory.share')}
+                        {t('memory.discard')}
                       </Button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
-    </Card>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<User className="size-3.5" />}
+                        loading={resolving(m.id, 'personal')}
+                        disabled={resolve.isPending}
+                        onClick={() => resolve.mutate({ id: m.id, choice: 'personal' })}
+                      >
+                        {t('memory.keepPersonal')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        icon={<Users className="size-3.5" />}
+                        loading={resolving(m.id, 'team')}
+                        disabled={resolve.isPending}
+                        onClick={() => resolve.mutate({ id: m.id, choice: 'team' })}
+                      >
+                        {t('memory.saveForTeam')}
+                      </Button>
+                    </span>
+                  )}
+                  {data?.canShare && isSuggestion(m) && (
+                    <span className="ml-auto flex gap-1">
+                      <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={drop.isPending && drop.variables === m.id} onClick={() => drop.mutate(m.id)}>
+                        {t('reject')}
+                      </Button>
+                      <Button size="sm" variant="outline" icon={<Check className="size-3.5" />} loading={share.isPending && share.variables === m.id} onClick={() => share.mutate(m.id)}>
+                        {t('approve')}
+                      </Button>
+                    </span>
+                  )}
+                  {data?.canShare && m.visibility === 'owner' && !isSuggestion(m) && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="ml-auto"
+                      icon={<Share2 className="size-3.5" />}
+                      loading={share.isPending && share.variables === m.id}
+                      onClick={() => share.mutate(m.id)}
+                    >
+                      {t('memory.share')}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ListGroup>
+        </>
+      )}
+    </ListSection>
   );
 }

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ShieldCheck, Trash2 } from 'lucide-react';
 import { isRepoScopedRuleKind, type AgentApproval, type AgentPermissionRule, type Id, type PermissionRuleOptions, type PermissionRuleScope } from '@hive/contracts';
 import { api, compareText, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
+import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
@@ -241,37 +241,31 @@ export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRu
   );
 }
 
-/** the rules: plain rows inside the agent page's card, a grouped list (D69) in Settings (`grouped`) */
-function RulesBody({ query, showAgent, empty, grouped = false }: { query: ReturnType<typeof usePermissionRules>; showAgent: boolean; empty: string; grouped?: boolean }) {
+/** the rules as a grouped list (D69), the same on the agent page and in Settings; `compact` keeps a short empty well (the profile column) */
+function RulesBody({ query, showAgent, empty, compact = false }: { query: ReturnType<typeof usePermissionRules>; showAgent: boolean; empty: string; compact?: boolean }) {
   if (query.isLoading) return <Spinner />;
-  const message = (text: string) => (grouped ? <ListEmpty>{text}</ListEmpty> : <p className="text-sm text-muted">{text}</p>);
+  const message = (text: string) => <ListEmpty className={compact ? 'py-6' : undefined}>{text}</ListEmpty>;
   if (query.error) return message(t('perm.loadFailed'));
   const rules = query.data ?? [];
   if (!rules.length) return message(empty);
-  const rows = rules.map((r) => <PermissionRuleRow key={r.id} rule={r} showAgent={showAgent} />);
-  return grouped ? (
+  return (
     <ListGroup aria-label={t('perm.title')} className="[&>li]:min-h-12 [&>li]:px-4">
-      {rows}
+      {rules.map((r) => (
+        <PermissionRuleRow key={r.id} rule={r} showAgent={showAgent} />
+      ))}
     </ListGroup>
-  ) : (
-    <ul className="divide-y divide-border" aria-label={t('perm.title')}>
-      {rows}
-    </ul>
   );
 }
 
-/** "Permission rules" on the agent page: this agent's rules and the project-wide ones that cover it. */
+/** "Permission rules" on the agent page, a flat section like Settings (D69): this agent's rules and the project-wide ones that cover it. */
 export function AgentPermissionRulesCard({ agentId }: { agentId: Id }) {
   const supported = useServerCapability('permission-rules') !== false;
   const query = usePermissionRules(agentId);
   if (!supported) return null;
   return (
-    <Card>
-      <CardHeader title={t('perm.title')} description={t('perm.agentHelp')} />
-      <div className="px-4 pb-2">
-        <RulesBody query={query} showAgent={false} empty={t('perm.agentEmpty')} />
-      </div>
-    </Card>
+    <ListSection title={t('perm.title')} description={t('perm.agentHelp')}>
+      <RulesBody query={query} showAgent={false} empty={t('perm.agentEmpty')} compact />
+    </ListSection>
   );
 }
 
@@ -331,7 +325,7 @@ export function PermissionRulesPanel() {
           <p className="mt-1 text-xs text-muted">{t('perm.filterHelp')}</p>
         </div>
       )}
-      <RulesBody query={shown} showAgent grouped empty={activeFilter === 'all' ? t('perm.empty') : t('perm.emptyRepo')} />
+      <RulesBody query={shown} showAgent empty={activeFilter === 'all' ? t('perm.empty') : t('perm.emptyRepo')} />
     </ListSection>
   );
 }

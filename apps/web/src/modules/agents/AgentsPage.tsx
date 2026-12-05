@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Bot, Plus } from 'lucide-react';
-import { Button, Card, EmptyState, ILLUSTRATIONS, ListEmpty, PageHeader, Spinner } from '@/ui';
+import { Button, EmptyState, ILLUSTRATIONS, ListEmpty, PageHeader, Spinner } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentGroups } from './AgentGroups';
@@ -21,7 +21,7 @@ export function AgentsPage() {
   }, [approvals]);
   const waiting = approvals && approvals.length > 0 && (
     <section className="space-y-2">
-      <h2 className="text-sm font-semibold text-muted uppercase">{t('list.waiting')}</h2>
+      <h2 className="text-xs font-medium text-muted">{t('list.waiting')}</h2>
       <div className="grid gap-3 lg:grid-cols-2">
         {approvals.map((a) => (
           <ApprovalCard key={a.id} approval={a} showAgent />
@@ -60,7 +60,7 @@ export function AgentsPage() {
                 <Spinner className="size-6" />
               </div>
             ) : error ? (
-              <Card className="p-6 text-sm text-danger">{(error as Error).message}</Card>
+              <ListEmpty icon={<Bot />}>{(error as Error).message}</ListEmpty>
             ) : (
               <EmptyState
                 icon={<Bot />}
