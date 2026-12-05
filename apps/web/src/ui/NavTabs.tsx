@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CountBadge } from './Badge';
 import { cn } from './cn';
 import { PAGE_WIDTH, type PageWidth } from './page-width';
-
-/** the scroll-edge fade with its chevron: fades in / out (visibility follows, so a hidden one takes no clicks) */
-const EDGE = 'pointer-events-none absolute inset-y-0 flex items-center from-50% to-transparent transition-[opacity,visibility] duration-(--motion-exit) ease-enter';
+import { ScrollEdges, useScrollEdges } from './ScrollEdges';
 
 /**
  * The one pill of every tab and filter row (`NavTabs`, the pill `Tabs`): 28 px (40 on touch), fully
@@ -66,30 +63,11 @@ export function NavTabs<T extends string>({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
-  const [edges, setEdges] = useState({ start: false, end: false });
+  const { edges, measure, nudge } = useScrollEdges(listRef);
   const selectedIndex = items.findIndex((it) => it.id === value);
   // the tab stop: the selected tab, or the first one when none is (a page below the tabs' routes)
   const stop = selectedIndex >= 0 ? selectedIndex : 0;
 
-  const measure = useCallback(() => {
-    const el = listRef.current;
-    if (!el) return;
-    const start = el.scrollLeft > 2;
-    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
-  }, []);
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    measure();
-    el.addEventListener('scroll', measure, { passive: true });
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    ro?.observe(el);
-    return () => {
-      el.removeEventListener('scroll', measure);
-      ro?.disconnect();
-    };
-  }, [measure]);
   useEffect(() => {
     refs.current[selectedIndex]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     measure();
@@ -107,7 +85,6 @@ export function NavTabs<T extends string>({
     e.preventDefault();
     refs.current[next]?.focus();
   };
-  const nudge = (dir: 1 | -1) => listRef.current?.scrollBy({ left: dir * 240, behavior: 'smooth' });
   const bar = variant === 'bar';
 
   const row = (
@@ -143,17 +120,7 @@ export function NavTabs<T extends string>({
           );
         })}
       </div>
-      {/* pointer-only helpers: keyboard users move through the tabs with ←/→ */}
-      <div aria-hidden={!edges.start || undefined} className={cn(EDGE, 'left-0 bg-linear-to-r from-bg pr-8', edges.start ? 'opacity-100' : 'invisible opacity-0')}>
-        <button type="button" tabIndex={-1} aria-hidden onClick={() => nudge(-1)} className="pointer-events-auto grid size-7 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg">
-          <ChevronLeft className="size-4" />
-        </button>
-      </div>
-      <div aria-hidden={!edges.end || undefined} className={cn(EDGE, 'right-0 bg-linear-to-l from-bg pl-8', edges.end ? 'opacity-100' : 'invisible opacity-0')}>
-        <button type="button" tabIndex={-1} aria-hidden onClick={() => nudge(1)} className="pointer-events-auto grid size-7 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg">
-          <ChevronRight className="size-4" />
-        </button>
-      </div>
+      <ScrollEdges edges={edges} onNudge={nudge} />
     </div>
   );
 

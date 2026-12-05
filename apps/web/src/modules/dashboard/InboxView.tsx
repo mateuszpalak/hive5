@@ -215,7 +215,8 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
         filters={
           <Tabs
             variant="pill"
-            className="max-w-full min-w-0 flex-wrap gap-y-1.5"
+            // from sm the pills wrap; on a phone the toolbar's filter row scrolls them on one line
+            className="max-w-full min-w-0 flex-wrap gap-y-1.5 max-sm:overflow-visible"
             value={filter}
             onChange={(f) => {
               setFilter(f);
@@ -231,8 +232,9 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
         }
         actions={
           <>
-            <Button variant="ghost" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()}>
-              {t('inbox.markAllRead')}
+            {/* an icon on a phone (the label stays its name), so the filter pills keep the line */}
+            <Button variant="ghost" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()} title={t('inbox.markAllRead')}>
+              <span className="max-sm:sr-only">{t('inbox.markAllRead')}</span>
             </Button>
             <Button size="icon" variant="ghost" aria-label={t('inbox.shortcuts')} onClick={() => setShortcuts(true)}>
               <Keyboard className="size-4" />
