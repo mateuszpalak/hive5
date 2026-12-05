@@ -85,7 +85,7 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
  * The channel's options (PLQ-464), in the "Channel details" dialog opened from the header's name
  * and its "…" menu (D61): the channel's settings, how its agents work (answers without an
  * @mention, autonomy, runner), and leaving or archiving (both confirmed). Notifications are the
- * header's bell, members its Members button, the chat look Settings → Appearance (D74).
+ * header's bell, members its Members button, the chat look Settings → Appearance (D75).
  */
 export function ChannelOptions({ channel, canManage, canWrite }: { channel: ChannelSummary; canManage: boolean; canWrite: boolean }) {
   const { org, projects } = useSession();

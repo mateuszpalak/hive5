@@ -435,8 +435,8 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   that corner. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
   "…" for keyboards). Reactions are small pills under the bubble (24 px, a 40 px hit area on touch).
 - **Header.** A centred pill: the avatar (the profile) or #, the name and the status in small muted type;
-  the name opens the channel's details dialog (D61), a 1:1 DM's profile or a group DM's members (D74).
-  Notifications (the bell), Members (users icon and the count; channels and group DMs, D74), Search,
+  the name opens the channel's details dialog (D61), a 1:1 DM's profile or a group DM's members (D75).
+  Notifications (the bell), Members (users icon and the count; channels and group DMs, D75), Search,
   "…" and the module buttons ("Plan first", the channel document) are quiet 28 px buttons on the right;
   the autonomy chip keeps its label. On phones Members and Search move into the "…"; an empty "…" is
   not shown.

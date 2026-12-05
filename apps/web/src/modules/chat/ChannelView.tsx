@@ -104,9 +104,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const typing = useTyping(channelId);
   const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
-  // a channel's options (PLQ-464): a dialog from the header's name and "…" menu (D61); DMs have none (D74)
+  // a channel's options (PLQ-464): a dialog from the header's name and "…" menu (D61); DMs have none (D75)
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // D74: the members, from the header's Members button (channels, group DMs)
+  // D75: the members, from the header's Members button (channels, group DMs)
   const [membersOpen, setMembersOpen] = useState(false);
   const [leavingDm, setLeavingDm] = useState(false);
   const phone = usePhoneWidth();
@@ -407,7 +407,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
     onArchive: archiveTab,
     onReopen: reopenTab,
   };
-  // D74: channels and group DMs have a Members button; a 1:1 DM has nobody to add (D14), its profile is the pill
+  // D75: channels and group DMs have a Members button; a 1:1 DM has nobody to add (D14), its profile is the pill
   const hasMembersButton = !peer;
   const menuItems = headerMenuItems({
     phone,
@@ -521,7 +521,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <button
               type="button"
               className="flex h-full min-w-0 items-center gap-2 rounded-full pr-2.5 pl-2 text-left"
-              // a channel: its options (PLQ-464, D61); a 1:1 DM: the other side's profile; a group DM: its members (D74)
+              // a channel: its options (PLQ-464, D61); a 1:1 DM: the other side's profile; a group DM: its members (D75)
               onClick={(e) => (peer ? showChatProfile(peer, e.currentTarget) : direct ? setMembersOpen(true) : setDetailsOpen(true))}
               title={peer ? chatComponentMessages.t('profileOf', { name: title }) : direct ? t('members') : channel.topic ? `${t('channelDetails')}: ${channel.topic}` : t('channelDetails')}
               aria-haspopup="dialog"
@@ -546,7 +546,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
               />
             )}
             {isMember && <NotificationMenu channel={channel} />}
-            {/* D74: the members (a 1:1 DM has none to add: D14); phones: in the "…" menu instead, so the header fits */}
+            {/* D75: the members (a 1:1 DM has none to add: D14); phones: in the "…" menu instead, so the header fits */}
             {hasMembersButton && (
               <Button
                 variant="ghost"
@@ -709,7 +709,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
           <ChannelOptions channel={channel} canManage={canManage} canWrite={canWrite && isMember} />
         </Dialog>
       )}
-      {/* D74: the members (channels, group DMs); a profile clicked in it stacks on top */}
+      {/* D75: the members (channels, group DMs); a profile clicked in it stacks on top */}
       {hasMembersButton && <MembersDialog channel={channel} canManage={canManage} open={membersOpen} onClose={() => setMembersOpen(false)} />}
       {channel.kind === 'group_dm' && <LeaveConversationDialog channel={channel} open={leavingDm} onClose={() => setLeavingDm(false)} />}
       {/* the profile clicked in the conversation (PLQ-463) */}

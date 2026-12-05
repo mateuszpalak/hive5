@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe('the Members dialog from the conversation header (D74)', () => {
+describe('the Members dialog from the conversation header (D75)', () => {
   it('a channel: the list with the count, adding, and removing for managers (never myself)', async () => {
     wrap(<MembersDialog channel={channel()} canManage open onClose={() => {}} />);
     const dialog = screen.getByRole('dialog', { name: 'Członkowie (3)' });

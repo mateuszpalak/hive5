@@ -37,7 +37,7 @@ export interface HeaderMenuOptions {
 }
 
 /**
- * The conversation header's "…" menu (D61, D74). Its actions appear once: a header button that is
+ * The conversation header's "…" menu (D61, D75). Its actions appear once: a header button that is
  * on screen (Members and Search on wider screens) is not repeated here; on phones, where those
  * buttons are hidden, the menu holds them. "Channel details" stays: the name that also opens it is
  * the title, not a button. A DM has no details dialog: notifications are the bell, members the
