@@ -114,9 +114,9 @@ export function NetworkAccessField({
             <label
               key={mode}
               className={cn(
-                'flex flex-col gap-1 rounded-lg border p-3 transition-colors',
-                value.mode === mode ? 'border-accent bg-accent-soft/40' : 'border-border',
-                ok ? 'cursor-pointer hover:bg-surface-2' : 'cursor-not-allowed opacity-60',
+                'flex flex-col gap-1 rounded-lg border bg-surface p-3 transition-colors',
+                value.mode === mode ? 'border-accent ring-1 ring-accent/40' : 'border-border-faint',
+                ok ? 'cursor-pointer hover:border-border' : 'cursor-not-allowed opacity-60',
               )}
             >
               <span className="flex items-center gap-2 text-sm font-medium">
