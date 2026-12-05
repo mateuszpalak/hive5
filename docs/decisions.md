@@ -84,6 +84,7 @@ follows in code and product), **links**.
 | [D70](#d70) | 2026-12-04 | The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field |
 | [D72](#d72) | 2026-12-05 | A chat layout saved as Flat before the appearance had a version moves to Bubbles once |
 | [D73](#d73) | 2026-12-05 | The landing page follows the app's design language |
+| [D74](#d74) | 2026-12-05 | Members install from the Marketplace and create their own items |
 
 ---
 
@@ -2096,3 +2097,43 @@ follows in code and product), **links**.
   `public/img/og.jpg`) uses Nunito. A change of the app's dark palette or density is copied to the
   landing page by hand (`apps/landing/README.md`, "Design").
 - **Links:** D47, D49, D68, D69, D70, D71.
+
+<a id="d74"></a>
+## D74 (2026-12-05) Members install from the Marketplace and create their own items
+
+- **Context:** the owner, 2026-12-05 (chat, no Linear issue: the workspace hit its issue limit):
+  "everyone should be able to install from the Marketplace and create their own, not only the
+  administrator." Until now installing, updating, turning on / off and uninstalling were admin
+  routes (`requireOrgRole('admin')`), a member creating a channel from a template that was not
+  installed got "ask an admin", and the web hid Install and Update from members. Creating items
+  ("Mine") was already open to members. The org has three roles (`member`, `admin`, `owner`); there
+  are no guests. Every installation already stores who made it (`installations.installed_by`,
+  migration 300), and an installed agent or automation is owned by that person (so its runs are
+  paid by them, D9).
+- **Decision:**
+  - **Members install and update** agents, skills, rules, workflows, automations, channel templates
+    and apps, also an installation someone else made, and creating a channel from a template that is
+    not installed installs it for them. Installs and updates are audited exactly like an admin's
+    (`marketplace.install` / `marketplace.update`, actor = the person).
+  - **Members create their own items** (unchanged); only the author or an admin edits, publishes or
+    deletes an org item (unchanged).
+  - **Stays with the installer or an admin:** turning an installation on or off and uninstalling it.
+    They change what other people already use, so a member who did not install it cannot do it.
+  - **Stays admin only:**
+    - **AI providers** (install and update, directly or pulled in as a dependency): a provider decides
+      which AI vendor the organization's work may be sent to, an org-wide policy choice.
+    - **App and provider settings** (reading them, changing them, the connection test): they hold the
+      organization's credentials (API tokens, webhook secrets), stored once per org, not per
+      installer, so even the member who installed the app does not see or set them. The item page
+      tells a member that an admin enters the credentials in Settings → Integrations.
+    - **Uninstalling past dependents** (`force`): it breaks other installed items, maybe other people's.
+    - **Catalog status and reload**: server-wide state.
+  - Settings of the other kinds (an automation's project and channel pickers) belong to the installer
+    or an admin; a non-admin picks only channels they can read.
+  - The rules live in one place, `@hive/contracts` `marketplace-permissions.ts`; the server routes
+    and the web controls use the same functions.
+- **Consequences:** no migration (`installed_by` exists). Every member sees the "updates available"
+  nav badge. An installation whose installer left the org (`installed_by` null) is managed by admins
+  only. Internal callers of the marketplace service (provider setup, Settings → Integrations) keep
+  their own admin guards.
+- **Links:** D9, D42.
