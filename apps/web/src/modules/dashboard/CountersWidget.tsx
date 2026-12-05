@@ -2,14 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { AlertTriangle, Bot, CheckCircle2, ChevronDown, GitPullRequest, KanbanSquare, Laptop, Signpost, Sparkles, Workflow, Zap } from 'lucide-react';
 import type { DashboardData } from '@hive/contracts';
-import { Badge, cn, type BadgeTone } from '@/ui';
+import { Badge, cn, ListGroup, ListRow, type BadgeTone } from '@/ui';
 import { countersHealth, type HealthIssue } from './logic';
 import { dashboardMessages } from './messages';
 
 /**
- * "Counters and status": one chip per problem, tiles only for metrics that have something (big, tabular
+ * "Counters and status": one chip per problem, stat rows only for metrics that have something (tabular
  * numerals) and a quieter strip with the rest (+ tasks per column). When no tile has anything to say
- * the section is a single calm "All good" line. What the decision hero already lists
+ * the section is a single calm "All good" line. What the decision card already lists
  * (failed runs, workflow gates) is not repeated here.
  */
 
@@ -24,26 +24,25 @@ const openCount = (r: Record<string, number> | undefined) =>
 /** W3: tiles stay neutral surfaces; a problem shows only as a chip with an icon (amber = waits for a human) */
 const CHIP_TONE: Record<Exclude<Tone, 'neutral'>, BadgeTone> = { warning: 'waiting', danger: 'danger' };
 
+/**
+ * One metric as a quiet stat row (D69): the label, the number on the right in tabular numerals, the
+ * caption and footer as the muted second line. A problem adds a state chip (D15), never a fill.
+ */
 function PrimaryTile({ icon, label, metric, tone = 'neutral', footer, to }: { icon: ReactNode; label: string; metric: Metric; tone?: Tone; footer?: ReactNode; to: string }) {
   return (
-    <Link to={to as never} className="group flex min-h-[8.25rem] min-w-0 flex-col rounded-xl border border-border bg-surface p-3.5 transition-colors hover:border-subtle/60 sm:p-4">
-      {tone === 'neutral' ? (
-        <p className="flex items-center gap-1.5 text-xs font-medium text-muted [&>svg]:size-3.5 [&>svg]:shrink-0">
-          {icon}
-          <span className="truncate">{label}</span>
-        </p>
-      ) : (
-        <Badge tone={CHIP_TONE[tone]} className="max-w-full self-start">
-          {icon}
-          <span className="truncate">{label}</span>
-        </Badge>
-      )}
-      <div className="flex flex-1 flex-col justify-center py-2">
-        <p className="text-3xl leading-none font-semibold tracking-tight text-fg tabular-nums sm:text-[2.5rem]">{metric.value}</p>
-        <p className="mt-1.5 text-xs leading-snug text-muted">{metric.caption}</p>
-      </div>
-      {footer && <div className="min-w-0 text-xs text-muted">{footer}</div>}
-    </Link>
+    <ListRow
+      to={to}
+      leading={<span className="text-muted [&>svg]:size-4">{icon}</span>}
+      title={label}
+      titleExtra={tone === 'neutral' ? undefined : <Badge tone={CHIP_TONE[tone]}>{metric.caption}</Badge>}
+      description={footer ?? (tone === 'neutral' ? metric.caption : undefined)}
+      meta={
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-lg font-semibold text-fg tabular-nums">{metric.value}</span>
+          {tone === 'neutral' && footer && <span className="max-sm:hidden">{metric.caption}</span>}
+        </span>
+      }
+    />
   );
 }
 
@@ -102,7 +101,7 @@ function SecondaryItem({ icon, label, children, to, tone }: { icon: ReactNode; l
   );
   const cls = 'flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm';
   return to ? (
-    <Link to={to as never} className={cn(cls, 'transition-colors hover:bg-surface-2')}>
+    <Link to={to as never} className={cn(cls, 'transition-colors hover:bg-hover')}>
       {body}
     </Link>
   ) : (
@@ -273,9 +272,9 @@ export function CountersWidget({
           </span>
         </p>
       )}
-      {tiles.length > 0 && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{tiles}</div>}
+      {tiles.length > 0 && <ListGroup>{tiles}</ListGroup>}
       {(secondary.length > 0 || tasks) && (
-        <div className={cn('border-t border-border pt-1.5', tiles.length > 0 || allCalm ? 'mt-3' : '')}>
+        <div className={cn('border-t border-border-faint pt-1.5', tiles.length > 0 || allCalm ? 'mt-3' : '')}>
           <div className="-mx-2 flex flex-col gap-x-4 sm:flex-row sm:flex-wrap sm:items-center">
             {secondary}
             {tasks && (
@@ -283,15 +282,15 @@ export function CountersWidget({
                 type="button"
                 aria-expanded={more}
                 onClick={() => setMore((v) => !v)}
-                className="flex items-center gap-1 self-start rounded-lg px-2 py-1.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-fg sm:ml-auto sm:self-auto"
+                className="flex items-center gap-1 self-start rounded-lg px-2 py-1.5 text-sm text-muted transition-colors hover:bg-hover hover:text-fg sm:ml-auto sm:self-auto"
               >
                 {t('counters.tasksByColumn')}
-                <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} />
+                <ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', more && 'rotate-180')} />
               </button>
             )}
           </div>
           {more && tasks && (
-            <div className="mt-1.5 border-t border-border pt-2.5 pb-1">
+            <div className="mt-1.5 rounded-xl bg-fill px-4 pt-2.5 pb-2">
               <p className="mb-1.5 text-xs font-medium text-muted">{t('counters.mineTeam')}</p>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-6">
                 {tasks.columns.map((col) => (

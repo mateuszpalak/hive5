@@ -285,6 +285,12 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   select) has no actions row. Something nested in a well (a sub-list, a code box) sits on `bg-surface` with a
   `border-border-faint` stroke. Sections are `space-y-8` apart. A create form for a list opens in a
   dialog (D63), with the create button in the empty state or the section's heading.
+- **Dashboard widgets** (D69, D70): flat sections on the content plane, never a `Card`: a
+  `ListSection` heading (the widget's actions on its right) over a `ListGroup` of `ListRow`s, a
+  `ListEmpty`, or a faint `bg-fill` well (limit meters, the cost table). Numbers are quiet stat rows
+  (the value on the right in tabular numerals), not big tiles; a state is a chip, an error its red
+  icon. Only a box that holds actions is a `card-quiet` (the decision card, "First steps"), and the
+  Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
 
 ## Empty states
 

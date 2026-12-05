@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { Check, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
+import { CircleCheck, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
 import type { Id, OrgMembersResponse } from '@hive/contracts';
 import { api, coreKeys, useSession } from '@/shell';
 import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
@@ -61,15 +61,10 @@ export function OnboardingBar() {
   };
 
   return (
-    <section aria-label={t('onboarding.label')} className="relative mx-auto mb-4 max-w-6xl rounded-2xl border border-border bg-surface shadow-raised">
+    // the quiet card (D70), like the agent setup checklist: the faint stroke, no fill, no shadow; a step's state is its check icon
+    <section aria-label={t('onboarding.label')} className="card-quiet relative mx-auto mb-4 max-w-6xl">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 pr-12 pl-3 sm:flex-nowrap sm:gap-x-4 sm:pl-4">
-        <img
-          key={hop}
-          src={DEFAULT_MASCOT}
-          alt=""
-          draggable={false}
-          className={cn('size-11 shrink-0 object-contain drop-shadow-[0_4px_6px_rgb(120_53_15/0.2)] select-none sm:size-14', hop > 0 && 'onboarding-hop')}
-        />
+        <img key={hop} src={DEFAULT_MASCOT} alt="" draggable={false} className={cn('size-10 shrink-0 object-contain select-none sm:size-12', hop > 0 && 'onboarding-hop')} />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">
             {current ? t('onboarding.title') : t('onboarding.allDone')}{' '}
@@ -79,14 +74,14 @@ export function OnboardingBar() {
             {says(current?.id ?? 'done')}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-14">
+        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-13">
           {current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>{t('onboarding.close')}</Button>}
         </div>
         <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label={t('onboarding.hide')} title={t('onboarding.hideTitle')} onClick={hide}>
           <X className="size-4" />
         </Button>
       </div>
-      <ol aria-label={t('onboarding.steps')} className="flex items-stretch gap-1 overflow-x-auto border-t border-border px-2 py-1.5 scrollbar-thin">
+      <ol aria-label={t('onboarding.steps')} className="flex items-stretch gap-1 overflow-x-auto border-t border-border-faint px-1.5 py-1.5 scrollbar-thin">
         {steps.map((s, i) => (
           <StepItem key={s.id} step={s} index={i} current={s.id === current?.id} firstAgent={target} />
         ))}
@@ -147,19 +142,20 @@ function StepItem({ step, index, current, firstAgent }: { step: OnboardingStep; 
         onClick={open}
         aria-current={current ? 'step' : undefined}
         className={cn(
-          'flex h-control-sm w-full items-center gap-2 rounded-lg px-2 text-left text-xs transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-          current ? 'font-semibold text-fg' : step.done ? 'text-muted' : 'text-muted',
+          'flex h-control-sm w-full items-center gap-2 rounded-lg px-2 text-left text-xs transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          current ? 'font-medium text-fg' : 'text-muted',
         )}
       >
-        <span
-          className={cn(
-            'grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums',
-            step.done ? 'bg-success-soft text-success' : current ? 'bg-accent text-accent-fg' : 'border border-border text-subtle',
-          )}
-          aria-hidden
-        >
-          {step.done ? <Check className="size-3" strokeWidth={3} /> : index + 1}
-        </span>
+        {step.done ? (
+          <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
+        ) : (
+          <span
+            className={cn('grid size-4 shrink-0 place-items-center rounded-full border text-2xs font-semibold tabular-nums', current ? 'border-fg/60 text-fg' : 'border-border-strong text-subtle')}
+            aria-hidden
+          >
+            {index + 1}
+          </span>
+        )}
         <span className={cn('truncate', !current && 'max-sm:sr-only')}>{step.label}</span>
         <span className="sr-only">{step.done ? t('onboarding.stepDone') : current ? t('onboarding.stepNow') : ''}</span>
       </button>
