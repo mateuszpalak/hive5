@@ -82,6 +82,7 @@ follows in code and product), **links**.
 | [D65](#d65) | 2026-12-04 | One default for where a person's runs go: the preferred device; a device is chosen only per start |
 | [D66](#d66) | 2026-12-04 | Run content belongs to its participants; work is split by project, knowledge stays shared |
 | [D70](#d70) | 2026-12-04 | The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field |
+| [D72](#d72) | 2026-12-05 | A chat layout saved as Flat before the appearance had a version moves to Bubbles once |
 
 ---
 
@@ -2002,6 +2003,7 @@ follows in code and product), **links**.
   header toggle is an icon (its state in the tooltip and a honey tint); the autonomy chip keeps its
   label, since the level must stay visible.
 - **Links:** D68, D61, D15.
+- Superseded by D72 in part: a stored Flat layout saved before D72 moves to Bubbles once.
 
 <a id="d71"></a>
 ## D71 (2026-12-04) Pinned agents on top of the chat sidebar, conversation rows with a preview, quiet counters and sentence-case headings
@@ -2037,3 +2039,27 @@ follows in code and product), **links**.
   from its slug, so always the same one) instead of initials; uploaded avatars, chosen emoji and the
   catalog mascots are unchanged.
 - **Links:** D11, D15, D59, D68, D69, D70.
+
+<a id="d72"></a>
+## D72 (2026-12-05) A chat layout saved as Flat before the appearance had a version moves to Bubbles once
+
+- **Context:** the owner, 2026-12-05 (chat, no Linear issue: the workspace hit its issue limit).
+  D70 made bubbles the default but kept what was stored, and many people still see the flat layout.
+  The appearance is stored per person in `UserSettings.chatAppearance` on the server (no
+  localStorage copy), and until now the client saved **every field** on any change. So a stored
+  `layout: 'flat'` is usually only the old W5 default written along with a text size, density or
+  wallpaper change; the store cannot tell it apart from a deliberate choice.
+- **Decision:**
+  - The stored appearance carries a schema **version** (`CHAT_APPEARANCE_VERSION = 2`); the client
+    writes it with every save from now on.
+  - Core migration 031 moves every stored appearance **without a version** whose layout is `flat`
+    to `bubbles` and stamps `version: 2`; its text size, density and wallpaper stay. Bubbles, other
+    values and people without a stored appearance are untouched. It runs once (the migration
+    runner) and is idempotent (a second run finds no unversioned `flat`).
+  - After it, a person who picks Flat again keeps Flat: that save carries the version and nothing
+    rewrites it. The server does not rewrite settings writes, so an older desktop build that sends
+    no version saves what it shows (the migrated bubbles, or a Flat the person clicked).
+- **Consequences:** a person who really preferred Flat before D72 sees bubbles once and switches
+  back in Settings → Appearance. `chatAppearanceOf()` ignores the version; `StoredChatAppearance`
+  is the stored shape.
+- **Links:** D70, W5 (PLQ-478).

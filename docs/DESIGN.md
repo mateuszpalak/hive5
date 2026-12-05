@@ -338,8 +338,9 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
 - **Per person.** Settings → Appearance (and "Conversation appearance" in the conversation's details
   dialog) set the layout (Bubbles, the default, or Flat), text size (S / M / L), density and wallpaper
   (none by default: the flat plane). Stored in `UserSettings.chatAppearance`, read with
-  `chatAppearanceOf()`; it changes only what this person sees, on every device. Every option keeps
-  working with the rules below.
+  `chatAppearanceOf()`; it changes only what this person sees, on every device. Every save carries
+  `version: CHAT_APPEARANCE_VERSION`; a Flat stored without it was moved to Bubbles once (D72).
+  Every option keeps working with the rules below.
 - **Markup.** `MessageList` puts the choice on its box as `data-chat-*`; `MessageItem` marks its parts
   (`data-chat-part="avatar|content|header|bubble|tools|hover-time"`, `data-mine`, `data-grouped`). The look
   lives in `modules/chat/appearance/appearance.css`, so new message parts get it for free: put text in the
