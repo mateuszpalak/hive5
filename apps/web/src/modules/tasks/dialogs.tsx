@@ -412,7 +412,7 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
         <EmptyState icon={<Bot />} title={tr('noAgents')} description={data?.agentsAvailable === false ? tr('theAgentsModuleIsNot') : tr('addAnAgentFromThe')} />
       ) : (
         <div className="space-y-4">
-          <Field label="Agent">{(p) => <AssigneeSelect {...p} value={agent} onChange={(a) => setAgent(a)} agentsOnly />}</Field>
+          <Field label={tr('agent')}>{(p) => <AssigneeSelect {...p} value={agent} onChange={(a) => setAgent(a)} agentsOnly />}</Field>
           <Field label={tr('extraInstruction')} help={tr('extraInstructionHelp')}>
             {(p) => <Textarea {...p} value={instruction} onChange={(e) => setInstruction(e.target.value)} rows={4} placeholder={tr('eGStartWithA')} />}
           </Field>
@@ -490,7 +490,7 @@ export function RunWorkflowDialog({ open, onClose, task }: { open: boolean; onCl
         <EmptyState icon={<Workflow />} title={tr('noWorkflows')} description={workflows.data?.available === false ? tr('theWorkflowsModuleIsNot') : tr('createAWorkflowOrInstall')} />
       ) : (
         // D69: a grouped list; the chosen row is the selected overlay with a check, not a honey card
-        <ul className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill" role="radiogroup" aria-label="Workflow">
+        <ul className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill" role="radiogroup" aria-label={tr('workflow')}>
           {list.map((w) => (
             <li key={w.id}>
               <button
