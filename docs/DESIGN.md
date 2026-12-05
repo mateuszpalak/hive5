@@ -488,4 +488,11 @@ says ⌘ on macOS and Ctrl elsewhere.
 
 Editors that are tools rather than forms (the workflow graph editor, the channel document) keep
 their own toolbar, but follow the same rules: Save is the rightmost primary, leaving with unsaved
-changes asks first, shortcuts live in tooltips.
+changes asks first, shortcuts live in tooltips. Such a toolbar is one row of compact controls
+(`size="sm"`, 24 px) from a laptop with the sidebar open (1280 px) up: as the editor narrows (a
+container query on the toolbar, not the window) secondary actions keep their icon and lose their label
+(the label stays as the accessible name and tooltip), settings that are rarely changed sit in its "…"
+menu, and on a phone the actions take a second row. The workflow editor's side panels are flat on the
+content plane (hairline `border-border-faint`, sentence-case section headings, wells and lists in
+`bg-fill`); its steps are quiet cards (`bg-surface`, the default stroke, radius 12, no shadow) and the
+selected step is a honey outline, never a fill.
