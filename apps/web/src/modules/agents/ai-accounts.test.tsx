@@ -138,6 +138,9 @@ describe('Settings → Konta AI', () => {
     };
     renderPanel();
     const list = await screen.findByTestId('device-logins');
+    // D69: the devices are a grouped list, one row each
+    expect(list.hasAttribute('data-list-group')).toBe(true);
+    expect(list.querySelectorAll('[data-list-row]')).toHaveLength(2);
     expect(list.textContent).toContain('Ala MacBook');
     expect(list.textContent).toContain('Zalogowane');
     expect(list.textContent).toContain('Brak zgłoszenia');
@@ -170,6 +173,7 @@ describe('Settings → Konta AI', () => {
     providers = [{ ...base, installed: false }];
     renderPanel();
     expect(await screen.findByText('Brak zainstalowanych dostawców AI')).toBeTruthy();
+    expect(document.querySelector('[data-list-empty]')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Więcej dostawców w Marketplace/ })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Claude' })).toBeNull();
   });
