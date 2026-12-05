@@ -36,15 +36,15 @@ export function GateRulesCard({
   const green = card.satisfied || status === 'approved';
   const requirements = orderedRequirements(card);
   return (
-    <section aria-label={t('gateRulesCard')} className="rounded-lg border border-border bg-surface">
-      <header className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
+    <section aria-label={t('gateRulesCard')} className="rounded-lg bg-fill">
+      <header className="flex items-center gap-2 border-b border-border-faint px-3 py-2">
         {green ? <ShieldCheck className="size-4 shrink-0 text-success" /> : <ShieldAlert className="size-4 shrink-0 text-waiting-ink" />}
         <span className="min-w-0 flex-1 text-sm font-medium">{cardHeadline(card, status)}</span>
         {onRefresh && status === 'pending' && (
           <Button size="icon-sm" variant="ghost" aria-label={t('checkAgain')} title={t('checkAgainEGCi')} loading={refreshing} onClick={onRefresh} icon={<RefreshCw className="size-3.5" />} />
         )}
       </header>
-      <ul className="divide-y divide-border/60">
+      <ul className="divide-y divide-border-faint">
         {requirements.map((r) => (
           <RequirementRow key={r.id} req={r} compact={compact} {...(r.kind === 'criteria' ? criteriaProps(r, checklist, canTick && status === 'pending', ticking, onTick) : {})} />
         ))}
@@ -100,7 +100,7 @@ function RequirementRow({ req, compact, checkbox }: { req: GateCardRequirement; 
 export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion[]; memberName: (id: string) => string }) {
   if (!opinions.length) return null;
   return (
-    <div className="rounded-lg border border-dashed border-border p-2.5">
+    <div className="rounded-lg bg-fill p-2.5">
       <div className="flex items-center gap-1.5 text-xs font-semibold text-subtle">
         <Bot className="size-3.5" />
         {t('agentOpinionsTheyDoNot')}

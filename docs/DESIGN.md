@@ -303,6 +303,19 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   the plush art and the Nunito title (D68). Use it sparingly; a filtered list that comes back empty
   is never a brand moment.
 
+## Run pages
+
+- The workflow and agent run pages follow "Page header": a flat header (the agent run keeps its live
+  avatar), then one row of chips and muted meta under the title (status, version, where it runs, who
+  started it, who pays). No band under the header: not for an error, not for a waiting decision.
+- An error is text with a red icon next to the status chip (D15), never a red band or a tinted box.
+- Steps are a grouped list (`ListGroup`): the agent's activity rows, the steps of a private workflow
+  run (a status dot on the step's kind, the state as a chip), artifacts. A failed row keeps a neutral
+  background; its icon is red and its short outcome is a danger chip.
+- Gate, decision point, "review manually", human task and manual result boxes are `card-quiet` with a
+  `card-quiet-icon`, decided like the chat cards: a chip (a pending gate is `waiting`), no fill.
+- Logs, step input / output and the run context are a plain mono block on `bg-fill`.
+
 ## Cursors: the hand means "clickable"
 
 - A base rule in `styles.css` gives the pointer (hand) cursor to links, buttons, `summary`, `select`,

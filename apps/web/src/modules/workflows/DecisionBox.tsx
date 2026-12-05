@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CheckCircle2, Signpost } from 'lucide-react';
 import type { Id, JsonObject } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Button, Card, cn, Input, toast } from '@/ui';
+import { Badge, Button, cn, Input, toast } from '@/ui';
 import { useChooseOption } from './api';
 import { workflowsMessages } from './messages';
 import type { RunDetail, RunStep } from './types';
@@ -78,10 +78,13 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
     }
   };
   return (
-    <Card className="space-y-3 p-3" data-testid="decision-box">
+    // the quiet card (D70): pending and decided differ by chips and text, never by a fill
+    <section className="card-quiet space-y-3 p-3" data-testid="decision-box">
       <div className="flex flex-wrap items-center gap-2">
-        <Signpost className="size-4 text-muted" aria-hidden />
-        <span className="font-medium">{tr('decisionBox.title')}</span>
+        <span className="card-quiet-icon" aria-hidden>
+          <Signpost />
+        </span>
+        <span className="min-w-0 flex-1 font-medium">{tr('decisionBox.title')}</span>
         {canChoose && <Badge tone="waiting">{tr('decisionBox.waiting')}</Badge>}
       </div>
       {view.question && <p className="text-sm whitespace-pre-wrap">{view.question}</p>}
@@ -98,12 +101,12 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
                 aria-pressed={selectable ? picked === o.key : undefined}
                 onClick={() => setPicked(o.key)}
                 className={cn(
-                  'flex min-h-control-md w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm',
-                  selectable && 'hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring',
+                  'flex min-h-control-md w-full items-center gap-2 rounded-lg border border-border-faint px-3 py-2 text-left text-sm',
+                  selectable && 'hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring',
                   picked === o.key && 'ring-2 ring-accent',
                 )}
               >
-                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-3 font-mono text-xs font-semibold">{o.key}</span>
+                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-fill font-mono text-xs font-semibold">{o.key}</span>
                 <span className="min-w-0 flex-1">{o.label}</span>
                 {isRec && <Badge>{tr('decisionBox.recommended')}</Badge>}
                 {isChoice && (
@@ -118,7 +121,7 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
         })}
       </ul>
       {view.choice?.by === 'agent' && (
-        <div className="space-y-1 rounded-lg bg-surface-2 p-2.5 text-sm">
+        <div className="space-y-1 rounded-lg bg-fill p-2.5 text-sm">
           <p className="font-medium">{tr('decisionBox.agentChose', { agent: view.choice.name ?? tr('decisionBox.theAgent'), key: view.choice.key })}</p>
           {view.choice.reason && <p className="whitespace-pre-wrap text-muted">{view.choice.reason}</p>}
         </div>
@@ -132,7 +135,7 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
       {view.previousChoice && <p className="text-xs text-muted">{tr('decisionBox.revised', { from: view.previousChoice })}</p>}
       {view.choice?.by === 'agent' && current && <p className="text-xs text-muted">{tr('decisionBox.changeHint')}</p>}
       {!view.choice && view.recommendation && (
-        <div className="space-y-1 rounded-lg bg-surface-2 p-2.5 text-sm">
+        <div className="space-y-1 rounded-lg bg-fill p-2.5 text-sm">
           <p className="font-medium">{tr('decisionBox.agentRecommends', { agent: view.agentName ?? tr('decisionBox.theAgent'), key: view.recommendation.key })}</p>
           {view.recommendation.reason && <p className="whitespace-pre-wrap text-muted">{view.recommendation.reason}</p>}
           {view.recommendation.irreversible && <p className="text-xs text-muted">{tr('decisionBox.irreversible')}</p>}
@@ -140,7 +143,7 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
       )}
       {canChoose &&
         (mayChoose ? (
-          <div className="space-y-2 border-t border-border pt-3">
+          <div className="space-y-2 border-t border-border-faint pt-3">
             <Input aria-label={tr('comment')} placeholder={tr('commentOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />
             <div className="flex justify-end">
               <Button size="sm" variant="primary" disabled={!picked} loading={choose.isPending} onClick={() => void submit()}>
@@ -152,6 +155,6 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
         ) : (
           <p className="text-xs text-muted">{tr('decisionBox.whoChooses')}</p>
         ))}
-    </Card>
+    </section>
   );
 }
