@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CornerDownRight, Gauge, ListChecks, MessageSquareReply, MoreHorizontal, PauseCircle, SmilePlus } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { DeviceWaitNotice, HandoffButton, markdownToPlain, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
@@ -21,6 +21,7 @@ import { chatComponentMessages } from './messages';
 import { MessageActionsSheet } from './MessageActionsSheet';
 import { messageMenuItems, type MessageMenuActions } from './message-menu';
 import { useLongPress } from './long-press';
+import { measureToolsPlacement, type ToolsPlacement } from './tools-placement';
 
 const { t: tr } = chatComponentMessages;
 
@@ -257,6 +258,18 @@ export const MessageItem = memo(function MessageItem({
   const hasActions = !m.deletedAt && m.author.kind !== 'system' && !editing && !m.pending && !preview;
   const longPress = useLongPress(() => setSheet(true), hasActions);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
+  // where the hover toolbar floats around the bubble (tools-placement.ts), measured as it is revealed
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const [toolsAt, setToolsAt] = useState<{ placement: ToolsPlacement; offset: number }>({ placement: 'beside', offset: 6 });
+  const placeTools = () => {
+    const el = toolsRef.current;
+    const next = el?.parentElement?.getAttribute('data-chat-part') === 'bubble' ? measureToolsPlacement(el) : null;
+    if (next) setToolsAt((prev) => (prev.placement === next.placement && prev.offset === next.offset ? prev : next));
+  };
+  // a highlighted message (a permalink) shows its toolbar without a hover
+  useLayoutEffect(() => {
+    if (highlighted) placeTools();
+  }, [highlighted]);
   // D70: the reply being written is the agent in focus, so its bee moves (DESIGN.md "The living mascot")
   const mood = m.author.kind === 'agent' && streaming ? (limitPaused || planWaiting ? 'waiting' : m.body ? 'typing' : 'working') : undefined;
 
@@ -311,10 +324,14 @@ export const MessageItem = memo(function MessageItem({
   const tools =
     !editing && !m.pending && !preview ? (
       <div
+        ref={toolsRef}
         data-chat-part="tools"
+        data-placement={toolsAt.placement}
+        style={{ '--chat-tools-offset': `${toolsAt.offset}px` } as CSSProperties}
         className={cn(
-          // D70: a small floating toolbar at the bubble's top corner (right for others, left for mine: appearance.css)
-          // it rises above the bubble so its lower edge only covers the bubble's padding, never the text
+          // D70: a small floating toolbar; on a bubble it floats beside it, away from the name, or over its far
+          // corner (data-placement, appearance.css), so it never covers the name, the time or the text.
+          // The classes below are the flat layout's corner toolbar.
           'absolute -top-[1.375rem] -right-2 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-surface p-0.5 shadow-lifted transition-opacity duration-150',
           // touch screens have no hover: the toolbar would sit on the text, so they use the sheet below
           'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden',
@@ -370,6 +387,8 @@ export const MessageItem = memo(function MessageItem({
       {...(highlighted ? { 'data-highlighted': '' } : {})}
       {...(editing ? { 'data-editing': '' } : {})}
       {...longPress}
+      onPointerEnter={placeTools}
+      onFocus={placeTools}
       className={cn(
         'group relative px-4 transition-colors hover:bg-hover md:px-5',
         // a long press opens the actions sheet, not the text selection callout (the sheet has "Copy text")

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ChatMessage, Directory } from '../types';
 
@@ -94,10 +94,73 @@ describe('MessageItem grouping (D70)', () => {
     expect(row(container, 'o3').hasAttribute('data-grouped')).toBe(false);
   });
 
-  it('puts the hover actions on the bubble, so they float at its corner', () => {
+  it('puts the hover actions on the bubble, so they float around it', () => {
     const { container } = renderList([msg('o1', { kind: 'user', id: 'ola' }, 'Hej', 0)]);
     const tools = row(container, 'o1').querySelector('[data-chat-part="tools"]');
     expect(tools?.parentElement?.getAttribute('data-chat-part')).toBe('bubble');
+  });
+
+  describe('toolbar placement, measured as it is revealed', () => {
+    // a 736 px column; every bubble 44 x 39 ("ok") unless its text is long; the toolbar 160 x 30
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    const restore: (() => void)[] = [];
+    const stub = <K extends keyof HTMLElement>(key: K, get: (el: HTMLElement) => unknown) => {
+      const before = Object.getOwnPropertyDescriptor(HTMLElement.prototype, key)!;
+      Object.defineProperty(HTMLElement.prototype, key, {
+        configurable: true,
+        get() {
+          return get(this as HTMLElement);
+        },
+      });
+      restore.push(() => Object.defineProperty(HTMLElement.prototype, key, before));
+    };
+    afterEach(() => restore.splice(0).forEach((r) => r()));
+
+    function layout(container: HTMLElement) {
+      stub('offsetWidth', (el) => (el.getAttribute('data-chat-part') === 'tools' ? 160 : el.getAttribute('data-chat-part') === 'hover-time' ? 34 : 0));
+      stub('offsetHeight', (el) => (el.getAttribute('data-chat-part') === 'tools' ? 30 : 0));
+      const rows = [...container.querySelectorAll<HTMLElement>('[data-chat-row]')];
+      const before = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = function (this: Element) {
+        const r = this.closest<HTMLElement>('[data-chat-row]');
+        const i = r ? rows.indexOf(r) : -1;
+        const top = 100 + i * 60;
+        const mine = r?.hasAttribute('data-mine');
+        const part = this.getAttribute('data-chat-part');
+        if (this === r) return rect(352, top, 736, 60);
+        if (part === 'bubble') {
+          const width = (this.textContent ?? '').length > 60 ? 590 : 44;
+          return rect(mine ? 1068 - width : 420, top + 20, width, 39);
+        }
+        // the name and time line of a first message: the name link and the time
+        if (this.parentElement?.getAttribute('data-chat-part') === 'header') return rect(mine ? 1030 : 420, top + 2, 70, 16);
+        return rect(0, 0, 0, 0);
+      };
+      restore.push(() => (Element.prototype.getBoundingClientRect = before));
+    }
+    const placement = (c: HTMLElement, id: string) => row(c, id).querySelector('[data-chat-part="tools"]')?.getAttribute('data-placement');
+    const long = 'A long message that fills the whole width of the column, so there is no room beside it.';
+
+    it('floats beside a short bubble, away from the name: right of others, left of mine', () => {
+      const { container } = renderList([msg('o1', { kind: 'user', id: 'ola' }, 'ok', 0), msg('m1', { kind: 'user', id: 'me' }, 'ok', 1), msg('m2', { kind: 'user', id: 'me' }, 'ok', 1)]);
+      layout(container);
+      for (const id of ['o1', 'm1', 'm2']) fireEvent.pointerEnter(row(container, id));
+      expect(placement(container, 'o1')).toBe('beside');
+      expect(placement(container, 'm1')).toBe('beside');
+      // my grouped message: the toolbar sits past its hover time (34 px + 8 px gap + 6 px)
+      expect(placement(container, 'm2')).toBe('beside');
+      expect((row(container, 'm2').querySelector('[data-chat-part="tools"]') as HTMLElement).style.getPropertyValue('--chat-tools-offset')).toBe('48px');
+    });
+
+    it('a long bubble gets it over its far corner, or under it when the message above is in the way', () => {
+      const { container } = renderList([msg('o1', { kind: 'user', id: 'ola' }, long, 0), msg('o2', { kind: 'user', id: 'ola' }, long, 1)]);
+      layout(container);
+      fireEvent.pointerEnter(row(container, 'o1'));
+      fireEvent.focus(row(container, 'o2'));
+      expect(placement(container, 'o1')).toBe('above');
+      expect(placement(container, 'o2')).toBe('below');
+    });
   });
 
   it('an agent still working shows a shimmering status word and a moving bee; a grouped one gets its small bee', () => {
