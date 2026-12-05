@@ -95,7 +95,8 @@ export function ItemCard({ item, showKind }: { item: CatalogItemView; showKind?:
 export function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="mb-3 flex items-center gap-2">
-      <h2 className="text-sm font-semibold tracking-wide text-muted uppercase">{children}</h2>
+      {/* sentence case like every section heading (D68, D69), never uppercase */}
+      <h2 className="text-sm font-semibold">{children}</h2>
       <div className="ml-auto">{action}</div>
     </div>
   );

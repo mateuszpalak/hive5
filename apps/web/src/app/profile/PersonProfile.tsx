@@ -47,8 +47,9 @@ export function PersonProfileCard({ userId, titleId, onAction, fullProfileLabel,
   const status = statusLine(u);
   const local = localTimeHint(u.timezone, undefined, now);
   return (
-    <div>
-      <div className="flex items-start gap-3 p-4 pb-3">
+    // flat like the agent profile (D69): spacing separates the parts, no inner hairlines; the host draws the surface
+    <div className="space-y-3 p-4">
+      <div className="flex items-start gap-3">
         <Avatar name={u.name} src={u.avatarUrl} size="xl" />
         <div className="min-w-0 flex-1 pt-0.5">
           <Heading id={titleId} className="font-display text-lg leading-tight font-bold break-words">
@@ -59,12 +60,12 @@ export function PersonProfileCard({ userId, titleId, onAction, fullProfileLabel,
         </div>
       </div>
       {status && (
-        <p className="mx-4 mb-3 rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg ring-1 ring-border/60 ring-inset">
-          <span className="sr-only">Status: </span>
+        <p className="rounded-lg bg-fill px-3 py-2 text-sm text-fg">
+          <span className="sr-only">{profileMessages.t('statusPrefix')}</span>
           {status}
         </p>
       )}
-      <dl className="space-y-2.5 border-t border-border px-4 py-3">
+      <dl className="space-y-2.5 py-1">
         <InfoRow icon={<Mail />} label="E-mail">
           <a href={`mailto:${u.email}`} className="text-accent-hover underline-offset-2 hover:underline dark:text-accent">
             {u.email}
@@ -80,9 +81,7 @@ export function PersonProfileCard({ userId, titleId, onAction, fullProfileLabel,
           </InfoRow>
         )}
       </dl>
-      <div className="border-t border-border p-3">
-        <PersonActions userId={userId} stretch {...(onAction ? { onAction } : {})} {...(fullProfileLabel ? { profileLabel: fullProfileLabel } : {})} />
-      </div>
+      <PersonActions userId={userId} stretch {...(onAction ? { onAction } : {})} {...(fullProfileLabel ? { profileLabel: fullProfileLabel } : {})} />
     </div>
   );
 }

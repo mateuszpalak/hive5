@@ -111,7 +111,7 @@ const TILE = {
 /** The logo in its brand colour on a neutral tile that works in both themes. */
 export function BrandTile({ brand, size = 'md', className }: { brand: Brand; size?: keyof typeof TILE; className?: string }) {
   return (
-    <span aria-hidden className={cn('grid shrink-0 place-items-center border border-border bg-surface shadow-xs dark:bg-surface-2', TILE[size], className)}>
+    <span aria-hidden className={cn('grid shrink-0 place-items-center border border-border bg-surface dark:bg-surface-2', TILE[size], className)}>
       <BrandGlyph brand={brand} tone="brand" />
     </span>
   );

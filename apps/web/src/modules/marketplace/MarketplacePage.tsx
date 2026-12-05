@@ -200,8 +200,9 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
   return (
     <div className="space-y-4">
       {updates.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft/40 px-3 py-2 text-sm">
-          <ArrowUpCircle className="size-4 text-warning" />
+        // a quiet well with the state in words (D15, D69): no honey-tinted band
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-fill px-4 py-2.5 text-sm">
+          <ArrowUpCircle className="size-4 text-muted" aria-hidden />
           {tr('updatesAvailable')} {updates.length}
         </div>
       )}
@@ -294,14 +295,9 @@ function MineTab({ query }: { query: string }) {
         {(['skill', 'guideline'] as const).map((k) => {
           const Icon = KIND_META[k].icon;
           return (
-            <Link
-              key={k}
-              to="/marketplace/create/$kind"
-              params={{ kind: k }}
-              className="flex items-center gap-3 rounded-xl border border-dashed border-border p-4 transition-colors hover:border-border-strong hover:bg-hover"
-            >
-              <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent-hover dark:text-accent">
-                <Icon className="size-5" />
+            <Link key={k} to="/marketplace/create/$kind" params={{ kind: k }} className="card-quiet flex items-center gap-3 p-4 transition-colors hover:border-border hover:bg-hover">
+              <span className="card-quiet-icon">
+                <Icon className="size-4" />
               </span>
               <span>
                 <span className="block font-medium">{k === 'skill' ? tr('newSkill') : tr('newRules')}</span>
