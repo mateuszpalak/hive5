@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { Bug, Copy, ExternalLink, Globe, Keyboard, Mail, RotateCcw } from 'lucide-react';
+import { Bug, ChevronRight, Copy, ExternalLink, Globe, Keyboard, Mail, RotateCcw, Sparkles } from 'lucide-react';
 import type { SupportContact } from '@hive/contracts';
 import { openShortcutsHelp } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
@@ -13,6 +13,12 @@ import { Button, ListGroup, ListRow, ListSection, NavTabs, PageHeader, SettingsW
 import { ShortcutKeys } from '../CommandPalette';
 import { buildReport } from './report';
 import { supportMessages } from './messages';
+import { whatsNewMessages } from '../whats-new/messages';
+import { RELEASES } from '../whats-new/releases';
+import { releaseMessages } from '../whats-new/releases.messages';
+import { releasesUpTo } from '../whats-new/show';
+import { APP_VERSION } from '../whats-new/version';
+import { releaseMeta } from '../whats-new/release-meta';
 
 /**
  * PLQ-466: "Support": how to get help: the server's support contact (HIVE_SUPPORT_URL /
@@ -112,6 +118,28 @@ function ContactSection({ support }: { support: SupportContact }) {
             {support.email}
           </LinkRow>
         )}
+      </ListGroup>
+    </ListSection>
+  );
+}
+
+/** D77: the release notes of this version, a row to /whats-new */
+function WhatsNewSection() {
+  const latest = releasesUpTo(RELEASES, APP_VERSION)[0];
+  return (
+    <ListSection title={whatsNewMessages.t('support.title')} description={whatsNewMessages.t('support.description')}>
+      <ListGroup aria-label={whatsNewMessages.t('support.title')}>
+        <ListRow
+          to="/whats-new"
+          leading={
+            <span className="card-quiet-icon" aria-hidden>
+              <Sparkles />
+            </span>
+          }
+          title={latest ? releaseMessages.tKey(latest.title) : whatsNewMessages.t('title')}
+          description={latest ? releaseMeta(latest) : whatsNewMessages.t('version', { version: APP_VERSION })}
+          meta={<ChevronRight className="size-4 text-subtle" aria-hidden />}
+        />
       </ListGroup>
     </ListSection>
   );
@@ -234,6 +262,7 @@ export function SupportPage() {
           ) : (
             <>
               {support && <ContactSection support={support} />}
+              <WhatsNewSection />
               <ShortcutsSection />
             </>
           )}
