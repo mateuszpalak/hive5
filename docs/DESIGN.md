@@ -346,8 +346,11 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
 - **Grouping.** Consecutive messages from the same sender within 5 minutes form a group: avatar, name and
   time only on the first; the rest show their time on hover (in the avatar column, or beside my bubble).
 - **Actions.** With a mouse, react / reply in thread / "…" reveal on hover or focus as a small floating
-  toolbar at the bubble's top corner (right for others, left for mine), raised so it never covers the
-  text. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
+  toolbar that never covers the name, the time or any bubble's text (`components/tools-placement.ts`, measured
+  as it appears): beside the bubble on the side away from the name (right of others' bubbles, left of mine,
+  past my hover time) when the row has room; otherwise over the bubble's far top corner with only its padding
+  under the toolbar's edge, or under its far bottom corner when the name line, the message above or the top of
+  the scroll viewport is in the way. The flat layout keeps the toolbar at the row's top right. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
   "…" for keyboards). Reactions are small pills under the bubble (24 px, a 40 px hit area on touch).
 - **Header.** A centred pill: the avatar (the profile) or #, the name and the status in small muted type;
   the pill opens the details dialog (D61). Search, notifications, "…" and the module buttons ("Plan

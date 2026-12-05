@@ -147,10 +147,52 @@
 .chat-frame[data-chat-layout='bubbles'] [data-mine][data-grouped] [data-chat-part='hover-time'] {
   display: block;
 }
-/* the actions float at the bubble's top corner: the right one for others, the left one for mine */
-.chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='tools'] {
+/* a message without a bubble (a choice card, files only) carries its actions at the content's top corner: the left one for mine */
+.chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='content'] > [data-chat-part='tools'] {
   right: auto;
   left: -0.5rem;
+}
+/*
+ * On a bubble the actions never cover the name, the time or the text (tools-placement.ts picks
+ * data-placement as they are revealed): beside the bubble on the side away from the name (right of
+ * others' bubbles, left of mine), else over its far top corner (else under its far bottom corner)
+ * with only the bubble's padding under the toolbar's edge.
+ */
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'] {
+  --chat-tools-inset: 0.25rem;
+  --chat-tools-overlap: 0.25rem;
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools']:is([data-placement='beside'], [data-placement='beside-low']) {
+  right: auto;
+  left: calc(100% + var(--chat-tools-offset, 0.375rem));
+}
+.chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='bubble'] > [data-chat-part='tools']:is([data-placement='beside'], [data-placement='beside-low']) {
+  right: calc(100% + var(--chat-tools-offset, 0.375rem));
+  left: auto;
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='beside'] {
+  top: var(--chat-tools-inset);
+  bottom: auto;
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='beside-low'] {
+  top: auto;
+  bottom: var(--chat-tools-inset);
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools']:is([data-placement='above'], [data-placement='below']) {
+  right: 0;
+  left: auto;
+}
+.chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='bubble'] > [data-chat-part='tools']:is([data-placement='above'], [data-placement='below']) {
+  right: auto;
+  left: 0;
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='above'] {
+  top: auto;
+  bottom: calc(100% - var(--chat-tools-overlap));
+}
+.chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='below'] {
+  top: calc(100% - var(--chat-tools-overlap));
+  bottom: auto;
 }
 .chat-frame[data-chat-layout='bubbles'] [data-mine][data-deleted] > div {
   justify-content: flex-end;
