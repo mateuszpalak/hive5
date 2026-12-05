@@ -177,6 +177,8 @@ export interface UserSettings {
   runEnd?: { mode?: 'end' | 'wait'; window?: '1h' | '24h' | '7d' };
   /** D71: agents pinned to the top of the chat sidebar, per org (org id → agent ids, in order); read it with pinnedAgentsOf() */
   pinnedAgents?: Record<Id, Id[]>;
+  /** D77: the newest app version whose "What's new" this person has seen (semver; only moves forward); read it with lastSeenReleaseOf() */
+  lastSeenRelease?: string;
   [key: string]: unknown;
 }
 
