@@ -4,7 +4,7 @@ import type { RunPayer } from './payer.ts';
 import type { agentRunEventSchema } from './run-events.ts';
 import type { AgentStatusLine } from './statuses.ts';
 import type { ChannelRouterSettings } from './channel-router.ts';
-import type { ChatAppearance } from './chat-appearance.ts';
+import type { StoredChatAppearance } from './chat-appearance.ts';
 import type { AgentNetworkSetting } from './agent-network.ts';
 /**
  * Shared domain types for Hive5.
@@ -165,8 +165,8 @@ export interface UserSettings {
   onboarding?: Record<Id, OnboardingState>;
   /** U6: setup checklists of agents this person created in the "New agent" dialog (agent id → state) */
   agentSetup?: Record<Id, AgentSetupState>;
-  /** W5: how the chat looks for this person (layout, text size, density, wallpaper); read it with chatAppearanceOf() */
-  chatAppearance?: Partial<ChatAppearance>;
+  /** W5: how the chat looks for this person (layout, text size, density, wallpaper; D72: `version`); read it with chatAppearanceOf() */
+  chatAppearance?: StoredChatAppearance;
   /** D36: Tasks screen; `lastBoard` = the last board this person opened per project (board id or 'all' for "All boards") */
   tasks?: { lastBoard?: Record<Id, Id | 'all'> };
   /**

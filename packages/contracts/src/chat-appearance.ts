@@ -25,6 +25,17 @@ export const CHAT_WALLPAPERS = ['none', 'honeycomb', 'meadow'] as const satisfie
 /** what everyone sees until they change it: bubbles on the flat plane (D70) */
 export const CHAT_APPEARANCE_DEFAULTS: ChatAppearance = { layout: 'bubbles', textSize: 'm', density: 'comfortable', wallpaper: 'none' };
 
+/**
+ * D72: the schema version written with every saved appearance. Before it existed a client saved
+ * every field on any change, so a stored `layout: 'flat'` without it may be only the old W5 default;
+ * migration 031 (core) moved those to bubbles once. A `'flat'` stored with this version is a choice
+ * and stays.
+ */
+export const CHAT_APPEARANCE_VERSION = 2;
+
+/** what `UserSettings.chatAppearance` holds: the look plus the schema version it was saved with */
+export type StoredChatAppearance = Partial<ChatAppearance> & { version?: number };
+
 export const CHAT_LAYOUT_LABELS: Record<ChatLayout, string> = { flat: 'Flat', bubbles: 'Bubbles' };
 export const CHAT_TEXT_SIZE_LABELS: Record<ChatTextSize, string> = { s: 'S', m: 'M', l: 'L' };
 /** spoken names for the S / M / L buttons */
