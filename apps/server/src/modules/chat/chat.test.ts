@@ -285,7 +285,8 @@ describe('messages', () => {
     const list = async (token: string) => (await api<{ channels: ChannelSummary[] }>('GET', '/channels', token)).body.channels;
     expect((await list(ala.token)).find((c) => c.id === id)!.lastMessage).toBeNull();
 
-    const root = (await api<{ message: Message }>('POST', `/channels/${id}/messages`, ala.token, { body: `**Deploy** notes for ${mentionMarkup('user', bob.id, 'Bob')}:\n- [docs](https://x.test)` })).body.message;
+    const root = (await api<{ message: Message }>('POST', `/channels/${id}/messages`, ala.token, { body: `**Deploy** notes for ${mentionMarkup('user', bob.id, 'Bob')}:\n- [docs](https://x.test)` }))
+      .body.message;
     const preview = (await list(bob.token)).find((c) => c.id === id)!.lastMessage!;
     expect(preview).toMatchObject({ id: root.id, author: { kind: 'user', id: ala.id }, text: 'Deploy notes for @Bob: docs', attachments: 0 });
 

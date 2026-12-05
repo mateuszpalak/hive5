@@ -107,7 +107,11 @@ function Tile({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean
           {live && <StatusDot status={live} className="absolute -right-0.5 -bottom-0.5 size-3 ring-2 ring-sidebar" />}
           {unread > 0 && (
             <span aria-hidden className="absolute -top-1 -right-1.5">
-              {mentions > 0 ? <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-2xs shadow-none ring-2 ring-sidebar" /> : <CountBadge count={unread} tone="quiet" className="ring-2 ring-sidebar" />}
+              {mentions > 0 ? (
+                <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-2xs shadow-none ring-2 ring-sidebar" />
+              ) : (
+                <CountBadge count={unread} tone="quiet" className="ring-2 ring-sidebar" />
+              )}
             </span>
           )}
         </span>
