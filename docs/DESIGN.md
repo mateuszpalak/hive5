@@ -55,7 +55,10 @@ touch screens, flat surfaces with hairline strokes.
 The app window is two planes, nothing more (D68, a code editor / a chat app):
 
 - **The chrome**: the sidebar, the top bar (the macOS title bar row) and the status bar, on
-  `bg-sidebar`. On phones the top bar, the bottom tab bar and the drawer use the same tone.
+  `bg-sidebar`. On phones the top bar, the bottom tab bar and the drawer use the same tone. The bottom
+  tab bar steps aside while the on-screen keyboard is up (a focused text field and a viewport at
+  least 150 px shorter, `useSoftKeyboardOpen` in `lib/soft-keyboard.ts`) and comes back on blur, with
+  no transition (the keyboard already animates).
 - **The content plane**: `<main>` on flat `bg`, one step lighter than the chrome. That tone step is
   the only separation: no border, no rounded "sheet" outline, no shadow, no gap frame around the
   content.
@@ -225,7 +228,9 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   wraps; nothing scrolls sideways.
 - **On a phone the filters are one line** (below `sm`), like the section tabs: however many pills or
   selects a view has, they stay in one line that scrolls sideways inside the toolbar (never the
-  page), with a fade and a chevron at the clipped edge, and the selected pill is scrolled into view.
+  page), with a fade and a chevron at the clipped edge, and the active filter is scrolled into view
+  (on load and when it changes): a selected pill by itself, a `Select` off its "all" value when the
+  view marks it `data-filter-active` (Tasks, workflow runs, code search).
   Under a search field the filter line takes its own row; without a search it shares the row with
   the actions when they fit (at least 10 rem for the filters). Every filter stays reachable: by
   swiping, by the chevrons, by Tab / ←/→. Filters keep their natural width there (no squeezed

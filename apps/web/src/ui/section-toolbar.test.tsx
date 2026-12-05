@@ -121,5 +121,76 @@ describe('SectionToolbar', () => {
       rerender(<Filters value="all" />);
       expect(box.scrollLeft).toBe(0);
     });
+
+    const SELECTS = ['assignee', 'label', 'source', 'priority', 'due', 'board'];
+    function Selects({ active = [] }: { active?: string[] }) {
+      return (
+        <SectionToolbar
+          search={{ value: '', onChange: () => {}, placeholder: 'Search tasks…', label: 'Search tasks' }}
+          filters={SELECTS.map((id) => (
+            <select key={id} aria-label={id} data-filter-active={active.includes(id) || undefined} />
+          ))}
+        />
+      );
+    }
+    /** the prototype in the DOM's chain that defines `key` (it differs between DOM implementations) */
+    function owner(key: string): HTMLElement {
+      let proto: object | null = HTMLElement.prototype;
+      while (proto && !Object.prototype.hasOwnProperty.call(proto, key)) proto = Object.getPrototypeOf(proto) as object | null;
+      return (proto ?? HTMLElement.prototype) as HTMLElement;
+    }
+    /** the same 200 px box over six 100 px selects; layout is stubbed on the prototype, so it holds from the first render */
+    function stubSelectLayout() {
+      const box = { clientWidth: 200, scrollWidth: 600 };
+      const scrollEl = () => document.querySelector<HTMLElement>('[data-filter-scroll]')!;
+      vi.spyOn(owner('clientWidth'), 'clientWidth', 'get').mockImplementation(function (this: Element) {
+        return this.hasAttribute('data-filter-scroll') ? box.clientWidth : 0;
+      });
+      vi.spyOn(owner('scrollWidth'), 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+        return this.hasAttribute('data-filter-scroll') ? box.scrollWidth : 0;
+      });
+      vi.spyOn(owner('getBoundingClientRect'), 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const el = scrollEl();
+        const left = this === el ? 0 : SELECTS.indexOf(this.getAttribute('aria-label') ?? '') * 100 - el.scrollLeft;
+        const width = this === el ? 200 : 100;
+        return { left, right: left + width, top: 0, bottom: 40, width, height: 40, x: left, y: 0, toJSON: () => ({}) };
+      });
+    }
+
+    it('scrolls an active select (data-filter-active) into view on mount and when another turns active', () => {
+      stubSelectLayout();
+      try {
+        const { container, rerender } = render(<Selects active={['due']} />);
+        const box = scrollBox(container);
+        // "due" is the 5th select (400-500 px) and active from the start
+        expect(box.scrollLeft).toBe(500 - 200 + 32);
+        // "assignee" turns active as well: the one that just changed wins, back at the start
+        rerender(<Selects active={['assignee', 'due']} />);
+        expect(box.scrollLeft).toBe(0);
+        // "board" (the last one) joins: scrolled to the end
+        rerender(<Selects active={['assignee', 'due', 'board']} />);
+        expect(box.scrollLeft).toBe(600 - 200 + 32);
+        // no change in what is active: the row stays where the person left it
+        box.scrollLeft = 100;
+        rerender(<Selects active={['assignee', 'due', 'board']} />);
+        expect(box.scrollLeft).toBe(100);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('never scrolls the page, only the row', () => {
+      stubSelectLayout();
+      const pageScroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      const intoView = vi.spyOn(owner('scrollIntoView'), 'scrollIntoView').mockImplementation(() => {});
+      try {
+        const { container } = render(<Selects active={['board']} />);
+        expect(scrollBox(container).scrollLeft).toBe(600 - 200 + 32);
+        expect(pageScroll).not.toHaveBeenCalled();
+        expect(intoView).not.toHaveBeenCalled();
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
   });
 });
