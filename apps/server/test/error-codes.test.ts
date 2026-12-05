@@ -32,7 +32,7 @@ describe('API error codes (PLQ-425)', () => {
   });
 
   it('answers 403 forbidden for a role that is too low', async () => {
-    expectError(await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member), payload: { name: 'Not allowed' } }), 403, 'forbidden');
+    expectError(await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member), payload: { name: 'Not allowed', settings: { githubRepo: 'acme/nope' } } }), 403, 'forbidden');
   });
 
   it('answers 409 conflict for a duplicate', async () => {
