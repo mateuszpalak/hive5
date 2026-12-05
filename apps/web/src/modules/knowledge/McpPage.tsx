@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, KeyRound, Plug, Trash2 } from 'lucide-react';
 import type { ApiTokenInfo } from '@hive/contracts';
 import { formatDate, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Input, ListEmpty, ListGroup, ListRow, Spinner, Tabs, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Input, ListEmpty, ListGroup, ListRow, SettingsWell, Spinner, Tabs, toast } from '@/ui';
 import { useApiTokens, useMcpInfo, useTokenMutations } from './api';
 import { KNOWLEDGE_CONTENT, KnowledgeHeader, ListSection } from './components';
 import { formatDateTime } from './labels';
@@ -27,7 +27,7 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="relative">
-      <pre className="overflow-x-auto rounded-lg border border-border bg-surface-2 p-3 pr-12 font-mono text-xs leading-relaxed scrollbar-thin" aria-label={label}>
+      <pre className="overflow-x-auto rounded-lg border border-border-faint bg-surface p-3 pr-12 font-mono text-xs leading-relaxed scrollbar-thin" aria-label={label}>
         {text}
       </pre>
       <Button
@@ -69,11 +69,11 @@ export function McpPage() {
       <KnowledgeHeader section="mcp" title={tr('mcpServer')} description={tr('connectExternalAgentsEG')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={KNOWLEDGE_CONTENT}>
-          <div className="max-w-3xl space-y-6">
-            <Card>
-              <CardHeader title={tr('1CreateAPersonalToken')} description={tr('theTokenActsOnYour')} />
-              <form
-                className="flex flex-col gap-2 p-4 sm:flex-row"
+          <div className="max-w-3xl space-y-8">
+            {/* step 1: a form well (D69); the new token shows once inside the well, no tinted band */}
+            <ListSection title={tr('1CreateAPersonalToken')} description={tr('theTokenActsOnYour')}>
+              <SettingsWell
+                as="form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!name.trim()) return;
@@ -85,23 +85,24 @@ export function McpPage() {
                     onError: (err) => toast.error(tr('couldNotCreateTheToken'), { description: (err as Error).message }),
                   });
                 }}
+                actions={
+                  <Button type="submit" variant="primary" icon={<KeyRound className="size-4" />} loading={create.isPending} disabled={!name.trim()}>
+                    {tr('createToken')}
+                  </Button>
+                }
               >
-                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('tokenName')} maxLength={80} aria-label={tr('tokenName')} className="flex-1" />
-                <Button type="submit" variant="primary" icon={<KeyRound className="size-4" />} loading={create.isPending} disabled={!name.trim()}>
-                  {tr('createToken')}
-                </Button>
-              </form>
-              {fresh && (
-                <div className="space-y-2 border-t border-border bg-accent-soft/50 p-4">
-                  <p className="text-sm font-medium">{tr('newTokenVisibleOnlyNow')}</p>
-                  <CopyBlock text={fresh} label={tr('token')} />
-                </div>
-              )}
-            </Card>
+                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('tokenName')} maxLength={80} aria-label={tr('tokenName')} />
+                {fresh && (
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium">{tr('newTokenVisibleOnlyNow')}</p>
+                    <CopyBlock text={fresh} label={tr('token')} />
+                  </div>
+                )}
+              </SettingsWell>
+            </ListSection>
 
-            <Card>
-              <CardHeader title={tr('2AddTheServerTo')} description={fresh ? tr('theConfigurationContainsYourNew') : tr('putYourTokenInPlace', { placeholder: tokenPlaceholder() })} />
-              <div className="space-y-3 p-4">
+            <ListSection title={tr('2AddTheServerTo')} description={fresh ? tr('theConfigurationContainsYourNew') : tr('putYourTokenInPlace', { placeholder: tokenPlaceholder() })}>
+              <SettingsWell>
                 <Tabs
                   variant="pill"
                   items={[
@@ -120,10 +121,10 @@ export function McpPage() {
                   </>
                 )}
                 <p className="text-xs text-muted">
-                  {rich('serverAddress', { url: <code className="rounded bg-surface-2 px-1">{url}</code>, header: <code className="rounded bg-surface-2 px-1">Authorization: Bearer</code> })}
+                  {rich('serverAddress', { url: <code className="rounded bg-fill px-1">{url}</code>, header: <code className="rounded bg-fill px-1">Authorization: Bearer</code> })}
                 </p>
-              </div>
-            </Card>
+              </SettingsWell>
+            </ListSection>
 
             <ListSection title={tr('availableTools')}>
               {info.isLoading ? (
@@ -163,7 +164,7 @@ export function McpPage() {
                         </Badge>
                       }
                       actions={
-                        <Button variant="ghost" size="icon" aria-label={tr('revoke', { name: t.name })} onClick={() => setRevoking(t)}>
+                        <Button variant="ghost" size="icon-sm" aria-label={tr('revoke', { name: t.name })} title={tr('revoke', { name: t.name })} onClick={() => setRevoking(t)}>
                           <Trash2 className="size-4" />
                         </Button>
                       }

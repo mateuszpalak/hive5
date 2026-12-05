@@ -71,7 +71,7 @@ export function DocsPage() {
       />
       <div className="flex min-h-0 flex-1">
         {/* wide screens: the tree (scope / project / type / tags) is a pane of the screen (D59); narrower ones open it from "Filters" */}
-        <aside aria-label={t('filterDocuments')} className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-surface px-2 py-3 lg:block">
+        <aside aria-label={t('filterDocuments')} className="hidden w-64 shrink-0 overflow-y-auto border-r border-border-faint px-2 py-3 lg:block">
           {tree$}
         </aside>
         <section className="min-w-0 flex-1 overflow-y-auto">
@@ -118,7 +118,7 @@ function ActiveFilters({ filters, onChange }: { filters: DocFilters; onChange: (
           key={c.key}
           type="button"
           onClick={() => onChange({ ...filters, [c.key]: undefined, ...(c.key === 'scope' ? { projectId: undefined } : {}) })}
-          className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 font-medium text-fg hover:brightness-95"
+          className="inline-flex h-control-sm items-center gap-1 rounded-full border border-border-strong bg-selected px-2.5 font-medium text-fg transition-colors hover:bg-hover"
           aria-label={t('removeTheFilter', { label: c.label })}
         >
           {c.label} <span aria-hidden>×</span>
@@ -231,21 +231,22 @@ function CodeTeaser({ q, mode }: { q: string; mode: DocFilters['mode'] }) {
   const hits = code.data?.hits ?? [];
   if (code.isLoading || hits.length === 0) return null;
   return (
-    <section className="mt-6">
-      <div className="mb-2 flex items-baseline justify-between gap-2 px-1">
-        <h2 className="text-xs font-semibold tracking-wide text-subtle uppercase">{t('inTheCode')}</h2>
+    <ListGroup
+      className="mt-6"
+      aria-label={t('inTheCode')}
+      label={t('inTheCode')}
+      actions={
         <Link to="/knowledge/code" search={{ q, ...(mode ? { mode } : {}) } as never} className="text-xs font-medium text-muted hover:text-fg">
           {t('allResultsInTheCode')}
         </Link>
-      </div>
-      <ListGroup aria-label={t('inTheCode')}>
-        {hits.map((h) => (
-          <li key={h.id}>
-            <CodeHitRow hit={h} query={q} compact />
-          </li>
-        ))}
-      </ListGroup>
-    </section>
+      }
+    >
+      {hits.map((h) => (
+        <li key={h.id}>
+          <CodeHitRow hit={h} query={q} compact />
+        </li>
+      ))}
+    </ListGroup>
   );
 }
 
