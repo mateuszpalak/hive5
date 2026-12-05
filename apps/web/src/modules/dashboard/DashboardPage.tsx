@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
 import { AddDeviceCard, api, useFeature, useSession, ws } from '@/shell';
-import { Button, Card, CardHeader, Dialog, EmptyState, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
+import { Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, ListSection, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
 import { useInboxCount } from './inbox-count';
 import { dashboardMessages } from './messages';
+import { useSpaLinks } from './spa-links';
 
 import { CountersWidget } from './CountersWidget';
 import { DASHBOARD_EVENTS, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
@@ -202,32 +203,26 @@ const ACTIVITY_ICON: Record<DashboardActivityItem['kind'], ReactNode> = {
 
 function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
   const { t } = dashboardMessages.useT();
-  const router = useRouter();
+  const spa = useSpaLinks();
+  // docs/DESIGN.md "Grouped lists" (D69): a flat section with a grouped list; a failure is its red icon, never a fill
   return (
-    <Card>
-      <CardHeader title={t('widget.activity')} />
+    <ListSection title={t('widget.activity')}>
       {items.length === 0 ? (
-        <p className="flex items-center gap-2 p-4 text-sm text-muted">
-          <Activity className="size-4" /> {t('activity.empty')}
-        </p>
+        <ListEmpty icon={<Activity />}>{t('activity.empty')}</ListEmpty>
       ) : (
-        <ol className="space-y-0 p-2">
+        <ListGroup onClick={spa}>
           {items.map((a) => (
-            <li key={a.key}>
-              <button type="button" onClick={() => router.history.push(a.link)} className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2">
-                <span className={`mt-0.5 [&>svg]:size-4 ${a.status === 'failed' ? 'text-danger' : a.status === 'succeeded' ? 'text-success' : 'text-muted'}`}>
-                  {a.status === 'failed' ? <XCircle /> : ACTIVITY_ICON[a.kind]}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{a.title}</span>
-                  {a.detail && <span className="block truncate text-xs text-muted">{a.detail}</span>}
-                </span>
-                <span className="shrink-0 text-xs text-muted">{when(a.at)}</span>
-              </button>
-            </li>
+            <ListRow
+              key={a.key}
+              href={a.link}
+              leading={<span className={cn('[&>svg]:size-4', a.status === 'failed' ? 'text-danger' : 'text-muted')}>{a.status === 'failed' ? <XCircle /> : ACTIVITY_ICON[a.kind]}</span>}
+              title={a.title}
+              {...(a.detail ? { description: a.detail } : {})}
+              meta={<span className="tabular-nums">{when(a.at)}</span>}
+            />
           ))}
-        </ol>
+        </ListGroup>
       )}
-    </Card>
+    </ListSection>
   );
 }
