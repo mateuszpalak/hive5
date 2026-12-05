@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import type { Json } from '@hive/contracts';
+import { canConfigureInstallation, canManageInstallation, CREDENTIAL_SETTINGS_KINDS, roleAtLeast, type Json, type MarketplaceActor } from '@hive/contracts';
 import { semverSchema, slugSchema } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound, sm } from '../../sdk.ts';
-import { CATALOG_KINDS, ORG_ITEM_KINDS } from './kinds.ts';
+import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
+import { CATALOG_KINDS, ORG_ITEM_KINDS, type CatalogKind } from './kinds.ts';
 import type { OrgItems } from './org-items.ts';
 import type { TemplateChannels } from './template-channels.ts';
 import type { MarketplaceServiceImpl } from './service.ts';
@@ -22,6 +22,22 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     const org = auth.org(req);
     return { id: user.id, name: user.name, role: org.role };
   };
+
+  // D74: members install, update and create; the installer or an admin manages an installation;
+  // app / provider settings (org credentials) stay admin only. Rules: @hive/contracts marketplace-permissions.
+  async function installerOf(orgId: string, kind: CatalogKind, slug: string): Promise<{ kind: CatalogKind; installedBy: string | null }> {
+    const found = await service.installer({ orgId, kind, slug });
+    if (!found) throw notFound(sm('itemNotInstalled', { slug }));
+    return { kind, installedBy: found.installedBy };
+  }
+  async function assertCanManage(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
+    if (!canManageInstallation(who, await installerOf(orgId, kind, slug))) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));
+  }
+  async function assertCanConfigure(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
+    const installation = await installerOf(orgId, kind, slug);
+    if (canConfigureInstallation(who, installation)) return;
+    throw forbidden(CREDENTIAL_SETTINGS_KINDS.includes(kind) ? sm('onlyAdminAppSettings') : sm('onlyInstallerOrAdminSettings'));
+  }
 
   // ---- catalog ---------------------------------------------------------------------------------
 
@@ -61,33 +77,38 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
 
   app.get('/updates', member, async (req) => ({ updates: await service.listUpdates({ orgId: auth.org(req).id }) }));
 
-  app.post('/installations', admin, async (req, reply) => {
+  app.post('/installations', member, async (req, reply) => {
     const body = z.object({ kind: kindSchema, slug: slugSchema, version: semverSchema.optional() }).parse(req.body);
-    const result = await service.installWithPlan({ orgId: auth.org(req).id, actingUserId: auth.user(req).id, ...body });
+    const result = await service.installWithPlan({ orgId: auth.org(req).id, actingUserId: auth.user(req).id, actor: actor(req), ...body });
     reply.code(201);
     return result;
   });
 
-  app.post('/installations/:kind/:slug/update', admin, async (req) => {
+  app.post('/installations/:kind/:slug/update', member, async (req) => {
     const { kind, slug } = itemParams.parse(req.params);
     const { version } = z.object({ version: semverSchema.optional() }).parse(req.body ?? {});
-    return service.update({ orgId: auth.org(req).id, kind, slug, actingUserId: auth.user(req).id, ...(version ? { version } : {}) });
+    return service.update({ orgId: auth.org(req).id, kind, slug, actingUserId: auth.user(req).id, actor: actor(req), ...(version ? { version } : {}) });
   });
 
-  app.patch('/installations/:kind/:slug', admin, async (req) => {
+  app.patch('/installations/:kind/:slug', member, async (req) => {
     const { kind, slug } = itemParams.parse(req.params);
     const body = z.object({ enabled: z.boolean().optional(), settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional() }).parse(req.body);
     const orgId = auth.org(req).id;
     const actingUserId = auth.user(req).id;
+    const who = actor(req);
     if (body.enabled === undefined && !body.settings) throw badRequest(sm('nothingChange'));
-    let installation = body.settings ? await service.updateSettings({ orgId, kind, slug, patch: body.settings as Record<string, Json>, actingUserId }) : null;
+    if (body.settings) await assertCanConfigure(who, orgId, kind, slug);
+    if (body.enabled !== undefined) await assertCanManage(who, orgId, kind, slug);
+    const readerId = roleAtLeast(who.role, 'admin') ? {} : { readerId: who.id };
+    let installation = body.settings ? await service.updateSettings({ orgId, kind, slug, patch: body.settings as Record<string, Json>, actingUserId, ...readerId }) : null;
     if (body.enabled !== undefined) installation = await service.setEnabled({ orgId, kind, slug, enabled: body.enabled, actingUserId });
     return { installation };
   });
 
-  app.get('/installations/:kind/:slug/settings', admin, async (req) => {
+  app.get('/installations/:kind/:slug/settings', member, async (req) => {
     const { kind, slug } = itemParams.parse(req.params);
     const orgId = auth.org(req).id;
+    await assertCanConfigure(actor(req), orgId, kind, slug);
     const item = await service.getInstalledItem({ orgId, kind, slug });
     if (!item) throw notFound(sm('itemNotInstalled', { slug }));
     const fields = await service.settingsFields({ orgId, kind, slug });
@@ -100,10 +121,10 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     return { result: await service.testConnection({ orgId: auth.org(req).id, slug }) };
   });
 
-  app.delete('/installations/:kind/:slug', admin, async (req) => {
+  app.delete('/installations/:kind/:slug', member, async (req) => {
     const { kind, slug } = itemParams.parse(req.params);
     const { force } = z.object({ force: z.enum(['1', 'true', '0', 'false']).optional() }).parse(req.query);
-    return service.uninstallDetailed({ orgId: auth.org(req).id, kind, slug, actingUserId: auth.user(req).id, force: force === '1' || force === 'true' });
+    return service.uninstallDetailed({ orgId: auth.org(req).id, kind, slug, actingUserId: auth.user(req).id, actor: actor(req), force: force === '1' || force === 'true' });
   });
 
   // ---- org items (create your own) ---------------------------------------------------------------

@@ -32,6 +32,9 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
   const [pickedId, setPickedId] = useState<Id | null>(null);
   const agent = (pickedId ? agents.find((a) => a.id === pickedId) : undefined) ?? defaultAgent(agents, settings.askAgentId?.[org.id], project?.id ?? null);
   const [text, setText] = useState('');
+  // the "/" hint is for when the cursor is elsewhere: hidden while the field has focus or text
+  const [focused, setFocused] = useState(false);
+  const showHint = !focused && !text;
   const stay = settings.askStay === true;
   const [runs, setRuns] = useState<AskProgress[]>([]);
   const busy = runs.some((r) => r.status === 'sending');
@@ -129,9 +132,11 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             maxLength={8000}
             placeholder={agent ? t('ask.placeholderAgent', { name: agent.name }) : t('ask.placeholder')}
-            aria-describedby={`${ids}-hint`}
+            aria-describedby={showHint ? `${ids}-hint` : undefined}
             className="field-sizing-content block max-h-48 min-h-12 w-full resize-none bg-transparent px-2 pt-1.5 pb-1 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:text-subtle pointer-coarse:text-base"
           />
           <div className="flex flex-wrap items-center gap-1.5">
@@ -161,9 +166,11 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
               )}
             />
             <span className="flex-1" />
-            <span id={`${ids}-hint`} className="hidden items-center gap-1.5 text-xs text-muted md:inline-flex">
-              {rich('ask.hint', { key: <Kbd>/</Kbd> })}
-            </span>
+            {showHint && (
+              <span id={`${ids}-hint`} className="hidden items-center gap-1.5 text-xs text-muted md:inline-flex">
+                {rich('ask.hint', { key: <Kbd>/</Kbd> })}
+              </span>
+            )}
             {/* the switch and "Send" stay together on the right when the row wraps on a phone */}
             <span className="ml-auto inline-flex items-center gap-1.5">
               <label className="inline-flex cursor-pointer items-center gap-2 pl-1 text-xs text-muted">

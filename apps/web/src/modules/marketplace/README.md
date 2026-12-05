@@ -17,8 +17,9 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
   `/marketplace/item/$kind/$slug` (detail: description, dependencies, changes, files, settings of providers and automations),
   `/marketplace/create/$kind` and `/marketplace/edit/$id` (markdown editors for skill / guideline,
   "Publish to the organization marketplace").
-- Nav badge = number of available updates (admins). An app's item page keeps install, uninstall,
-  on/off and the version; its settings (secrets write-only, webhook URL, test connection, project
+- Nav badge = number of available updates (every member, D74). Members install and update; the
+  installer or an admin turns an installation off or uninstalls it (`permissions.ts`, D74). An app's item page keeps install, uninstall,
+  on/off and the version; its settings (admins only, the page tells a member so) (secrets write-only, webhook URL, test connection, project
   mapping) live only in Settings → "Integrations" (automations module), and the item page links there
   instead of a "Settings" tab (PLQ-599, PLQ-596 d1). Providers and automations keep the "Settings" tab. `MarketplaceRealtime` invalidates queries on
   `marketplace.*` WS events.
