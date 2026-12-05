@@ -307,6 +307,11 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   (the value on the right in tabular numerals), not big tiles; a state is a chip, an error its red
   icon. Only a box that holds actions is a `card-quiet` (the decision card, "First steps"), and the
   Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
+- **The Inbox** (like an issue tracker's): a `ListGroup` of rows in the `ListRow` look (kind icon in
+  `card-quiet-icon`, title, a "from: preview" line, time, unread dot, a `waiting` chip when it needs a
+  decision) on the left; the detail pane on the right is flat (no box, a hairline on its left),
+  sticks while the list scrolls and scrolls its own conversation; on a phone it is a full view with
+  its header pinned on top. Decision content is the module's quiet card; empties are `ListEmpty`.
 - **Version history** (the channel document): the versions are a `ListGroup` (the author's avatar, the time as
   meta, the selected one `bg-selected`); the diff is flat (counts as muted text, the lines in a `bg-fill` well,
   only the inserted / deleted lines keep their colours).
