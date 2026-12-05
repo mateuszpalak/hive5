@@ -87,14 +87,10 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
   const busy = decide.isPending;
 
   return (
-    <section
-      ref={ref}
-      aria-labelledby={`proposal-${p.id}`}
-      className={cn('overflow-hidden rounded-xl border border-border-faint text-[13px]', highlighted && 'ring-2 ring-accent/40 ring-offset-2 ring-offset-bg')}
-    >
+    <section ref={ref} aria-labelledby={`proposal-${p.id}`} className={cn('card-quiet overflow-hidden text-[13px]', highlighted && 'ring-2 ring-accent/40 ring-offset-2 ring-offset-bg')}>
       <header className="flex items-start gap-3 border-b border-border-faint px-4 py-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-fill text-muted" aria-hidden>
-          <FileDiff className="size-4" />
+        <span className="card-quiet-icon" aria-hidden>
+          <FileDiff />
         </span>
         <div className="min-w-0 flex-1">
           <h3 id={`proposal-${p.id}`} className="text-sm leading-snug font-semibold text-balance">

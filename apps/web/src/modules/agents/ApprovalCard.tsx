@@ -119,11 +119,17 @@ export function ApprovalCard({
   return (
     <section
       aria-label={t(approval.kind === 'tool' ? 'approval.labelTool' : 'approval.labelDecision', { title: approval.title })}
-      // docs/DESIGN.md: a neutral card; waiting and high risk are chips, never a tint or a coloured border
-      className={cn(!bare && 'rounded-xl border border-border bg-surface shadow-raised', !bare && (inChat ? 'p-3' : 'p-4'))}
+      // docs/DESIGN.md: the quiet card (D70); waiting and high risk are chips, never a tint or a coloured border
+      className={cn(!bare && 'card-quiet', !bare && (inChat ? 'p-3' : 'p-4'))}
     >
       <div className="flex items-start gap-3">
-        {bare ? null : showAgent && agent ? <AgentAvatar agent={agent} size="sm" /> : <Hand className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />}
+        {bare ? null : showAgent && agent ? (
+          <AgentAvatar agent={agent} size="sm" />
+        ) : (
+          <span className="card-quiet-icon" aria-hidden>
+            <Hand />
+          </span>
+        )}
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">
@@ -151,7 +157,7 @@ export function ApprovalCard({
           </div>
           <RiskChips risk={risk} />
           {detailInline && (
-            <div className="max-h-64 overflow-y-auto rounded-lg bg-surface-2 p-3 text-sm scrollbar-thin">
+            <div className="max-h-64 overflow-y-auto rounded-lg bg-fill p-3 text-sm scrollbar-thin">
               <Markdown>{approval.detail}</Markdown>
             </div>
           )}
@@ -163,11 +169,11 @@ export function ApprovalCard({
               </summary>
               <div className="mt-1.5 space-y-2">
                 {inChat && approval.detail && (
-                  <div className="max-h-56 overflow-y-auto rounded-lg bg-surface-2 p-3 scrollbar-thin">
+                  <div className="max-h-56 overflow-y-auto rounded-lg bg-fill p-3 scrollbar-thin">
                     <Markdown>{approval.detail}</Markdown>
                   </div>
                 )}
-                {hasInput && <pre className="max-h-48 overflow-auto rounded-lg border border-border bg-surface-2 p-2 font-mono text-xs scrollbar-thin">{pretty(approval.input)}</pre>}
+                {hasInput && <pre className="max-h-48 overflow-auto rounded-lg bg-fill p-2 font-mono text-xs scrollbar-thin">{pretty(approval.input)}</pre>}
               </div>
             </details>
           )}
@@ -275,7 +281,7 @@ export function ApprovalOutcomeLine({ approval, agentName }: { approval: AgentAp
           ? { icon: <XCircle className="size-4 text-danger" />, text: t('rejected') }
           : { icon: <Ban className="size-4 text-subtle" />, text: t('expired') };
   return (
-    <p className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-1.5 text-sm text-muted" title={approval.comment ?? undefined}>
+    <p className="card-quiet flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm text-muted" title={approval.comment ?? undefined}>
       <span className="shrink-0" aria-hidden>
         {what.icon}
       </span>

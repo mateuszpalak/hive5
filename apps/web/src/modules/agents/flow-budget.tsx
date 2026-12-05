@@ -87,9 +87,11 @@ function FlowStop({
   const canDecide = payerId === user.id || hasRole('admin');
   const continueLabel = flowContinueLabel(stop);
   return (
-    <section aria-label={label} className={cn('rounded-xl border border-border-faint', inChat ? 'p-3' : 'p-4')}>
+    <section aria-label={label} className={cn('card-quiet', inChat ? 'p-3' : 'p-4')}>
       <div className="flex items-start gap-3">
-        <Gauge className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
+        <span className="card-quiet-icon" aria-hidden>
+          <Gauge />
+        </span>
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">{meta}</p>

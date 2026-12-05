@@ -402,6 +402,13 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   the same shimmer.
 - **Work blocks** (an agent's steps under its reply) are quiet cards: the faint stroke, radius 12,
   13 px, no shadow; the summary line folds the steps.
+- **Cards under a message** share that look through one class, `card-quiet` (faint stroke, radius 12,
+  no fill, no shadow): approvals, the plan, limit pauses, the chain brake, the flow budget, proposals,
+  workflow gates, choice questions, the feedback form, review lines, "did not start on your account"
+  and the one-line outcome of a decided card. A leading icon sits in `card-quiet-icon` (32 px tile,
+  the faint fill, a muted 16 px icon). Pending and decided differ by chips and text (a "Waiting for
+  you" chip and buttons vs a one-line outcome with its icon), never by a fill; wells inside the card
+  (a plan, tool input) use `bg-fill`.
 - **Empty conversation.** The intro stays: a big avatar (an agent's bee) or #, the name, one line;
   a brand-new conversation gets the plush welcome.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
