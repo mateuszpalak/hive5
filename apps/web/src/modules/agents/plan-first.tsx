@@ -105,7 +105,7 @@ function PlanOutcomeLine({ plan, showPlan = true }: { plan: RunPlan; showPlan?: 
   const { user } = useSession();
   const Icon = plan.status === 'approved' ? Check : plan.status === 'revision_requested' ? PencilLine : CircleSlash;
   return (
-    <details className="group/plan rounded-lg border border-border bg-surface-2/60 text-sm text-muted">
+    <details className="group/plan card-quiet text-sm text-muted">
       <summary className={cn('flex min-w-0 list-none items-center gap-2 px-3 py-1.5 select-none [&::-webkit-details-marker]:hidden', showPlan && 'cursor-pointer hover:text-fg')}>
         <Icon className={cn('size-4 shrink-0', plan.status === 'approved' && 'text-success')} aria-hidden />
         <span className="min-w-0 flex-1 truncate">
@@ -115,7 +115,7 @@ function PlanOutcomeLine({ plan, showPlan = true }: { plan: RunPlan; showPlan?: 
         {showPlan && <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/plan:rotate-90" aria-hidden />}
       </summary>
       {showPlan && (
-        <div className="max-h-80 overflow-y-auto border-t border-border px-3 py-2 text-fg scrollbar-thin">
+        <div className="max-h-80 overflow-y-auto border-t border-border-faint px-3 py-2 text-fg scrollbar-thin">
           <Markdown>{plan.markdown}</Markdown>
         </div>
       )}
@@ -153,12 +153,13 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
   const feedback = text.trim();
 
   return (
-    <section
-      aria-label={t('plan.label', { agent: plan.agentName, version: plan.version })}
-      className={cn(!bare && 'rounded-xl border border-border bg-surface shadow-raised', !bare && (inChat ? 'p-3' : 'p-4'))}
-    >
+    <section aria-label={t('plan.label', { agent: plan.agentName, version: plan.version })} className={cn(!bare && 'card-quiet', !bare && (inChat ? 'p-3' : 'p-4'))}>
       <div className="flex items-start gap-3">
-        {!bare && <ListChecks className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />}
+        {!bare && (
+          <span className="card-quiet-icon" aria-hidden>
+            <ListChecks />
+          </span>
+        )}
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">{t('plan.meta', { agent: plan.agentName, when: relativeTime(plan.createdAt) })}</p>
@@ -168,7 +169,7 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
               <Badge tone="neutral">{t('plan.readOnly')}</Badge>
             </div>
           </div>
-          <div className={cn('overflow-y-auto rounded-lg bg-surface-2 p-3 text-sm scrollbar-thin', inChat ? 'max-h-72' : 'max-h-[28rem]')}>
+          <div className={cn('overflow-y-auto rounded-lg bg-fill p-3 text-sm scrollbar-thin', inChat ? 'max-h-72' : 'max-h-[28rem]')}>
             <Markdown>{plan.markdown}</Markdown>
           </div>
           {!canDecide ? (

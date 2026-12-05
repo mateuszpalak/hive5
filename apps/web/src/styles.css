@@ -604,6 +604,33 @@
   }
 }
 
+/*
+ * D70: the quiet card of the conversation, one look for every card under a message (approval,
+ * plan, limit pause, chain brake, flow budget, proposal, workflow gate, choice, feedback, review
+ * lines and the decided one-liners): the faint stroke, radius 12, no fill, no shadow. Pending vs
+ * decided is told by chips and text, never by a fill. Its leading icon sits in a small plain tile
+ * (`card-quiet-icon`: 32 px, radius 8, the faint fill, a muted 16 px icon).
+ */
+@utility card-quiet {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-faint);
+}
+
+@utility card-quiet-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-fill);
+  color: var(--color-muted);
+  & > svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
 @utility scrollbar-thin {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--color-muted) 40%, transparent) transparent;

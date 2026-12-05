@@ -135,7 +135,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
 
   return (
     // D70: a quiet card in the transcript: the faint stroke, radius 12, 13 px, no shadow; the summary line folds the steps
-    <div className="mt-1.5 w-full max-w-2xl overflow-hidden rounded-xl border border-border-faint text-[13px]" data-testid="agent-work-block">
+    <div className="card-quiet mt-1.5 w-full max-w-2xl overflow-hidden text-[13px]" data-testid="agent-work-block">
       <SummaryLine summary={summary} active={active} open={open} now={now} panelId={panelId} onToggle={() => setOpen((o) => !o)} />
       <Announcer summary={summary} active={active} />
       <Collapse open={open}>
@@ -250,7 +250,7 @@ function PrivateWorkLine({ summary: s, active, now }: { summary: AgentRunWorkSum
   const time = shortDuration(spanMs(s.startedAt, active ? null : s.finishedAt, now));
   return (
     <div className="mt-1.5 w-full max-w-2xl" data-testid="agent-work-private">
-      <p className="flex min-w-0 items-center gap-1.5 rounded-xl border border-border-faint px-3 py-2 text-[13px] text-muted" title={tr('work.privateHint')}>
+      <p className="flex min-w-0 items-center gap-1.5 card-quiet px-3 py-2 text-[13px] text-muted" title={tr('work.privateHint')}>
         <StateIcon active={active} blocked={false} failed={failed} cancelled={cancelled} errors={0} />
         <span className="min-w-0 truncate font-medium text-fg">{active ? tr('work.working') : time ? tr('work.worked', { time }) : tr('work.workedNoTime')}</span>
         {failed && <Sep className="text-danger">{tr('work.failed')}</Sep>}
