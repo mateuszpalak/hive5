@@ -321,6 +321,34 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   meta, the selected one `bg-selected`); the diff is flat (counts as muted text, the lines in a `bg-fill` well,
   only the inserted / deleted lines keep their colours).
 
+## First-run onboarding (D76)
+
+The full-screen setup a person sees once after their first sign-in (`app/onboarding`), and the
+project step alone when their org has no project left.
+
+- **A brand moment, calm.** The `bg-honeycomb` plane of login and first run, no shell. A 56 px header
+  with the logo and "Hive5" (Nunito), the progress in the middle (desktop) or on the right (phone):
+  a short honey segment per counted step (`bg-accent` reached, the ink at 12 % ahead) and "Step 2 of
+  5"; Welcome says "About two minutes", Done "All set". "Finish later" (ghost) sits at the right once
+  the project step is behind.
+- **One column, max 36 rem**, content from the top (not centred vertically). Each step: a Nunito
+  title (`text-2xl`, `sm:text-3xl`, extra bold) and a muted 15 px lead, then the step's own content in
+  the app's ordinary parts (`Field`, `Input`, grouped lists, `bg-fill` wells, quiet bee cards). The
+  plush bee (`PlushArt`) appears only on Welcome and Done.
+- **The footer is the only action row** (D63 in spirit): `[Back]` (ghost, arrow; the arrow alone on
+  phones) at the left; `[Finish later]` (phone only), `[Skip for now]` (ghost, optional steps that are
+  not done yet) and the primary at the right. The primary is a `size="lg"` submit of the step's form,
+  so Enter works in every field; it says what happens ("Create project", "Use Online shop", "Add 2
+  agents", "Invite") and is off until the step can go on. Done has no footer: its two buttons ("Go to
+  the Dashboard", "Talk to <agent>") are in the content.
+- **Choices**: a project is a radio row in a grouped list (honey dot when picked, arrow keys move);
+  an agent template is a bee card that toggles (`aria-pressed`), picked = a honey outline, never a
+  fill; at most three, the rest dim.
+- **Motion**: each step rises in with `motion-pop` (6 px and a fade, opacity only under reduced
+  motion); the bee bobs (`PlushArt`). Focus moves to the new step's heading.
+- No toasts for success inside the flow (they would cover the footer on phones); Done summarises
+  what was set up and what was left for later.
+
 ## Empty states
 
 - **Inside a list** (no items, nothing matches the filter): `<ListEmpty action={…}>` from `@/ui`:
