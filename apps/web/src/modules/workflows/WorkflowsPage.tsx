@@ -366,7 +366,7 @@ export function WorkflowsPage() {
           filters={
             <>
               <ProjectScopeSelect state={scope} />
-              <Select aria-label={tr('filterStatus')} className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <Select aria-label={tr('filterStatus')} data-filter-active={!!status || undefined} className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="">{tr('allStatuses')}</option>
                 <option value="active">{tr('active')}</option>
                 <option value="blocked">{tr('waitingForADecision3')}</option>
