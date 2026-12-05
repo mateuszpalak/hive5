@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, type HTMLAttributes } from 'react';
 import { Minus, SignalHigh, SignalLow, SignalMedium, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { Actor, Id, TaskPriority, TaskSourceKind } from '@hive/contracts';
 import { Avatar, Badge, cn } from '@/ui';
@@ -41,16 +41,34 @@ export function SourceBadge({ kind, className }: { kind: TaskSourceKind; classNa
   );
 }
 
+/**
+ * A small meta chip on a card or a property (labels, due date, board): 20 px, the faint stroke,
+ * 11 px muted text, a 12 px icon. Static metadata, so not a pill (docs/DESIGN.md "Three control heights").
+ */
+export function MetaChip({ children, className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      className={cn(
+        'inline-flex h-5 max-w-40 min-w-0 items-center gap-1 rounded-md border border-border-faint bg-fill px-1.5 text-xs font-medium whitespace-nowrap text-muted [&>svg]:size-3 [&>svg]:shrink-0',
+        className,
+      )}
+      {...rest}
+    >
+      {children}
+    </span>
+  );
+}
+
 export function LabelChip({ label, onRemove }: { label: string; onRemove?: () => void }) {
   return (
-    <span className="inline-flex max-w-40 items-center gap-1 rounded-md border border-border bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">
+    <MetaChip>
       <span className="truncate">{label}</span>
       {onRemove && (
-        <button type="button" onClick={onRemove} className="-mr-0.5 rounded px-0.5 text-subtle hover:text-danger" aria-label={t('removeLabel', { label })}>
+        <button type="button" onClick={onRemove} className="-mr-0.5 rounded-sm px-0.5 text-subtle hover:text-danger" aria-label={t('removeLabel', { label })}>
           ×
         </button>
       )}
-    </span>
+    </MetaChip>
   );
 }
 

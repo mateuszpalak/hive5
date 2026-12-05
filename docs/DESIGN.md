@@ -272,6 +272,14 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   Marketplace browse tiles, image grids in Files. They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
 
+- **Kanban boards** (Tasks, like an issue tracker): a column is a flat lane on the content plane, no box: a
+  32 px header row (status dot, name, a small count chip, a quiet "+"), then the cards. A card is a
+  quiet card (`bg-surface`, `border-border-faint`, radius 12, no shadow at rest; hover adds the
+  stronger stroke and the hover overlay; only the drag overlay floats with `shadow-lifted`); labels,
+  due date, source and board are 20 px chips. An empty lane is a small hint in the faint well (like
+  `ListEmpty`), never a dashed box. On a phone the lanes scroll sideways with snap. The task panel
+  is flat sections (`ListSection`), its properties one grouped well, its comments chat bubbles (D70).
+
 - **Settings sections** (D69): a Settings panel is flat sections on the content plane, never a
   `Card`: `<ListSection title description actions>` for the heading (a section switch or a state chip
   goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
