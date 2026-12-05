@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_APPEARANCE_DEFAULTS, chatAppearanceOf } from './chat-appearance.ts';
+import { CHAT_APPEARANCE_DEFAULTS, CHAT_APPEARANCE_VERSION, chatAppearanceOf } from './chat-appearance.ts';
 
 describe('chatAppearanceOf', () => {
   it('defaults to bubbles, M, comfortable, no wallpaper', () => {
@@ -14,6 +14,10 @@ describe('chatAppearanceOf', () => {
       density: 'compact',
       wallpaper: 'meadow',
     });
+  });
+
+  it('reads the look without the stored version marker (D72)', () => {
+    expect(chatAppearanceOf({ chatAppearance: { layout: 'flat', version: CHAT_APPEARANCE_VERSION } })).toEqual({ ...CHAT_APPEARANCE_DEFAULTS, layout: 'flat' });
   });
 
   it('ignores a stored value that is not an object', () => {

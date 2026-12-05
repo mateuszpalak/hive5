@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { CHAT_APPEARANCE_DEFAULTS, type ChatAppearance } from '@hive/contracts';
+import { CHAT_APPEARANCE_DEFAULTS, CHAT_APPEARANCE_VERSION, type ChatAppearance } from '@hive/contracts';
 
 const session = { settings: {} as Record<string, unknown>, updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}) };
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => session }));
@@ -16,12 +16,24 @@ afterEach(() => {
 });
 
 describe('useChatAppearance', () => {
-  it('reads the stored look and saves every field on a change (the server replaces the object)', () => {
+  it('reads the stored look and saves every field with the version on a change (the server replaces the object)', () => {
     session.settings = { chatAppearance: { layout: 'bubbles', wallpaper: 'nope' } };
     const { result } = renderHook(() => useChatAppearance());
     expect(result.current[0]).toEqual({ ...CHAT_APPEARANCE_DEFAULTS, layout: 'bubbles' });
     act(() => result.current[1]({ textSize: 'l' }));
-    expect(session.updateSettings).toHaveBeenCalledWith({ chatAppearance: { layout: 'bubbles', textSize: 'l', density: 'comfortable', wallpaper: 'none' } });
+    expect(session.updateSettings).toHaveBeenCalledWith({
+      chatAppearance: { layout: 'bubbles', textSize: 'l', density: 'comfortable', wallpaper: 'none', version: CHAT_APPEARANCE_VERSION },
+    });
+  });
+
+  it('keeps a flat look saved with the version and saves it again with the version (D72)', () => {
+    session.settings = { chatAppearance: { layout: 'flat', textSize: 'm', density: 'compact', wallpaper: 'none', version: CHAT_APPEARANCE_VERSION } };
+    const { result } = renderHook(() => useChatAppearance());
+    expect(result.current[0]).toEqual({ layout: 'flat', textSize: 'm', density: 'compact', wallpaper: 'none' });
+    act(() => result.current[1]({ wallpaper: 'meadow' }));
+    expect(session.updateSettings).toHaveBeenCalledWith({
+      chatAppearance: { layout: 'flat', textSize: 'm', density: 'compact', wallpaper: 'meadow', version: CHAT_APPEARANCE_VERSION },
+    });
   });
 });
 
