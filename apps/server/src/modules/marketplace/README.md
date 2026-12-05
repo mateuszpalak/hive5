@@ -37,7 +37,17 @@ Marketplace (PLAN §6): the catalog from `catalog/` + organization items, instal
 
 ## REST (`/api/marketplace`)
 
-Read = member, install/update/uninstall/settings = admin; org items: any member creates, author or admin edits/publishes.
+Permissions (D74, rules in `@hive/contracts` `marketplace-permissions.ts`):
+
+- read, install, update (also of someone else's installation, also a template installed on the fly): **member**;
+  providers (directly or as a dependency): **admin**;
+- turn on / off, uninstall: **the installer (`installed_by`) or an admin**; `force` past dependents: **admin**;
+- settings of apps and providers (org credentials), `GET .../settings` for them and the connection test: **admin**;
+  settings of other kinds (an automation's pickers): the installer or an admin, and a non-admin picks only channels they can read;
+- catalog status / reload: **admin**;
+- org items: any member creates, the author or an admin edits / publishes / deletes.
+
+Installs, updates and uninstalls are audited the same way whoever does them (`marketplace.install|update|uninstall`).
 
 | method & path | body / query | response |
 |---|---|---|
@@ -77,7 +87,7 @@ The agents, workflows and automations of a template are its dependencies (they a
 | `GET /channels/:channelId/pins` | | `{ pins, template }` |
 | `DELETE /channels/:channelId/pins/:pinId` | | `{ pins }` (writers in the channel) |
 
-The template must be installed; an admin installs it "on the fly" when creating the channel.
+The template must be installed; any member installs it "on the fly" when creating the channel (D74).
 The channel name comes from `namePattern` (slug); a taken name gets the suffix `-2`, `-3` …
 Event `marketplace.channel.pins.changed` (channel recipients).
 
