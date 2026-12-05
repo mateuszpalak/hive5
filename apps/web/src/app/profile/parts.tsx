@@ -42,6 +42,19 @@ export function PresenceLine({ userId, timezone, className }: { userId: Id; time
   );
 }
 
+/** the person's presence as a chip (the profile page header, like the agent page's state chip) */
+export function PresenceBadge({ userId }: { userId: Id }) {
+  const presence: PresenceStatus = usePresence(userId);
+  return (
+    <Badge dot={false}>
+      <span aria-hidden className="inline-flex">
+        <StatusDot status={presence} className="size-1.5" />
+      </span>
+      {STATUS_LABEL[presence]}
+    </Badge>
+  );
+}
+
 /** a labelled line in the profile details (icon + term + value) */
 export function InfoRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (

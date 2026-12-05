@@ -1,17 +1,30 @@
-import { useNavigate, useParams } from '@tanstack/react-router';
-import { Building2, CalendarDays, ChevronRight, Clock, Globe, Mail, UserRoundX } from 'lucide-react';
-import { Avatar, Badge, Card, CardHeader, EmptyState, Spinner, StatusDot, STATUS_LABEL } from '@/ui';
+import type { ReactNode } from 'react';
+import { useParams } from '@tanstack/react-router';
+import { Building2, CalendarDays, Clock, Globe, Mail, UserRoundX } from 'lucide-react';
+import { Avatar, Badge, EmptyState, ListEmpty, ListGroup, ListRow, ListSection, Spinner, StatusDot, STATUS_LABEL } from '@/ui';
 import { useSession } from '../session';
 import { useMemberProfile, useOrgAgents } from './api';
 import { ORG_ROLE_LABEL, localTimeHint, memberSince, statusLine, timeZoneLabel } from './format';
-import { InfoRow, PersonActions, PresenceLine, useMinuteClock } from './parts';
+import { PersonActions, PresenceBadge, useMinuteClock } from './parts';
 import { profileMessages } from './messages';
 
-/** /people/$userId: a person's profile in the current org */
+/** one fact of the "Information" list: a quiet stat row, the label muted on the left, the value on the right */
+function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5">
+      <span className="shrink-0 text-muted [&>svg]:size-4" aria-hidden>
+        {icon}
+      </span>
+      <dt className="min-w-0 flex-1 text-sm text-muted">{label}</dt>
+      <dd className="max-w-full min-w-0 text-sm break-words text-fg sm:text-right">{children}</dd>
+    </div>
+  );
+}
+
+/** /people/$userId: a person's profile in the current org (flat like the agent page, D69) */
 export function PersonPage() {
   const { userId } = useParams({ strict: false }) as { userId: string };
   const { user: me } = useSession();
-  const navigate = useNavigate();
   const q = useMemberProfile(userId);
   const agents = useOrgAgents();
   const now = useMinuteClock();
@@ -33,89 +46,87 @@ export function PersonPage() {
   const isMe = u.id === me.id;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-4 p-4 sm:p-6">
-      <Card className="overflow-hidden">
-        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
-          <Avatar name={u.name} src={u.avatarUrl} size="xl" />
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl leading-tight font-bold break-words">{u.name}</h1>
-            {u.title && <p className="mt-0.5 text-muted">{u.title}</p>}
-            <PresenceLine userId={u.id} timezone={u.timezone} className="mt-2" />
+    <div className="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-6">
+      {/* the page header pattern (flat, like the agent page): avatar, name, title, the presence chip, the actions */}
+      <header data-page-header className="space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Avatar name={u.name} src={u.avatarUrl} size="lg" />
+          {/* phones: the name keeps its room, the chip and the actions wrap to the next row */}
+          <div className="min-w-[min(12rem,60%)] flex-1">
+            <h1 className="text-lg font-semibold break-words sm:text-xl">{u.name}</h1>
+            {u.title && <p className="truncate text-sm text-muted">{u.title}</p>}
           </div>
+          <PresenceBadge userId={u.id} />
           <PersonActions userId={u.id} onProfilePage size="md" />
         </div>
         {status && (
-          <p className="border-t border-border bg-surface-2/60 px-5 py-3 text-sm sm:px-6">
+          <p className="rounded-xl bg-fill px-4 py-2.5 text-sm text-fg">
             <span className="sr-only">{t('statusPrefix')}</span>
             {status}
           </p>
         )}
-      </Card>
+      </header>
 
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Card>
-          <CardHeader title={t('info')} />
-          <dl className="space-y-3 p-4">
-            <InfoRow icon={<Mail />} label={t('email')}>
+      <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
+        <ListSection title={t('info')}>
+          <dl data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+            <Fact icon={<Mail />} label={t('email')}>
               <a href={`mailto:${u.email}`} className="text-accent-hover underline-offset-2 hover:underline dark:text-accent">
                 {u.email}
               </a>
-            </InfoRow>
-            <InfoRow icon={<Building2 />} label={t('orgRole')}>
+            </Fact>
+            <Fact icon={<Building2 />} label={t('orgRole')}>
               {ORG_ROLE_LABEL[m.role]}
-            </InfoRow>
-            <InfoRow icon={<CalendarDays />} label={t('memberSince')}>
+            </Fact>
+            <Fact icon={<CalendarDays />} label={t('memberSince')}>
               {memberSince(m.joinedAt)}
-            </InfoRow>
-            <InfoRow icon={<Globe />} label={t('timezone')}>
+            </Fact>
+            <Fact icon={<Globe />} label={t('timezone')}>
               {u.timezone ? timeZoneLabel(u.timezone, now) : <span className="text-muted">{t('notSet')}</span>}
-            </InfoRow>
+            </Fact>
             {local && (
-              <InfoRow icon={<Clock />} label={t('localTime')}>
+              <Fact icon={<Clock />} label={t('localTime')}>
                 <span className="tabular-nums">{local.time}</span>
                 {local.diff && <span className="text-muted"> · {local.diff}</span>}
-              </InfoRow>
+              </Fact>
             )}
           </dl>
-        </Card>
+        </ListSection>
 
-        <Card>
-          <CardHeader title={isMe ? t('agents.mine') : t('agents.theirs')} description={owned.length && !isMe ? t('agents.theirsDescription') : undefined} />
+        <ListSection title={isMe ? t('agents.mine') : t('agents.theirs')} description={owned.length && !isMe ? t('agents.theirsDescription') : undefined}>
           {agents.isLoading ? (
-            <div className="grid h-24 place-items-center">
+            <div className="grid h-24 place-items-center rounded-xl bg-fill">
               <Spinner className="size-5" />
             </div>
           ) : owned.length === 0 ? (
-            <p className="p-4 text-sm text-muted">{isMe ? t('agents.mineEmpty') : t('agents.theirsEmpty')}</p>
+            <ListEmpty>{isMe ? t('agents.mineEmpty') : t('agents.theirsEmpty')}</ListEmpty>
           ) : (
-            <ul className="divide-y divide-border">
+            <ListGroup aria-label={isMe ? t('agents.mine') : t('agents.theirs')}>
               {owned.map((a) => (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2"
-                    onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: a.id } } as never)}
-                  >
-                    <Avatar name={a.name} src={a.avatar} slug={a.slug} kind="agent" size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{a.name}</span>
-                      <span className="block truncate text-xs text-muted">{a.role || t('agent')}</span>
-                    </span>
-                    {a.disabledAt ? (
+                <ListRow
+                  key={a.id}
+                  to="/agents/$agentId"
+                  params={{ agentId: a.id }}
+                  leading={<Avatar name={a.name} src={a.avatar} slug={a.slug} kind="agent" size="sm" />}
+                  title={a.name}
+                  description={a.role || t('agent')}
+                  meta={
+                    a.disabledAt ? (
                       <Badge tone="danger">{t('disabled')}</Badge>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                        <StatusDot status={a.status} className="size-2" />
-                        <span className="hidden sm:inline">{STATUS_LABEL[a.status]}</span>
-                      </span>
-                    )}
-                    <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
-                  </button>
-                </li>
+                      <Badge dot={false}>
+                        <span aria-hidden className="inline-flex">
+                          <StatusDot status={a.status} className="size-1.5" pulse={false} />
+                        </span>
+                        {STATUS_LABEL[a.status]}
+                      </Badge>
+                    )
+                  }
+                />
               ))}
-            </ul>
+            </ListGroup>
           )}
-        </Card>
+        </ListSection>
       </div>
     </div>
   );

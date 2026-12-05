@@ -307,6 +307,11 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   (the value on the right in tabular numerals), not big tiles; a state is a chip, an error its red
   icon. Only a box that holds actions is a `card-quiet` (the decision card, "First steps"), and the
   Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
+- **A person's profile, a Marketplace item, Support** follow the agent page: a flat header (avatar or
+  item icon, name, a muted line, chips, the main action on the right), then `ListSection`s: facts
+  are a grouped `dl` well (the term muted), steps and links are rows, a form (the problem report,
+  an item's version and installation) is a `SettingsWell` with its actions in the footer. The
+  profile card is the same, without inner hairlines.
 - **The Inbox** (like an issue tracker's): a `ListGroup` of rows in the `ListRow` look (kind icon in
   `card-quiet-icon`, title, a "from: preview" line, time, unread dot, a `waiting` chip when it needs a
   decision) on the left; the detail pane on the right is flat (no box, a hairline on its left),

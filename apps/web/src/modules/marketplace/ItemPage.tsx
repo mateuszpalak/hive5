@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ArrowUpCircle, ArrowUpRight, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
 import { ApiError, useSession } from '@/shell';
-import { Badge, Button, Collapse, ConfirmDialog, EmptyState, FullPageSpinner, ListGroup, ListRow, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
+import { Badge, Button, Collapse, ConfirmDialog, EmptyState, FullPageSpinner, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Switch, Tabs, toast, type TabItem } from '@/ui';
 import { useItem, usePatchInstallation, useUninstall } from './api';
 import { ItemBadges, ItemIcon, KindBadge } from './components';
 import { ContentView } from './ContentView';
@@ -88,6 +88,32 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
       },
     );
 
+  // the header's actions (D61, D63): the main action rightmost (Install, or Update / change version), "Create channel" and "Edit in Mine" before it
+  const canUpdate = !!installed && isAdmin && (item.updateAvailable || (viewingOther && item.version !== installed.version));
+  const primary = installed ? (
+    canUpdate ? (
+      <Button variant="primary" icon={<ArrowUpCircle className="size-4" />} onClick={() => setDialog('update')}>
+        {viewingOther ? tr('changeTo', { version: item.version }) : tr('updateTo', { version: item.latestVersion })}
+      </Button>
+    ) : null
+  ) : isAdmin ? (
+    <Button variant="primary" icon={<Download className="size-4" />} disabled={!item.installable} onClick={() => setDialog('install')}>
+      {item.installable ? tr('install2') : tr('comingSoon')}
+    </Button>
+  ) : null;
+  const createChannel =
+    item.kind === 'channel-template' && installed?.enabled ? (
+      <Button variant={item.updateAvailable ? 'outline' : 'primary'} icon={<LayoutTemplate className="size-4" />} onClick={() => setDialog('channel')}>
+        {tr('createChannel')}
+      </Button>
+    ) : null;
+  const editLink =
+    item.orgItemId && isEditableKind(item.kind) ? (
+      <Button variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/marketplace/edit/$id', params: { id: item.orgItemId! } })}>
+        {tr('editInMine')}
+      </Button>
+    ) : null;
+
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-6 sm:py-6">
       <button type="button" onClick={() => void navigate({ to: '/marketplace', search: { tab: item.kind } })} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
@@ -95,114 +121,113 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
         {KIND_META[item.kind].plural}
       </button>
 
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <ItemIcon kind={item.kind} icon={item.icon} slug={item.slug} size="lg" />
-        <div className="min-w-0 flex-1 space-y-2">
-          <div>
-            <h1 className="text-xl font-semibold sm:text-2xl">{item.name}</h1>
-            <p className="font-mono text-xs text-subtle">
+      {/* the page header pattern, flat (D69, like the agent page): the item's icon, name, author, chips; the main action on the right */}
+      <header data-page-header className="space-y-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <ItemIcon kind={item.kind} icon={item.icon} slug={item.slug} size="lg" />
+          {/* phones: the name keeps its room, the actions wrap to the next row */}
+          <div className="min-w-[min(14rem,60%)] flex-1">
+            <h1 className="text-lg font-semibold break-words sm:text-xl">{item.name}</h1>
+            <p className="truncate font-mono text-xs text-muted">
               {item.slug} · {item.author}
               {typeof item.manifest.license === 'string' ? ` · ${item.manifest.license}` : ''}
             </p>
           </div>
-          <p className="text-sm text-muted">{item.description}</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <KindBadge kind={item.kind} />
-            <Badge>{item.category}</Badge>
-            <ItemBadges item={item} />
-            {item.tags.map((t) => (
-              <Badge key={t} className="bg-transparent text-subtle">
-                #{t}
-              </Badge>
-            ))}
-          </div>
+          {(editLink || createChannel || primary) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {editLink}
+              {createChannel}
+              {primary}
+            </div>
+          )}
         </div>
-
-        <div className="flex w-full flex-col gap-2 rounded-xl border border-border bg-surface p-3 sm:w-64">
-          <label className="text-xs text-muted" htmlFor="mk-version">
-            {tr('version')}
-          </label>
-          <Select id="mk-version" value={item.version} onChange={(e) => onVersion(e.target.value === item.latestVersion ? undefined : e.target.value)}>
-            {item.versions.map((v) => (
-              <option key={v} value={v}>
-                {v}
-                {v === item.latestVersion ? tr('latestSuffix') : ''}
-                {v === installed?.version ? ' ✓' : ''}
-              </option>
-            ))}
-          </Select>
-          {installed ? (
-            <>
-              <div className="flex items-start gap-1.5 text-sm">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
-                <div>
-                  <p>{tr('installedVersion', { version: installed.version })}</p>
-                  {!installed.explicit && <p className="text-xs text-muted">{tr('asADependencyOfAnother')}</p>}
-                </div>
-              </div>
-              {isAdmin && (item.updateAvailable || (viewingOther && item.version !== installed.version)) && (
-                <Button variant="primary" icon={<ArrowUpCircle className="size-4" />} onClick={() => setDialog('update')}>
-                  {viewingOther ? tr('changeTo', { version: item.version }) : tr('updateTo', { version: item.latestVersion })}
-                </Button>
-              )}
-              {isAdmin && (
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <span>{tr('on')}</span>
-                  <Switch
-                    checked={installed.enabled}
-                    label={tr('on')}
-                    disabled={patch.isPending}
-                    onChange={(enabled) =>
-                      patch.mutate({ kind: item.kind, slug: item.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })
-                    }
-                  />
-                </div>
-              )}
-              {isAdmin && appSettingsElsewhere && (
-                <Link
-                  to="/settings"
-                  search={{ tab: 'automations-integrations' } as never}
-                  className="inline-flex items-center justify-center gap-1.5 text-sm font-medium text-link hover:text-link-hover hover:underline"
-                >
-                  <Settings2 className="size-3.5" aria-hidden />
-                  {tr('appSettingsInIntegrations')}
-                  <ArrowUpRight className="size-3.5" aria-hidden />
-                </Link>
-              )}
-              {isAdmin && (
-                <Button variant="ghost" className="text-danger" icon={<Trash2 className="size-4" />} onClick={() => setDialog('uninstall')}>
-                  {tr('uninstall')}
-                </Button>
-              )}
-            </>
-          ) : isAdmin ? (
-            <Button variant="primary" icon={<Download className="size-4" />} disabled={!item.installable} onClick={() => setDialog('install')}>
-              {item.installable ? tr('install2') : tr('comingSoon')}
-            </Button>
-          ) : (
-            <p className="text-xs text-muted">{tr('anOrganizationAdminCanInstall')}</p>
-          )}
-          {item.kind === 'channel-template' && installed?.enabled && (
-            <Button variant={item.updateAvailable ? 'outline' : 'primary'} icon={<LayoutTemplate className="size-4" />} onClick={() => setDialog('channel')}>
-              {tr('createChannel')}
-            </Button>
-          )}
-          {item.orgItemId && isEditableKind(item.kind) && (
-            <Link to="/marketplace/edit/$id" params={{ id: item.orgItemId }} className="inline-flex items-center justify-center gap-1.5 text-sm text-accent-hover hover:underline dark:text-accent">
-              <Pencil className="size-3.5" />
-              {tr('editInMine')}
-            </Link>
-          )}
+        {item.description && <p className="max-w-3xl text-sm text-pretty text-muted">{item.description}</p>}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <KindBadge kind={item.kind} />
+          <Badge className="font-mono">{item.version}</Badge>
+          <Badge>{item.category}</Badge>
+          <ItemBadges item={item} />
+          {item.tags.map((t) => (
+            <Badge key={t} className="bg-transparent text-subtle">
+              #{t}
+            </Badge>
+          ))}
         </div>
       </header>
 
-      <Tabs className="mt-6" items={tabs} value={tab} onChange={setTab} />
-      <div className="py-5">
-        {tab === 'overview' && <ContentView item={item} />}
-        {tab === 'deps' && <DependenciesTab item={item} />}
-        {tab === 'changelog' && <ChangelogTab item={item} />}
-        {tab === 'files' && <FilesTab item={item} />}
-        {tab === 'settings' && hasSettings && <SettingsForm kind={item.kind} slug={item.slug} />}
+      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+        {/* the version and the installation: a well beside the tabs on wide screens, above them on narrow ones */}
+        <aside className="lg:col-start-2 lg:row-start-1">
+          <ListSection title={tr('version')}>
+            <SettingsWell
+              actionsStart={
+                installed && isAdmin ? (
+                  <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 className="size-3.5" />} onClick={() => setDialog('uninstall')}>
+                    {tr('uninstall')}
+                  </Button>
+                ) : undefined
+              }
+            >
+              <Select id="mk-version" aria-label={tr('version')} value={item.version} onChange={(e) => onVersion(e.target.value === item.latestVersion ? undefined : e.target.value)}>
+                {item.versions.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                    {v === item.latestVersion ? tr('latestSuffix') : ''}
+                    {v === installed?.version ? ' ✓' : ''}
+                  </option>
+                ))}
+              </Select>
+              {installed ? (
+                <>
+                  <div className="flex items-start gap-2 text-sm">
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+                    <div>
+                      <p>{tr('installedVersion', { version: installed.version })}</p>
+                      {!installed.explicit && <p className="text-xs text-muted">{tr('asADependencyOfAnother')}</p>}
+                    </div>
+                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span>{tr('on')}</span>
+                      <Switch
+                        checked={installed.enabled}
+                        label={tr('on')}
+                        disabled={patch.isPending}
+                        onChange={(enabled) =>
+                          patch.mutate({ kind: item.kind, slug: item.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })
+                        }
+                      />
+                    </div>
+                  )}
+                  {isAdmin && appSettingsElsewhere && (
+                    <Link
+                      to="/settings"
+                      search={{ tab: 'automations-integrations' } as never}
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-link hover:text-link-hover hover:underline"
+                    >
+                      <Settings2 className="size-3.5" aria-hidden />
+                      {tr('appSettingsInIntegrations')}
+                      <ArrowUpRight className="size-3.5" aria-hidden />
+                    </Link>
+                  )}
+                </>
+              ) : (
+                !isAdmin && <p className="text-xs text-muted">{tr('anOrganizationAdminCanInstall')}</p>
+              )}
+            </SettingsWell>
+          </ListSection>
+        </aside>
+
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <Tabs items={tabs} value={tab} onChange={setTab} />
+          <div className="py-5">
+            {tab === 'overview' && <ContentView item={item} />}
+            {tab === 'deps' && <DependenciesTab item={item} />}
+            {tab === 'changelog' && <ChangelogTab item={item} />}
+            {tab === 'files' && <FilesTab item={item} />}
+            {tab === 'settings' && hasSettings && <SettingsForm kind={item.kind} slug={item.slug} />}
+          </div>
+        </div>
       </div>
 
       {(dialog === 'install' || dialog === 'update') && (
@@ -236,13 +261,12 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
 
 function DependenciesTab({ item }: { item: CatalogItemDetail }) {
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <section>
-        <h3 className="mb-2 text-sm font-semibold">{tr('requires')}</h3>
+    <div className="grid gap-8 md:grid-cols-2 md:items-start">
+      <ListSection title={tr('requires')}>
         {item.dependencies.length === 0 ? (
-          <p className="text-sm text-muted">{tr('noDependencies')}</p>
+          <ListEmpty>{tr('noDependencies')}</ListEmpty>
         ) : (
-          <ListGroup>
+          <ListGroup aria-label={tr('requires')}>
             {item.dependencies.map((d) => (
               <ListRow
                 key={`${d.kind}:${d.slug}`}
@@ -256,13 +280,12 @@ function DependenciesTab({ item }: { item: CatalogItemDetail }) {
             ))}
           </ListGroup>
         )}
-      </section>
-      <section>
-        <h3 className="mb-2 text-sm font-semibold">{tr('usedByInstalled')}</h3>
+      </ListSection>
+      <ListSection title={tr('usedByInstalled')}>
         {item.dependents.length === 0 ? (
-          <p className="text-sm text-muted">{tr('noneOfTheInstalledItems')}</p>
+          <ListEmpty>{tr('noneOfTheInstalledItems')}</ListEmpty>
         ) : (
-          <ListGroup>
+          <ListGroup aria-label={tr('usedByInstalled')}>
             {item.dependents.map((d) => (
               <ListRow
                 key={`${d.kind}:${d.slug}`}
@@ -275,18 +298,19 @@ function DependenciesTab({ item }: { item: CatalogItemDetail }) {
             ))}
           </ListGroup>
         )}
-      </section>
+      </ListSection>
     </div>
   );
 }
 
 function ChangelogTab({ item }: { item: CatalogItemDetail }) {
   const fresh = new Set(item.changelogSinceInstalled.map((c) => c.version));
-  if (item.changelog.length === 0) return <p className="text-sm text-muted">{tr('noChangeHistory')}</p>;
+  if (item.changelog.length === 0) return <ListEmpty>{tr('noChangeHistory')}</ListEmpty>;
   return (
-    <ol className="space-y-3">
+    // one grouped list (D69): a version new since mine says so with a chip, never with a honey stroke
+    <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
       {item.changelog.map((c) => (
-        <li key={c.version} className={cn('rounded-xl border bg-surface p-3', fresh.has(c.version) ? 'border-accent/50' : 'border-border')}>
+        <li key={c.version} className="px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-sm font-semibold">{c.version}</span>
             {c.date && <span className="text-xs text-muted">{formatDate(c.date)}</span>}
@@ -307,12 +331,12 @@ function FilesTab({ item }: { item: CatalogItemDetail }) {
       <p className="text-xs break-all text-muted">
         {tr('versionSha256')} {item.version}: <code className="font-mono text-fg">{item.sha256}</code>
       </p>
-      <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+      <ul data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
         {item.files.map((f) => (
           <li key={f.path}>
             <button
               type="button"
-              className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-surface-2 disabled:cursor-default"
+              className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-(--motion-exit) hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
               disabled={f.content === null}
               onClick={() => setOpen(open === f.path ? null : f.path)}
               aria-expanded={open === f.path}
@@ -322,7 +346,8 @@ function FilesTab({ item }: { item: CatalogItemDetail }) {
               <span className="text-xs text-muted">{formatBytes(f.size)}</span>
             </button>
             <Collapse open={open === f.path && f.content !== null}>
-              <pre className="max-h-[60vh] overflow-auto border-t border-border bg-surface-2 p-3 font-mono text-xs scrollbar-thin">{f.content}</pre>
+              {/* nested in the well: the surface with a faint stroke (D69) */}
+              <pre className="mx-3 mb-3 max-h-[60vh] overflow-auto rounded-lg border border-border-faint bg-surface p-3 font-mono text-xs scrollbar-thin">{f.content}</pre>
             </Collapse>
           </li>
         ))}
