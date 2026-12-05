@@ -300,7 +300,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
       cmd({
         id: 'core.support.report',
         label: shellMessages.t('palette.report'),
-        hint: 'Support',
+        hint: shellMessages.t('nav.support'),
         keywords: ['support', 'pomoc', 'help', 'błąd', 'bug', 'zgłoszenie', 'kontakt'],
         icon: LifeBuoy,
         to: '/support?tab=report#zglos-problem',
