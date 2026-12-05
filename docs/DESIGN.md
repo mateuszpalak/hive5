@@ -275,9 +275,14 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 - **Settings sections** (D69): a Settings panel is flat sections on the content plane, never a
   `Card`: `<ListSection title description actions>` for the heading (a section switch or a state chip
   goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
-  the right; it wraps under the text on a phone) for switches and choices, or the faint well
-  (`rounded-xl bg-fill p-4`) for a form, its actions in a footer row under a `border-border-faint`
-  hairline. Something nested in a well (a sub-list, a code box) sits on `bg-surface` with a
+  the right; it wraps under the text on a phone) for switches and choices, or `<SettingsWell>` from
+  `@/ui` (`ui/List.tsx`) for a form: the faint well (`rounded-xl bg-fill`, the fields padded 16 px)
+  with the section's actions (`actions`) as its footer row under a `border-border-faint` hairline,
+  right-aligned; `actionsStart` puts a destructive action or a short status ("Unsaved changes",
+  "Updated …") at the far left of that row; `as="form"` makes the well the form. **Every Settings
+  section with an actions row uses `SettingsWell`**: no actions floating under the fields on the
+  content plane, no hand-made footer. A setting that saves on change (a switch, a radio card, a
+  select) has no actions row. Something nested in a well (a sub-list, a code box) sits on `bg-surface` with a
   `border-border-faint` stroke. Sections are `space-y-8` apart. A create form for a list opens in a
   dialog (D63), with the create button in the empty state or the section's heading.
 
@@ -461,10 +466,11 @@ new channel from a template) use `<FormHeader>` from `@/ui`:
 secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the
 far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Back" is ghost too.
 
-**Settings sections** (profile, integrations, egress policy, repositories) keep their actions in the
-footer row of their well (see "Settings sections" under "Grouped lists"), right-aligned:
-`[Undo / Reset / Cancel]` (ghost) `[other]` (outline) `[Save]` (primary); a destructive one
-(Disconnect) at the far left of that row.
+**Settings sections** (profile, integrations, agent network, chain brake, gate rules, team limits,
+Tailscale) keep their actions in the footer row of their `SettingsWell` (see "Settings sections"
+under "Grouped lists"), right-aligned: `[Undo / Reset / Cancel]` (ghost) `[other]` (outline)
+`[Save]` (primary); a destructive one (Disconnect, Delete project rules) at the far left of that row
+(`actionsStart`). A Save saves only its own section.
 A "new item" form in a Settings section opens as a dialog form, never as an inline band.
 
 **Shortcuts**: ⌘/Ctrl+S saves the knowledge document, the workflow and the channel document;

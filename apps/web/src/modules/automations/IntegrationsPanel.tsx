@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, Copy, Plug, Store, Trash2, TriangleAlert, Wrench, 
 import type { Json, JsonObject } from '@hive/contracts';
 import { compareText, slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
-import { Badge, Button, ConfirmDialog, Field, Input, ListEmpty, Select, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Field, Input, ListEmpty, Select, SettingsWell, Spinner, Switch, cn, toast } from '@/ui';
 import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
 import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
@@ -157,7 +157,16 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
 
       {!i.available ? (
         // settings stay stored server-side; nothing here can be saved or tested without the plugin
-        <div className="space-y-3 rounded-xl bg-fill p-4">
+        <SettingsWell
+          actionsStart={
+            canEdit &&
+            i.enabled && (
+              <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
+                {tr('disconnect')}
+              </Button>
+            )
+          }
+        >
           <div className="flex gap-2.5 text-sm" role="status">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <p className="text-muted">
@@ -171,24 +180,34 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
               })}
             </p>
           </div>
-          {canEdit && i.enabled && (
-            <div className="flex justify-end">
-              <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
-                {tr('disconnect')}
-              </Button>
-            </div>
-          )}
-        </div>
+        </SettingsWell>
       ) : !canEdit ? (
         <p className="rounded-xl bg-fill px-4 py-3 text-sm text-muted">{tr('anOrganizationAdminCanChange')}</p>
       ) : (
         // the settings form sits in the faint well, its actions in the well's footer row
-        <form
-          className="space-y-4 rounded-xl bg-fill p-4"
+        <SettingsWell
+          as="form"
           onSubmit={(e) => {
             e.preventDefault();
             submit(i.configured ? undefined : true);
           }}
+          actionsStart={
+            (i.configured || i.enabled) && (
+              <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
+                {tr('disconnect')}
+              </Button>
+            )
+          }
+          actions={
+            <>
+              <Button variant="outline" loading={test.isPending} disabled={!i.available} onClick={() => test.mutate({ slug: i.slug, settings: patch })}>
+                {tr('testTheConnection')}
+              </Button>
+              <Button type="submit" variant="primary" loading={save.isPending} disabled={!i.available || (!dirty && i.configured)}>
+                {tr('save')}
+              </Button>
+            </>
+          }
         >
           <div className="grid gap-4 sm:grid-cols-2">
             {i.fields.map((f) => (
@@ -273,21 +292,7 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
               <span className="min-w-0 text-pretty text-muted">{test.data.message}</span>
             </p>
           )}
-
-          <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-border-faint px-4 pt-4">
-            {(i.configured || i.enabled) && (
-              <Button variant="ghost" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
-                {tr('disconnect')}
-              </Button>
-            )}
-            <Button variant="outline" loading={test.isPending} disabled={!i.available} onClick={() => test.mutate({ slug: i.slug, settings: patch })}>
-              {tr('testTheConnection')}
-            </Button>
-            <Button type="submit" variant="primary" loading={save.isPending} disabled={!i.available || (!dirty && i.configured)}>
-              {tr('save')}
-            </Button>
-          </div>
-        </form>
+        </SettingsWell>
       )}
       <ConfirmDialog
         open={confirmRemove}
