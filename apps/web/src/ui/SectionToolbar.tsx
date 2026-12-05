@@ -1,9 +1,10 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import { cn } from './cn';
 import { Input } from './Input';
 import { uiMessages } from './messages';
 import { PAGE_WIDTH, type PageWidth } from './page-width';
+import { ScrollEdges, useScrollEdges } from './ScrollEdges';
 
 export interface SearchFieldProps {
   value: string;
@@ -94,18 +95,67 @@ export interface SectionToolbarProps {
  * the same on every screen: a band on the content plane (no frame of its own, the tabs' hairline sits
  * above it) that stays at the top while the list scrolls (`sticky`; on a screen whose list scrolls
  * in its own box it simply sits above it).
- * The search is on the left (full width on a phone), filters follow it, actions sit on the right;
- * everything wraps at narrow widths, nothing scrolls sideways. See docs/DESIGN.md.
+ * The search is on the left (full width on a phone), filters follow it, actions sit on the right.
+ * From `sm` up everything wraps and nothing scrolls sideways. On a phone the filters are one line
+ * that scrolls sideways inside itself (a fade and a chevron at the clipped edge, the selected pill
+ * kept in view), next to the actions when they fit, so many filters never stack into rows.
+ * See docs/DESIGN.md.
  */
 export function SectionToolbar({ search, filters, actions, below, width = 'wide', className }: SectionToolbarProps) {
   return (
     <div data-section-toolbar className={cn('sticky top-0 z-10 shrink-0 bg-bg/95 py-3 backdrop-blur', className)}>
       <div className={cn('mx-auto flex w-full flex-wrap items-center gap-2 px-4 sm:px-6', WIDTH[width])}>
         {search && <SearchField {...search} className={cn('flex-1 basis-48 sm:max-w-xs', search.className)} />}
-        {filters && <div className="flex min-w-0 flex-wrap items-center gap-2">{filters}</div>}
+        {filters && <FilterRow ownLine={!!search}>{filters}</FilterRow>}
         {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
       </div>
       {below && <div className={cn('mx-auto mt-2 w-full px-4 empty:hidden sm:px-6', WIDTH[width])}>{below}</div>}
+    </div>
+  );
+}
+
+/**
+ * The toolbar's filters. From `sm` up: a wrapping row, as before. On a phone: one line that scrolls
+ * sideways (never the page) with the edge fades of `NavTabs`. Under a search it takes its own line
+ * (`ownLine`); without one it is at least 10 rem wide and shares the line with the actions when they
+ * fit. Its items keep their natural width there (no squeezed selects, no pill row scrolling inside
+ * the row). A row whose filters are all hidden on a phone (`hidden sm:block`) takes no space.
+ */
+function FilterRow({ ownLine, children }: { ownLine: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { edges, measure, nudge } = useScrollEdges(ref);
+  const seen = useRef<{ selected: Element | null; width: number }>({ selected: null, width: 0 });
+  // keep the selected filter pill in view when it changes (a link to `?filter=…`, a pick) or the row's
+  // content does (counters arriving widen the pills); only the row scrolls, never the page
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const selected = el?.querySelector('[aria-selected="true"]') ?? null;
+    if (!el || (selected === seen.current.selected && el.scrollWidth === seen.current.width)) return;
+    seen.current = { selected, width: el.scrollWidth };
+    if (selected && el.scrollWidth > el.clientWidth) {
+      const box = el.getBoundingClientRect();
+      const r = selected.getBoundingClientRect();
+      // 32 px: clear of the edge fade
+      if (r.left < box.left) el.scrollLeft = Math.max(0, el.scrollLeft - (box.left - r.left + 32));
+      else if (r.right > box.right) el.scrollLeft += r.right - box.right + 32;
+    }
+    measure();
+  });
+  return (
+    // -mx-1 / -my-1 p-1 on a phone: room for the focus ring inside the scroll box, the first filter still
+    // on the edge, the fades over the whole clipped box
+    <div
+      data-filter-row
+      className={cn('relative min-w-0 max-sm:-mx-1 max-sm:flex-1 max-sm:[&:not(:has(>[data-filter-scroll]>:not(.hidden)))]:hidden', ownLine ? 'max-sm:basis-full' : 'max-sm:basis-40')}
+    >
+      <div
+        ref={ref}
+        data-filter-scroll
+        className="flex min-w-0 flex-wrap items-center gap-2 max-sm:-my-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:p-1 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>*]:max-w-none max-sm:[&>*]:shrink-0"
+      >
+        {children}
+      </div>
+      <ScrollEdges edges={edges} onNudge={nudge} className="sm:hidden" />
     </div>
   );
 }
