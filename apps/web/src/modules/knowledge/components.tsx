@@ -3,7 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BookOpen, Brain, Building2, Code2, FolderKanban, Lock, Plug, ScrollText, Search, X } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Dialog, Input, NavTabs, PageHeader, Spinner, cn, type NavTabItem, type PageWidth } from '@/ui';
+import { Badge, Dialog, Input, ListGroup, ListRow, NavTabs, PageHeader, Spinner, cn, type NavTabItem, type PageWidth } from '@/ui';
 import { useSearch } from './api';
 import { highlightSegments, parseTags } from './diff';
 import { SCOPE_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_SHORT } from './labels';
@@ -88,11 +88,11 @@ export function TagList({ tags, onClick }: { tags: string[]; onClick?: (tag: str
     <span className="inline-flex flex-wrap gap-1">
       {tags.map((t) =>
         onClick ? (
-          <button key={t} type="button" onClick={() => onClick(t)} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-muted hover:bg-surface-3 hover:text-fg">
+          <button key={t} type="button" onClick={() => onClick(t)} className="rounded-md bg-fill px-1.5 py-0.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg">
             #{t}
           </button>
         ) : (
-          <span key={t} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-muted">
+          <span key={t} className="rounded-md bg-fill px-1.5 py-0.5 text-xs text-muted">
             #{t}
           </span>
         ),
@@ -135,9 +135,9 @@ export function TagsInput({ value, onChange, id }: { value: string[]; onChange: 
     }
   };
   return (
-    <div className="flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+    <div className="flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border border-border-strong bg-surface px-2 py-0.5 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
       {value.map((t) => (
-        <span key={t} className="inline-flex items-center gap-1 rounded-md bg-surface-2 py-0.5 pr-1 pl-1.5 text-xs">
+        <span key={t} className="inline-flex items-center gap-1 rounded-md bg-fill py-0.5 pr-1 pl-1.5 text-xs">
           #{t}
           <button type="button" aria-label={tr('removeTag', { t })} onClick={() => onChange(value.filter((x) => x !== t))} className="rounded text-muted hover:text-fg">
             <X className="size-3" />
@@ -151,7 +151,7 @@ export function TagsInput({ value, onChange, id }: { value: string[]; onChange: 
         onKeyDown={onKey}
         onBlur={commit}
         placeholder={value.length ? '' : tr('eGBackendPayments')}
-        className="min-w-24 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-subtle"
+        className="min-w-24 flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-subtle"
       />
     </div>
   );
@@ -190,12 +190,12 @@ export function DocPickerDialog({
           <Input autoFocus data-autofocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('searchByTitleOrContent')} className="pl-8" />
         </div>
         {search.isFetching && <Spinner className="mx-auto size-4" />}
-        <ul className="divide-y divide-border rounded-lg border border-border">
+        <ul className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
           {hits.map((h) => (
             <li key={h.doc.id}>
               <button
                 type="button"
-                className="flex w-full flex-col items-start gap-1 px-3 py-2 text-left hover:bg-surface-2"
+                className="flex w-full flex-col items-start gap-1 px-4 py-2.5 text-left transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none"
                 onClick={() => {
                   onPick({ id: h.doc.id, title: h.doc.title });
                   onClose();
@@ -209,8 +209,8 @@ export function DocPickerDialog({
               </button>
             </li>
           ))}
-          {debounced && !search.isFetching && hits.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted">{tr('noResults')}</li>}
-          {!debounced && <li className="px-3 py-4 text-center text-sm text-muted">{tr('startTypingToFindA')}</li>}
+          {debounced && !search.isFetching && hits.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">{tr('noResults')}</li>}
+          {!debounced && <li className="px-4 py-6 text-center text-sm text-muted">{tr('startTypingToFindA')}</li>}
         </ul>
       </div>
     </Dialog>
@@ -242,31 +242,22 @@ export function useSearchParams(): Record<string, string | undefined> {
   }, [search]);
 }
 
-/** Small list row for related docs (links / backlinks). */
-export function DocMiniList({ docs, empty, onOpen }: { docs: DocSummary[]; empty: string; onOpen: (id: string) => void }) {
-  if (docs.length === 0) return <p className="px-1 text-sm text-subtle">{empty}</p>;
+/** Related docs (links / backlinks) as a small grouped list (D69); the whole row opens the doc. */
+export function DocMiniList({ docs, empty, onOpen, label }: { docs: DocSummary[]; empty: string; onOpen: (id: string) => void; label?: string }) {
+  if (docs.length === 0) return <p className="text-sm text-muted">{empty}</p>;
   return (
-    <ul className="space-y-1">
+    <ListGroup aria-label={label}>
       {docs.map((d) => {
         const Icon = TYPE_ICON[d.type];
-        return (
-          <li key={d.id}>
-            <button type="button" onClick={() => onOpen(d.id)} className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2">
-              <Icon className="mt-0.5 size-4 shrink-0 text-muted" />
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">{d.title}</span>
-                <span className="block truncate text-xs text-muted">{d.excerpt || TYPE_LABEL[d.type]}</span>
-              </span>
-            </button>
-          </li>
-        );
+        return <ListRow key={d.id} onClick={() => onOpen(d.id)} leading={<Icon className="text-muted" />} title={d.title} description={d.excerpt || TYPE_LABEL[d.type]} />;
       })}
-    </ul>
+    </ListGroup>
   );
 }
 
+/** a small sentence-case heading above a block (like a `ListGroup` label) */
 export function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={cn('px-1 pb-2 text-xs font-semibold tracking-wide text-subtle uppercase', className)}>{children}</h2>;
+  return <h2 className={cn('pb-2 text-xs font-medium text-muted', className)}>{children}</h2>;
 }
 
 export { ListSection } from '@/ui';

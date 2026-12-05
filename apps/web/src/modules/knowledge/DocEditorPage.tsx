@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, Columns2, Eye, Link2, PenLine, Save } from 'lucide-react';
+import { AlertTriangle, Columns2, Eye, Info, Link2, PenLine, Save } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
 import { ApiError, useLeaveGuard, useSession, useWsEvent } from '@/shell';
-import { Button, EmptyState, Field, FormHeader, FullPageSpinner, Input, Markdown, Select, Tabs, cn, toast } from '@/ui';
+import { Button, EmptyState, Field, FormHeader, FullPageSpinner, Input, Markdown, Select, cn, pillClass, toast } from '@/ui';
 import { useDoc, useSaveDoc } from './api';
 import { DocPickerDialog, TagsInput, useSearchParams } from './components';
 import { TYPE_LABEL } from './labels';
@@ -193,8 +193,8 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
       />
 
       {remoteVersion !== null && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm sm:px-6">
-          <AlertTriangle className="size-4 text-warning" />
+        <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border-faint px-4 py-1.5 text-sm sm:px-6">
+          <AlertTriangle className="size-4 shrink-0 text-warning" />
           <span className="flex-1">{tr('someoneSavedANewerVersion', { remoteVersion })}</span>
           {doc && (
             <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } as never })}>
@@ -244,24 +244,26 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
             <Field label={tr('tags')}>{(p) => <TagsInput id={p.id} value={tags} onChange={setTags} />}</Field>
           </div>
           {type === 'guideline' && scopeInput.kind !== 'user' && (
-            <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">{scopeInput.kind === 'project' ? tr('projectRulesAdded') : tr('orgRulesAdded')}</p>
+            <p className="flex items-start gap-2 text-sm text-muted">
+              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {scopeInput.kind === 'project' ? tr('projectRulesAdded') : tr('orgRulesAdded')}
+            </p>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Tabs
-              variant="pill"
+          {/* the editor's own toolbar (DESIGN.md "Editors that are tools"): one quiet row of compact controls; Save stays the
+              rightmost primary in the header, its shortcut in the tooltip */}
+          <div data-editor-toolbar className="@container flex items-center gap-2 border-b border-border-faint pb-2">
+            <ModeSwitch
+              value={mode}
+              onChange={setMode}
               items={[
                 { id: 'write', label: tr('edit'), icon: <PenLine /> },
                 { id: 'preview', label: tr('preview'), icon: <Eye /> },
-                { id: 'split', label: tr('sideBySide'), icon: <Columns2 /> },
+                { id: 'split', label: tr('sideBySide'), icon: <Columns2 />, className: 'hidden lg:inline-flex' },
               ]}
-              value={mode}
-              onChange={setMode}
-              className="[&>button:last-child]:hidden lg:[&>button:last-child]:flex"
             />
-            <div className="flex-1" />
-            <Button size="sm" variant="outline" icon={<Link2 className="size-4" />} onClick={() => setPicker(true)}>
-              {tr('linkToADocument')}
+            <Button size="sm" variant="ghost" className="ml-auto" icon={<Link2 className="size-4" />} onClick={() => setPicker(true)} aria-label={tr('linkToADocument')} title={tr('linkToADocument')}>
+              <span className="hidden @md:inline">{tr('linkToADocument')}</span>
             </Button>
           </div>
           <div className={cn('grid min-h-0 gap-4', mode === 'split' && 'lg:grid-cols-2')}>
@@ -282,6 +284,44 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
         onPick={(d) => insertAtCursor(`[${d.title.replace(/[[\]]/g, '')}](/knowledge/doc/${d.id})`)}
       />
       {guard.dialog}
+    </div>
+  );
+}
+
+/**
+ * The write / preview / side-by-side switch: the app's pill (`pillClass`) at the compact toolbar height
+ * (`h-control-sm`, 40 px on touch), one tab stop with ←/→ like `Tabs`.
+ */
+function ModeSwitch({ items, value, onChange }: { items: { id: Mode; label: string; icon: ReactNode; className?: string }[]; value: Mode; onChange: (m: Mode) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  return (
+    <div role="tablist" className="flex gap-1">
+      {items.map((it, i) => {
+        const selected = it.id === value;
+        return (
+          <button
+            key={it.id}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            role="tab"
+            type="button"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(it.id)}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+              const next = (i + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
+              refs.current[next]?.focus();
+              onChange(items[next]!.id);
+            }}
+            className={cn(pillClass(selected), 'h-control-sm px-2 text-xs', it.className)}
+          >
+            {it.icon}
+            {it.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -111,8 +111,9 @@ export function SemanticSettingsPanel() {
           )}
 
           {s.lastError && (
-            <p className="flex items-start gap-2 rounded-lg bg-danger-soft p-3 text-danger">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            // an error is text with a red icon, never a tinted box (D15)
+            <p className="flex items-start gap-2 text-fg">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
               <span>{t('lastModelErrorUntilThe', { lastError: s.lastError })}</span>
             </p>
           )}

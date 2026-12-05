@@ -535,3 +535,8 @@ menu, and on a phone the actions take a second row. The workflow editor's side p
 content plane (hairline `border-border-faint`, sentence-case section headings, wells and lists in
 `bg-fill`); its steps are quiet cards (`bg-surface`, the default stroke, radius 12, no shadow) and the
 selected step is a honey outline, never a fill.
+
+- The knowledge document editor keeps `FormHeader` (D63: back, Cancel, Save rightmost with ⌘/Ctrl+S in its
+  tooltip); its write / preview / side-by-side switch and "Link to a document" sit in one quiet row of
+  compact pills (24 px, a hairline under it) above the text. A row of inline edit fields in a list
+  (a memory entry) becomes a dialog form.

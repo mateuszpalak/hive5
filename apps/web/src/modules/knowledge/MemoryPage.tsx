@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Brain, Check, Pencil, Trash2, X } from 'lucide-react';
-import { Button, Card, ConfirmDialog, ListEmpty, ListGroup, SectionToolbar, Spinner, Textarea, toast } from '@/ui';
+import { Brain, Check, Pencil, Trash2 } from 'lucide-react';
+import { Button, ConfirmDialog, Dialog, ListEmpty, ListGroup, SectionToolbar, SettingsWell, Spinner, Textarea, shortcutTooltip, toast } from '@/ui';
 import { useMemories, useMemoryMutations } from './api';
 import { KNOWLEDGE_CONTENT, KNOWLEDGE_WIDTH, KnowledgeHeader, TagList, TagsInput } from './components';
 import { formatDateTime, timeAgo } from './labels';
@@ -22,6 +22,7 @@ export function MemoryPage() {
   const { add, update, remove } = useMemoryMutations();
   const [content, setContent] = useState('');
   const [tags, setTags] = useState<string[]>([]);
+  const [editing, setEditing] = useState<MemoryItem | null>(null);
   const [deleting, setDeleting] = useState<MemoryItem | null>(null);
 
   const submit = () => {
@@ -56,38 +57,35 @@ export function MemoryPage() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={KNOWLEDGE_CONTENT}>
-          <div className="max-w-3xl space-y-4">
-            <Card className="p-4">
-              <form
-                className="space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submit();
+          <div className="max-w-3xl space-y-6">
+            {/* the new entry is a form well (D69): the fields, then "Remember" in its footer row */}
+            <SettingsWell
+              as="form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+              actions={
+                <Button type="submit" variant="primary" icon={<Brain className="size-4" />} loading={add.isPending} disabled={!content.trim()} title={shortcutTooltip(t('remember'), 'mod+enter')}>
+                  {t('remember')}
+                </Button>
+              }
+            >
+              <Textarea
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    submit();
+                  }
                 }}
-              >
-                <Textarea
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                      e.preventDefault();
-                      submit();
-                    }
-                  }}
-                  placeholder={t('whatShouldIRememberE')}
-                  aria-label={t('newMemoryEntry')}
-                  maxLength={20000}
-                />
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="flex-1">
-                    <TagsInput value={tags} onChange={setTags} />
-                  </div>
-                  <Button type="submit" variant="primary" icon={<Brain className="size-4" />} loading={add.isPending} disabled={!content.trim()}>
-                    {t('remember')}
-                  </Button>
-                </div>
-              </form>
-            </Card>
+                placeholder={t('whatShouldIRememberE')}
+                aria-label={t('newMemoryEntry')}
+                maxLength={20000}
+              />
+              <TagsInput value={tags} onChange={setTags} />
+            </SettingsWell>
 
             {memories.isLoading ? (
               <Spinner className="mx-auto my-8 size-5" />
@@ -96,13 +94,14 @@ export function MemoryPage() {
             ) : (
               <ListGroup aria-label={t('myMemory')}>
                 {memories.data!.memories.map((m) => (
-                  <MemoryRow key={m.id} memory={m} saving={update.isPending} onSave={(next) => update.mutateAsync({ id: m.id, ...next })} onDelete={() => setDeleting(m)} />
+                  <MemoryRow key={m.id} memory={m} onEdit={() => setEditing(m)} onDelete={() => setDeleting(m)} />
                 ))}
               </ListGroup>
             )}
           </div>
         </div>
       </div>
+      <EditMemoryDialog memory={editing} saving={update.isPending} onClose={() => setEditing(null)} onSave={(id, next) => update.mutateAsync({ id, ...next })} />
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
@@ -123,62 +122,75 @@ export function MemoryPage() {
   );
 }
 
-function MemoryRow({ memory, onSave, onDelete, saving }: { memory: MemoryItem; onSave: (v: { content: string; tags: string[] }) => Promise<unknown>; onDelete: () => void; saving: boolean }) {
-  const [editing, setEditing] = useState(false);
-  const [content, setContent] = useState(memory.content);
-  const [tags, setTags] = useState(memory.tags);
-  useEffect(() => {
-    if (!editing) {
-      setContent(memory.content);
-      setTags(memory.tags);
-    }
-  }, [memory, editing]);
-
+/** one memory entry: its full text (it wraps, unlike a row's second line), the time and tags; Edit / Delete on hover */
+function MemoryRow({ memory, onEdit, onDelete }: { memory: MemoryItem; onEdit: () => void; onDelete: () => void }) {
   return (
-    <li className="group px-4 py-3 transition-colors hover:bg-hover">
-      {editing ? (
-        <div className="space-y-2">
-          <Textarea value={content} onChange={(e) => setContent(e.target.value)} aria-label={t('entryContent')} autoFocus />
-          <TagsInput value={tags} onChange={setTags} />
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={() => setEditing(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<Check className="size-4" />}
-              loading={saving}
-              disabled={!content.trim()}
-              onClick={() =>
-                void onSave({ content: content.trim(), tags })
-                  .then(() => setEditing(false))
-                  .catch((err: Error) => toast.error(t('couldNotSave'), { description: err.message }))
-              }
-            >
-              {t('save')}
-            </Button>
-          </div>
+    <li className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-hover">
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="text-sm whitespace-pre-wrap break-words">{memory.content}</p>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <span title={formatDateTime(memory.createdAt)}>{timeAgo(memory.createdAt)}</span>
+          <TagList tags={memory.tags} />
         </div>
-      ) : (
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <p className="text-sm whitespace-pre-wrap break-words">{memory.content}</p>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-subtle">
-              <span title={formatDateTime(memory.createdAt)}>{timeAgo(memory.createdAt)}</span>
-              <TagList tags={memory.tags} />
-            </div>
-          </div>
-          <div className="flex shrink-0 gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100">
-            <Button size="icon-sm" variant="ghost" aria-label={t('edit2')} onClick={() => setEditing(true)}>
-              <Pencil className="size-4" />
-            </Button>
-            <Button size="icon-sm" variant="ghost" aria-label={t('delete')} onClick={onDelete}>
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
-        </div>
-      )}
+      </div>
+      <div className="flex shrink-0 gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100">
+        <Button size="icon-sm" variant="ghost" aria-label={t('edit2')} title={t('edit2')} onClick={onEdit}>
+          <Pencil className="size-4" />
+        </Button>
+        <Button size="icon-sm" variant="ghost" aria-label={t('delete')} title={t('delete')} onClick={onDelete}>
+          <Trash2 className="size-4" />
+        </Button>
+      </div>
     </li>
+  );
+}
+
+/** editing an entry is a dialog form (D63): [Cancel] [Save], Save off until something changed */
+function EditMemoryDialog({
+  memory,
+  saving,
+  onClose,
+  onSave,
+}: {
+  memory: MemoryItem | null;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (id: string, v: { content: string; tags: string[] }) => Promise<unknown>;
+}) {
+  const [content, setContent] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  useEffect(() => {
+    if (!memory) return;
+    setContent(memory.content);
+    setTags(memory.tags);
+  }, [memory]);
+  const changed = !!memory && (content !== memory.content || tags.join(',') !== memory.tags.join(','));
+  const save = () => {
+    if (!memory || !content.trim()) return;
+    void onSave(memory.id, { content: content.trim(), tags })
+      .then(onClose)
+      .catch((err: Error) => toast.error(t('couldNotSave'), { description: err.message }));
+  };
+  return (
+    <Dialog
+      open={memory !== null}
+      onClose={onClose}
+      title={t('editMemoryEntry')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" icon={<Check className="size-4" />} loading={saving} disabled={!content.trim() || !changed} onClick={save}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Textarea value={content} onChange={(e) => setContent(e.target.value)} aria-label={t('entryContent')} maxLength={20000} autoFocus />
+        <TagsInput value={tags} onChange={setTags} />
+      </div>
+    </Dialog>
   );
 }
