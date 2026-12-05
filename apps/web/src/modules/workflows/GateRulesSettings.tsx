@@ -3,7 +3,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { ShieldCheck, Trash2 } from 'lucide-react';
 import type { Id, OrgRole } from '@hive/contracts';
 import { ProjectOverrideRow, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Card, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, Field, Input, ListSection, Select, Spinner, Switch, pillClass, toast } from '@/ui';
 import { useCatalog, useDeleteProjectGateRules, useGateRules, useSaveGateRules } from './api';
 import { formFromRules, ROLE_OPTIONS, rulesFromForm, rulesSummary, type RuleForm } from './gate-logic';
 import type { GateRulesRow } from './types';
@@ -39,7 +39,7 @@ export function GateRulesSettings() {
   const { org, projects: projectRules, canEdit } = q.data;
   const selected = projectRules.find((r) => r.projectId === projectId) ?? null;
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <ShieldCheck className="size-4 text-accent" />
@@ -51,45 +51,44 @@ export function GateRulesSettings() {
 
       <RuleSetEditor key={`org:${org?.updatedAt ?? ''}`} title={t('organization')} description={t('theyApplyInEveryProject')} row={org} projectId={null} canEdit={canEdit} />
 
-      <Card className="space-y-4 p-4">
-        <div className="space-y-1">
-          <h3 className="text-sm font-semibold">{t('project')}</h3>
-          <p className="text-xs text-muted">{t('extraRequirementsForGatesIn')}</p>
-        </div>
+      <ListSection title={t('project')} description={t('extraRequirementsForGatesIn')}>
         {projectRules.length > 0 && (
+          // projects with their own rules: pills that pick the project (D69: a small row of choices)
           <ul className="flex flex-wrap gap-1.5" aria-label={t('projectsWithTheirOwnRules')}>
             {projectRules.map((r) => (
               <li key={r.projectId}>
-                <button type="button" onClick={() => setProjectId(r.projectId!)} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium ring-1 ring-border hover:ring-accent">
+                <button type="button" aria-pressed={r.projectId === projectId} onClick={() => setProjectId(r.projectId!)} className={pillClass(r.projectId === projectId)}>
                   {projects.find((p) => p.id === r.projectId)?.name ?? t('project')}
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <Field label={t('pickAProject')}>
-          {(p) => (
-            <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">–</option>
-              {projects.map((pr) => (
-                <option key={pr.id} value={pr.id}>
-                  {pr.name}
-                </option>
-              ))}
-            </Select>
+        <div className="space-y-4 rounded-xl bg-fill p-4">
+          <Field label={t('pickAProject')}>
+            {(p) => (
+              <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                <option value="">–</option>
+                {projects.map((pr) => (
+                  <option key={pr.id} value={pr.id}>
+                    {pr.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          {projectId && (
+            <RuleSetEditor
+              key={`${projectId}:${selected?.updatedAt ?? ''}`}
+              title={projects.find((p) => p.id === projectId)?.name ?? t('project')}
+              row={selected}
+              projectId={projectId}
+              canEdit={canEdit}
+              embedded
+            />
           )}
-        </Field>
-        {projectId && (
-          <RuleSetEditor
-            key={`${projectId}:${selected?.updatedAt ?? ''}`}
-            title={projects.find((p) => p.id === projectId)?.name ?? t('project')}
-            row={selected}
-            projectId={projectId}
-            canEdit={canEdit}
-            embedded
-          />
-        )}
-      </Card>
+        </div>
+      </ListSection>
     </div>
   );
 }
@@ -132,12 +131,6 @@ function RuleSetEditor({
   };
   const body = (
     <div className="space-y-4">
-      {!embedded && (
-        <div className="space-y-1">
-          <h3 className="text-sm font-semibold">{title}</h3>
-          {description && <p className="text-xs text-muted">{description}</p>}
-        </div>
-      )}
       <div className="flex flex-wrap gap-1.5" aria-label={t('currentRules')}>
         {summary.length ? summary.map((line) => <Badge key={line}>{line}</Badge>) : <span className="text-xs text-muted">{t('noExtraRules')}</span>}
       </div>
@@ -156,7 +149,7 @@ function RuleSetEditor({
             </label>
           ))}
         </div>
-        <details className="rounded-lg border border-border p-2" open={form.requiredUserIds.length > 0}>
+        <details className="rounded-lg border border-border-faint bg-surface p-2" open={form.requiredUserIds.length > 0}>
           <summary className="cursor-pointer text-sm font-medium">
             {t('requiredPeople')}
             {form.requiredUserIds.length ? ` (${form.requiredUserIds.length})` : ''}
@@ -189,7 +182,6 @@ function RuleSetEditor({
         <div className="flex flex-wrap justify-end gap-2">
           {projectId && row && (
             <Button
-              size="sm"
               variant="ghost"
               icon={<Trash2 className="size-4" />}
               loading={remove.isPending}
@@ -203,14 +195,20 @@ function RuleSetEditor({
               {t('deleteProjectRules')}
             </Button>
           )}
-          <Button size="sm" variant="primary" disabled={!!error} loading={save.isPending} onClick={() => void onSave()}>
+          <Button variant="primary" disabled={!!error} loading={save.isPending} onClick={() => void onSave()}>
             {t('save')}
           </Button>
         </div>
       )}
     </div>
   );
-  return embedded ? body : <Card className="p-4">{body}</Card>;
+  // the organization's rules are a flat section (D69): the heading, then the form in the faint well
+  if (embedded) return body;
+  return (
+    <ListSection title={title} description={description}>
+      <div className="rounded-xl bg-fill p-4">{body}</div>
+    </ListSection>
+  );
 }
 
 /** PLQ-602 `project.settings`: the project's extra gate rules, read only, with a link to Settings → Gate rules. */
