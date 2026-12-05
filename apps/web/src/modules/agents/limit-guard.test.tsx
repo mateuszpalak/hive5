@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ChainBrake, LimitPause } from '@hive/contracts';
 
 const post = vi.fn();
 const get = vi.fn();
+const put = vi.fn();
 let session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
-  api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
+  api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
   useWsEvent: () => {},
   useServerCapability: () => undefined,
@@ -27,7 +28,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
-import { chainCostLine, ChainBrakeCard, ChannelChainBrakeRow, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
+import { chainCostLine, ChainBrakeCard, ChainBrakePanel, ChannelChainBrakeRow, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
 
 const now = Date.parse('2026-11-28T12:00:00Z');
 const pause: LimitPause = {
@@ -271,5 +272,39 @@ describe('ChannelChainBrakeRow (PLQ-601)', () => {
     const { container } = wrap(<ChannelChainBrakeRow channelId="c1" channelName="ogolny" canWrite={false} archived />);
     expect(container.textContent).toBe('');
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe('Settings → Chain brake (PLQ-601)', () => {
+  const settings = {
+    org: { maxRuns: 6, maxFiveHourPercent: 15 },
+    orgIsDefault: true,
+    channels: [{ channelId: 'c2', channelName: 'nocne', limits: { maxRuns: 3, maxFiveHourPercent: 5 } }],
+  };
+  beforeEach(() => {
+    get.mockImplementation(async (url: string) => (url === '/api/chat/channels' ? { channels: [{ id: 'c3', name: 'dzienne', kind: 'public' }] } : { settings }));
+    put.mockImplementation(async () => ({ settings }));
+  });
+  afterEach(() => {
+    cleanup();
+    get.mockReset();
+    put.mockReset();
+  });
+
+  it('lists the channel exceptions as a grouped list and adds one in a dialog form (D63)', async () => {
+    wrap(<ChainBrakePanel />);
+    const list = await screen.findByRole('list', { name: 'Wyjątki dla kanałów' });
+    expect(list.hasAttribute('data-list-group')).toBe(true);
+    expect(within(list).getByText('nocne')).toBeTruthy();
+    expect(within(list).getByText('3 przebiegów · 5% okna 5 h')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj wyjątek' }));
+    const dialog = screen.getByRole('dialog', { name: 'Dodaj wyjątek' });
+    const submit = within(dialog).getByRole('button', { name: 'Dodaj wyjątek' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(await within(dialog).findByRole('combobox'), { target: { value: 'c3' } });
+    expect(submit.disabled).toBe(false);
+    fireEvent.submit(within(dialog).getByRole('form', { name: 'Dodaj wyjątek' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/chain-settings', { channels: [{ channelId: 'c3', limits: { maxRuns: 6, maxFiveHourPercent: 15 } }] }));
   });
 });

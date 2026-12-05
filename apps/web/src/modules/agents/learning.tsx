@@ -4,7 +4,7 @@ import { Link, useRouter, useRouterState } from '@tanstack/react-router';
 import { AlertTriangle, Check, FileDiff, MessageSquareText, Pencil, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentFeedbackSummary, type AgentInstructionProposal, type AgentReplyStyle, type Id } from '@hive/contracts';
 import { api, useSession, useWsEvent, type DecisionSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, Spinner, Textarea, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, cn, ListSection, Spinner, Textarea, toast } from '@/ui';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
 import { ProseDiff } from './ProseDiff';
@@ -71,6 +71,7 @@ export function LearningRealtime() {
 
 // ---- proposal card ------------------------------------------------------------------------------
 
+/** an instructions proposal: a quiet card (faint stroke, radius 12, 13 px, no shadow; D70) */
 export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal: AgentInstructionProposal; highlighted?: boolean; onDecided?: () => void }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
   const [draft, setDraft] = useState(p.proposedInstructions);
@@ -89,14 +90,14 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
     <section
       ref={ref}
       aria-labelledby={`proposal-${p.id}`}
-      className={cn('overflow-hidden rounded-2xl border border-border bg-surface shadow-raised', highlighted && 'ring-2 ring-accent/40 ring-offset-2 ring-offset-bg')}
+      className={cn('overflow-hidden rounded-xl border border-border-faint text-[13px]', highlighted && 'ring-2 ring-accent/40 ring-offset-2 ring-offset-bg')}
     >
-      <header className="flex items-start gap-3 border-b border-border px-4 py-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted ring-1 ring-inset ring-border" aria-hidden>
-          <FileDiff className="size-[18px]" />
+      <header className="flex items-start gap-3 border-b border-border-faint px-4 py-3">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-fill text-muted" aria-hidden>
+          <FileDiff className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 id={`proposal-${p.id}`} className="text-[15px] leading-snug font-semibold text-balance">
+          <h3 id={`proposal-${p.id}`} className="text-sm leading-snug font-semibold text-balance">
             {t('learn.proposes', { agent: p.agentName })}
           </h3>
           <p className="mt-0.5 text-xs text-muted">
@@ -123,7 +124,7 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
       </header>
       <div className="space-y-3 p-4">
         {p.rationale && (
-          <div className="flex gap-2 text-sm">
+          <div className="flex gap-2">
             <MessageSquareText className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
             <p className="min-w-0 break-words">
               <span className="font-medium">{t('learn.why')}</span>
@@ -132,7 +133,7 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
           </div>
         )}
         {drifted && pending && (
-          <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-fg">
+          <p className="flex items-start gap-2 rounded-lg bg-fill px-3 py-2 text-xs text-fg">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
             {t('learn.drifted')}
           </p>
@@ -333,14 +334,13 @@ const styleOptions = (): { id: AgentReplyStyle | null; label: string; hint: stri
   ...AGENT_REPLY_STYLES.map((s) => ({ id: s, label: t(`style.${s}`), hint: t(`style.${s}Hint`) })),
 ];
 
-/** Settings → Overview and profile: how agents answer me */
+/** Settings → Overview and profile: how agents answer me (a flat section, D69) */
 export function ReplyStyleSettingsCard() {
   const [style, setStyle] = useReplyStyle();
   const options = useMemo(() => styleOptions(), []);
   return (
-    <Card>
-      <CardHeader title={t('style.title')} description={t('style.description')} />
-      <div role="radiogroup" aria-label={t('style.label')} className="grid gap-2 p-4 sm:grid-cols-3">
+    <ListSection title={t('style.title')} description={t('style.description')}>
+      <div role="radiogroup" aria-label={t('style.label')} className="grid gap-2 sm:grid-cols-3">
         {options.map((o) => {
           const on = style === o.id;
           return (
@@ -364,6 +364,6 @@ export function ReplyStyleSettingsCard() {
           );
         })}
       </div>
-    </Card>
+    </ListSection>
   );
 }

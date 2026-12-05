@@ -80,7 +80,10 @@ describe('Settings > Agent network (PLQ-555)', () => {
   it('narrows a project and previews what its runs may reach', async () => {
     wrap(<AgentNetworkPanel />);
     await screen.findByText('Shop');
+    expect(screen.getByRole('list', { name: 'Project overrides' }).hasAttribute('data-list-group')).toBe(true);
+    // D63: the override is edited in a dialog form
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('dialog', { name: 'Shop' })).toBeTruthy();
     const remove = screen.getByLabelText('Narrow: entries this project may not reach');
     fireEvent.change(remove, { target: { value: 'github.com' } });
     fireEvent.submit(remove.closest('form')!);
