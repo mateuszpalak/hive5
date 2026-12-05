@@ -402,8 +402,7 @@ One set of tokens in `styles.css`, used everywhere (D68). Durations: `--motion-i
 
 The conversation pane (DMs with people and agents, channels, threads) follows a chat app (D70).
 
-- **Per person.** Settings → Appearance (and "Conversation appearance" in the conversation's details
-  dialog) set the layout (Bubbles, the default, or Flat), text size (S / M / L), density and wallpaper
+- **Per person.** Settings → Appearance sets the layout (Bubbles, the default, or Flat), text size (S / M / L), density and wallpaper
   (none by default: the flat plane). Stored in `UserSettings.chatAppearance`, read with
   `chatAppearanceOf()`; it changes only what this person sees, on every device. Every save carries
   `version: CHAT_APPEARANCE_VERSION`; a Flat stored without it was moved to Bubbles once (D72).
@@ -436,8 +435,11 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   that corner. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
   "…" for keyboards). Reactions are small pills under the bubble (24 px, a 40 px hit area on touch).
 - **Header.** A centred pill: the avatar (the profile) or #, the name and the status in small muted type;
-  the pill opens the details dialog (D61). Search, notifications, "…" and the module buttons ("Plan
-  first", the channel document) are quiet 28 px icons on the right; the autonomy chip keeps its label.
+  the name opens the channel's details dialog (D61), a 1:1 DM's profile or a group DM's members (D75).
+  Notifications (the bell), Members (users icon and the count; channels and group DMs, D75), Search,
+  "…" and the module buttons ("Plan first", the channel document) are quiet 28 px buttons on the right;
+  the autonomy chip keeps its label. On phones Members and Search move into the "…"; an empty "…" is
+  not shown.
 - **Composer.** One rounded field (radius 20, `min-h-control-field`, faint stroke, `bg-surface` a step
   lighter than the plane). "+" on the left opens the attach menu, which ends with the keyboard keys
   (Enter, Shift+Enter, @, /); there is no hint line under the field (screen readers get the keys with the

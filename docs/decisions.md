@@ -85,6 +85,7 @@ follows in code and product), **links**.
 | [D72](#d72) | 2026-12-05 | A chat layout saved as Flat before the appearance had a version moves to Bubbles once |
 | [D73](#d73) | 2026-12-05 | The landing page follows the app's design language |
 | [D74](#d74) | 2026-12-05 | Members install from the Marketplace and create their own items |
+| [D75](#d75) | 2026-12-05 | The conversation header has a Members button; DMs have no details dialog |
 
 ---
 
@@ -1583,6 +1584,7 @@ follows in code and product), **links**.
   Esc and Tab first (`ui/Dialog.tsx`), so Esc closes one layer at a time. The
   `hive.rightSidebar.open.<user>` key left in a browser's storage is no longer read.
 - **Links:** PLQ-444, PLQ-443, PLQ-461, PLQ-463, PLQ-464, PLQ-465, D44, D59.
+- Superseded by D75 in part: DMs have no details dialog; members open from the header's Members button.
 
 <a id="d62"></a>
 ## D62 (2026-12-03) The Dashboard's Inbox tab counts unread items plus the ones still waiting for me
@@ -2137,3 +2139,32 @@ follows in code and product), **links**.
   only. Internal callers of the marketplace service (provider setup, Settings → Integrations) keep
   their own admin guards.
 - **Links:** D9, D42.
+
+<a id="d75"></a>
+## D75 (2026-12-05) The conversation header has a Members button; DMs have no details dialog
+
+- **Context:** the owner, 2026-12-05 (chat, no Linear issue: the workspace hit its issue limit). The
+  header's "…" opened "Conversation details" with Notifications (All messages), Members (2),
+  Conversation tabs and Conversation appearance (a summary with a link to Settings → Appearance).
+  The owner wants Members as a button in the header next to the bell and Search, and the rest of
+  that dialog gone, because each part is already reachable elsewhere.
+- **Decision:**
+  - The header has a **Members** button (users icon and the member count, tooltip "Members", a
+    quiet 28 px button like the bell and Search) for channels and group DMs. It opens the Members
+    dialog: the list, adding and removing in a channel (as before), a read-only list with the D14
+    and D11 notes in a group DM. A 1:1 DM has no Members button: nobody can be added to a DM (D14).
+  - **DMs have no details dialog.** Notifications are the bell (and Settings → Notifications),
+    members the Members button, tabs the tab bar with its "⋯", an imported conversation the bar
+    above the composer, the reply style Settings → Overview and profile, the appearance Settings →
+    Appearance. "Hand off…" (DM with an agent) and "Leave the conversation" (group DM, confirmed)
+    are in the header's "…". The name in the pill opens a 1:1 DM's profile and a group DM's members.
+  - **"Channel details" stays** for what lives only there (the channel's settings, replies without
+    an @mention, the `channel.options` slot with the autonomy level, leave and archive) but no
+    longer repeats notifications, members or the appearance.
+  - On phones Members moves into the "…" with Search, so the header does not overflow; a "…" with
+    nothing in it is not shown.
+- **Consequences:** `panel/DmOptions.tsx` is gone; `panel/ConversationMembers.tsx` and
+  `panel/LeaveConversation.tsx` are new. Supersedes the "Conversation details" part of D61 and the
+  "Conversation appearance in the details dialog" line of D70's design rules (`docs/DESIGN.md`,
+  "Chat appearance").
+- **Links:** D11, D14, D61, D70.

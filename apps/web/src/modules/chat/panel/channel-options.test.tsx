@@ -86,31 +86,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ChannelOptions (PLQ-464)', () => {
-  it('lists what the „⋯” menu had: notifications, members, router, other modules (no runner: D65)', async () => {
+  it('holds what only it has: settings, router, other modules; no notifications, members or appearance (D75), no runner (D65)', () => {
     wrap(<ChannelOptions channel={channel()} canManage canWrite />);
     expect(screen.getByText('#qa')).toBeTruthy();
     expect(screen.getByText('Testy i release')).toBeTruthy();
-    // open by default: notifications and members
-    expect(screen.getByLabelText('Powiadamiaj mnie o')).toBeTruthy();
-    expect(await screen.findByText('Tester')).toBeTruthy();
     for (const title of ['Ustawienia kanału', 'Odpowiedzi bez @wzmianki']) {
       expect(screen.getByRole('button', { name: new RegExp(title) }).getAttribute('aria-expanded')).toBe('false');
     }
     // the router's state reads while folded
     expect(within(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ })).getByText('Włączone')).toBeTruthy();
+    // D75: the bell, the Members button and Settings → Appearance hold these
+    expect(screen.queryByLabelText('Powiadamiaj mnie o')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Powiadomienia/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Członkowie/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Wygląd rozmowy' })).toBeNull();
     // D65: where the agents run is not a channel option (Settings → Devices, per start)
     expect(screen.queryByRole('button', { name: /Gdzie pracują agenty/ })).toBeNull();
     expect(screen.getByTestId('slot-channel.options')).toBeTruthy();
-  });
-
-  it("the chat appearance is the person's setting for every conversation: read-only, changed in Settings → Appearance (PLQ-603)", () => {
-    wrap(<ChannelOptions channel={channel()} canManage canWrite />);
-    const row = screen.getByRole('region', { name: 'Wygląd rozmowy' });
-    expect(within(row).getByText('Dymki · Duży tekst · Kompaktowo · Łąka')).toBeTruthy();
-    expect(within(row).getByRole('link', { name: 'Zmień w Ustawieniach → Wygląd' }).getAttribute('href')).toBe('/settings?tab=appearance');
-    // no controls here any more
-    expect(screen.queryByRole('radiogroup', { name: 'Układ' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Wygląd rozmowy/ })).toBeNull();
     expect(updateSettings).not.toHaveBeenCalled();
   });
 
@@ -139,11 +131,10 @@ describe('ChannelOptions (PLQ-464)', () => {
 
   it('remembers which sections are open', () => {
     const { unmount } = wrap(<ChannelOptions channel={channel()} canManage canWrite />);
-    fireEvent.click(screen.getByRole('button', { name: /Członkowie/ }));
     fireEvent.click(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ }));
     unmount();
     wrap(<ChannelOptions channel={channel()} canManage canWrite />);
-    expect(screen.getByRole('button', { name: /Członkowie/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /Ustawienia kanału/ }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ }).getAttribute('aria-expanded')).toBe('true');
   });
 });
