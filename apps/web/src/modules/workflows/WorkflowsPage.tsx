@@ -81,7 +81,7 @@ function WorkflowRow({ workflow, onRun }: { workflow: WorkflowListItem; onRun: (
       to="/workflows/$workflowId"
       params={{ workflowId: workflow.id }}
       leading={
-        <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent-hover">
+        <span className="card-quiet-icon">
           <Workflow className="size-4" aria-hidden />
         </span>
       }
@@ -239,8 +239,8 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
                   aria-checked={templateId === t.id}
                   onClick={() => setTemplateId(t.id)}
                   className={cn(
-                    'rounded-xl border p-3 text-left transition-colors',
-                    templateId === t.id ? 'border-accent bg-accent-soft/50 ring-2 ring-accent/30' : 'border-border hover:bg-surface-2',
+                    'rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                    templateId === t.id ? 'border-accent ring-1 ring-accent' : 'border-border-faint hover:border-border hover:bg-hover',
                   )}
                 >
                   <div className="text-sm font-semibold">{t.name}</div>
