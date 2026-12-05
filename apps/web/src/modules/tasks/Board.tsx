@@ -149,7 +149,11 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
       onDragCancel={reset}
     >
       <div className="relative h-full">
-        <div ref={scroller} onScroll={measure} className="flex h-full snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pt-3 pb-4 scrollbar-thin sm:snap-none sm:px-6">
+        <div
+          ref={scroller}
+          onScroll={measure}
+          className="flex h-full snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-4 scrollbar-thin sm:snap-none sm:gap-4 sm:px-6"
+        >
           {columns.map((col) => (
             <BoardColumn
               key={col.key}
@@ -222,22 +226,28 @@ function BoardColumn(props: {
     <section
       aria-label={column.name}
       className={cn(
-        // phones: one swipeable column at a time; wider screens: columns share the width (min 13rem) and scroll only when they can't fit
-        'flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-2xl border border-border bg-surface-2/60 sm:w-auto sm:min-w-52 sm:flex-1 sm:shrink',
-        isOver && 'border-accent/50 bg-accent-soft/30',
+        // D69: a flat lane on the content plane, no box of its own; a drag over it lays the faint fill under the lane.
+        // Phones: one swipeable column at a time (snap); wider screens: columns share the width (min 13rem) and scroll only when they can't fit
+        '-mx-1 flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-xl transition-colors duration-(--motion-normal) motion-reduce:transition-none sm:w-auto sm:min-w-52 sm:flex-1 sm:shrink',
+        isOver && 'bg-fill',
       )}
     >
-      <header className="flex items-center gap-2 px-3 pt-3 pb-2">
-        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: column.color ?? 'var(--color-subtle)' }} aria-hidden />
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{column.name}</h2>
-        <span className="rounded-md bg-surface-3 px-1.5 text-xs font-medium text-muted tabular-nums" title={shown !== props.total ? tr('ofFiltered', { shown, total: props.total }) : undefined}>
+      <header className="flex h-control-lg shrink-0 items-center gap-2 px-1">
+        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: column.color ?? 'var(--color-subtle)' }} aria-hidden />
+        <h2 className="min-w-0 truncate text-sm font-semibold">{column.name}</h2>
+        <span
+          className="inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-sm bg-fill px-1 text-xs font-medium text-muted tabular-nums"
+          title={shown !== props.total ? tr('ofFiltered', { shown, total: props.total }) : undefined}
+        >
           {shown !== props.total ? `${shown}/${props.total}` : props.total}
         </span>
-        <Button variant="ghost" size="icon-sm" aria-label={tr('addATaskTo', { name: column.name })} onClick={props.onAdd}>
+        <span className="flex-1" />
+        <Button variant="ghost" size="icon-sm" className="text-muted hover:text-fg" aria-label={tr('addATaskTo', { name: column.name })} onClick={props.onAdd}>
           <Plus className="size-4" />
         </Button>
       </header>
-      <div ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 scrollbar-thin">
+      {/* 4 px inside the lane keeps the cards' focus ring clear of the scroll clip */}
+      <div ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-1.5 overflow-y-auto p-1 scrollbar-thin">
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {ids.map((id) => {
             const task = byId.get(id);
@@ -254,24 +264,23 @@ function BoardColumn(props: {
             ) : null;
           })}
         </SortableContext>
-        {ids.length === 0 && props.quiet && (
+        {/* an empty lane: a quiet hint in the faint well (like ListEmpty), sized to its text, never a big dashed box */}
+        {ids.length === 0 && props.quiet && column.isDone && (
           // whole board empty: the header button and the column "+" already offer "add"; keep the lanes passive
-          <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border px-3 py-5 text-center text-xs text-subtle">
-            {column.isDone && tr('finishedTasksLandHere')}
-          </div>
+          <div className="rounded-xl bg-fill px-3 py-4 text-center text-xs text-muted">{tr('finishedTasksLandHere')}</div>
         )}
         {ids.length === 0 && !props.quiet && (
           <button
             type="button"
             onClick={props.onAdd}
-            className="group/empty flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-5 text-xs text-subtle transition-colors hover:border-accent/50 hover:text-muted"
+            className="group/empty flex flex-col items-center justify-center gap-1.5 rounded-xl bg-fill px-3 py-4 text-xs text-muted transition-colors duration-(--motion-normal) hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
           >
             {!props.activeId && props.mascot && (
               <img
                 src={ILLUSTRATIONS.bee}
                 alt=""
                 draggable={false}
-                className="h-9 w-auto opacity-75 saturate-[0.6] transition duration-300 select-none group-hover/empty:-translate-y-0.5 group-hover/empty:opacity-100 group-hover/empty:saturate-100 dark:opacity-60"
+                className="h-8 w-auto opacity-75 saturate-[0.6] transition duration-300 select-none group-hover/empty:-translate-y-0.5 group-hover/empty:opacity-100 group-hover/empty:saturate-100 motion-reduce:transition-none motion-reduce:group-hover/empty:translate-y-0 dark:opacity-60"
               />
             )}
             {props.activeId ? (

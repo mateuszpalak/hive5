@@ -159,7 +159,7 @@ export function TasksPage() {
             <div className="flex h-full min-h-0 flex-col">
               {/* no button of its own: the header's "Nowe zadanie" stays the one primary action on screen */}
               {allTasks.length === 0 && (
-                <div className="mx-4 mt-3 flex items-center gap-5 rounded-2xl border border-border bg-surface px-5 py-4 sm:mx-6">
+                <div className="mx-4 mt-1 mb-2 flex items-center gap-5 rounded-xl bg-fill px-5 py-4 sm:mx-6">
                   <HiveScene size="sm" className="ml-6 hidden shrink-0 sm:block" />
                   <div className="min-w-0 flex-1">
                     <h3 className="font-semibold">{tr('theBoardIsWaitingFor')}</h3>

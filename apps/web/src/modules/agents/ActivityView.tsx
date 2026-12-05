@@ -20,7 +20,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { AgentActivityRow, AgentActivityVerb } from '@hive/contracts';
-import { cn, Collapse, Spinner } from '@/ui';
+import { Badge, cn, Collapse, ListGroup, Spinner } from '@/ui';
 import { foldActivity, type ActivityItem } from './activity';
 import { activityObject, activityOutcome, activityVerbText } from './format';
 import { agentsMessages } from './messages';
@@ -56,18 +56,13 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
   const outcome = activityOutcome(row);
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
   return (
-    <div
-      className={cn(
-        'flex min-w-0 items-start gap-2 rounded-lg px-3 py-1.5 text-sm',
-        error ? 'border border-danger/40 bg-danger-soft/40 text-danger' : row.status === 'blocked' ? 'border border-warning/40 bg-warning/10' : nested ? '' : 'hover:bg-surface-2',
-      )}
-      data-status={row.status}
-    >
+    // D15: a row is never tinted by its state; a failed step has the red icon and its outcome as a chip
+    <div className={cn('flex min-w-0 items-start gap-2 text-sm', nested ? 'px-2 py-1.5' : 'px-4 py-2')} data-status={row.status}>
       <span className="mt-0.5 shrink-0" aria-hidden>
-        {row.status === 'running' ? <Spinner className="size-4" /> : <Icon className={cn('size-4', error ? 'text-danger' : 'text-muted')} />}
+        {row.status === 'running' ? <Spinner className="size-4" /> : <Icon className={cn('size-4', error ? 'text-danger' : row.status === 'blocked' ? 'text-waiting-ink' : 'text-muted')} />}
       </span>
       <span className={cn('min-w-0 flex-1', (row.verb === 'thought' || row.verb === 'replied') && 'line-clamp-2')}>
-        <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>
+        <span className="font-medium text-fg">
           {activityVerbText(row)}
           {(row.verb === 'asked' || row.verb === 'allowed') && row.object ? ':' : ''}
         </span>
@@ -86,8 +81,13 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
                 <span className="text-success">+{row.detail!.added}</span>
                 {typeof row.detail!.removed === 'number' && <span className="text-danger"> −{row.detail!.removed}</span>}
               </span>
+            ) : error && row.object ? (
+              // a short result ("2 errors") is the chip; a whole message stays text
+              <Badge tone="danger" className="align-text-bottom">
+                {outcome}
+              </Badge>
             ) : (
-              <span className={cn(error ? 'font-medium' : 'text-muted')}>{outcome}</span>
+              <span className={error ? 'text-fg' : 'text-muted'}>{outcome}</span>
             )}
           </>
         )}
@@ -101,7 +101,12 @@ function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
   const Icon = item.collapsedKind === 'search' ? Search : BookOpen;
   return (
     <div>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm hover:bg-surface-2">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+      >
         {item.running ? <Spinner className="size-4 shrink-0" /> : <Icon className="size-4 shrink-0 text-muted" aria-hidden />}
         <span className="min-w-0 flex-1 text-muted">
           <span className="font-medium text-fg">{item.summary}</span>
@@ -120,7 +125,7 @@ function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
         <ChevronRight className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-90')} aria-hidden />
       </button>
       <Collapse open={open}>
-        <div className="ml-5 border-l border-border pl-2">
+        <div className="mb-1.5 ml-6 border-l border-border-faint pl-2">
           {item.rows.map((r) => (
             <RowLine key={r.id} row={r} nested />
           ))}
@@ -136,14 +141,19 @@ export function ActivityView({ rows, loading = false }: { rows: readonly AgentAc
   if (loading && !rows.length) return <Spinner className="size-5" />;
   if (!rows.length) return <p className="text-sm text-muted">{t('activity.none')}</p>;
   return (
-    <div className="space-y-1" aria-label={t('activity.label')}>
+    <div className="space-y-2" aria-label={t('activity.label')}>
       {errors.length > 0 && (
-        <p role="status" className="mb-2 flex items-center gap-2 text-sm font-medium text-danger">
-          <AlertTriangle className="size-4" aria-hidden />
+        <p role="status" className="flex items-center gap-2 text-sm font-medium text-fg">
+          <AlertTriangle className="size-4 text-danger" aria-hidden />
           {errors.length === 1 ? t('activity.oneError') : t('activity.errors', { count: errors.length })}
         </p>
       )}
-      {items.map((item) => (item.kind === 'group' ? <Group key={item.key} item={item} /> : <RowLine key={item.key} row={item.row} />))}
+      {/* D69: the steps are one grouped list (faint well, hairlines between rows) */}
+      <ListGroup>
+        {items.map((item) => (
+          <li key={item.key}>{item.kind === 'group' ? <Group item={item} /> : <RowLine row={item.row} />}</li>
+        ))}
+      </ListGroup>
     </div>
   );
 }

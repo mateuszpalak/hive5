@@ -104,7 +104,7 @@ export function LabelsInput({ value, onChange, suggestions = [], id }: { value: 
   };
   const available = suggestions.filter((s) => !value.some((v) => v.toLowerCase() === s.toLowerCase()));
   return (
-    <div className="flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+    <div className="flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border border-border-strong bg-surface px-2 py-0.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
       {value.map((l) => (
         <LabelChip key={l} label={l} onRemove={() => onChange(value.filter((x) => x !== l))} />
       ))}
@@ -116,7 +116,8 @@ export function LabelsInput({ value, onChange, suggestions = [], id }: { value: 
         onKeyDown={onKeyDown}
         onBlur={() => draft.trim() && add(draft)}
         placeholder={value.length ? '' : t('addALabel')}
-        className="h-7 min-w-24 flex-1 border-0 px-1 shadow-none focus:ring-0"
+        controlSize="sm"
+        className="min-w-16 flex-1 border-0 bg-transparent px-1 shadow-none focus:ring-0"
         aria-label={t('newLabel')}
       />
       <datalist id={listId}>

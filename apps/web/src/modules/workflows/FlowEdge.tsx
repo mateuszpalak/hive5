@@ -22,7 +22,7 @@ export const FlowEdge = memo(function FlowEdge({ id, sourceX, sourceY, targetX, 
             data-testid={`edge-label-${id}`}
             style={{ transform: `translate(-50%, -50%) translate(${pos.x}px, ${pos.y}px)`, ...(color ? { color } : {}) }}
             className={cn(
-              'nodrag nopan pointer-events-auto absolute max-w-48 truncate rounded-md bg-surface/95 px-1.5 py-0.5 text-[11px] leading-4 font-medium shadow-sm ring-1 ring-border',
+              'nodrag nopan pointer-events-auto absolute max-w-48 truncate rounded-md bg-surface px-1.5 py-0.5 text-xs leading-4 font-medium ring-1 ring-border',
               selected && 'ring-2 ring-accent',
             )}
             title={typeof label === 'string' ? label : undefined}

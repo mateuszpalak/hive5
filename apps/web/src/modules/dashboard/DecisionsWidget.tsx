@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { riskFromRef, type DashboardActivityItem, type DashboardDecision } from '@hive/contracts';
 import { api, ModuleSlot } from '@/shell';
-import { Badge, Button, cn, HoldButton, RiskChips, toast } from '@/ui';
+import { Badge, Button, cn, HoldButton, ListGroup, ListRow, RiskChips, toast } from '@/ui';
 import { relativeTime } from './inbox-logic';
 import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, splitDecisions, type DecisionAction, type FailedRun } from './logic';
 import { dashboardMessages } from './messages';
@@ -47,8 +47,9 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
 /** W3: amber marks only what waits for this person; everything else is a neutral surface */
 const WARN_TEXT = 'text-waiting-ink';
 
-const ROW = 'flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 transition-colors hover:bg-surface-2/60 sm:px-6';
-const ICON = 'grid size-9 shrink-0 place-items-center rounded-xl [&>svg]:size-[18px]';
+// D69 / D70: rows of a quiet card, the hover overlay, a neutral 32 px icon tile (`card-quiet-icon`)
+const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors duration-(--motion-exit) hover:bg-hover motion-reduce:transition-none';
+const ICON = 'card-quiet-icon';
 
 /**
  * The heart of the page. The hero holds only what needs the viewer's decision (gates, reviews,
@@ -72,12 +73,12 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
   const f = failed.length;
   if (n === 0 && f === 0) {
     return (
-      <section aria-labelledby="dash-decisions" className="flex items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-4 sm:px-6 sm:py-5">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-success ring-1 ring-border sm:size-12">
-          <CheckCircle2 className="size-6" />
+      <section aria-labelledby="dash-decisions" className="card-quiet flex items-center gap-3 px-4 py-3">
+        <span className="card-quiet-icon" aria-hidden>
+          <CheckCircle2 className="text-success" />
         </span>
         <div className="min-w-0">
-          <h2 id="dash-decisions" className="text-base font-semibold sm:text-lg">
+          <h2 id="dash-decisions" className="text-sm font-semibold">
             {t('decisions.nothingTitle')}
           </h2>
           <p className="text-sm text-muted">{t('decisions.nothingHint')}</p>
@@ -87,26 +88,15 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
   }
   const failNote = t('decisions.failNote', { count: f });
   return (
-    <section
-      aria-labelledby="dash-decisions"
-      className={cn(
-        'overflow-hidden rounded-2xl border bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-14px_rgb(120_53_15/0.3)] dark:shadow-[0_8px_28px_-14px_rgb(0_0_0/0.6)]',
-        'border-border',
-      )}
-    >
-      <div className="flex items-center gap-4 px-4 py-4 sm:px-6">
-        <span
-          className={cn(
-            'grid size-12 shrink-0 place-items-center rounded-2xl text-2xl font-semibold tabular-nums sm:size-14 sm:text-[1.75rem]',
-            n > 0 ? 'bg-waiting-soft text-waiting-ink ring-1 ring-status-blocked/35 ring-inset' : 'bg-surface-2 text-danger ring-1 ring-border ring-inset',
-          )}
-          aria-hidden
-        >
-          {n > 0 ? (n > 99 ? '99+' : n) : f}
-        </span>
-        <div className="min-w-0">
-          <h2 id="dash-decisions" className="text-lg leading-tight font-semibold text-balance sm:text-xl">
+    // the quiet card (D70): no shadow, no tinted tile; how many wait is a chip (amber only for "waits for you", D15)
+    <section aria-labelledby="dash-decisions" className="card-quiet overflow-hidden">
+      <div className="flex items-start gap-3 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 id="dash-decisions" className="flex flex-wrap items-center gap-2 text-base leading-tight font-semibold text-balance">
             {n > 0 ? t('decisions.needsYou') : t('decisions.needsFix')}
+            <Badge tone={n > 0 ? 'waiting' : 'danger'} className="tabular-nums" aria-hidden>
+              {n > 0 ? (n > 99 ? '99+' : n) : f}
+            </Badge>
             <span className="sr-only"> ({n > 0 ? n : f})</span>
           </h2>
           <p className="mt-0.5 text-sm text-muted">
@@ -122,7 +112,7 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
           </p>
         </div>
       </div>
-      <ul className="divide-y divide-border border-t border-border">
+      <ul className="divide-y divide-border-faint border-t border-border-faint">
         {decide.map((d) => (
           <DecisionRow key={d.key} d={d} />
         ))}
@@ -163,12 +153,12 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   const risk = d.kind === 'tool_approval' ? riskFromRef(d.ref) : null;
   return (
     <li className={ROW}>
-      <span className={cn(ICON, urgent ? cn('bg-waiting-soft', WARN_TEXT) : 'bg-surface-2 text-muted')} aria-hidden>
+      <span className={ICON} aria-hidden>
         {DECISION_ICON[d.kind]}
       </span>
       <div className="min-w-0 flex-1 basis-48">
         <p className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[15px] font-medium">{d.title}</span>
+          <span className="truncate text-sm font-medium">{d.title}</span>
           {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
             <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title={t('decisions.gateRules')}>
               {t('decisions.rules', { met: d.ref['rulesMet'] ?? '', total: d.ref['rulesTotal'] })}
@@ -250,11 +240,11 @@ function FailedRunRow({ r }: { r: FailedRun }) {
   const connect = r.next === 'connect-claude';
   return (
     <li className={ROW}>
-      <span className={cn(ICON, 'bg-surface-2 text-danger')} aria-hidden>
-        <XCircle />
+      <span className={ICON} aria-hidden>
+        <XCircle className="text-danger" />
       </span>
       <div className="min-w-0 flex-1 basis-48">
-        <p className="truncate text-[15px] font-medium">{r.workflow}</p>
+        <p className="truncate text-sm font-medium">{r.workflow}</p>
         <p className="mt-0.5 truncate text-xs text-muted" title={r.error ?? undefined}>
           <span className="font-medium text-danger">{t('decisions.failedRun')}</span>
           {[r.error, relativeTime(r.at)].filter(Boolean).map((part, i) => (
@@ -286,8 +276,9 @@ function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbo
   const shown = items.slice(0, 4);
   const rest = items.length - shown.length;
   return (
-    <section aria-labelledby="dash-read" className="px-1">
-      <div className="mb-1 flex items-baseline gap-2 px-2">
+    // a grouped list (D69): worth reading, not a decision
+    <section aria-labelledby="dash-read" className="space-y-2">
+      <div className="flex min-h-control-sm items-baseline gap-2">
         <h2 id="dash-read" className="text-sm font-semibold">
           {t('decisions.toRead')}
         </h2>
@@ -300,26 +291,27 @@ function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbo
           {rest > 0 ? t(onOpenInbox ? 'decisions.moreInInbox' : 'decisions.moreInChat', { count: rest }) : onOpenInbox ? t('decisions.openInbox') : t('decisions.openChat')}
         </button>
       </div>
-      <ul>
+      <ListGroup>
         {shown.map((d) => (
-          <li key={d.key}>
-            <button
-              type="button"
-              onClick={() => router.history.push(d.link)}
-              className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-surface-2"
-            >
+          <ListRow
+            key={d.key}
+            className="min-h-10 py-1.5"
+            onClick={() => router.history.push(d.link)}
+            leading={
               <span className="text-subtle [&>svg]:size-4" aria-hidden>
                 {DECISION_ICON[d.kind]}
               </span>
-              <span className="min-w-0 flex-1 truncate">
+            }
+            title={
+              <span className="font-normal">
                 <span>{d.title}</span>
                 {d.detail && <span className="text-muted">: {d.detail}</span>}
               </span>
-              <span className="shrink-0 text-xs text-muted">{relativeTime(d.createdAt)}</span>
-            </button>
-          </li>
+            }
+            meta={<span className="tabular-nums">{relativeTime(d.createdAt)}</span>}
+          />
         ))}
-      </ul>
+      </ListGroup>
     </section>
   );
 }
