@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowRight, Check, Copy, Download, ExternalLink, Laptop, RefreshCw, Server, Sparkles, Store, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, CircleHelp, Copy, Download, ExternalLink, Laptop, RefreshCw, Server, Sparkles, Store, Trash2, WifiOff } from 'lucide-react';
 import { platform, slotEntries, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, LimitMeter, Spinner, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, LimitMeter, ListEmpty, ListGroup, ListRow, ListSection, Spinner, toast } from '@/ui';
 import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useRemoveServerLogins, useServerLogins, useUpdateProvider } from './api';
 import { relativeTime } from './format';
 import type { ProviderAccountStatus, ProviderInfo, ProviderLimits, ProviderLoginStart } from './types';
@@ -14,11 +14,24 @@ const { t: tr, rich } = profileMessages;
 /** The marketplace's own logo (slot `catalog.icon`), so Konta AI and the Marketplace always match. */
 function ProviderMark({ provider }: { provider: ProviderInfo }) {
   const Logo = slotEntries('catalog.icon')[0]?.component;
-  if (Logo) return <Logo kind="provider" slug={provider.id} icon={provider.icon ?? null} />;
+  if (Logo) return <Logo kind="provider" slug={provider.id} icon={provider.icon ?? null} size="sm" />;
   return (
-    <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface-2 text-muted" aria-hidden>
-      <Sparkles className="size-6" />
+    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-fill text-muted" aria-hidden>
+      <Sparkles className="size-4" />
     </span>
+  );
+}
+
+/** a small heading inside a provider's section (devices, limits), with optional actions on the right */
+function SubHeading({ title, hint, actions }: { title: string; hint?: string; actions?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="min-w-0 flex-1">
+        <h4 className="text-xs font-medium text-muted">{title}</h4>
+        {hint && <p className="text-xs text-pretty text-subtle">{hint}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+    </div>
   );
 }
 
@@ -213,32 +226,36 @@ function Limits({ provider, fromDevices }: { provider: ProviderInfo; fromDevices
     }
   };
   return (
-    <div className="space-y-3 border-t border-border p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">{tr('accounts.limits')}</h4>
-        <Button size="sm" variant="ghost" icon={<RefreshCw className={refreshing ? 'size-4 animate-spin' : 'size-4'} />} onClick={() => void refresh()} disabled={refreshing}>
-          {tr('refresh')}
-        </Button>
+    <div className="space-y-2">
+      <SubHeading
+        title={tr('accounts.limits')}
+        actions={
+          <Button variant="ghost" icon={<RefreshCw className={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'} />} onClick={() => void refresh()} disabled={refreshing}>
+            {tr('refresh')}
+          </Button>
+        }
+      />
+      <div className="space-y-3 rounded-xl bg-fill px-4 py-3">
+        {limits.isLoading ? (
+          <Spinner />
+        ) : limits.error ? (
+          <p className="text-sm text-muted">{(limits.error as Error).message}</p>
+        ) : !limits.data || limits.data.windows.length === 0 ? (
+          <p className="text-sm text-muted">{fromDevices ? tr('accounts.noDeviceLimits') : tr('accounts.noLimits')}</p>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {limits.data.windows.map((w) => (
+                <LimitMeter key={w.id} label={w.label} usedPercent={w.usedPercent} resetsAt={w.resetsAt} />
+              ))}
+            </div>
+            <p className="text-xs text-subtle">
+              {limitsSource(limits.data)}
+              {limits.data.stale && <span className="text-warning">{tr('accounts.stale')}</span>}
+            </p>
+          </>
+        )}
       </div>
-      {limits.isLoading ? (
-        <Spinner />
-      ) : limits.error ? (
-        <p className="text-sm text-muted">{(limits.error as Error).message}</p>
-      ) : !limits.data || limits.data.windows.length === 0 ? (
-        <p className="text-sm text-muted">{fromDevices ? tr('accounts.noDeviceLimits') : tr('accounts.noLimits')}</p>
-      ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {limits.data.windows.map((w) => (
-              <LimitMeter key={w.id} label={w.label} usedPercent={w.usedPercent} resetsAt={w.resetsAt} />
-            ))}
-          </div>
-          <p className="text-xs text-subtle">
-            {limitsSource(limits.data)}
-            {limits.data.stale && <span className="text-warning">{tr('accounts.stale')}</span>}
-          </p>
-        </>
-      )}
     </div>
   );
 }
@@ -251,27 +268,29 @@ function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: Pr
   const devices = status.devices ?? [];
   const anySignedIn = devices.some((d) => d.loggedIn !== false);
   return (
-    <div className="space-y-3 border-t border-border p-4">
-      <div className="space-y-1">
-        <h4 className="text-sm font-semibold">{tr('accounts.devicesTitle')}</h4>
-        <p className="text-sm text-pretty text-muted">{tr('accounts.devicesHelp', { provider: provider.name })}</p>
-      </div>
+    <div className="space-y-2">
+      <SubHeading title={tr('accounts.devicesTitle')} hint={tr('accounts.devicesHelp', { provider: provider.name })} />
       {devices.length === 0 ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-pretty text-muted">{tr('accounts.noDevice', { provider: provider.name })}</p>
-          <Button variant="primary" icon={<Laptop className="size-4" />} onClick={() => void navigate(DEVICES_SETTINGS)}>
-            {tr('accounts.addDevice')}
-          </Button>
-        </div>
+        <ListEmpty
+          className="py-6"
+          action={
+            <Button variant="primary" icon={<Laptop className="size-4" />} onClick={() => void navigate(DEVICES_SETTINGS)}>
+              {tr('accounts.addDevice')}
+            </Button>
+          }
+        >
+          {tr('accounts.noDevice', { provider: provider.name })}
+        </ListEmpty>
       ) : (
         <>
-          <ul className="divide-y divide-border rounded-lg border border-border bg-surface" data-testid="device-logins">
+          <ListGroup data-testid="device-logins" aria-label={tr('accounts.devicesTitle')}>
             {devices.map((d) => (
-              <li key={d.deviceId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
-                <Laptop className="size-4 shrink-0 text-muted" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{d.name}</p>
-                  <p className="text-xs text-pretty break-words text-subtle">
+              <ListRow
+                key={d.deviceId}
+                leading={<Laptop className="text-muted" aria-hidden />}
+                title={d.name}
+                description={
+                  <span title={[d.account?.email, d.loggedIn === null ? tr('accounts.deviceUnknownHint') : d.error].filter(Boolean).join(' · ') || undefined}>
                     {[
                       d.account?.email,
                       d.account?.plan ? tr('accounts.planOnly', { plan: d.account.plan }) : null,
@@ -280,21 +299,33 @@ function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: Pr
                     ]
                       .filter(Boolean)
                       .join(' · ')}
-                  </p>
-                </div>
-                <div className="flex w-full flex-wrap gap-1.5 pl-7 sm:w-auto sm:pl-0">
-                  {d.loggedIn === true ? (
-                    <Badge tone="success">{tr('accounts.deviceSignedIn')}</Badge>
-                  ) : d.loggedIn === false ? (
-                    <Badge tone="warning">{tr('accounts.deviceSignedOut')}</Badge>
-                  ) : (
-                    <Badge>{tr('accounts.deviceUnknown')}</Badge>
-                  )}
-                  <Badge tone={d.online ? 'info' : 'neutral'}>{d.online ? tr('accounts.deviceOnline') : tr('accounts.deviceOffline')}</Badge>
-                </div>
-              </li>
+                  </span>
+                }
+                meta={
+                  <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
+                    {d.loggedIn === true ? (
+                      <Badge tone="success">{tr('accounts.deviceSignedIn')}</Badge>
+                    ) : d.loggedIn === false ? (
+                      <Badge tone="warning">{tr('accounts.deviceSignedOut')}</Badge>
+                    ) : (
+                      <Badge>
+                        <CircleHelp aria-hidden />
+                        {tr('accounts.deviceUnknown')}
+                      </Badge>
+                    )}
+                    {d.online ? (
+                      <Badge tone="info">{tr('accounts.deviceOnline')}</Badge>
+                    ) : (
+                      <Badge>
+                        <WifiOff aria-hidden />
+                        {tr('accounts.deviceOffline')}
+                      </Badge>
+                    )}
+                  </span>
+                }
+              />
             ))}
-          </ul>
+          </ListGroup>
           {!anySignedIn && <p className="text-sm text-pretty text-muted">{tr('accounts.notOnDevice', { provider: provider.name })}</p>}
         </>
       )}
@@ -312,15 +343,19 @@ function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; statu
   const server = status.serverLogin;
   if (!server || (!server.stored && !server.allowed)) return null;
   return (
-    <div className="space-y-2 border-t border-border bg-surface-2 px-4 py-3 text-sm" data-testid="server-login-notice">
-      <div className="flex flex-wrap items-center gap-2">
-        <Server className="size-4 text-muted" aria-hidden />
-        <span className="font-medium">{server.stored ? tr('accounts.serverLoginStored', { provider: provider.name }) : tr('accounts.serverLoginAllowed')}</span>
-        <Badge tone="warning">{tr('accounts.deprecated')}</Badge>
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl bg-fill px-4 py-3 text-sm" data-testid="server-login-notice">
+      <span className="grid size-8 shrink-0 place-items-center text-muted" aria-hidden>
+        <Server className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1 basis-60 space-y-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{server.stored ? tr('accounts.serverLoginStored', { provider: provider.name }) : tr('accounts.serverLoginAllowed')}</span>
+          <Badge tone="warning">{tr('accounts.deprecated')}</Badge>
+        </div>
+        <p className="text-xs text-pretty text-muted">{tr('accounts.serverLoginNote')}</p>
       </div>
-      <p className="text-pretty text-muted">{tr('accounts.serverLoginNote')}</p>
       {server.stored && (
-        <Button size="sm" variant="outline" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
+        <Button variant="outline" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
           {tr('accounts.removeServerLogin')}
         </Button>
       )}
@@ -346,8 +381,29 @@ function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; statu
   );
 }
 
-/** `uninstalled`: the org removed the provider from the marketplace, but this user's account is still connected. */
-function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInfo; uninstalled?: boolean }) {
+/** a provider's name line: the 32 px logo, the name with its chips, one muted line, the action on the right */
+function ProviderHead({ provider, chips, line, action }: { provider: ProviderInfo; chips: ReactNode; line?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <ProviderMark provider={provider} />
+      <div className="min-w-0 flex-1 basis-48">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 className="text-sm font-semibold">{provider.name}</h3>
+          {chips}
+        </div>
+        {line && <p className="truncate text-xs text-muted">{line}</p>}
+      </div>
+      {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}
+    </div>
+  );
+}
+
+/**
+ * One provider, flat on the content plane (D69): its name line, then the update row, the devices as a
+ * grouped list, the limits and the server login notice. `uninstalled`: the org removed the provider
+ * from the marketplace, but this user's account is still connected.
+ */
+function ProviderSection({ provider, uninstalled = false }: { provider: ProviderInfo; uninstalled?: boolean }) {
   const { hasRole } = useSession();
   const status = useProviderStatus(provider.id, provider.available);
   const update = useUpdateProvider();
@@ -358,59 +414,51 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
 
   if (!provider.available) {
     return (
-      <Card className="opacity-80">
-        <div className="flex items-start gap-3 p-4">
-          <ProviderMark provider={provider} />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold">{provider.name}</h3>
-              <Badge>{tr('accounts.soon')}</Badge>
-            </div>
-            <p className="mt-0.5 text-sm text-muted">{provider.description}</p>
-          </div>
-        </div>
-      </Card>
+      <section className="opacity-80">
+        <ProviderHead provider={provider} chips={<Badge>{tr('accounts.soon')}</Badge>} line={provider.description} />
+      </section>
     );
   }
 
+  const notes = provider.changelog.find((c) => c.version === provider.latestVersion)?.notes;
   return (
-    <Card>
-      <div className="flex flex-wrap items-start gap-3 p-4">
-        <ProviderMark provider={provider} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold">{provider.name}</h3>
+    <section className="space-y-4" data-provider={provider.id}>
+      <ProviderHead
+        provider={provider}
+        chips={
+          <>
             <Badge title={tr('accounts.pluginVersion')}>v{provider.version}</Badge>
             {provider.status === 'experimental' && <Badge tone="warning">{tr('accounts.experimental')}</Badge>}
             {uninstalled && <Badge tone="warning">{tr('accounts.uninstalled')}</Badge>}
             {s?.connected && <Badge tone="success">{tr('accounts.connectedBadge')}</Badge>}
-          </div>
-          {status.isLoading ? (
-            <p className="mt-1 text-sm text-muted">{tr('accounts.checking')}</p>
+          </>
+        }
+        line={
+          status.isLoading ? (
+            tr('accounts.checking')
           ) : s?.connected ? (
-            <p className="mt-1 text-sm text-muted">
+            <>
               {s.account?.email ?? tr('accounts.accountConnected')}
               {s.account?.plan && tr('accounts.plan', { plan: s.account.plan })}
               {s.account?.organization && <> · {s.account.organization}</>}
-            </p>
+            </>
           ) : fromDevices ? null : (
-            <p className="mt-1 text-sm text-muted">{s?.error ?? tr('accounts.notConnected')}</p>
-          )}
-        </div>
-        {!fromDevices && (
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            {/* signing out of the server login is "Remove server login" below (PLQ-576) */}
-            {!s?.connected && (
-              <Button variant="primary" onClick={() => setLoggingIn(true)} disabled={status.isLoading}>
-                {tr('accounts.connectAccount', { provider: provider.name })}
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
+            (s?.error ?? tr('accounts.notConnected'))
+          )
+        }
+        action={
+          // signing out of the server login is "Remove server login" below (PLQ-576)
+          !fromDevices &&
+          !s?.connected && (
+            <Button variant="primary" onClick={() => setLoggingIn(true)} disabled={status.isLoading}>
+              {tr('accounts.connectAccount', { provider: provider.name })}
+            </Button>
+          )
+        }
+      />
 
       {uninstalled && (
-        <p className="border-t border-border bg-surface-2 px-4 py-3 text-sm text-pretty text-muted">
+        <p className="text-sm text-pretty text-muted">
           {rich('accounts.uninstalledNote', {
             link: (
               <Link {...MARKETPLACE_PROVIDERS} className="font-medium text-accent-hover underline-offset-2 hover:underline dark:text-accent">
@@ -422,32 +470,32 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
       )}
 
       {provider.updateAvailable && !uninstalled && (
-        <div className="flex flex-wrap items-center gap-3 border-t border-border bg-info-soft/30 px-4 py-3 text-sm">
-          <Download className="size-4 text-info" />
-          <span className="min-w-0 flex-1">
-            {rich('accounts.newVersion', { version: <strong>v{provider.latestVersion}</strong> })}
-            {provider.changelog.find((c) => c.version === provider.latestVersion)?.notes && (
-              <span className="block text-xs text-muted">{provider.changelog.find((c) => c.version === provider.latestVersion)?.notes}</span>
-            )}
-          </span>
-          {hasRole('admin') ? (
-            <Button
-              size="sm"
-              variant="primary"
-              loading={update.isPending}
-              onClick={() =>
-                update.mutate(provider.id, {
-                  onSuccess: (p) => toast.success(tr('accounts.updated', { name: p.name, version: p.version })),
-                  onError: (err) => toast.error(tr('accounts.updateFailed'), { description: (err as Error).message }),
-                })
-              }
-            >
-              {tr('accounts.update')}
-            </Button>
-          ) : (
-            <span className="text-xs text-muted">{tr('accounts.adminUpdates')}</span>
-          )}
-        </div>
+        <ListGroup>
+          <ListRow
+            leading={<Download className="text-muted" aria-hidden />}
+            title={rich('accounts.newVersion', { version: <strong>v{provider.latestVersion}</strong> })}
+            description={notes}
+            actionsVisible
+            actions={
+              hasRole('admin') ? (
+                <Button
+                  variant="primary"
+                  loading={update.isPending}
+                  onClick={() =>
+                    update.mutate(provider.id, {
+                      onSuccess: (p) => toast.success(tr('accounts.updated', { name: p.name, version: p.version })),
+                      onError: (err) => toast.error(tr('accounts.updateFailed'), { description: (err as Error).message }),
+                    })
+                  }
+                >
+                  {tr('accounts.update')}
+                </Button>
+              ) : (
+                <span className="text-xs text-muted">{tr('accounts.adminUpdates')}</span>
+              )
+            }
+          />
+        </ListGroup>
       )}
 
       {s && (fromDevices || (s.devices?.length ?? 0) > 0) && <DeviceLogins provider={provider} status={s} />}
@@ -457,7 +505,7 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
       {s && <ServerLoginNotice provider={provider} status={s} />}
 
       {!fromDevices && <LoginDialog provider={provider} open={loggingIn} onClose={() => setLoggingIn(false)} />}
-    </Card>
+    </section>
   );
 }
 
@@ -471,21 +519,21 @@ function MembersServerLogins() {
   const count = Math.max(0, ...(logins.data ?? []).map((l) => l.members));
   if (!admin || count === 0) return null;
   return (
-    <Card data-testid="members-server-logins">
-      <div className="flex flex-wrap items-start gap-3 p-4">
-        <Server className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden />
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold">{tr('accounts.adminTitle')}</h3>
-            <Badge tone="warning">{tr('accounts.deprecated')}</Badge>
-          </div>
-          <p className="text-sm text-muted">{tr('accounts.adminCount', { count })}</p>
-          <p className="text-sm text-pretty text-muted">{tr('accounts.serverLoginNote')}</p>
+    <section className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl bg-fill px-4 py-3 text-sm" data-testid="members-server-logins">
+      <span className="grid size-8 shrink-0 place-items-center text-muted" aria-hidden>
+        <Server className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1 basis-60 space-y-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-medium">{tr('accounts.adminTitle')}</h3>
+          <Badge tone="warning">{tr('accounts.deprecated')}</Badge>
         </div>
-        <Button variant="outline" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
-          {tr('accounts.adminRemoveAll')}
-        </Button>
+        <p className="text-muted">{tr('accounts.adminCount', { count })}</p>
+        <p className="text-xs text-pretty text-muted">{tr('accounts.serverLoginNote')}</p>
       </div>
+      <Button variant="outline" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
+        {tr('accounts.adminRemoveAll')}
+      </Button>
       <ConfirmDialog
         open={confirm}
         onClose={() => setConfirm(false)}
@@ -504,7 +552,7 @@ function MembersServerLogins() {
           })
         }
       />
-    </Card>
+    </section>
   );
 }
 
@@ -526,18 +574,17 @@ function NoProviders() {
   const navigate = useNavigate();
   const admin = hasRole('admin');
   return (
-    <Card>
-      <EmptyState
-        icon={<Sparkles />}
-        title={tr('accounts.none')}
-        description={admin ? tr('accounts.noneAdmin') : tr('accounts.noneMember')}
-        action={
-          <Button variant="primary" icon={<Store className="size-4" />} onClick={() => void navigate(MARKETPLACE_PROVIDERS as never)}>
-            {tr('accounts.more')}
-          </Button>
-        }
-      />
-    </Card>
+    <ListEmpty
+      icon={<Sparkles />}
+      action={
+        <Button variant="primary" icon={<Store className="size-4" />} onClick={() => void navigate(MARKETPLACE_PROVIDERS as never)}>
+          {tr('accounts.more')}
+        </Button>
+      }
+    >
+      <span className="block font-medium text-fg">{tr('accounts.none')}</span>
+      {admin ? tr('accounts.noneAdmin') : tr('accounts.noneMember')}
+    </ListEmpty>
   );
 }
 
@@ -560,30 +607,31 @@ export function AiAccountsPanel() {
   const checkingOthers = installed.length === 0 && otherStatus.some((q) => q.isLoading);
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader title={tr('accounts.title')} description={tr('accounts.description')} />
-      </Card>
+    <ListSection title={tr('accounts.title')} description={tr('accounts.description')}>
       {providers.isLoading || checkingOthers ? (
         <div className="grid place-items-center py-10">
           <Spinner className="size-6" />
         </div>
       ) : providers.error ? (
-        <Card className="p-4 text-sm text-danger">{(providers.error as Error).message}</Card>
+        <p role="alert" className="rounded-xl bg-fill px-4 py-3 text-sm text-danger">
+          {(providers.error as Error).message}
+        </p>
       ) : installed.length === 0 && stillConnected.length === 0 ? (
         <NoProviders />
       ) : (
-        <>
-          {installed.map((p) => (
-            <ProviderCard key={p.id} provider={p} />
-          ))}
-          {stillConnected.map((p) => (
-            <ProviderCard key={p.id} provider={p} uninstalled />
-          ))}
+        <div className="space-y-6">
+          <div className="divide-y divide-border-faint [&>section]:py-6 [&>section:first-child]:pt-2 [&>section:last-child]:pb-0">
+            {installed.map((p) => (
+              <ProviderSection key={p.id} provider={p} />
+            ))}
+            {stillConnected.map((p) => (
+              <ProviderSection key={p.id} provider={p} uninstalled />
+            ))}
+          </div>
           <MembersServerLogins />
           <MoreInMarketplace />
-        </>
+        </div>
       )}
-    </div>
+    </ListSection>
   );
 }

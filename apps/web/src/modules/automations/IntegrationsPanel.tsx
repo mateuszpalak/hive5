@@ -257,8 +257,9 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
           )}
 
           {test.data && (
-            <p className={cn('rounded-lg px-3 py-2 text-sm', test.data.ok ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger')} role="status">
-              {test.data.message}
+            <p className="flex flex-wrap items-center gap-2 text-sm" role="status">
+              <Badge tone={test.data.ok ? 'success' : 'danger'}>{test.data.ok ? tr('connected') : tr('testFailed')}</Badge>
+              <span className="min-w-0 text-pretty text-muted">{test.data.message}</span>
             </p>
           )}
 
