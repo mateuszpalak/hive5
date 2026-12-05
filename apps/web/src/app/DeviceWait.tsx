@@ -46,7 +46,7 @@ export function WaitCountdown({ deadline, short, handOff = true, className }: { 
 
 /**
  * D60 (a1), PLQ-577: one look for "waiting for a device" / "no device" wherever a run stands without
- * a runner (agent run page, chat, workflow step, automation history): a neutral surface (D15), the
+ * a runner (agent run page, chat, workflow step, automation history): the quiet card (D15, D70), the
  * state as a chip, the reason, the countdown to the deadline, the actions ("Hand off…" first) and,
  * when the person has no device at all, the ways to add one. Waiting for a device is not waiting for
  * a person, so the chip is `info`, never amber.
@@ -78,7 +78,7 @@ export function DeviceWaitNotice({
   'data-testid'?: string;
 }) {
   return (
-    <div role="status" className={cn('space-y-2 rounded-lg border border-border bg-surface-2 text-sm', compact ? 'px-3 py-2' : 'px-3 py-2.5', className)} data-testid={testId ?? 'device-wait'}>
+    <div role="status" className={cn('card-quiet space-y-2 text-sm', compact ? 'px-3 py-2' : 'px-3 py-2.5', className)} data-testid={testId ?? 'device-wait'}>
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5">
         <Badge tone={state === 'waiting' ? 'info' : 'warning'}>
           {state === 'waiting' && <Laptop aria-hidden />}
@@ -90,7 +90,7 @@ export function DeviceWaitNotice({
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
-      {noDevice && <NoDeviceHint className="border-t border-border pt-2" />}
+      {noDevice && <NoDeviceHint className="border-t border-border-faint pt-2" />}
     </div>
   );
 }
