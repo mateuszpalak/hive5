@@ -4,7 +4,6 @@ import {
   PREVIEW_FEATURE_IDS,
   createChannelFromTemplateBodySchema,
   renderTemplateVariables,
-  roleAtLeast,
   templateVariables,
   type CanvasDocument,
   type Channel,
@@ -322,13 +321,19 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       if (!chat?.createChannel) throw new HttpError(503, 'chat_unavailable', sm('chatModuleNotAvailable'));
       const warnings: string[] = [];
 
-      // 1. the template must be installed (admins install it on the fly, with its dependencies)
+      // 1. the template must be installed (any member installs it on the fly with its dependencies, D74)
       let installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug });
       let justInstalled = false;
       if (!installed) {
-        if (!roleAtLeast(user.role, 'admin')) throw forbidden(sm('templateNotInstalledOrganizationAskAdmin'));
         if (!(await marketplace.orgIndex(orgId)).has(CHANNEL_TEMPLATE_KIND, input.slug)) throw notFound(sm('templateNotFound', { slug: input.slug }));
-        await marketplace.installWithPlan({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug, actingUserId: user.id, ...(input.version ? { version: input.version } : {}) });
+        await marketplace.installWithPlan({
+          orgId,
+          kind: CHANNEL_TEMPLATE_KIND,
+          slug: input.slug,
+          actingUserId: user.id,
+          actor: { id: user.id, role: user.role },
+          ...(input.version ? { version: input.version } : {}),
+        });
         installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug });
         justInstalled = true;
       }

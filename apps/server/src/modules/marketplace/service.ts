@@ -2,11 +2,25 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import semver from 'semver';
-import { toJsonObject, type CatalogItem, type Id, type Installation, type InstalledItem, type Json, type JsonObject, type MarketplaceService, type WorkflowGraph } from '@hive/contracts';
+import {
+  canInstallMarketplaceKind,
+  canManageInstallation,
+  roleAtLeast,
+  toJsonObject,
+  type MarketplaceActor,
+  type CatalogItem,
+  type Id,
+  type Installation,
+  type InstalledItem,
+  type Json,
+  type JsonObject,
+  type MarketplaceService,
+  type WorkflowGraph,
+} from '@hive/contracts';
 import type { AppContext, SettingsField, ToolDefinition } from '@hive/plugin-sdk';
 import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, conflict, createPluginKv, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
+import { badRequest, conflict, createPluginKv, forbidden, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { CatalogIndex, dependenciesOf, loadCatalog, readTextFiles, type CatalogLoadError, type CatalogVersion } from './catalog.ts';
 import { automationFileSchema, toWorkflowGraph, workflowFileSchema } from './formats.ts';
 import { parseCatalogManifest, type CatalogManifest } from './channel-template.ts';
@@ -42,7 +56,7 @@ interface OrgVersionRow {
   sha256: string;
 }
 
-export type MarketplaceServiceImpl = Omit<MarketplaceService, 'list' | 'install' | 'uninstall' | 'getInstalled' | 'getInstalledItem'> & {
+export type MarketplaceServiceImpl = Omit<MarketplaceService, 'list' | 'install' | 'uninstall' | 'getInstalled' | 'getInstalledItem' | 'update' | 'updateSettings'> & {
   // contract methods (kinds of `MarketplaceKind`; without a kind filter channel templates are left out)
   list(input: { orgId: Id; kind?: CatalogKind; query?: string }): Promise<CatalogItem[]>;
   install(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id }): Promise<Installation>;
@@ -56,11 +70,20 @@ export type MarketplaceServiceImpl = Omit<MarketplaceService, 'list' | 'install'
   reloadCatalog(): Promise<{ items: number; errors: CatalogLoadError[] }>;
   /** builtin + the org's published items */
   orgIndex(orgId: Id): Promise<CatalogIndex>;
-  installWithPlan(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id }): Promise<InstallResult>;
-  uninstallDetailed(input: { orgId: Id; kind: CatalogKind; slug: string; actingUserId: Id; force?: boolean }): Promise<UninstallResult>;
+  /**
+   * `actor` (a person through the REST API, D74): refuses a plan that installs or updates a kind
+   * the actor's role may not install (providers: admins). Without it the caller is trusted.
+   */
+  installWithPlan(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id; actor?: MarketplaceActor }): Promise<InstallResult>;
+  update(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id; actor?: MarketplaceActor }): Promise<InstallResult>;
+  /** `actor` (D74): only the installer or an admin uninstalls; `force` past dependents is admin only. */
+  uninstallDetailed(input: { orgId: Id; kind: CatalogKind; slug: string; actingUserId: Id; force?: boolean; actor?: MarketplaceActor }): Promise<UninstallResult>;
+  /** who installed an item (null when it is not installed); `installedBy` is null when that user is gone */
+  installer(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<{ installedBy: Id | null } | null>;
   listInstalled(input: { orgId: Id; kind?: CatalogKind }): Promise<InstallationView[]>;
   setEnabled(input: { orgId: Id; kind: CatalogKind; slug: string; enabled: boolean; actingUserId: Id }): Promise<InstallationView>;
-  updateSettings(input: { orgId: Id; kind: CatalogKind; slug: string; patch: Record<string, Json | undefined>; actingUserId: Id }): Promise<InstallationView>;
+  /** `readerId` (a non-admin, D74): a channel setting must be a channel this person can read */
+  updateSettings(input: { orgId: Id; kind: CatalogKind; slug: string; patch: Record<string, Json | undefined>; actingUserId: Id; readerId?: Id }): Promise<InstallationView>;
   testConnection(input: { orgId: Id; slug: string }): Promise<{ ok: boolean; message: string }>;
   settingsFields(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<SettingsField[]>;
   /** directory where a published org item version is materialized */
@@ -235,6 +258,12 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
   }
 
   type Change = { type: 'installed'; row: InstallationRow } | { type: 'updated'; row: InstallationRow; fromVersion: string };
+
+  /** D74: a person installs or updates only the kinds their role allows, dependencies included. */
+  function assertPlanAllowed(steps: PlanStep[], actor: MarketplaceActor | undefined) {
+    if (!actor) return;
+    if (steps.some((s) => s.action !== 'keep' && !canInstallMarketplaceKind(actor.role, s.kind))) throw forbidden(sm('onlyAdminInstallProvider'));
+  }
 
   async function applyPlan(tx: Queryable, orgId: Id, steps: PlanStep[], actingUserId: Id): Promise<{ changes: Change[]; root: InstallationRow }> {
     const changes: Change[] = [];
@@ -470,7 +499,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       }
     },
 
-    async installWithPlan({ orgId, kind, slug, version, actingUserId }) {
+    async installWithPlan({ orgId, kind, slug, version, actingUserId, actor }) {
       const result = await db.begin(async (tx) => {
         await lockOrg(tx, orgId);
         const index = await orgIndex(orgId, tx);
@@ -482,6 +511,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         } catch (err) {
           return mapResolveError(err);
         }
+        assertPlanAllowed(steps, actor);
         const applied = await applyPlan(tx, orgId, steps, actingUserId);
         return { ...applied, steps, index };
       });
@@ -493,7 +523,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       return asInstallation((await service.installWithPlan(input)).installation);
     },
 
-    async update({ orgId, kind, slug, version, actingUserId }) {
+    async update({ orgId, kind, slug, version, actingUserId, actor }) {
       const result = await db.begin(async (tx) => {
         await lockOrg(tx, orgId);
         const index = await orgIndex(orgId, tx);
@@ -508,6 +538,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         } catch (err) {
           return mapResolveError(err);
         }
+        assertPlanAllowed(steps, actor);
         const applied = await applyPlan(tx, orgId, steps, actingUserId);
         return { ...applied, steps, index };
       });
@@ -515,14 +546,16 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       return { installation: view(result.root, result.index), steps: result.steps.map(stepView) };
     },
 
-    async uninstallDetailed({ orgId, kind, slug, actingUserId, force }) {
+    async uninstallDetailed({ orgId, kind, slug, actingUserId, force, actor }) {
       const result = await db.begin(async (tx) => {
         await lockOrg(tx, orgId);
         const index = await orgIndex(orgId, tx);
         const rows = await installedRows(orgId, tx);
         const target = rows.find((r) => r.kind === kind && r.slug === slug);
         if (!target) throw notFound(sm('catalogItemNotInstalled', { itemKind: kind, slug }));
+        if (actor && !canManageInstallation(actor, target)) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));
         const dependents = dependentsOf(index, rows, target);
+        if (dependents.length && force && actor && !roleAtLeast(actor.role, 'admin')) throw forbidden(sm('onlyAdminForceUninstall'));
         if (dependents.length && !force) {
           // PLQ-490: the names only (a list of several kinds cannot carry translated kind labels)
           throw conflict(sm('catalogItemUsedBy', { items: dependents.map((d) => `"${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}"`).join(', ') }), {
@@ -544,6 +577,11 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'marketplace.uninstall', target: itemKey(r.kind, r.slug), data: { version: r.version } });
       }
       return { removed: result.map((r) => ({ kind: r.kind, slug: r.slug, version: r.version })) };
+    },
+
+    async installer({ orgId, kind, slug }) {
+      const row = await getRow(orgId, kind, slug);
+      return row ? { installedBy: row.installedBy } : null;
     },
 
     async uninstall(input) {
@@ -591,7 +629,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       return settingsFieldsFor(orgId, kind, slug, row?.version);
     },
 
-    async updateSettings({ orgId, kind, slug, patch, actingUserId }) {
+    async updateSettings({ orgId, kind, slug, patch, actingUserId, readerId }) {
       const row = await getRow(orgId, kind, slug);
       if (!row) throw notFound(sm('itemNotInstalled', { slug }));
       const fields = await settingsFieldsFor(orgId, kind, slug, row.version);
@@ -642,6 +680,8 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
             const chat = ctx.services.optional('chat');
             const channel = chat && typeof value === 'string' ? await chat.getChannel(value).catch(() => null) : null;
             if (!channel || channel.orgId !== orgId || channel.kind === 'dm' || channel.kind === 'group_dm') throw badRequest(sm('chooseChannelOrganization', { label: field.label }));
+            // D74: a member who configures their own automation picks only channels they can read
+            if (readerId && !(await chat!.canRead(readerId, channel.id))) throw badRequest(sm('channelNotReadable', { label: field.label }));
             next[key] = value;
             break;
           }

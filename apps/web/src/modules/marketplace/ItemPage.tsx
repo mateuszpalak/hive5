@@ -10,6 +10,7 @@ import { InstallDialog } from './InstallDialog';
 import { formatBytes, formatDate, isEditableKind, isCatalogKind, KIND_META } from './lib';
 import { SettingsForm } from './SettingsForm';
 import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
+import { canConfigureInstallation, canInstallMarketplaceKind, canManageInstallation, useMarketplaceActor } from './permissions';
 import type { CatalogItemDetail } from './types';
 import { marketplaceMessages } from './messages';
 
@@ -41,10 +42,11 @@ export function ItemPage() {
   return <ItemDetail item={q.data} onVersion={setVersion} />;
 }
 
-function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (v: string | undefined) => void }) {
+export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (v: string | undefined) => void }) {
   const { hasRole } = useSession();
   const navigate = useNavigate();
   const isAdmin = hasRole('admin');
+  const actor = useMarketplaceActor();
   // PLQ-599 (PLQ-596 d1): an app's settings live only in Settings → Integrations; its page keeps
   // install, uninstall, on/off and the version, and links there instead of a "Settings" tab
   const appSettingsElsewhere = item.kind === 'app';
@@ -58,13 +60,18 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
   const installed = item.installed;
   const viewingOther = item.version !== item.latestVersion;
   const hasSettings = installed && (item.kind === 'provider' || item.kind === 'automation');
+  // D74: members install and update (providers: admins); the installer or an admin turns it off or
+  // uninstalls it; app and provider settings (org credentials) stay admin only
+  const canInstall = canInstallMarketplaceKind(actor.role, item.kind);
+  const canManage = !!installed && canManageInstallation(actor, installed);
+  const canConfigure = !!installed && canConfigureInstallation(actor, installed);
 
   const tabs: TabItem<Tab>[] = [
     { id: 'overview', label: tr('description'), icon: <FileText /> },
     { id: 'deps', label: tr('dependencies'), icon: <Layers />, badge: item.dependencies.length ? <Badge>{item.dependencies.length}</Badge> : undefined },
     { id: 'changelog', label: tr('changes'), icon: <History />, badge: item.changelogSinceInstalled.length ? <Badge tone="warning">{item.changelogSinceInstalled.length}</Badge> : undefined },
     { id: 'files', label: tr('files'), icon: <FileText /> },
-    ...(hasSettings && isAdmin ? [{ id: 'settings' as const, label: tr('settings'), icon: <Settings2 /> }] : []),
+    ...(hasSettings && canConfigure ? [{ id: 'settings' as const, label: tr('settings'), icon: <Settings2 /> }] : []),
   ];
 
   const doUninstall = (force = false) =>
@@ -89,14 +96,14 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
     );
 
   // the header's actions (D61, D63): the main action rightmost (Install, or Update / change version), "Create channel" and "Edit in Mine" before it
-  const canUpdate = !!installed && isAdmin && (item.updateAvailable || (viewingOther && item.version !== installed.version));
+  const canUpdate = !!installed && canInstall && (item.updateAvailable || (viewingOther && item.version !== installed.version));
   const primary = installed ? (
     canUpdate ? (
       <Button variant="primary" icon={<ArrowUpCircle className="size-4" />} onClick={() => setDialog('update')}>
         {viewingOther ? tr('changeTo', { version: item.version }) : tr('updateTo', { version: item.latestVersion })}
       </Button>
     ) : null
-  ) : isAdmin ? (
+  ) : canInstall ? (
     <Button variant="primary" icon={<Download className="size-4" />} disabled={!item.installable} onClick={() => setDialog('install')}>
       {item.installable ? tr('install2') : tr('comingSoon')}
     </Button>
@@ -161,7 +168,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
           <ListSection title={tr('version')}>
             <SettingsWell
               actionsStart={
-                installed && isAdmin ? (
+                canManage ? (
                   <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 className="size-3.5" />} onClick={() => setDialog('uninstall')}>
                     {tr('uninstall')}
                   </Button>
@@ -186,7 +193,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
                       {!installed.explicit && <p className="text-xs text-muted">{tr('asADependencyOfAnother')}</p>}
                     </div>
                   </div>
-                  {isAdmin && (
+                  {canManage && (
                     <div className="flex items-center justify-between gap-2 text-sm">
                       <span>{tr('on')}</span>
                       <Switch
@@ -210,9 +217,11 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
                       <ArrowUpRight className="size-3.5" aria-hidden />
                     </Link>
                   )}
+                  {!isAdmin && appSettingsElsewhere && <p className="text-xs text-muted">{tr('appCredentialsByAdmin')}</p>}
+                  {!canManage && <p className="text-xs text-muted">{tr('managedByInstallerOrAdmin')}</p>}
                 </>
               ) : (
-                !isAdmin && <p className="text-xs text-muted">{tr('anOrganizationAdminCanInstall')}</p>
+                !canInstall && <p className="text-xs text-muted">{tr('providersAreInstalledByAdmins')}</p>
               )}
             </SettingsWell>
           </ListSection>
@@ -225,7 +234,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
             {tab === 'deps' && <DependenciesTab item={item} />}
             {tab === 'changelog' && <ChangelogTab item={item} />}
             {tab === 'files' && <FilesTab item={item} />}
-            {tab === 'settings' && hasSettings && <SettingsForm kind={item.kind} slug={item.slug} />}
+            {tab === 'settings' && hasSettings && canConfigure && <SettingsForm kind={item.kind} slug={item.slug} />}
           </div>
         </div>
       </div>
@@ -239,7 +248,8 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
           name={item.name}
           mode={dialog}
           onDone={() => {
-            if (item.kind === 'automation' && dialog === 'install' && isAdmin) setTab('settings');
+            // the person who just installed an automation is the one who configures it (D74)
+            if (item.kind === 'automation' && dialog === 'install') setTab('settings');
           }}
           {...(dialog === 'update' && viewingOther ? { version: item.version } : dialog === 'install' && viewingOther ? { version: item.version } : {})}
         />
