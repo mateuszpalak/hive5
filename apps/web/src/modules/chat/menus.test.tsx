@@ -47,7 +47,7 @@ describe('chat "…" menus list each action once', () => {
               // desktop shows the Members and Search buttons next to the "…"
               expect(items.includes(t('search')), JSON.stringify(o)).toBe(phone);
               expect(items.includes(t('members')), JSON.stringify(o)).toBe(phone && members);
-              // D74: only a channel has a details dialog
+              // D75: only a channel has a details dialog
               expect(items.includes(t('channelDetails')), JSON.stringify(o)).toBe(channel);
               expect(items.includes(t('handoff'))).toBe(handoff);
               expect(items.includes(t('leaveDm'))).toBe(leave);

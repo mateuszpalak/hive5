@@ -86,7 +86,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ChannelOptions (PLQ-464)', () => {
-  it('holds what only it has: settings, router, other modules; no notifications, members or appearance (D74), no runner (D65)', () => {
+  it('holds what only it has: settings, router, other modules; no notifications, members or appearance (D75), no runner (D65)', () => {
     wrap(<ChannelOptions channel={channel()} canManage canWrite />);
     expect(screen.getByText('#qa')).toBeTruthy();
     expect(screen.getByText('Testy i release')).toBeTruthy();
@@ -95,7 +95,7 @@ describe('ChannelOptions (PLQ-464)', () => {
     }
     // the router's state reads while folded
     expect(within(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ })).getByText('Włączone')).toBeTruthy();
-    // D74: the bell, the Members button and Settings → Appearance hold these
+    // D75: the bell, the Members button and Settings → Appearance hold these
     expect(screen.queryByLabelText('Powiadamiaj mnie o')).toBeNull();
     expect(screen.queryByRole('button', { name: /Powiadomienia/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Członkowie/ })).toBeNull();

@@ -84,7 +84,7 @@ follows in code and product), **links**.
 | [D70](#d70) | 2026-12-04 | The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field |
 | [D72](#d72) | 2026-12-05 | A chat layout saved as Flat before the appearance had a version moves to Bubbles once |
 | [D73](#d73) | 2026-12-05 | The landing page follows the app's design language |
-| [D74](#d74) | 2026-12-05 | The conversation header has a Members button; DMs have no details dialog |
+| [D75](#d75) | 2026-12-05 | The conversation header has a Members button; DMs have no details dialog |
 
 ---
 
@@ -1583,7 +1583,7 @@ follows in code and product), **links**.
   Esc and Tab first (`ui/Dialog.tsx`), so Esc closes one layer at a time. The
   `hive.rightSidebar.open.<user>` key left in a browser's storage is no longer read.
 - **Links:** PLQ-444, PLQ-443, PLQ-461, PLQ-463, PLQ-464, PLQ-465, D44, D59.
-- Superseded by D74 in part: DMs have no details dialog; members open from the header's Members button.
+- Superseded by D75 in part: DMs have no details dialog; members open from the header's Members button.
 
 <a id="d62"></a>
 ## D62 (2026-12-03) The Dashboard's Inbox tab counts unread items plus the ones still waiting for me
@@ -2099,8 +2099,8 @@ follows in code and product), **links**.
   landing page by hand (`apps/landing/README.md`, "Design").
 - **Links:** D47, D49, D68, D69, D70, D71.
 
-<a id="d74"></a>
-## D74 (2026-12-05) The conversation header has a Members button; DMs have no details dialog
+<a id="d75"></a>
+## D75 (2026-12-05) The conversation header has a Members button; DMs have no details dialog
 
 - **Context:** the owner, 2026-12-05 (chat, no Linear issue: the workspace hit its issue limit). The
   header's "…" opened "Conversation details" with Notifications (All messages), Members (2),
