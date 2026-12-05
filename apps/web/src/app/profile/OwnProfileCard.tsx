@@ -280,7 +280,7 @@ export function OwnProfileCard() {
                     set('statusEmoji', s.emoji);
                     set('statusText', t(`preset.${s.id}`));
                   }}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+                  className="inline-flex h-control-sm items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg"
                 >
                   <span aria-hidden>{s.emoji}</span>
                   {t(`preset.${s.id}`)}
