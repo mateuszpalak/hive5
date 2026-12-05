@@ -95,20 +95,42 @@ export function usePublish(channelId: Id) {
 
 interface DirectoryLite {
   users: { id: Id; name: string; avatarUrl: string | null }[];
-  agents: { id: Id; name: string; avatar: string | null }[];
+  agents: { id: Id; slug?: string; name: string; avatar: string | null }[];
 }
 
-/** Display name of an actor (people and agents of the org; shares the chat directory cache). */
-export function useActorName(): (actor: Actor | null | undefined) => string {
+/** An actor as the history shows it: the name plus what its avatar needs. */
+export interface ActorInfo {
+  name: string;
+  /** the name the avatar draws its initials / tone from (the real name, also for "You") */
+  avatarName: string;
+  kind: 'user' | 'agent' | 'system';
+  src: string | null;
+  slug: string | null;
+}
+
+/** Display name and avatar of an actor (people and agents of the org; shares the chat directory cache). */
+export function useActor(): (actor: Actor | null | undefined) => ActorInfo {
   const { org, user } = useSession();
   const { data } = useQuery({ queryKey: ['chat', 'directory', org.id], queryFn: () => api.get<DirectoryLite>('/api/chat/directory'), staleTime: 60_000 });
   return useMemo(
     () => (actor) => {
-      if (!actor) return '–';
-      if (actor.kind === 'system') return canvasMessages.t('actor.system');
-      if (actor.kind === 'user') return actor.id === user.id ? canvasMessages.t('actor.you') : (data?.users.find((u) => u.id === actor.id)?.name ?? canvasMessages.t('actor.someone'));
-      return data?.agents.find((a) => a.id === actor.id)?.name ?? canvasMessages.t('actor.agent');
+      if (!actor) return { name: '–', avatarName: '–', kind: 'system', src: null, slug: null };
+      if (actor.kind === 'system') return { name: canvasMessages.t('actor.system'), avatarName: canvasMessages.t('actor.system'), kind: 'system', src: null, slug: null };
+      if (actor.kind === 'user') {
+        const u = data?.users.find((x) => x.id === actor.id);
+        const name = actor.id === user.id ? canvasMessages.t('actor.you') : (u?.name ?? canvasMessages.t('actor.someone'));
+        return { name, avatarName: u?.name ?? (actor.id === user.id ? user.name : name), kind: 'user', src: u?.avatarUrl ?? (actor.id === user.id ? (user.avatarUrl ?? null) : null), slug: null };
+      }
+      const a = data?.agents.find((x) => x.id === actor.id);
+      const name = a?.name ?? canvasMessages.t('actor.agent');
+      return { name, avatarName: name, kind: 'agent', src: a?.avatar ?? null, slug: a?.slug ?? null };
     },
-    [data, user.id],
+    [data, user.id, user.name, user.avatarUrl],
   );
+}
+
+/** Display name of an actor (people and agents of the org; shares the chat directory cache). */
+export function useActorName(): (actor: Actor | null | undefined) => string {
+  const actor = useActor();
+  return useMemo(() => (a) => actor(a).name, [actor]);
 }
