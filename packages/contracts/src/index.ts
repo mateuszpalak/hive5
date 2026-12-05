@@ -38,6 +38,7 @@ export * from './chat-appearance.ts';
 export * from './sidebar-groups.ts';
 export * from './chat-sidebar.ts';
 export * from './release.ts';
+export * from './onboarding-flow.ts';
 export * from './marketplace-catalog.ts';
 export * from './marketplace-permissions.ts';
 export * from './server-contract.ts';

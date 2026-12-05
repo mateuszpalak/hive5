@@ -15,6 +15,7 @@ import {
   compareReleaseVersions,
   lastSeenReleaseOf,
   releaseVersionSchema,
+  onboardingFlowSchema,
   serverContractInfo,
   type ApiTokenInfo,
   type OrgInviteResponse,
@@ -99,6 +100,8 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
         if (stored && compareReleaseVersions(stored, next) >= 0) delete patch['lastSeenRelease'];
       }
     }
+    // D76: the first-run onboarding state; a malformed value is refused, null removes it
+    if (patch['onboardingFlow'] != null) onboardingFlowSchema.parse(patch['onboardingFlow']);
     const settings = await identity.updateSettings(user.id, patch);
     await bus.emit('user.settings.changed', { userId: user.id, settings }, { audience: { users: [user.id] } });
     return { settings };
@@ -257,10 +260,13 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { projects };
   });
 
-  app.post('/api/projects', { preHandler: auth.requireOrgRole('admin') }, async (req, reply) => {
+  // D76: every member may create a project (the onboarding's project step); only admins give it a
+  // repository or other settings (repositories stay admin-only, like the repository routes below)
+  app.post('/api/projects', { preHandler: auth.requireOrgRole('member') }, async (req, reply) => {
     const body = createProjectBodySchema.parse(req.body);
     const org = auth.org(req);
     const user = auth.user(req);
+    if (org.role === 'member' && Object.keys(body.settings).length > 0) throw forbidden(sm('onlyAdminProjectRepository'));
     const slug = body.slug ?? slugify(body.name);
     const created = await db.begin(async (tx) => {
       const rows = await tx<Project[]>`

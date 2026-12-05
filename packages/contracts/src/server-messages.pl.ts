@@ -22,6 +22,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   onlyOwnerChangeOwnerRole: 'Tylko właściciel może zmienić rolę właściciela',
   organizationMustLeastOneOwner: 'Organizacja musi mieć co najmniej jednego właściciela',
   cannotRemoveYourselfOrganization: 'Nie możesz usunąć siebie z organizacji',
+  onlyAdminProjectRepository: 'Tylko administrator może dodać repozytorium do projektu',
   onlyOwnerRemoveOwner: 'Tylko właściciel może usunąć właściciela',
   noSuchPendingInvite: 'Nie ma takiego oczekującego zaproszenia',
   projectIdentifierAlreadyExists: 'Projekt o identyfikatorze "{slug}" już istnieje',

@@ -86,6 +86,7 @@ follows in code and product), **links**.
 | [D73](#d73) | 2026-12-05 | The landing page follows the app's design language |
 | [D74](#d74) | 2026-12-05 | Members install from the Marketplace and create their own items |
 | [D75](#d75) | 2026-12-05 | The conversation header has a Members button; DMs have no details dialog |
+| [D76](#d76) | 2026-12-05 | First-run onboarding; every user ends it with a project |
 | [D77](#d77) | 2026-12-05 | "What's new" after an update: release notes in the repo, one app version, shown once per person per version |
 
 ---
@@ -2169,6 +2170,77 @@ follows in code and product), **links**.
   "Conversation appearance in the details dialog" line of D70's design rules (`docs/DESIGN.md`,
   "Chat appearance").
 - **Links:** D11, D14, D61, D70.
+
+<a id="d76"></a>
+## D76 (2026-12-05) First-run onboarding; every user ends it with a project
+
+- **Context:** the owner, 2026-12-05 (chat, no Linear issue: the workspace hit its issue limit):
+  "Design and add an onboarding at first launch; during it the user must e.g. add a project, so the
+  'no project only' problem goes away." PR #309 made the agent page follow the top bar project and its
+  Work history lost the "No project only" view (PLQ-609 had added "No project" buckets because a
+  person could work without any project). A new person landed on the Dashboard with only the "First
+  steps" bar (U7) and often no project at all, so every list (D66 e2) started in "All projects" and new
+  runs had no project. The first-run server choice (D50, D64) happens before sign-in and is not
+  part of this.
+- **Decision:**
+  - **A full-screen, stepped onboarding right after a person's first sign-in** (web and desktop, phone
+    width too), instead of the shell: Welcome (name and language), **Project**, Device, AI account,
+    First agents, Invite the team, Done. A progress bar, Back, "Skip for now" on the optional steps,
+    "Finish later" once the project is set, keyboard first (Enter continues, the radio list moves with
+    the arrow keys, focus goes to each step's heading), English and Polish. The plush bee and Nunito
+    mark it as a brand moment (D68, D71).
+  - **The project step is the only requirement and cannot be skipped.** In an org without projects
+    the person creates one (a name; admins may add a GitHub owner/name or git URL as its repository);
+    in an org with projects they pick one (or create their own). It becomes their current project
+    (`currentProjectId`, the top bar).
+  - **Every member may create a project** (`POST /api/projects` is open to members, without a
+    repository or other settings; adding repositories, editing and archiving stay with admins). So a
+    member invited into an org with no project can still finish the step, and the top bar's "New
+    project" is there for every member.
+  - **Steps adapt to role and state.** Steps that are already done are left out: the project step when
+    my current project is set, the device when I have a device of my own, the AI account when my
+    Claude account is connected, First agents when the org has agents, Invite the team when the org
+    has other people or pending invites. Invite the team is for admins and owners only. The AI step for
+    a member is left out while Claude is not installed in the org (an admin can install it in the
+    step). A step whose module is missing is left out. The device comes before the AI account, because
+    the Claude login lives on the device that runs the agents (D60). The plan is fixed when the flow
+    opens, so the progress never jumps.
+  - Module steps come through slots (`onboarding.device` from runners: "Use this computer" in the
+    desktop app, else the desktop download and "Add server (VPS)"; `onboarding.ai` from agents: the
+    same provider section as Settings → AI accounts; `onboarding.agents` from the marketplace: pick 1 to
+    3 agent templates, installed for the org, D74). The app shell owns the frame, Welcome, Project,
+    Team and Done.
+  - **State per person, on the server:** `UserSettings.onboardingFlow = { version, completedAt?,
+    skipped?, existing?, reopenedAt? }` (`@hive/contracts` `onboarding-flow.ts`; the settings route
+    refuses a malformed value). The flow shows while `completedAt` is missing. Done writes
+    `completedAt` and the skipped steps. "Run the setup again" (Settings → Your account, and the
+    Dashboard's "First steps" bar) replaces the state with `{ version, reopenedAt }`, so the flow shows
+    once more (steps already done are left out again).
+  - **Existing accounts never see it:** core migration 035 marks every account that exists when it
+    runs (`existing: true`, `completedAt`), with or without a settings row. Only accounts created after
+    the upgrade get the flow. (Marking all existing accounts rather than "has a current project or
+    activity" keeps the rule simple and testable; an existing person without a project still gets the
+    project step through the next rule.)
+  - **"No project" is an edge case with the same step.** When a person has finished the flow but their
+    org has no active project left (all archived or deleted), the app shows only the project step
+    instead of the shell, until a project exists.
+- **Consequences:**
+  - The Dashboard's **"First steps" bar (U7) stays**, as the short list of what is left after the
+    flow: its steps tick themselves from real state, so what the flow did is already ticked, and it
+    keeps "Write to an agent" and "Connect a repository", which the flow does not force. It gains "Run
+    the setup again". It is not retired, because the flow's optional steps can be skipped and the bar is
+    where they are picked up later.
+  - **Work history (#309, PLQ-609):** with a current project guaranteed, the agent page's Work history
+    and a new run from the agent page use the top bar project; "All projects" in the top bar still
+    shows every run, including runs without a project (older runs, and runs started under "All
+    projects"). No "No project only" view comes back: such runs are the leftover case, not a way of
+    working. The "No project" buckets of other lists (D66 e2) stay for those runs.
+  - `UserSettings.onboarding` (the bar, per org) and `UserSettings.onboardingFlow` (this flow, per
+    person) are different keys.
+  - `SessionValue.projectsReady` tells the gate that an empty project list really is empty.
+  - Not covered: the desktop "Use this computer" pairing was not exercised in the packaged app for
+    this change; it is the same dialog as Settings → Devices.
+- **Links:** D9, D36, D50, D60, D64, D66, D68, D71, D74; PR #309; `docs/DESIGN.md` "First-run onboarding".
 
 <a id="d77"></a>
 ## D77 (2026-12-05) "What's new" after an update: release notes in the repo, one app version, shown once per person per version

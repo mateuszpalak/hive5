@@ -5,6 +5,7 @@ import { marketplaceMessages } from './messages';
 import { ChannelPins } from './templates/ChannelPins';
 import { useUpdatesCount } from './api';
 import { ItemIcon } from './components';
+import { OnboardingAgentsStep } from './OnboardingAgentsStep';
 import { MarketplacePage, validateMarketplaceSearch } from './MarketplacePage';
 import { MarketplaceRealtime } from './Realtime';
 
@@ -47,6 +48,8 @@ export default defineWebModule({
   slots: {
     'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],
     'catalog.icon': [{ id: 'marketplace.item-icon', order: 0, component: CatalogIcon }],
+    // D76: the onboarding's "Hire your first agents" step
+    'onboarding.agents': [{ id: 'marketplace.onboarding-agents', order: 10, component: OnboardingAgentsStep }],
   },
   paletteCommands: [
     {

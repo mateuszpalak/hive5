@@ -5,6 +5,7 @@ import type { agentRunEventSchema } from './run-events.ts';
 import type { AgentStatusLine } from './statuses.ts';
 import type { ChannelRouterSettings } from './channel-router.ts';
 import type { StoredChatAppearance } from './chat-appearance.ts';
+import type { OnboardingFlowState } from './onboarding-flow.ts';
 import type { AgentNetworkSetting } from './agent-network.ts';
 /**
  * Shared domain types for Hive5.
@@ -179,6 +180,8 @@ export interface UserSettings {
   pinnedAgents?: Record<Id, Id[]>;
   /** D77: the newest app version whose "What's new" this person has seen (semver; only moves forward); read it with lastSeenReleaseOf() */
   lastSeenRelease?: string;
+  /** D76: the first-run onboarding (completion, skipped steps); read it with onboardingFlowOf() (onboarding-flow.ts) */
+  onboardingFlow?: OnboardingFlowState;
   [key: string]: unknown;
 }
 
