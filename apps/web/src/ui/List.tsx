@@ -162,6 +162,50 @@ export function ListRow({ leading, title, description, titleExtra, meta, actions
 }
 
 /**
+ * One setting in a `ListGroup` (D69, docs/DESIGN.md "Settings sections"): the label (13 px, medium),
+ * an optional muted hint that wraps (a setting's explanation is not cut off like a row's second
+ * line), the control (a `Switch`, a `Select`, a button) on the right. `children` go under the text,
+ * full width (a sub-option, a status line). `dimmed` greys a row whose master switch is off.
+ */
+export function SettingRow({
+  title,
+  description,
+  control,
+  leading,
+  dimmed,
+  children,
+  className,
+  titleId,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  control?: ReactNode;
+  leading?: ReactNode;
+  dimmed?: boolean;
+  children?: ReactNode;
+  className?: string;
+  /** an id for the label, so a control can point at it (`aria-labelledby`) */
+  titleId?: string;
+}) {
+  return (
+    <li data-setting-row className={cn('px-4 py-2.5', dimmed && 'opacity-60', className)}>
+      {/* a wide control (a segmented picker) wraps under the text on a phone instead of squeezing it */}
+      <div className="flex min-h-control-md flex-wrap items-center gap-x-3 gap-y-2">
+        {leading && <div className="grid size-8 shrink-0 place-items-center [&>svg]:size-4">{leading}</div>}
+        <div className="min-w-0 flex-1 basis-56">
+          <div id={titleId} className="text-sm font-medium text-fg">
+            {title}
+          </div>
+          {description && <div className="text-xs text-pretty text-muted">{description}</div>}
+        </div>
+        {control && <div className="flex shrink-0 items-center gap-2">{control}</div>}
+      </div>
+      {children && <div className="mt-2 space-y-2">{children}</div>}
+    </li>
+  );
+}
+
+/**
  * The empty state inside a list (D69): one sentence and at most one button, centred in the same
  * faint well as a `ListGroup` (radius 12), like a code editor's "No Automations Yet". Big first-run empties
  * that are a brand moment keep `EmptyState` (Nunito, plush art).

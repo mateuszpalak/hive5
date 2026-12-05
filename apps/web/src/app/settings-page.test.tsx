@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Bell } from 'lucide-react';
 import type { WebModule } from '@/module-api';
@@ -70,6 +70,7 @@ vi.mock('./modules', () => {
 import { SettingsPage } from './SettingsPage';
 import { collectSettingsCards } from './settings-cards';
 import { setLocalePreference } from '@/lib/i18n';
+import { api } from '@/lib/api';
 
 afterEach(() => {
   cleanup();
@@ -144,8 +145,10 @@ describe('settings page', () => {
     const chip = screen.getByText(/Właściciel · Acme/);
     expect(chip.getAttribute('data-tone')).toBe('neutral');
     expect(chip.querySelector('svg')).toBeTruthy(); // the role icon
-    const card = screen.getByText('Twój profil').closest('.rounded-xl')!;
-    expect(card.contains(chip)).toBe(true);
+    // a flat section (D69): the heading, then the form in the faint well; the chip sits in the section
+    const section = screen.getByRole('heading', { name: 'Twój profil' }).closest('section')!;
+    expect(section.contains(chip)).toBe(true);
+    expect(section.querySelector('form')?.className).toContain('bg-fill');
     expect(screen.getAllByText(/Właściciel · Acme/)).toHaveLength(1); // no separate role card any more
     expect(screen.getByText('ja@acme.example')).toBeTruthy();
   });
@@ -167,6 +170,27 @@ describe('settings page', () => {
     expect(session.updateSettings).toHaveBeenCalledWith({ theme: 'dark' });
     expect(screen.getAllByRole('radiogroup', { name: 'Motyw' })).toHaveLength(1);
     localStorage.removeItem('hive.theme');
+  });
+});
+
+describe('API tokens (D63, D69)', () => {
+  it('shows an empty list with one button; the token is created in a dialog form', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ token: 'hive_secret' });
+    nav.search = { tab: 'tokens' };
+    renderPage();
+    const empty = await screen.findByText('Brak tokenów.');
+    expect(empty.closest('[data-list-empty]')).toBeTruthy();
+    // no inline form any more: the only way in is the button in the empty state
+    expect(screen.queryByPlaceholderText('Nazwa, np. Laptop, Claude Code')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz token' }));
+    const dialog = screen.getByRole('dialog', { name: 'Utwórz token API' });
+    const submit = within(dialog).getByRole('button', { name: 'Utwórz token' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Nazwa'), { target: { value: ' Laptop ' } });
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/me/tokens', { name: 'Laptop' }));
+    expect(await screen.findByDisplayValue('hive_secret')).toBeTruthy();
   });
 });
 
