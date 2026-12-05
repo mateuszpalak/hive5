@@ -8,13 +8,14 @@ const { t } = tasksMessages;
 
 /**
  * A comment's body. A result an external tool reported (PLQ-546: Orca) is untrusted data: plain
- * text only (no Markdown, links or images), under a label that says so.
+ * text only (no Markdown, links or images), under a label that says so, in a quiet card instead of a bubble.
  */
-export function CommentBody({ comment }: { comment: TaskComment }) {
+export function CommentBody({ comment, mine = false }: { comment: TaskComment; mine?: boolean }) {
   const untrusted = untrustedCommentMetadata(comment.metadata);
   if (untrusted) return <UntrustedBody body={comment.body} meta={untrusted} />;
   return (
-    <div className={cn('mt-0.5 rounded-xl px-3 py-2 text-sm', comment.author.kind === 'agent' ? 'bg-accent-soft/40' : 'bg-surface-2')}>
+    // D70 bubble: radius 18, no stroke, the ink at ~6 % (mine a step stronger); honey is never a bubble fill, an agent's comment included
+    <div className={cn('mt-1 max-w-full min-w-0 rounded-[1.125rem] px-3.5 py-2 text-sm break-words', mine ? 'bg-fg/10' : 'bg-fg/6')}>
       <Markdown>{comment.body}</Markdown>
     </div>
   );
@@ -23,7 +24,7 @@ export function CommentBody({ comment }: { comment: TaskComment }) {
 function UntrustedBody({ body, meta }: { body: string; meta: UntrustedCommentMetadata }) {
   const entries = meta.transcript;
   return (
-    <div className="mt-0.5 space-y-2 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm" data-untrusted="true">
+    <div className="mt-1 w-full space-y-2 card-quiet px-3 py-2 text-sm" data-untrusted="true">
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <ShieldAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>{t('untrustedComment', { author: meta.author })}</span>
