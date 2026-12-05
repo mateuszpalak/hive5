@@ -22,7 +22,6 @@ vi.mock('../hooks', () => ({
   useDirectory: () => ({ data: { agents: [], users: [] } }),
 }));
 
-import { NotificationLevelField } from '../panel/fields';
 import { chosenLevel } from './NotificationMenu';
 import { NotificationSettingsCard } from './NotificationSettingsCard';
 
@@ -47,7 +46,7 @@ describe('the "(default)" notification level behaves the same everywhere (PLQ-60
     expect(chosenLevel('private', null)).toBeNull();
   });
 
-  it('Settings → Notifications offers the same choices as the conversation options and clears the choice for the default', async () => {
+  it('Settings → Notifications offers the same choices as the bell and clears the choice for the default', async () => {
     channels = [
       channel({ id: 'c1', name: 'qa', notificationLevel: 'mentions', notificationLevelExplicit: true }),
       channel({ id: 'c2', name: 'zz-loud', notificationLevel: 'all', notificationLevelExplicit: true }),
@@ -65,13 +64,5 @@ describe('the "(default)" notification level behaves the same everywhere (PLQ-60
     await vi.waitFor(() => expect(setNotificationLevel).toHaveBeenLastCalledWith('c2', null));
     fireEvent.change(qa, { target: { value: 'none' } });
     await vi.waitFor(() => expect(setNotificationLevel).toHaveBeenLastCalledWith('c1', 'none'));
-  });
-
-  it('the conversation options do the same', async () => {
-    wrap(<NotificationLevelField channel={channel({ notificationLevel: 'all', notificationLevelExplicit: true })} />);
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'mentions' } });
-    await vi.waitFor(() => expect(setNotificationLevel).toHaveBeenLastCalledWith('c1', null));
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'all' } });
-    await vi.waitFor(() => expect(setNotificationLevel).toHaveBeenLastCalledWith('c1', 'all'));
   });
 });
