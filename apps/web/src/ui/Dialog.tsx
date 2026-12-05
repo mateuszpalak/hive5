@@ -13,6 +13,8 @@ export interface DialogProps {
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
+  /** a brand moment above the header (the "What's new" bee, D77): full width, under the panel's top corners */
+  media?: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   /** don't close on overlay click / Esc */
   persistent?: boolean;
@@ -24,7 +26,7 @@ const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl
  * Modal dialog (a sheet from the bottom edge on phones). Esc / overlay closes; focus is trapped
  * inside. Closing gives focus back at once; the panel stays mounted (inert) while it animates out.
  */
-export function Dialog({ open, onClose, title, description, children, footer, size = 'md', persistent }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, media, size = 'md', persistent }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -100,6 +102,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
         tabIndex={-1}
         className={cn('relative flex max-h-[92dvh] w-full motion-sheet flex-col rounded-t-2xl border border-border bg-surface shadow-pop sm:rounded-2xl sm:motion-pop', widths[size])}
       >
+        {media && <div className="shrink-0 overflow-hidden rounded-t-2xl">{media}</div>}
         <header className="flex items-start gap-3 px-5 pt-5 pb-3">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-base leading-snug font-semibold">

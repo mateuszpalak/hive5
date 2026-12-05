@@ -18,6 +18,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  Sparkles,
   Sun,
   User as UserIcon,
   Users,
@@ -38,6 +39,8 @@ import { useSession } from './session';
 import { allNavItems } from './TopNav';
 import { type LocalePreference } from '@/lib/i18n';
 import { shellMessages } from './messages';
+import { whatsNewMessages } from './whats-new/messages';
+import { APP_VERSION } from './whats-new/version';
 
 /**
  * Data behind the ⌘K palette. Chat data is read through the chat module's query keys
@@ -304,6 +307,17 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
         keywords: ['support', 'pomoc', 'help', 'błąd', 'bug', 'zgłoszenie', 'kontakt'],
         icon: LifeBuoy,
         to: '/support?tab=report#zglos-problem',
+      }),
+    );
+    // D77: the release notes of this version and the ones before it
+    out.push(
+      cmd({
+        id: 'core.whatsNew',
+        label: whatsNewMessages.t('title'),
+        hint: whatsNewMessages.t('palette.hint', { version: APP_VERSION }),
+        keywords: ['nowości', 'zmiany', 'aktualizacja', 'wersja', 'changelog', 'release notes', 'update', 'version', "what's new"],
+        icon: Sparkles,
+        to: '/whats-new',
       }),
     );
     out.push(

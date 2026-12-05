@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -8,8 +9,13 @@ const SERVER = process.env['HIVE_DEV_SERVER'] ?? 'http://127.0.0.1:3560';
 // Tauri dev: TAURI_DEV_HOST is set when developing on a mobile device.
 const host = process.env['TAURI_DEV_HOST'];
 
+// D77: one app version for the desktop app and the web bundle; the desktop package is the source
+// (the release gate ties the tag to it), the web code reads it as `__APP_VERSION__`
+const APP_VERSION = (JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   clearScreen: false,
   envPrefix: ['VITE_', 'TAURI_ENV_'],

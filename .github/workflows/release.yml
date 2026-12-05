@@ -29,7 +29,7 @@
 # (also served as https://hive5.run/compose.yml) runs that image. Only these jobs get `packages: write`.
 #
 # Gates: the tag must equal the desktop version (apps/desktop/package.json, src-tauri/tauri.conf.json,
-# src-tauri/Cargo.toml) before anything is built; with the Apple secrets present, the macOS app must
+# src-tauri/Cargo.toml, and apps/web/package.json: one app version, D77) before anything is built; with the Apple secrets present, the macOS app must
 # pass codesign --verify (and spctl + stapler validate when notarized). A red run means: do not
 # publish the draft. The last job attaches SHA256SUMS.txt for every release asset.
 name: release
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compare the tag with package.json, tauri.conf.json and Cargo.toml
+      - name: Compare the tag with package.json, tauri.conf.json, Cargo.toml and the web package.json
         shell: bash
         env:
           REF: ${{ github.ref }}
@@ -67,9 +67,11 @@ jobs:
           conf=$(node -p "require('./$d/src-tauri/tauri.conf.json').version")
           # first `version = ` line is the [package] version
           cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$d/src-tauri/Cargo.toml" | head -n1)
-          echo "package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo"
-          if ! [[ "$pkg" == "$conf" && "$pkg" == "$cargo" ]]; then
-            echo "::error::desktop versions disagree: package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo"
+          # D77: the web bundle shows "What's new" for this same version (injected as __APP_VERSION__)
+          web=$(node -p "require('./apps/web/package.json').version")
+          echo "package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo web=$web"
+          if ! [[ "$pkg" == "$conf" && "$pkg" == "$cargo" && "$pkg" == "$web" ]]; then
+            echo "::error::app versions disagree: package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo apps/web/package.json=$web"
             exit 1
           fi
           if [[ "$REF" != refs/tags/* ]]; then
