@@ -408,7 +408,11 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   and the one-line outcome of a decided card. A leading icon sits in `card-quiet-icon` (32 px tile,
   the faint fill, a muted 16 px icon). Pending and decided differ by chips and text (a "Waiting for
   you" chip and buttons vs a one-line outcome with its icon), never by a fill; wells inside the card
-  (a plan, tool input) use `bg-fill`.
+  (a plan, tool input) use `bg-fill`. The same quiet card holds the pieces around the conversation:
+  the agent setup checklist pinned at the top of a new agent's DM (its steps are `ListRow`s, each state
+  a check icon), the imported-conversation bar in the composer's place, the "waiting for a device" /
+  "no device" notice (`DeviceWaitNotice`, also on run pages, workflow steps and automations) and
+  "Add a device" on the Dashboard (its three ways are `bg-fill` wells).
 - **Empty conversation.** The intro stays: a big avatar (an agent's bee) or #, the name, one line;
   a brand-new conversation gets the plush welcome.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check

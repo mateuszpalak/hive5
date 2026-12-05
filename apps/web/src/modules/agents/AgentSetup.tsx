@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Circle, CircleCheck, ListChecks, Plug, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { AgentSetupState, AgentSetupStep } from '@hive/contracts';
 import { useSession, type AgentDmSlotProps } from '@/shell';
-import { Button, cn, Dialog, Spinner, Textarea, toast } from '@/ui';
+import { Button, cn, Dialog, ListRow, Spinner, Textarea, toast } from '@/ui';
 import { defaultValues, PermissionsField, Picker, WhereFields } from './AgentForm';
 import { useAgent, useAgentOptions, useSaveAgent } from './api';
 import { ackStep, agentSetupOf, agentSetupPatch, setupProgress, setupSteps, type SetupStepView } from './agent-setup';
@@ -50,7 +50,8 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
   const listId = `agent-setup-${agent.id}`;
 
   return (
-    <section aria-label={tr('setup.label', { name: agent.name })} className={cn('@container shrink-0 rounded-xl border border-border bg-surface-2/60 shadow-raised', className)}>
+    // docs/DESIGN.md: the quiet card (D70) holding a grouped list of steps (D69); a step's state is its check icon, never a fill
+    <section aria-label={tr('setup.label', { name: agent.name })} className={cn('@container card-quiet shrink-0', className)}>
       <div className="flex items-center gap-1 py-1.5 pr-1.5 pl-3">
         <button
           type="button"
@@ -59,11 +60,8 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
           onClick={toggle}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <span
-            className={cn('grid size-8 shrink-0 place-items-center rounded-lg', progress.complete ? 'bg-success-soft text-success' : 'bg-accent-soft text-accent-hover dark:text-accent')}
-            aria-hidden
-          >
-            {progress.complete ? <CircleCheck className="size-4" /> : <ListChecks className="size-4" />}
+          <span className="card-quiet-icon" aria-hidden>
+            {progress.complete ? <CircleCheck className="text-success" /> : <ListChecks />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold">{progress.complete ? tr('setup.complete', { name: agent.name }) : tr('setup.finish', { name: agent.name })}</span>
@@ -85,22 +83,21 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
         </Button>
       </div>
       {!collapsed && (
-        <ul id={listId} className="grid gap-x-2 border-t border-border p-1.5 @xl:grid-cols-2 @4xl:grid-cols-3">
+        <ul id={listId} role="list" className="grid grid-cols-1 gap-x-2 border-t border-border-faint p-1.5 @xl:grid-cols-2 @4xl:grid-cols-3">
           {steps.map((s) => (
-            <li key={s.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-surface">
-              <span className={cn('shrink-0', s.done ? 'text-success' : 'text-subtle')}>
-                {s.done ? <CircleCheck className="size-[18px]" aria-label={tr('setup.done')} /> : <Circle className="size-[18px]" aria-label={tr('setup.todo')} />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className={cn('block text-sm font-medium', s.done && 'text-muted')}>{s.label}</span>
-                <span className="block truncate text-xs text-muted" title={s.hint}>
-                  {s.hint}
-                </span>
-              </span>
-              <Button size="sm" variant={s.done ? 'ghost' : 'outline'} onClick={() => open(s)} aria-label={`${s.done ? tr('setup.change') : s.action}: ${s.label}`}>
-                {s.done ? tr('setup.change') : s.action}
-              </Button>
-            </li>
+            <ListRow
+              key={s.id}
+              className="min-h-0 rounded-lg px-2 py-1.5 hover:bg-hover"
+              leading={s.done ? <CircleCheck className="text-success" aria-label={tr('setup.done')} /> : <Circle className="text-subtle" aria-label={tr('setup.todo')} />}
+              title={<span className={cn(s.done && 'text-muted')}>{s.label}</span>}
+              description={<span title={s.hint}>{s.hint}</span>}
+              actionsVisible
+              actions={
+                <Button size="sm" variant={s.done ? 'ghost' : 'outline'} onClick={() => open(s)} aria-label={`${s.done ? tr('setup.change') : s.action}: ${s.label}`}>
+                  {s.done ? tr('setup.change') : s.action}
+                </Button>
+              }
+            />
           ))}
         </ul>
       )}
