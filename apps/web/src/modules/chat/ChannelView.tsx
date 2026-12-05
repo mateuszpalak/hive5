@@ -23,7 +23,10 @@ import { ChatProfileLink } from './components/ProfileLink';
 import { ChatProfileDialog } from './components/ChatProfileDialog';
 import { TypingLine } from './components/TypingLine';
 import { ChannelOptions } from './panel/ChannelOptions';
-import { DmOptions } from './panel/DmOptions';
+import { MembersDialog } from './panel/ConversationMembers';
+import { LeaveConversationDialog } from './panel/LeaveConversation';
+import { chatComponentMessages } from './components/messages';
+import { showChatProfile } from './profile-panel';
 import { CreateTaskDialog } from './dialogs/CreateTaskDialog';
 import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
 import { SearchDialog } from './dialogs/SearchDialog';
@@ -101,10 +104,17 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const typing = useTyping(channelId);
   const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
-  // the conversation's options (channels PLQ-464, DMs PLQ-465): a dialog from the header's name and "…" menu (D61)
+  // a channel's options (PLQ-464): a dialog from the header's name and "…" menu (D61); DMs have none (D74)
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // D74: the members, from the header's Members button (channels, group DMs)
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [leavingDm, setLeavingDm] = useState(false);
   const phone = usePhoneWidth();
-  useEffect(() => setDetailsOpen(false), [channelId]);
+  useEffect(() => {
+    setDetailsOpen(false);
+    setMembersOpen(false);
+    setLeavingDm(false);
+  }, [channelId]);
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
   const post = usePostMessage(channelId, null, { conversationId });
   const [searching, setSearching] = useState(false);
@@ -397,6 +407,16 @@ function ChannelView({ channelId }: { channelId: Id }) {
     onArchive: archiveTab,
     onReopen: reopenTab,
   };
+  // D74: channels and group DMs have a Members button; a 1:1 DM has nobody to add (D14), its profile is the pill
+  const hasMembersButton = !peer;
+  const menuItems = headerMenuItems({
+    phone,
+    search: () => setSearching(true),
+    ...(direct ? {} : { openDetails: () => setDetailsOpen(true) }),
+    ...(hasMembersButton ? { members: () => setMembersOpen(true) } : {}),
+    ...(agentPeer && isMember ? { handoff: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } : {}),
+    ...(channel.kind === 'group_dm' && isMember ? { leave: () => setLeavingDm(true) } : {}),
+  });
   // files dropped anywhere on the conversation go to the composer
   const dropZone = canAttach
     ? {
@@ -501,9 +521,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <button
               type="button"
               className="flex h-full min-w-0 items-center gap-2 rounded-full pr-2.5 pl-2 text-left"
-              // opens the conversation's options (PLQ-464 / PLQ-465, D61)
-              onClick={() => setDetailsOpen(true)}
-              title={channel.topic ? `${direct ? t('dmDetails') : t('channelDetails')}: ${channel.topic}` : direct ? t('dmDetails') : t('channelDetails')}
+              // a channel: its options (PLQ-464, D61); a 1:1 DM: the other side's profile; a group DM: its members (D74)
+              onClick={(e) => (peer ? showChatProfile(peer, e.currentTarget) : direct ? setMembersOpen(true) : setDetailsOpen(true))}
+              title={peer ? chatComponentMessages.t('profileOf', { name: title }) : direct ? t('members') : channel.topic ? `${t('channelDetails')}: ${channel.topic}` : t('channelDetails')}
               aria-haspopup="dialog"
             >
               <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
@@ -514,7 +534,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
               ) : (
                 (channel.topic || agentPeer?.role) && <span className="max-w-60 min-w-0 truncate text-xs text-muted max-md:hidden">{channel.topic || agentPeer?.role}</span>
               )}
-              <ChevronDown className="size-3.5 shrink-0 text-subtle max-sm:hidden" aria-hidden />
+              {/* a 1:1 DM's name opens the profile, not a dialog of options */}
+              {!peer && <ChevronDown className="size-3.5 shrink-0 text-subtle max-sm:hidden" aria-hidden />}
             </button>
           </div>
           <div className="flex flex-1 basis-0 items-center justify-end gap-0.5">
@@ -525,25 +546,37 @@ function ChannelView({ channelId }: { channelId: Id }) {
               />
             )}
             {isMember && <NotificationMenu channel={channel} />}
+            {/* D74: the members (a 1:1 DM has none to add: D14); phones: in the "…" menu instead, so the header fits */}
+            {hasMembersButton && (
+              <Button
+                variant="ghost"
+                size="md"
+                className="gap-1 px-1.5 text-muted tabular-nums max-sm:hidden"
+                aria-label={t('membersCount', { count: channel.memberCount })}
+                title={t('members')}
+                aria-haspopup="dialog"
+                data-testid="chat-members"
+                onClick={() => setMembersOpen(true)}
+              >
+                <Users className="size-4" aria-hidden />
+                <span className="text-xs">{channel.memberCount}</span>
+              </Button>
+            )}
             {/* phones: in the "…" menu instead, so the header fits (headerMenuItems) */}
             <Button variant="ghost" size="icon" className="text-muted max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
-            <Menu
-              align="end"
-              items={headerMenuItems({
-                direct,
-                phone,
-                openDetails: () => setDetailsOpen(true),
-                search: () => setSearching(true),
-                ...(agentPeer && isMember ? { handoff: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } : {}),
-              })}
-              trigger={(p) => (
-                <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={t('more')} title={t('more')}>
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              )}
-            />
+            {menuItems.length > 0 && (
+              <Menu
+                align="end"
+                items={menuItems}
+                trigger={(p) => (
+                  <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={t('more')} title={t('more')}>
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                )}
+              />
+            )}
           </div>
         </header>
         {!direct && (
@@ -670,44 +703,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
         />
       )}
 
-      {/* the conversation's options (PLQ-464 / PLQ-465) as a dialog (D61); a profile clicked in it stacks on top */}
-      <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} title={direct ? t('dmDetails') : t('channelDetails')} size="md">
-        {direct ? (
-          <DmOptions
-            channel={channel}
-            title={title}
-            agentId={agentPeer?.id ?? null}
-            tabs={
-              tabsEnabled
-                ? {
-                    list: tabList,
-                    current: currentTab,
-                    canWrite: tabsProps.canWrite,
-                    creating: createTab.isPending,
-                    onNew: tabsProps.onNew,
-                    onSelect: selectTab,
-                    onClose: closeTab,
-                    onArchive: archiveTab,
-                    onReopen: reopenTab,
-                  }
-                : null
-            }
-            imported={
-              tabImport && currentTab ? { meta: tabImport, mine: tabImport.importedBy === user.id, busy: continueImport.isPending, onContinue: () => continueImport.mutate(currentTab.id) } : null
-            }
-            onHandoff={
-              agentPeer && isMember
-                ? () => {
-                    setDetailsOpen(false);
-                    setHandoff({ prompt: '', agentId: agentPeer.id });
-                  }
-                : null
-            }
-          />
-        ) : (
+      {/* a channel's options (PLQ-464) as a dialog (D61) */}
+      {!direct && (
+        <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} title={t('channelDetails')} size="md">
           <ChannelOptions channel={channel} canManage={canManage} canWrite={canWrite && isMember} />
-        )}
-      </Dialog>
+        </Dialog>
+      )}
+      {/* D74: the members (channels, group DMs); a profile clicked in it stacks on top */}
+      {hasMembersButton && <MembersDialog channel={channel} canManage={canManage} open={membersOpen} onClose={() => setMembersOpen(false)} />}
+      {channel.kind === 'group_dm' && <LeaveConversationDialog channel={channel} open={leavingDm} onClose={() => setLeavingDm(false)} />}
       {/* the profile clicked in the conversation (PLQ-463) */}
       <ChatProfileDialog resetKey={channel.id} />
 

@@ -26,17 +26,36 @@ describe('chat "…" menus list each action once', () => {
   const { t } = chatViewMessages;
   const { t: tr } = chatComponentMessages;
 
-  it('header menu: no duplicates, and Search only where the header hides its button (phones)', () => {
-    for (const direct of bools)
+  it('header menu: no duplicates; Members and Search only where the header hides their buttons (phones)', () => {
+    for (const channel of bools)
       for (const phone of bools)
-        for (const handoff of bools) {
-          const items = labels(headerMenuItems({ direct, phone, openDetails: noop, search: noop, ...(handoff ? { handoff: noop } : {}) }));
-          expect(duplicates(items), JSON.stringify({ direct, phone, handoff })).toEqual([]);
-          // desktop shows the Search button next to the "…"
-          expect(items.includes(t('search'))).toBe(phone);
-          expect(items.filter((l) => l === (direct ? t('dmDetails') : t('channelDetails')))).toHaveLength(1);
-          expect(items.includes(t('handoff'))).toBe(handoff);
-        }
+        for (const members of bools)
+          for (const handoff of bools)
+            for (const leave of bools) {
+              const o = { channel, phone, members, handoff, leave };
+              const items = labels(
+                headerMenuItems({
+                  phone,
+                  search: noop,
+                  ...(channel ? { openDetails: noop } : {}),
+                  ...(members ? { members: noop } : {}),
+                  ...(handoff ? { handoff: noop } : {}),
+                  ...(leave ? { leave: noop } : {}),
+                }),
+              );
+              expect(duplicates(items), JSON.stringify(o)).toEqual([]);
+              // desktop shows the Members and Search buttons next to the "…"
+              expect(items.includes(t('search')), JSON.stringify(o)).toBe(phone);
+              expect(items.includes(t('members')), JSON.stringify(o)).toBe(phone && members);
+              // D74: only a channel has a details dialog
+              expect(items.includes(t('channelDetails')), JSON.stringify(o)).toBe(channel);
+              expect(items.includes(t('handoff'))).toBe(handoff);
+              expect(items.includes(t('leaveDm'))).toBe(leave);
+            }
+  });
+
+  it('header menu: a 1:1 DM with a person on a wide screen has nothing in the "…" (it is not shown)', () => {
+    expect(headerMenuItems({ phone: false, search: noop })).toEqual([]);
   });
 
   it('message menu and sheet: no duplicates; Reply in thread only in the sheet (the toolbar has its own button)', () => {

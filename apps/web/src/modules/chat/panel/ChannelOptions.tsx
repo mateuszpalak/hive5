@@ -1,18 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, LogOut, UserPlus } from 'lucide-react';
-import { channelRouterSettings, type Mention } from '@hive/contracts';
+import { Archive, ArchiveRestore, LogOut } from 'lucide-react';
+import { channelRouterSettings } from '@hive/contracts';
 import { ModuleSlot, slotEntries, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Disclosure, Field, Input, Select, Spinner, Textarea, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Disclosure, Field, Input, Select, Textarea, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
-import { effectiveLevel, LEVEL_LABELS } from '../components/NotificationMenu';
-import { MemberPicker } from '../dialogs/MemberPicker';
 import { RouterSettings } from '../dialogs/RouterSettings';
 import { TtlField } from '../dialogs/TtlField';
-import { useMentionCandidates } from '../hooks';
 import type { ChannelSummary } from '../types';
-import { AppearanceRow, kindSentence, MemberRow, NotificationLevelField } from './fields';
+import { kindSentence } from './fields';
 import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
@@ -86,17 +83,14 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
 
 /**
  * The channel's options (PLQ-464), in the "Channel details" dialog opened from the header's name
- * and its "…" menu (D61): notifications, members, the channel's settings, how its
- * agents work (answers without an @mention, autonomy, runner), the person's chat look, and leaving
- * or archiving (both confirmed).
+ * and its "…" menu (D61): the channel's settings, how its agents work (answers without an
+ * @mention, autonomy, runner), and leaving or archiving (both confirmed). Notifications are the
+ * header's bell, members its Members button, the chat look Settings → Appearance (D74).
  */
 export function ChannelOptions({ channel, canManage, canWrite }: { channel: ChannelSummary; canManage: boolean; canWrite: boolean }) {
-  const { org, user, projects } = useSession();
+  const { org, projects } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const candidates = useMentionCandidates();
-  const [adding, setAdding] = useState<Mention[]>([]);
-  const [showAdd, setShowAdd] = useState(false);
   const [confirm, setConfirm] = useState<null | 'leave' | 'archive'>(null);
   const archived = Boolean(channel.archivedAt);
 
@@ -116,21 +110,6 @@ export function ChannelOptions({ channel, canManage, canWrite }: { channel: Chan
     },
     onError: (err) => toast.error(tr('failed'), { description: (err as Error).message }),
   });
-  const add = useMutation({
-    mutationFn: () => chatApi.addMembers(channel.id, adding),
-    onSuccess: () => {
-      invalidate();
-      setAdding([]);
-      setShowAdd(false);
-      toast.success(tr('channel.added'));
-    },
-    onError: (err) => toast.error(tr('channel.addFailed'), { description: (err as Error).message }),
-  });
-  const remove = useMutation({
-    mutationFn: (m: Mention) => chatApi.removeMember(channel.id, m),
-    onSuccess: invalidate,
-    onError: (err) => toast.error(tr('channel.removeFailed'), { description: (err as Error).message }),
-  });
   const leave = useMutation({
     mutationFn: () => chatApi.leave(channel.id),
     onSuccess: () => {
@@ -142,7 +121,6 @@ export function ChannelOptions({ channel, canManage, canWrite }: { channel: Chan
     onError: (err) => toast.error(tr('leaveFailed'), { description: (err as Error).message }),
   });
 
-  const canInvite = !archived && (channel.isMember || canManage);
   const canLeave = channel.isMember && !channel.isDefault;
   const canArchive = canManage && !channel.isDefault;
   const router = channelRouterSettings(channel.agentRouter);
@@ -161,54 +139,6 @@ export function ChannelOptions({ channel, canManage, canWrite }: { channel: Chan
       </div>
 
       <div className="divide-y divide-border border-y border-border">
-        {channel.isMember && (
-          <Disclosure title={tr('notifications')} trailing={LEVEL_LABELS[effectiveLevel(channel)]} defaultOpen storageKey="chat.options.notifications">
-            <NotificationLevelField channel={channel} label={tr('notifyMe')} />
-          </Disclosure>
-        )}
-
-        <Disclosure title={tr('members')} trailing={<span className="tabular-nums">{channel.memberCount}</span>} defaultOpen storageKey="chat.options.members">
-          <div className="space-y-3">
-            {canInvite &&
-              (showAdd ? (
-                <div className="space-y-2 rounded-xl border border-border p-3">
-                  <MemberPicker candidates={candidates} value={adding} onChange={setAdding} exclude={(members.data ?? []).map((m) => ({ kind: m.kind, id: m.id }))} autoFocus />
-                  <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="sm" onClick={() => setShowAdd(false)}>
-                      {tr('cancel')}
-                    </Button>
-                    <Button variant="primary" size="sm" disabled={!adding.length} loading={add.isPending} onClick={() => add.mutate()}>
-                      {adding.length > 0 ? tr('channel.addCount', { count: adding.length }) : tr('channel.add')}
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button variant="outline" size="sm" icon={<UserPlus className="size-4" />} onClick={() => setShowAdd(true)}>
-                  {tr('channel.addMembers')}
-                </Button>
-              ))}
-            {members.isLoading ? (
-              <div className="grid place-items-center py-6">
-                <Spinner />
-              </div>
-            ) : members.isError ? (
-              <p className="text-xs text-danger">{tr('membersFailed', { error: (members.error as Error).message })}</p>
-            ) : (
-              <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
-                {(members.data ?? []).map((m) => (
-                  <MemberRow
-                    key={`${m.kind}:${m.id}`}
-                    m={m}
-                    isMe={m.kind === 'user' && m.id === user.id}
-                    canRemove={canManage && !(m.kind === 'user' && m.id === user.id) && !(channel.isDefault && m.kind === 'user')}
-                    onRemove={() => remove.mutate({ kind: m.kind, id: m.id })}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
-        </Disclosure>
-
         {canManage && (
           <Disclosure title={tr('channel.settings')} storageKey="chat.options.settings">
             <ChannelSettingsForm channel={channel} />
@@ -226,9 +156,6 @@ export function ChannelOptions({ channel, canManage, canWrite }: { channel: Chan
 
         {/* other modules' sections (the agents module: the channel's autonomy level) */}
         {slotEntries('channel.options').length > 0 && <ModuleSlot name="channel.options" props={slotProps} />}
-
-        {/* PLQ-603 (g1): the person's chat look for every conversation, read-only here; changed in Settings → Appearance */}
-        <AppearanceRow />
       </div>
 
       {(canLeave || canArchive) && (
