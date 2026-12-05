@@ -34,7 +34,7 @@ function ToolCall({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> })
   const [open, setOpen] = useState(false);
   const { name, server } = splitToolName(item.name);
   return (
-    <div className={cn('rounded-lg border text-sm', 'border-border bg-surface')}>
+    <div className="card-quiet text-sm">
       <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 px-3 py-2 text-left" aria-expanded={open}>
         {item.done ? item.isError ? <AlertTriangle className="size-4 shrink-0 text-danger" /> : <Wrench className="size-4 shrink-0 text-muted" /> : <Spinner className="size-4 shrink-0" />}
         <span className="font-mono text-[13px] font-medium">{name}</span>
@@ -44,15 +44,15 @@ function ToolCall({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> })
         <ChevronDown className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-180')} />
       </button>
       <Collapse open={open}>
-        <div className="space-y-2 border-t border-border px-3 py-2">
+        <div className="space-y-2 border-t border-border-faint px-3 py-2">
           <div>
             <p className="mb-1 text-xs font-medium text-muted">{t('input')}</p>
-            <pre className="max-h-64 overflow-auto rounded bg-surface-2 p-2 font-mono text-xs scrollbar-thin">{pretty(item.input)}</pre>
+            <pre className="max-h-64 overflow-auto rounded-lg bg-fill p-2 font-mono text-xs scrollbar-thin">{pretty(item.input)}</pre>
           </div>
           {item.done && (
             <div>
               <p className="mb-1 text-xs font-medium text-muted">{item.isError ? t('error') : t('result')}</p>
-              <pre className="max-h-80 overflow-auto rounded bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap scrollbar-thin">{pretty(item.output) || '–'}</pre>
+              <pre className="max-h-80 overflow-auto rounded-lg bg-fill p-2 font-mono text-xs whitespace-pre-wrap scrollbar-thin">{pretty(item.output) || '–'}</pre>
             </div>
           )}
         </div>
@@ -75,7 +75,7 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
   switch (item.kind) {
     case 'text':
       return (
-        <div className="rounded-xl bg-surface px-4 py-3 shadow-sm ring-1 ring-border">
+        <div className="card-quiet px-4 py-3">
           <Markdown>{item.text}</Markdown>
           {item.streaming && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-accent align-middle" aria-hidden />}
         </div>
@@ -88,8 +88,8 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
       const approval = pending.get(item.requestId);
       if (approval && approvalsOnTop) {
         return (
-          <p className="flex items-center gap-2 text-sm text-warning">
-            <Hand className="size-4" /> {rich('page.approvalWaiting', { title: <span className="font-medium text-fg">{item.title}</span> })}
+          <p className="flex items-center gap-2 text-sm text-muted">
+            <Hand className="size-4 text-waiting-ink" /> {rich('page.approvalWaiting', { title: <span className="font-medium text-fg">{item.title}</span> })}
           </p>
         );
       }
@@ -121,17 +121,20 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
       );
     case 'steer':
       return (
-        <div className="ml-auto max-w-[85%] rounded-xl bg-accent-soft px-4 py-2 text-sm">
+        <div className="ml-auto max-w-[85%] rounded-xl bg-fill px-4 py-2 text-sm">
           <p className="text-xs font-medium text-muted">{item.author ? t('page.steerBy', { author: item.author }) : t('page.steer')}</p>
           <p className="whitespace-pre-wrap">{item.text}</p>
         </div>
       );
     case 'error':
       return (
-        <div className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger-soft/40 px-3 py-2 text-sm text-danger">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+        // D15: an error is a chip and text, not a red band
+        <p className="flex items-start gap-2 text-sm text-fg">
+          <Badge tone="danger" className="mt-px shrink-0">
+            {t('error')}
+          </Badge>
           <span className="min-w-0 break-words">{item.message}</span>
-        </div>
+        </p>
       );
     case 'done':
       return (
@@ -297,74 +300,69 @@ export function RunPage() {
   const showChanges = view === 'changes' && data.worktree === true;
   const wideView = showReview || showChanges;
 
-  const runDetails = (
-    <>
-      <RunWhereBadge run={run} />
-      <ContinuationNote run={run} />
-      {run.provenance && <p className="truncate text-xs text-muted">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</p>}
-      {run.payer && (
-        <p className="truncate text-xs text-muted" title={t('page.whoPays', { rule: PAYER_RULE_LABEL[run.payer.rule] })}>
-          {t('page.onLimit', { who: run.payer.userId === user.id ? t('page.yours') : (run.payer.name ?? t('page.someoneElse')) })}
-          {run.payer.rule === 'handoff' ? t('page.handoff') : run.payer.rule === 'automation_owner' ? t('page.automationOwner') : run.payer.rule === 'workflow' ? t('page.workflow') : ''}
-        </p>
-      )}
-      {!run.payer && run.executorUserId && (
-        <p className="truncate text-xs text-muted">{t('page.handedOff', { who: run.executorUserId === user.id ? t('page.handedOffYou') : t('page.handedOffOther') })}</p>
-      )}
-    </>
-  );
+  // the header, the notices under it and the column share one width and left edge (docs/DESIGN.md "Page header")
+  const column = cn('mx-auto w-full px-4 sm:px-6', wideView ? 'max-w-6xl' : 'max-w-3xl');
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2.5 sm:px-6">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('page.back')}
-          onClick={() => (agent ? void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : void navigate({ to: '/agents' }))}
-        >
-          <ArrowLeft className="size-4" />
-        </Button>
-        {agent && <AgentAvatar agent={agent} size="md" withStatus live runId={active ? run.id : null} />}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{agent?.name ?? t('agent')}</p>
-          <p className="truncate text-xs text-muted">
+      <RunHeader
+        className={column}
+        onBack={() => (agent ? void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : void navigate({ to: '/agents' }))}
+        avatar={agent && <AgentAvatar agent={agent} size="md" withStatus live runId={active ? run.id : null} />}
+        title={agent?.name ?? t('agent')}
+        meta={
+          <>
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
             {usage ? ` · ${formatUsage(usage)}` : ''}
-          </p>
-          {/* where it runs, who started it and who pays */}
-          {runDetails}
-        </div>
-        {/* PLQ-430: the run's autonomy level and where it comes from; its person (or an admin) changes it for this run */}
-        {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} />}
+          </>
+        }
+        actions={
+          <>
+            {/* PLQ-430: the run's autonomy level and where it comes from; its person (or an admin) changes it for this run */}
+            {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} />}
+            {/* PLQ-615 (D66 a2): share the run with a person or a channel */}
+            <RunShareButton run={run} />
+            {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
+            {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
+              <HandoffButton
+                target={{ kind: 'run', id: run.id, title: runTitle(run, 80) }}
+                agentId={run.agentId}
+                variant={new URLSearchParams(window.location.search).has('handoff') ? 'primary' : 'ghost'}
+              />
+            )}
+            {canCancel && (
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Square className="size-3.5" />}
+                loading={cancel.isPending}
+                onClick={() => cancel.mutate(run.id, { onError: (err) => toast.error(t('page.cancelFailed'), { description: (err as Error).message }) })}
+              >
+                {t('page.stop')}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <RunStatusBadge status={status} />
         {/* PLQ-561 (D57): "Decide and report": the agent picks its recommended option and reports it */}
         <DecidesAloneChip runId={run.id} />
-        {/* PLQ-615 (D66 a2): share the run with a person or a channel */}
-        <RunShareButton run={run} />
-        <RunStatusBadge status={status} />
-        {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
-        {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
-          <HandoffButton
-            target={{ kind: 'run', id: run.id, title: runTitle(run, 80) }}
-            agentId={run.agentId}
-            variant={new URLSearchParams(window.location.search).has('handoff') ? 'primary' : 'ghost'}
-          />
+        {/* where it runs, who started it and who pays */}
+        <RunWhereBadge run={run} />
+        {run.provenance && <span className="truncate">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</span>}
+        {run.payer && (
+          <span className="truncate" title={t('page.whoPays', { rule: PAYER_RULE_LABEL[run.payer.rule] })}>
+            {t('page.onLimit', { who: run.payer.userId === user.id ? t('page.yours') : (run.payer.name ?? t('page.someoneElse')) })}
+            {run.payer.rule === 'handoff' ? t('page.handoff') : run.payer.rule === 'automation_owner' ? t('page.automationOwner') : run.payer.rule === 'workflow' ? t('page.workflow') : ''}
+          </span>
         )}
-        {canCancel && (
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<Square className="size-3.5" />}
-            loading={cancel.isPending}
-            onClick={() => cancel.mutate(run.id, { onError: (err) => toast.error(t('page.cancelFailed'), { description: (err as Error).message }) })}
-          >
-            {t('page.stop')}
-          </Button>
-        )}
-      </div>
+        {!run.payer && run.executorUserId && <span className="truncate">{t('page.handedOff', { who: run.executorUserId === user.id ? t('page.handedOffYou') : t('page.handedOffOther') })}</span>}
+        <ContinuationNote run={run} />
+      </RunHeader>
 
       {status === 'waiting_for_runner' && (
         <WaitingForRunner
+          className={column}
           runId={run.id}
           runner={run.runner}
           waitUntil={run.runnerWaitUntil ?? null}
@@ -376,16 +374,17 @@ export function RunPage() {
       )}
       {/* PLQ-577 (D60, a1): no device of the payer could run it; the payer without any device sees how to add one */}
       {status === 'failed' && run.actingUserId === user.id && payerBlockReason(run.error) === 'no_runner' && (
-        <div className="border-b border-border px-3 py-2.5 sm:px-6">
+        <div className={cn(column, 'pb-3')}>
           <DeviceWaitNotice state="blocked" noDevice data-testid="run-no-device">
             {t('runner.blocked')}
           </DeviceWaitNotice>
         </div>
       )}
       {/* F7: the run stopped at 95 % of its payer's limit and waits for a decision */}
-      {status === 'blocked' && data.approvals.length === 0 && <RunLimitPause runId={run.id} blocked className="border-b border-border px-3 py-3 sm:px-6" />}
+      {status === 'blocked' && data.approvals.length === 0 && <RunLimitPause runId={run.id} blocked className={cn(column, 'pb-3')} />}
+      {/* D15 / D70: the waiting decisions as quiet cards with their "Waiting for you" chip, no amber band */}
       {status === 'blocked' && data.approvals.length > 0 && (
-        <div role="alert" className="space-y-2 border-b border-status-blocked/40 bg-waiting-soft/40 px-3 py-3 sm:px-6">
+        <div role="alert" className={cn(column, 'space-y-2 pb-3')}>
           <p className="flex items-center gap-2 text-sm font-medium">
             <Hand className="size-4 text-waiting-ink" />
             {run.actingUserId === user.id ? t('page.waitingForYou') : t('page.waitingForStarter')}
@@ -404,9 +403,9 @@ export function RunPage() {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
       >
-        <div className={cn('mx-auto w-full space-y-3 p-4 sm:p-6', wideView ? 'max-w-6xl' : 'max-w-3xl')}>
+        <div className={cn(column, 'space-y-3 pt-1 pb-4 sm:pb-6')}>
           {restrictions.length > 0 && (
-            <p className="flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted">
+            <p className="card-quiet flex items-start gap-2 px-3 py-2 text-xs text-muted">
               <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>{t('page.restricted', { restrictions: restrictions.join('; ') })}</span>
             </p>
@@ -438,7 +437,7 @@ export function RunPage() {
           {showChanges && <WorktreePanel run={{ ...run, status }} mode="unified" />}
           <div className={cn('flex items-start gap-3', wideView && 'hidden')}>
             <Avatar name={run.actingUserId === user.id ? user.name : t('user')} src={run.actingUserId === user.id ? user.avatarUrl : null} size="sm" />
-            <div className="min-w-0 flex-1 rounded-xl bg-accent-soft/40 px-4 py-3">
+            <div className="min-w-0 flex-1 rounded-xl bg-fill px-4 py-3">
               <Markdown>{run.prompt}</Markdown>
             </div>
           </div>
@@ -474,6 +473,51 @@ export function RunPage() {
 }
 
 /**
+ * The run page's header, the page header pattern (docs/DESIGN.md "Page header") with the agent's
+ * live avatar as its mascot moment, like the agent page: back, avatar, the agent's name with one
+ * muted line, the actions on the right; under it one row of chips (status, where it runs) and meta.
+ * Flat on the content plane: no band, no fill, no bottom border. `className` sets the column.
+ */
+function RunHeader({
+  className,
+  onBack,
+  avatar,
+  title,
+  meta,
+  actions,
+  children,
+}: {
+  className: string;
+  onBack: () => void;
+  avatar: ReactNode;
+  title: ReactNode;
+  meta: ReactNode;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div data-page-header className="w-full shrink-0">
+      <div className={cn(className, 'space-y-2 pt-4 pb-3 sm:pt-6')}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex min-w-[min(14rem,100%)] flex-1 items-center gap-3">
+            <Button variant="ghost" size="icon" aria-label={t('page.back')} onClick={onBack} className="-ml-2 shrink-0">
+              <ArrowLeft className="size-4" />
+            </Button>
+            {avatar}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg sm:text-xl">{title}</h1>
+              <p className="truncate text-sm text-muted">{meta}</p>
+            </div>
+          </div>
+          {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        {children && <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+/**
  * PLQ-607 (D66 d1): the run page of someone who is not a participant of the run: who
  * worked, when, how long and the status; admins and the agent's owner also the error, usage and
  * cost. No prompt, steps, result or decisions.
@@ -482,26 +526,28 @@ function PrivateRun({ run, agent, status, active, onBack, stop }: { run: AgentRu
   const usageView = run.privateView === 'usage';
   return (
     <div className="flex h-full flex-col" data-testid="run-private">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2.5 sm:px-6">
-        <Button variant="ghost" size="icon" aria-label={t('page.back')} onClick={onBack}>
-          <ArrowLeft className="size-4" />
-        </Button>
-        {agent && <AgentAvatar agent={agent} size="md" withStatus />}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{agent?.name ?? t('agent')}</p>
-          <p className="truncate text-xs text-muted">
+      <RunHeader
+        className="mx-auto w-full max-w-3xl px-4 sm:px-6"
+        onBack={onBack}
+        avatar={agent && <AgentAvatar agent={agent} size="md" withStatus />}
+        title={agent?.name ?? t('agent')}
+        meta={
+          <>
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
             {usageView && run.usage ? ` · ${formatUsage(run.usage)}` : ''}
-          </p>
-          {run.provenance && <p className="truncate text-xs text-muted">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</p>}
-        </div>
+          </>
+        }
+        actions={stop}
+      >
         <RunStatusBadge status={status} />
-        {stop}
-      </div>
+        {run.provenance && <span className="truncate">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</span>}
+      </RunHeader>
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-3 p-4 sm:p-6">
-          <div className="flex items-start gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm">
-            <Lock className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+        <div className="mx-auto w-full max-w-3xl space-y-3 px-4 pt-1 pb-4 sm:px-6 sm:pb-6">
+          <div className="card-quiet flex items-start gap-3 p-3 text-sm">
+            <span className="card-quiet-icon" aria-hidden>
+              <Lock />
+            </span>
             <div className="min-w-0 space-y-1">
               <p className="font-medium">{runTitle(run)}</p>
               <p className="text-muted">{usageView ? t('page.privateUsage') : t('page.privateStatus')}</p>
@@ -528,7 +574,9 @@ function WaitingForRunner({
   canHandOff,
   handoffTitle,
   agentId,
+  className,
 }: {
+  className?: string;
   runId: string;
   runner: string;
   waitUntil: string | null;
@@ -551,7 +599,7 @@ function WaitingForRunner({
     );
   return (
     // PLQ-577 (D60, a1): the same notice as chat, workflow steps and automations, with the countdown
-    <div className="border-b border-border px-3 py-2.5 sm:px-6">
+    <div className={cn(className, 'pb-3')}>
       <DeviceWaitNotice
         state="waiting"
         deadline={waitUntil}
