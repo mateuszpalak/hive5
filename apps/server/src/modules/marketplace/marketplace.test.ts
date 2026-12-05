@@ -33,7 +33,7 @@ export default {
 let t: TestApp;
 let fx: Fixture;
 let owner: { token: string; user: { id: string } };
-let member: { token: string };
+let member: { token: string; user: { id: string } };
 let orgId: string;
 const triggers: EmitTriggerInput[] = [];
 
@@ -67,6 +67,26 @@ beforeAll(async () => {
     changelog: [{ version: '1.0.0', notes: 'First version' }],
   });
   await fx.item('agent', 'needs-codex', '1.0.0', { dependencies: { apps: ['codex'] } });
+  // D74 fixtures: a member installs these; a provider stays admin only
+  await fx.item('skill', 'meeting-notes', '1.0.0');
+  await fx.item('app', 'llm-x', '0.1.0', { kind: 'provider', provider: {} });
+  await fx.item('agent', 'needs-llm-x', '1.0.0', { dependencies: { apps: ['llm-x'] } });
+  await fx.item(
+    'automation',
+    'standup',
+    '1.0.0',
+    {},
+    {
+      'automation.json': JSON.stringify({
+        trigger: { kind: 'schedule', cron: '0 9 * * 1-5' },
+        actions: [{ kind: 'post_message', channelId: '{{settings.channelId}}', body: '{{settings.greeting}}' }],
+        settings: [
+          { key: 'channelId', label: 'Channel', type: 'channel', required: true },
+          { key: 'greeting', label: 'Greeting', type: 'string' },
+        ],
+      }),
+    },
+  );
 
   t = await createTestApp({ modules: ['marketplace'], env: { HIVE_CATALOG_DIR: fx.catalogDir, HIVE_PLUGINS_DIR: fx.pluginsDir } });
   // only emitTrigger is used by the marketplace (other methods belong to the automations module)
@@ -122,9 +142,10 @@ describe('catalog', () => {
 });
 
 describe('installations', () => {
-  it('only admins can install', async () => {
-    const res = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(member.token), payload: { kind: 'skill', slug: 'perf-review' } });
-    expect(res.statusCode).toBe(403);
+  it('only signed-in organization members can install (D74: members, not only admins)', async () => {
+    const anonymous = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', payload: { kind: 'skill', slug: 'perf-review' } });
+    expect(anonymous.statusCode).toBe(401);
+    // the member path itself is covered in "D74: members install and manage their own installations"
   });
 
   it('plans and installs an agent with its skills and apps', async () => {
@@ -342,5 +363,116 @@ describe('org items', () => {
 
     const del = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/org-items/skill/our-code-review', headers: h(member.token) });
     expect(del.statusCode).toBe(409);
+  });
+});
+
+describe('D74: members install and manage their own installations', () => {
+  let eve: { token: string; user: { id: string } };
+
+  beforeAll(async () => {
+    eve = await t.login('eve@example.com', 'Eve');
+  });
+
+  const lastAudit = (action: string, target: string) =>
+    t.db<{ actorId: string }[]>`SELECT actor_id FROM audit_log WHERE org_id = ${orgId} AND action = ${action} AND target = ${target} ORDER BY created_at DESC LIMIT 1`;
+
+  it('a member installs a skill, recorded as its installer and audited like an admin install', async () => {
+    const res = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(member.token), payload: { kind: 'skill', slug: 'meeting-notes' } });
+    expect(res.statusCode).toBe(201);
+    expect((res.json() as InstallResult).installation).toMatchObject({ kind: 'skill', slug: 'meeting-notes', installedBy: member.user.id });
+    expect(await lastAudit('marketplace.install', 'skill:meeting-notes')).toEqual([{ actorId: member.user.id }]);
+  });
+
+  it('a member updates an installation someone else installed; the installer stays, the update is audited', async () => {
+    await fx.item('skill', 'meeting-notes', '1.1.0');
+    expect((await t.app.inject({ method: 'POST', url: '/api/marketplace/catalog/reload', headers: h(owner.token) })).statusCode).toBe(200);
+    const res = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations/skill/meeting-notes/update', headers: h(eve.token), payload: {} });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as InstallResult).installation).toMatchObject({ version: '1.1.0', installedBy: member.user.id });
+    expect(await lastAudit('marketplace.update', 'skill:meeting-notes')).toEqual([{ actorId: eve.user.id }]);
+  });
+
+  it('a member cannot turn off or uninstall an installation someone else installed; the installer and an admin can', async () => {
+    const off = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/skill/meeting-notes', headers: h(eve.token), payload: { enabled: false } });
+    expect(off.statusCode).toBe(403);
+    const del = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/installations/skill/meeting-notes', headers: h(eve.token) });
+    expect(del.statusCode).toBe(403);
+    expect(await t.services.marketplace.getInstalledItem({ orgId, kind: 'skill', slug: 'meeting-notes' })).not.toBeNull();
+
+    const ownOff = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/skill/meeting-notes', headers: h(member.token), payload: { enabled: false } });
+    expect(ownOff.statusCode).toBe(200);
+    const adminOn = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/skill/meeting-notes', headers: h(owner.token), payload: { enabled: true } });
+    expect(adminOn.statusCode).toBe(200);
+    const ownDel = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/installations/skill/meeting-notes', headers: h(member.token) });
+    expect(ownDel.statusCode).toBe(200);
+    expect(await lastAudit('marketplace.uninstall', 'skill:meeting-notes')).toEqual([{ actorId: member.user.id }]);
+  });
+
+  it('an admin still uninstalls an installation a member made', async () => {
+    expect((await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(member.token), payload: { kind: 'skill', slug: 'meeting-notes' } })).statusCode).toBe(201);
+    const res = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/installations/skill/meeting-notes', headers: h(owner.token) });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('providers stay admin only, also when another item pulls one in as a dependency', async () => {
+    const direct = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(member.token), payload: { kind: 'provider', slug: 'llm-x' } });
+    expect(direct.statusCode).toBe(403);
+    const viaDep = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(member.token), payload: { kind: 'agent', slug: 'needs-llm-x' } });
+    expect(viaDep.statusCode).toBe(403);
+    expect(await t.services.marketplace.getInstalledItem({ orgId, kind: 'agent', slug: 'needs-llm-x' })).toBeNull();
+
+    const admin = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(owner.token), payload: { kind: 'agent', slug: 'needs-llm-x' } });
+    expect(admin.statusCode).toBe(201);
+    expect((await t.app.inject({ method: 'DELETE', url: '/api/marketplace/installations/agent/needs-llm-x', headers: h(owner.token) })).statusCode).toBe(200);
+  });
+
+  it('app settings, secrets, the connection test and the catalog reload stay admin only', async () => {
+    const read = await t.app.inject({ method: 'GET', url: '/api/marketplace/installations/app/gh/settings', headers: h(member.token) });
+    expect(read.statusCode).toBe(403);
+    const write = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/app/gh', headers: h(member.token), payload: { settings: { token: 'x' } } });
+    expect(write.statusCode).toBe(403);
+    const test = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations/app/gh/test', headers: h(member.token) });
+    expect(test.statusCode).toBe(403);
+    const reload = await t.app.inject({ method: 'POST', url: '/api/marketplace/catalog/reload', headers: h(member.token) });
+    expect(reload.statusCode).toBe(403);
+
+    const admin = await t.app.inject({ method: 'GET', url: '/api/marketplace/installations/app/gh/settings', headers: h(owner.token) });
+    expect(admin.statusCode).toBe(200);
+  });
+
+  it('a member who installed an app still cannot read or change its credentials', async () => {
+    await t.db`UPDATE installations SET installed_by = ${member.user.id} WHERE org_id = ${orgId} AND kind = 'app' AND slug = 'gh'`;
+    const read = await t.app.inject({ method: 'GET', url: '/api/marketplace/installations/app/gh/settings', headers: h(member.token) });
+    expect(read.statusCode).toBe(403);
+    const write = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/app/gh', headers: h(member.token), payload: { settings: { token: 'x' } } });
+    expect(write.statusCode).toBe(403);
+    // gh was reinstalled without settings after the uninstall above; the refused write stored nothing
+    expect((await t.services.marketplace.getAppSettings({ orgId, slug: 'gh' }))?.['token']).toBeUndefined();
+  });
+
+  it("a member configures the automation they installed, not someone else's", async () => {
+    const res = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(member.token), payload: { kind: 'automation', slug: 'standup' } });
+    expect(res.statusCode).toBe(201);
+    const read = await t.app.inject({ method: 'GET', url: '/api/marketplace/installations/automation/standup/settings', headers: h(member.token) });
+    expect(read.statusCode).toBe(200);
+    const own = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/automation/standup', headers: h(member.token), payload: { settings: { greeting: 'Hi' } } });
+    expect(own.statusCode).toBe(200);
+    expect((own.json() as { installation: InstallationView }).installation.settings).toEqual({ greeting: 'Hi' });
+
+    const other = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/automation/standup', headers: h(eve.token), payload: { settings: { greeting: 'Bye' } } });
+    expect(other.statusCode).toBe(403);
+    const otherRead = await t.app.inject({ method: 'GET', url: '/api/marketplace/installations/automation/standup/settings', headers: h(eve.token) });
+    expect(otherRead.statusCode).toBe(403);
+    const admin = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/automation/standup', headers: h(owner.token), payload: { settings: { greeting: 'Hello' } } });
+    expect(admin.statusCode).toBe(200);
+  });
+
+  it('a member cannot force-uninstall an item that other installed items still use', async () => {
+    // code-reviewer@1.1.0 (installed by the owner) needs perf-review; make the member its installer
+    await t.db`UPDATE installations SET installed_by = ${member.user.id} WHERE org_id = ${orgId} AND kind = 'skill' AND slug = 'perf-review'`;
+    const forced = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/installations/skill/perf-review?force=1', headers: h(member.token) });
+    expect(forced.statusCode).toBe(403);
+    const plain = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/installations/skill/perf-review', headers: h(member.token) });
+    expect(plain.statusCode).toBe(409);
   });
 });
