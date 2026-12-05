@@ -68,6 +68,7 @@ export function CodePage() {
               value={filters.projectId ?? ''}
               onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined, repoId: undefined }, true)}
               aria-label={t('project')}
+              data-filter-active={!!filters.projectId || undefined}
               className="w-auto max-w-48"
             >
               <option value="">{t('allProjects')}</option>
@@ -78,7 +79,13 @@ export function CodePage() {
               ))}
             </Select>
             {(repoChoices.length > 1 || filters.repoId) && (
-              <Select value={filters.repoId ?? ''} onChange={(e) => setFilters({ ...filters, repoId: e.target.value || undefined }, true)} aria-label={t('repository')} className="w-auto max-w-56">
+              <Select
+                value={filters.repoId ?? ''}
+                onChange={(e) => setFilters({ ...filters, repoId: e.target.value || undefined }, true)}
+                aria-label={t('repository')}
+                data-filter-active={!!filters.repoId || undefined}
+                className="w-auto max-w-56"
+              >
                 <option value="">{t('allRepositories')}</option>
                 {repoChoices.map((r) => (
                   <option key={r.repoId} value={r.repoId}>
