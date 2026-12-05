@@ -26,11 +26,13 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
   return (
     <div
       className={cn(
-        'group relative rounded-xl border-2 bg-surface text-left shadow-sm transition-[box-shadow,border-color]',
+        // a quiet card (D68): the surface, a hairline stroke, radius 12, no shadow; selection is the honey
+        // ring, never a fill; a run's step state keeps its own stroke and halo (meta.ts)
+        'group relative rounded-xl border bg-surface text-left transition-[outline-color,border-color] duration-(--motion-normal)',
         compact ? 'w-44 px-3 py-2' : 'w-60 px-3 py-2.5',
-        status ? status.ring : 'border-border',
-        selected && 'shadow-pop outline-2 outline-offset-2 outline-accent',
-        !status && errors.length > 0 && 'border-danger',
+        status ? status.ring : 'border-border hover:border-border-strong',
+        'outline-2 outline-offset-2 outline-transparent',
+        selected && 'outline-accent',
       )}
       title={data.issues?.length ? data.issues.map((i) => i.message).join('\n') : `${label}: ${subtitle}${status ? ` · ${status.label}` : ''}`}
       data-status={data.status}
@@ -47,11 +49,11 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
       )}
       {data.kind !== 'start' && <Handle type="target" position={Position.Top} className={handleClass} />}
       <div className="flex items-center gap-2.5">
-        <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg [&>svg]:size-4', meta.chip)}>
+        <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg [&>svg]:size-3.5', meta.chip)}>
           <Icon />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold leading-tight text-fg">{label}</div>
+          <div className="truncate text-sm leading-tight font-medium text-fg">{label}</div>
           <div className="truncate text-xs leading-tight text-muted">{subtitle}</div>
         </div>
         {status && StatusIcon && (
@@ -62,12 +64,12 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
         )}
       </div>
       {data.gateChanged && (
-        <div className="mt-2 border-t border-border pt-1.5" data-testid="node-gate-changed">
+        <div className="mt-2 border-t border-border-faint pt-1.5" data-testid="node-gate-changed">
           <Badge tone="warning">{tr('draft.gateChanged')}</Badge>
         </div>
       )}
       {status && !compact && (
-        <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-1.5 text-xs">
+        <div className="mt-2 flex items-center justify-between gap-2 border-t border-border-faint pt-1.5 text-xs">
           <span className={cn('font-medium', data.status === 'pending' || data.status === 'skipped' ? 'text-muted' : status.text)}>{status.label}</span>
           {data.attempt && data.attempt > 1 ? (
             <span className="inline-flex items-center gap-0.5 text-subtle" title={tr('attempt')}>
