@@ -187,6 +187,22 @@ describe('dev login, sessions and guards', () => {
     expect(cleared.json().settings.pinnedAgents).toBeUndefined();
   });
 
+  it('stores the last seen release as a semver that only moves forward (D77)', async () => {
+    const h = t.bearer(member.token);
+    const patch = (value: unknown) => t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { lastSeenRelease: value } });
+    const first = await patch('0.2.0');
+    expect(first.statusCode).toBe(200);
+    expect(first.json().settings.lastSeenRelease).toBe('0.2.0');
+    for (const bad of ['latest', 'v0.3.0', '0.3', 3, { v: '0.3.0' }]) expect((await patch(bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    // an older build (or a stale tab) cannot move it back, and null does not clear it
+    expect((await patch('0.1.9')).json().settings.lastSeenRelease).toBe('0.2.0');
+    expect((await patch('0.2.0-preview.1')).json().settings.lastSeenRelease).toBe('0.2.0');
+    expect((await patch(null)).json().settings.lastSeenRelease).toBe('0.2.0');
+    expect((await patch('0.10.0')).json().settings.lastSeenRelease).toBe('0.10.0');
+    const me = await t.app.inject({ url: '/api/me', headers: h });
+    expect(me.json().settings.lastSeenRelease).toBe('0.10.0');
+  });
+
   it('drops the retired dashboard.projectId from every settings write (PLQ-460)', async () => {
     const h = t.bearer(owner.token);
     const first = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: { projectId: 'p-old', askStay: true } } });

@@ -5,6 +5,7 @@ import { HomePage, NotFoundPage } from './pages';
 import { SettingsPage } from './SettingsPage';
 import { PersonPage } from './profile/PersonPage';
 import { SupportPage } from './support/SupportPage';
+import { WhatsNewPage } from './whats-new/WhatsNewPage';
 
 const rootRoute = createRootRoute({ component: AppGate, notFoundComponent: NotFoundPage });
 
@@ -22,11 +23,14 @@ const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/set
 
 const supportRoute = createRoute({ getParentRoute: () => rootRoute, path: '/support', component: SupportPage });
 
+// D77: the release notes of every version (Support and ⌘K link here)
+const whatsNewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/whats-new', component: () => <WhatsNewPage /> });
+
 const personRoute = createRoute({ getParentRoute: () => rootRoute, path: '/people/$userId', component: PersonPage });
 
 const moduleRoutes = webModules.flatMap((m) => m.routes?.(rootRoute) ?? []);
 
-export const routeTree = rootRoute.addChildren([indexRoute, homeRoute, settingsRoute, supportRoute, personRoute, ...moduleRoutes]);
+export const routeTree = rootRoute.addChildren([indexRoute, homeRoute, settingsRoute, supportRoute, whatsNewRoute, personRoute, ...moduleRoutes]);
 
 // The router starts a view transition per navigation but never observes its `ready` promise, so a
 // transition skipped by a quicker next navigation surfaced as an unhandled AbortError. Swallow only that.

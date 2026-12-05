@@ -18,6 +18,7 @@ import { TopBar } from './TopBar';
 import { shellMessages } from './messages';
 import { activeNavItem, useSidebarCollapsed } from './shell-layout';
 import { CommandPaletteHost } from './CommandPalette';
+import { WhatsNewHost } from './whats-new/WhatsNew';
 import { ProfileCardHost } from './profile/ProfileCardHost';
 import { StatusBar } from './status-bar/StatusBar';
 import { ServerContractBanner } from './ServerContractBanner';
@@ -148,6 +149,7 @@ export function Shell() {
       <SoundBridge />
       <GlobalShortcuts />
       <CommandPaletteHost />
+      <WhatsNewHost />
       <ProfileCardHost />
       <ActivityHeartbeat />
       <RecentsTracker />

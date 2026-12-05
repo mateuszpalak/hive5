@@ -12,6 +12,9 @@ import {
   updateProjectRepoBodySchema,
   updateSettingsBodySchema,
   pinnedAgentsSchema,
+  compareReleaseVersions,
+  lastSeenReleaseOf,
+  releaseVersionSchema,
   onboardingFlowSchema,
   serverContractInfo,
   type ApiTokenInfo,
@@ -87,6 +90,16 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     const patch = updateSettingsBodySchema.parse(req.body);
     // D71: the pinned agents of the chat sidebar (org id → agent ids); a malformed value is refused, null removes it
     if (patch['pinnedAgents'] != null) pinnedAgentsSchema.parse(patch['pinnedAgents']);
+    // D77: the newest version whose "What's new" this person saw: a semver that only moves forward,
+    // so an older build (another device, a browser tab not yet reloaded) cannot bring the notes back
+    if (patch['lastSeenRelease'] !== undefined) {
+      if (patch['lastSeenRelease'] === null) delete patch['lastSeenRelease'];
+      else {
+        const next = releaseVersionSchema.parse(patch['lastSeenRelease']);
+        const stored = lastSeenReleaseOf(await identity.getSettings(user.id));
+        if (stored && compareReleaseVersions(stored, next) >= 0) delete patch['lastSeenRelease'];
+      }
+    }
     // D76: the first-run onboarding state; a malformed value is refused, null removes it
     if (patch['onboardingFlow'] != null) onboardingFlowSchema.parse(patch['onboardingFlow']);
     const settings = await identity.updateSettings(user.id, patch);
