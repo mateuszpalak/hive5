@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { AlertTriangle, Code2, RefreshCw, Sparkles } from 'lucide-react';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Spinner, Switch, toast, type BadgeTone } from '@/ui';
+import { Badge, Button, ConfirmDialog, ListSection, Spinner, Switch, toast, type BadgeTone } from '@/ui';
 import { useCodeIndex, useSemantic, useSemanticMutations } from './api';
 import { CoverageList } from './code';
 import { formatDateTime } from './labels';
@@ -22,9 +22,9 @@ export function SemanticSettingsPanel() {
 
   if (semantic.isLoading || !semantic.data) {
     return (
-      <Card className="flex justify-center p-6">
+      <div className="flex justify-center rounded-xl bg-fill p-6">
         <Spinner />
-      </Card>
+      </div>
     );
   }
   const { status: s, canManage } = semantic.data;
@@ -32,32 +32,31 @@ export function SemanticSettingsPanel() {
   const active = s.available && s.enabled;
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader
-          title={
-            <span className="inline-flex items-center gap-2">
-              <Sparkles className="size-4 text-accent" /> {t('semanticSearch')}
-            </span>
-          }
-          description={t('documentsAndMemoryAreSplit')}
-          actions={
-            <Switch
-              checked={s.enabled}
-              disabled={!canManage || !s.available || setEnabled.isPending}
-              label={t('semanticSearchInTheOrganization')}
-              onChange={(v) =>
-                setEnabled.mutate(v, {
-                  onSuccess: () => toast.success(v ? t('semanticSearchTurnedOn') : t('semanticSearchTurnedOffFull')),
-                  onError: (e) => toast.error(e instanceof Error ? e.message : t('couldNotSave')),
-                })
-              }
-            />
-          }
-        />
-        <div className="space-y-4 px-4 py-4 text-sm">
+    <div className="space-y-8">
+      <ListSection
+        title={
+          <>
+            <Sparkles aria-hidden /> {t('semanticSearch')}
+          </>
+        }
+        description={t('documentsAndMemoryAreSplit')}
+        actions={
+          <Switch
+            checked={s.enabled}
+            disabled={!canManage || !s.available || setEnabled.isPending}
+            label={t('semanticSearchInTheOrganization')}
+            onChange={(v) =>
+              setEnabled.mutate(v, {
+                onSuccess: () => toast.success(v ? t('semanticSearchTurnedOn') : t('semanticSearchTurnedOffFull')),
+                onError: (e) => toast.error(e instanceof Error ? e.message : t('couldNotSave')),
+              })
+            }
+          />
+        }
+      >
+        <div className="space-y-4 rounded-xl bg-fill p-4 text-sm">
           {!s.available && (
-            <p className="flex items-start gap-2 rounded-lg bg-surface-2 p-3 text-muted">
+            <p className="flex items-start gap-2 text-muted">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
               <span>{t('unavailableOnServer', { reason: s.unavailableReason || t('modelNotConfigured') })}</span>
             </p>
@@ -95,7 +94,7 @@ export function SemanticSettingsPanel() {
                 <span>{s.pending > 0 ? t('queued', { pending: s.pending }) : t('indexUpToDate')}</span>
                 <span className="tabular-nums">{progress}%</span>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label={t('indexingProgress')}>
+              <div className="h-2 overflow-hidden rounded-full bg-hover" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label={t('indexingProgress')}>
                 <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${progress}%` }} />
               </div>
             </div>
@@ -110,7 +109,7 @@ export function SemanticSettingsPanel() {
 
           {canManage && active && (
             <div className="flex justify-end">
-              <Button size="sm" variant="outline" icon={<RefreshCw className="size-4" />} loading={reindex.isPending} onClick={() => setConfirmReindex(true)}>
+              <Button variant="outline" icon={<RefreshCw className="size-4" />} loading={reindex.isPending} onClick={() => setConfirmReindex(true)}>
                 {t('rebuildTheIndex')}
               </Button>
             </div>
@@ -133,23 +132,22 @@ export function SemanticSettingsPanel() {
             })
           }
         />
-      </Card>
-      <Card>
-        <CardHeader title={t('whatIsIndexed')} description={t('theScopeOfTheKnowledge')} />
-        <div className="px-4">
-          <CoverageList overview={code.data} />
+      </ListSection>
+      <ListSection title={t('whatIsIndexed')} description={t('theScopeOfTheKnowledge')}>
+        <div className="rounded-xl bg-fill">
+          <CoverageList overview={code.data} className="divide-border-faint px-4" />
+          {/* PLQ-598: the code index switch is per repository and lives on Knowledge → Code */}
+          <div className="flex flex-wrap items-center gap-3 border-t border-border-faint px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-muted">{t('codeIndexPerRepository')}</p>
+            <Link
+              to="/knowledge/code"
+              className="inline-flex h-control-md items-center gap-1.5 rounded-lg border border-border-strong px-3 text-sm transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <Code2 className="size-4" aria-hidden /> {t('manageCodeIndexing')}
+            </Link>
+          </div>
         </div>
-        {/* PLQ-598: the code index switch is per repository and lives on Knowledge → Code */}
-        <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3">
-          <p className="min-w-0 flex-1 text-sm text-muted">{t('codeIndexPerRepository')}</p>
-          <Link
-            to="/knowledge/code"
-            className="inline-flex h-control-md items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <Code2 className="size-4" aria-hidden /> {t('manageCodeIndexing')}
-          </Link>
-        </div>
-      </Card>
+      </ListSection>
     </div>
   );
 }

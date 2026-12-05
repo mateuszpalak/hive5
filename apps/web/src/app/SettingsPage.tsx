@@ -36,10 +36,9 @@ import {
   Avatar,
   Badge,
   Button,
-  Card,
-  CardHeader,
   ConfirmDialog,
   Dialog,
+  Field,
   Input,
   ListEmpty,
   ListGroup,
@@ -48,6 +47,7 @@ import {
   NavTabs,
   PageHeader,
   Select,
+  SettingRow,
   StatusMark,
   cn,
   personStatus,
@@ -92,38 +92,32 @@ const SECTION_IDS = ['appearance', 'notifications', 'ai-accounts', 'devices', 'p
 const SECTION_HINT: Readonly<Record<(typeof SECTION_IDS)[number], string>> = lazyRecord(SECTION_IDS, (id) => settingsMessages.t(`hint.${id}`));
 
 /** light / dark / follow the system: only in Appearance (the overview shows the current choice and links here) */
-function ThemePicker() {
+function ThemePicker({ labelledBy }: { labelledBy: string }) {
   const { updateSettings } = useSession();
   const [theme, setTheme] = useTheme();
   const { t } = settingsMessages.useT();
-  const id = useId();
   return (
-    <>
-      <span id={id} className="text-sm font-medium">
-        {t('theme.label')}
-      </span>
-      <div role="radiogroup" aria-labelledby={id} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
-        {THEMES.map((th) => (
-          <button
-            key={th.id}
-            type="button"
-            role="radio"
-            aria-checked={theme === th.id}
-            onClick={() => {
-              setTheme(th.id);
-              void updateSettings({ theme: th.id });
-            }}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
-              theme === th.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
-            )}
-          >
-            <th.icon aria-hidden />
-            {t(`theme.${th.id}`)}
-          </button>
-        ))}
-      </div>
-    </>
+    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+      {THEMES.map((th) => (
+        <button
+          key={th.id}
+          type="button"
+          role="radio"
+          aria-checked={theme === th.id}
+          onClick={() => {
+            setTheme(th.id);
+            void updateSettings({ theme: th.id });
+          }}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
+            theme === th.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
+          )}
+        >
+          <th.icon aria-hidden />
+          {t(`theme.${th.id}`)}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -131,56 +125,48 @@ function ThemePicker() {
  * PLQ-478: English / Polski / System. Saved in the person's settings on the server (all their
  * devices follow it, `useSyncedLocale` in the shell applies it); the app switches without a reload.
  */
-function LanguagePicker() {
+function LanguagePicker({ labelledBy, describedBy }: { labelledBy: string; describedBy: string }) {
   const { settings, updateSettings } = useSession();
-  const { t } = settingsMessages.useT();
   const current = parseLocalePreference(settings.locale) ?? 'en';
-  const id = useId();
-  const hintId = useId();
   return (
-    <>
-      <span className="min-w-0">
-        <span id={id} className="block text-sm font-medium">
-          {t('language.label')}
-        </span>
-        <span id={hintId} className="block text-xs text-muted">
-          {t('language.hint')}
-        </span>
-      </span>
-      <div role="radiogroup" aria-labelledby={id} aria-describedby={hintId} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
-        {LANGUAGES.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            role="radio"
-            aria-checked={current === l.id}
-            lang={l.id === 'system' ? undefined : l.id}
-            onClick={() => void updateSettings({ locale: l.id })}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
-              current === l.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
-            )}
-          >
-            <l.icon aria-hidden />
-            {l.label()}
-          </button>
-        ))}
-      </div>
-    </>
+    <div role="radiogroup" aria-labelledby={labelledBy} aria-describedby={describedBy} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+      {LANGUAGES.map((l) => (
+        <button
+          key={l.id}
+          type="button"
+          role="radio"
+          aria-checked={current === l.id}
+          lang={l.id === 'system' ? undefined : l.id}
+          onClick={() => void updateSettings({ locale: l.id })}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
+            current === l.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
+          )}
+        >
+          <l.icon aria-hidden />
+          {l.label()}
+        </button>
+      ))}
+    </div>
   );
 }
 
 /** Appearance: the app theme and language here, the chat look from the chat module (`appearance` slot) */
 function AppearancePanel() {
+  const { t } = settingsMessages.useT();
+  const themeId = useId();
+  const languageId = useId();
+  const languageHintId = useId();
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <ThemePicker />
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
-        <LanguagePicker />
-      </div>
-    </Card>
+    <ListGroup>
+      <SettingRow title={t('theme.label')} titleId={themeId} control={<ThemePicker labelledBy={themeId} />} />
+      <SettingRow
+        title={t('language.label')}
+        titleId={languageId}
+        description={<span id={languageHintId}>{t('language.hint')}</span>}
+        control={<LanguagePicker labelledBy={languageId} describedBy={languageHintId} />}
+      />
+    </ListGroup>
   );
 }
 
@@ -197,7 +183,7 @@ function ProfilePanel() {
     projects: projects.length ? t('projectsCount', { count: projects.length }) : undefined,
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <OwnProfileCard />
       {sections.length > 0 && (
         <ListSection title={t('overview.title')}>
@@ -383,16 +369,23 @@ function ProjectsPanel() {
   );
 }
 
+/**
+ * Settings → API tokens: personal tokens for the MCP server and scripts. A flat section with a
+ * grouped list (D69); the token is made in a dialog form (D63: [Cancel] [Create token] in the footer).
+ */
 function TokensPanel() {
   const qc = useQueryClient();
   const { t } = settingsMessages.useT();
   const tokens = useQuery({ queryKey: coreKeys.tokens, queryFn: () => api.get<{ tokens: ApiTokenInfo[] }>('/api/me/tokens') });
   const [name, setName] = useState('');
+  const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiTokenInfo | null>(null);
+  const formId = useId();
   const create = useMutation({
-    mutationFn: () => api.post<{ token: string }>('/api/me/tokens', { name }),
+    mutationFn: () => api.post<{ token: string }>('/api/me/tokens', { name: name.trim() }),
     onSuccess: ({ token }) => {
+      setCreating(false);
       setCreated(token);
       setName('');
       void qc.invalidateQueries({ queryKey: coreKeys.tokens });
@@ -405,39 +398,68 @@ function TokensPanel() {
       void qc.invalidateQueries({ queryKey: coreKeys.tokens });
     },
   });
+  const openCreate = () => {
+    create.reset();
+    setCreating(true);
+  };
+  const createButton = (
+    <Button variant="primary" icon={<Plus className="size-4" />} onClick={openCreate}>
+      {t('tokens.create')}
+    </Button>
+  );
+  const list = tokens.data?.tokens ?? [];
   return (
-    <ListSection title={t('tokens.title')} description={t('tokens.description')}>
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}
-      >
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('tokens.namePlaceholder')} className="max-w-sm flex-1" />
-        <Button type="submit" variant="primary" disabled={!name.trim()} loading={create.isPending}>
-          {t('tokens.create')}
-        </Button>
-      </form>
+    <ListSection title={t('tokens.title')} description={t('tokens.description')} actions={list.length > 0 && createButton}>
       {tokens.data?.tokens.length === 0 ? (
-        <ListEmpty>{t('tokens.empty')}</ListEmpty>
+        <ListEmpty action={createButton}>{t('tokens.empty')}</ListEmpty>
       ) : (
-        <ListGroup>
-          {tokens.data?.tokens.map((tk) => (
-            <ListRow
-              key={tk.id}
-              leading={<KeyRound className="text-muted" aria-hidden />}
-              title={tk.name}
-              description={`${t('tokens.created', { date: formatDate(tk.createdAt) })} · ${tk.lastUsedAt ? t('tokens.lastUsed', { date: formatDateTime(tk.lastUsedAt) }) : t('tokens.unused')}`}
-              actions={
-                <Button variant="ghost" size="icon-sm" aria-label={t('tokens.revoke')} onClick={() => setRevoking(tk)}>
-                  <Trash2 className="size-4" />
-                </Button>
-              }
-            />
-          ))}
-        </ListGroup>
+        list.length > 0 && (
+          <ListGroup aria-label={t('tokens.title')}>
+            {list.map((tk) => (
+              <ListRow
+                key={tk.id}
+                leading={<KeyRound className="text-muted" aria-hidden />}
+                title={tk.name}
+                description={`${t('tokens.created', { date: formatDate(tk.createdAt) })} · ${tk.lastUsedAt ? t('tokens.lastUsed', { date: formatDateTime(tk.lastUsedAt) }) : t('tokens.unused')}`}
+                actions={
+                  <Button variant="ghost" size="icon" aria-label={t('tokens.revoke')} title={t('tokens.revoke')} onClick={() => setRevoking(tk)}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                }
+              />
+            ))}
+          </ListGroup>
+        )
       )}
+      <Dialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        persistent={create.isPending}
+        title={t('tokens.createTitle')}
+        description={t('tokens.description')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCreating(false)} disabled={create.isPending}>
+              {t('tokens.cancel')}
+            </Button>
+            <Button type="submit" form={formId} variant="primary" disabled={!name.trim()} loading={create.isPending}>
+              {t('tokens.create')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) create.mutate();
+          }}
+        >
+          <Field label={t('tokens.name')} error={create.isError ? (create.error as Error).message : undefined}>
+            {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('tokens.namePlaceholder')} maxLength={80} data-autofocus />}
+          </Field>
+        </form>
+      </Dialog>
       <Dialog open={created !== null} onClose={() => setCreated(null)} title={t('tokens.newTitle')} description={t('tokens.newDescription')}>
         <div className="flex gap-2">
           <Input readOnly value={created ?? ''} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
@@ -485,49 +507,49 @@ function AppPanel() {
   }
   if (changing) return <FirstRunPage initial={platform.serverUrl()} onCancel={() => setChanging(false)} onDone={() => window.location.reload()} />;
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader title={t('app.title')} description={platform.isNative ? t('app.descriptionNative') : t('app.descriptionWeb')} />
-        <div className="space-y-4 p-4">
-          {platform.isNative ? (
-            <>
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{t('app.server')}</p>
-                  <p className="truncate text-sm text-muted">{platform.serverUrl()}</p>
-                </div>
+    <div className="space-y-8">
+      <ListSection
+        title={t('app.title')}
+        description={platform.isNative ? t('app.descriptionNative') : t('app.descriptionWeb')}
+        actions={
+          platform.kind === 'desktop' && (
+            <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
+              {t('app.check')}
+            </Button>
+          )
+        }
+      >
+        {platform.isNative ? (
+          <ListGroup>
+            <SettingRow
+              title={t('app.server')}
+              description={<span className="break-all">{platform.serverUrl()}</span>}
+              control={
                 <Button variant="outline" onClick={() => setChanging(true)}>
                   {t('app.changeServer')}
                 </Button>
-              </div>
-              {platform.kind === 'desktop' && (
-                <>
-                  <div className="flex flex-wrap items-start gap-3">
-                    <div className="min-w-0 flex-1">
-                      <label htmlFor={channelId} className="text-sm font-medium">
-                        {t('app.channel')}
-                      </label>
-                      <p className="text-sm text-muted">{t('app.channelBody')}</p>
-                    </div>
-                    <Select id={channelId} value={channel} onChange={(e) => setChannel(parseUpdateChannel(e.target.value))} className="w-40">
-                      {UPDATE_CHANNELS.map((c) => (
-                        <option key={c} value={c}>
-                          {UPDATE_CHANNEL_LABEL[c]}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
-                    {t('app.check')}
-                  </Button>
-                </>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-muted">{t('app.installDesktop')}</p>
-          )}
-        </div>
-      </Card>
+              }
+            />
+            {platform.kind === 'desktop' && (
+              <SettingRow
+                title={<label htmlFor={channelId}>{t('app.channel')}</label>}
+                description={t('app.channelBody')}
+                control={
+                  <Select id={channelId} value={channel} onChange={(e) => setChannel(parseUpdateChannel(e.target.value))} className="w-40">
+                    {UPDATE_CHANNELS.map((c) => (
+                      <option key={c} value={c}>
+                        {UPDATE_CHANNEL_LABEL[c]}
+                      </option>
+                    ))}
+                  </Select>
+                }
+              />
+            )}
+          </ListGroup>
+        ) : (
+          <p className="rounded-xl bg-fill px-4 py-3 text-sm text-pretty text-muted">{t('app.installDesktop')}</p>
+        )}
+      </ListSection>
       <StatusBarSettingsCard />
     </div>
   );
@@ -577,7 +599,7 @@ function SlotCards({ slot, minOrder = -Infinity, maxOrder = Infinity }: { slot: 
 function withSlot(slot: SettingsCardSlot, Core: ComponentType): ComponentType {
   return function SlottedPanel() {
     return (
-      <div className="space-y-4">
+      <div className="space-y-8">
         <SlotCards slot={slot} maxOrder={0} />
         <Core />
         <SlotCards slot={slot} minOrder={0} />
@@ -588,7 +610,7 @@ function withSlot(slot: SettingsCardSlot, Core: ComponentType): ComponentType {
 
 function NotificationsPanel() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <NotificationKindsCard />
       <NotificationSoundCard />
       {/* module cards: per-channel levels, muted threads, reminders … */}
@@ -683,7 +705,7 @@ class SettingsCardBoundary extends Component<{ id: string; children: ReactNode }
     console.error(`[hive] settings card ${this.props.id} failed`, error, info.componentStack);
   }
   override render(): ReactNode {
-    if (this.state.failed) return <Card className="p-4 text-sm text-muted">{settingsMessages.t('cardFailed')}</Card>;
+    if (this.state.failed) return <p className="rounded-xl bg-fill px-4 py-3 text-sm text-muted">{settingsMessages.t('cardFailed')}</p>;
     return this.props.children;
   }
 }

@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Crown, ExternalLink, ImageIcon, LocateFixed, ShieldCheck, SmilePlus, User as UserIcon, X, type LucideIcon } from 'lucide-react';
 import type { OrgRole, UpdateProfileBody, User } from '@hive/contracts';
 import { ApiError } from '@/lib/api';
-import { Avatar, Badge, Button, Card, CardHeader, Field, Input, Select, cn, personStatus, statusUntil, toast } from '@/ui';
+import { Avatar, Badge, Button, Field, Input, ListSection, Select, cn, personStatus, statusUntil, toast } from '@/ui';
 import { useSession } from '../session';
 import { useUpdateProfile } from './api';
 import { ORG_ROLE_LABEL, STATUS_EXPIRY_LABEL, browserTimeZone, statusExpiry, timeZoneLabel, timeZones, toLocalInput, type StatusExpiryChoice } from './format';
@@ -93,10 +93,7 @@ function EmojiGrid({ label, options, value, onPick }: { label: string; options: 
           aria-checked={value === e}
           aria-label={e}
           onClick={() => onPick(e)}
-          className={cn(
-            'grid size-9 place-items-center rounded-lg text-lg transition-colors hover:bg-surface-2',
-            value === e && 'bg-accent-soft ring-2 ring-accent/50 ring-inset hover:bg-accent-soft',
-          )}
+          className={cn('grid size-9 place-items-center rounded-lg text-lg transition-colors hover:bg-hover', value === e && 'bg-accent-soft ring-2 ring-accent/50 ring-inset hover:bg-accent-soft')}
         >
           {e}
         </button>
@@ -165,17 +162,17 @@ export function OwnProfileCard() {
   const hasStatus = Boolean(draft.statusEmoji || draft.statusText.trim());
 
   return (
-    <Card>
-      <CardHeader
-        title={t('own.title')}
-        description={t('own.description')}
-        actions={
-          <Button size="sm" variant="ghost" icon={<ExternalLink className="size-3.5" />} onClick={(e) => openProfileCard({ kind: 'user', id: user.id }, e.currentTarget)}>
-            {t('own.preview')}
-          </Button>
-        }
-      />
-      <form onSubmit={submit} noValidate>
+    <ListSection
+      title={t('own.title')}
+      description={t('own.description')}
+      actions={
+        <Button variant="ghost" icon={<ExternalLink className="size-4" />} onClick={(e) => openProfileCard({ kind: 'user', id: user.id }, e.currentTarget)}>
+          {t('own.preview')}
+        </Button>
+      }
+    >
+      {/* the form sits in the faint well; its actions in the well's footer row (DESIGN.md "Settings sections") */}
+      <form onSubmit={submit} noValidate className="rounded-xl bg-fill">
         <div className="space-y-5 p-4">
           {/* avatar */}
           <div className="flex flex-wrap items-center gap-4">
@@ -204,7 +201,7 @@ export function OwnProfileCard() {
               <p className="text-xs text-subtle">{draft.avatarEmoji ? t('own.avatarEmoji') : t('own.avatarGoogle')}</p>
             </div>
             {avatarPicker && (
-              <div id="avatar-emoji-grid" className="w-full rounded-xl border border-border bg-surface-2/50 p-2">
+              <div id="avatar-emoji-grid" className="w-full rounded-lg border border-border-faint bg-surface p-2">
                 <EmojiGrid label={t('own.avatarEmojiGrid')} options={AVATAR_EMOJIS} value={draft.avatarEmoji} onPick={(e) => set('avatarEmoji', e)} />
               </div>
             )}
@@ -259,7 +256,7 @@ export function OwnProfileCard() {
               )}
             </div>
             {statusPicker && (
-              <div id="status-emoji-grid" className="rounded-xl border border-border bg-surface-2/50 p-2">
+              <div id="status-emoji-grid" className="rounded-lg border border-border-faint bg-surface p-2">
                 <EmojiGrid
                   label={t('own.statusEmojiGrid')}
                   options={STATUS_EMOJIS}
@@ -363,7 +360,7 @@ export function OwnProfileCard() {
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-faint px-4 py-3">
           {dirty && <span className="mr-auto text-xs text-muted">{t('own.unsaved')}</span>}
           <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(baseline)}>
             {t('own.undo')}
@@ -373,6 +370,6 @@ export function OwnProfileCard() {
           </Button>
         </div>
       </form>
-    </Card>
+    </ListSection>
   );
 }

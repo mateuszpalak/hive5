@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Hash, Lock } from 'lucide-react';
 import { CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
 import { compareText } from '@/shell';
-import { Card, CardHeader, Select, Spinner } from '@/ui';
+import { ListEmpty, ListGroup, ListSection, Select, Spinner } from '@/ui';
 import { isDirect } from '../format';
 import { useChannels } from '../hooks';
 import type { ChannelSummary } from '../types';
@@ -20,7 +20,7 @@ function ChannelRow({ channel }: { channel: ChannelSummary }) {
   // the same choices as the header bell and the conversation options: the default level is marked
   // "(default)" and choosing it follows the default (useSetNotificationLevel)
   return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
+    <li className="flex min-h-10 items-center gap-3 px-4 py-1.5">
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
         {channel.kind === 'private' ? <Lock className="size-3.5 shrink-0 text-muted" /> : <Hash className="size-3.5 shrink-0 text-muted" />}
         <span className="truncate">{channel.name}</span>
@@ -55,19 +55,21 @@ export function NotificationSettingsCard() {
     [data],
   );
   return (
-    <Card>
-      <CardHeader title={tr('notify.cardTitle')} description={tr('notify.cardDescription', { all: LEVEL_LABELS.all, hint: LEVEL_HINTS.all.toLowerCase() })} />
+    <ListSection title={tr('notify.cardTitle')} description={tr('notify.cardDescription', { all: LEVEL_LABELS.all, hint: LEVEL_HINTS.all.toLowerCase() })}>
       {isLoading ? (
-        <Spinner className="mx-auto my-6 size-5" />
+        <div className="flex justify-center rounded-xl bg-fill p-6">
+          <Spinner className="size-5" />
+        </div>
       ) : channels.length === 0 ? (
-        <p className="px-4 pb-4 text-sm text-muted">{tr('notify.noChannels')}</p>
+        <ListEmpty>{tr('notify.noChannels')}</ListEmpty>
       ) : (
-        <ul className="max-h-96 divide-y divide-border overflow-y-auto scrollbar-thin">
+        // a long channel list scrolls inside its well, so the device section below stays in reach
+        <ListGroup aria-label={tr('notify.cardTitle')} className="max-h-96 overflow-y-auto scrollbar-thin">
           {channels.map((c) => (
             <ChannelRow key={c.id} channel={c} />
           ))}
-        </ul>
+        </ListGroup>
       )}
-    </Card>
+    </ListSection>
   );
 }
