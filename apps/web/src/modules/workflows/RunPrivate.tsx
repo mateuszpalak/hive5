@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft, Ban, Lock, XCircle } from 'lucide-react';
 import { roleAtLeast } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Button, Card, ConfirmDialog, toast } from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, ListGroup, ListRow, PageHeader, toast } from '@/ui';
 import { useCancelRun } from './api';
 import { latestSteps } from './graph-utils';
 import { formatDateTime, formatDuration, NODE_KIND_META, stepStatusMeta } from './meta';
@@ -31,65 +31,84 @@ export function RestrictedRunView({ detail }: { detail: RunDetail }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface px-3 py-2.5 sm:px-4">
-        <Link to="/workflows" search={{ tab: 'runs' } as never} className="grid size-10 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label={t('backToRuns')}>
-          <ArrowLeft className="size-4" />
-        </Link>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-base font-semibold">{run.workflowName}</h1>
-            <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
-            <PrivateRunChip />
+      <PageHeader
+        width="narrow"
+        className="[&>div]:pb-2 sm:[&>div]:pb-2"
+        back={
+          <Link to="/workflows" search={{ tab: 'runs' } as never} aria-label={t('backToRuns')} title={t('backToRuns')}>
+            <ArrowLeft />
+          </Link>
+        }
+        title={run.workflowName}
+        actions={
+          admin &&
+          active && (
+            <Button size="sm" variant="outline" icon={<Ban className="size-4" />} onClick={() => setConfirmCancel(true)}>
+              {t('cancel')}
+            </Button>
+          )
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="mx-auto w-full max-w-3xl space-y-4 px-4 pb-4 sm:px-6 sm:pb-6">
+          {/* the run's state and meta as chips under the title (docs/DESIGN.md "Page header") */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
+                <PrivateRunChip />
+              </span>
+              <span>{t('start', { dateTime: formatDateTime(run.startedAt) })}</span>
+              <span>{t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
+              {task?.title && <span className="truncate">{t('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
+            </div>
+            {/* D15: the error is text beside the status chip, not a red card */}
+            {run.error && (
+              <p className="flex items-start gap-1.5 text-sm text-fg">
+                <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+                <span className="min-w-0 break-words">{run.error}</span>
+              </p>
+            )}
           </div>
-          <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
-            <span>{t('start', { dateTime: formatDateTime(run.startedAt) })}</span>
-            <span>{t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
-            {task?.title && <span className="truncate">{t('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
+          <div className="card-quiet flex items-start gap-3 p-3">
+            <span className="card-quiet-icon" aria-hidden>
+              <Lock />
+            </span>
+            <div className="min-w-0 space-y-1 text-sm">
+              <p className="font-medium">{t('privateRunTitle')}</p>
+              <p className="text-muted">{admin ? t('privateRunAdmin') : t('privateRunMember')}</p>
+            </div>
           </div>
-        </div>
-        {admin && active && (
-          <Button size="sm" variant="outline" icon={<Ban className="size-4" />} onClick={() => setConfirmCancel(true)}>
-            {t('cancel')}
-          </Button>
-        )}
-      </div>
-      <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 overflow-auto p-4 sm:p-6">
-        <Card className="flex items-start gap-3 p-4">
-          <Lock className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-          <div className="min-w-0 space-y-1 text-sm">
-            <p className="font-medium">{t('privateRunTitle')}</p>
-            <p className="text-muted">{admin ? t('privateRunAdmin') : t('privateRunMember')}</p>
-          </div>
-        </Card>
-        {run.error && (
-          <Card className="flex items-start gap-2 p-4 text-sm text-danger">
-            <XCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="min-w-0 break-words">{run.error}</span>
-          </Card>
-        )}
-        <Card className="p-0">
-          <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">{t('privateRunSteps')}</h2>
-          <ul className="divide-y divide-border">
+          {/* D69: the steps as one grouped list; a status dot on the step's kind and the state as a chip */}
+          <ListGroup label={t('privateRunSteps')}>
             {nodes.map((n) => {
               const step = latest[n.id];
               const meta = step ? stepStatusMeta(step.status) : null;
               const Kind = NODE_KIND_META[n.kind]?.icon;
               return (
-                <li key={n.id} className="flex min-h-12 items-center gap-3 px-4 py-2 text-sm">
-                  {Kind && <Kind className="size-4 shrink-0 text-subtle" aria-hidden />}
-                  <span className="min-w-0 flex-1 truncate">{n.label || n.id}</span>
-                  {meta ? (
-                    <Badge tone={meta.tone} className="whitespace-nowrap">
-                      {meta.label}
-                    </Badge>
-                  ) : (
-                    <span className="text-xs text-subtle">{t('privateRunNotReached')}</span>
-                  )}
-                </li>
+                <ListRow
+                  key={n.id}
+                  leading={
+                    <span className="relative grid size-8 place-items-center text-subtle">
+                      {Kind && <Kind className="size-4" aria-hidden />}
+                      <span className={cn('absolute right-1 bottom-1 size-2 rounded-full ring-2 ring-bg', meta ? meta.dot : 'bg-surface-3')} aria-hidden />
+                    </span>
+                  }
+                  title={n.label || n.id}
+                  meta={
+                    meta ? (
+                      <Badge tone={meta.tone} className="whitespace-nowrap">
+                        {meta.label}
+                      </Badge>
+                    ) : (
+                      <span className="text-subtle">{t('privateRunNotReached')}</span>
+                    )
+                  }
+                />
               );
             })}
-          </ul>
-        </Card>
+          </ListGroup>
+        </div>
       </div>
       <ConfirmDialog
         open={confirmCancel}

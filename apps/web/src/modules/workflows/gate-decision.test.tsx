@@ -215,6 +215,15 @@ describe('GateDecisionCard', () => {
     expect(decideMock).not.toHaveBeenCalled();
     expect((screen.getByRole('button', { name: /Zatwierdź/ }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('is the quiet card: a pending gate waits for a person (amber chip), no fill (D15, D70)', () => {
+    const a = gate();
+    render(<GateDecisionCard detail={detail(a)} approval={a} catalog={undefined} current />);
+    const card = screen.getByTestId('gate-decision');
+    expect(card.className).toContain('card-quiet');
+    expect(card.className).not.toMatch(/\bbg-/);
+    expect(card.querySelector('[data-tone="waiting"]')).not.toBeNull();
+  });
 });
 
 describe('ApprovalCard (To approve)', () => {
