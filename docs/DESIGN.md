@@ -465,6 +465,7 @@ far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Bac
 footer row of their well (see "Settings sections" under "Grouped lists"), right-aligned:
 `[Undo / Reset / Cancel]` (ghost) `[other]` (outline) `[Save]` (primary); a destructive one
 (Disconnect) at the far left of that row.
+A "new item" form in a Settings section opens as a dialog form, never as an inline band.
 
 **Shortcuts**: ⌘/Ctrl+S saves the knowledge document, the workflow and the channel document;
 ⌘/Ctrl+Enter submits the agent run prompt and a task comment. They are **not** written on the
