@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ShieldCheck, Trash2 } from 'lucide-react';
 import { isRepoScopedRuleKind, type AgentApproval, type AgentPermissionRule, type Id, type PermissionRuleOptions, type PermissionRuleScope } from '@hive/contracts';
 import { api, compareText, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, Select, Spinner, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, cn, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
@@ -228,7 +228,6 @@ export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRu
         </p>
       </div>
       <Button
-        size="sm"
         variant="ghost"
         icon={<Trash2 className="size-4" />}
         loading={revoke.isPending}
@@ -242,16 +241,21 @@ export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRu
   );
 }
 
-function RulesBody({ query, showAgent, empty }: { query: ReturnType<typeof usePermissionRules>; showAgent: boolean; empty: string }) {
+/** the rules: plain rows inside the agent page's card, a grouped list (D69) in Settings (`grouped`) */
+function RulesBody({ query, showAgent, empty, grouped = false }: { query: ReturnType<typeof usePermissionRules>; showAgent: boolean; empty: string; grouped?: boolean }) {
   if (query.isLoading) return <Spinner />;
-  if (query.error) return <p className="text-sm text-muted">{t('perm.loadFailed')}</p>;
+  const message = (text: string) => (grouped ? <ListEmpty>{text}</ListEmpty> : <p className="text-sm text-muted">{text}</p>);
+  if (query.error) return message(t('perm.loadFailed'));
   const rules = query.data ?? [];
-  if (!rules.length) return <p className="text-sm text-muted">{empty}</p>;
-  return (
+  if (!rules.length) return message(empty);
+  const rows = rules.map((r) => <PermissionRuleRow key={r.id} rule={r} showAgent={showAgent} />);
+  return grouped ? (
+    <ListGroup aria-label={t('perm.title')} className="[&>li]:min-h-12 [&>li]:px-4">
+      {rows}
+    </ListGroup>
+  ) : (
     <ul className="divide-y divide-border" aria-label={t('perm.title')}>
-      {rules.map((r) => (
-        <PermissionRuleRow key={r.id} rule={r} showAgent={showAgent} />
-      ))}
+      {rows}
     </ul>
   );
 }
@@ -294,7 +298,7 @@ export function filterRulesByRepo(rules: readonly AgentPermissionRule[], filter:
   return rules.filter((r) => isRepoScopedRuleKind(r.kind) && r.repoId !== undefined && (filter === 'none' ? r.repoId === null : `repo:${r.repoId ?? ''}` === filter));
 }
 
-/** Settings › Permission rules: every rule I may see (admins: all of the organisation). */
+/** Settings › Permission rules: every rule I may see (admins: all of the organisation), a flat section (D69). */
 export function PermissionRulesPanel() {
   const supported = useServerCapability('permission-rules') !== false;
   const { hasRole } = useSession();
@@ -305,15 +309,14 @@ export function PermissionRulesPanel() {
   const shown = { ...query, data: query.data ? filterRulesByRepo(query.data, activeFilter) : query.data } as ReturnType<typeof usePermissionRules>;
   if (!supported)
     return (
-      <Card>
-        <CardHeader title={t('perm.title')} description={t('perm.unsupported')} />
-      </Card>
+      <ListSection title={t('perm.title')}>
+        <ListEmpty>{t('perm.unsupported')}</ListEmpty>
+      </ListSection>
     );
   return (
-    <Card>
-      <CardHeader title={t('perm.title')} description={hasRole('admin') ? t('perm.adminHelp') : t('perm.memberHelp')} />
+    <ListSection title={t('perm.title')} description={hasRole('admin') ? t('perm.adminHelp') : t('perm.memberHelp')}>
       {repoOptions.length > 0 && (
-        <div className="px-4 pb-1">
+        <div>
           <label className="flex max-w-sm flex-col gap-1 text-sm">
             <span className="text-muted">{t('perm.repository')}</span>
             <Select value={activeFilter} onChange={(e) => setRepoFilter(e.target.value as RepoFilter)} aria-label={t('perm.filter')}>
@@ -328,9 +331,7 @@ export function PermissionRulesPanel() {
           <p className="mt-1 text-xs text-muted">{t('perm.filterHelp')}</p>
         </div>
       )}
-      <div className="px-4 pb-2">
-        <RulesBody query={shown} showAgent empty={activeFilter === 'all' ? t('perm.empty') : t('perm.emptyRepo')} />
-      </div>
-    </Card>
+      <RulesBody query={shown} showAgent grouped empty={activeFilter === 'all' ? t('perm.empty') : t('perm.emptyRepo')} />
+    </ListSection>
   );
 }
