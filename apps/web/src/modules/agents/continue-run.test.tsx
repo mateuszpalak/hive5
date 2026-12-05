@@ -76,6 +76,26 @@ describe('run page: Add an instruction', () => {
     expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', expect.objectContaining({ text: 'now the tests', fresh: true, requestId: expect.any(String) }));
   });
 
+  it('D70: the field works like the chat composer: a muted round Send while empty, Shift+Enter adds a line, Enter sends', async () => {
+    setLocalePreference('en');
+    get.mockResolvedValue(preview({ payer: false, mode: 'new_session' }));
+    post.mockResolvedValue({ run: { id: 'r2' }, mode: 'new_session', continuesRunId: 'r1' });
+    wrap(<RunContinueBox run={run()} status="succeeded" />);
+    const field = (await screen.findByLabelText('Instruction for the agent')) as HTMLTextAreaElement;
+    expect(field.tagName).toBe('TEXTAREA');
+    const sendButton = screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+    expect(sendButton.disabled).toBe(true);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: 'now add the tests' } });
+    expect(sendButton.disabled).toBe(false);
+    expect(fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })).toBe(true);
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', expect.objectContaining({ text: 'now add the tests' })));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it('PLQ-617 "Wait for me": a neutral "Waiting for you" chip, the window end, and "End" for the payer', async () => {
     setLocalePreference('en');
     const end = new Date(Date.now() + 30 * 60_000);
