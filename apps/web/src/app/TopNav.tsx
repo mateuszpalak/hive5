@@ -3,6 +3,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { ChevronRight, Ellipsis, LifeBuoy, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
+import { useSoftKeyboardOpen } from '@/lib/soft-keyboard';
 import { Avatar, Button, CountBadge, cn, usePresence } from '@/ui';
 import { navItems, sectionRoutes } from './modules';
 import { useSession } from './session';
@@ -179,9 +180,14 @@ function MoreLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
   );
 }
 
-/** Phone bottom navigation: the first items plus a "More" sheet with the rest. */
+/**
+ * Phone bottom navigation: the first items plus a "More" sheet with the rest. While the on-screen
+ * keyboard is up (typing in the composer, a search) it is gone, so the keyboard does not leave a
+ * sliver of screen for the content; it comes back on blur. No transition: the keyboard animates already.
+ */
 export function BottomNav() {
   const [open, setOpen] = useState(false);
+  const keyboard = useSoftKeyboardOpen();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const { user } = useSession();
   const { primary, more } = splitBottomNav(allNavItems);
@@ -189,7 +195,7 @@ export function BottomNav() {
   useEffect(() => setOpen(false), [pathname]);
   return (
     <>
-      <nav className="flex shrink-0 bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav data-bottom-nav className={cn('flex shrink-0 bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden', keyboard && 'hidden')}>
         {primary.map((item) => (
           <BottomNavLink key={item.to} item={item} />
         ))}

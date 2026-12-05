@@ -115,6 +115,21 @@ export function SectionToolbar({ search, filters, actions, below, width = 'wide'
 }
 
 /**
+ * An active filter: a selected pill (`Tabs`, `aria-selected`) or a control a view marks as narrowing the
+ * list (`data-filter-active`, e.g. a `Select` off its "all" value). The row keeps it in view on a phone.
+ */
+const ACTIVE_FILTER = '[aria-selected="true"], [data-filter-active]';
+
+/** scroll a sideways-scrolling row (not the page) so `item` is in view, 32 px clear of the edge fade */
+function scrollIntoRow(row: HTMLElement, item: Element) {
+  if (row.scrollWidth <= row.clientWidth) return;
+  const box = row.getBoundingClientRect();
+  const r = item.getBoundingClientRect();
+  if (r.left < box.left) row.scrollLeft = Math.max(0, row.scrollLeft - (box.left - r.left + 32));
+  else if (r.right > box.right) row.scrollLeft += r.right - box.right + 32;
+}
+
+/**
  * The toolbar's filters. From `sm` up: a wrapping row, as before. On a phone: one line that scrolls
  * sideways (never the page) with the edge fades of `NavTabs`. Under a search it takes its own line
  * (`ownLine`); without one it is at least 10 rem wide and shares the line with the actions when they
@@ -124,21 +139,20 @@ export function SectionToolbar({ search, filters, actions, below, width = 'wide'
 function FilterRow({ ownLine, children }: { ownLine: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const { edges, measure, nudge } = useScrollEdges(ref);
-  const seen = useRef<{ selected: Element | null; width: number }>({ selected: null, width: 0 });
-  // keep the selected filter pill in view when it changes (a link to `?filter=…`, a pick) or the row's
-  // content does (counters arriving widen the pills); only the row scrolls, never the page
+  const seen = useRef<{ active: Element[]; width: number }>({ active: [], width: 0 });
+  // keep the active filter in view on mount and when it changes (a link to `?filter=…`, a pick) or the
+  // row's content does (counters arriving widen the pills); only the row scrolls, never the page
   useLayoutEffect(() => {
     const el = ref.current;
-    const selected = el?.querySelector('[aria-selected="true"]') ?? null;
-    if (!el || (selected === seen.current.selected && el.scrollWidth === seen.current.width)) return;
-    seen.current = { selected, width: el.scrollWidth };
-    if (selected && el.scrollWidth > el.clientWidth) {
-      const box = el.getBoundingClientRect();
-      const r = selected.getBoundingClientRect();
-      // 32 px: clear of the edge fade
-      if (r.left < box.left) el.scrollLeft = Math.max(0, el.scrollLeft - (box.left - r.left + 32));
-      else if (r.right > box.right) el.scrollLeft += r.right - box.right + 32;
-    }
+    if (!el) return;
+    const active = [...el.querySelectorAll(ACTIVE_FILTER)];
+    const prev = seen.current;
+    const sameSet = active.length === prev.active.length && active.every((a, i) => a === prev.active[i]);
+    if (sameSet && el.scrollWidth === prev.width) return;
+    seen.current = { active, width: el.scrollWidth };
+    // the filter that just turned active wins; otherwise (mount, a resize) the first active one
+    const target = active.find((a) => !prev.active.includes(a)) ?? active[0];
+    if (target) scrollIntoRow(el, target);
     measure();
   });
   return (

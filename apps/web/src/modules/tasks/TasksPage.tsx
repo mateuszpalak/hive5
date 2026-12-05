@@ -247,6 +247,7 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
             onChange={(e) => set({ assignee: e.target.value })}
             className={cn('w-auto max-w-full shrink', filters.assignee !== 'all' && 'border-accent')}
             aria-label={tr('filterAssignee')}
+            data-filter-active={filters.assignee !== 'all' || undefined}
           >
             <option value="all">{tr('everyone')}</option>
             <option value="me">{tr('assignedToMe')}</option>
@@ -275,6 +276,7 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
             onChange={(e) => set({ label: e.target.value })}
             className={cn('w-auto max-w-full shrink', filters.label !== 'all' && 'border-accent')}
             aria-label={tr('filterLabel')}
+            data-filter-active={filters.label !== 'all' || undefined}
           >
             <option value="all">{tr('allLabels')}</option>
             {labels.map((l) => (
@@ -288,6 +290,7 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
             onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })}
             className={cn('w-auto max-w-full shrink', filters.source !== 'all' && 'border-accent')}
             aria-label={tr('filterSource')}
+            data-filter-active={filters.source !== 'all' || undefined}
           >
             <option value="all">{tr('anySource')}</option>
             {(Object.keys(SOURCE_LABEL) as (keyof typeof SOURCE_LABEL)[]).map((k) => (

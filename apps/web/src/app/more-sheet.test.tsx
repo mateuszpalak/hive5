@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const nav = vi.hoisted(() => ({ pathname: '/dashboard' }));
 
@@ -48,5 +48,33 @@ describe('phone „Więcej” sheet (PLQ-467)', () => {
     nav.pathname = '/people/me';
     render(<BottomNav />);
     expect(screen.getByRole('button', { name: 'Więcej' }).className).toContain('text-accent-hover');
+  });
+
+  it('hides the bottom tab bar while the on-screen keyboard is up and brings it back on blur', () => {
+    const vv = Object.assign(new EventTarget(), { height: 844, scale: 1 });
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+    try {
+      const { container } = render(
+        <>
+          <textarea aria-label="composer" />
+          <BottomNav />
+        </>,
+      );
+      const bar = container.querySelector('[data-bottom-nav]')!;
+      expect(bar.className).not.toMatch(/(^| )hidden/);
+      act(() => screen.getByRole('textbox', { name: 'composer' }).focus());
+      act(() => {
+        vv.height = 500;
+        vv.dispatchEvent(new Event('resize'));
+      });
+      expect(bar.className).toMatch(/(^| )hidden/);
+      act(() => screen.getByRole('textbox', { name: 'composer' }).blur());
+      expect(bar.className).not.toMatch(/(^| )hidden/);
+    } finally {
+      if (original) Object.defineProperty(window, 'visualViewport', original);
+      else delete (window as { visualViewport?: unknown }).visualViewport;
+    }
   });
 });
