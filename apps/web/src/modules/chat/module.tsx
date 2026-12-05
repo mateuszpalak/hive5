@@ -13,7 +13,7 @@ import { ChatDialogs } from './dialogs/ChatDialogs';
 import { ChatNoticeActions, ChatNoticeAvatar, ChoiceDecisionSlot, ChoiceNoticeWatcher } from './notice';
 import { DecisionTokensCard } from './decisions/DecisionTokensCard';
 import { useChatBadge } from './hooks';
-import { ChannelsSection, DirectMessagesSection, PeopleSection, UnreadSection, useChatSidebarCounts } from './Sidebar';
+import { ChannelsSection, DirectMessagesSection, PeopleSection, PinnedAgentsBlock, UnreadSection, useChatSidebarCounts } from './Sidebar';
 
 const { t } = chatMessages;
 
@@ -58,6 +58,8 @@ export default defineWebModule({
     },
   ],
   sidebarSections: [
+    // D71: pinned agents (or my recent agents) as mascot tiles at the top, like a chat app's pinned bots
+    { id: 'chat.pinned', nav: '/chat', order: 0, component: PinnedAgentsBlock, filters: ['all', 'dm', 'agents'] },
     // PLQ-498: "People" above the lists, so a teammate you have never written to is one click away
     { id: 'chat.people', nav: '/chat', order: 1, component: PeopleSection, filters: ['all', 'dm', 'agents'] },
     // the sidebar filter switch: "Unread" narrows to each filter itself (and is the whole list under Unread / Mentions)

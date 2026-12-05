@@ -175,6 +175,8 @@ export interface UserSettings {
    * folder stay for "Add an instruction". Read it with `runEndOf()` (run-continue.ts).
    */
   runEnd?: { mode?: 'end' | 'wait'; window?: '1h' | '24h' | '7d' };
+  /** D71: agents pinned to the top of the chat sidebar, per org (org id → agent ids, in order); read it with pinnedAgentsOf() */
+  pinnedAgents?: Record<Id, Id[]>;
   [key: string]: unknown;
 }
 

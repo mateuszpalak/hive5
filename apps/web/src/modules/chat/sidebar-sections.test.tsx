@@ -44,6 +44,8 @@ vi.mock('@/shell', async () => {
     }),
     moduleMenuItems: () => [],
     usePresence: () => 'offline',
+    usePinnedAgents: () => ({ pinned: [], isPinned: () => false, setPinned: vi.fn() }),
+    pinAgentMenuItem: () => ({ label: 'Przypnij', onSelect: vi.fn() }),
     useSession: () => ({ project: null, user: { id: 'me' } }),
     useSidebarFilter: () => [filter, setFilter],
   };

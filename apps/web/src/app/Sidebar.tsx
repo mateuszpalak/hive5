@@ -194,7 +194,7 @@ function SectionRow({ item, active, open, collapsed, count }: SectionRowProps & 
           count > 0 && (
             <span
               aria-hidden
-              className="absolute -top-1 -right-1 h-3.5 min-w-3.5 rounded-full bg-accent px-0.5 text-center text-2xs leading-3.5 font-semibold text-accent-fg tabular-nums ring-2 ring-sidebar"
+              className="absolute -top-1 -right-1 h-3.5 min-w-3.5 rounded-full bg-accent-soft px-0.5 text-center text-2xs leading-3.5 font-semibold text-accent-hover tabular-nums ring-2 ring-sidebar"
             >
               {count > 99 ? '99+' : count}
             </span>

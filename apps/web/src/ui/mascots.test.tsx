@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Avatar } from './Avatar';
 import { celebrate } from './celebrate';
 import { EmptyState } from './EmptyState';
-import { DEFAULT_MASCOT, resolveAgentAvatar } from './mascots';
+import { DEFAULT_MASCOT, DEFAULT_MASCOT_VARIANTS, defaultMascotFor, resolveAgentAvatar } from './mascots';
 
 describe('resolveAgentAvatar', () => {
   it('keeps image URLs as they are', () => {
@@ -32,6 +32,23 @@ describe('resolveAgentAvatar', () => {
     expect(resolveAgentAvatar('🦊', 'code-reviewer')).toEqual({ image: null, emoji: '🦊', mascot: null });
     expect(resolveAgentAvatar('🐝')).toEqual({ image: DEFAULT_MASCOT, emoji: null, mascot: null });
     expect(resolveAgentAvatar(null, 'my-agent')).toEqual({ image: null, emoji: null, mascot: null });
+  });
+
+  it('gives an agent without any avatar one of the default plush bees, always the same one (D71)', async () => {
+    const { existsSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const dir = join(import.meta.dirname, '../../public/mascots');
+    const first = resolveAgentAvatar(null, 'my-agent', 'my-agent');
+    expect(first.image).toMatch(/^\/mascots\/default-[1-6]\.webp$/);
+    expect(resolveAgentAvatar('  ', 'my-agent', 'my-agent')).toEqual(first);
+    // spread over the variants, each file on disk
+    const seen = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'pisarka', 'skryba'].map((s) => defaultMascotFor(s)));
+    expect(seen.size).toBeGreaterThan(3);
+    for (let i = 1; i <= DEFAULT_MASCOT_VARIANTS; i++) expect(existsSync(join(dir, `default-${i}.webp`))).toBe(true);
+    // a chosen emoji, an uploaded image and catalog art win over the default
+    expect(resolveAgentAvatar('🦊', null, 'x').image).toBeNull();
+    expect(resolveAgentAvatar('https://x.test/a.png', null, 'x').image).toBe('https://x.test/a.png');
+    expect(resolveAgentAvatar(null, 'team-digest', 'team-digest').image).toBe('/mascots/team-digest.webp');
   });
 });
 

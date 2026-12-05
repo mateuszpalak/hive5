@@ -73,6 +73,45 @@ The app window is two planes, nothing more (D68, a code editor / a chat app):
   first-run screens (the splash has its own scene, empty states their plush art). Ordinary app pages
   are flat `bg`.
 
+## Sidebar: pinned agents, conversation rows, headings, counters
+
+The chat section's lists (nested under the Chat row, and the phone drawer) follow a chat app's sidebar
+(D71): big mascot tiles on top, a messages-app list below.
+
+- **Pinned agents** (`modules/chat/PinnedAgents.tsx`): the agents I pinned, as tiles, three per row
+  (the ~220 px chat column and the 256 px phone drawer alike). A tile is a button: the agent's still
+  plush bee at 56 px (`Avatar size="tile"`), its name under it in 11 px, `rounded-xl`, hover `bg-hover`,
+  the open DM `bg-selected`. Live state is a dot on the bee (working pulses, waiting is the waiting
+  colour), never an animation: a list is not the avatar in focus ("The living mascot"). Unread is a
+  quiet counter on the tile's corner (honey for mentions). Its name for screen readers says it all:
+  "Bug Triager, working, 2 unread". An agent without any avatar shows one of the six default plush
+  bees (`/mascots/default-<n>.webp`, always the same one per agent), never initials. A click opens the DM (created the first time); ←/→/↑/↓ move
+  between tiles. **Nothing pinned:** the agents of my most recent 1:1 DMs (up to six) under "Recent
+  agents", so the grid is never empty for someone who talks to agents; no agent DMs and nothing
+  pinned: no grid.
+- **Pin / unpin** ("Pin to sidebar" / "Unpin from sidebar"): the tile's "…" (and right click), the
+  "…" of a DM row with an agent, the agent card's "…" on the Agents overview and the pin button on
+  the agent page. Stored per person and org in `UserSettings.pinnedAgents` (at most nine, in pin
+  order), so it follows me to every device.
+- **Conversation rows** (`modules/chat/sidebar-rows.tsx`: Unread, Messages): at least 44 px (52 on
+  touch), `rounded-lg`, inset like the other sidebar rows. A 36 px face (an agent's still bee with its
+  dot, a person's avatar with presence, a `#` / lock tile for channels), the name in 13 px medium
+  (semibold while unread) with the time of the last message on the right in 11 px muted (`14:05`,
+  "Yesterday", a weekday within the week, then `28 Nov`, with the year when it is not this year), and
+  one muted 11 px line with that message: "You: …" for mine, "Name: …" in channels and group DMs, the
+  text alone in a 1:1 DM. The counter sits at the end of that line. Lists are `<ul>` with ↑/↓ between
+  rows; a row's "…" appears on hover or focus (it takes the time's place).
+- **Channel rows** in categories stay compact single-line rows (28 px, 40 on touch) with the `#`
+  glyph: a long channel list stays scannable and draggable; unread channels move up into "Unread",
+  which has previews.
+- **Headings** ("Pinned", "Unread", "Channels", "Messages", the person's categories) are sentence
+  case, 11 px medium, `text-sidebar-muted`, never uppercase; categories collapse as before; "+" is a
+  quiet icon button.
+- **Counters** in the sidebar are the quiet counter (`CountBadge tone="quiet"`): section rows, the
+  collapsed sidebar's icon badge, the filter switch, collapsed categories, reminders, conversation
+  rows and tiles. Solid honey only where something is addressed to me: @mentions (the Mentions filter,
+  a mentioned channel). The waiting state keeps amber (see "State lives in a chip").
+
 ## Page header
 
 Every section screen starts with `<PageHeader>` from `@/ui` (Dashboard, Agents, Workflows,

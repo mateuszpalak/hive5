@@ -1,20 +1,25 @@
 import { useEffect, useRef } from 'react';
 import './types';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Id } from '@hive/contracts';
+import { chatPreviewText, type ChatLastMessage, type Id } from '@hive/contracts';
 import { platform, useSession, useWsEvent, useWsStatus } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { applyMessage, patchChannel, patchMessage, removeMessage, setReactions } from './cache';
 import { useChatBadge } from './hooks';
 import { bumpActivity } from './ttl';
 import { activeChannel, activeConversation, setAgentActivity, setAgentBatching } from './store';
-import type { ChannelSummary, ChatMessage, ThreadData } from './types';
+import type { ChannelSummary, ChatMessage, Directory, ThreadData } from './types';
 
 /**
  * Mounted once in the authenticated shell: keeps chat caches in sync with WS events, bumps unread
  * counters, marks the visible channel read and mirrors the unread badge to the platform
  * (dock / taskbar / tab title).
  */
+/** D71: a message as the sidebar preview (the server sends the same shape in GET /channels) */
+function lastMessageOf(m: ChatMessage): ChatLastMessage {
+  return { id: m.id, author: m.author, text: chatPreviewText(m.body), attachments: m.attachments.length, createdAt: m.createdAt };
+}
+
 export function ChatRealtime() {
   const qc = useQueryClient();
   const { org, user } = useSession();
@@ -63,7 +68,9 @@ export function ChatRealtime() {
     }
     // temporary channels: people and agents talking restart the countdown (system notices do not)
     patchChannel(qc, org.id, m.channelId, (c) => {
-      const next = { ...c, lastMessageAt: m.createdAt };
+      // D71: the sidebar preview follows the newest top-level message of people and agents
+      const preview = m.author.kind !== 'system' && (!m.threadId || m.alsoSentToChannel) ? { lastMessage: lastMessageOf(m) } : {};
+      const next = { ...c, lastMessageAt: m.createdAt, ...preview };
       return m.author.kind === 'system' ? next : bumpActivity(next, m.createdAt);
     });
     // PLQ-407: tab titles (first message), unread per tab and reopened tabs of DMs
@@ -84,10 +91,16 @@ export function ChatRealtime() {
     }));
   });
 
-  useWsEvent('chat.message.updated', ({ message }) => applyMessage(qc, message as ChatMessage));
+  useWsEvent('chat.message.updated', ({ message }) => {
+    const m = message as ChatMessage;
+    applyMessage(qc, m);
+    patchChannel(qc, org.id, m.channelId, (c) => (c.lastMessage?.id === m.id ? { ...c, lastMessage: lastMessageOf(m) } : c));
+  });
 
   useWsEvent('chat.message.streaming', ({ channelId, messageId, text, done }) => {
     patchMessage(qc, channelId, messageId, (m) => ({ ...m, body: text, metadata: { ...m.metadata, streaming: !done } }));
+    // the preview of a streamed reply settles once, when it is done (not on every chunk)
+    if (done) patchChannel(qc, org.id, channelId, (c) => (c.lastMessage?.id === messageId ? { ...c, lastMessage: { ...c.lastMessage, text: chatPreviewText(text) } } : c));
     if (done) setAgentActivity(messageId, null);
   });
 
@@ -100,7 +113,11 @@ export function ChatRealtime() {
   // idea F4: "… is waiting for the rest…" while the agent waits out a burst of messages
   useWsEvent('chat.agent.batching', (e) => setAgentBatching(e));
 
-  useWsEvent('chat.message.deleted', ({ channelId, messageId, threadId }) => removeMessage(qc, channelId, messageId, threadId));
+  useWsEvent('chat.message.deleted', ({ channelId, messageId, threadId }) => {
+    removeMessage(qc, channelId, messageId, threadId);
+    // the preview was the deleted message: the server knows the one before it
+    if (qc.getQueryData<ChannelSummary[]>(channelsKey)?.some((c) => c.id === channelId && c.lastMessage?.id === messageId)) void qc.invalidateQueries({ queryKey: channelsKey });
+  });
 
   useWsEvent('chat.reaction.changed', ({ channelId, messageId, reactions }) => setReactions(qc, channelId, messageId, reactions));
 
@@ -135,6 +152,10 @@ export function ChatRealtime() {
   useWsEvent('reminder.fired', refreshReminders);
   useWsEvent('agent.created', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('agent.updated', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
+  // D71: the pinned agent tiles and DM faces show a dot while an agent works or waits
+  useWsEvent('agent.status.changed', ({ agentId, status }) =>
+    qc.setQueryData<Directory>(chatKeys.directory(org.id), (d) => (d ? { ...d, agents: d.agents.map((a) => (a.id === agentId ? { ...a, status } : a)) } : d)),
+  );
   useWsEvent('agent.status_line.changed', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('org.member.added', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   // names and avatars of people come from the directory

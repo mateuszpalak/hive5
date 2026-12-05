@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { BellRing, Contact, Hash, Lock, Plus, Search, Users } from 'lucide-react';
+import { BellRing, Contact, Hash, Lock, Plus, Search } from 'lucide-react';
 import {
   arrangeGroups,
   collapseList,
   moduleMenuItems,
+  pinAgentMenuItem,
   nudgeItem,
   REST_GROUP,
   SidebarAddButton,
@@ -18,7 +19,7 @@ import {
   SidebarTreeMore,
   SidebarTreeOverlay,
   useGroupActions,
-  usePresence,
+  usePinnedAgents,
   useSession,
   useSidebarExpanded,
   useSidebarExpandedSet,
@@ -28,10 +29,12 @@ import {
   type SidebarFilter,
   type TreeContainer,
 } from '@/shell';
-import { Avatar, Button, CountBadge, Menu, StatusMark, agentStatus, cn, personStatus } from '@/ui';
+import { Button, CountBadge, Menu, cn, type MenuItem } from '@/ui';
 import { DEFAULT_MASCOT } from '@/ui/mascots';
 import { channelTitle, dmPeer, isDirect, sortChannels, sortDirect } from './format';
-import { useChannels, useDirectory, useLookup } from './hooks';
+import { useChannels, useLookup } from './hooks';
+import { ConversationList, ConversationRow } from './sidebar-rows';
+import { PinnedAgentsSection } from './PinnedAgents';
 import { useReminderSummary } from './reminders/hooks';
 import { openChatDialog } from './store';
 import type { ChannelSummary } from './types';
@@ -39,7 +42,7 @@ import { chatSidebarMessages } from './sidebar.messages';
 
 const { t } = chatSidebarMessages;
 
-function useActiveChannelId(): string | null {
+export function useActiveChannelId(): string | null {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const m = /^\/chat\/([0-9a-f-]{36})/i.exec(pathname);
   return m?.[1] ?? null;
@@ -64,7 +67,7 @@ function inScope(c: ChannelSummary, filter: SidebarFilter, me: string): boolean 
 }
 
 /** Conversations the sidebar can show for the current project (channels filtered by project, every DM). */
-function useVisibleChannels() {
+export function useVisibleChannels() {
   const { project } = useSession();
   const { data, isLoading } = useChannels();
   return useMemo(() => {
@@ -127,6 +130,7 @@ export function UnreadSection() {
   const active = useActiveChannelId();
   const [filter] = useSidebarFilter();
   const [opened, setOpened] = useState<string | null>(null);
+  const agentDmMenu = useAgentDmMenu();
   const standalone = filter === 'unread' || filter === 'mentions';
   const items = useMemo(() => {
     const list = [...dms, ...channels].filter((c) => inScope(c, filter, user.id) && (isUnread(c, active) || (standalone && c.id === active && c.id === opened)));
@@ -135,28 +139,28 @@ export function UnreadSection() {
     return list.sort((a, b) => weight(b) - weight(a) || (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
   }, [channels, dms, active, filter, standalone, opened, user.id]);
   if (items.length === 0) return standalone ? <EmptyFilter filter={filter} /> : null;
+  const heading = filter === 'mentions' ? t('mentions') : t('unread');
   return (
     <div>
-      <SidebarHeading>{filter === 'mentions' ? t('mentions') : t('unread')}</SidebarHeading>
-      <div className="space-y-px">
-        {items.map((c) => {
-          const direct = isDirect(c);
-          const unread = isUnread(c, active);
-          return (
-            <SidebarItem
-              key={c.id}
-              active={c.id === active}
-              icon={direct ? <DmIcon channel={c} me={user.id} /> : c.kind === 'private' ? <Lock /> : <Hash />}
-              label={direct ? <DmLabel channel={c} me={user.id} text={channelTitle(c, user.id, lookup)} unread={unread} /> : <Label text={c.name} unread={unread} />}
-              trailing={unread ? <CountBadge count={direct ? Math.max(c.unread, c.mentions) : c.mentions} /> : undefined}
-              onClick={() => {
-                setOpened(c.id);
-                void navigate({ to: '/chat/$channelId', params: { channelId: c.id } });
-              }}
-            />
-          );
-        })}
-      </div>
+      <SidebarHeading>{heading}</SidebarHeading>
+      <ConversationList label={heading}>
+        {items.map((c) => (
+          <ConversationRow
+            key={c.id}
+            channel={c}
+            me={user.id}
+            title={channelTitle(c, user.id, lookup)}
+            lookup={lookup}
+            active={c.id === active}
+            unread={isUnread(c, active)}
+            menu={agentDmMenu(c)}
+            onOpen={() => {
+              setOpened(c.id);
+              void navigate({ to: '/chat/$channelId', params: { channelId: c.id } });
+            }}
+          />
+        ))}
+      </ConversationList>
     </div>
   );
 }
@@ -346,7 +350,7 @@ export function ChannelsSection() {
             icon={<BellRing />}
             label={<Label text={t('reminders')} unread={(reminders?.due ?? 0) > 0 && !onReminders} />}
             muted={!reminders?.due && !onReminders}
-            trailing={!onReminders ? <CountBadge count={reminders?.due ?? 0} /> : undefined}
+            trailing={!onReminders ? <CountBadge count={reminders?.due ?? 0} tone="quiet" /> : undefined}
             onClick={() => void navigate({ to: '/chat/reminders' })}
           />
         )}
@@ -355,38 +359,21 @@ export function ChannelsSection() {
   );
 }
 
-function DmIcon({ channel, me }: { channel: ChannelSummary; me: string }) {
-  const { data } = useDirectory();
-  const peer = dmPeer(channel, me);
-  const presence = usePresence(peer?.kind === 'user' ? peer.id : null);
-  if (!peer) return <Users />;
-  if (peer.kind === 'agent') {
-    const a = data?.agents.find((x) => x.id === peer.id);
-    return <Avatar name={a?.name ?? t('agent')} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="xs" />;
-  }
-  const u = data?.users.find((x) => x.id === peer.id);
-  return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />;
+/** D71: the "…" of a DM row with an agent: pin it to the top of the sidebar, or unpin it */
+function useAgentDmMenu(): (c: ChannelSummary) => MenuItem[] | undefined {
+  const { user } = useSession();
+  const pins = usePinnedAgents();
+  return (c) => {
+    const peer = dmPeer(c, user.id);
+    return peer?.kind === 'agent' ? [pinAgentMenuItem(pins, peer.id)] : undefined;
+  };
 }
 
-/** F11: the DM peer's status (a person's profile status, an agent's `set_status` line) as a mark */
-function DmStatus({ channel, me }: { channel: ChannelSummary; me: string }) {
-  const { data } = useDirectory();
-  const peer = dmPeer(channel, me);
-  if (!peer) return null;
-  const status = peer.kind === 'agent' ? agentStatus(data?.agents.find((x) => x.id === peer.id)) : personStatus(data?.users.find((x) => x.id === peer.id));
-  return <StatusMark status={status} />;
-}
-
-/** name + status mark of a DM row */
-function DmLabel({ channel, me, text, unread }: { channel: ChannelSummary; me: string; text: string; unread: boolean }) {
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="min-w-0 truncate">
-        <Label text={text} unread={unread} />
-      </span>
-      <DmStatus channel={channel} me={me} />
-    </span>
-  );
+/** D71: the pinned agents grid (or my recent agents while nothing is pinned) at the top of the chat sidebar */
+export function PinnedAgentsBlock() {
+  const { dms } = useVisibleChannels();
+  const active = useActiveChannelId();
+  return <PinnedAgentsSection dms={dms} activeId={active} />;
 }
 
 /** "Messages": every DM; under "DM" all of them uncollapsed, under "Agents" only conversations with agents. */
@@ -396,6 +383,7 @@ export function DirectMessagesSection() {
   const lookup = useLookup();
   const navigate = useNavigate();
   const active = useActiveChannelId();
+  const agentDmMenu = useAgentDmMenu();
   const [filter] = useSidebarFilter();
   const [expandedPref, toggle] = useSidebarExpanded('chat.dms');
   // a filter shows every match: "+N more" is only for the full sidebar
@@ -407,25 +395,28 @@ export function DirectMessagesSection() {
   return (
     <div>
       <SidebarHeading action={<SidebarAddButton label={t('newMessage')} onClick={() => openChatDialog('new-dm')} />}>{t('messages')}</SidebarHeading>
-      <div className="space-y-px">
-        {all.length === 0 && (
-          <button type="button" onClick={() => openChatDialog('new-dm')} className="px-2 py-1 text-left text-sm text-sidebar-muted hover:text-sidebar-fg">
-            {filter === 'agents' ? t('writeToAgent') : t('writeToAnyone')}
-          </button>
-        )}
+      {all.length === 0 && (
+        <button type="button" onClick={() => openChatDialog('new-dm')} className="min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm text-sidebar-muted hover:bg-hover hover:text-sidebar-fg">
+          {filter === 'agents' ? t('writeToAgent') : t('writeToAnyone')}
+        </button>
+      )}
+      <ConversationList label={t('messages')}>
         {shown.map((c) => (
-          <SidebarItem
+          <ConversationRow
             key={c.id}
+            channel={c}
+            me={user.id}
+            title={channelTitle(c, user.id, lookup)}
+            lookup={lookup}
             active={c.id === active}
-            icon={<DmIcon channel={c} me={user.id} />}
-            label={<DmLabel channel={c} me={user.id} text={channelTitle(c, user.id, lookup)} unread={false} />}
-            muted={c.id !== active}
-            onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
+            unread={false}
+            menu={agentDmMenu(c)}
+            onOpen={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
           />
         ))}
-        {all.length > 0 && dms.length === 0 && <p className="px-2 py-[3px] text-sm text-sidebar-muted">{t('newAbove')}</p>}
-        {filter === 'all' && <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />}
-      </div>
+      </ConversationList>
+      {all.length > 0 && dms.length === 0 && <p className="px-2 py-1 text-sm text-sidebar-muted">{t('newAbove')}</p>}
+      {filter === 'all' && <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />}
     </div>
   );
 }

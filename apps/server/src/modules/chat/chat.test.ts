@@ -279,6 +279,39 @@ describe('messages', () => {
     expect(await changed).toMatchObject({ unread: 0, mentions: 0 });
   });
 
+  it('previews the newest top-level message of each conversation in the sidebar list (D71)', async () => {
+    const { body } = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'podglad', members: [{ kind: 'user', id: bob.id }] });
+    const id = body.channel.id;
+    const list = async (token: string) => (await api<{ channels: ChannelSummary[] }>('GET', '/channels', token)).body.channels;
+    expect((await list(ala.token)).find((c) => c.id === id)!.lastMessage).toBeNull();
+
+    const root = (await api<{ message: Message }>('POST', `/channels/${id}/messages`, ala.token, { body: `**Deploy** notes for ${mentionMarkup('user', bob.id, 'Bob')}:\n- [docs](https://x.test)` }))
+      .body.message;
+    const preview = (await list(bob.token)).find((c) => c.id === id)!.lastMessage!;
+    expect(preview).toMatchObject({ id: root.id, author: { kind: 'user', id: ala.id }, text: 'Deploy notes for @Bob: docs', attachments: 0 });
+
+    // a thread reply is not the conversation's last message, unless it was also sent to the channel
+    await api('POST', `/channels/${id}/messages`, bob.token, { body: 'in the thread', threadId: root.id });
+    expect((await list(bob.token)).find((c) => c.id === id)!.lastMessage!.id).toBe(root.id);
+    const also = (await api<{ message: Message }>('POST', `/channels/${id}/messages`, bob.token, { body: 'x'.repeat(500), threadId: root.id, alsoSendToChannel: true })).body.message;
+    const long = (await list(ala.token)).find((c) => c.id === id)!.lastMessage!;
+    expect(long.id).toBe(also.id);
+    expect(Array.from(long.text)).toHaveLength(120);
+    expect(long.text.endsWith('…')).toBe(true);
+
+    // a deleted message falls back to the one before it
+    expect((await api('DELETE', `/messages/${also.id}`, bob.token)).status).toBe(204);
+    expect((await list(ala.token)).find((c) => c.id === id)!.lastMessage!.id).toBe(root.id);
+
+    // only conversations the person belongs to: a private channel of someone else never shows (nor its text)
+    const priv = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'podglad-tajny', kind: 'private' })).body.channel.id;
+    await api('POST', `/channels/${priv}/messages`, ala.token, { body: 'only for Ala' });
+    const bobs = await list(bob.token);
+    expect(bobs.some((c) => c.id === priv)).toBe(false);
+    expect(JSON.stringify(bobs)).not.toContain('only for Ala');
+    expect((await list(ala.token)).find((c) => c.id === priv)!.lastMessage!.text).toBe('only for Ala');
+  });
+
   it('resolves plain @handles of users', async () => {
     const m = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, ala.token, { body: 'question for @bob' })).body.message;
     expect(m.mentions).toEqual([{ kind: 'user', id: bob.id }]);
