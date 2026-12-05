@@ -221,8 +221,18 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   at most on sm+ and takes the row on a phone.
 - **Filters after it, actions on the right:** `filters` (a default `Select`, pill `Tabs` for a small
   set of choices, a search mode) and `actions` (a default `Button` / `size="icon"`, a "…" `Menu`, a
-  result count). The whole row is one height, `h-control-md` (28 px, 40 on touch), and wraps at
-  narrow widths; nothing scrolls sideways.
+  result count). The whole row is one height, `h-control-md` (28 px, 40 on touch). From `sm` up it
+  wraps; nothing scrolls sideways.
+- **On a phone the filters are one line** (below `sm`), like the section tabs: however many pills or
+  selects a view has, they stay in one line that scrolls sideways inside the toolbar (never the
+  page), with a fade and a chevron at the clipped edge, and the selected pill is scrolled into view.
+  Under a search field the filter line takes its own row; without a search it shares the row with
+  the actions when they fit (at least 10 rem for the filters). Every filter stays reachable: by
+  swiping, by the chevrons, by Tab / ←/→. Filters keep their natural width there (no squeezed
+  selects), and a filter line whose controls are all hidden on a phone (`hidden sm:block`) takes no
+  space. Keep a phone row's actions short so the filters keep the line: a labelled action may become
+  its icon below `sm` with the label kept as its accessible name (the Inbox's "Mark all as read").
+  `SectionToolbar` does all of this; a view only passes `filters`.
 - **A second row:** `below` for active filter chips or a note about the search; it disappears when
   it renders nothing.
 - The view keeps its own behaviour: what the text filters, the debounce, the URL params (`?q=`,
