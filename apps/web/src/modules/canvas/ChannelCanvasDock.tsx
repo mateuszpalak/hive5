@@ -56,7 +56,7 @@ export function ChannelCanvasDock({ channelId, channelName }: { channelId: Id; c
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <ChannelCanvas channelId={channelId} {...(channelName ? { channelName } : {})} layout="panel" onClose={() => canvasPanel.set(null)} />
-      <div className="hidden shrink-0 border-t border-border px-4 py-2 text-right md:block">
+      <div className="hidden shrink-0 border-t border-border-faint px-4 py-2 text-right md:block">
         <Link to="/canvas/$channelId" params={{ channelId }} className="text-xs text-link">
           {t('openFullPage')}
         </Link>

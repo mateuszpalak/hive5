@@ -128,17 +128,61 @@ export function EntityPicker({
   );
 }
 
-export function Section({ title, description, children, actions }: { title: ReactNode; description?: ReactNode; children: ReactNode; actions?: ReactNode }) {
+/** a quiet option tile's look (D69): `bg-surface`, a faint stroke; the chosen one gets the honey stroke, never a tinted fill */
+export function optionTileClass(selected: boolean): string {
+  return cn(
+    'flex min-h-control-lg min-w-0 items-center gap-2 rounded-lg border bg-surface px-3 py-1.5 text-left text-sm font-medium text-fg transition-colors duration-(--motion-exit) outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted',
+    selected ? 'border-accent ring-1 ring-accent/40' : 'border-border-faint enabled:hover:border-border enabled:hover:bg-hover',
+  );
+}
+
+/**
+ * A choice of one from a few options as quiet tiles (a radio group): the trigger kind, the schedule
+ * type. Arrow keys move the choice like native radios; only the chosen tile is a tab stop.
+ */
+export function OptionTiles<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+  className,
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: { id: T; label: ReactNode; icon?: ReactNode }[];
+  className?: string;
+}) {
+  const move = (from: number, dir: 1 | -1, el: HTMLElement) => {
+    const next = (from + dir + options.length) % options.length;
+    onChange(options[next]!.id);
+    (el.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+  };
   return (
-    <section className="rounded-xl border border-border bg-surface">
-      <header className="flex flex-wrap items-start gap-3 border-b border-border px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">{title}</h2>
-          {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
-        </div>
-        {actions}
-      </header>
-      <div className="space-y-4 p-4">{children}</div>
-    </section>
+    <div role="radiogroup" aria-label={label} className={cn('grid gap-2', className)}>
+      {options.map((o, i) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          tabIndex={value === o.id ? 0 : -1}
+          onClick={() => onChange(o.id)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              move(i, 1, e.currentTarget);
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              move(i, -1, e.currentTarget);
+            }
+          }}
+          className={optionTileClass(value === o.id)}
+        >
+          {o.icon}
+          <span className="min-w-0 truncate">{o.label}</span>
+        </button>
+      ))}
+    </div>
   );
 }

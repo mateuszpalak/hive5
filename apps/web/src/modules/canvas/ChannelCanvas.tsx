@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { BookOpenCheck, Columns2, Eye, FileText, History, Pencil, Save, TriangleAlert, X } from 'lucide-react';
+import { BookOpenCheck, CircleAlert, Columns2, Eye, FileText, History, Pencil, Save, TriangleAlert, X } from 'lucide-react';
 import { CANVAS_CONFLICT_CODE, CANVAS_MAX_BYTES, type CanvasConflictDetails, type CanvasDocument, type Id } from '@hive/contracts';
 import { ApiError, useWsTopic } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, Input, Markdown, shortcutTooltip, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
@@ -250,27 +250,35 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
       {mode === 'edit' && draft && (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           {remoteNewer && (
-            <div role="status" className="rounded-lg border border-warning/40 bg-accent-soft/50 p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <TriangleAlert className="size-4 text-warning" />
-                <span className="flex-1">{t('remoteNewer', { revision: canvas.revision, author: actorName(canvas.updatedBy), ago: timeAgo(canvas.updatedAt) })}</span>
-                <Button size="sm" variant="ghost" onClick={() => setShowRemote((v) => !v)}>
-                  {showRemote ? t('hideChanges') : t('showChanges')}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => merge(canvas)}>
-                  {t('mergeNow')}
-                </Button>
+            // a quiet card (docs/DESIGN.md "Chat appearance"): a caution icon and text, no tinted band
+            <div role="status" className="card-quiet px-3 py-2.5 text-sm">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="card-quiet-icon" aria-hidden>
+                  <TriangleAlert className="text-warning" />
+                </span>
+                <span className="min-w-0 flex-1">{t('remoteNewer', { revision: canvas.revision, author: actorName(canvas.updatedBy), ago: timeAgo(canvas.updatedAt) })}</span>
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => setShowRemote((v) => !v)}>
+                    {showRemote ? t('hideChanges') : t('showChanges')}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => merge(canvas)}>
+                    {t('mergeNow')}
+                  </Button>
+                </div>
               </div>
               {showRemote && <DiffView className="mt-3" before={draft.baseBody} after={canvas.body} />}
             </div>
           )}
+          {/* errors are text with a red icon (D15), never a tinted box */}
           {markers && (
-            <p role="alert" className="rounded-lg border border-danger/40 bg-danger-soft p-2 text-sm text-danger">
+            <p role="alert" className="flex items-start gap-2 text-sm text-danger">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
               {t('markers')}
             </p>
           )}
           {tooLarge && (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="flex items-start gap-2 text-sm text-danger">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
               {t('tooLarge')}
             </p>
           )}
@@ -307,7 +315,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
               />
             )}
             {editorView !== 'write' && (
-              <div className="min-h-[50vh] overflow-auto rounded-lg border border-border bg-surface p-4 scrollbar-thin" aria-label={t('preview')}>
+              <div className="min-h-[50vh] overflow-auto rounded-xl bg-fill p-4 scrollbar-thin" aria-label={t('preview')}>
                 {draft.body.trim() ? <Markdown>{draft.body}</Markdown> : <p className="text-sm text-muted">{t('previewEmpty')}</p>}
               </div>
             )}
@@ -350,7 +358,7 @@ function Shell({
 }) {
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', layout === 'page' && 'mx-auto w-full max-w-6xl')}>
-      <header className={cn('flex shrink-0 items-center gap-2 border-b border-border', layout === 'panel' ? 'h-14 px-4' : 'px-4 py-3 sm:px-6')}>
+      <header className={cn('flex shrink-0 items-center gap-2 border-b border-border-faint', layout === 'panel' ? 'h-14 px-4' : 'px-4 py-3 sm:px-6')}>
         <FileText className="size-4 shrink-0 text-muted" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[15px] font-semibold">{title}</h2>

@@ -312,6 +312,14 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   are a grouped `dl` well (the term muted), steps and links are rows, a form (the problem report,
   an item's version and installation) is a `SettingsWell` with its actions in the footer. The
   profile card is the same, without inner hairlines.
+- **The Inbox** (like an issue tracker's): a `ListGroup` of rows in the `ListRow` look (kind icon in
+  `card-quiet-icon`, title, a "from: preview" line, time, unread dot, a `waiting` chip when it needs a
+  decision) on the left; the detail pane on the right is flat (no box, a hairline on its left),
+  sticks while the list scrolls and scrolls its own conversation; on a phone it is a full view with
+  its header pinned on top. Decision content is the module's quiet card; empties are `ListEmpty`.
+- **Version history** (the channel document): the versions are a `ListGroup` (the author's avatar, the time as
+  meta, the selected one `bg-selected`); the diff is flat (counts as muted text, the lines in a `bg-fill` well,
+  only the inserted / deleted lines keep their colours).
 
 ## Empty states
 
@@ -457,6 +465,8 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   a brand-new conversation gets the plush welcome.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
   that before making one stronger.
+- **No composer** (an archived channel or tab, a public channel I only browse): the same quiet inline bar as
+  the imported conversation (`ConversationStateBar`): an icon tile, one line of text, compact actions on the right.
 
 ## Sounds
 
@@ -540,3 +550,8 @@ menu, and on a phone the actions take a second row. The workflow editor's side p
 content plane (hairline `border-border-faint`, sentence-case section headings, wells and lists in
 `bg-fill`); its steps are quiet cards (`bg-surface`, the default stroke, radius 12, no shadow) and the
 selected step is a honey outline, never a fill.
+
+- The knowledge document editor keeps `FormHeader` (D63: back, Cancel, Save rightmost with ⌘/Ctrl+S in its
+  tooltip); its write / preview / side-by-side switch and "Link to a document" sit in one quiet row of
+  compact pills (24 px, a hairline under it) above the text. A row of inline edit fields in a list
+  (a memory entry) becomes a dialog form.

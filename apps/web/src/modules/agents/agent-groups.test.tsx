@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { SidebarGroup } from '@hive/contracts';
+import { setLocalePreference } from '@/lib/i18n';
 import type { AgentDetails } from './types';
 
 let groups: SidebarGroup[] = [];
@@ -126,5 +127,30 @@ describe('agent groups on the overview (U8, D59)', () => {
     expect(blocks.map((b) => b.id)).toEqual([WORKING_GROUP]);
     render(<AgentGroups agents={team} pending={new Map()} query="zzz" noMatch={<p>nic</p>} />);
     expect(screen.getByText('nic')).toBeTruthy();
+  });
+});
+
+describe('agent card skills count', () => {
+  const withSkills = (id: string, name: string, n: number) => ({ ...agent(id, name), skills: Array.from({ length: n }, (_, i) => `s${i}`) }) as unknown as AgentDetails;
+  const team = [withSkills('a1', 'Jeden', 1), withSkills('a2', 'Trzy', 3), withSkills('a3', 'Pięć', 5), withSkills('a4', 'Zero', 0)];
+
+  it('uses the plural forms of the active language', () => {
+    render(<AgentGroups agents={team} pending={new Map()} query="" />);
+    expect(screen.getByText('1 skill')).toBeTruthy();
+    expect(screen.getByText('3 skille')).toBeTruthy();
+    expect(screen.getByText('5 skilli')).toBeTruthy();
+    expect(screen.queryByText(/skill\(i\)/)).toBeNull();
+    cleanup();
+
+    setLocalePreference('en');
+    try {
+      render(<AgentGroups agents={team} pending={new Map()} query="" />);
+      expect(screen.getByText('1 skill')).toBeTruthy();
+      expect(screen.getByText('3 skills')).toBeTruthy();
+      expect(screen.getByText('5 skills')).toBeTruthy();
+      expect(screen.queryByText(/^0 skill/)).toBeNull();
+    } finally {
+      setLocalePreference('pl');
+    }
   });
 });
