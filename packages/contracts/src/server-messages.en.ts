@@ -22,6 +22,7 @@ export const SERVER_MESSAGES_EN = {
   onlyOwnerChangeOwnerRole: 'Only an owner can change the owner role',
   organizationMustLeastOneOwner: 'The organization must have at least one owner',
   cannotRemoveYourselfOrganization: 'You cannot remove yourself from the organization',
+  onlyAdminProjectRepository: 'Only an admin can add a repository to a project',
   onlyOwnerRemoveOwner: 'Only an owner can remove an owner',
   noSuchPendingInvite: 'No such pending invite',
   projectIdentifierAlreadyExists: 'A project with the identifier "{slug}" already exists',

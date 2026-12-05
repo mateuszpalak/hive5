@@ -379,7 +379,7 @@ function CommandLine({ command }: { command: string }) {
 type PairStep = { kind: 'starting' } | { kind: 'confirm'; pairing: PairingStartResponse } | { kind: 'activating' } | { kind: 'error'; message: string };
 
 /** One-click pairing of this desktop: the app asks, the user confirms the code, the token goes to the keychain. */
-function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { user } = useSession();
   const [step, setStep] = useState<PairStep>({ kind: 'starting' });
   const [name, setName] = useState('');

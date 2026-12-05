@@ -15,6 +15,8 @@ export interface SessionValue {
   org: OrgWithRole;
   orgs: OrgWithRole[];
   projects: Project[];
+  /** D76: the project list has loaded (an empty `projects` then really means "no project") */
+  projectsReady: boolean;
   /** current project or null = all projects */
   project: Project | null;
   setOrg(orgId: string): void;
@@ -108,6 +110,7 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
       org,
       orgs: me.orgs,
       projects,
+      projectsReady: projectsQuery.isSuccess,
       project,
       setOrg: (orgId) => {
         setApiOrg(orgId);
@@ -117,7 +120,7 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
       updateSettings,
       hasRole: (role) => roleAtLeast(org.role, role),
     }),
-    [me, org, projects, project, updateSettings, qc],
+    [me, org, projects, projectsQuery.isSuccess, project, updateSettings, qc],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
