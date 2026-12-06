@@ -72,6 +72,30 @@ export function SidebarLink({
   );
 }
 
+/**
+ * D80: a two-line link row (a session in the Agents sidebar): the name, and below it a muted
+ * detail (status, worktree). `title` is the full text for a hover (a long path).
+ */
+export function SidebarDetailLink({ to, active, icon, label, detail, title }: { to: string; active: boolean; icon?: ReactNode; label: ReactNode; detail?: ReactNode; title?: string }) {
+  return (
+    <Link
+      to={to as never}
+      aria-current={active ? 'page' : undefined}
+      {...(title ? { title } : {})}
+      className={cn(
+        'flex w-full items-center gap-2 min-h-control-md rounded-lg px-2 py-1 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        active ? 'bg-selected text-sidebar-ink' : 'hover:bg-hover',
+      )}
+    >
+      {icon && <span className="flex size-5 shrink-0 items-center justify-center text-sidebar-muted [&>svg]:size-4">{icon}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{label}</span>
+        {detail && <span className="block truncate text-xs text-sidebar-muted">{detail}</span>}
+      </span>
+    </Link>
+  );
+}
+
 /** A titled group of `SidebarLink`s: the section's own navigation (views, sub-pages, categories). */
 export function SidebarNavGroup({ label, children }: { label?: ReactNode; children: ReactNode }) {
   return (

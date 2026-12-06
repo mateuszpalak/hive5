@@ -2,6 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { Laptop, Network, SquareTerminal } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
+import { DeviceSessionsSlot } from './DeviceSessionsSlot';
 import { LocalNoticeWatcher } from './HerdrNotices';
 import { HostRunnerSteps } from './HostRunner';
 import { OnboardingDeviceStep } from './OnboardingDeviceStep';
@@ -22,6 +23,8 @@ export default defineWebModule({
     'devices.hostRunner': [{ id: 'runners.host-runner', order: 10, component: HostRunnerSteps }],
     // D76: the onboarding's "Add a device to run agents" step
     'onboarding.device': [{ id: 'runners.onboarding-device', order: 10, component: OnboardingDeviceStep }],
+    // D80: Orca / Rex / herdr sessions in the device groups of the Agents sidebar
+    'agents.device.sessions': [{ id: 'runners.device-sessions', order: 10, component: DeviceSessionsSlot }],
   },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/import/claude-code', component: lazyRouteComponent(() => import('./ClaudeImportPage'), 'ClaudeImportPage') }),

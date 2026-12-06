@@ -343,6 +343,9 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     model: z.string().max(200).nullable(),
     runner: z.string().max(200),
     cwd: z.string().max(4000).nullable(),
+    /** D80: absent on older servers */
+    branch: z.string().max(255).nullable().optional(),
+    repoName: z.string().max(500).nullable().optional(),
     eventCount: z.number().int().nonnegative(),
     /** unknown runtime → null (not shown) */
     runtime: tolerantEnum(['sdk', 'core', 'device'], null).nullable().optional(),
