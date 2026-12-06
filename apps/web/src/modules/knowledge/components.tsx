@@ -35,12 +35,12 @@ export const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode
 
 /**
  * The Knowledge section's one width (D69): the header and the tabs keep it on every tab, so the title
- * never jumps; Documents needs the full width (tree pane + list), the narrower tabs left-align their
- * column inside it (`KNOWLEDGE_CONTENT` + a max width).
+ * never jumps. Since D78 it is the centered `wide` column every list page uses (Agents, Workflows,
+ * Automations); the narrower tabs left-align their column inside it (`KNOWLEDGE_CONTENT` + a max width).
  */
-export const KNOWLEDGE_WIDTH: PageWidth = 'full';
+export const KNOWLEDGE_WIDTH: PageWidth = 'wide';
 /** the frame of a narrower tab's content: the section's width and padding; put a `max-w-*` column inside */
-export const KNOWLEDGE_CONTENT = 'mx-auto w-full p-4 sm:p-6';
+export const KNOWLEDGE_CONTENT = 'mx-auto w-full max-w-6xl p-4 sm:p-6';
 
 /** Header + the section's tabs (Documents, Code, My memory, Project rules, MCP; D59), shared by every knowledge page. */
 export function KnowledgeHeader({ section, title, description, actions }: { section: Section; title?: ReactNode; description?: ReactNode; actions?: ReactNode }) {

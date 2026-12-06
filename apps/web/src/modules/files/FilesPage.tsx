@@ -105,53 +105,55 @@ export function FilesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader width="full" title={t('nav')} description={t('page.description')} />
+      <PageHeader width="wide" title={t('nav')} description={t('page.description')} />
       <NavTabs<FilesTab>
-        width="full"
+        width="wide"
         label={t('tabs.label')}
         value={tab}
         items={FILE_TABS.map(({ id, label, icon }) => ({ id, label, icon, to: '/files', ...(id === 'all' ? {} : { search: { kind: id } }) }))}
       />
-      <SectionToolbar width="full" search={{ value: text, onChange: setText, placeholder: t('search.placeholder'), label: t('search.label'), hint: t('search.hint') }} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-        {list.isLoading ? (
-          <div className="grid place-items-center py-16">
-            <Spinner />
-          </div>
-        ) : list.isError ? (
-          <ListEmpty action={<Button onClick={() => void list.refetch()}>{t('retry')}</Button>}>{t('loadFailed')}</ListEmpty>
-        ) : items.length === 0 ? (
-          q || tab !== 'all' ? (
-            <ListEmpty>{t('noResultsHint')}</ListEmpty>
-          ) : (
-            // the very first visit, nothing shared yet: a brand moment (D68 / D69)
-            <EmptyState icon={<Paperclip />} title={t('empty')} description={t('emptyHint')} />
-          )
-        ) : (
-          <>
-            {/* D69: images are a picture grid (the thumbnails are the point); every other view is a grouped list */}
-            {tab === 'image' ? (
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3" aria-label={t('list.label')}>
-                {items.map((item) => (
-                  <FileTile key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
-                ))}
-              </ul>
+      <SectionToolbar width="wide" search={{ value: text, onChange: setText, placeholder: t('search.placeholder'), label: t('search.label'), hint: t('search.hint') }} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6">
+          {list.isLoading ? (
+            <div className="grid place-items-center py-16">
+              <Spinner />
+            </div>
+          ) : list.isError ? (
+            <ListEmpty action={<Button onClick={() => void list.refetch()}>{t('retry')}</Button>}>{t('loadFailed')}</ListEmpty>
+          ) : items.length === 0 ? (
+            q || tab !== 'all' ? (
+              <ListEmpty>{t('noResultsHint')}</ListEmpty>
             ) : (
-              <ListGroup aria-label={t('list.label')}>
-                {items.map((item) => (
-                  <FileRow key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
-                ))}
-              </ListGroup>
-            )}
-            {list.hasNextPage && (
-              <div className="mt-4 flex justify-center">
-                <Button variant="outline" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-                  {t('showMore')}
-                </Button>
-              </div>
-            )}
-          </>
-        )}
+              // the very first visit, nothing shared yet: a brand moment (D68 / D69)
+              <EmptyState icon={<Paperclip />} title={t('empty')} description={t('emptyHint')} />
+            )
+          ) : (
+            <>
+              {/* D69: images are a picture grid (the thumbnails are the point); every other view is a grouped list */}
+              {tab === 'image' ? (
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3" aria-label={t('list.label')}>
+                  {items.map((item) => (
+                    <FileTile key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
+                  ))}
+                </ul>
+              ) : (
+                <ListGroup aria-label={t('list.label')}>
+                  {items.map((item) => (
+                    <FileRow key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
+                  ))}
+                </ListGroup>
+              )}
+              {list.hasNextPage && (
+                <div className="mt-4 flex justify-center">
+                  <Button variant="outline" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                    {t('showMore')}
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
       <PreviewDialog item={preview} author={preview ? nameOf(preview) : ''} onClose={() => setPreview(null)} />
     </div>

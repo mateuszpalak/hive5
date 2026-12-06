@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, LogOut } from 'lucide-react';
-import { channelRouterSettings } from '@hive/contracts';
-import { ModuleSlot, slotEntries, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Disclosure, Field, Input, Select, Textarea, toast } from '@/ui';
+import { useSession } from '@/shell';
+import { Button, ConfirmDialog, Field, Input, Select, Textarea, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
-import { RouterSettings } from '../dialogs/RouterSettings';
 import { TtlField } from '../dialogs/TtlField';
 import type { ChannelSummary } from '../types';
 import { kindSentence } from './fields';
@@ -82,19 +80,19 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
 }
 
 /**
- * The channel's options (PLQ-464), in the "Channel details" dialog opened from the header's name
- * and its "…" menu (D61): the channel's settings, how its agents work (answers without an
- * @mention, autonomy, runner), and leaving or archiving (both confirmed). Notifications are the
- * header's bell, members its Members button, the chat look Settings → Appearance (D75).
+ * The channel's options (PLQ-464), in the "Channel settings" dialog opened from the header's name
+ * and its "…" menu (D61, D78): the channel's settings (name, topic, project, temporary channel) and
+ * leaving or archiving (both confirmed). Nothing else (D78): the autonomy level is the header's
+ * chip, the chain brake Settings → Agents, notifications the bell, members the Members button, the
+ * chat look Settings → Appearance (D75).
  */
-export function ChannelOptions({ channel, canManage, canWrite }: { channel: ChannelSummary; canManage: boolean; canWrite: boolean }) {
+export function ChannelOptions({ channel, canManage }: { channel: ChannelSummary; canManage: boolean }) {
   const { org, projects } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState<null | 'leave' | 'archive'>(null);
   const archived = Boolean(channel.archivedAt);
 
-  const members = useQuery({ queryKey: chatKeys.members(channel.id), queryFn: () => chatApi.members(channel.id) });
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
     void qc.invalidateQueries({ queryKey: chatKeys.channel(channel.id) });
@@ -123,9 +121,7 @@ export function ChannelOptions({ channel, canManage, canWrite }: { channel: Chan
 
   const canLeave = channel.isMember && !channel.isDefault;
   const canArchive = canManage && !channel.isDefault;
-  const router = channelRouterSettings(channel.agentRouter);
   const project = channel.projectId ? projects.find((p) => p.id === channel.projectId) : undefined;
-  const slotProps = { channelId: channel.id, channelName: channel.name, canWrite, archived, projectId: channel.projectId };
 
   return (
     <div className="space-y-4">
@@ -138,25 +134,7 @@ export function ChannelOptions({ channel, canManage, canWrite }: { channel: Chan
         </p>
       </div>
 
-      <div className="divide-y divide-border border-y border-border">
-        {canManage && (
-          <Disclosure title={tr('channel.settings')} storageKey="chat.options.settings">
-            <ChannelSettingsForm channel={channel} />
-          </Disclosure>
-        )}
-
-        {/* idea F3: opt-in answers without an @mention */}
-        <Disclosure
-          title={tr('channel.router')}
-          trailing={<Badge tone={router.enabled ? 'success' : 'neutral'}>{router.enabled ? tr('channel.on') : tr('channel.off')}</Badge>}
-          storageKey="chat.options.router"
-        >
-          <RouterSettings channel={channel} canManage={canManage} members={members.data} />
-        </Disclosure>
-
-        {/* other modules' sections (the agents module: the channel's autonomy level) */}
-        {slotEntries('channel.options').length > 0 && <ModuleSlot name="channel.options" props={slotProps} />}
-      </div>
+      {canManage && <ChannelSettingsForm channel={channel} />}
 
       {(canLeave || canArchive) && (
         <div className="flex flex-wrap gap-2">

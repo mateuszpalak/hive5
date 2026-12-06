@@ -28,7 +28,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
-import { chainCostLine, ChainBrakeCard, ChainBrakePanel, ChannelChainBrakeRow, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
+import { chainCostLine, ChainBrakeCard, ChainBrakePanel, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
 
 const now = Date.parse('2026-11-28T12:00:00Z');
 const pause: LimitPause = {
@@ -233,45 +233,6 @@ describe('ChainBrakeCard', () => {
     expect(chain.textContent).toContain('czeka');
     fireEvent.click(screen.getByRole('button', { name: 'Kontynuuj (+6)' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/chain-brakes/b1/decide', { action: 'continue' }));
-  });
-});
-
-describe('ChannelChainBrakeRow (PLQ-601)', () => {
-  const settings = {
-    org: { maxRuns: 6, maxFiveHourPercent: 15 },
-    orgIsDefault: true,
-    channels: [{ channelId: 'c2', channelName: 'nocne', limits: { maxRuns: 3, maxFiveHourPercent: 5 } }],
-  };
-  beforeEach(() => get.mockResolvedValue({ settings }));
-  afterEach(() => {
-    cleanup();
-    get.mockReset();
-    session = { ...session, admin: false };
-  });
-
-  it('shows the organization setting read-only; admins get the link to Settings → Chain brake', async () => {
-    session = { ...session, admin: true };
-    wrap(<ChannelChainBrakeRow channelId="c1" channelName="ogolny" canWrite archived={false} />);
-    expect(await screen.findByText('Ustawienie organizacji')).toBeTruthy();
-    expect(screen.getByText('6 przebiegów · 15% okna 5 h')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/api/agents/chain-settings');
-    expect(screen.getByRole('link', { name: 'Zmień w Ustawieniach → Hamulec łańcucha agentów' }).getAttribute('href')).toBe('/settings?tab=agents-chain-brake');
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.queryByRole('spinbutton')).toBeNull();
-  });
-
-  it("shows the channel's exception; members see who changes it, without a link", async () => {
-    wrap(<ChannelChainBrakeRow channelId="c2" channelName="nocne" canWrite archived={false} />);
-    expect(await screen.findByText('Wyjątek kanału')).toBeTruthy();
-    expect(screen.getByText('3 przebiegów · 5% okna 5 h')).toBeTruthy();
-    expect(screen.queryByRole('link')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Hamulec łańcucha agentów' }).textContent).toContain('Zmienia to administrator w Ustawieniach → Hamulec łańcucha agentów.');
-  });
-
-  it('renders nothing for an archived channel', () => {
-    const { container } = wrap(<ChannelChainBrakeRow channelId="c1" channelName="ogolny" canWrite={false} archived />);
-    expect(container.textContent).toBe('');
-    expect(get).not.toHaveBeenCalled();
   });
 });
 
