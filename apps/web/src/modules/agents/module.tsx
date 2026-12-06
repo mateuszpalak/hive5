@@ -29,6 +29,7 @@ import './types';
 import { agentsMessages } from './messages';
 import { continueMessages } from './continue.messages';
 import { RunEndPanel } from './RunEndPanel';
+import { AgentSessionsSection } from './SessionsSidebar';
 
 const { t } = agentsMessages;
 
@@ -54,6 +55,8 @@ export default defineWebModule({
       useBadge: useAgentsWaiting,
     },
   ],
+  // D80: what works on each of my devices right now (runs and other tools' sessions, with their worktree)
+  sidebarSections: [{ id: 'agents.sessions', nav: '/agents', order: 10, component: AgentSessionsSection }],
   settingsPanels: [
     {
       id: 'ai-accounts',

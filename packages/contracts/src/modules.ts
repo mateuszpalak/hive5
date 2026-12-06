@@ -72,6 +72,10 @@ export interface AgentRunDetails extends AgentRun {
   model: string | null;
   runner: string;
   cwd: string | null;
+  /** D80: the git branch of the run's worktree; null / absent = not recorded, detached or an older server */
+  branch?: string | null;
+  /** D80: the name of the project repository the run works in (only `GET /api/agents/runs/active`) */
+  repoName?: string | null;
   eventCount: number;
   /** v2: execution runtime (absent for runs recorded before hive5-core) */
   runtime?: AgentRunRuntime | null;

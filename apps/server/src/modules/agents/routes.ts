@@ -290,6 +290,25 @@ export function registerRoutes(
   });
 
   /**
+   * D80: the runs the viewer pays for that are still active (queued, running, blocked, waiting for a
+   * device), with their worktree (`cwd`, `branch`, `repoName`): the Agents section of the sidebar
+   * groups them by the device they run on. Same visibility as every run list (D11: a DM run's
+   * content only for its members; others get the redacted run).
+   */
+  app.get('/runs/active', member, async (req) => {
+    const org = auth.org(req);
+    const userId = auth.user(req).id;
+    const rows = await repo.listActiveRunsOfPayer(db, { orgId: org.id, userId });
+    const seen = await access.levels(userId, rows, org.role);
+    return {
+      runs: await repo.withPayers(
+        db,
+        seen.map(({ run, level }) => (level === 'content' ? run : redactRun(run, level))),
+      ),
+    } satisfies AgentRunsResponse;
+  });
+
+  /**
    * Idea W1: one-line summaries ("5 steps · Files, Terminal · 12 s") of the runs behind agent
    * replies on a chat page. Steps and tools only for those who may read the run (access.ts, its
    * participants); a reader of the channel who is not one gets "worked 12 s" without the steps

@@ -199,6 +199,8 @@ async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<v
     const commit = await local.commit(repo, { tree: snap.tree, parent: snap.head, message: 'Hive5: state before the agent turn', ref: `refs/hive/runs/${runId}` });
     dev.send({ t: 'run.snapshot', runId, cwd: repo, commit, head: snap.head, branch: 'main' });
     await waitFor(async () => (await t.db<{ startCommit: string | null }[]>`SELECT start_commit FROM agent_runs WHERE id = ${runId}`)[0]?.startCommit === commit);
+    // D80: the snapshot's branch is the run's branch (the Agents sidebar shows it)
+    expect((await t.db<{ branch: string | null }[]>`SELECT branch FROM agent_runs WHERE id = ${runId}`)[0]?.branch).toBe('main');
   }
   await edit();
   dev.send({ t: 'run.done', runId, seq: 1, status: 'succeeded', result: 'Done', error: null });

@@ -277,6 +277,8 @@ interface RunRow {
   /** PLQ-562: the network the run got; null = not recorded */
   network: AgentRunNetwork | null;
   cwd: string | null;
+  /** D80: the git branch the run works on (migration 289); null = not recorded / detached */
+  branch: string | null;
   providerSessionId: string | null;
   result: string | null;
   error: string | null;
@@ -342,6 +344,8 @@ export async function updateRun(
   patch: Partial<{
     status: RunStatus;
     cwd: string;
+    /** D80: the git branch of the run's worktree (null = none / detached) */
+    branch: string | null;
     /** PLQ-458: the project repository the run works in (null = none) */
     repoId: Id | null;
     providerSessionId: string | null;
@@ -369,6 +373,7 @@ export async function updateRun(
   if (patch.runnerJob !== undefined) values['runnerJob'] = patch.runnerJob === null ? null : db.json(patch.runnerJob as never);
   if (patch.status) values['status'] = patch.status;
   if (patch.cwd !== undefined) values['cwd'] = patch.cwd;
+  if (patch.branch !== undefined) values['branch'] = patch.branch;
   if (patch.repoId !== undefined) values['repoId'] = patch.repoId;
   if (patch.providerSessionId !== undefined) values['providerSessionId'] = patch.providerSessionId;
   if (patch.result !== undefined) values['result'] = patch.result;
@@ -381,7 +386,7 @@ export async function updateRun(
   else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
 }
 
-const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, network, cwd, provider_session_id,
+const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, network, cwd, branch, provider_session_id,
   result, error, usage, event_count, started_at, finished_at, provenance, plan_phase, runner_wait_until, project_id`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
@@ -530,6 +535,22 @@ export async function activeRunsOf(db: Queryable, agentId: Id, channelId?: Id | 
     SELECT id, context ->> 'channelId' AS channel_id FROM agent_runs
     WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked', 'waiting_for_runner')
     ORDER BY (context ->> 'channelId') IS NOT DISTINCT FROM ${channelId ?? null} DESC, started_at DESC`;
+}
+
+/**
+ * D80: the active runs one person pays for in the org (`coalesce(executor, acting)`: under D60 they
+ * run on that person's own devices), newest first, with the name of the project repository they
+ * work in. Owner commands are left out like in every run list.
+ */
+export async function listActiveRunsOfPayer(db: Queryable, input: { orgId: Id; userId: Id; limit?: number }): Promise<(AgentRunDetails & { repoName: string | null })[]> {
+  const rows = await db<(RunRow & { repoName: string | null })[]>`
+    SELECT ${db.unsafe(RUN_COLS.replace(/(^|,\s*)(\w+)/g, '$1r.$2'))}, pr.name AS repo_name
+    FROM agent_runs r LEFT JOIN project_repos pr ON pr.id = r.repo_id
+    WHERE r.org_id = ${input.orgId} AND coalesce(r.executor_user_id, r.acting_user_id) = ${input.userId}
+      AND r.status IN ('queued', 'running', 'blocked', 'waiting_for_runner')
+      AND NOT (r.context ? 'ownerCommand')
+    ORDER BY r.started_at DESC LIMIT ${Math.min(input.limit ?? 50, 100)}`;
+  return rows.map((row) => ({ ...toRun(row), repoName: row.repoName }));
 }
 
 export async function activeRunStatuses(db: Queryable, agentId: Id): Promise<RunStatus[]> {

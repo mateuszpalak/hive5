@@ -132,7 +132,10 @@ export function redactRun<T extends AgentRun>(run: T, view: RunPrivateView): T {
   const context = kept as AgentRunContext;
   // the working directory names the task / project checkout: a detail of the work, not of the run
   const cwd = 'cwd' in run ? { cwd: null } : {};
-  return { ...run, ...cwd, prompt: '', result: null, error: view === 'usage' ? run.error : null, context, privateView: view };
+  // D80: so do its branch and repository
+  const branch = 'branch' in run ? { branch: null } : {};
+  const repoName = 'repoName' in run ? { repoName: null } : {};
+  return { ...run, ...cwd, ...branch, ...repoName, prompt: '', result: null, error: view === 'usage' ? run.error : null, context, privateView: view };
 }
 
 /** a DM / group DM is readable only by its members (never through an admin override) */

@@ -93,10 +93,11 @@ describe('section sub-items', () => {
     expect(sectionBlocks(null, blocks)).toEqual([]);
   });
 
-  it('nests entity lists only under Chat and Tasks; every other section has tabs on its screen (D59)', () => {
+  it('nests entity lists only under Chat, Tasks and Agents; every other section has tabs on its screen (D59, D80)', () => {
     expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.people', 'chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
-    for (const item of allNavItems.filter((i) => i.to !== '/chat' && i.to !== '/tasks')) expect(sectionBlocks(item.to), item.to).toEqual([]);
+    expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.sessions']);
+    for (const item of allNavItems.filter((i) => !['/chat', '/tasks', '/agents'].includes(i.to))) expect(sectionBlocks(item.to), item.to).toEqual([]);
     // pages outside every section have none: the sidebar lists every section anyway
     expect(sectionBlocks(FALLBACK_NAV_ITEM.to)).toEqual([]);
   });
