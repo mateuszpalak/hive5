@@ -51,10 +51,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('project.created', async ({ project, createdBy }) => {
     await service.seedProject(project.id, createdBy ?? null);
   });
-  // PLQ-459 (D36): a channel that moved to another project loses its default board of the old one
-  ctx.bus.on('chat.channel.updated', async ({ channel }) => {
-    await service.onChannelUpdated(channel);
-  });
   ctx.bus.on('workflow.run.updated', async ({ run }) => {
     await service.onWorkflowRunUpdated(run);
   });

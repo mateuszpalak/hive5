@@ -359,6 +359,7 @@ follows in code and product), **links**.
 - **Consequences:** migration 117; routed replies show why they answered; the chain brake (D19)
   applies to routed turns.
 - **Links:** PR #46.
+- **Superseded by D79.**
 
 <a id="d19"></a>
 ## D19 (2026-11-28) Limit pause at 95 % and the agent chain brake
@@ -798,6 +799,7 @@ follows in code and product), **links**.
   by the agent, PLQ-454 code index per repo, PLQ-455 Hive5 Core path per repo, PLQ-456 Linear
   team→board, PLQ-457 webhooks and CI checks per repo, PLQ-458 file rules per repo, PLQ-459
   a channel's default board, PLQ-460 context cleanup.
+- **The channel default board part is superseded by D79.**
 
 <a id="d37"></a>
 ## D37 (2026-11-29) Hive5 Core is `hive5-core` everywhere, no backward compatibility
@@ -2324,3 +2326,32 @@ follows in code and product), **links**.
   server routes for the router and channel boards stay. A real limits refresh would need a device
   RPC (`docs/HIVE5-CORE.md`), not decided here.
 - **Links:** D18, D60, D61, D69, D75, D76.
+
+<a id="d79"></a>
+## D79 (2026-12-06) Remove the channel router and the channel default board
+
+- **Context:** the owner, 2026-12-06 (chat, no Linear issue), after D78 took both settings out of
+  the channel's settings: "I don't think it is needed at all, not in Settings or anywhere", then
+  "yes, remove it" for removing them from the server and the database too.
+- **Decision:**
+  - **No replies without an @mention.** The opt-in channel router (idea F3, D18) is removed: in a
+    channel an agent answers only when someone @mentions it (a DM with an agent works as before).
+    The router code, `PATCH /channels/:id { agentRouter }`, `GET /channels/:id/router-log`, the
+    `channel-router` capability, `ChannelRouterSettings` and the "answers without an @mention,
+    because…" note on replies are gone. The quick judge call (`agents.quickJudge`), which the
+    workflow draft and review use, stays (its types move to `quick-judge.ts` in contracts).
+  - **No channel default board.** PLQ-459's per-channel default board (D36) is removed:
+    `/api/tasks/channels/:id/board`, `tasks.getChannelBoard`, the `task.channel_board.updated`
+    event and `CreateTaskInput.channelId`. A task from a chat message lands on the board picked in
+    the dialog (the person's last board, else the project's default board). The `channel-boards`
+    capability is retired (older clients gate the default board UI on it, so they hide it) and the
+    new `task-board-choice` says that `boardId` is accepted when creating a task from a message;
+    the contract revision stays 1.
+- **Data:** migration `126_chat_drop_agent_router.sql` drops `chat_channels.agent_router` and
+  `chat_router_decisions` (every channel's router setting and log); `413_tasks_drop_channel_boards.sql`
+  drops `task_channel_boards` (every channel's default board). Messages and tasks are kept: old
+  routed replies stay as ordinary agent messages, tasks stay on the boards they are on.
+- **Consequences:** an older client hides the router and the default board (their capabilities are
+  gone) and offers no board choice in "Create a task" against a newer server; `agentRouter` it may
+  still send is ignored. Supersedes D18 and the channel default board part of D36.
+- **Links:** D18, D36, D78.
