@@ -34,8 +34,6 @@ export const SERVER_CAPABILITIES = [
   'herdr',
   /** agents ask with choice cards (`ask_choices`, `POST /api/chat/messages/:id/choice`) */
   'choice-cards',
-  /** idea F3: opt-in router for channel messages without an @mention (`channel.agentRouter`) */
-  'channel-router',
   /** F7: agent runs pause at the payer's limit (`/api/agents/limit-pauses`) */
   'limit-pause',
   /** F12: the agent chain brake (`/api/agents/chain-brakes`) */
@@ -84,8 +82,12 @@ export const SERVER_CAPABILITIES = [
   'repo-webhooks',
   /** PLQ-458 (D36): file "Always allow" rules belong to one repository (`repoId` on rules and on rule options) */
   'permission-rules-repo',
-  /** PLQ-459 (D36): a channel's default board (`/api/tasks/channels/:id/board`, `boardId` on "Create a task from the conversation") */
-  'channel-boards',
+  /**
+   * PLQ-459 (D36): `boardId` on "Create a task from the conversation" (`GET /api/chat/task-boards`).
+   * D79 retired `channel-boards` (it also meant a channel's default board, now gone), so clients
+   * that still gate that UI on it hide it.
+   */
+  'task-board-choice',
   /** PLQ-477: org invites and member removal (`/api/orgs/:orgId/invites`, `DELETE /api/orgs/:orgId/members/:userId`) */
   'org-invites',
   /** PLQ-437: worktrees of merged PRs are removed or offered for removal (`/api/agents/worktree-cleanups`) */

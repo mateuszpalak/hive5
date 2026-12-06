@@ -1,20 +1,5 @@
 import type { ChatChannelMemberRole, ChatChannelView } from '@hive/contracts';
-import type {
-  Actor,
-  AgentStatusLine,
-  Attachment,
-  Channel,
-  ChannelBoard,
-  ChatConversationSummary,
-  Id,
-  IsoDate,
-  Mention,
-  Message,
-  Reaction,
-  Reminder,
-  ThreadSubscriptionState,
-  Transcript,
-} from '@hive/contracts';
+import type { Actor, AgentStatusLine, Attachment, Channel, ChatConversationSummary, Id, IsoDate, Mention, Message, Reaction, Reminder, ThreadSubscriptionState, Transcript } from '@hive/contracts';
 
 /** Mirrors apps/server/src/modules/chat/types.ts (wire format of /api/chat). */
 export type ChannelMemberRole = ChatChannelMemberRole;
@@ -153,7 +138,6 @@ export interface TaskOptions {
 /** PLQ-459 (D36): `GET /api/chat/task-boards` */
 export interface TaskBoardsResponse {
   boards: { id: Id; name: string; isDefault: boolean }[];
-  channelBoard: ChannelBoard | null;
 }
 
 export type { Mention, Reaction, Transcript };

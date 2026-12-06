@@ -29,7 +29,7 @@ export function defaultTitle(body: string): string {
 export function CreateTaskDialog({ message, channel, onClose }: { message: ChatMessage | null; channel: ChannelSummary | undefined; onClose: () => void }) {
   const { org, projects, project, settings } = useSession();
   const boardsSupported = useServerCapability('task-boards') === true;
-  const channelBoardsSupported = useServerCapability('channel-boards') === true;
+  const boardChoiceSupported = useServerCapability('task-board-choice') === true;
   const navigate = useNavigate();
   const open = message !== null;
   const hasThread = !!message && (message.threadId !== null || message.replyCount > 0);
@@ -39,26 +39,17 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
   const [projectId, setProjectId] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('none');
   const [handoff, setHandoff] = useState('');
-  // PLQ-459 (D36): '' = not chosen yet (filled with the channel's board, the last board or the default board)
+  // PLQ-459 (D36): '' = not chosen yet (filled with the last board or the default board)
   const [boardId, setBoardId] = useState('');
-  const [projectTouched, setProjectTouched] = useState(false);
   const [boardTouched, setBoardTouched] = useState(false);
 
-  const channelId = channel?.id ?? message?.channelId ?? '';
-  const channelBoard = useQuery({
-    queryKey: chatKeys.channelBoard(org.id, channelId),
-    queryFn: () => chatApi.taskBoards({ channelId }),
-    enabled: open && channelBoardsSupported && Boolean(channelId),
-    staleTime: 30_000,
-  });
   const boards = useQuery({
     queryKey: chatKeys.taskBoards(org.id, projectId),
     queryFn: () => chatApi.taskBoards({ projectId }),
-    enabled: open && boardsSupported && channelBoardsSupported && Boolean(projectId),
+    enabled: open && boardsSupported && boardChoiceSupported && Boolean(projectId),
     staleTime: 30_000,
   });
   const boardOptions = boards.data?.boards ?? [];
-  const linked = channelBoard.data?.channelBoard ?? null;
 
   useEffect(() => {
     if (!message) return;
@@ -68,22 +59,15 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
     setPriority('none');
     setHandoff('');
     setBoardId('');
-    setProjectTouched(false);
     setBoardTouched(false);
-    setProjectId(defaultTaskProject({ channelProjectId: channel?.projectId, channelBoard: linked, currentProjectId: project?.id, projectIds: projects.map((p) => p.id) }));
+    setProjectId(defaultTaskProject({ channelProjectId: channel?.projectId, currentProjectId: project?.id, projectIds: projects.map((p) => p.id) }));
   }, [message?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // the channel's board arrived after the dialog opened: start in its project (channels without a project)
-  useEffect(() => {
-    if (!open || projectTouched || !linked || channel?.projectId) return;
-    if (projects.some((p) => p.id === linked.projectId)) setProjectId(linked.projectId);
-  }, [open, projectTouched, linked?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open || boardTouched) return;
-    setBoardId(defaultTaskBoard({ projectId, boards: boardOptions, channelBoard: linked, lastBoard: settings.tasks?.lastBoard?.[projectId] }) ?? '');
+    setBoardId(defaultTaskBoard({ boards: boardOptions, lastBoard: settings.tasks?.lastBoard?.[projectId] }) ?? '');
     // boardTouched is a dependency: reopening resets it after this effect already ran with the old value
-  }, [open, boardTouched, projectId, boards.data, linked?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, boardTouched, projectId, boards.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const options = useQuery({ queryKey: chatKeys.taskOptions(org.id), queryFn: chatApi.taskOptions, enabled: open, staleTime: 60_000 });
   const transcript = useQuery({
@@ -153,7 +137,6 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
                   value={projectId}
                   onChange={(e) => {
                     setProjectId(e.target.value);
-                    setProjectTouched(true);
                     setBoardTouched(false);
                   }}
                 >
@@ -178,7 +161,7 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
             </Field>
           </div>
           {boardOptions.length > 1 && (
-            <Field label={tr('task.board')} help={linked && linked.projectId === projectId && boardId === linked.boardId ? tr('task.defaultBoard') : undefined}>
+            <Field label={tr('task.board')}>
               {(p) => (
                 <Select
                   {...p}

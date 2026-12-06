@@ -3,7 +3,6 @@ import type {
   Actor,
   AnswerChoiceBody,
   ChannelNotificationLevel,
-  ChannelRouterSettings,
   ChatConversationSummary,
   CreateDecisionTokenBody,
   DecisionTokenInfo,
@@ -61,9 +60,8 @@ export const chatKeys = {
   transcript: (messageId: Id, thread: boolean) => ['chat', 'transcript', messageId, thread] as const,
   search: (orgId: Id, q: unknown) => ['chat', 'search', orgId, q] as const,
   taskOptions: (orgId: Id) => ['chat', 'task-options', orgId] as const,
-  /** PLQ-459: boards of a project / the channel's default board for "Create a task from the conversation" */
+  /** PLQ-459: boards of a project for "Create a task from the conversation" */
   taskBoards: (orgId: Id, projectId: Id) => ['chat', 'task-boards', orgId, 'project', projectId] as const,
-  channelBoard: (orgId: Id, channelId: Id) => ['chat', 'task-boards', orgId, 'channel', channelId] as const,
   attachmentConfig: () => ['chat', 'attachments', 'config'] as const,
   /** "Attach → From Files": files shared in my conversations, searched by name and content */
   sharedFiles: (orgId: Id, q: string) => ['chat', 'attachments', 'shared', orgId, q] as const,
@@ -89,7 +87,7 @@ export const chatApi = {
   channel: (id: Id) => api.get<ChannelDetails>(`${B}/channels/${id}`),
   createChannel: (body: { name: string; kind: 'public' | 'private'; topic?: string; projectId?: Id | null; members?: Mention[]; ttlDays?: number | null }) =>
     api.post<{ channel: ChannelSummary }>(`${B}/channels`, body).then((r) => r.channel),
-  updateChannel: (id: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null; ttlDays?: number | null; agentRouter?: Partial<ChannelRouterSettings> }) =>
+  updateChannel: (id: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null; ttlDays?: number | null }) =>
     api.patch<{ channel: ChannelSummary }>(`${B}/channels/${id}`, patch).then((r) => r.channel),
   join: (id: Id) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/join`).then((r) => r.channel),
   leave: (id: Id) => api.post<void>(`${B}/channels/${id}/leave`),
@@ -121,7 +119,7 @@ export const chatApi = {
   search: (query: { q: string; from?: string; in?: string; has?: string; is?: string; after?: string; before?: string }, limit?: number) =>
     api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { ...query, limit } }).then((r) => r.results),
   taskOptions: () => api.get<TaskOptions>(`${B}/task-options`),
-  taskBoards: (q: { projectId?: Id; channelId?: Id }) => api.get<TaskBoardsResponse>(`${B}/task-boards`, { query: q }),
+  taskBoards: (q: { projectId?: Id }) => api.get<TaskBoardsResponse>(`${B}/task-boards`, { query: q }),
   attachmentConfig: () => api.get<{ maxBytes: number; perMessage: number }>(`${B}/attachments/config`),
   discardAttachment: (id: Id) => api.delete<void>(`${B}/attachments/${id}`),
   sharedFiles: (q: string, limit = 30) => api.get<SharedFilesPage>(`${B}/attachments`, { query: { q: q || undefined, limit } }),

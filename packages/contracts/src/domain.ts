@@ -3,7 +3,6 @@ import type { AuthorModel, ReviewerChoice, ReviewerSpec } from './code-review.ts
 import type { RunPayer } from './payer.ts';
 import type { agentRunEventSchema } from './run-events.ts';
 import type { AgentStatusLine } from './statuses.ts';
-import type { ChannelRouterSettings } from './channel-router.ts';
 import type { StoredChatAppearance } from './chat-appearance.ts';
 import type { OnboardingFlowState } from './onboarding-flow.ts';
 import type { AgentNetworkSetting } from './agent-network.ts';
@@ -291,8 +290,6 @@ export interface Channel {
   archiveReason?: ChannelArchiveReason | null;
   /** channel-template slug the channel was created from */
   templateSlug?: string | null;
-  /** idea F3: agents may answer messages without an @mention (opt-in, off by default) */
-  agentRouter?: ChannelRouterSettings;
 }
 
 /** `manual` = archived by a person, `ttl` = auto-archived after the inactivity TTL */
@@ -826,14 +823,8 @@ export interface Task {
 export interface CreateTaskInput {
   orgId: Id;
   projectId: Id;
-  /** D36: target board of the project; absent = the channel's default board (`channelId`), else the project's default board */
+  /** D36: target board of the project; absent = the project's default board */
   boardId?: Id;
-  /**
-   * PLQ-459 (D36): the chat channel the task comes from (a message, or an agent answering there).
-   * Without `boardId` the task lands on the channel's default board when that board belongs to
-   * the task's project. Not stored on the task.
-   */
-  channelId?: Id;
   /** PLQ-453 (D36): a repository of the project; absent = not chosen */
   repoId?: Id | null;
   title: string;

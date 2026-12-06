@@ -120,8 +120,8 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   approval. Workflow gates are decided only on their run page (`GateDecision`); lists, the
   dashboard, Inbox and chat show a summary and "Open and decide". Risk chips are a hint, not a
   permission check.
-- **Agents act on their own only when switched on** (D18, D19). The channel router is opt-in and
-  off by default; agent ↔ agent chains stop at the autonomy brake (default 6 runs or 15 % of the
+- **Agents act on their own only when switched on** (D18, D19). In a channel an agent answers only
+  when someone @mentions it (the opt-in router was removed, D79); agent ↔ agent chains stop at the autonomy brake (default 6 runs or 15 % of the
   payer's 5-hour window); long runs pause at 95 % of the payer's limit.
 - **Untrusted input is data.** Webhook payloads, imported files, remote A2A agents, herdr sessions
   and agent output never grant authority or approve anything. Webhook / third-party starts don't

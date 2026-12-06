@@ -1,4 +1,4 @@
-import type { Actor, ChannelBoard, Id, KnowledgeDoc, KnowledgeScope, Task, TaskPriority } from '@hive/contracts';
+import type { Actor, Id, KnowledgeDoc, KnowledgeScope, Task, TaskPriority } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { systemI18n, type Chat } from './service.ts';
@@ -68,7 +68,6 @@ export class ChatActions {
         orgId: input.orgId,
         projectId: project.id,
         ...(input.boardId ? { boardId: input.boardId } : {}),
-        channelId: message.channelId,
         title,
         description,
         ...(input.priority ? { priority: input.priority } : {}),
@@ -152,10 +151,9 @@ export class ChatActions {
   }
 
   /**
-   * PLQ-459 (D36): boards for "Create a task from the conversation": the boards of `projectId` (when given)
-   * and the channel's default board (when the user can read the channel).
+   * PLQ-459 (D36): boards for "Create a task from the conversation": the boards of `projectId` (when given).
    */
-  async taskBoards(input: { userId: Id; orgId: Id; projectId?: Id; channelId?: Id }): Promise<{ boards: { id: Id; name: string; isDefault: boolean }[]; channelBoard: ChannelBoard | null }> {
+  async taskBoards(input: { orgId: Id; projectId?: Id }): Promise<{ boards: { id: Id; name: string; isDefault: boolean }[] }> {
     const tasks = this.#ctx.services.tasks;
     let boards: { id: Id; name: string; isDefault: boolean }[] = [];
     if (input.projectId) {
@@ -163,13 +161,7 @@ export class ChatActions {
       if (!project || project.orgId !== input.orgId) throw badRequest(sm('unknownProject'));
       boards = (await tasks.listBoards(project.id)).map((b) => ({ id: b.id, name: b.name, isDefault: b.isDefault }));
     }
-    let channelBoard: ChannelBoard | null = null;
-    if (input.channelId) {
-      const access = await this.#chat.requireRead(input.userId, input.channelId);
-      if (access.channel.orgId !== input.orgId) throw notFound(sm('channelNotFound'));
-      channelBoard = await tasks.getChannelBoard(input.channelId);
-    }
-    return { boards, channelBoard };
+    return { boards };
   }
 
   /** Agents and workflows that a new task can be handed to (best effort; modules may be missing). */

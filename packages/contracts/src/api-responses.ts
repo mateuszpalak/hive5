@@ -27,7 +27,6 @@ import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
 import type { StopRuleRef } from './stop-rules.ts';
 import type { AgentStatusLine } from './statuses.ts';
-import type { ChannelRouterSettings } from './channel-router.ts';
 import type { ChatLastMessage } from './chat-sidebar.ts';
 import type { RunPayer, RunPayerRule } from './payer.ts';
 import type { Handoff, HandoffSource, HandoffStatus, TeamLimitsResponse, TeamMemberLimits, TeamSettings } from './team.ts';
@@ -192,7 +191,6 @@ export const chatChannelSchema = conforms<ChatChannelView>()(
     /** unknown reason → manual */
     archiveReason: tolerantEnum(['manual', 'ttl'], 'manual').nullable().optional(),
     templateSlug: z.string().max(200).nullable().optional(),
-    agentRouter: droppable(unvalidatedObject<ChannelRouterSettings>()),
     isDefault: z.boolean(),
     isMember: z.boolean(),
     /** unknown role → member */
