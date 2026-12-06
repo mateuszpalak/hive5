@@ -2303,7 +2303,8 @@ follows in code and product), **links**.
     hold only the channel's settings (name, topic, project, temporary channel; owners and admins)
     plus "Leave" / "Archive" (confirmed). The autonomy level stays the header chip, the chain brake
     Settings → Agents. The channel's "Replies without an @mention" (the F3 router) and its "Default
-    board" (PLQ-459) have **no UI** any more: their stored values and server behaviour stay as they
+    board" (PLQ-459) have **no UI** any more, and the owner does not want them anywhere else either
+    (not in Settings: "not needed anywhere"). Their stored values and server behaviour stay as they
     are (the router stays off by default, D18), and a channel that already had them keeps them. The
     `channel.options` web slot is removed. Supersedes the "Channel details stays" bullet of D75.
   - **One width for list pages.** Tasks, Knowledge (every tab, Documents included) and Files use the
