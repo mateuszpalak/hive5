@@ -1,10 +1,10 @@
 import { chatChannelsResponseSchema } from '@hive/contracts';
 import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleCheck, CircleSlash, Forward, Gauge, Hash, PauseCircle, Play, Plus, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
+import { ArrowRight, CircleCheck, CircleSlash, Forward, Hash, PauseCircle, Play, Plus, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
 import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type AgentChainSettings, type ChainBrake, type Id, type LimitPause, type LimitPauseAction } from '@hive/contracts';
 import { Link } from '@tanstack/react-router';
-import { api, HandoffDialog, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
+import { api, HandoffDialog, lazyRecord, useServerCapability, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, Field, formatRenewsAt, formatRenewsIn, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { OrgAutonomyCard } from './autonomy';
@@ -649,40 +649,6 @@ export function ChainBrakePanel() {
     <ListSection title={t('settings.brake')}>
       <ListEmpty>{t('settings.unsupported')}</ListEmpty>
     </ListSection>
-  );
-}
-
-/**
- * `channel.options`: the channel's chain brake, read-only (PLQ-601, f1 of PLQ-596). One row: the
- * limits in force and where they come from; admins get the link to Settings → Chain brake.
- */
-export function ChannelChainBrakeRow({ channelId, archived }: ChannelSlotProps) {
-  const supported = useServerCapability('chain-brake') !== false;
-  const { hasRole } = useSession();
-  const settingsQ = useChainSettings(supported && !archived);
-  const settings = settingsQ.data;
-  if (!supported || archived || !settings) return null;
-  const exception = settings.channels.find((c) => c.channelId === channelId);
-  const limits = exception?.limits ?? settings.org;
-  return (
-    <section aria-label={t('channel.title')} className="pb-3 text-sm">
-      <h3 className="flex min-h-control-md items-center gap-2 font-semibold text-fg">
-        <Gauge aria-hidden className="size-4 shrink-0 text-subtle" />
-        <span className="min-w-0 flex-1 truncate">{t('channel.title')}</span>
-        <span className="shrink-0 text-xs font-normal text-muted">{t(exception ? 'channel.sourceException' : 'channel.sourceOrg')}</span>
-      </h3>
-      <p className="pl-6 text-xs text-muted">
-        <span className="tabular-nums">{t('settings.exceptionLimits', { runs: limits.maxRuns, percent: limits.maxFiveHourPercent })}</span>
-        {'. '}
-        {hasRole('admin') ? (
-          <Link {...CHAIN_BRAKE_SETTINGS} className="font-medium text-link hover:text-link-hover hover:underline">
-            {t('channel.change')}
-          </Link>
-        ) : (
-          t('channel.adminChanges')
-        )}
-      </p>
-    </section>
   );
 }
 

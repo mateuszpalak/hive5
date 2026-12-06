@@ -230,9 +230,12 @@ function Limits({ provider, fromDevices }: { provider: ProviderInfo; fromDevices
       <SubHeading
         title={tr('accounts.limits')}
         actions={
-          <Button variant="ghost" icon={<RefreshCw className={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'} />} onClick={() => void refresh()} disabled={refreshing}>
-            {tr('refresh')}
-          </Button>
+          // D60: device readings arrive with the device's runs; the server has nothing to re-read
+          fromDevices ? undefined : (
+            <Button variant="ghost" icon={<RefreshCw className={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'} />} onClick={() => void refresh()} disabled={refreshing}>
+              {tr('refresh')}
+            </Button>
+          )
         }
       />
       <div className="space-y-3 rounded-xl bg-fill px-4 py-3">
@@ -251,7 +254,7 @@ function Limits({ provider, fromDevices }: { provider: ProviderInfo; fromDevices
             </div>
             <p className="text-xs text-subtle">
               {limitsSource(limits.data)}
-              {limits.data.stale && <span className="text-warning">{tr('accounts.stale')}</span>}
+              {limits.data.stale && (limits.data.origin?.kind === 'server' ? <span className="text-warning">{tr('accounts.stale')}</span> : tr('accounts.staleDevice'))}
             </p>
           </>
         )}

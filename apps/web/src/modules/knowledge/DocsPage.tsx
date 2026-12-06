@@ -69,7 +69,7 @@ export function DocsPage() {
         actions={<Button variant="outline" size="icon" className="lg:hidden" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />}
         below={<ActiveFilters filters={filters} onChange={setFilters} />}
       />
-      <div className="flex min-h-0 flex-1">
+      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1">
         {/* wide screens: the tree (scope / project / type / tags) is a pane of the screen (D59); narrower ones open it from "Filters" */}
         <aside aria-label={t('filterDocuments')} className="hidden w-64 shrink-0 overflow-y-auto border-r border-border-faint px-2 py-3 lg:block">
           {tree$}

@@ -2287,3 +2287,39 @@ follows in code and product), **links**.
   band above the header). The first-run onboarding change adds its own settings field; the two
   meet only in `UserSettings` and in the "not on a first run" rule above.
 - **Links:** D23, D42, D68, D69, D70, D71.
+
+<a id="d78"></a>
+## D78 (2026-12-06) Channel settings hold only the settings; list pages share one centred width; onboarding actions always in the footer
+
+- **Context:** the owner, 2026-12-06 (chat, no Linear issue): in the desktop app the onboarding's
+  logo sat under the macOS traffic lights; the onboarding's main button was sometimes at the bottom
+  ("Get started") and sometimes under the text ("Go to the Dashboard"); Agents, Workflows and
+  Automations are a centred column with margins while Tasks, Knowledge and Files ran edge to edge;
+  the channel's "…" → details dialog repeated things that live elsewhere ("I want only Channel
+  settings there; no autonomy level, it is already on top; no chain brake, it is in Settings; remove
+  the default board and replies without an @mention too").
+- **Decision:**
+  - **Channel settings.** The header's "…" item and the dialog are called "Channel settings" and
+    hold only the channel's settings (name, topic, project, temporary channel; owners and admins)
+    plus "Leave" / "Archive" (confirmed). The autonomy level stays the header chip, the chain brake
+    Settings → Agents. The channel's "Replies without an @mention" (the F3 router) and its "Default
+    board" (PLQ-459) have **no UI** any more: their stored values and server behaviour stay as they
+    are (the router stays off by default, D18), and a channel that already had them keeps them. The
+    `channel.options` web slot is removed. Supersedes the "Channel details stays" bullet of D75.
+  - **One width for list pages.** Tasks, Knowledge (every tab, Documents included) and Files use the
+    centred `wide` column (max 6xl, `mx-auto`, `px-4 sm:px-6`) like Agents, Workflows and Automations.
+    Supersedes D69's "Knowledge `full`" example (`docs/DESIGN.md`, "Page header").
+  - **Onboarding.** Every step's actions are in the footer at the bottom, Done's too ("Talk to
+    <agent>", "Go to the Dashboard"). The onboarding header has `titlebar-pad`, so on macOS the logo
+    starts after the traffic lights.
+  - **Small fixes in the same change:** the status bar's computer load tooltip no longer says
+    "Refreshed every 5 s". Limits read from a device that are older than 30 minutes no longer say
+    "could not refresh" (nothing failed: under D60 a reading arrives only with a run on one of the
+    person's devices); they say it updates when an agent runs on a device, and the AI accounts card
+    hides "Refresh" for device readings (the server has nothing to re-read). Team → member limits
+    show the time of the last reading.
+- **Consequences:** `tasks/channel-board.tsx`, `chat/dialogs/RouterSettings.tsx`,
+  `ChannelAutonomyOptions` and `ChannelChainBrakeRow` are removed with their tests and strings; the
+  server routes for the router and channel boards stay. A real limits refresh would need a device
+  RPC (`docs/HIVE5-CORE.md`), not decided here.
+- **Links:** D18, D60, D61, D69, D75, D76.

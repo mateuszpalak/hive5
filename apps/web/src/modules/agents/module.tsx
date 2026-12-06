@@ -7,7 +7,7 @@ import { AiAccountsPanel } from './AiAccountsPanel';
 import { OnboardingAiStep } from './OnboardingAiStep';
 import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
 import { ChatApprovals } from './ChatApprovals';
-import { AgentAutonomyPanel, CHAIN_BRAKE_TAB, ChainBrakePanel, ChannelChainBrakeRow, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
+import { AgentAutonomyPanel, CHAIN_BRAKE_TAB, ChainBrakePanel, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
 import { AgentWorkBlock } from './WorkBlock';
 import { ChatReviewCard, ReviewRealtime } from './review/ReviewCards';
 import { ChatCodeReviewCard } from './review/CodeReview';
@@ -19,7 +19,7 @@ import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { AgentProfileSlot } from './AgentProfileSlot';
 import { PermissionRulesPanel } from './permission-rules';
 import { ChannelPlanFirstToggle, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
-import { ChannelAutonomyOptions, ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
+import { ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
 import { ProjectStopRulesSummary, StopRulesPanel } from './stop-rules';
 import { AgentDecisionsSlot, DecisionsRealtime, WorkflowRunDecisionsSlot } from './agent-decisions';
 import { WorktreeCleanupPanel } from './worktree-cleanup';
@@ -226,12 +226,6 @@ export default defineWebModule({
     'channel.header': [
       { id: 'agents.plan-first', order: 85, component: ChannelPlanFirstToggle },
       { id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot },
-    ],
-    // PLQ-464: the same level with its picker in the channel's options (the "Channel details" dialog, D61)
-    'channel.options': [
-      { id: 'agents.autonomy', order: 10, component: ChannelAutonomyOptions },
-      // PLQ-601: the channel's chain brake, read-only, with the link to Settings → Chain brake
-      { id: 'agents.chain-brake', order: 12, component: ChannelChainBrakeRow },
     ],
     // PLQ-602: the project's network override and stop rules, read only (edited in their Settings tabs)
     'project.settings': [

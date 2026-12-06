@@ -222,7 +222,7 @@ function HostItem({ metrics, failed }: { metrics: HostMetrics | undefined; faile
     b ? batteryText(b) : null,
   ].filter(Boolean) as string[];
   return (
-    <BarItem item="host" label={t('host.label', { lines: lines.join('. ') })} tip={t('host.tip', { lines: lines.join('\n') })} to="/settings?tab=devices" align="end">
+    <BarItem item="host" label={t('host.label', { lines: lines.join('. ') })} tip={lines.join('\n')} to="/settings?tab=devices" align="end">
       <span className={cn('inline-flex items-center gap-1', LOAD_INK[loadTone(cpu)])}>
         <Cpu aria-hidden />
         <span className="@max-2xl:hidden">CPU</span>

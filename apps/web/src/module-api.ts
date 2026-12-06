@@ -25,7 +25,7 @@ import type { Id, OrgRole } from '@hive/contracts';
  * D61: there is no right sidebar. A screen's details and secondary content sit on the page itself
  * (its header, a details card or an aside), actions and settings go in a "…" menu in the page
  * header (`Menu` from '@/ui'), longer forms in a `Dialog` opened from that menu. A module that adds
- * content to another module's screen does it through a slot (e.g. `channel.options`), which keeps
+ * content to another module's screen does it through a slot (e.g. `channel.header`), which keeps
  * working wherever that screen puts it.
  *
  * PLQ-478: user-facing strings in these static definitions (nav labels, settings panel labels,
@@ -144,7 +144,7 @@ export interface SettingsCard {
   component: ComponentType;
 }
 
-/** Props of the chat channel slots (`channel.header`, `channel.panel`, `channel.options`); never DMs. */
+/** Props of the chat channel slots (`channel.header`, `channel.panel`); never DMs. */
 export interface ChannelSlotProps {
   channelId: Id;
   channelName: string;
@@ -228,7 +228,6 @@ export interface AgentProfileSlotProps {
  * - `chat.agent-reply`: under an agent's reply in chat (the agents module's work block, idea W1)
  * - `channel.header`: buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`: side dock next to the messages (channel canvas)
- * - `channel.options`: sections of the channel's options dialog (header "…" → Channel details; autonomy level, PLQ-464, D61)
  * - `project.settings`: sections of a project's settings dialog (autonomy level, PLQ-430; read-only override summaries with `ProjectOverrideRow`, PLQ-602)
  * - `task.panel`: cards on the task page (gate rules card)
  * - `chat.message.after`: cards under a chat message (agent approvals, workflow gate summary)
@@ -333,7 +332,6 @@ export interface ModuleSlotProps {
   'notice.actions': NoticeSlotProps;
   'channel.header': ChannelSlotProps;
   'channel.panel': ChannelSlotProps;
-  'channel.options': ChannelSlotProps;
   'project.settings': ProjectSlotProps;
   'task.panel': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;

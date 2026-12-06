@@ -107,7 +107,8 @@ export function TasksPage() {
   const projectName = board.data?.project.name ?? projects.find((p) => p.id === projectId)?.name ?? '';
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // D78: the same centered column as the other list pages (Agents, Workflows, Automations)
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col">
       <header data-page-header className="flex flex-col gap-2 px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="min-w-0 truncate text-lg sm:text-xl" title={tr('youPickTheProjectIn')}>
