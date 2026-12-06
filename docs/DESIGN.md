@@ -137,7 +137,7 @@ agent page with its live avatar) follow the same rules:
   content's `mx-auto max-w-* p-4 sm:p-6`). So the title, the first tab, the search field and the list
   start at the same x.
 - **One width per section** (D69): the header and the tab row have the same width on every tab of a
-  section, the section's widest (Agents `wide`, Knowledge `full`, Settings and Support `narrow`), so
+  section, the section's widest (Agents, Workflows, Automations, Tasks, Knowledge and Files `wide`, Settings and Support `narrow`; D78), so
   the title never jumps when you switch tabs. A tab whose content is narrower (Agents → What Hive5
   decided, Knowledge → My memory) keeps the section's frame and **left-aligns** its narrower column
   in it: `<div className={cn('mx-auto w-full p-4 sm:p-6', PAGE_WIDTH[section])}><div
@@ -339,8 +339,9 @@ project step alone when their org has no project left.
   phones) at the left; `[Finish later]` (phone only), `[Skip for now]` (ghost, optional steps that are
   not done yet) and the primary at the right. The primary is a `size="lg"` submit of the step's form,
   so Enter works in every field; it says what happens ("Create project", "Use Online shop", "Add 2
-  agents", "Invite") and is off until the step can go on. Done has no footer: its two buttons ("Go to
-  the Dashboard", "Talk to <agent>") are in the content.
+  agents", "Invite") and is off until the step can go on. Done's two buttons ("Talk to <agent>"
+  outline, "Go to the Dashboard" primary) are in the same footer, at the right (D78).
+- **macOS:** the header carries `titlebar-pad`, so the logo starts after the traffic lights (D78).
 - **Choices**: a project is a radio row in a grouped list (honey dot when picked, arrow keys move);
   an agent template is a bee card that toggles (`aria-pressed`), picked = a honey outline, never a
   fill; at most three, the rest dim.

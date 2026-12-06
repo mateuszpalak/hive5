@@ -34,21 +34,17 @@ vi.mock('@/shell', async () => ({
   }),
   useServerCapability: () => true,
   usePresence: () => null,
-  ModuleSlot: ({ name }: { name: string }) => <div data-testid={`slot-${name}`} />,
-  slotEntries: () => [{ id: 'agents.autonomy' }],
 }));
 vi.mock('../api', () => ({
   chatKeys: {
     channel: (id: string) => ['chat', 'channel', id],
     channels: (id: string) => ['chat', 'channels', id],
     members: (id: string) => ['chat', 'members', id],
-    routerLog: (id: string) => ['chat', 'router-log', id],
   },
   chatApi: {
     members: async () => members,
     updateChannel: (id: string, patch: Record<string, unknown>) => updateChannel(id, patch),
     leave: () => leave(),
-    routerLog: async () => [],
   },
 }));
 vi.mock('../hooks', () => ({
@@ -86,28 +82,33 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ChannelOptions (PLQ-464)', () => {
-  it('holds what only it has: settings, router, other modules; no notifications, members or appearance (D75), no runner (D65)', () => {
-    wrap(<ChannelOptions channel={channel()} canManage canWrite />);
+  it('holds only the channel settings (D78): no router, autonomy, chain brake or board; no notifications, members or appearance (D75)', () => {
+    wrap(<ChannelOptions channel={channel()} canManage />);
     expect(screen.getByText('#qa')).toBeTruthy();
-    expect(screen.getByText('Testy i release')).toBeTruthy();
-    for (const title of ['Ustawienia kanału', 'Odpowiedzi bez @wzmianki']) {
-      expect(screen.getByRole('button', { name: new RegExp(title) }).getAttribute('aria-expanded')).toBe('false');
-    }
-    // the router's state reads while folded
-    expect(within(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ })).getByText('Włączone')).toBeTruthy();
+    expect(screen.getByText('Testy i release', { selector: 'p' })).toBeTruthy();
+    // the settings form is open, not folded
+    expect(screen.getByRole('textbox', { name: 'Nazwa' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Zapisz zmiany' })).toBeTruthy();
+    // D78: nothing but the settings
+    expect(screen.queryByText(/Odpowiedzi bez @wzmianki/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Poziom autonomii|Hamulec|Domyślna tablica/ })).toBeNull();
     // D75: the bell, the Members button and Settings → Appearance hold these
     expect(screen.queryByLabelText('Powiadamiaj mnie o')).toBeNull();
     expect(screen.queryByRole('button', { name: /Powiadomienia/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Członkowie/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Wygląd rozmowy' })).toBeNull();
-    // D65: where the agents run is not a channel option (Settings → Devices, per start)
-    expect(screen.queryByRole('button', { name: /Gdzie pracują agenty/ })).toBeNull();
-    expect(screen.getByTestId('slot-channel.options')).toBeTruthy();
     expect(updateSettings).not.toHaveBeenCalled();
   });
 
+  it('saves a changed name', async () => {
+    wrap(<ChannelOptions channel={channel()} canManage />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nazwa' }), { target: { value: 'qa-2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz zmiany' }));
+    await vi.waitFor(() => expect(updateChannel).toHaveBeenCalledWith(CH, { name: 'qa-2' }));
+  });
+
   it('archiving and leaving wait for a confirmation', async () => {
-    wrap(<ChannelOptions channel={channel()} canManage canWrite />);
+    wrap(<ChannelOptions channel={channel()} canManage />);
     fireEvent.click(screen.getByRole('button', { name: 'Zarchiwizuj kanał' }));
     expect(updateChannel).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog', { name: 'Zarchiwizować #qa?' });
@@ -122,19 +123,9 @@ describe('ChannelOptions (PLQ-464)', () => {
   });
 
   it('a member without rights: no settings, no archive; the default channel cannot be left', () => {
-    wrap(<ChannelOptions channel={channel({ isDefault: true })} canManage={false} canWrite />);
-    expect(screen.queryByRole('button', { name: /Ustawienia kanału/ })).toBeNull();
+    wrap(<ChannelOptions channel={channel({ isDefault: true })} canManage={false} />);
+    expect(screen.queryByRole('textbox', { name: 'Nazwa' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zarchiwizuj kanał' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Opuść kanał' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Gdzie pracują agenty/ })).toBeNull();
-  });
-
-  it('remembers which sections are open', () => {
-    const { unmount } = wrap(<ChannelOptions channel={channel()} canManage canWrite />);
-    fireEvent.click(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ }));
-    unmount();
-    wrap(<ChannelOptions channel={channel()} canManage canWrite />);
-    expect(screen.getByRole('button', { name: /Ustawienia kanału/ }).getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByRole('button', { name: /Odpowiedzi bez @wzmianki/ }).getAttribute('aria-expanded')).toBe('true');
   });
 });

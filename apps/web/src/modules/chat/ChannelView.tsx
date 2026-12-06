@@ -706,7 +706,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
       {/* a channel's options (PLQ-464) as a dialog (D61) */}
       {!direct && (
         <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} title={t('channelDetails')} size="md">
-          <ChannelOptions channel={channel} canManage={canManage} canWrite={canWrite && isMember} />
+          <ChannelOptions channel={channel} canManage={canManage} />
         </Dialog>
       )}
       {/* D75: the members (channels, group DMs); a profile clicked in it stacks on top */}

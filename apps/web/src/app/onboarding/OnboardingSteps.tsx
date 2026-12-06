@@ -321,24 +321,12 @@ export function TeamStep({ formId, onStatus, next, headingRef }: StepProps) {
 const STEP_DONE_LABEL = { device: 'done.device', ai: 'done.ai', team: 'done.team' } as const;
 
 /** Done: what is set up, what was left for later, and where to go (the Dashboard, or a chat with the first agent). */
-export function DoneStep({
-  headingRef,
-  skipped,
-  finishing,
-  onFinish,
-}: {
-  headingRef: Ref<HTMLHeadingElement>;
-  skipped: SkippableOnboardingStep[];
-  finishing: boolean;
-  onFinish: (to: string) => void;
-}) {
+export function DoneStep({ headingRef, skipped }: { headingRef: Ref<HTMLHeadingElement>; skipped: SkippableOnboardingStep[] }) {
   useOnboardingT();
   const { project } = useSession();
   const facts = useOnboardingFacts();
-  const [opening, setOpening] = useState(false);
   const f = facts.data;
   const agents = f?.agents ?? [];
-  const first = agents[0] ?? null;
   const rows: { key: string; label: string }[] = [];
   if (project) rows.push({ key: 'project', label: t('done.project', { name: project.name }) });
   if ((f?.devices ?? 0) > 0) rows.push({ key: 'device', label: t(STEP_DONE_LABEL.device) });
@@ -346,18 +334,6 @@ export function DoneStep({
   if (agents.length > 0) rows.push({ key: 'agents', label: t('done.agents', { count: agents.length }) });
   if ((f?.team ?? 0) > 0) rows.push({ key: 'team', label: t(STEP_DONE_LABEL.team) });
   const later = skipped.map((s) => t(`step.${s}`));
-
-  const chat = async () => {
-    if (!first) return;
-    setOpening(true);
-    try {
-      const { channel } = await api.post<{ channel: { id: string } }>('/api/chat/dms', { members: [{ kind: 'agent', id: first.id }] });
-      onFinish(`/chat/${channel.id}`);
-    } catch (err) {
-      setOpening(false);
-      toast.error(t('done.chatFailed'), { description: (err as Error).message });
-    }
-  };
 
   return (
     <StepFrame
@@ -379,16 +355,39 @@ export function DoneStep({
           <p className="text-xs text-muted">{t('done.skippedHint')}</p>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2 pt-2">
-        <Button variant="primary" size="lg" autoFocus loading={finishing && !opening} disabled={finishing} onClick={() => onFinish('/dashboard')}>
-          {t('done.dashboard')}
-        </Button>
-        {first && (
-          <Button variant="outline" size="lg" loading={opening} disabled={finishing} onClick={() => void chat()}>
-            {t('done.chat', { name: first.name })}
-          </Button>
-        )}
-      </div>
     </StepFrame>
+  );
+}
+
+/** The last step's actions, in the page footer like every other step's (D78): the Dashboard, or a chat with the first agent. */
+export function DoneActions({ finishing, onFinish }: { finishing: boolean; onFinish: (to: string) => void }) {
+  useOnboardingT();
+  const facts = useOnboardingFacts();
+  const [opening, setOpening] = useState(false);
+  const first = facts.data?.agents?.[0] ?? null;
+
+  const chat = async () => {
+    if (!first) return;
+    setOpening(true);
+    try {
+      const { channel } = await api.post<{ channel: { id: string } }>('/api/chat/dms', { members: [{ kind: 'agent', id: first.id }] });
+      onFinish(`/chat/${channel.id}`);
+    } catch (err) {
+      setOpening(false);
+      toast.error(t('done.chatFailed'), { description: (err as Error).message });
+    }
+  };
+
+  return (
+    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+      {first && (
+        <Button variant="outline" size="lg" loading={opening} disabled={finishing} onClick={() => void chat()} className="min-w-0">
+          <span className="truncate">{t('done.chat', { name: first.name })}</span>
+        </Button>
+      )}
+      <Button variant="primary" size="lg" autoFocus loading={finishing && !opening} disabled={finishing} onClick={() => onFinish('/dashboard')}>
+        {t('done.dashboard')}
+      </Button>
+    </div>
   );
 }

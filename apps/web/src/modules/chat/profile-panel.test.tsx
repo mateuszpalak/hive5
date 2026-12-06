@@ -34,7 +34,7 @@ function Chat({ channelId = 'c1', options = false }: { channelId?: string; optio
         <span>avatar</span>
       </ChatProfileLink>
       {/* the conversation's details dialog with a member in it (the profile stacks on top) */}
-      <Dialog open={options} onClose={() => {}} title="Szczegóły kanału">
+      <Dialog open={options} onClose={() => {}} title="Ustawienia kanału">
         <ChatProfileLink target={{ kind: 'user', id: 'u-bob' }} name="Bob" labelled>
           Bob
         </ChatProfileLink>
@@ -102,7 +102,7 @@ describe('chat profile dialog (PLQ-463, D61)', () => {
     expect(screen.getByText('Karta osoby u-bob')).toBeTruthy();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     expect(screen.queryByText('Karta osoby u-bob')).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Szczegóły kanału' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Ustawienia kanału' })).toBeTruthy();
   });
 
   it('switching the channel forgets the profile', () => {
