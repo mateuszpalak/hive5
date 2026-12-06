@@ -7,6 +7,8 @@ export function AgentsRealtime() {
   const qc = useQueryClient();
   const { org, user } = useSession();
   const invalidateList = () => void qc.invalidateQueries({ queryKey: agentKeys.list(org.id) });
+  // D80: the Agents sidebar's active runs
+  const invalidateActive = () => void qc.invalidateQueries({ queryKey: agentKeys.activeRuns(org.id) });
 
   useWsEvent('agent.created', invalidateList);
   useWsEvent('agent.deleted', ({ agentId }) => {
@@ -20,6 +22,7 @@ export function AgentsRealtime() {
   useWsEvent('agent.status.changed', ({ agentId, runId }) => {
     noteAgentStatus(agentId, runId);
     invalidateList();
+    invalidateActive();
     void qc.invalidateQueries({ queryKey: agentKeys.detail(agentId) });
   });
   // F11: `set_status` lines (set, replaced, cleared at the end of a run)
@@ -29,8 +32,12 @@ export function AgentsRealtime() {
   });
   // W2: a focused avatar subscribes to its run's stream; the finer moods (thinking / typing / tools) come from here
   useWsEvent('agent.run.event', ({ agentId, runId, event }) => noteRunEvent(agentId, runId, event));
-  useWsEvent('agent.run.started', ({ agentId }) => void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) }));
+  useWsEvent('agent.run.started', ({ agentId }) => {
+    void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) });
+    invalidateActive();
+  });
   useWsEvent('agent.run.finished', ({ agentId, runId }) => {
+    invalidateActive();
     void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) });
     void qc.invalidateQueries({ queryKey: agentKeys.run(runId) });
     void qc.invalidateQueries({ queryKey: agentKeys.workSummary(runId) });

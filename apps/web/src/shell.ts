@@ -4,7 +4,18 @@
  * import cycle with the eagerly-globbed module.tsx files.
  */
 export { useSession, type SessionValue } from './app/session';
-export { SidebarHeading, SidebarItem, SidebarLink, SidebarNavGroup, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded, useSidebarExpandedSet } from './app/sidebar-parts';
+export {
+  SidebarHeading,
+  SidebarItem,
+  SidebarLink,
+  SidebarDetailLink,
+  SidebarNavGroup,
+  SidebarAddButton,
+  SidebarMore,
+  collapseList,
+  useSidebarExpanded,
+  useSidebarExpandedSet,
+} from './app/sidebar-parts';
 export { useSidebarFilter } from './app/sidebar-filter';
 export { usePinnedAgents, pinAgentLabel, pinAgentMenuItem, type PinnedAgentsApi } from './app/pinned-agents';
 export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, groupOf, moveGroup, moveItem, newGroupId, nudgeItem, renameGroup, useSidebarGroups, type SidebarGroupsApi } from './app/sidebar-groups';

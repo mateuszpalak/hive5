@@ -209,7 +209,7 @@ export class ResultReviews {
     const [run] = await this.#ctx.db<{ runner: string; startCommit: string | null }[]>`SELECT runner, start_commit FROM agent_runs WHERE id = ${runId}`;
     if (!run?.runner.startsWith('device:') || run.startCommit) return;
     const workspace = deviceWorkspace(run.runner.slice('device:'.length), snapshot.cwd);
-    await this.#ctx.db`UPDATE agent_runs SET cwd = ${workspace}, start_commit = ${snapshot.commit} WHERE id = ${runId} AND start_commit IS NULL`;
+    await this.#ctx.db`UPDATE agent_runs SET cwd = ${workspace}, branch = ${snapshot.branch ?? null}, start_commit = ${snapshot.commit} WHERE id = ${runId} AND start_commit IS NULL`;
   }
 
   /** After the run: a new version when the turn changed the worktree. */
