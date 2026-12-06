@@ -100,7 +100,7 @@ export type SidebarFilter = 'all' | 'unread' | 'mentions' | 'dm' | 'agents';
 
 /**
  * A block of entity lists the sidebar nests below the active section's row (Chat: Unread / Channels
- * / Messages; Tasks: boards). D59 (supersedes the sub-item part of D44 / PLQ-445): only sections whose
+ * / Messages; Tasks: boards; Agents: the active sessions on each device, D80). D59 (supersedes the sub-item part of D44 / PLQ-445): only sections whose
  * sub-items are a list of entities register blocks; views and sub-pages (Workflow's Definitions /
  * Runs / To approve, Settings' panels, Marketplace's categories …) are `<NavTabs>` on the section's
  * screen instead. The entities stay reachable without the sidebar (the phone drawer shows the same
@@ -327,6 +327,15 @@ export interface OnboardingStepSlotProps {
   next: () => void;
 }
 
+/**
+ * D80: one device's group in the Agents section of the sidebar. The agents module lists its runs on
+ * the device; other modules add their sessions there (runners: Orca / Rex / herdr sessions), as
+ * `SidebarDetailLink` rows, and render nothing when the device has none.
+ */
+export interface DeviceSessionsSlotProps {
+  deviceId: string;
+}
+
 export interface ModuleSlotProps {
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
@@ -346,6 +355,7 @@ export interface ModuleSlotProps {
   'onboarding.device': OnboardingStepSlotProps;
   'onboarding.ai': OnboardingStepSlotProps;
   'onboarding.agents': OnboardingStepSlotProps;
+  'agents.device.sessions': DeviceSessionsSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 

@@ -1466,6 +1466,7 @@ follows in code and product), **links**.
   (`/api/sidebar-layouts/agents`).
 - **Links:** D44, PLQ-445, PLQ-493, D45 (Polish wording of the new strings).
 - Superseded in part by D62 (what the Inbox tab counts).
+- Superseded in part by D80 (Agents nests its active sessions by device in the sidebar).
 
 <a id="d60"></a>
 ## D60 (2026-12-03) Agents run only on the payer's own runners; the server coordinates and syncs
@@ -2355,3 +2356,38 @@ follows in code and product), **links**.
   gone) and offers no board choice in "Create a task" against a newer server; `agentRouter` it may
   still send is ignored. Supersedes D18 and the channel default board part of D36.
 - **Links:** D18, D36, D78.
+
+<a id="d80"></a>
+## D80 (2026-12-06) The Agents section of the sidebar lists the active sessions on my devices, with their worktree
+
+- **Context:** the owner, 2026-12-06 (chat, no Linear issue): "in the menu, Agents should expand a
+  list like Chat does: the active sessions split by connected device, so I see in the menu which
+  agents work on my computer and on my other connected devices; it is good to see the worktree
+  too". Asked whether that means Hive5 runs, sessions of other tools or both: both. Supersedes the
+  part of D59 that lets only Chat and Tasks nest lists in the sidebar.
+- **Decision:**
+  - While Agents is the active section (and in the phone drawer there), its row has a nested block
+    "Working now": one foldable group per device, this computer first (the desktop app's own
+    device), then my other online devices and any device a run of mine is on; then "Server" and
+    "Waiting for a device" when such runs exist. A group shows the device's name, "offline" when it
+    is, and the number of my runs on it; folding is remembered in this browser. An online device
+    with nothing running says "Nothing running".
+  - A group lists my active runs there (queued, running, waiting for me, waiting for a device): the
+    agent's avatar with a state dot, its name, and below it the state (when it is not simply
+    working) and the worktree: the folder and the branch (`shop-web · feat/cart`), the repository
+    with "temporary worktree" for a device's parallel-run worktree, or the repository alone before
+    the device reported its folder. A row opens the run page; hovering shows the full path.
+  - "My runs" are the runs I pay for (D9: started by me or handed off to me): under D60 those are
+    the ones on my devices. Content visibility is unchanged (D11): a run I may not read shows no
+    worktree.
+  - Other tools' sessions on the device (Orca, Rex, herdr: only where their experimental feature
+    and the device's opt-in are on, D12, D46, D54) follow the device's runs in the same group, with
+    the tool, state and working folder, and open their existing preview or live page. Plain shells
+    and finished sessions are left out.
+- **Data:** migration `289_agents_run_branch.sql` adds `agent_runs.branch` (server runs: the task
+  / run worktree's branch; device runs: the branch of the device's `run.snapshot`) and an index of
+  active runs by payer. Existing runs keep NULL (no branch shown).
+- **Consequences:** `GET /api/agents/runs/active`; `AgentRunDetails.branch` / `repoName`; the web
+  slot `agents.device.sessions` (props `{ deviceId }`) and the shared `SidebarDetailLink` row.
+  Chat, Tasks and Agents are the sections that nest lists; every other section keeps its tabs (D59).
+- **Links:** D9, D11, D12, D46, D54, D59, D60.

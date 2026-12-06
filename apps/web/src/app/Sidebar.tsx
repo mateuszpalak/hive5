@@ -20,8 +20,9 @@ import { UserMenu } from './UserMenu';
 import { shellMessages } from './messages';
 
 /**
- * The entity lists nested below a section's row (`SidebarSection.nav`), in order. Only Chat and Tasks
- * register them (D59): every other section shows its sub-pages and views as tabs on its screen.
+ * The entity lists nested below a section's row (`SidebarSection.nav`), in order. Only Chat, Tasks
+ * and Agents (D80: active sessions by device) register them (D59): every other section shows its
+ * sub-pages and views as tabs on its screen.
  */
 export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = sidebarSections): SidebarSection[] {
   return nav ? sections.filter((s) => s.nav === nav) : [];
@@ -219,7 +220,7 @@ function BadgedSectionRow({ useBadge, ...props }: SectionRowProps & { useBadge: 
 /**
  * One section of the sidebar: its row (icon, label, badge) and, while it is the active section and
  * the sidebar is expanded, its entity lists nested right below it (the `sidebarSections` whose `nav`
- * is the section: only Chat and Tasks, D59). The badge hook is fixed per item, so a dedicated component keeps hook order stable.
+ * is the section: only Chat, Tasks and Agents, D59, D80). The badge hook is fixed per item, so a dedicated component keeps hook order stable.
  */
 function SectionEntry({ item, active, collapsed }: { item: NavItem; active: boolean; collapsed: boolean }) {
   const blocks = active && !collapsed ? sectionBlocks(item.to) : [];
@@ -269,7 +270,7 @@ const MAIN_ITEMS = mainNavItems();
 const FOOTER_ITEMS = footerNavItems();
 
 /**
- * The desktop sidebar (PLQ-493, D44, D59): one menu with every section by name (Chat's and Tasks'
+ * The desktop sidebar (PLQ-493, D44, D59): one menu with every section by name (Chat's, Tasks' and Agents'
  * entity lists nested right below their row while active), then (pushed to the bottom) Marketplace,
  * Support and Settings, and the account menu. ⌘\ / the top-bar button collapse it to icons with
  * tooltips (remembered per user, `useSidebarCollapsed`). Sub-pages and views of a section are tabs

@@ -45,6 +45,8 @@ export const agentKeys = {
   runUsage: (runId: Id) => ['agents', 'run-usage', runId] as const,
   activity: (runId: Id) => ['agents', 'activity', runId] as const,
   workSummary: (runId: Id) => ['agents', 'work-summary', runId] as const,
+  /** D80: the runs I pay for that are still active (the Agents sidebar) */
+  activeRuns: (orgId: Id) => ['agents', 'active-runs', orgId] as const,
 };
 
 export function useAgents() {
@@ -274,6 +276,18 @@ export function useRunnerAction() {
 }
 
 /** Devices the user can pick as a runner (own + shared). Empty when the runners module is off. */
+/** D80: my active runs (queued, running, waiting for me or for a device) with their worktree. */
+export function useActiveRuns() {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: agentKeys.activeRuns(org.id),
+    queryFn: async () => (await api.get('/api/agents/runs/active', agentRunsResponseSchema)).runs,
+    staleTime: 10_000,
+    // the branch arrives after the start (the device's snapshot); events cover the rest
+    refetchInterval: 30_000,
+  });
+}
+
 export function useRunnerDevices() {
   return useQuery({
     queryKey: ['runners', 'devices', 'picker'],
