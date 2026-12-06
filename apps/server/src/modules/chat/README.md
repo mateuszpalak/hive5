@@ -85,33 +85,11 @@ of an agent or `@<the part of the e-mail before @>` of a user is turned into mar
   goes away, `agentSteer: null`). "Stop" drops the queue. A message from another person never goes into someone else's
   turn (paid by someone else): it gets its own.
 
-## Replies without an @mention (idea F3, `router.ts`)
+## Replies without an @mention: removed (D79)
 
-Opt-in per channel (`chat_channels.agent_router`, off by default; changed by channel owners and
-admins: `PATCH /channels/:id { agentRouter: { enabled, maxPerHour, topics } }`). When it is
-on, a person's message in the channel without any mention (neither of a person nor of an agent) goes through the router:
-
-1. **Candidates from code (no model):** agent members of the channel the author may call
-   (`canInvokeAgent`, `!off`), with signals: the agent's topic set in the channel, words from the name / role /
-   description / skills (a simple 5-letter stem for inflection), recent participation in the thread or conversation.
-   At most 3. No signals = no candidates, nothing is called.
-2. **Scoring:** one `agents.quickJudge` call (the cheapest model, no tools, 1 turn) on the message
-   author's account (PLQ-414), as a judge job on an online device the author owns (PLQ-571, D60 f2,
-   HIVE5-CORE §10.7). No account, an exhausted limit or no online device of the author → a silent
-   `payer_skipped` (no answer).
-3. **Choice:** the best candidate with a score ≥ `ROUTER_SCORE_THRESHOLD` (0.6) gets a normal turn with
-   `metadata.routed {score, reason, decisionId}` (in the UI "Replying without an @mention, because: …"). The prompt tells
-   it that it may pass: a `[PASS]` reply removes the placeholder and publishes nothing (nothing is
-   shown while the text could still become `[PASS]`).
-
-With the batching window (F4, `HIVE_CHAT_BATCH_MS`): a burst of unaddressed messages from one person in one
-place is one router decision and one turn (`metadata.batchedIds`); that person's later messages
-during a router turn go to it (steer / queue), never to another person's turn. `[PASS]` also works
-for a turn made of batched messages.
-
-The per-channel hourly turn limit (`maxPerHour`, default 6) counts `invoked` / `passed` /
-`agent_failed` entries. Every decision goes to `chat_router_decisions`; `GET /channels/:id/router-log` (only
-channel managers) and the log in the channel settings, tab "Without mention".
+The opt-in router (idea F3) is gone: an agent answers in a channel only when someone @mentions it.
+Migration `126_chat_drop_agent_router.sql` drops `chat_channels.agent_router` and
+`chat_router_decisions`; old routed replies keep their `metadata.routed`, which nothing shows.
 
 ## Choice cards (`choices.ts`, agent tool `ask_choices`)
 - An agent ends its turn with a question with options A–F (2–6, label + optional description), optionally "Other answer…"
@@ -179,7 +157,7 @@ without membership).
 | GET/PATCH/DELETE | `/messages/:id` | |
 | GET | `/messages/:id/thread`, `/messages/:id/transcript?thread=0|1` | |
 | POST | `/messages/:id/reactions` | `{emoji}` (toggles) |
-| POST | `/messages/:id/task` | `{projectId, boardId?, title?, description?, includeThread, priority?, assignee?, startWorkflowId?}` → `tasks.createTask` (with `channelId`: without `boardId` the channel's default board, PLQ-459) |
+| POST | `/messages/:id/task` | `{projectId, boardId?, title?, description?, includeThread, priority?, assignee?, startWorkflowId?}` → `tasks.createTask` (without `boardId` the project's default board; channels have no default board, D79) |
 | POST | `/messages/:id/knowledge` | `{scope: org|project|user, projectId?, title?, note?, tags?, includeThread}` → `knowledge.write` |
 | POST | `/messages/:id/choice` | answer to a choice card `{keys?, other?}` → `201 {message (card), reply}`; 403 when the question is for another person, 409 when already answered / expired |
 | GET | `/task-options` | agents + workflows (if the workflows service provides a list) |
@@ -304,7 +282,7 @@ Code: `conversations.ts`, migration `106_chat_conversations.sql`.
   `chainId`. Before starting runs for agents mentioned by an agent reply the runner asks
   `agents.checkChain`; a refused chain waits on the brake card, and `agent.chain.continued` starts the waiting
   runs (`AgentRunner.continueChain`). `MAX_AGENT_DEPTH` (24) is only a hard ceiling behind the brake.
-- Batched bursts (F4) and routed turns (F3) are human turns: they start a chain (root = the last message of the
+- Batched bursts (F4) are human turns: they start a chain (root = the last message of the
   burst) and are never braked; only replies that call other agents are. A paused run takes no steering
   (`409 run_paused`): the person's follow-up is queued for the next turn.
 - PLQ-433: while a plan-first run waits for its plan to be approved its reply carries `metadata.planWaiting`

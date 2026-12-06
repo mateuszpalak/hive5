@@ -1,9 +1,6 @@
 import {
   MAX_CHANNEL_TTL_DAYS,
   MIN_CHANNEL_TTL_DAYS,
-  channelRouterSettings,
-  normalizeRouterTopics,
-  type ChannelRouterSettings,
   computeChannelExpiry,
   defaultNotificationLevel,
   roleAtLeast,
@@ -57,7 +54,7 @@ const DEFAULT_CHANNEL_NAMES = [DEFAULT_CHANNEL_NAME, 'ogólny'];
 const CHANNEL_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u;
 
 const CHANNEL_COLS =
-  'c.id, c.org_id, c.project_id, c.kind, c.name, c.topic, c.dm_key, c.is_default, c.created_by, c.created_at, c.updated_at, c.archived_at, c.ttl_days, c.last_activity_at, c.archive_reason, c.template_slug, c.agent_router';
+  'c.id, c.org_id, c.project_id, c.kind, c.name, c.topic, c.dm_key, c.is_default, c.created_by, c.created_at, c.updated_at, c.archived_at, c.ttl_days, c.last_activity_at, c.archive_reason, c.template_slug';
 
 /** SQL: is the (active) temporary channel `c` past its inactivity TTL at $now? */
 const EXPIRED_SQL = (now: string) => `c.ttl_days IS NOT NULL AND c.archived_at IS NULL AND NOT c.is_default
@@ -136,8 +133,6 @@ export function toChannel(r: ChannelRow): Channel {
     expiresAt: r.archivedAt || ttlDays === null ? null : computeChannelExpiry(lastActivityAt ?? r.createdAt, ttlDays),
     archiveReason: r.archiveReason ?? null,
     templateSlug: r.templateSlug ?? null,
-    // idea F3: only channels have the router (DMs answer anyway)
-    ...(r.kind === 'public' || r.kind === 'private' ? { agentRouter: channelRouterSettings(r.agentRouter) } : {}),
   };
 }
 
@@ -491,28 +486,10 @@ export class Chat implements ChatService {
     return (await this.summaryFor(input.userId, channel.id))!;
   }
 
-  async updateChannel(
-    userId: Id,
-    channelId: Id,
-    patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null; ttlDays?: number | null; agentRouter?: Partial<ChannelRouterSettings> },
-  ): Promise<ChannelSummary> {
+  async updateChannel(userId: Id, channelId: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null; ttlDays?: number | null }): Promise<ChannelSummary> {
     const a = await this.requireRead(userId, channelId);
     if (!a.canManage) throw forbidden(sm('cannotManageChannel'));
     const sets: Record<string, unknown> = {};
-    let router: ChannelRouterSettings | null = null;
-    if (patch.agentRouter !== undefined) {
-      const current = channelRouterSettings(a.channel.agentRouter);
-      const topics = patch.agentRouter.topics
-        ? Object.fromEntries(
-            Object.entries(patch.agentRouter.topics)
-              .slice(0, 50)
-              .map(([id, list]) => [id, normalizeRouterTopics(list ?? [])] as const)
-              .filter(([, list]) => list.length),
-          )
-        : current.topics;
-      const { enabled = current.enabled, maxPerHour = current.maxPerHour } = patch.agentRouter;
-      router = channelRouterSettings({ enabled, maxPerHour, topics });
-    }
     let archiveChange: 'archived' | 'restored' | null = null;
     if (patch.ttlDays !== undefined && patch.ttlDays !== (a.channel.ttlDays ?? null)) {
       checkTtl(patch.ttlDays);
@@ -542,14 +519,9 @@ export class Chat implements ChatService {
       }
       sets['projectId'] = patch.projectId;
     }
-    if (router) {
-      await this.db`UPDATE chat_channels SET agent_router = ${this.db.json(router as never)} WHERE id = ${channelId}`;
-      sets['agentRouter'] = router;
-    }
     if (Object.keys(sets).length) {
       try {
-        const { agentRouter: _stored, ...columns } = sets;
-        if (Object.keys(columns).length) await this.db`UPDATE chat_channels SET ${this.db(columns as Record<string, string>)} WHERE id = ${channelId}`;
+        await this.db`UPDATE chat_channels SET ${this.db(sets as Record<string, string>)} WHERE id = ${channelId}`;
       } catch (err) {
         if (isUniqueViolation(err)) throw badRequest(sm('channelAlreadyExists', { name: String(sets['name']) }));
         throw err;
@@ -560,7 +532,7 @@ export class Chat implements ChatService {
         actor: { kind: 'user', id: userId },
         action: 'chat.channel.update',
         target: `channel:${row.id}`,
-        data: { fields: Object.keys(sets), ...(router ? { agentRouter: { enabled: router.enabled, maxPerHour: router.maxPerHour } } : {}) },
+        data: { fields: Object.keys(sets) },
       });
       await this.#ctx.bus.emit('chat.channel.updated', { channel: toChannel(row) }, { audience: this.channelEventAudience(row) });
       if (archiveChange) {

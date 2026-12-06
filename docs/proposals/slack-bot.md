@@ -39,7 +39,7 @@ reserve for the app, stays in Hive5 and Slack shows a link.
 | Limit pause, chain brake | D19 | cards with "Continue now", "Hand off…", "Continue (+N)", "Stop the chain", "Cancel" |
 | Notifications | bus event `notification` with `{ users }` audience, `HiveNotification` with `activeElsewhere` hints (`docs/ARCHITECTURE.md`) | the source for Slack notifications |
 | Integrations with webhooks | `POST /api/plugins/<app>/webhook?org=<orgId>` (automations), plugins `github`, `linear`, `sentry` | existing pattern for an inbound endpoint and stored integration secrets |
-| Project model (D36) | `projects`, boards, project repositories; `task_channel_boards` (a channel's default board) | a Slack channel reaches a project and a default board through its Hive5 channel; tasks land on a board and may name a repository |
+| Project model (D36) | `projects`, boards, project repositories | a Slack channel reaches a project through its Hive5 channel; tasks land on a board and may name a repository |
 | Repository routing (D36) | run repository → task repository → board default → project's only repository, otherwise `request_decision` | a run started from Slack is a start without a UI, so an ambiguous repository becomes a choice card the person answers in Slack |
 | Audit | `audit(entry)` → `audit_log` | every Slack action is audited with its source |
 
@@ -203,9 +203,8 @@ default_agent_id nullable, created_by, created_at)`. Everything project-related 
 Hive5 channel, so there is no separate project, board or repository link:
 
 - the **project** is the Hive5 channel's project (`chat_channels.project_id`);
-- the **board** for tasks created from Slack is the channel's default board
-  (`task_channel_boards`, D36), otherwise the person's last board, otherwise the project's default
-  board, exactly as in the app's create-task dialog;
+- the **board** for tasks created from Slack is the person's last board, otherwise the project's
+  default board, exactly as in the app's create-task dialog (channels have no default board, D79);
 - the **repository** of a run follows the D36 routing order. Slack is a start without a UI, so
   when the repository is still ambiguous the agent asks with `request_decision` (D30) and the card
   reaches the person in the Slack thread (section 8); the worktree is created only after the
