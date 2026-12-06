@@ -68,7 +68,6 @@ const channel = (over: Partial<ChannelSummary> = {}) =>
     projectId: null,
     ttlDays: null,
     notificationLevel: null,
-    agentRouter: { enabled: true, maxPerHour: 6, topics: {} },
     ...over,
   }) as unknown as ChannelSummary;
 

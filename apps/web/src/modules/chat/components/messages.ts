@@ -199,9 +199,6 @@ export const chatComponentMessages = defineMessages(
     'notify.cardDescription':
       'By default channels notify only about mentions and followed threads, and private conversations about every message. "{all}": {hint}. You follow or mute threads in the thread panel.',
     'notify.noChannels': 'You are not a member of any channel yet.',
-    // RoutedNote
-    'routed.title': 'Picked without an @mention ({percent}% match)',
-    'routed.reason': 'Answers without an @mention, because:',
     // SlashMenu
     'slash.label': 'Commands',
     // SteerMark
@@ -432,8 +429,6 @@ export const chatComponentMessages = defineMessages(
     'notify.cardDescription':
       'Domyślnie kanały powiadamiają tylko o wzmiankach i obserwowanych wątkach, a rozmowy prywatne o każdej wiadomości. „{all}”: {hint}. Wątki obserwujesz lub wyciszasz w panelu wątku.',
     'notify.noChannels': 'Nie należysz jeszcze do żadnego kanału.',
-    'routed.title': 'Wybrany bez @wzmianki (dopasowanie {percent}%)',
-    'routed.reason': 'Odpowiada bez @wzmianki, bo:',
     'slash.label': 'Polecenia',
     'steer.steeredTitle': '{agent} dostał tę wiadomość w trakcie pracy i uwzględnia ją w odpowiedzi, którą właśnie pisze',
     'steer.queuedTitle': '{agent} nie może przyjąć tej wiadomości w trakcie bieżącej odpowiedzi: odpowie na nią zaraz po niej',

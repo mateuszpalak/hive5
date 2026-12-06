@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type {
   Actor,
   AgentRunResult,
-  Channel,
-  ChannelBoard,
   CreateTaskInput,
   HiveNotification,
   Id,
@@ -88,10 +86,6 @@ export interface TasksServiceImpl extends TasksService {
     options?: { moveTo?: string; boardId?: Id },
   ): Promise<TaskColumn[]>;
   getBoard(boardId: Id): Promise<TaskBoard | null>;
-  /** PLQ-459 (D36): set (board id) or clear (null) a team channel's default board */
-  setChannelBoard(channelId: Id, boardId: Id | null, actor: Actor): Promise<ChannelBoard | null>;
-  /** PLQ-459: `chat.channel.updated`: drops a default board of a project the channel left */
-  onChannelUpdated(channel: Pick<Channel, 'id' | 'orgId' | 'projectId'>): Promise<void>;
   /** PLQ-485 (D42): create the default board and columns of a new project in its creator's language */
   seedProject(projectId: Id, createdBy: Id | null): Promise<void>;
   createBoard(projectId: Id, input: BoardInput & { name: string; copyColumnsFrom?: Id | null }, actor: Actor): Promise<TaskBoard>;
@@ -250,62 +244,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows[0] ? rowToBoard(rows[0]) : null;
   }
 
-  // ---- PLQ-459 (D36): a channel's default board --------------------------------------------
-
-  async function getChannelBoard(channelId: Id): Promise<ChannelBoard | null> {
-    const [row] = await db<{ channelId: Id; boardId: Id; projectId: Id; boardName: string }[]>`
-      SELECT cb.channel_id, cb.board_id, b.project_id, b.name AS board_name
-      FROM task_channel_boards cb JOIN task_boards b ON b.id = cb.board_id
-      WHERE cb.channel_id = ${channelId}`;
-    return row ? { channelId: row.channelId, boardId: row.boardId, projectId: row.projectId, boardName: row.boardName } : null;
-  }
-
-  /**
-   * The board a task coming from `channelId` lands on when no board was chosen: the channel's
-   * default board, only when it belongs to the task's project (a channel of another project, or
-   * a board of another project, never moves a task across projects).
-   */
-  async function channelBoardFor(projectId: Id, channelId: Id | undefined): Promise<Id | undefined> {
-    if (!channelId) return undefined;
-    const found = await getChannelBoard(channelId);
-    return found && found.projectId === projectId ? found.boardId : undefined;
-  }
-
-  async function setChannelBoard(channelId: Id, boardId: Id | null, actor: Actor): Promise<ChannelBoard | null> {
-    const channel = await ctx.services.chat.getChannel(channelId);
-    if (!channel) throw notFound(sm('channelNotFound'));
-    if (channel.kind !== 'public' && channel.kind !== 'private') throw badRequest(sm('defaultBoardSetOnlyTeamChannel'));
-    const previous = await getChannelBoard(channelId);
-    if (boardId === null) {
-      if (!previous) return null;
-      await db`DELETE FROM task_channel_boards WHERE channel_id = ${channelId}`;
-    } else {
-      const board = await getBoard(boardId);
-      if (!board || board.orgId !== channel.orgId) throw badRequest(sm('boardNotFoundOrganization'));
-      if (channel.projectId && board.projectId !== channel.projectId) throw badRequest(sm('boardMustBelongChannelProject'));
-      const project = await requireProject(board.projectId, channel.orgId);
-      if (project.archivedAt) throw badRequest(sm('projectArchived'));
-      if (previous?.boardId === boardId) return previous;
-      const updatedBy = actor.kind === 'system' ? null : actor.id;
-      await db`
-        INSERT INTO task_channel_boards (channel_id, org_id, board_id, updated_by)
-        VALUES (${channelId}, ${channel.orgId}, ${boardId}, ${updatedBy})
-        ON CONFLICT (channel_id) DO UPDATE SET board_id = EXCLUDED.board_id, updated_by = EXCLUDED.updated_by`;
-    }
-    const next = await getChannelBoard(channelId);
-    await bus.emit('task.channel_board.updated', { orgId: channel.orgId, channelId, board: next }, { audience: { channel: channelId } });
-    await ctx
-      .audit({
-        orgId: channel.orgId,
-        actor,
-        action: next ? 'task.channel_board.set' : 'task.channel_board.cleared',
-        target: `channel:${channelId}`,
-        data: { boardId: next?.boardId ?? null, projectId: next?.projectId ?? null, previousBoardId: previous?.boardId ?? null },
-      })
-      .catch(() => {});
-    return next;
-  }
-
   /**
    * PLQ-485 (D42): the default board and columns of a new project, named in its creator's language.
    * PLQ-490: registered synchronously when `project.created` is handled (before the creating
@@ -330,24 +268,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       const board = boards.find((b) => b.isDefault) ?? boards[0];
       if (board) await ensureColumns(tx, board, locale);
     });
-  }
-
-  /** A channel moved to another project: its default board of the old project no longer applies. */
-  async function onChannelUpdated(channel: Pick<Channel, 'id' | 'orgId' | 'projectId'>): Promise<void> {
-    if (!channel.projectId) return;
-    const current = await getChannelBoard(channel.id);
-    if (!current || current.projectId === channel.projectId) return;
-    await db`DELETE FROM task_channel_boards WHERE channel_id = ${channel.id} AND board_id = ${current.boardId}`;
-    await bus.emit('task.channel_board.updated', { orgId: channel.orgId, channelId: channel.id, board: null }, { audience: { channel: channel.id } });
-    await ctx
-      .audit({
-        orgId: channel.orgId,
-        actor: { kind: 'system' },
-        action: 'task.channel_board.cleared',
-        target: `channel:${channel.id}`,
-        data: { boardId: null, previousBoardId: current.boardId, reason: 'channel_project_changed' },
-      })
-      .catch(() => {});
   }
 
   /** PLQ-453 (D36): a repository must be one of the task's project's repositories. */
@@ -453,8 +373,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
 
     const dedupeKey = input.dedupeKey?.trim().slice(0, 500) || null;
     let reused: Task | null = null;
-    // PLQ-459 (D36): no board chosen → the default board of the channel the task comes from
-    const boardId = input.boardId ?? (await channelBoardFor(project.id, input.channelId));
+    const boardId = input.boardId;
     const task = await db.begin(async (tx) => {
       const board = await resolveBoard(tx, project, boardId);
       const columns = await ensureColumns(tx, board);
@@ -1099,7 +1018,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
         orgId: input.orgId,
         projectId: input.projectId,
         ...(input.boardId ? { boardId: input.boardId } : {}),
-        channelId: transcript.channelId,
         title,
         description: input.description ?? '',
         priority: input.priority ?? 'none',
@@ -1287,9 +1205,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     listColumns: columnsOf,
     listBoards,
     getBoard,
-    getChannelBoard,
-    setChannelBoard,
-    onChannelUpdated,
     seedProject,
     createBoard,
     updateBoard,

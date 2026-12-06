@@ -5,11 +5,9 @@ import type { ReactElement } from 'react';
 import type { ChannelSummary, ChatMessage } from '../types';
 
 const CH = '11111111-1111-4111-8111-111111111111';
-let channelBoard: unknown = { channelId: CH, boardId: 'pay', projectId: 'p1', boardName: 'Płatności' };
 let lastBoard: Record<string, string> = {};
 const createTask = vi.fn(async (_id: string, body: Record<string, unknown>) => ({ id: 't1', number: 7, title: String(body['title']) }));
-const taskBoards = vi.fn(async (q: { projectId?: string; channelId?: string }) => {
-  if (q.channelId) return { boards: [], channelBoard };
+const taskBoards = vi.fn(async (q: { projectId?: string }) => {
   if (q.projectId === 'p1')
     return {
       boards: [
@@ -17,9 +15,8 @@ const taskBoards = vi.fn(async (q: { projectId?: string; channelId?: string }) =
         { id: 'pay', name: 'Płatności', isDefault: false },
         { id: 'bugs', name: 'Bugi', isDefault: false },
       ],
-      channelBoard: null,
     };
-  return { boards: [{ id: 'shop', name: 'Główna', isDefault: true }], channelBoard: null };
+  return { boards: [{ id: 'shop', name: 'Główna', isDefault: true }] };
 });
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
@@ -41,12 +38,11 @@ vi.mock('../api', () => ({
     taskOptions: (o: string) => ['chat', 'task-options', o],
     transcript: (id: string, t: boolean) => ['chat', 'transcript', id, t],
     taskBoards: (o: string, p: string) => ['chat', 'task-boards', o, 'project', p],
-    channelBoard: (o: string, c: string) => ['chat', 'task-boards', o, 'channel', c],
   },
   chatApi: {
     taskOptions: async () => ({ agents: [], workflows: [] }),
     transcript: async () => ({ markdown: 'x', messages: [] }),
-    taskBoards: (q: { projectId?: string; channelId?: string }) => taskBoards(q),
+    taskBoards: (q: { projectId?: string }) => taskBoards(q),
     createTask: (id: string, body: Record<string, unknown>) => createTask(id, body),
   },
 }));
@@ -60,54 +56,26 @@ const channel = (projectId: string | null) => ({ id: CH, name: 'platnosci', kind
 const wrap = (ui: ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 beforeEach(() => {
-  channelBoard = { channelId: CH, boardId: 'pay', projectId: 'p1', boardName: 'Płatności' };
   lastBoard = {};
   createTask.mockClear();
+  taskBoards.mockClear();
 });
 afterEach(cleanup);
 
 describe('„Utwórz zadanie z rozmowy” board (PLQ-459)', () => {
-  it('starts on the channel board and sends it', async () => {
+  it("starts on the project's default board; the person can change it", async () => {
     wrap(<CreateTaskDialog message={message} channel={channel('p1')} onClose={() => {}} />);
     const board = (await screen.findByLabelText('Tablica')) as HTMLSelectElement;
-    await waitFor(() => expect(board.value).toBe('pay'));
-    expect(screen.getByText('Domyślna tablica tego kanału.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Utwórz zadanie' }));
-    await waitFor(() => expect(createTask).toHaveBeenCalled());
-    expect(createTask.mock.calls[0]![1]).toMatchObject({ projectId: 'p1', boardId: 'pay' });
-  });
-
-  it('follows the channel board into its project on a channel without a project; the person can change the board', async () => {
-    wrap(<CreateTaskDialog message={message} channel={channel(null)} onClose={() => {}} />);
-    const board = (await screen.findByLabelText('Tablica')) as HTMLSelectElement;
-    await waitFor(() => expect(board.value).toBe('pay'));
-    expect((screen.getByLabelText('Projekt') as HTMLSelectElement).value).toBe('p1');
+    await waitFor(() => expect(board.value).toBe('main'));
+    // D79: channels have no default board any more, so nothing asks for one
+    expect(taskBoards.mock.calls.every(([q]) => !('channelId' in q))).toBe(true);
     fireEvent.change(board, { target: { value: 'bugs' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz zadanie' }));
     await waitFor(() => expect(createTask).toHaveBeenCalled());
     expect(createTask.mock.calls[0]![1]).toMatchObject({ projectId: 'p1', boardId: 'bugs' });
   });
 
-  it('starts on the channel board again after a changed board, a close and a reopen', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const ui = (m: ChatMessage | null) => (
-      <QueryClientProvider client={client}>
-        <CreateTaskDialog message={m} channel={channel('p1')} onClose={() => {}} />
-      </QueryClientProvider>
-    );
-    const view = render(ui(message));
-    const board = (await screen.findByLabelText('Tablica')) as HTMLSelectElement;
-    await waitFor(() => expect(board.value).toBe('pay'));
-    fireEvent.change(board, { target: { value: 'bugs' } });
-    expect(board.value).toBe('bugs');
-    view.rerender(ui(null));
-    view.rerender(ui({ ...message, id: 'm2' } as ChatMessage));
-    const again = (await screen.findByLabelText('Tablica')) as HTMLSelectElement;
-    await waitFor(() => expect(again.value).toBe('pay'));
-  });
-
-  it('uses the last board without a channel board and hides the field for a single board', async () => {
-    channelBoard = null;
+  it('uses the last board and hides the field for a single board', async () => {
     lastBoard = { p1: 'bugs' };
     const first = wrap(<CreateTaskDialog message={message} channel={channel('p1')} onClose={() => {}} />);
     const board = (await screen.findByLabelText('Tablica')) as HTMLSelectElement;

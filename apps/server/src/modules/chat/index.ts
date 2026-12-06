@@ -2,7 +2,6 @@ import type { ModuleContext } from '../../sdk.ts';
 import { chatDashboard } from './dashboard.ts';
 import { ChatActions } from './actions.ts';
 import { AgentRunner } from './agent-runner.ts';
-import { ChannelRouter } from './router.ts';
 import { registerAttachmentRoutes } from './attachment-routes.ts';
 import { chatChoicesDashboard } from './decision-dashboard.ts';
 import { registerDecisionRoutes } from './decision-routes.ts';
@@ -25,8 +24,7 @@ const TTL_SWEEP_MS = 10 * 60_000;
  */
 export async function register(ctx: ModuleContext): Promise<void> {
   const chat = new Chat(ctx);
-  const router = new ChannelRouter(ctx, chat);
-  const runner = new AgentRunner(ctx, chat, { router });
+  const runner = new AgentRunner(ctx, chat);
   const actions = new ChatActions(ctx, chat);
   const choices = new ChatChoices(ctx, chat);
 
@@ -71,7 +69,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await chat.ensureDefaults(member.orgId, member.userId);
   });
 
-  registerRoutes(ctx, chat, runner, actions, choices, router);
+  registerRoutes(ctx, chat, runner, actions, choices);
   registerV3Routes(ctx, chat);
   // PLQ-432: decision requests from scripts (`hive ask`) and the tokens they ask with
   registerDecisionRoutes(ctx, chat, chat.decisions, new DecisionTokens(ctx, chat));

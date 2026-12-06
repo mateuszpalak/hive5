@@ -18,7 +18,8 @@ messages / workflow runs / knowledge / URLs), external source (Linear) and sync 
 | `migrations/405_tasks_boards.sql` | D36: `task_boards`, `board_id` on columns and tasks; every project gets the default board "Main" |
 | `migrations/406_tasks_repos.sql` | PLQ-453 (D36): `tasks.repo_id` (FK `project_repos`, set null on delete), `task_boards.default_repo_ids` |
 | `migrations/408_tasks_linear_boards.sql` | PLQ-456 (D36): `task_boards.linear_team` (unique per project); a project's `settings.linearTeamId` moves to its default board |
-| `migrations/410_tasks_channel_boards.sql` | PLQ-459 (D36): `task_channel_boards`, a team channel's default board (cascade with the channel and the board) |
+| `migrations/410_tasks_channel_boards.sql` | PLQ-459 (D36): `task_channel_boards`, a team channel's default board (dropped by 413) |
+| `migrations/413_tasks_drop_channel_boards.sql` | D79: drops `task_channel_boards`; channels have no default board |
 | `linear-routing.ts` | PLQ-456 (D36): pure routing of a Linear issue to a project and board, and of label references to a repository |
 
 ## REST (`/api/tasks`, guard: org member unless noted)
@@ -31,14 +32,11 @@ messages / workflow runs / knowledge / URLs), external source (Linear) and sync 
   `defaultRepoIds`: repositories of the project, at most 20; one = the default repository of the board's tasks),
   `PUT /projects/:projectId/boards/order` (`{ boardIds }`), `DELETE /projects/:projectId/boards/:boardId?moveTo=` (admins;
   the tasks move to `moveTo` or the default board and keep their numbers; the last board cannot be deleted)
-- `GET /channels/:channelId/board` → `{ channelBoard: { channelId, boardId, projectId, boardName } | null, canManage }` (readers of
-  the channel), `PUT /channels/:channelId/board` `{ boardId | null }` (channel owner or org admin; public / private channels only; a
-  channel of a project takes only a board of that project). PLQ-459 (D36): tasks created from the channel land on that board
 - `GET /projects/:projectId/tasks?status=&assignee=me|none|user:<id>|agent:<id>&label=a,b&source=linear&priority=&q=` → `{ tasks }`
 - `GET|PUT /projects/:projectId/columns?boardId=` (default board when absent; `PUT { boardId?, columns: [{ key?, name, color?, isDone? }], moveTo? }`: tasks of removed columns move to `moveTo`/first column)
 - `GET /projects/:projectId/labels` → `{ labels: [{ label, count }] }`
 - `POST /` `{ projectId, boardId?, repoId?, title, description?, status?, priority?, assignee?, labels?, links?, dueAt?, startWorkflowId? }` → 201 `{ task }`
-- `POST /from-conversation` `{ projectId, boardId?, messageId, includeThread?, title?, … }` → 201 `{ task }` (transcript from `chat.getThreadTranscript`; requires read access to the channel; without `boardId` the channel's default board when it is in the project)
+- `POST /from-conversation` `{ projectId, boardId?, messageId, includeThread?, title?, … }` → 201 `{ task }` (transcript from `chat.getThreadTranscript`; requires read access to the channel; without `boardId` the project's default board)
 - `GET /:taskId` → `{ task, comments, activity, columns, boards, key }` · `PATCH /:taskId` (`boardId` moves the task to another
   board of the project: same number, status kept when that board has the column, else its first column; `repoId` sets or
   clears (`null`) the task's repository, a repository of the same project, with a `repo_changed` activity) · `DELETE /:taskId`
@@ -55,19 +53,17 @@ messages / workflow runs / knowledge / URLs), external source (Linear) and sync 
 ## Service (`ctx.services.tasks`)
 
 Base contract (`createTask`, `updateTask`, `getTask`) plus: `listTasks`, `deleteTask`, `moveTask`, `listColumns`,
-`addComment`, `listComments`, `listActivity`, `createFromConversation`, `assignToAgent`, `runWorkflow`, `getChannelBoard`
-(declared in `types.ts`). `createTask` takes `channelId` (PLQ-459): without `boardId` the channel's default board is used when it is
-in the task's project. Actors: `{ kind: 'user' | 'agent' | 'system' }`; the agents module's `create_task`/
+`addComment`, `listComments`, `listActivity`, `createFromConversation`, `assignToAgent`, `runWorkflow`
+(declared in `types.ts`). `createTask` without `boardId` uses the project's default board. Actors: `{ kind: 'user' | 'agent' | 'system' }`; the agents module's `create_task`/
 `update_task` tools should pass `{ kind: 'agent', id }`.
 
 ## Events (audience `{ project }`)
 
 `task.created`, `task.updated` (`changes`), `task.deleted`, `task.comment.created|updated|deleted`,
 `task.activity.created`, `task.columns.updated`, `task.boards.updated` (all with `boardId` where they concern one board), `task.linear.synced` (audience `{ org }`),
-`task.channel_board.updated` (audience `{ channel }`), and
 `notification` to the assignee (assigned, new comment) and to whoever started an agent run (finished).
 
-Listens to `chat.channel.updated` (drops a channel's default board of a project the channel left), `agent.run.finished` (records the run, posts the agent's result as a comment, moves the task to
+Listens to `agent.run.finished` (records the run, posts the agent's result as a comment, moves the task to
 `in_review`), `workflow.run.updated` (records the outcome once), `integration.event` (Linear webhooks
 delivered to the marketplace endpoint `/webhooks/linear/<orgId>`).
 
