@@ -10,7 +10,7 @@ import { Logo } from '../Logo';
 import { useSession } from '../session';
 import { onboardingMessages } from './messages';
 import { canSkip, planOnboarding, progressOf, skipRest } from './steps';
-import { DoneStep, ProjectStep, TeamStep, WelcomeStep, type StepStatus } from './OnboardingSteps';
+import { DoneActions, DoneStep, ProjectStep, TeamStep, WelcomeStep, type StepStatus } from './OnboardingSteps';
 import { StepFrame } from './StepFrame';
 import { onboardingKeys, useOnboardingFacts, type OnboardingFacts } from './use-onboarding-facts';
 
@@ -121,7 +121,7 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
       body = <TeamStep {...slotProps} headingRef={headingRef} />;
       break;
     case 'done':
-      body = <DoneStep headingRef={headingRef} skipped={skipped} finishing={finishing} onFinish={(to) => void finish(to)} />;
+      body = <DoneStep headingRef={headingRef} skipped={skipped} />;
       break;
     default:
       body = SlotStep ? (
@@ -137,7 +137,8 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-honeycomb safe-area-pad" data-testid="onboarding" data-step={step}>
-      <header className="flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6">
+      {/* titlebar-pad: room for the macOS traffic lights, like the app's top bar (styles.css) */}
+      <header className="titlebar-pad flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6">
         <Logo className="size-7 shrink-0" />
         <span className="font-display text-base font-extrabold">Hive5</span>
         {counted.length > 1 && (
@@ -175,8 +176,13 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
         </div>
       </main>
 
-      {step !== 'done' && (
-        <footer className="shrink-0 border-t border-border-faint bg-bg px-4 py-3 sm:px-6">
+      {/* every step's actions sit here, at the bottom (D78), the last step's too */}
+      <footer className="shrink-0 border-t border-border-faint bg-bg px-4 py-3 sm:px-6">
+        {step === 'done' ? (
+          <div className="mx-auto flex w-full max-w-xl items-center gap-2">
+            <DoneActions finishing={finishing} onFinish={(to) => void finish(to)} />
+          </div>
+        ) : (
           <div className="mx-auto flex w-full max-w-xl items-center gap-2">
             {index > 0 && mode === 'flow' && (
               // on phones the arrow alone (the label stays its accessible name), so four actions fit one row
@@ -200,8 +206,8 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
               </Button>
             </div>
           </div>
-        </footer>
-      )}
+        )}
+      </footer>
     </div>
   );
 }

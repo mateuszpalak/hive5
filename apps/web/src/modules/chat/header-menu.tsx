@@ -26,7 +26,7 @@ export interface HeaderMenuOptions {
   /** phone width: the header hides its Members and Search buttons, so the menu offers them */
   phone: boolean;
   search: () => void;
-  /** a channel: "Channel details" (its settings, how its agents work, leave / archive) */
+  /** a channel: "Channel settings" (name, topic, project, temporary channel, leave / archive; D78) */
   openDetails?: () => void;
   /** the conversation has a Members button (channels and group DMs; a 1:1 DM has none) */
   members?: () => void;
@@ -39,7 +39,7 @@ export interface HeaderMenuOptions {
 /**
  * The conversation header's "…" menu (D61, D75). Its actions appear once: a header button that is
  * on screen (Members and Search on wider screens) is not repeated here; on phones, where those
- * buttons are hidden, the menu holds them. "Channel details" stays: the name that also opens it is
+ * buttons are hidden, the menu holds them. "Channel settings" stays: the name that also opens it is
  * the title, not a button. A DM has no details dialog: notifications are the bell, members the
  * Members button, tabs the tab bar, the chat look Settings → Appearance. An empty menu is not shown.
  */

@@ -149,7 +149,11 @@ export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; sugges
             ) : (
               <span>{t('member.noDevices')}</span>
             )}
-            {m.limits ? <span>{m.limits.stale ? t('member.stale') : t('member.readAt', { when: when(m.limits.fetchedAt) })}</span> : <span>{t('member.noReading')}</span>}
+            {m.limits ? (
+              <span>{m.limits.stale ? t('member.stale', { when: when(m.limits.fetchedAt) }) : t('member.readAt', { when: when(m.limits.fetchedAt) })}</span>
+            ) : (
+              <span>{t('member.noReading')}</span>
+            )}
           </p>
         </div>
         {!m.me && (

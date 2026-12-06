@@ -12,7 +12,6 @@ import type {
   Mention,
   Reaction,
   Reminder,
-  RouterDecision,
   ReminderPreset,
   ReminderTarget,
   RemoteAgentMentionable,
@@ -52,7 +51,6 @@ export const chatKeys = {
   channel: (channelId: Id) => ['chat', 'channel', channelId] as const,
   members: (channelId: Id) => ['chat', 'members', channelId] as const,
   /** idea F3: router decisions of a channel (managers only) */
-  routerLog: (channelId: Id) => ['chat', 'router-log', channelId] as const,
   /** one tab of a conversation (PLQ-407; null = the main tab "Main", and every non-DM channel) */
   messages: (channelId: Id, conversationId: Id | null = null) => ['chat', 'messages', channelId, conversationId ?? 'main'] as const,
   /** every tab of a channel (prefix of `messages`) */
@@ -93,7 +91,6 @@ export const chatApi = {
     api.post<{ channel: ChannelSummary }>(`${B}/channels`, body).then((r) => r.channel),
   updateChannel: (id: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null; ttlDays?: number | null; agentRouter?: Partial<ChannelRouterSettings> }) =>
     api.patch<{ channel: ChannelSummary }>(`${B}/channels/${id}`, patch).then((r) => r.channel),
-  routerLog: (id: Id) => api.get<{ decisions: RouterDecision[] }>(`${B}/channels/${id}/router-log`).then((r) => r.decisions),
   join: (id: Id) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/join`).then((r) => r.channel),
   leave: (id: Id) => api.post<void>(`${B}/channels/${id}/leave`),
   members: (id: Id) => api.get<{ members: ChannelMemberInfo[] }>(`${B}/channels/${id}/members`).then((r) => r.members),

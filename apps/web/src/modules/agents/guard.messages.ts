@@ -135,11 +135,6 @@ export const guardMessages = defineMessages(
     'settings.saved': 'Chain brake saved',
     'settings.brakeMoved': 'The limits for agents calling each other without a person are in the Chain brake tab.',
     'settings.openBrake': 'Open Chain brake',
-    'channel.title': 'Chain brake',
-    'channel.sourceOrg': 'Organization setting',
-    'channel.sourceException': 'Channel exception',
-    'channel.change': 'Change in Settings → Chain brake',
-    'channel.adminChanges': 'An admin changes it in Settings → Chain brake.',
     saveFailed: 'Could not save',
     'settings.loadFailed': 'Could not load the settings.',
     'settings.brakeHelp':
@@ -310,11 +305,6 @@ export const guardMessages = defineMessages(
     'settings.saved': 'Zapisano hamulec łańcucha agentów',
     'settings.brakeMoved': 'Limity dla agentów, które wywołują się nawzajem bez człowieka, są w zakładce Hamulec łańcucha agentów.',
     'settings.openBrake': 'Otwórz hamulec łańcucha agentów',
-    'channel.title': 'Hamulec łańcucha agentów',
-    'channel.sourceOrg': 'Ustawienie organizacji',
-    'channel.sourceException': 'Wyjątek kanału',
-    'channel.change': 'Zmień w Ustawieniach → Hamulec łańcucha agentów',
-    'channel.adminChanges': 'Zmienia to administrator w Ustawieniach → Hamulec łańcucha agentów.',
     saveFailed: 'Nie udało się zapisać',
     'settings.loadFailed': 'Nie udało się wczytać ustawień.',
     'settings.brakeHelp':
