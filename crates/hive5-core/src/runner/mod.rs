@@ -141,7 +141,15 @@ impl RunnerHandle {
     /// Runner info when no runner task is running.
     pub fn info_from_disk(paths: &Paths) -> CoreRunnerInfo {
         let cfg = RunnerConfig::load(paths);
-        CoreRunnerInfo { server: cfg.server, device_id: cfg.device_id, projects: cfg.projects, repos: cfg.repos, ..CoreRunnerInfo::disabled() }
+        let max_concurrent_runs = cfg.max_runs();
+        CoreRunnerInfo {
+            server: cfg.server,
+            device_id: cfg.device_id,
+            projects: cfg.projects,
+            repos: cfg.repos,
+            max_concurrent_runs,
+            ..CoreRunnerInfo::disabled()
+        }
     }
 }
 
@@ -165,6 +173,7 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
         device_id: cfg.device_id.clone(),
         projects: cfg.projects.clone(),
         repos: cfg.repos.clone(),
+        max_concurrent_runs: cfg.max_runs(),
         ..CoreRunnerInfo::disabled()
     };
     let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()), report_providers: tokio::sync::Notify::new() });

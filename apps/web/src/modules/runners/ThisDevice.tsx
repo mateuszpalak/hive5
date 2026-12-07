@@ -169,6 +169,7 @@ function PairedSettings({ device, shareDevice, keepRunning, onUnpair }: { device
           <p className="text-muted">{t('this.keepRunningHint')}</p>
         </div>
       </div>
+      <MaxRunsSetting current={runner.data?.maxConcurrentRuns ?? DEFAULT_MAX_RUNS} enabled={shareDevice} />
       <ProjectPaths mapping={{ projects: runner.data?.projects ?? {}, repos: runner.data?.repos }} enabled={shareDevice} />
       <div className="flex justify-end">
         <Button size="sm" variant="ghost" icon={<Link2Off className="size-4" />} onClick={onUnpair}>
@@ -176,6 +177,48 @@ function PairedSettings({ device, shareDevice, keepRunning, onUnpair }: { device
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Hive5 Core's default and the choices offered (Core accepts 1…64; a larger stored value stays listed) */
+export const DEFAULT_MAX_RUNS = 2;
+export function maxRunsChoices(current: number): number[] {
+  const base = Array.from({ length: 10 }, (_, i) => i + 1);
+  return base.includes(current) ? base : [...base, current].sort((a, b) => a - b);
+}
+
+/**
+ * D81: how many agent runs this computer takes at once (`runner.configure {maxConcurrentRuns}`,
+ * stored in Hive5 Core's runner.json). One more is refused by the device as busy. Saving reconnects
+ * the runner like a changed path; runs that are going keep going.
+ */
+export function MaxRunsSetting({ current, enabled }: { current: number; enabled: boolean }) {
+  const qc = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const save = async (n: number) => {
+    setSaving(true);
+    try {
+      await platform.core.configureRunner({ server: platform.serverUrl(), maxConcurrentRuns: n, enable: enabled });
+      toast.success(t('this.maxRunsSaved', { count: n }));
+    } catch (err) {
+      toast.error(t('saveFailed'), { description: (err as Error).message });
+    } finally {
+      setSaving(false);
+      void qc.invalidateQueries({ queryKey: runnerKeys.localRunner });
+    }
+  };
+  return (
+    <Field label={t('this.maxRuns')} help={t('this.maxRunsHint')}>
+      {(p) => (
+        <Select {...p} value={String(current)} disabled={saving} onChange={(e) => void save(Number(e.target.value))} className="w-full sm:w-60">
+          {maxRunsChoices(current).map((n) => (
+            <option key={n} value={n}>
+              {n === DEFAULT_MAX_RUNS ? t('this.maxRunsDefault', { count: n }) : t('this.maxRunsOption', { count: n })}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
   );
 }
 

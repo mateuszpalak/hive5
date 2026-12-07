@@ -2862,6 +2862,9 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "maxConcurrentRuns": {
+            "type": "integer"
           }
         },
         "required": [
