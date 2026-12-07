@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-rou
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, ChevronDown, Eye, Hash, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
-import { HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
+import { composerTargetKey, HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
 import { Avatar, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Menu, PlushArt, StatusText, agentStatus, personStatus, toast } from '@/ui';
 import { welcomeArt } from './welcome-art';
 import { ApiError } from '@/shell';
@@ -678,6 +678,25 @@ function ChannelView({ channelId }: { channelId: Id }) {
                   autoFocus={!search.thread && isWide()}
                   commands={commands}
                   stop={stop}
+                  // D82: "Plan", the autonomy level and the model sit in the composer bar where agents answer
+                  // (channels, a DM with an agent); a DM between people keeps the plain field
+                  tools={
+                    !direct || agentPeer ? (
+                      <ModuleSlot
+                        name="chat.composer.tools"
+                        props={{
+                          channelId: channel.id,
+                          channelName: channel.name,
+                          composerKey: composerTargetKey({ channelId, conversationId }),
+                          direct,
+                          agentId: agentPeer?.id ?? null,
+                          canWrite: canWrite && isMember,
+                          archived: Boolean(channel.archivedAt),
+                          projectId: channel.projectId,
+                        }}
+                      />
+                    ) : undefined
+                  }
                 />
               </>
             )}

@@ -1,0 +1,86 @@
+import { useEffect } from 'react';
+import { Link } from '@tanstack/react-router';
+import { ListChecks } from 'lucide-react';
+import { composerOptions, useComposerOptions, type ComposerToolsSlotProps } from '@/shell';
+import { Button, cn } from '@/ui';
+import { useAgent, useProviders } from './api';
+import { AutonomyButton } from './autonomy';
+import { composerMessages } from './composer.messages';
+import { guardMessages } from './guard.messages';
+import { providerPlanSupport, useChannelPlanFirst, usePlanFirstSupported } from './plan-first';
+
+const { t } = composerMessages;
+
+/**
+ * Slot `chat.composer.tools` (D82): the agent controls in the composer bar, like a chat app Build:
+ * "Plan" for the next message on the left; the autonomy level and the agent's model on the right.
+ */
+export function ComposerAgentTools(props: ComposerToolsSlotProps) {
+  const { channelId, channelName, direct, agentId, archived } = props;
+  return (
+    <>
+      <PlanChip {...props} />
+      <span className="flex-1" aria-hidden />
+      {!archived && <AutonomyButton place={{ channelId }} title={direct ? t('autonomyDm') : guardMessages.t('autonomy.channel', { channel: channelName })} />}
+      {agentId && <ModelLabel agentId={agentId} />}
+    </>
+  );
+}
+
+/**
+ * "Plan" for the next message (D82): on, the agents it starts prepare a plan and wait for approval.
+ * A channel or agent default "always plan first" shows it on and fixed (changed where it is set).
+ */
+export function PlanChip({ channelId, composerKey, direct, agentId, canWrite, archived }: ComposerToolsSlotProps) {
+  const supported = usePlanFirstSupported();
+  const channelDefault = useChannelPlanFirst(channelId, supported && !direct).data?.planFirst === true;
+  const agent = useAgent(agentId ?? undefined).data?.agent;
+  const providers = useProviders().data;
+  const options = useComposerOptions(composerKey);
+  // a DM agent whose provider cannot plan (Codex) gets no chip; in a channel the server decides per agent
+  const providerCan = !agent || !providers || providerPlanSupport(providers, agent.provider).status === 'supported';
+  const agentDefault = agent?.planFirst === true;
+  const fixed = channelDefault || agentDefault;
+  const usable = supported && canWrite && !archived && providerCan;
+  const offered = usable && !fixed;
+
+  useEffect(() => (offered ? composerOptions.offerPlan(composerKey) : undefined), [offered, composerKey]);
+
+  if (!usable) return null;
+  const on = fixed || options.planFirst;
+  const title = channelDefault ? t('planChannelTitle') : agentDefault ? t('planAgentTitle', { name: agent?.name ?? '' }) : on ? t('planOnTitle') : t('planOffTitle');
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      aria-pressed={on}
+      aria-disabled={fixed || undefined}
+      title={title}
+      data-testid="composer-plan"
+      onClick={() => {
+        if (!fixed) composerOptions.set(composerKey, { planFirst: !options.planFirst });
+      }}
+      className={cn('shrink-0 rounded-full px-2.5', on ? 'bg-accent-soft text-fg hover:bg-accent-soft' : 'text-muted', fixed && 'cursor-default')}
+    >
+      <ListChecks className={cn('size-4', on && 'text-accent-hover')} aria-hidden />
+      {t('plan')}
+      {!fixed && <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted pointer-fine:sm:inline">{t('planShortcut')}</kbd>}
+    </Button>
+  );
+}
+
+/** The model of a DM's agent, read only; it opens the agent, where its owner changes it. */
+function ModelLabel({ agentId }: { agentId: string }) {
+  const agent = useAgent(agentId).data?.agent;
+  if (!agent?.model) return null;
+  return (
+    <Link
+      to="/agents/$agentId"
+      params={{ agentId }}
+      title={t('model', { name: agent.name, model: agent.model })}
+      className="inline-flex h-control-sm max-w-40 min-w-0 shrink items-center rounded-full px-2 text-xs text-muted hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md"
+    >
+      <span className="truncate">{agent.model}</span>
+    </Link>
+  );
+}

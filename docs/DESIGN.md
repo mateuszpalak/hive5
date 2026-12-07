@@ -466,14 +466,19 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
 - **Header.** A centred pill: the avatar (the profile) or #, the name and the status in small muted type;
   the name opens the channel's details dialog (D61), a 1:1 DM's profile or a group DM's members (D75).
   Notifications (the bell), Members (users icon and the count; channels and group DMs, D75), Search,
-  "…" and the module buttons ("Plan first", the channel document) are quiet 28 px buttons on the right;
-  the autonomy chip keeps its label. On phones Members and Search move into the "…"; an empty "…" is
-  not shown.
+  "…" and the module buttons (the channel document) are quiet 28 px buttons on the right; "Plan" and the
+  autonomy chip live in the composer bar (D82). On phones Members and Search move into the "…"; an empty
+  "…" is not shown.
 - **Composer.** One rounded field (radius 20, `min-h-control-field`, faint stroke, `bg-surface` a step
   lighter than the plane). "+" on the left opens the attach menu, which ends with the keyboard keys
   (Enter, Shift+Enter, @, /); there is no hint line under the field (screen readers get the keys with the
   field). The send button is round: honey with something to send, muted when empty; "Stop · Esc" while
   an agent works on my turn. Placeholders: "Message <name>…", "Write in #channel…".
+  Where agents answer (a channel, a DM with an agent) the field takes the whole width, two lines high,
+  over a bar (D82, like a chat app Build): "+" on the left, then the agent controls (slot `chat.composer.tools`):
+  "Plan" for the next message (a quiet rounded chip with ⇧Tab, honey tint when on, the keys hidden on
+  touch screens), then on the right the autonomy chip (keeps its word) and the agent's model as a muted
+  label, then Send. A DM between people keeps the one-row field.
 - **Working.** A reply being written shows a shimmering status word ("Working…" before the first word,
   "Drafting…" while the text streams; `text-shimmer`: a brighter band moves across the muted text in a
   2 s loop, plain muted text under reduced motion). The agent's bee in that row moves (see "The living

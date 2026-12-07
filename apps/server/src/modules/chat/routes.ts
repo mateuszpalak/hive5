@@ -37,6 +37,8 @@ const postMessageBody = messageAttachmentsBodySchema.merge(threadReplyOptionsSch
   clientId: z.string().max(64).optional(),
   /** PLQ-407: tab of a private conversation (null / absent = the main tab) */
   conversationId: uuid.nullable().optional(),
+  /** D82: "Plan" in the composer: the agents this message starts plan first (this message only) */
+  planFirst: z.boolean().optional(),
 });
 
 const listQuery = z.object({
@@ -287,7 +289,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
       threadId: body.threadId ?? null,
       attachmentIds: body.attachmentIds,
       ...(body.threadId && body.alsoSendToChannel ? { alsoSendToChannel: true } : {}),
-      ...(body.clientId ? { metadata: { clientId: body.clientId } } : {}),
+      ...(body.clientId || body.planFirst ? { metadata: { ...(body.clientId ? { clientId: body.clientId } : {}), ...(body.planFirst ? { planFirst: true } : {}) } } : {}),
       ...(body.conversationId ? { conversationId: body.conversationId } : {}),
     });
     reply.code(201);
