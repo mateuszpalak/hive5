@@ -91,7 +91,46 @@ export function ComposerContextRow({ channelId, composerKey, projectId: channelP
   }, [composerKey, runnerTarget, repoId]);
 
   if (!canWrite || archived) return null;
-  const device = own.find((d) => `device:${d.id}` === runnerTarget);
+  return (
+    <WhereRow
+      project={project}
+      repos={repos}
+      repoId={repoId}
+      onRepo={(id) => savedWhere.set(user.id, channelId, { repoId: id })}
+      devices={own}
+      runnerTarget={runnerTarget}
+      onDevice={(target) => savedWhere.set(user.id, channelId, { runnerTarget: target })}
+    />
+  );
+}
+
+/**
+ * D83, D84: the row of where agents work, shared by the chat composer and the agent page's start
+ * field: the project (read only), a repository ("Automatic" = routing) and one of my own devices
+ * ("Preferred device" = Settings → Devices). Quiet 12 px buttons, each opening a menu.
+ */
+export function WhereRow({
+  project,
+  repos,
+  repoId,
+  onRepo,
+  devices,
+  runnerTarget,
+  onDevice,
+  server = null,
+}: {
+  project: { name: string } | null;
+  repos: readonly { id: Id; name: string; primary?: boolean }[];
+  repoId: Id | undefined;
+  onRepo: (repoId: Id | undefined) => void;
+  /** my own devices only (I pay, D60 c1) */
+  devices: readonly { id: Id; name: string; online: boolean }[];
+  runnerTarget: string | undefined;
+  onDevice: (runnerTarget: string | undefined) => void;
+  /** the transitional server mode (D60 h2): "Hive5 server" is offered too (the agent page only) */
+  server?: { label: string } | null;
+}) {
+  const device = devices.find((d) => `device:${d.id}` === runnerTarget);
   const repo = repos.find((r) => r.id === repoId);
   const parts: ReactNode[] = [];
   if (project)
@@ -103,9 +142,9 @@ export function ComposerContextRow({ channelId, composerKey, projectId: channelP
     );
   if (repos.length > 0) {
     const items: MenuItem[] = [
-      { label: t('repoAuto'), hint: t('repoAutoHint'), onSelect: () => savedWhere.set(user.id, channelId, { repoId: undefined }) },
+      { label: t('repoAuto'), hint: t('repoAutoHint'), onSelect: () => onRepo(undefined) },
       { type: 'separator' },
-      ...repos.map((r) => ({ label: r.name, ...(r.primary ? { hint: t('repoPrimary') } : {}), onSelect: () => savedWhere.set(user.id, channelId, { repoId: r.id }) })),
+      ...repos.map((r) => ({ label: r.name, ...(r.primary ? { hint: t('repoPrimary') } : {}), onSelect: () => onRepo(r.id) })),
     ];
     parts.push(
       <Menu
@@ -121,11 +160,12 @@ export function ComposerContextRow({ channelId, composerKey, projectId: channelP
       />,
     );
   }
-  if (own.length > 0) {
+  if (devices.length > 0 || server) {
     const items: MenuItem[] = [
-      { label: t('devicePreferred'), hint: t('devicePreferredHint'), onSelect: () => savedWhere.set(user.id, channelId, { runnerTarget: undefined }) },
+      { label: t('devicePreferred'), hint: t('devicePreferredHint'), onSelect: () => onDevice(undefined) },
       { type: 'separator' },
-      ...own.map((d) => ({ label: d.name, hint: d.online ? t('online') : t('offline'), onSelect: () => savedWhere.set(user.id, channelId, { runnerTarget: `device:${d.id}` }) })),
+      ...(server ? [{ label: server.label, onSelect: () => onDevice('server') }] : []),
+      ...devices.map((d) => ({ label: d.name, hint: d.online ? t('online') : t('offline'), onSelect: () => onDevice(`device:${d.id}`) })),
     ];
     parts.push(
       <Menu
@@ -134,7 +174,7 @@ export function ComposerContextRow({ channelId, composerKey, projectId: channelP
         trigger={(p) => (
           <button type="button" {...p} className={TRIGGER} title={t('deviceTitle')} data-testid="context-device">
             <Laptop aria-hidden />
-            <span className="truncate">{device ? device.name : t('devicePreferred')}</span>
+            <span className="truncate">{device ? device.name : runnerTarget === 'server' && server ? server.label : t('devicePreferred')}</span>
             {device && !device.online && <span className="text-subtle">{t('offline')}</span>}
             <ChevronDown aria-hidden />
           </button>
