@@ -103,8 +103,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return access;
   };
 
-  // ---- directory ----------------------------------------------------------------------------
-
   app.get('/directory', member, async (req) => {
     const org = auth.org(req);
     const [users, all] = await Promise.all([chat.listUsers(org.id), chat.listAgents(org.id, { fresh: true })]);
@@ -114,8 +112,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const agents = await Promise.all(all.map(async (a) => (a.statusLine?.runId && !(runs && (await runs.canReadRun(userId, a.statusLine.runId).catch(() => false))) ? { ...a, statusLine: null } : a)));
     return { users, agents };
   });
-
-  // ---- channels -----------------------------------------------------------------------------
 
   app.get('/channels', member, async (req) => {
     const org = auth.org(req);
@@ -213,8 +209,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return await chat.markRead(user.id, id, at, conversationId ?? null, allTabs === true);
   });
 
-  // ---- direct messages ----------------------------------------------------------------------
-
   app.post('/dms', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -226,8 +220,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     reply.code(201);
     return { channel: await chat.summaryFor(user.id, channelId) };
   });
-
-  // ---- conversation tabs of DMs (PLQ-407) ----------------------------------------------------
 
   app.get('/channels/:id/conversations', member, async (req) => {
     const org = auth.org(req);
@@ -269,8 +261,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     await loadChannel(user.id, org.id, existing.channelId);
     return { conversation: await chat.conversations.continueImport(user.id, id) };
   });
-
-  // ---- messages -----------------------------------------------------------------------------
 
   app.get('/channels/:id/messages', member, async (req) => {
     const org = auth.org(req);
@@ -390,8 +380,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return { message: result.card, reply: result.reply };
   });
 
-  // ---- actions ------------------------------------------------------------------------------
-
   app.get('/task-options', member, async (req) => actions.taskOptions(auth.org(req).id));
 
   // PLQ-459 (D36): boards of a project for "Create a task from the conversation"
@@ -442,8 +430,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     reply.code(201);
     return { doc };
   });
-
-  // ---- search -------------------------------------------------------------------------------
 
   app.get('/search', member, async (req) => {
     const org = auth.org(req);

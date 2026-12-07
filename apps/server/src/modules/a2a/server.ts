@@ -256,9 +256,7 @@ export class HiveAgentExecutor implements AgentExecutor {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
 // exposure resolution & cards
-// ---------------------------------------------------------------------------------------------
 
 export interface Published {
   org: { id: Id; name: string; slug: string };
@@ -339,9 +337,7 @@ export async function resolvePublished(ctx: ModuleContext, orgSlug: string, agen
   return { org, agent, exposure };
 }
 
-// ---------------------------------------------------------------------------------------------
 // HTTP binding (Fastify): card + JSON-RPC (v1.0 and v0.3 over the same endpoint)
-// ---------------------------------------------------------------------------------------------
 
 const PARSE_ERROR = Symbol('a2a-parse-error');
 type ParsedBody = Record<string, unknown> | typeof PARSE_ERROR;

@@ -270,10 +270,6 @@ function formatApiError(err: ApiError): string {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Trigger
-// ---------------------------------------------------------------------------------------------
-
 function TriggerSection({ draft, update, options, errors }: { draft: Draft; update: (p: Partial<Draft>) => void; options: AutomationOptions | undefined; errors: Record<string, string> }) {
   const kinds: TriggerKind[] = ['schedule', 'webhook', 'poll', 'event'];
   return (
@@ -552,10 +548,6 @@ export function FilterEditor({ draft, update, error, variables }: { draft: Draft
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Actions
-// ---------------------------------------------------------------------------------------------
 
 function ActionCard({
   index,

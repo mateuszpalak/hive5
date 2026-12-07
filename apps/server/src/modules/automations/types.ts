@@ -9,10 +9,6 @@ import type { ToolDefinition } from '@hive/plugin-sdk';
  * `Automation`, an `AutomationRunRecord` a valid `AutomationRun`.
  */
 
-// ---------------------------------------------------------------------------------------------
-// Triggers
-// ---------------------------------------------------------------------------------------------
-
 /** UI preset a schedule was built from (the compiled cron is always stored too). */
 export type SchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays'; time: string } | { type: 'interval'; minutes: number } | { type: 'cron' };
 
@@ -68,9 +64,7 @@ export interface PollTrigger {
 
 export type AutomationTriggerDef = ScheduleTrigger | WebhookTrigger | EventTrigger | PollTrigger;
 
-// ---------------------------------------------------------------------------------------------
 // Actions (every string field may use {{template}} variables from the trigger payload)
-// ---------------------------------------------------------------------------------------------
 
 interface ActionBase {
   /** optional name to reference the output in later actions: {{actions.<id>.…}} */
@@ -131,9 +125,7 @@ export interface PostMessageAction extends ActionBase {
 export type AutomationActionDef = RunAgentAction | RunWorkflowAction | CreateTaskAction | PostMessageAction;
 export type AutomationActionKind = AutomationActionDef['kind'];
 
-// ---------------------------------------------------------------------------------------------
 // Automations & runs
-// ---------------------------------------------------------------------------------------------
 
 export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
   trigger: AutomationTriggerDef;
@@ -194,9 +186,7 @@ export interface AutomationInput {
   runWhere?: string | null;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Integrations (app plugins): settings live in this module (see integrations.ts)
-// ---------------------------------------------------------------------------------------------
 
 export interface IntegrationSummary {
   slug: string;
@@ -249,9 +239,7 @@ export interface IntegrationDelivery {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
 // Contract extensions (declaration merging: no shared files edited)
-// ---------------------------------------------------------------------------------------------
 
 declare module '@hive/contracts' {
   interface AutomationsService {

@@ -325,7 +325,6 @@ impl Actor {
         self.idle_at = if secs == 0 { None } else { Some(Instant::now() + Duration::from_secs(secs)) };
     }
 
-    // ---- commands ----------------------------------------------------------------------------
 
     async fn on_cmd(&mut self, cmd: Cmd) {
         match cmd {
@@ -543,7 +542,6 @@ impl Actor {
         }
     }
 
-    // ---- process output ----------------------------------------------------------------------
 
     async fn on_proc(&mut self, msg: ProcMsg) {
         match msg {
@@ -702,7 +700,6 @@ impl Actor {
         }
     }
 
-    // ---- spawning ----------------------------------------------------------------------------
 
     fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let (spec, env, plan, cwd, model, resume, permission_mode) = {
@@ -736,7 +733,6 @@ impl Actor {
             }
             Ok(())
         };
-        // mcp.json
         let mut servers = serde_json::Map::new();
         for (k, v) in spec.mcp_servers.clone().unwrap_or_default() {
             servers.insert(k, v);

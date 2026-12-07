@@ -364,10 +364,8 @@ export function lockedApprovalIds(saved: WorkflowGraph, isAdmin: boolean): Set<s
   return new Set(saved.nodes.filter((n) => n.kind === 'approval').map((n) => n.id));
 }
 
-// ---------------------------------------------------------------------------------------------
 // Edge label placement (live diagram + editor): labels sit on their curve, never on a node or
 // on another label.
-// ---------------------------------------------------------------------------------------------
 
 export interface Point {
   x: number;

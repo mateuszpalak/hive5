@@ -19,8 +19,6 @@ let cezary: AuthTokenResponse; // member
 let askingAgent = '';
 let fullAgent = '';
 
-// ---- fake clock ------------------------------------------------------------------------------
-
 interface Timer {
   ms: number;
   fn: () => void;
@@ -38,8 +36,6 @@ async function pass15Minutes(): Promise<void> {
   await new Promise((r) => setTimeout(r, 50));
   await t.bus.idle();
 }
-
-// ---- helpers ---------------------------------------------------------------------------------
 
 async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
   const res = await t.app.inject({ method: method as 'GET', url, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) });

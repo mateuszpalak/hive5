@@ -20,9 +20,7 @@ import type { ChatNotificationHints, ThreadSubscriptionInfo } from './types.ts';
  * tracker behind `activeElsewhere`.
  */
 
-// ---------------------------------------------------------------------------------------------
 // activity (activeElsewhere)
-// ---------------------------------------------------------------------------------------------
 
 const MAX_CLIENTS_PER_USER = 20;
 
@@ -72,9 +70,7 @@ export class ActivityTracker {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
 // automatic (attribution) mentions
-// ---------------------------------------------------------------------------------------------
 
 const AUTOMATION_METADATA_KEYS = ['workflowRunId', 'automationId', 'automationRunId'] as const;
 
@@ -104,9 +100,7 @@ export function realUserMentions(mentions: readonly Mention[]): Id[] {
   return mentions.filter((m) => m.kind === 'user' && !m.auto).map((m) => m.id);
 }
 
-// ---------------------------------------------------------------------------------------------
 // levels & thread subscriptions
-// ---------------------------------------------------------------------------------------------
 
 interface SubscriptionRow {
   threadId: Id;

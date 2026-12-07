@@ -8,10 +8,6 @@ import { dependencyRefSchema, SLUG_RE } from '@hive/plugin-sdk';
  * their own items, so other modules can rely on the shape.
  */
 
-// ---------------------------------------------------------------------------------------------
-// workflow.json
-// ---------------------------------------------------------------------------------------------
-
 export const WORKFLOW_NODE_TYPES = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task'] as const;
 export type WorkflowNodeType = (typeof WORKFLOW_NODE_TYPES)[number];
 
@@ -168,10 +164,6 @@ export function workflowAppSlugs(file: WorkflowFile): string[] {
   return [...new Set(file.nodes.flatMap((n) => (n.type === 'action' ? [n.data.action.split('.')[0]!] : [])))];
 }
 
-// ---------------------------------------------------------------------------------------------
-// automation.json
-// ---------------------------------------------------------------------------------------------
-
 const filterSchema = z.record(z.string(), z.unknown());
 
 export const automationTriggerSchema = z.discriminatedUnion('kind', [
@@ -253,9 +245,7 @@ export function automationRefs(file: AutomationFile): { agents: string[]; workfl
   return { agents: [...agents], workflows: [...workflows], apps: [...apps] };
 }
 
-// ---------------------------------------------------------------------------------------------
 // Extra dependency kinds not (yet) in the plugin-sdk manifest schema
-// ---------------------------------------------------------------------------------------------
 
 /** `dependencies.workflows` (automation → workflow); read from the raw manifest JSON. */
 export const extraDependenciesSchema = z
@@ -272,9 +262,7 @@ export function extraWorkflowDeps(raw: unknown): string[] {
   return parsed.success ? (parsed.data.dependencies?.workflows ?? []) : [];
 }
 
-// ---------------------------------------------------------------------------------------------
 // SKILL.md (Agent Skills format): YAML frontmatter with name + description, then markdown body
-// ---------------------------------------------------------------------------------------------
 
 export interface SkillDocument {
   /** frontmatter key/values in order (simple `key: value` lines) */

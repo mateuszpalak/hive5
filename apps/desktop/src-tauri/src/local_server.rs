@@ -59,9 +59,6 @@ const HEALTH_WAIT: Duration = Duration::from_secs(4 * 60);
 const HEALTH_POLL: Duration = Duration::from_secs(2);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
 
-// ---------------------------------------------------------------------------------------------
-// app state
-// ---------------------------------------------------------------------------------------------
 
 /// One start / stop at a time; `starting` makes `status` answer `starting` while a start pulls
 /// images and waits for the healthcheck.
@@ -85,9 +82,7 @@ pub fn app_dir(app: &tauri::AppHandle) -> CommandResult<PathBuf> {
     Ok(app.path().app_data_dir().map_err(|e| CommandError::io(e.to_string()))?.join(DIR_NAME))
 }
 
-// ---------------------------------------------------------------------------------------------
 // finding the docker CLI
-// ---------------------------------------------------------------------------------------------
 
 fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
@@ -139,9 +134,6 @@ pub fn find_docker() -> Option<PathBuf> {
     ["docker", "podman"].iter().find_map(|name| dirs.iter().flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}")))).find(|p| p.is_file()))
 }
 
-// ---------------------------------------------------------------------------------------------
-// running docker
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug)]
 struct Output {
@@ -273,9 +265,7 @@ async fn check_engine(docker: &Path) -> Result<(), LocalServerStatus> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // .env
-// ---------------------------------------------------------------------------------------------
 
 /// `KEY=VALUE` lines of `.env` (comments and blank lines skipped, optional quotes removed).
 pub fn parse_env(text: &str) -> BTreeMap<String, String> {
@@ -417,9 +407,7 @@ fn read_env(dir: &Path) -> CommandResult<Option<LocalEnv>> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // `docker compose ps --format json`
-// ---------------------------------------------------------------------------------------------
 
 /// One container of `docker compose ps --all --format json` (fields this module reads).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -472,9 +460,6 @@ pub fn compute_status(entries: &[PsEntry], port: u16, starting: bool) -> LocalSe
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// HTTP checks
-// ---------------------------------------------------------------------------------------------
 
 fn http_client() -> CommandResult<reqwest::Client> {
     // loopback only, but reqwest is built with rustls and needs a crypto provider to build a client
@@ -510,9 +495,6 @@ async fn needs_setup(client: &reqwest::Client, port: u16) -> Option<bool> {
     get_json(client, &format!("{}/api/setup", local_url(port))).await?.get("needsSetup")?.as_bool()
 }
 
-// ---------------------------------------------------------------------------------------------
-// operations
-// ---------------------------------------------------------------------------------------------
 
 /// The engine is usable and the project's `.env` exists: the project and its env.
 async fn open_project(dir: &Path) -> Result<(Project, LocalEnv), LocalServerStatus> {

@@ -83,8 +83,6 @@ export function LimitGuardRealtime() {
   return null;
 }
 
-// ---- F7: the pause card -----------------------------------------------------------------------------
-
 function useDecidePause() {
   const invalidate = useInvalidateLimitCards();
   return useMutation({
@@ -271,8 +269,6 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
     </section>
   );
 }
-
-// ---- F12: the chain brake card ------------------------------------------------------------------------
 
 /** PLQ-436: "Interrupted by a restart": the run waits for "Continue" instead of resuming by itself */
 function RestartPause({
@@ -481,8 +477,6 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
   );
 }
 
-// ---- chat slot: the cards under an agent's reply -----------------------------------------------------
-
 /** pauses of the run behind this reply; brakes this reply triggered (it mentioned other agents) */
 export function limitCardsFor(
   m: Pick<ChatMessageSlotProps, 'messageId' | 'author' | 'metadata'>,
@@ -520,8 +514,6 @@ function ChatLimitCardsFor(props: ChatMessageSlotProps) {
     </div>
   );
 }
-
-// ---- Notice Island (slot `notice.actions`): the same cards where the notification pops up ----------------
 
 /** `limitPause=<id>` / `chainBrake=<id>` / `flowBudget=<flowId>` (PLQ-561 PR 7) in the link of a decision notification */
 export function limitNoticeRef(notice: Pick<NoticeSlotProps['notice'], 'kind' | 'link'>): { kind: 'pause' | 'brake' | 'flow'; id: string } | null {
@@ -574,8 +566,6 @@ export function RunLimitPause({ runId, blocked, className }: { runId: Id; blocke
     </div>
   );
 }
-
-// ---- Settings → Agents → Autonomy and Chain brake (admins, PLQ-601) ---------------------------------
 
 function useChainSettings(enabled = true) {
   const { org } = useSession();

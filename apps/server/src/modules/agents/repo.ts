@@ -256,8 +256,6 @@ export async function clearRunStatusLine(db: Queryable, agentId: Id, runId: Id):
   return rows.length > 0;
 }
 
-// ---- runs ----------------------------------------------------------------------------------------
-
 interface RunRow {
   id: Id;
   agentId: Id;
@@ -636,8 +634,6 @@ export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ f
     return { failed: runs.length, pauseIds: pauses.map((p) => p.id) };
   });
 }
-
-// ---- approvals -------------------------------------------------------------------------------------
 
 export async function insertApproval(
   db: Queryable,

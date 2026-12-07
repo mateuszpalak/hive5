@@ -691,7 +691,6 @@ impl Runner {
         seq
     }
 
-    // ---- session events → run messages -------------------------------------------------------
 
     fn run_of(&self, ev: &CoreEvent) -> Option<String> {
         let sid = ev.session_id.as_deref()?;
@@ -826,7 +825,6 @@ impl Runner {
         }
     }
 
-    // ---- server messages ---------------------------------------------------------------------
 
     async fn on_server(&mut self, v: Value) {
         let t = v.get("t").and_then(Value::as_str).unwrap_or("");

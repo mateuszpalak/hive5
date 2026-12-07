@@ -153,9 +153,7 @@ export class AutomationEngine {
     this.#seen = seen ?? null;
   }
 
-  // ---------------------------------------------------------------------------------------------
   // Trigger entry points
-  // ---------------------------------------------------------------------------------------------
 
   /**
    * Webhook (from app plugins), polled integration event (`via: 'poll'`, already de-duplicated by
@@ -321,10 +319,6 @@ export class AutomationEngine {
     this.#eventPatterns = null;
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Runs
-  // ---------------------------------------------------------------------------------------------
-
   /** Create a run and execute it in the background. Returns the run id (null when skipped). */
   async start(automation: AutomationDef, opts: StartOptions): Promise<Id | null> {
     const vars = this.#vars(automation, opts);
@@ -399,9 +393,7 @@ export class AutomationEngine {
     this.#runPromises.set(run.id, p);
   }
 
-  // ---------------------------------------------------------------------------------------------
   // PLQ-574 (D60, b2 with b1, a1): automatic starts on the owner's device
-  // ---------------------------------------------------------------------------------------------
 
   /** The owner's runner for an automatic start (`resolveRunRunner` through `unattendedRunnerOf`). */
   async #placeUnattended(automation: AutomationDef): Promise<ReturnType<typeof unattendedRunnerOf>> {
@@ -574,10 +566,6 @@ export class AutomationEngine {
     void this.#runs.prune(automation.id).catch(() => {});
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Actions
-  // ---------------------------------------------------------------------------------------------
-
   async #runAction(automation: AutomationDef, run: AutomationRunRecord, action: AutomationActionDef, vars: JsonObject, unattendedRunner: string | null): Promise<JsonObject> {
     const owner: Actor = { kind: 'user', id: automation.ownerId };
     const services = this.#ctx.services;
@@ -735,10 +723,6 @@ export class AutomationEngine {
       }
     }
   }
-
-  // ---------------------------------------------------------------------------------------------
-  // Helpers
-  // ---------------------------------------------------------------------------------------------
 
   /**
    * PLQ-457 (D36): the payload's `repoId` (set from core data for webhooks, see

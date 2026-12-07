@@ -29,8 +29,6 @@ export function clean(f: DocFilters): Record<string, string> {
   return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string>;
 }
 
-// ---- tree ---------------------------------------------------------------------------------------
-
 function sum(counts: TreeCount[], pred: (c: TreeCount) => boolean): number {
   return counts.reduce((acc, c) => (pred(c) ? acc + c.count : acc), 0);
 }

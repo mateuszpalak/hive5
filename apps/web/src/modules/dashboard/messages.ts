@@ -28,14 +28,12 @@ export const dashboardMessages = defineMessages(
     rejected: 'Declined',
     decisionSaved: 'Decision saved',
     connectClaude: 'Connect a Claude account',
-    // page
     'page.title': 'What matters now, {name}',
     'page.description': 'Decisions waiting for you, the state of team and agent work.',
     'page.loadFailed': 'Could not load the dashboard',
     'page.allHidden': 'All widgets are hidden. {link} to show them.',
     'page.unavailable': 'Some data is temporarily unavailable ({list}).',
     'activity.empty': 'No activity in the last few days.',
-    // customize panel
     'customize.saveFailed': 'Could not save the dashboard layout',
     'customize.alreadyFirst': '{label} is already first.',
     'customize.alreadyLast': '{label} is already last.',
@@ -49,7 +47,6 @@ export const dashboardMessages = defineMessages(
     'customize.up': 'Move up: {label}',
     'customize.down': 'Move down: {label}',
     'customize.show': 'Show widget {label}',
-    // limits
     'limits.unknown': 'Limits unknown',
     'limits.unknownHint':
       'Your device reports your limits when it runs an agent. Then you will see here how much limit you have left and when it resets. Settings → AI accounts shows your devices and their logins.',
@@ -58,7 +55,6 @@ export const dashboardMessages = defineMessages(
     'limits.stale': 'The data may be out of date: last read {when}.',
     'limits.sharers': { one: '{count} person shares their limits with you', other: '{count} people share their limits with you' },
     'limits.mostFree': ', most free: {percent}%',
-    // agents
     'agents.restTitle': 'The hive is resting',
     'agents.restHint': 'No agent is working right now. Mention an @agent in the chat or hand it a task.',
     'agents.busy': 'The hive is working.',
@@ -66,7 +62,6 @@ export const dashboardMessages = defineMessages(
     'agents.waiting': { one: '{count} waiting for you', other: '{count} waiting for you' },
     'agents.workingNow': 'working…',
     'agents.waitingForYou': 'waiting for you',
-    // local sessions
     'local.working': 'working',
     'local.blocked': 'waiting for you',
     'local.done': 'done',
@@ -88,7 +83,6 @@ export const dashboardMessages = defineMessages(
     'local.rex.empty': 'No agent is running in Rex right now.',
     'local.rex.session': 'Rex session',
     'local.rex.outdated': '{device} runs an older Hive5 Core: update the app to see its Rex sessions',
-    // ask
     'ask.sending': 'Sending…',
     'ask.sent': 'Sent, the agent will start shortly',
     'ask.working': 'Working…',
@@ -116,7 +110,6 @@ export const dashboardMessages = defineMessages(
     'ask.couldNotStart': 'The agent could not start.',
     'ask.payerBlocked': 'It did not start on your Claude limit.',
     'ask.endedWithError': 'The agent finished with an error.',
-    // onboarding
     'onboarding.step.claude': 'Connect a Claude account',
     'onboarding.step.agent': 'Create your first agent',
     'onboarding.step.dm': 'Write to an agent',
@@ -151,7 +144,6 @@ export const dashboardMessages = defineMessages(
     'onboarding.copyFailed': 'Could not copy the link',
     'onboarding.copyLink': 'Copy link',
     'onboarding.connectRepo': 'Connect a repository',
-    // recap
     'recap.failed': 'Failed',
     'recap.waiting': 'Waiting for your decision',
     'recap.handoffs': 'Handoffs',
@@ -171,7 +163,6 @@ export const dashboardMessages = defineMessages(
     'recap.today': 'today, {time}',
     'recap.yesterday': 'yesterday, {time}',
     'recap.date': '{date}, {time}',
-    // counters
     'counters.title': 'Counters and status',
     'counters.noNewErrors': '7 days with no new ones',
     'counters.errorTrend': 'New errors in the last few days: {values}',
@@ -218,7 +209,6 @@ export const dashboardMessages = defineMessages(
     'health.wfBlocked': { one: '{count} blocked workflow', other: '{count} blocked workflows' },
     'health.wfFailed': { one: '{count} failed workflow (7 days)', other: '{count} failed workflows (7 days)' },
     'health.agents': { one: '{count} agent waiting for a person', other: '{count} agents waiting for a person' },
-    // decisions
     'decision.kind.workflow_gate': 'Approval gate',
     'decision.kind.workflow_review': 'Check by hand',
     'decision.kind.human_task': 'Workflow task',
@@ -297,7 +287,6 @@ export const dashboardMessages = defineMessages(
     'time.today': 'today {time}',
     'time.tomorrow': 'tomorrow {time}',
     'time.yesterday': 'yesterday {time}',
-    // inbox
     'inbox.filter.all': 'All',
     'inbox.filter.mentions': 'Mentions',
     'inbox.filter.threads': 'Threads',

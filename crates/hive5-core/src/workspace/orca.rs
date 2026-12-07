@@ -176,7 +176,6 @@ pub fn screen_text(result: &Value, lines: u32) -> String {
     rows[skip..].join("\n")
 }
 
-// ---- export (Hive5 → Orca) -------------------------------------------------------------------
 
 /// Sessions to export: alive, not opted out (`hive.orca=off`).
 pub fn candidates(sessions: &[crate::types::CoreSession]) -> Vec<ExportCandidate> {
@@ -318,7 +317,6 @@ impl Exporter {
     }
 }
 
-// ---- the CLI ---------------------------------------------------------------------------------
 
 /// Where to look for the `orca` CLI.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -448,7 +446,6 @@ pub fn parse_status(result: &Value) -> Status {
     Status { reachable, version, error }
 }
 
-// ---- the adapter -----------------------------------------------------------------------------
 
 /// Orca as an [`ExternalWorkspace`]: `orca status` probe, `agent list` + `terminal list` import,
 /// `terminal read --screen` reads, `terminal create` export (PLQ-545) and a polled live view

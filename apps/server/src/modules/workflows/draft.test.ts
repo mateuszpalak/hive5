@@ -16,8 +16,6 @@ import { agentFixture, FakeAgents } from './test-fakes.ts';
 
 /** PLQ-528: workflow draft from a description (fake provider through `quickJudge`, no network). */
 
-// ---- pure parts --------------------------------------------------------------------------------
-
 const catalog = (over: Partial<WorkflowCatalog> = {}): WorkflowCatalog => ({
   agents: [
     { id: '11111111-1111-4111-8111-111111111111', slug: 'triager', name: 'Triager', avatar: null, role: 'triage', status: 'idle', disabled: false, provider: 'claude', model: 'sonnet' },
@@ -126,8 +124,6 @@ describe('layoutGraph', () => {
     expect(pos['end']!.y).toBeGreaterThan(pos['a']!.y);
   });
 });
-
-// ---- the endpoint ------------------------------------------------------------------------------
 
 type Answer = QuickJudgeResult | string;
 

@@ -81,7 +81,6 @@ export function continuationPrompt(input: {
  */
 export function continuationContext(source: Pick<AgentRunDetails, 'id' | 'context' | 'runner'>, opts: { keepPlace: boolean; continuation: RunContinuation }): AgentRunContext {
   // e1: a continued workflow step is a run outside the workflow (the flow has moved on); it waits
-  // for a device like any chat run (D60 a1, 30 min), not like a workflow step
   const { workflowRunId: _flow, ...followUp } = followUpContext(source);
   if (opts.keepPlace) return { ...followUp, continuation: opts.continuation };
   const { runnerTarget: _device, resumeRunId: _session, conversationKey: _conversation, ...rest } = followUp;

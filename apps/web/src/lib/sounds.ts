@@ -193,8 +193,6 @@ export async function renderBeeBuzz(sampleRate = 48_000): Promise<AudioBuffer> {
   return buffer;
 }
 
-// ---- the event family (W6) -------------------------------------------------------------------
-//
 // Eight short sounds from the same hive: the felt-bee buzz for what concerns me, soft sine/triangle
 // bells for outcomes, a dull low buzz for errors. All synthesized here, rendered offline once,
 // normalized to the same short-term loudness and then scaled by a per-sound `level`.
@@ -403,8 +401,6 @@ export async function renderSound(event: SoundEvent, sampleRate = 48_000): Promi
   normalizeShortTerm(buffer, spec.level);
   return buffer;
 }
-
-// ---- live playback ---------------------------------------------------------------------------
 
 let audio: AudioContext | null = null;
 const buffers = new Map<SoundEvent, Promise<AudioBuffer | null>>();

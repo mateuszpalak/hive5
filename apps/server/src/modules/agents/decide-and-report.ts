@@ -36,8 +36,6 @@ import { reviewGitFor, type ReviewGit } from './review-git.ts';
  * build on it. The flow budget is enforced in flow-budget.ts.
  */
 
-// ---- long-flow settings --------------------------------------------------------------------
-
 interface LongFlowRow {
   runId: Id;
   orgId: Id;
@@ -112,8 +110,6 @@ export async function checkLongFlowRequest(
   if (!parsed.success || parsed.data.mode !== 'decide_and_report') throw badRequest(sm('decideAndReportBudgetRequired'));
   return parsed.data;
 }
-
-// ---- agent decisions -----------------------------------------------------------------------
 
 interface DecisionRow {
   id: Id;

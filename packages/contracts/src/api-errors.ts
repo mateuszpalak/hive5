@@ -39,14 +39,11 @@ export const API_ERROR_CODES = [
   'chat_unavailable',
   'knowledge_unavailable',
   'plugin_unavailable',
-  // marketplace
   'dependency_missing',
   'dependency_conflict',
   'settings_invalid',
-  // chat attachments
   'too_many_uploads',
   'file_too_large',
-  // canvas
   'canvas_conflict',
   'canvas_too_large',
   // agents: providers

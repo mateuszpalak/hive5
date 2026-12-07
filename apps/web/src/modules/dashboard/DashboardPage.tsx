@@ -189,8 +189,6 @@ export function DashboardPage() {
   );
 }
 
-// ---- activity -------------------------------------------------------------------------------------
-
 const ACTIVITY_ICON: Record<DashboardActivityItem['kind'], ReactNode> = {
   deploy: <Rocket />,
   workflow_finished: <Workflow />,

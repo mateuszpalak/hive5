@@ -143,8 +143,6 @@ export class DecisionChanges {
     this.#access = createRunAccess(ctx);
   }
 
-  // ---- the click -------------------------------------------------------------------------------
-
   async change(id: Id, actor: ReviewActor, orgId: Id, body: ChangeAgentDecisionRequest): Promise<ChangeAgentDecisionResponse> {
     if (actor.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
     const { db } = this.#ctx;
@@ -345,8 +343,6 @@ export class DecisionChanges {
     if (back) await this.#ctx.bus.emit('agent.decision.changed', { decision: back, previousStatus: claimed.created ? 'superseded' : 'change_requested' }, { audience: decisionAudience(back) });
   }
 
-  // ---- delivery --------------------------------------------------------------------------------
-
   async #deliver(d: AgentDecision, source: AgentRunDetails, actor: ReviewActor, requestId: string): Promise<{ delivery: AgentDecisionChangeDelivery; revisionRunId: Id | null }> {
     const run = (await repo.getRun(this.#ctx.db, source.id)) ?? source;
     if (ACTIVE_RUN.includes(run.status)) {
@@ -508,8 +504,6 @@ export class DecisionChanges {
     const run = await repo.getRun(db, runId);
     if (run && FINISHED_RUN.includes(run.status) && delivery !== 'steer') await this.#settle(runId, run.status, run.error ?? null);
   }
-
-  // ---- after runs ------------------------------------------------------------------------------
 
   /** `agent.run.finished`: settle the revisions it ran, deliver the changes queued for its end. */
   async onRunFinished(runId: Id, status: RunStatus, error: string | null): Promise<void> {

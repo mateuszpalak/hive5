@@ -256,7 +256,6 @@ impl Actor {
         self.idle_at = if secs == 0 { None } else { Some(Instant::now() + Duration::from_secs(secs)) };
     }
 
-    // ---- commands ----------------------------------------------------------------------------
 
     async fn on_cmd(&mut self, cmd: Cmd) {
         match cmd {
@@ -510,7 +509,6 @@ impl Actor {
         }
     }
 
-    // ---- app-server messages -----------------------------------------------------------------
 
     async fn on_msg(&mut self, m: Msg) {
         match m {
@@ -854,7 +852,6 @@ impl Actor {
         }
     }
 
-    // ---- spawning ----------------------------------------------------------------------------
 
     fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let (spec, env, plan, cwd) = {

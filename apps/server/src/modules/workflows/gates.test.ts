@@ -270,7 +270,6 @@ describe('gate rules card (p.12)', () => {
     d = await detail(run.id);
     expect(req(d, 'ci:build')!.state).toBe('failed');
     expect(d.run.status).toBe('blocked');
-    // PR context
     const prGates = (await t.app.inject({ method: 'GET', url: '/api/workflows/gates?repo=acme/app&number=5', headers: t.bearer(bob.token) })).json() as { gates: { runId: Id }[] };
     expect(prGates.gates.map((g) => g.runId)).toEqual([run.id]);
     // CI turns green: the periodic re-check closes the gate with the last approval

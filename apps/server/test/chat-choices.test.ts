@@ -187,7 +187,6 @@ describe('choice cards', () => {
 
     // not a member of the DM → no access
     expect((await answer(bob.token, card, { keys: ['A'] }, false)).status).toBe(404);
-    // validation
     expect((await answer(ala.token, card, { keys: ['A', 'B'] }, false)).status).toBe(400);
     expect((await answer(ala.token, card, { keys: ['F'] }, false)).status).toBe(400);
     expect((await answer(ala.token, card, {}, false)).status).toBe(400);

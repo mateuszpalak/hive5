@@ -100,8 +100,6 @@ export function useDeviceRepos(): { repos: ProjectRepo[] | null; isLoading: bool
   return { repos: supported ? (query.data ?? null) : null, isLoading: supported && query.isLoading };
 }
 
-// ---- this desktop (platform.core) ----------------------------------------------------------------
-
 /** daemon info (installed / connected / version / settings); refreshed on connection changes */
 export function useLocalCore() {
   const qc = useQueryClient();
@@ -325,8 +323,6 @@ export function detectOs(ua = typeof navigator !== 'undefined' ? navigator.userA
   if (/Linux/i.test(ua)) return 'Linux';
   return '';
 }
-
-// ---- PLQ-436: Claude Code CLI conversations on the person's device -----------------------------
 
 /** the device's Claude Code conversations, read on the device only while the import page asks */
 export function useClaudeSessions(deviceId: Id | null) {

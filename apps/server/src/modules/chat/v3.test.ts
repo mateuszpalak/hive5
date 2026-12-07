@@ -65,8 +65,6 @@ beforeAll(async () => {
 
 afterAll(() => t.close());
 
-// ---------------------------------------------------------------------------------------------
-
 describe('reminder presets (time zones)', () => {
   it('resolves relative presets from now', () => {
     const now = new Date('2026-11-26T10:00:00Z');
@@ -97,8 +95,6 @@ describe('reminder presets (time zones)', () => {
     expect(resolveReminderPreset('tomorrow', new Date('2026-11-26T10:00:00Z'), 'Mars/Olympus')!.toISOString()).toBe('2026-11-27T08:00:00.000Z');
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe('reminders', () => {
   let channelId: string;
@@ -238,8 +234,6 @@ describe('reminders', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe('temporary channels', () => {
   it('creates a channel with a TTL and shows when it expires', async () => {
     const c = await newChannel('incydent-42', { ttlDays: 3 });
@@ -286,7 +280,6 @@ describe('temporary channels', () => {
       const archived = await chat.sweepExpiredChannels();
       expect(archived.map((x) => x.id)).toContain(c.id);
       expect(archived.map((x) => x.id)).not.toContain(fresh.id);
-      // idempotent
       expect((await chat.sweepExpiredChannels()).map((x) => x.id)).not.toContain(c.id);
     } finally {
       chat.now = () => new Date();
@@ -318,8 +311,6 @@ describe('temporary channels', () => {
     expect(last.body).toBe('Ala Kowalska restored the channel from the archive.');
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe('quiet notifications', () => {
   it('channels notify about mentions only by default; levels all / none', async () => {

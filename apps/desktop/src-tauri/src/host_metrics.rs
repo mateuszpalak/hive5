@@ -74,7 +74,6 @@ pub async fn read() -> CommandResult<HostMetrics> {
     tauri::async_runtime::spawn_blocking(snapshot).await.map_err(|e| CommandError::io(e.to_string()))?
 }
 
-// ---- battery --------------------------------------------------------------------------------------
 
 #[cfg(target_os = "macos")]
 fn read_battery() -> Option<Battery> {

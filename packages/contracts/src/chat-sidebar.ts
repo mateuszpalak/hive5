@@ -6,8 +6,6 @@ import type { Actor, Id, IsoDate, UserSettings } from './domain.ts';
  * newest message of each conversation and the agents a person pinned to the top of the sidebar.
  */
 
-// ---- last message preview ---------------------------------------------------------------------
-
 /** The newest top-level message of a conversation, as the sidebar shows it (GET /api/chat/channels). */
 export interface ChatLastMessage {
   id: Id;
@@ -54,8 +52,6 @@ export function chatPreviewText(body: string, max: number = CHAT_PREVIEW_MAX): s
     .join('')
     .trimEnd()}…`;
 }
-
-// ---- pinned agents ------------------------------------------------------------------------------
 
 /** how many agents one person can pin per org (three rows of three tiles) */
 export const MAX_PINNED_AGENTS = 9;

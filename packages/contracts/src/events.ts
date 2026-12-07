@@ -63,7 +63,6 @@ import type { ChannelNotificationLevel } from './domain.ts';
  * ```
  */
 export interface HiveEventMap {
-  // core
   'presence.changed': { userId: Id; status: PresenceStatus };
   'org.member.added': { member: OrgMember };
   'org.member.updated': { member: OrgMember };
@@ -88,7 +87,6 @@ export interface HiveEventMap {
    */
   'notification.quiet': { notification: HiveNotification };
 
-  // chat
   'chat.channel.created': { channel: Channel };
   'chat.channel.updated': { channel: Channel };
   'chat.channel.member.added': { member: ChannelMember };
@@ -114,7 +112,6 @@ export interface HiveEventMap {
   'chat.conversation.created': { conversation: ChatConversation };
   'chat.conversation.updated': { conversation: ChatConversation };
 
-  // agents
   'agent.deleted': { agentId: Id; orgId: Id };
   'agent.approval.requested': { approval: AgentApproval };
   'agent.approval.decided': { approval: AgentApproval };
@@ -173,7 +170,6 @@ export interface HiveEventMap {
   /** v2: a Hive5 Core session on a device/the server changed (diagnostics UI) */
   'runner.core.session.changed': { deviceId: Id | null; session: CoreSessionSummary };
 
-  // marketplace
   'marketplace.installed': { installation: Installation };
   'marketplace.updated': { installation: Installation; fromVersion: string };
   'marketplace.uninstalled': { orgId: Id; kind: Installation['kind']; slug: string };
@@ -182,7 +178,6 @@ export interface HiveEventMap {
   /** event produced by an app integration (webhook or AppContext.emit) */
   'integration.event': IntegrationEventPayload;
 
-  // tasks
   'task.created': { task: Task };
   'task.updated': { task: Task; changes: (keyof Task)[] };
   'task.deleted': { taskId: Id; projectId: Id; boardId: Id; orgId: Id };
@@ -196,7 +191,6 @@ export interface HiveEventMap {
   /** PLQ-459 (D36): a channel's default board was set or cleared (`board: null`); audience: the channel */
   'task.linear.synced': { orgId: Id; created: number; updated: number; at: IsoDate; error: string | null };
 
-  // workflows
   'workflow.run.updated': { run: WorkflowRun };
   'workflow.step.updated': { runId: Id; step: WorkflowStep };
   'workflow.approval.requested': { runId: Id; nodeId: string; approverIds: Id[]; title: string; criteria: string };
@@ -207,7 +201,6 @@ export interface HiveEventMap {
   'workflow.review.requested': { runId: Id; nodeId: string; reviewerIds: Id[]; title: string; reason: string };
   'workflow.review.decided': { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; userId: Id; comment?: string };
 
-  // automations
   'automation.updated': { automation: Automation };
   'automation.deleted': { automationId: Id; orgId: Id };
   'automation.run.started': { run: AutomationRun };
@@ -215,7 +208,6 @@ export interface HiveEventMap {
   /** v2: poll trigger state changed (polled, failed, rescheduled) */
   'automation.poll.updated': { orgId: Id; state: AutomationPollState };
 
-  // knowledge
   'knowledge.doc.changed': { doc: KnowledgeDoc; change: 'created' | 'updated' | 'deleted' };
   'knowledge.memory.changed': { memory: MemoryItem; change: 'created' | 'updated' | 'deleted' };
   'knowledge.rules.changed': { orgId: Id; projectId: Id | null };
@@ -232,7 +224,6 @@ export interface HiveEventMap {
   'a2a.remote_agent.changed': { remoteAgent: RemoteAgent; change: 'created' | 'updated' | 'deleted' };
   'a2a.task.updated': { task: RemoteAgentTask };
 
-  // ---- v3 (PLAN §15.1) ----------------------------------------------------------------------
   /** reminders are private: always sent to the owner only */
   'reminder.changed': { reminder: Reminder; change: 'created' | 'updated' | 'deleted' };
   'reminder.fired': { reminder: Reminder };
@@ -269,9 +260,7 @@ export type AudienceSpec = { users: Id[] } | { org: Id } | { channel: Id } | { p
 
 export type Audience = AudienceSpec | AudienceSpec[];
 
-// ---------------------------------------------------------------------------------------------
 // WebSocket protocol (single endpoint /ws)
-// ---------------------------------------------------------------------------------------------
 
 export const wsClientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('subscribe'), topics: z.array(z.string().min(1).max(200)).max(100) }),

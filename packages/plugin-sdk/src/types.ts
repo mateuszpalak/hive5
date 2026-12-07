@@ -25,9 +25,7 @@ export interface PluginHost {
   baseUrl: string;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Tools (provider-neutral). The agents module turns them into an MCP server for the provider.
-// ---------------------------------------------------------------------------------------------
 
 export interface ToolCallContext {
   orgId: Id;
@@ -54,9 +52,7 @@ export function defineTool<I extends z.ZodType>(tool: ToolDefinition<I>): ToolDe
   return tool;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Provider plugins (Claude, Codex …)
-// ---------------------------------------------------------------------------------------------
 
 export interface ProviderUserContext {
   userId: Id;
@@ -133,9 +129,7 @@ export interface ProviderPlugin {
   dispose?(): Promise<void>;
 }
 
-// ---------------------------------------------------------------------------------------------
 // App plugins (integrations: GitHub, Linear, Sentry …)
-// ---------------------------------------------------------------------------------------------
 
 /** Small persistent key-value store scoped to (plugin, org). */
 export interface PluginKv {
@@ -242,9 +236,7 @@ export interface AppPlugin<S = JsonObject> {
   dispose?(): Promise<void>;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Plugin module shape: plugins/<slug>/<version>/index.ts default-exports one of these.
-// ---------------------------------------------------------------------------------------------
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the settings type S is erased at the module boundary; the host parses settings with the plugin's own settingsSchema
 type ErasedAppPlugin = AppPlugin<any>;
@@ -260,9 +252,7 @@ export function defineAppPlugin<S>(create: (host: PluginHost) => AppPlugin<S> | 
   return { kind: 'app', create: create as (host: PluginHost) => ErasedAppPlugin | Promise<ErasedAppPlugin> };
 }
 
-// ---------------------------------------------------------------------------------------------
 // Agent runtimes (PLAN §11)
-// ---------------------------------------------------------------------------------------------
 
 /**
  * How an agent turn is executed: `sdk` = Claude Agent SDK session (default, ProviderSession);

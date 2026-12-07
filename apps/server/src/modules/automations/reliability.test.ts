@@ -163,8 +163,6 @@ beforeEach(() => {
   startedWorkflows.length = 0;
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe('schedule catch-up (pure)', () => {
   const daily: ScheduleTrigger = { kind: 'schedule', cron: '0 9 * * *', timezone: 'UTC', preset: { type: 'daily', time: '09:00' } };
 
@@ -279,8 +277,6 @@ describe('schedule catch-up', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe('create_task reuses an open task', () => {
   it('comments on the open task instead of creating a duplicate, creates a new one when it is done', async () => {
     const a = await createAutomation({
@@ -322,8 +318,6 @@ describe('create_task reuses an open task', () => {
     expect([...tasks.values()].filter((x) => x.title === 'Error: NPE')).toHaveLength(2);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 const pr = (n: number, created: string, sha = `sha${n}`) => ({
   number: n,

@@ -41,8 +41,6 @@ export interface ApprovalRiskInput {
   detail?: string;
 }
 
-// ---- rules -----------------------------------------------------------------------------------
-
 /** shell commands (Bash): matched against the command text */
 const SHELL: Record<ApprovalRiskTrait, RegExp> = {
   production:

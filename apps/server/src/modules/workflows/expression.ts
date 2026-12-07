@@ -28,10 +28,6 @@ export class ExpressionError extends Error {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Tokenizer
-// ---------------------------------------------------------------------------------------------
-
 type Token = { t: 'num'; v: number; pos: number } | { t: 'str'; v: string; pos: number } | { t: 'ident'; v: string; pos: number } | { t: 'op'; v: string; pos: number } | { t: 'eof'; pos: number };
 
 const OPERATORS = ['===', '!==', '==', '!=', '<=', '>=', '&&', '||', '{{', '}}', '<', '>', '!', '+', '-', '*', '/', '%', '(', ')', '[', ']', ',', '.'];
@@ -96,9 +92,7 @@ function tokenize(src: string): Token[] {
   return tokens;
 }
 
-// ---------------------------------------------------------------------------------------------
 // AST + parser (precedence climbing)
-// ---------------------------------------------------------------------------------------------
 
 export type Expr =
   | { k: 'lit'; v: ExprValue }
@@ -334,10 +328,6 @@ export function checkExpression(src: string): string | null {
     return err instanceof Error ? err.message : String(err);
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evaluation
-// ---------------------------------------------------------------------------------------------
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 

@@ -30,7 +30,6 @@ const agentId = randomUUID();
 const workflowId = randomUUID();
 const channelId = randomUUID();
 
-// ---- fakes for the modules automations talks to -------------------------------------------------
 const createdTasks: CreateTaskInput[] = [];
 const startedWorkflows: StartWorkflowRunInput[] = [];
 const posted: { channelId: string; body: string; author: unknown }[] = [];

@@ -158,8 +158,6 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     version: deps.version,
   }));
 
-  // ---- PLQ-523 (D50): first-run setup and password login ----------------------------------------
-
   /** setup is open while the token is active and no account exists (a first Google or dev login also closes it) */
   const setupPending = async (): Promise<boolean> => {
     if (!setupToken.active) return false;

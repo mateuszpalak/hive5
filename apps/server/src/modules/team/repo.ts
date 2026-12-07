@@ -50,8 +50,6 @@ export async function saveSettings(db: Queryable, orgId: Id, userId: Id, patch: 
   return toSettings(row!);
 }
 
-// ---- handoffs ------------------------------------------------------------------------------------
-
 export interface HandoffRow {
   id: Id;
   orgId: Id;

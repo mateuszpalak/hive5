@@ -307,7 +307,6 @@ async fn rejections_steer_and_interrupt() {
     send(&mut ws, json!({"t": "run.start", "job": job(&slow, "slow:2", None, "full", server.port)})).await;
     assert_eq!(recv(&mut ws).await["t"], "run.accepted");
     recv_until(&mut ws, |m| m["t"] == "run.event").await;
-    // busy
     send(&mut ws, json!({"t": "run.start", "job": job(&uuid(), "x", None, "full", server.port)})).await;
     let m = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
     assert_eq!(m.last().unwrap()["code"], "busy");

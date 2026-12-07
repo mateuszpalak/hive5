@@ -160,10 +160,6 @@ export async function deleteRemoteAgent(db: Queryable, id: Id): Promise<boolean>
   return rows.length > 0;
 }
 
-// ---------------------------------------------------------------------------------------------
-// remote tasks
-// ---------------------------------------------------------------------------------------------
-
 export async function insertRemoteTask(
   db: Queryable,
   input: { remoteAgentId: Id; orgId: Id; actingUserId: Id; input: string; contextId: string | null; taskId: string | null; context: JsonObject },
@@ -242,10 +238,6 @@ export async function markInterruptedTasks(db: Queryable): Promise<{ remote: num
     RETURNING id`;
   return { remote: remote.length, served: served.length };
 }
-
-// ---------------------------------------------------------------------------------------------
-// exposures
-// ---------------------------------------------------------------------------------------------
 
 export interface Exposure {
   agentId: Id;

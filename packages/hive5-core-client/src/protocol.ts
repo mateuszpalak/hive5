@@ -33,10 +33,6 @@ export const CORE_PROTOCOL_VERSION = 1;
 /** max bytes of one NDJSON line (both directions) */
 export const CORE_MAX_LINE_BYTES = 8 * 1024 * 1024;
 
-// ---------------------------------------------------------------------------------------------
-// JSON-RPC envelope
-// ---------------------------------------------------------------------------------------------
-
 export type JsonRpcId = number | string;
 
 export interface JsonRpcRequest<P = unknown> {
@@ -97,10 +93,6 @@ export interface CoreErrorData {
   oldestSeq?: number;
   [key: string]: unknown;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Sessions
-// ---------------------------------------------------------------------------------------------
 
 export type CoreSessionId = string;
 
@@ -411,10 +403,6 @@ export interface TerminalResizeParams {
   rows: number;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Events
-// ---------------------------------------------------------------------------------------------
-
 /** Event types carried by `event` notifications and returned by session.read. */
 export interface CoreEventMap {
   'session.created': { session: CoreSession };
@@ -488,9 +476,7 @@ export type CoreDetachReason = 'exited' | 'taken_over' | 'removed' | 'shutdown' 
 
 export type CoreNotificationMethod = keyof CoreNotificationMap & string;
 
-// ---------------------------------------------------------------------------------------------
 // Server / runner
-// ---------------------------------------------------------------------------------------------
 
 export interface ServerHelloParams {
   client: { name: string; version: string };
@@ -593,10 +579,6 @@ export interface RunnerConfigureParams {
   enable?: boolean;
   maxConcurrentRuns?: number;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Method table
-// ---------------------------------------------------------------------------------------------
 
 export interface CoreMethods {
   'server.hello': { params: ServerHelloParams; result: ServerHelloResult };
@@ -703,9 +685,7 @@ export type CoreMethod = keyof CoreMethods & string;
 export type CoreParams<M extends CoreMethod> = CoreMethods[M]['params'];
 export type CoreResult<M extends CoreMethod> = CoreMethods[M]['result'];
 
-// ---------------------------------------------------------------------------------------------
 // Socket location (HIVE5-CORE.md §2)
-// ---------------------------------------------------------------------------------------------
 
 export interface SocketPathEnv {
   platform: NodeJS.Platform;

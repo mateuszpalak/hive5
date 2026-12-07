@@ -57,8 +57,6 @@ export function useReminderActions() {
   return { snooze, complete, reopen, remove };
 }
 
-// ---- the create dialog (opened from a message menu or the reminders page) ------------------
-
 export type ReminderDialogState = { mode: 'message'; message: ChatMessage } | { mode: 'note'; note?: string } | { mode: 'snooze'; reminder: Reminder } | null;
 
 let dialog: ReminderDialogState = null;

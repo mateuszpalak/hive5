@@ -329,8 +329,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       return out;
     },
 
-    // ---- settings (Settings → Agents) --------------------------------------------------------------
-
     async settings(orgId: Id): Promise<AgentChainSettings> {
       const rows = await db<{ channelId: Id | null; maxRuns: number; maxFiveHourPercent: number }[]>`
         SELECT channel_id, max_runs, max_five_hour_percent FROM agent_chain_settings WHERE org_id = ${orgId} ORDER BY updated_at`;

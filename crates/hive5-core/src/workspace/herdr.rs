@@ -74,7 +74,6 @@ pub fn hc_space_id() -> String {
 /// `device.settings`) and/or `config.json` (`herdr`, local override); either one enables.
 pub type HerdrSettings = IntegrationSettings;
 
-// ---- discovery ------------------------------------------------------------------------------------
 
 /// Which herdr speaks on a socket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -302,7 +301,6 @@ pub fn not_found_message(env: &HerdrEnv) -> String {
     }
 }
 
-// ---- client -----------------------------------------------------------------------------------------
 
 /// A herdr API endpoint (the real socket or a test fake).
 pub trait HerdrApi: Send + Sync {
@@ -399,7 +397,6 @@ async fn call_socket(_socket: &Path, _flavor: Flavor, _method: &str, _params: Va
     Err("the herdr integration works on macOS and Linux".into())
 }
 
-// ---- probe (diagnostics) -------------------------------------------------------------------------------
 
 /// What one endpoint answered to a handshake (`herdr.status`, Settings → Devices).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -436,7 +433,6 @@ pub async fn probe<A: HerdrApi>(ep: &HerdrEndpoint, api: &A) -> EndpointProbe {
     p
 }
 
-// ---- import (herdr → Hive5) ---------------------------------------------------------------------------
 
 // A herdr agent is a [`LocalSession`] with id `herdr:<endpoint name>:<pane id / hc terminal
 // address>`, `workspace` (and, for older servers, `herdrSession`) = the endpoint name, and `agent`
@@ -557,7 +553,6 @@ pub async fn import_all<A: HerdrApi>(endpoints: &[(HerdrEndpoint, A)]) -> Import
     snap
 }
 
-// ---- export (Hive5 → herdr) ----------------------------------------------------------------------------
 
 /// Sessions to export: alive, not opted out (`hive.herdr=off`).
 pub fn candidates(sessions: &[CoreSession]) -> Vec<ExportCandidate> {
@@ -717,7 +712,6 @@ impl Exporter {
     }
 }
 
-// ---- state reporting from inside herdr (`hive5-core attach`) ----------------------------------------------
 
 /// legacy herdr's reportable state for a Hive5 status (`done` is derived by herdr itself).
 pub fn herdr_state(status: &str) -> &'static str {
@@ -766,7 +760,6 @@ pub fn osc_report(status: &str, title: Option<&str>, message: Option<&str>) -> V
     let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s.as_bytes());
     let mut p = format!("\x1b]7501;state={}:app={SOURCE}", hc_state(status));
     // Rex's Program Status Protocol (§17.10) drops a title over 192 bytes (decoded): cut it on a
-    // character boundary
     if let Some(t) = title.map(sanitize_message).map(|t| truncate_bytes(&t, 192)).filter(|t| !t.is_empty()) {
         p.push_str(&format!(":title={}", b64(&t)));
     }
@@ -972,7 +965,6 @@ fn on_path(cmd: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
 }
 
-// ---- daemon state + loop -------------------------------------------------------------------------------
 
 #[derive(Debug, Default)]
 struct HubState {
@@ -1168,7 +1160,6 @@ pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Conf
     crate::runner::RunnerConfig::load(paths).herdr.or(cfg.herdr)
 }
 
-// ---- the adapter (PLQ-543) -----------------------------------------------------------------------------
 
 /// herdr as an [`ExternalWorkspace`]: discovery and handshakes, `terminal.list` / `agent.list`
 /// import, export into herdr core (or the herdr TUI), pane reads. The live view (§17.8) is
