@@ -18,8 +18,9 @@ import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { AgentProfileSlot } from './AgentProfileSlot';
 import { PermissionRulesPanel } from './permission-rules';
-import { ChannelPlanFirstToggle, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
-import { ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
+import { ComposerAgentTools } from './composer-tools';
+import { ChannelPlanFirstOption, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
+import { ProjectAutonomySlot } from './autonomy';
 import { ProjectStopRulesSummary, StopRulesPanel } from './stop-rules';
 import { AgentDecisionsSlot, DecisionsRealtime, WorkflowRunDecisionsSlot } from './agent-decisions';
 import { WorktreeCleanupPanel } from './worktree-cleanup';
@@ -224,12 +225,10 @@ export default defineWebModule({
     'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
     // PLQ-463: the agent page's "Agent profile" block where a name opens a profile in place (the chat's profile dialog, D61)
     'profile.agent': [{ id: 'agents.profile', order: 10, component: AgentProfileSlot }],
-    // PLQ-430: the autonomy level of a channel (chip in the header) and of a project (Settings → Projekty)
-    // PLQ-433: the conversation's "Plan first" default, next to its autonomy level
-    'channel.header': [
-      { id: 'agents.plan-first', order: 85, component: ChannelPlanFirstToggle },
-      { id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot },
-    ],
+    // D82: "Plan" for the next message, the autonomy level of the conversation (PLQ-430) and the model, in the composer bar
+    'chat.composer.tools': [{ id: 'agents.composer', order: 10, component: ComposerAgentTools }],
+    // D82: the channel's "Always plan first" default (PLQ-433), in its settings dialog
+    'channel.options': [{ id: 'agents.plan-first', order: 10, component: ChannelPlanFirstOption }],
     // PLQ-602: the project's network override and stop rules, read only (edited in their Settings tabs)
     'project.settings': [
       { id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot },

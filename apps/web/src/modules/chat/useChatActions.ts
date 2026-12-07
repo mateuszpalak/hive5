@@ -24,12 +24,17 @@ function newClientId(): string {
 }
 
 /** Optimistic send into a channel or a thread. Returns false when sending failed (keeps the text), else the message id. */
+/** D82: options of one message set in the composer bar (e.g. "Plan": its agents plan first) */
+export interface MessageOptions {
+  planFirst?: boolean;
+}
+
 export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean; conversationId?: Id | null } = {}) {
   const post = usePostMessage(channelId, threadId, opts);
   // PLQ-431: the posted message's id goes back to the composer (its tokens are told they were sent)
   return useCallback(
-    async (body: string, attachments: Attachment[] = []): Promise<false | { messageId: Id }> => {
-      const message = await post(body, attachments);
+    async (body: string, attachments: Attachment[] = [], options?: MessageOptions): Promise<false | { messageId: Id }> => {
+      const message = await post(body, attachments, options);
       return message ? { messageId: message.id } : false;
     },
     [post],
@@ -44,7 +49,7 @@ export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: 
   // PLQ-407: tab of a DM (thread replies follow their root on the server anyway)
   const conversationId = opts.conversationId ?? null;
   return useCallback(
-    async (body: string, attachments: Attachment[] = []): Promise<ChatMessage | null> => {
+    async (body: string, attachments: Attachment[] = [], options?: MessageOptions): Promise<ChatMessage | null> => {
       const clientId = newClientId();
       const optimistic: ChatMessage = {
         id: `pending-${clientId}`,
@@ -73,6 +78,7 @@ export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: 
           ...(attachments.length ? { attachmentIds: attachments.map((a) => a.id) } : {}),
           ...(alsoSend ? { alsoSendToChannel: true } : {}),
           ...(conversationId && !threadId ? { conversationId } : {}),
+          ...(options?.planFirst ? { planFirst: true } : {}),
         });
         applyMessage(qc, message);
         return message;

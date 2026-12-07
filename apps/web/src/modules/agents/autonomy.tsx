@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link } from '@tanstack/react-router';
 import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
-import { api, lazyRecord, useServerCapability, useSession, type ChannelSlotProps, type ProjectSlotProps } from '@/shell';
+import { api, lazyRecord, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListGroup, ListSection, PageHeader, SectionToolbar, Select, Spinner, Tabs, toast } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
@@ -387,12 +387,6 @@ export function AutoDecisionsPage() {
 }
 
 // ---- slots ---------------------------------------------------------------------------------------
-
-/** `channel.header`: the channel's level as a chip; opens the picker. */
-export function ChannelAutonomySlot({ channelId, channelName, archived }: ChannelSlotProps) {
-  if (archived) return null;
-  return <AutonomyButton place={{ channelId }} title={t('autonomy.channel', { channel: channelName })} />;
-}
 
 /** `project.settings`: the project's level in Settings → Projekty. */
 export function ProjectAutonomySlot({ projectId, projectName }: ProjectSlotProps) {

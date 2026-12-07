@@ -50,6 +50,11 @@ export const MAX_AGENT_DEPTH = 24;
  * F12: the chain a message belongs to: the human message it started from. A person's message
  * starts a new chain; an agent reply carries its chain in `metadata.chainId` (null: from before).
  */
+/** D82: a person asked with "Plan" in the composer that the agents of this message plan first */
+export function asksPlanFirst(batch: readonly Pick<Message, 'author' | 'metadata'>[]): boolean {
+  return batch.some((m) => m.author.kind === 'user' && m.metadata['planFirst'] === true);
+}
+
 export function chainIdOf(message: Pick<Message, 'id' | 'author' | 'metadata'>): Id | null {
   if (message.author.kind === 'user') return message.id;
   const chainId = message.metadata['chainId'];
@@ -570,6 +575,8 @@ export class AgentRunner {
           ...(claudeImport ? { claudeImport: { deviceId: claudeImport.deviceId, sessionId: claudeImport.sessionId } } : {}),
           transcript,
           chatMessageId: trigger.id,
+          // D82: "Plan" in the composer (the agents module still checks the provider can plan)
+          ...(asksPlanFirst(batch) ? { planFirst: true } : {}),
           // F12: runs of one agent ↔ agent chain (counted by the chain's autonomy brake)
           ...(chainId ? { chainId } : {}),
           runTitle: chatRunTitle(channel, batch.map((m) => m.body).join(' · ')),

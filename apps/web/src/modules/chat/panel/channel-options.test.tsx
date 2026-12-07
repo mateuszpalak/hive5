@@ -34,6 +34,7 @@ vi.mock('@/shell', async () => ({
   }),
   useServerCapability: () => true,
   usePresence: () => null,
+  ModuleSlot: ({ name }: { name: string }) => <div data-testid={`slot-${name}`} />,
 }));
 vi.mock('../api', () => ({
   chatKeys: {

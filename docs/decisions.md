@@ -2415,3 +2415,41 @@ follows in code and product), **links**.
   the OpenRPC / JSON schemas, `CoreRunnerInfo` in `@hive/contracts`, the Tauri `CoreRunnerInfo`
   and the generated bindings.
 - **Links:** D60, PLQ-611.
+
+<a id="d82"></a>
+## D82 (2026-12-08) The agent controls live in the composer, like a chat app Build: "Plan" for one message, the autonomy level, the model
+
+- **Context:** the owner, 2026-12-08 (chat, no Linear issue), with a screenshot of the a chat app Build
+  composer (the field, under it "+", the model and Send, chips such as "Plan New Idea ⇧Tab"): turning
+  on plan mode or changing the autonomy level happened elsewhere on the screen (icons in the
+  conversation header, and only in channels). The owner confirmed this proposal: "Plan" applies to the
+  next message only, autonomy stays my level in this conversation, the model is a read-only label,
+  and the controls show only where agents answer. Picking the device and the repository per
+  conversation is the next PR.
+- **Decision:**
+  - In a channel and in a DM with an agent, the composer is the field over a **bar**: "+" (attach
+    menu), the agent controls (slot `chat.composer.tools`), Send. A DM between people keeps the plain
+    field (D70).
+  - **"Plan"** (a chip with ⇧Tab) asks the agents this one message starts to plan first: they
+    prepare a plan and wait for approval (PLQ-433). It goes out as `planFirst` on the message
+    (stored in its metadata, only a person's message counts) and is off again for the next one. It
+    is not a conversation default, so one person's click does not change how agents work for the
+    others. ⇧Tab toggles it in the field when the chip is on screen; otherwise ⇧Tab moves the focus
+    as usual. The chip is hidden when the server has no plan mode, the person cannot write, or the
+    DM's agent's provider cannot plan (Codex).
+  - **"Always plan first"** of a channel (the default that was the header icon) moves to the
+    channel's settings dialog, through a `channel.options` slot. The agent's own "always plan first"
+    stays in its settings. When either is on, the composer's chip shows "Plan" on and fixed, with a
+    tooltip that says where it is set; a message cannot switch a default off (as before).
+  - The **autonomy chip** moves from the header to the bar, with the same dialog and meaning (my
+    level in this conversation; an admin may set it for everyone, PLQ-430). DMs with an agent get it
+    too. It keeps its word (Ask / Auto / Full).
+  - The **model** of a DM's agent is a read-only label in the bar; it opens the agent, where its
+    owner changes it. No model choice per message.
+  - The header keeps the channel's document and pinned workflows, notifications, Members, Search
+    and "…".
+- **Consequences:** supersedes D70's "Plan first header toggle is an icon" and the autonomy chip in
+  the header (D70, D78 "the autonomy level stays the header chip"), and D78's removal of the
+  `channel.options` slot (it comes back with this one item). `docs/DESIGN.md` ("Chat appearance":
+  Header, Composer) and `docs/ARCHITECTURE.md` (slots) say so.
+- **Links:** D70, D78, D61, PLQ-433, PLQ-430.

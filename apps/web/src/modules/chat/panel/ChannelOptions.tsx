@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, LogOut } from 'lucide-react';
-import { useSession } from '@/shell';
+import { ModuleSlot, useSession } from '@/shell';
 import { Button, ConfirmDialog, Field, Input, Select, Textarea, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { TtlField } from '../dialogs/TtlField';
@@ -82,8 +82,9 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
 /**
  * The channel's options (PLQ-464), in the "Channel settings" dialog opened from the header's name
  * and its "…" menu (D61, D78): the channel's settings (name, topic, project, temporary channel) and
- * leaving or archiving (both confirmed). Nothing else (D78): the autonomy level is the header's
- * chip, the chain brake Settings → Agents, notifications the bell, members the Members button, the
+ * leaving or archiving (both confirmed), plus the options of other modules (slot `channel.options`,
+ * D82: "Always plan first"). Nothing else (D78): the autonomy level is the composer's chip (D82),
+ * the chain brake Settings → Agents, notifications the bell, members the Members button, the
  * chat look Settings → Appearance (D75).
  */
 export function ChannelOptions({ channel, canManage }: { channel: ChannelSummary; canManage: boolean }) {
@@ -135,6 +136,9 @@ export function ChannelOptions({ channel, canManage }: { channel: ChannelSummary
       </div>
 
       {canManage && <ChannelSettingsForm channel={channel} />}
+
+      {/* D82: options other modules keep for the channel, e.g. "Always plan first" */}
+      <ModuleSlot name="channel.options" props={{ channelId: channel.id, channelName: channel.name, canWrite: channel.isMember && !archived, archived, projectId: channel.projectId }} />
 
       {(canLeave || canArchive) && (
         <div className="flex flex-wrap gap-2">

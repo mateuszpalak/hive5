@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Agent, AgentRunEvent, AgentRunHandle, AgentRunResult, AgentsService, Message, RunAgentOptions } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import { answersAsGuest, buildAgentPrompt } from './agent-runner.ts';
+import { answersAsGuest, asksPlanFirst, buildAgentPrompt } from './agent-runner.ts';
 import { mentionMarkup } from './mentions.ts';
 import type { ChannelSummary } from './types.ts';
 
@@ -292,5 +292,27 @@ describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.
     // still in Dave's list
     const mine = (await api<{ channels: ChannelSummary[] }>('GET', '/channels', dave.token)).body.channels.map((c) => c.id);
     expect(mine).toEqual(expect.arrayContaining([polluted.id, group.id]));
+  });
+});
+
+describe('D82: "Plan" in the composer', () => {
+  it('starts the agent of this one message plan first; the next message plans only if asked again', async () => {
+    const dm = await openDm(ala.token, [{ kind: 'agent', id: A_ID }]);
+    runs.length = 0;
+    const planned = await postAndSettle(ala.token, dm.id, 'plan the refactor', 1, { planFirst: true });
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.options.context?.planFirst).toBe(true);
+    expect(planned.metadata['planFirst']).toBe(true);
+
+    runs.length = 0;
+    await postAndSettle(ala.token, dm.id, 'and now just do it', 1);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.options.context?.planFirst).toBeUndefined();
+  });
+
+  it('only a person asks to plan: an agent message carrying the flag does not', () => {
+    expect(asksPlanFirst([{ author: { kind: 'user', id: 'u' }, metadata: { planFirst: true } }])).toBe(true);
+    expect(asksPlanFirst([{ author: { kind: 'agent', id: 'a' }, metadata: { planFirst: true } }])).toBe(false);
+    expect(asksPlanFirst([{ author: { kind: 'user', id: 'u' }, metadata: { planFirst: 'yes' } }])).toBe(false);
   });
 });

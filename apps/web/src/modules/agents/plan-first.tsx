@@ -5,6 +5,7 @@ import { MAX_PLAN_FEEDBACK_CHARS, planFirstSupport, type Id, type PlanFirstChann
 import { api, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type DecisionSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, cn, Markdown, Spinner, Switch, Textarea, toast } from '@/ui';
 import { relativeTime } from './format';
+import { composerMessages } from './composer.messages';
 import { rulesMessages } from './rules.messages';
 
 const { t } = rulesMessages;
@@ -26,7 +27,7 @@ export const planKeys = {
 };
 
 // PLQ-421: on a server without `plan-first` there is nothing to fetch
-const usePlanFirstSupported = () => useServerCapability('plan-first') !== false;
+export const usePlanFirstSupported = () => useServerCapability('plan-first') !== false;
 
 export function useChannelPlans(channelId: Id) {
   const supported = usePlanFirstSupported();
@@ -370,7 +371,7 @@ export function PlanFirstSwitch({
   );
 }
 
-function useChannelPlanFirst(channelId: Id, enabled: boolean) {
+export function useChannelPlanFirst(channelId: Id, enabled: boolean) {
   return useQuery({
     queryKey: planKeys.channelSetting(channelId),
     enabled,
@@ -379,8 +380,11 @@ function useChannelPlanFirst(channelId: Id, enabled: boolean) {
   });
 }
 
-/** Slot `channel.header`: the conversation's default: agents mentioned here plan first. */
-export function ChannelPlanFirstToggle({ channelId, canWrite, archived }: ChannelSlotProps) {
+/**
+ * Slot `channel.options` (D82): the channel's default "Always plan first", in its settings dialog;
+ * "Plan" in the composer asks for one message. Anyone who may write here changes it (PLQ-433).
+ */
+export function ChannelPlanFirstOption({ channelId, canWrite, archived }: ChannelSlotProps) {
   const supported = usePlanFirstSupported();
   const qc = useQueryClient();
   const q = useChannelPlanFirst(channelId, supported);
@@ -395,19 +399,14 @@ export function ChannelPlanFirstToggle({ channelId, canWrite, archived }: Channe
   if (!supported || !q.data) return null;
   const on = q.data.planFirst;
   if (!on && (!canWrite || archived)) return null;
+  const label = composerMessages.t('channelPlan');
   return (
-    // D70: a quiet icon in the conversation header; the tooltip says what it does, the honey tint that it is on
-    <Button
-      size="icon"
-      variant="ghost"
-      aria-pressed={on}
-      disabled={!canWrite || archived || save.isPending}
-      aria-label={t('plan.channelLabel')}
-      title={on ? t('plan.channelOnTitle') : t('plan.channelOffTitle')}
-      className={cn(on ? 'bg-accent-soft text-fg hover:bg-accent-soft' : 'text-muted')}
-      onClick={() => save.mutate(!on)}
-    >
-      <ListChecks className={cn('size-4', on && 'text-accent-hover')} />
-    </Button>
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-xs text-muted">{composerMessages.t('channelPlanHelp')}</p>
+      </div>
+      <Switch label={label} checked={on} disabled={!canWrite || archived || save.isPending} onChange={(v) => save.mutate(v)} />
+    </div>
   );
 }
