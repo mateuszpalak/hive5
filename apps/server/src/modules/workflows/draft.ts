@@ -124,7 +124,9 @@ export function extractJson(text: string): unknown {
     if (!c) continue;
     try {
       return JSON.parse(c) as unknown;
-    } catch {}
+    } catch {
+      // not JSON: try the next candidate
+    }
   }
   throw new Error('The answer is not a JSON object');
 }
