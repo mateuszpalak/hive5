@@ -52,6 +52,7 @@ export {
   type NoticeSlotProps,
   type AgentReplySlotProps,
   type AgentDmSlotProps,
+  type ComposerToolsSlotProps,
   type AgentProfileSlotProps,
   type ModuleSlotName,
   type ModuleSlotProps,
@@ -133,6 +134,7 @@ export {
   type Translation,
 } from './lib/i18n';
 export { composerTargetKey, composerTokens, useComposerTokens, withTokens, type ComposerTarget, type ComposerToken } from './lib/composer-tokens';
+export { composerOptions, useComposerOptions, type ComposerOptions } from './lib/composer-options';
 /** PLQ-542 (D52): the code review panel with model chips (workflow and agent run pages, chat) */
 export {
   ModelChip,
