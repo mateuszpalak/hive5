@@ -55,6 +55,25 @@ export function asksPlanFirst(batch: readonly Pick<Message, 'author' | 'metadata
   return batch.some((m) => m.author.kind === 'user' && m.metadata['planFirst'] === true);
 }
 
+/**
+ * D83: the device and repository the payer picked in the composer for this turn: from their own
+ * latest message of the batch (never another person's or an agent's choice; the agents module
+ * still checks the device is theirs and the repository belongs to the run's project).
+ */
+export function runWhereOf(batch: readonly Pick<Message, 'author' | 'metadata'>[], payerId: Id): { runnerTarget?: string; repoId?: string } {
+  for (const m of [...batch].reverse()) {
+    if (m.author.kind !== 'user' || m.author.id !== payerId) continue;
+    const where = m.metadata['runWhere'];
+    if (!where || typeof where !== 'object' || Array.isArray(where)) continue;
+    const { runnerTarget, repoId } = where as Record<string, unknown>;
+    return {
+      ...(typeof runnerTarget === 'string' && runnerTarget.startsWith('device:') ? { runnerTarget } : {}),
+      ...(typeof repoId === 'string' && repoId ? { repoId } : {}),
+    };
+  }
+  return {};
+}
+
 export function chainIdOf(message: Pick<Message, 'id' | 'author' | 'metadata'>): Id | null {
   if (message.author.kind === 'user') return message.id;
   const chainId = message.metadata['chainId'];
@@ -558,7 +577,9 @@ export class AgentRunner {
     try {
       // D65: a conversation has no runner of its own; the payer's preferred device decides (D60 d1).
       // PLQ-436: a continued Claude Code conversation runs on the importer's device, where it lives
-      const runnerTarget = claudeImport ? `device:${claudeImport.deviceId}` : null;
+      // D83: else the device the payer picked in the composer (their own; checked by the agents module)
+      const where = runWhereOf(batch, actingUserId);
+      const runnerTarget = claudeImport ? `device:${claudeImport.deviceId}` : (where.runnerTarget ?? null);
       const handle = await agents.runAgent(agentId, {
         prompt,
         actingUserId,
@@ -569,6 +590,8 @@ export class AgentRunner {
           channelId: channel.id,
           ...(threadId ? { threadId } : {}),
           ...(channel.projectId ? { projectId: channel.projectId } : {}),
+          // D83: the repository picked in the composer (a continued Claude Code conversation keeps its folder)
+          ...(where.repoId && !claudeImport ? { repoId: where.repoId } : {}),
           // private conversations: every tab resumes its own provider session (agent + channel +
           // tab; the agents module adds the acting user). Long-term memory stays shared.
           ...(isDirectKind(channel.kind) ? { conversationKey: chatConversationKey(channel.id, conversationId), ...(conversationId ? { conversationId } : {}) } : {}),

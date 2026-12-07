@@ -363,6 +363,8 @@ export interface ModuleSlotProps {
   /** D82: the channel's options in its settings dialog (e.g. "Always plan first") */
   'channel.options': ChannelSlotProps;
   'chat.composer.tools': ComposerToolsSlotProps;
+  /** D83: the context row above the composer: project, repository, device */
+  'chat.composer.context': ComposerToolsSlotProps;
   'project.settings': ProjectSlotProps;
   'task.panel': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;

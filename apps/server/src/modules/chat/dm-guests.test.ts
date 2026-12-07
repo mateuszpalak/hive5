@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Agent, AgentRunEvent, AgentRunHandle, AgentRunResult, AgentsService, Message, RunAgentOptions } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import { answersAsGuest, asksPlanFirst, buildAgentPrompt } from './agent-runner.ts';
+import { answersAsGuest, asksPlanFirst, buildAgentPrompt, runWhereOf } from './agent-runner.ts';
 import { mentionMarkup } from './mentions.ts';
 import type { ChannelSummary } from './types.ts';
 
@@ -314,5 +314,37 @@ describe('D82: "Plan" in the composer', () => {
     expect(asksPlanFirst([{ author: { kind: 'user', id: 'u' }, metadata: { planFirst: true } }])).toBe(true);
     expect(asksPlanFirst([{ author: { kind: 'agent', id: 'a' }, metadata: { planFirst: true } }])).toBe(false);
     expect(asksPlanFirst([{ author: { kind: 'user', id: 'u' }, metadata: { planFirst: 'yes' } }])).toBe(false);
+  });
+});
+
+describe('D83: device and repository from the composer', () => {
+  const DEVICE = 'device:dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const REPO = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+
+  it("a message passes the sender's device and repository to the run it starts; the next one without them does not", async () => {
+    const dm = await openDm(ala.token, [{ kind: 'agent', id: A_ID }]);
+    runs.length = 0;
+    const sent = await postAndSettle(ala.token, dm.id, 'fix the cart', 1, { runnerTarget: DEVICE, repoId: REPO });
+    expect(sent.metadata['runWhere']).toEqual({ runnerTarget: DEVICE, repoId: REPO });
+    expect(runs[0]!.options.runnerTarget).toBe(DEVICE);
+    expect(runs[0]!.options.context?.repoId).toBe(REPO);
+
+    runs.length = 0;
+    await postAndSettle(ala.token, dm.id, 'thanks', 1);
+    expect(runs[0]!.options.runnerTarget).toBeUndefined();
+    expect(runs[0]!.options.context?.repoId).toBeUndefined();
+  });
+
+  it("refuses a malformed target; only the payer's own message counts", async () => {
+    const dm = await openDm(ala.token, [{ kind: 'agent', id: A_ID }]);
+    expect((await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'x', runnerTarget: 'server' })).status).toBe(400);
+    expect((await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'x', runnerTarget: 'device:../etc' })).status).toBe(400);
+
+    const mine = { author: { kind: 'user' as const, id: 'ala' }, metadata: { runWhere: { runnerTarget: DEVICE, repoId: REPO } } };
+    const bobs = { author: { kind: 'user' as const, id: 'bob' }, metadata: { runWhere: { runnerTarget: 'device:bbbb', repoId: 'r2' } } };
+    const agents = { author: { kind: 'agent' as const, id: A_ID }, metadata: { runWhere: { runnerTarget: 'device:aaaa' } } };
+    expect(runWhereOf([mine, bobs, agents], 'ala')).toEqual({ runnerTarget: DEVICE, repoId: REPO });
+    expect(runWhereOf([bobs, agents], 'ala')).toEqual({});
+    expect(runWhereOf([{ author: mine.author, metadata: { runWhere: { runnerTarget: 'server' } } }], 'ala')).toEqual({});
   });
 });

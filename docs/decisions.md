@@ -2453,3 +2453,32 @@ follows in code and product), **links**.
   `channel.options` slot (it comes back with this one item). `docs/DESIGN.md` ("Chat appearance":
   Header, Composer) and `docs/ARCHITECTURE.md` (slots) say so.
 - **Links:** D70, D78, D61, PLQ-433, PLQ-430.
+
+<a id="d83"></a>
+## D83 (2026-12-08) The composer's context row: the project, a repository and one of my devices, per conversation
+
+- **Context:** the owner, 2026-12-08 (chat, no Linear issue): the second part of the D82 proposal,
+  confirmed with it ("hive · main · This Mac" above the a chat app Build field). Until now a conversation
+  had no device or repository of its own: the run went to the payer's preferred device (D65) and
+  the repository came from routing (D36); picking either was possible only when starting from the
+  agent's page.
+- **Decision:**
+  - Where agents answer (a channel, a DM with an agent), a quiet row above the composer shows the
+    conversation's **project** (a DM: my current project), a **repository** of it ("Automatic" =
+    the usual routing, or one of the project's repositories) and a **device** ("Preferred device" =
+    Settings → Devices, or one of **my own** devices with online / offline). Other people's devices
+    are never offered (I pay for the run, D60 c1).
+  - The choice is **mine, per conversation, kept in this browser** (local storage); it is not a
+    setting of the conversation for its other members. It goes with every message I send there
+    (`runnerTarget`, `repoId` on the message, stored in its metadata as `runWhere`) until I change
+    it. A device or repository that is gone (revoked, removed) falls back to automatic.
+  - The chat runner passes it only from the **payer's own** message of the turn, never from another
+    person's or an agent's message. The agents module checks it as for any start: a device that is
+    not the payer's blocks the run (D60 c1), a repository must belong to the organization and the
+    run's project (D36). A continued Claude Code tab keeps running where it lives (PLQ-436) and
+    shows no row.
+- **Consequences:** a third composer slot, `chat.composer.context`; `composerOptions` keeps
+  `runnerTarget` / `repoId` across messages (only "Plan" is cleared after sending).
+  `docs/DESIGN.md` ("Composer") and `docs/ARCHITECTURE.md` (slots) say so. Changing the model per
+  message stays out (D82).
+- **Links:** D82, D60, D65, D36, PLQ-436.

@@ -1,0 +1,147 @@
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { ChevronDown, FolderGit2, FolderKanban, Laptop } from 'lucide-react';
+import type { Id } from '@hive/contracts';
+import { composerOptions, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession, type ComposerToolsSlotProps } from '@/shell';
+import { cn, Menu, type MenuItem } from '@/ui';
+import { composerMessages } from './composer.messages';
+
+const { t } = composerMessages;
+
+/** D83: what I picked for one conversation (device, repository); kept in this browser */
+export interface SavedWhere {
+  runnerTarget?: string;
+  repoId?: Id;
+}
+
+const STORAGE_KEY = 'hive5.composer.where.v1';
+const listeners = new Set<() => void>();
+let cache: Record<string, SavedWhere> | null = null;
+
+function readAll(): Record<string, SavedWhere> {
+  if (cache) return cache;
+  try {
+    const parsed: unknown = JSON.parse(globalThis.localStorage?.getItem(STORAGE_KEY) ?? '{}');
+    cache = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, SavedWhere>) : {};
+  } catch {
+    cache = {};
+  }
+  return cache;
+}
+
+const EMPTY: SavedWhere = {};
+
+export const savedWhere = {
+  get(userId: Id, channelId: Id): SavedWhere {
+    return readAll()[`${userId}:${channelId}`] ?? EMPTY;
+  },
+  set(userId: Id, channelId: Id, patch: SavedWhere): void {
+    const key = `${userId}:${channelId}`;
+    const merged = { ...savedWhere.get(userId, channelId), ...patch };
+    const next: SavedWhere = { ...(merged.runnerTarget ? { runnerTarget: merged.runnerTarget } : {}), ...(merged.repoId ? { repoId: merged.repoId } : {}) };
+    const all = { ...readAll() };
+    if (next.runnerTarget || next.repoId) all[key] = next;
+    else delete all[key];
+    cache = all;
+    try {
+      globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(all));
+    } catch {
+      // private mode / full storage: the choice lasts until the page reloads
+    }
+    for (const l of listeners) l();
+  },
+  /** tests */
+  reset(): void {
+    cache = null;
+  },
+};
+
+function useSavedWhere(userId: Id, channelId: Id): SavedWhere {
+  return useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => savedWhere.get(userId, channelId),
+    () => EMPTY,
+  );
+}
+
+const TRIGGER =
+  'inline-flex h-control-sm max-w-48 min-w-0 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md [&_svg]:size-3.5 [&_svg]:shrink-0';
+
+/**
+ * Slot `chat.composer.context` (D83): where the agents I call here work, above the field like a chat app
+ * Build ("hive · main · This Mac"): the conversation's project, a repository of it ("Automatic" =
+ * the usual routing, D36) and one of my devices ("Preferred device" = Settings → Devices, D65).
+ * Only my own devices are offered (I pay, D60 c1); the server checks both again. The choice is
+ * kept per conversation in this browser and goes with each message I send here.
+ */
+export function ComposerContextRow({ channelId, composerKey, projectId: channelProjectId, canWrite, archived }: ComposerToolsSlotProps) {
+  const { user, project: current, projects } = useSession();
+  const projectId = channelProjectId ?? current?.id ?? null;
+  const project = projects.find((p) => p.id === projectId) ?? null;
+  const reposSupported = useServerCapability('task-repos') === true;
+  const { repos } = useProjectRepos(reposSupported ? projectId : null);
+  const own = (useRunnerDeviceList().data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
+  const saved = useSavedWhere(user.id, channelId);
+  // a device or repository that is gone (revoked, removed from the project) falls back to automatic
+  const runnerTarget = saved.runnerTarget && own.some((d) => `device:${d.id}` === saved.runnerTarget) ? saved.runnerTarget : undefined;
+  const repoId = saved.repoId && repos.some((r) => r.id === saved.repoId) ? saved.repoId : undefined;
+
+  useEffect(() => {
+    composerOptions.set(composerKey, { runnerTarget, repoId });
+    return () => composerOptions.set(composerKey, { runnerTarget: undefined, repoId: undefined });
+  }, [composerKey, runnerTarget, repoId]);
+
+  if (!canWrite || archived) return null;
+  const device = own.find((d) => `device:${d.id}` === runnerTarget);
+  const repo = repos.find((r) => r.id === repoId);
+  const parts: ReactNode[] = [];
+  if (project)
+    parts.push(
+      <span key="project" className={cn(TRIGGER, 'hover:bg-transparent hover:text-muted')} title={t('projectTitle', { name: project.name })} data-testid="context-project">
+        <FolderKanban aria-hidden />
+        <span className="truncate">{project.name}</span>
+      </span>,
+    );
+  if (repos.length > 0) {
+    const items: MenuItem[] = [
+      { label: t('repoAuto'), hint: t('repoAutoHint'), onSelect: () => savedWhere.set(user.id, channelId, { repoId: undefined }) },
+      { type: 'separator' },
+      ...repos.map((r) => ({ label: r.name, ...(r.primary ? { hint: t('repoPrimary') } : {}), onSelect: () => savedWhere.set(user.id, channelId, { repoId: r.id }) })),
+    ];
+    parts.push(
+      <Menu
+        key="repo"
+        items={items}
+        trigger={(p) => (
+          <button type="button" {...p} className={TRIGGER} title={t('repoTitle')} data-testid="context-repo">
+            <FolderGit2 aria-hidden />
+            <span className="truncate">{repo ? repo.name : t('repoAuto')}</span>
+            <ChevronDown aria-hidden />
+          </button>
+        )}
+      />,
+    );
+  }
+  if (own.length > 0) {
+    const items: MenuItem[] = [
+      { label: t('devicePreferred'), hint: t('devicePreferredHint'), onSelect: () => savedWhere.set(user.id, channelId, { runnerTarget: undefined }) },
+      { type: 'separator' },
+      ...own.map((d) => ({ label: d.name, hint: d.online ? t('online') : t('offline'), onSelect: () => savedWhere.set(user.id, channelId, { runnerTarget: `device:${d.id}` }) })),
+    ];
+    parts.push(
+      <Menu
+        key="device"
+        items={items}
+        trigger={(p) => (
+          <button type="button" {...p} className={TRIGGER} title={t('deviceTitle')} data-testid="context-device">
+            <Laptop aria-hidden />
+            <span className="truncate">{device ? device.name : t('devicePreferred')}</span>
+            {device && !device.online && <span className="text-subtle">{t('offline')}</span>}
+            <ChevronDown aria-hidden />
+          </button>
+        )}
+      />,
+    );
+  }
+  if (!parts.length) return null;
+  return <>{parts}</>;
+}

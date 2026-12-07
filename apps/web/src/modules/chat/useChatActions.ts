@@ -27,6 +27,9 @@ function newClientId(): string {
 /** D82: options of one message set in the composer bar (e.g. "Plan": its agents plan first) */
 export interface MessageOptions {
   planFirst?: boolean;
+  /** D83: where its agents work (my device, a project repository) */
+  runnerTarget?: string;
+  repoId?: string;
 }
 
 export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean; conversationId?: Id | null } = {}) {
@@ -79,6 +82,8 @@ export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: 
           ...(alsoSend ? { alsoSendToChannel: true } : {}),
           ...(conversationId && !threadId ? { conversationId } : {}),
           ...(options?.planFirst ? { planFirst: true } : {}),
+          ...(options?.runnerTarget ? { runnerTarget: options.runnerTarget } : {}),
+          ...(options?.repoId ? { repoId: options.repoId } : {}),
         });
         applyMessage(qc, message);
         return message;
