@@ -478,7 +478,9 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   over a bar (D82, like a chat app Build): "+" on the left, then the agent controls (slot `chat.composer.tools`):
   "Plan" for the next message (a quiet rounded chip with ⇧Tab, honey tint when on, the keys hidden on
   touch screens), then on the right the autonomy chip (keeps its word) and the agent's model as a muted
-  label, then Send. A DM between people keeps the one-row field.
+  label, then Send. A DM between people keeps the one-row field. Above the field a quiet row of 12 px
+  muted text buttons (D83) says where the agents work: the project, the repository ("Automatic") and my
+  device ("Preferred device"), each opening a menu; no fill, no border, it scrolls sideways on phones.
 - **Working.** A reply being written shows a shimmering status word ("Working…" before the first word,
   "Drafting…" while the text streams; `text-shimmer`: a brighter band moves across the muted text in a
   2 s loop, plain muted text under reduced motion). The agent's bee in that row moves (see "The living

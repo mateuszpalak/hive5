@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { ArrowUp, MessageSquareCode, Square, X } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
-import { composerOptions, composerTokens, useComposerTokens, withTokens, ws, type ComposerOptions, type ComposerToken } from '@/shell';
+import { composerOptions, composerTokens, hasComposerOptions, useComposerTokens, withTokens, ws, type ComposerOptions, type ComposerToken } from '@/shell';
 import { Avatar, Button, cn, StatusMark } from '@/ui';
 import { useMentionCandidates } from '../hooks';
 import { filesFromDataTransfer, hasFiles } from '../attachments/files';
@@ -46,6 +46,8 @@ export interface ComposerProps {
    * whole width and the bar sits under it ("+", the controls, Send), like a chat app Build
    */
   tools?: ReactNode;
+  /** D83: the context row above the field (slot `chat.composer.context`): where the agents work */
+  context?: ReactNode;
 }
 
 export interface ComposerHandle {
@@ -75,6 +77,7 @@ export function Composer({
   commands,
   stop,
   tools,
+  context,
 }: ComposerProps) {
   const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
@@ -209,7 +212,7 @@ export function Composer({
     setSending(true);
     try {
       const options = draftKey ? composerOptions.get(draftKey) : null;
-      const result = await (options?.planFirst ? onSubmit(body, files, options) : onSubmit(body, files));
+      const result = await (hasComposerOptions(options) ? onSubmit(body, files, options) : onSubmit(body, files));
       const keep = result === false;
       if (!keep && !initial) {
         setText('');
@@ -414,6 +417,12 @@ export function Composer({
               </button>
             </Fragment>
           ))}
+        </div>
+      )}
+      {/* D83: where the agents work (project, repository, device), above the field like a chat app Build */}
+      {context && (
+        <div className="mb-1 flex min-w-0 items-center gap-0.5 overflow-x-auto px-1.5" data-testid="composer-context">
+          {context}
         </div>
       )}
       <div
