@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
+import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { ArrowUp, MessageSquareCode, Square, X } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
-import { composerTokens, useComposerTokens, withTokens, ws, type ComposerToken } from '@/shell';
+import { composerOptions, composerTokens, useComposerTokens, withTokens, ws, type ComposerOptions, type ComposerToken } from '@/shell';
 import { Avatar, Button, cn, StatusMark } from '@/ui';
 import { useMentionCandidates } from '../hooks';
 import { filesFromDataTransfer, hasFiles } from '../attachments/files';
@@ -28,9 +28,10 @@ export interface ComposerProps {
   onCancel?: () => void;
   /**
    * receives the body with mention markup (and the tokens' text) and the uploaded files; return
-   * false to keep the text (e.g. failed), `{ messageId }` to tell the tokens which message took them
+   * false to keep the text (e.g. failed), `{ messageId }` to tell the tokens which message took them;
+   * `options`: what the composer bar set for this message (D82, e.g. "Plan")
    */
-  onSubmit: (body: string, attachments: Attachment[]) => SubmitResult | Promise<SubmitResult>;
+  onSubmit: (body: string, attachments: Attachment[], options?: ComposerOptions) => SubmitResult | Promise<SubmitResult>;
   autoFocus?: boolean;
   submitLabel?: string;
   compact?: boolean;
@@ -40,6 +41,11 @@ export interface ComposerProps {
   commands?: SlashCommand[];
   /** an agent is working on a turn I may stop: with an empty composer Send becomes "Stop · Esc" */
   stop?: { title: string; onStop: () => void } | null;
+  /**
+   * D82: controls of the composer bar (slot `chat.composer.tools`): with them the field takes the
+   * whole width and the bar sits under it ("+", the controls, Send), like a chat app Build
+   */
+  tools?: ReactNode;
 }
 
 export interface ComposerHandle {
@@ -68,6 +74,7 @@ export function Composer({
   ref: handleRef,
   commands,
   stop,
+  tools,
 }: ComposerProps) {
   const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
@@ -201,13 +208,15 @@ export function Composer({
     const body = withTokens(toMarkup(trimmed, picked), sent);
     setSending(true);
     try {
-      const result = await onSubmit(body, files);
+      const options = draftKey ? composerOptions.get(draftKey) : null;
+      const result = await (options?.planFirst ? onSubmit(body, files, options) : onSubmit(body, files));
       const keep = result === false;
       if (!keep && !initial) {
         setText('');
         setPicked([]);
         if (draftKey) {
           DRAFTS.delete(draftKey);
+          composerOptions.clear(draftKey);
           for (const t of sent) composerTokens.remove(draftKey, t.id);
         }
         uploads.clear();
@@ -259,6 +268,11 @@ export function Composer({
       onCancel();
       return;
     }
+    // D82: ⇧Tab switches "Plan" for the next message when the bar has it (else it moves the focus back)
+    if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && draftKey && composerOptions.togglePlan(draftKey)) {
+      e.preventDefault();
+      return;
+    }
     // U1: Esc in an empty composer stops the agent working on my turn
     if (e.key === 'Escape' && stopping) {
       e.preventDefault();
@@ -302,6 +316,69 @@ export function Composer({
     uploads.add(filesFromDataTransfer(e.dataTransfer));
     ref.current?.focus();
   };
+
+  const field = (
+    <textarea
+      ref={ref}
+      value={text}
+      rows={1}
+      disabled={disabled}
+      placeholder={placeholder ?? tr('composer.placeholder')}
+      aria-label={placeholder ?? tr('composer.field')}
+      {...(compact ? {} : { 'aria-describedby': hintId })}
+      {...(slashOpen && slashOptions.length ? { 'aria-controls': 'composer-slash-menu', 'aria-activedescendant': `composer-slash-${activeIdx}` } : {})}
+      onChange={(e) => {
+        setText(e.target.value);
+        setCaret(e.target.selectionStart ?? e.target.value.length);
+        setDismissedAt((d) => (d === -1 ? (e.target.value.startsWith('/') ? d : null) : d !== null && activeMentionQuery(e.target.value, e.target.selectionStart ?? 0)?.start === d ? d : null));
+        signalTyping();
+      }}
+      onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
+      onKeyDown={onKeyDown}
+      onPaste={onPaste}
+      className={cn(
+        'max-h-[min(15rem,38dvh)] min-w-0 resize-none bg-transparent px-1.5 py-1 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:truncate placeholder:text-subtle disabled:cursor-not-allowed pointer-coarse:py-2 pointer-coarse:text-base',
+        // D82: with a bar under it the field is two lines high, like a chat app Build
+        tools ? 'min-h-12 w-full px-2.5 pt-1.5' : 'min-h-control-sm flex-1 pointer-coarse:min-h-control-md',
+      )}
+    />
+  );
+
+  const sendControls = (
+    <>
+      {initial ? (
+        <div className="flex shrink-0 gap-1">
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            {tr('cancel')}
+          </Button>
+          <Button variant="primary" size="sm" loading={sending} disabled={!text.trim()} onClick={() => void submit()}>
+            {submitLabel ?? tr('save')}
+          </Button>
+        </div>
+      ) : stopping ? (
+        <Button variant="outline" size="sm" aria-label={tr('composer.stop')} title={stop!.title} onClick={stop!.onStop} data-testid="composer-stop" className="shrink-0 rounded-full px-2.5">
+          <Square className="size-3 fill-current" aria-hidden />
+          {tr('composer.stopShort')}
+          <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
+        </Button>
+      ) : (
+        // D70: a round send button, honey once there is something to send, muted until then
+        <Button
+          variant={canSend ? 'primary' : 'ghost'}
+          size="icon"
+          aria-label={tr('composer.send')}
+          title={withFiles && uploads.uploading ? tr('composer.waitForFiles') : tr('composer.sendTitle')}
+          loading={sending}
+          disabled={!canSend}
+          onClick={() => void submit()}
+          data-testid="composer-send"
+          className={cn('shrink-0 rounded-full', !canSend && 'bg-hover text-subtle disabled:opacity-100')}
+        >
+          <ArrowUp className="size-4" strokeWidth={2.25} />
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <div className="relative" onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)} onDrop={onDrop}>
@@ -359,60 +436,22 @@ export function Composer({
             }}
           />
         )}
-        <div className="flex items-end gap-1">
-          {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
-          <textarea
-            ref={ref}
-            value={text}
-            rows={1}
-            disabled={disabled}
-            placeholder={placeholder ?? tr('composer.placeholder')}
-            aria-label={placeholder ?? tr('composer.field')}
-            {...(compact ? {} : { 'aria-describedby': hintId })}
-            {...(slashOpen && slashOptions.length ? { 'aria-controls': 'composer-slash-menu', 'aria-activedescendant': `composer-slash-${activeIdx}` } : {})}
-            onChange={(e) => {
-              setText(e.target.value);
-              setCaret(e.target.selectionStart ?? e.target.value.length);
-              setDismissedAt((d) => (d === -1 ? (e.target.value.startsWith('/') ? d : null) : d !== null && activeMentionQuery(e.target.value, e.target.selectionStart ?? 0)?.start === d ? d : null));
-              signalTyping();
-            }}
-            onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            className="max-h-[min(15rem,38dvh)] min-h-control-sm min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:truncate placeholder:text-subtle disabled:cursor-not-allowed pointer-coarse:min-h-control-md pointer-coarse:py-2 pointer-coarse:text-base"
-          />
-          {initial ? (
-            <div className="flex shrink-0 gap-1">
-              <Button variant="ghost" size="sm" onClick={onCancel}>
-                {tr('cancel')}
-              </Button>
-              <Button variant="primary" size="sm" loading={sending} disabled={!text.trim()} onClick={() => void submit()}>
-                {submitLabel ?? tr('save')}
-              </Button>
+        {tools ? (
+          <div className="flex flex-col gap-1">
+            {field}
+            <div className="flex items-center gap-1" data-testid="composer-bar">
+              {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
+              <div className="flex min-w-0 flex-1 items-center gap-1">{tools}</div>
+              {sendControls}
             </div>
-          ) : stopping ? (
-            <Button variant="outline" size="sm" aria-label={tr('composer.stop')} title={stop!.title} onClick={stop!.onStop} data-testid="composer-stop" className="shrink-0 rounded-full px-2.5">
-              <Square className="size-3 fill-current" aria-hidden />
-              {tr('composer.stopShort')}
-              <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
-            </Button>
-          ) : (
-            // D70: a round send button, honey once there is something to send, muted until then
-            <Button
-              variant={canSend ? 'primary' : 'ghost'}
-              size="icon"
-              aria-label={tr('composer.send')}
-              title={withFiles && uploads.uploading ? tr('composer.waitForFiles') : tr('composer.sendTitle')}
-              loading={sending}
-              disabled={!canSend}
-              onClick={() => void submit()}
-              data-testid="composer-send"
-              className={cn('shrink-0 rounded-full', !canSend && 'bg-hover text-subtle disabled:opacity-100')}
-            >
-              <ArrowUp className="size-4" strokeWidth={2.25} />
-            </Button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex items-end gap-1">
+            {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
+            {field}
+            {sendControls}
+          </div>
+        )}
       </div>
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed border-accent bg-surface/80 text-sm font-medium text-fg">

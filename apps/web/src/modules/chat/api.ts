@@ -100,7 +100,7 @@ export const chatApi = {
   openDm: (members: Mention[]) => api.post<{ channel: ChannelSummary }>(`${B}/dms`, { members }).then((r) => r.channel),
   messages: (id: Id, before?: string, conversationId?: Id | null) =>
     api.get(`${B}/channels/${id}/messages`, chatMessagesPageSchema, { query: { before, limit: 50, ...(conversationId ? { conversation: conversationId } : {}) } }),
-  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string; attachmentIds?: Id[]; alsoSendToChannel?: boolean; conversationId?: Id | null }) =>
+  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string; attachmentIds?: Id[]; alsoSendToChannel?: boolean; conversationId?: Id | null; planFirst?: boolean }) =>
     api.post<{ message: ChatMessage }>(`${B}/channels/${channelId}/messages`, body).then((r) => r.message),
   message: (id: Id) => api.get<{ message: ChatMessage }>(`${B}/messages/${id}`).then((r) => r.message),
   thread: (rootId: Id) => api.get<ThreadData>(`${B}/messages/${rootId}/thread`),

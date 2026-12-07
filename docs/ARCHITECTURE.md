@@ -306,7 +306,10 @@ Connections:
 In the web app modules still import only `@/shell`, `@/ui`, `@hive/contracts` and their own code. Other
 modules' screens are extended through **slots** (`WebModule.slots`, rendered by
 `<ModuleSlot name props>` from `@/shell`): `channel.header` (document button, pinned workflows),
-`channel.panel` (document panel next to the conversation), `task.panel` (gate rules card on the task
+`channel.panel` (document panel next to the conversation), `channel.options` (the channel's "Always
+plan first" in its settings dialog, D82), `chat.composer.tools` (the composer bar: "Plan" for the next
+message, the autonomy level, the model, D82; options of the next message go through
+`composerOptions`), `task.panel` (gate rules card on the task
 page); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the
 "+" menu next to Channels, `moduleMenuItems()`); **settings cards** `WebModule.settingsCards` (slots
 `profile`, `notifications`, `app`, `experimental`) and **⌘K commands** (`NavItem.commands`,

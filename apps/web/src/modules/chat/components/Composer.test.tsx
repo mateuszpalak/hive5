@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import type { Attachment } from '@hive/contracts';
@@ -8,6 +8,7 @@ const discard = vi.fn(async (_id: string) => {});
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<object>('@/lib/composer-tokens')),
+  ...(await vi.importActual<object>('@/lib/composer-options')),
   ws: { sendTyping: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' } }),
   api: { get: vi.fn(async () => ({ maxBytes: 1000, perMessage: 2 })), post: vi.fn(), delete: vi.fn(async () => undefined) },
@@ -349,5 +350,50 @@ describe('Composer field and keyboard help (D70)', () => {
     render(<Composer channelId="h3" onSubmit={vi.fn()} initial={{ text: 'stare', mentions: [] }} compact onCancel={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Dodaj' })).toBeNull();
     expect(screen.getByRole('textbox').getAttribute('aria-describedby')).toBeNull();
+  });
+});
+
+describe('Composer bar (D82)', () => {
+  it('puts the field over a bar of "+", the tools and Send; ⇧Tab switches "Plan" and the message carries it once', async () => {
+    const { composerOptions } = await import('@/lib/composer-options');
+    const onSubmit = vi.fn();
+    render(<Composer channelId="d82" onSubmit={onSubmit} tools={<span>tools here</span>} />);
+    const bar = screen.getByTestId('composer-bar');
+    expect(bar.textContent).toContain('tools here');
+    expect(within(bar).getByRole('button', { name: 'Dodaj' })).toBeTruthy();
+    expect(within(bar).getByTestId('composer-send')).toBeTruthy();
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    expect(bar.contains(box)).toBe(false);
+
+    // no "Plan" control on screen: ⇧Tab is the browser's (focus back)
+    expect(fireEvent.keyDown(box, { key: 'Tab', shiftKey: true })).toBe(true);
+    expect(composerOptions.get('d82:').planFirst).toBe(false);
+
+    const off = composerOptions.offerPlan('d82:');
+    expect(fireEvent.keyDown(box, { key: 'Tab', shiftKey: true })).toBe(false);
+    expect(composerOptions.get('d82:').planFirst).toBe(true);
+    fireEvent.change(box, { target: { value: 'zaplanuj to', selectionStart: 11 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('zaplanuj to', [], { planFirst: true }));
+    await vi.waitFor(() => expect(composerOptions.get('d82:').planFirst).toBe(false));
+
+    fireEvent.change(box, { target: { value: 'dalej', selectionStart: 5 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith('dalej', []));
+    off();
+    expect(composerOptions.planAvailable('d82:')).toBe(false);
+  });
+
+  it('keeps "Plan" when sending failed', async () => {
+    const { composerOptions } = await import('@/lib/composer-options');
+    const onSubmit = vi.fn(() => false);
+    render(<Composer channelId="d82b" onSubmit={onSubmit} tools={<span />} />);
+    composerOptions.set('d82b:', { planFirst: true });
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'x', selectionStart: 1 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(composerOptions.get('d82b:').planFirst).toBe(true);
+    composerOptions.clear('d82b:');
   });
 });
