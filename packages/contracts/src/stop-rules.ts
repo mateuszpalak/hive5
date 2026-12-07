@@ -85,8 +85,6 @@ export interface StopRule {
   readonly matchTool?: (call: PermissionToolCall) => boolean;
 }
 
-// ---- helpers ----------------------------------------------------------------------------------
-
 const prog = (cmd: ShellCommand): string => shellProgramName(cmd.argv[0] ?? '');
 
 /** a short-option cluster (`-rf`, `-uf`) */
@@ -404,8 +402,6 @@ const PUBLISHERS: Record<string, readonly string[][]> = {
   hatch: [['publish']],
 };
 
-// ---- pushes to the default branch and pull request merges (D58) ---------------------------------
-
 /** the branch names that are always treated as a repository's default branch */
 const DEFAULT_BRANCH_NAMES = ['main', 'master'];
 
@@ -636,8 +632,6 @@ function mergesPullRequest(cmd: ShellCommand): boolean {
   return false;
 }
 
-// ---- the registry -----------------------------------------------------------------------------
-
 export const STOP_RULES: readonly StopRule[] = [
   {
     id: 'git_force_push',
@@ -858,8 +852,6 @@ function ruleMatches(rule: StopRule, cmd: ShellCommand, env: PermissionEnv): boo
   return DYNAMIC_CANDIDATES.some((p) => rule.matchCommand!({ ...cmd, argv: [p, ...cmd.argv.slice(1)], dynamic: false }, env));
 }
 
-// ---- custom rules -----------------------------------------------------------------------------
-
 export const MAX_STOP_PATTERN = 300;
 export const MAX_STOP_LABEL = 120;
 const PROGRAM_WORD = /^[A-Za-z0-9._+-]+$/;
@@ -926,8 +918,6 @@ function compileCustom(pattern: string): ((cmd: ShellCommand) => boolean) | null
   compiled.set(pattern, fn);
   return fn;
 }
-
-// ---- matching ---------------------------------------------------------------------------------
 
 /** Tools that run a shell command, by name; `command` is a string or an argv array (Codex). */
 const SHELL_TOOLS = /^(bash|shell|exec_command|local_shell|run_shell_command|terminal|run_terminal_cmd)$/i;

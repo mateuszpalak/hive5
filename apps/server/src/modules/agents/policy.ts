@@ -20,8 +20,6 @@ import type { AgentDetails } from './types.ts';
  * wires them to the database and the chat.
  */
 
-// ---- ownership ---------------------------------------------------------------------------------
-
 /** The agent's owner: `ownerId`, else its author (agents created before v3), else nobody. */
 export function agentOwnerId(agent: Pick<AgentDetails, 'ownerId' | 'authorId'>): Id | null {
   return agent.ownerId ?? agent.authorId ?? null;
@@ -31,8 +29,6 @@ export function invocationPolicyOf(agent: Pick<AgentDetails, 'invocationPolicy'>
   const p = agent.invocationPolicy;
   return p && typeof p === 'object' && typeof p.mode === 'string' ? { mode: p.mode, allowlist: Array.isArray(p.allowlist) ? p.allowlist : [] } : DEFAULT_AGENT_INVOCATION_POLICY;
 }
-
-// ---- owner commands (p.3d) ---------------------------------------------------------------------
 
 export type OwnerCommand = 'stop' | 'reset' | 'off' | 'on';
 
@@ -53,8 +49,6 @@ export function parseOwnerCommand(body: string): OwnerCommand | null {
 }
 
 export const OWNER_COMMAND_HELP = 'Owner commands: `!stop` stops the current run, `!reset` starts a new session, `!off` turns the agent off, `!on` turns it on again.';
-
-// ---- invocation (p.3c) -------------------------------------------------------------------------
 
 export type InvocationVia = 'chat' | 'other';
 
@@ -109,8 +103,6 @@ export function refusalMessage(input: { agentName: string; reason: 'disabled' | 
   const where = input.via === 'chat' ? 'call this agent' : 'run this agent in workflows, automations and tasks';
   return `You cannot ${where}. The "Who can call me" setting: ${who}. Ask ${input.ownerName ?? 'the agent owner'} for access.`;
 }
-
-// ---- provenance (p.3b) -------------------------------------------------------------------------
 
 export interface ProvenanceInput {
   agentOwnerId: Id | null;
@@ -189,8 +181,6 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
   const onBehalfOfOwner = base.onBehalfOfOwner && actingIsOwner && (given?.onBehalfOfOwner ?? true);
   return { ...base, onBehalfOfOwner };
 }
-
-// ---- capabilities (p.3b) -----------------------------------------------------------------------
 
 /**
  * What a run may use. Owner-only capabilities need `onBehalfOfOwner`; runs triggered by a webhook,

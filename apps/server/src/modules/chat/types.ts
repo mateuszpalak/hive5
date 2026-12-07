@@ -78,9 +78,7 @@ export interface AttachmentListItem {
   postedAt: IsoDate;
 }
 
-// ---------------------------------------------------------------------------------------------
 // v3 (PLAN §15.1 p.2, p.6)
-// ---------------------------------------------------------------------------------------------
 
 /** Notification payload of the chat module: `HiveNotification` + delivery hints. */
 export interface ChatNotificationHints {

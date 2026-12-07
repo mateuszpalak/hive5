@@ -41,7 +41,6 @@ pub const DEFAULT_ALLOWLIST: &[&str] = &[
     "*.openai.com",
     "chatgpt.com",
     "*.chatgpt.com",
-    // git hosts
     "github.com",
     "*.github.com",
     "*.githubusercontent.com",
@@ -50,7 +49,6 @@ pub const DEFAULT_ALLOWLIST: &[&str] = &[
     "bitbucket.org",
     "*.bitbucket.org",
     "codeberg.org",
-    // package registries
     "registry.npmjs.org",
     "registry.yarnpkg.com",
     "repo.yarnpkg.com",

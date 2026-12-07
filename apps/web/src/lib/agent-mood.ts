@@ -56,8 +56,6 @@ export function effectiveMood(status: AgentStatus | null | undefined, entry: Moo
   return moodFromStatus(status);
 }
 
-// ---- store ----------------------------------------------------------------------------------
-
 const entries = new Map<Id, MoodEntry>();
 const listeners = new Set<() => void>();
 

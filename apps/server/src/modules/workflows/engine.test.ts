@@ -210,7 +210,6 @@ describe('engine', () => {
     const prd = current(run)['prd']!;
     expect(prd.log).toContain('Starting the agent Writer');
     expect(prd.log).toContain('tool: search_knowledge');
-    // artifact
     const doc = knowledge.docs.find((d) => d.title === 'PRD: Google login');
     expect(doc).toMatchObject({ type: 'artifact', scope: { kind: 'project', projectId } });
     const detail = (await t.app.inject({ method: 'GET', url: `/api/workflows/runs/${run.id}`, headers: t.bearer(owner.token) })).json() as {

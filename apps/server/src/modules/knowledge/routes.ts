@@ -80,8 +80,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
   const me = (req: Parameters<typeof auth.user>[0]): Actor => ({ kind: 'user', id: auth.user(req).id });
   const idParam = (req: { params: unknown }) => z.object({ id: uuid }).parse(req.params).id;
 
-  // ---- documents ---------------------------------------------------------------------------------
-
   app.get('/docs', member, async (req) => {
     const q = z
       .object({
@@ -178,8 +176,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     return { doc: await k.restoreVersion(id, version, me(req)) };
   });
 
-  // ---- memories ----------------------------------------------------------------------------------
-
   /**
    * PLQ-414: owner-only memories of an agent (written before the memory became shared) are visible
    * and editable only by the agent's owner (its author when no owner is set); everyone else sees
@@ -268,8 +264,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     return { ok: true };
   });
 
-  // ---- rules / guidelines ------------------------------------------------------------------------
-
   app.get('/projects/:projectId/rules', member, async (req) => {
     const { projectId } = z.object({ projectId: uuid }).parse(req.params);
     const viewer = await k.resolveViewer(me(req), auth.org(req).id);
@@ -288,8 +282,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const { projectId } = z.object({ projectId: uuid.optional() }).parse(req.query);
     return k.guidelinesFor(projectId ?? null, auth.org(req).id);
   });
-
-  // ---- semantic search (Knowledge → Search) ------------------------------------------------------
 
   app.get('/semantic', member, async (req) => {
     const org = auth.org(req);
@@ -313,8 +305,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'knowledge.semantic.reindex' });
     return { status: await semantic.status(org.id) };
   });
-
-  // ---- code index (Knowledge → Code) --------------------------------------------------------------
 
   const isAdmin = (role: string) => role === 'owner' || role === 'admin';
   const orgProject = async (orgId: string, projectId: string) => {
@@ -422,8 +412,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     if (!file) throw notFound(sm('fileNotCodeIndex'));
     return { file };
   });
-
-  // ---- MCP info ----------------------------------------------------------------------------------
 
   app.get('/mcp-info', member, async () => ({
     url: `${ctx.config.baseUrl.replace(/\/+$/, '')}/mcp`,

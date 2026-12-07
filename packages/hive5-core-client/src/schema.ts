@@ -136,8 +136,6 @@ export const coreScreenSchema = z.looseObject({
   outputSeq: count,
 }) satisfies z.ZodType<CoreScreen>;
 
-// ---- agent events ---------------------------------------------------------------------------------
-
 type CoreAgentEvent = CoreEventMap['agent.event']['event'];
 
 const AGENT_EVENT_SCHEMAS = {
@@ -172,8 +170,6 @@ export const agentEventSchema = z.discriminatedUnion('type', [
   AGENT_EVENT_SCHEMAS.error,
   AGENT_EVENT_SCHEMAS.guard,
 ]) satisfies z.ZodType<CoreAgentEvent>;
-
-// ---- journal events -------------------------------------------------------------------------------
 
 const sessionSnapshotSchema = z.looseObject({ session: coreSessionSchema });
 const nullableReason = z.looseObject({ reason: nullableStr });
@@ -231,8 +227,6 @@ export function parseCoreEvent(value: unknown): Parsed<CoreEvent> {
   return { status: 'ok', value: event };
 }
 
-// ---- notifications --------------------------------------------------------------------------------
-
 export const CORE_NOTIFICATION_SCHEMAS = {
   event: z.looseObject({ subscriptionId: str, event: z.looseObject({}) }),
   'events.overflow': z.looseObject({ subscriptionId: str, lastSeq: count }),
@@ -257,8 +251,6 @@ export function parseCoreNotification(method: string, params: unknown): Parsed<P
   if (!p.success) return { status: 'invalid', issues: `${method}: ${summarize(p.error)}` };
   return { status: 'ok', value: { method, params: p.data } as ParsedNotification };
 }
-
-// ---- method results -------------------------------------------------------------------------------
 
 export const serverHelloResultSchema = z.looseObject({
   protocol: z.number().int(),
@@ -435,8 +427,6 @@ function parseSessionRead(value: unknown): Parsed<unknown> {
   }
   return { status: 'ok', value: { ...parsed.data, events } };
 }
-
-// ---- envelopes ------------------------------------------------------------------------------------
 
 const idSchema = z.union([z.number(), z.string()]);
 const errorObjectSchema = z.looseObject({

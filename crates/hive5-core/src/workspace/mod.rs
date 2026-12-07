@@ -195,7 +195,6 @@ pub async fn pass<W: ExternalWorkspace>(w: &mut W, settings: IntegrationSettings
     out
 }
 
-// ---- shared daemon state of an import-only adapter ---------------------------------------------------
 
 #[derive(Debug, Default)]
 struct HubState {

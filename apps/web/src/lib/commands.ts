@@ -62,9 +62,7 @@ export function usePaletteCommands(source: string, commands: readonly PaletteCom
   }, [source, signature]);
 }
 
-// ---------------------------------------------------------------------------------------------
 // Opening the palette from anywhere (buttons, modules)
-// ---------------------------------------------------------------------------------------------
 
 export type PaletteMode = 'search' | 'new-message';
 

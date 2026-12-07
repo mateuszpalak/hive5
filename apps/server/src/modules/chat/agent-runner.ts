@@ -174,8 +174,6 @@ export function chatRunTitle(channel: { kind: string; name: string }, body: stri
   return short ? `${where}: ${short}` : `${where} (attachments)`;
 }
 
-// ---- idea F4: one turn for a burst of messages, steering a turn in progress ---------------------
-
 /** quiet time after a person's last message before the agent answers the burst (HIVE_CHAT_BATCH_MS) */
 export const DEFAULT_BATCH_MS = 2000;
 /** a message ending with "?" usually closes the thought: wait only this long after it */

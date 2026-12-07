@@ -77,8 +77,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return health;
   });
 
-  // ---- me --------------------------------------------------------------------------------------
-
   app.get('/api/me', { preHandler: auth.requireUser }, async (req): Promise<MeResponse> => {
     const me = await identity.getMe(auth.user(req).id);
     if (!me) throw notFound();
@@ -136,8 +134,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     if (!(await sessions.revokeForUser(auth.user(req).id, id))) throw notFound();
     return { ok: true };
   });
-
-  // ---- orgs ------------------------------------------------------------------------------------
 
   app.get('/api/orgs', { preHandler: auth.requireUser }, async (req): Promise<{ orgs: OrgWithRole[] }> => ({
     orgs: await identity.listOrgs(auth.user(req).id),
@@ -208,8 +204,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { ok: true };
   });
 
-  // ---- invites (PLQ-477) -----------------------------------------------------------------------
-
   const inviteId = (req: { params: unknown }) => uuid.parse((req.params as { id: string }).id);
   const invitesChanged = (orgId: string) => bus.emit('org.invites.changed', { orgId }, { audience: { org: orgId } });
 
@@ -250,8 +244,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     await invitesChanged(org.id);
     return { ok: true };
   });
-
-  // ---- projects --------------------------------------------------------------------------------
 
   app.get('/api/projects', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<ProjectsResponse> => {
     const { archived } = z.object({ archived: z.enum(['0', '1']).default('0') }).parse(req.query);
@@ -324,8 +316,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { project };
   });
 
-  // ---- project repositories (PLQ-451, D36) ------------------------------------------------------
-
   /** the project of a repository route, after the caller's role check */
   const projectFor = async (req: { params: unknown }, userId: string, role: 'member' | 'admin'): Promise<Project> => {
     const id = uuid.parse((req.params as { id: string }).id);
@@ -395,8 +385,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     await announceRepos(change);
     return { repos: change.repos };
   });
-
-  // ---- audit -----------------------------------------------------------------------------------
 
   app.get('/api/audit', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
     const { limit } = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query);

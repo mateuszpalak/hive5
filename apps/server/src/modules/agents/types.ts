@@ -25,8 +25,6 @@ export interface AgentsServiceImpl extends AgentsService {
   usage: AgentsUsageService;
 }
 
-// ---- input validation -------------------------------------------------------------------------
-
 const trimmed = (max: number) => z.string().trim().max(max);
 
 export const knowledgeScopeSchema = z.union([z.object({ kind: z.literal('org') }), z.object({ kind: z.literal('project'), projectId: z.string().uuid() })]);

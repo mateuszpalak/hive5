@@ -31,7 +31,6 @@ export interface WorkflowApproval {
   comment: string | null;
   createdAt: IsoDate;
   decidedAt: IsoDate | null;
-  // ---- v3 (PLAN §15.1 p.3a, p.12) ----------------------------------------------------------
   /** rule levels snapshotted when the gate opened (null for gates opened before v3) */
   ruleLevels: GateRuleLevels | null;
   checklist: ChecklistItem[];

@@ -26,8 +26,6 @@ export class ModelUnavailableError extends Error {
   override name = 'ModelUnavailableError';
 }
 
-// ---- worker backend (@huggingface/transformers) -------------------------------------------------
-
 /**
  * multilingual-e5-small puts almost any two texts above ~0.7 cosine similarity; related ones
  * score ~0.78–0.9 (cross-lingual matches at the lower end). Below this a hit is noise.
@@ -180,8 +178,6 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
     },
   };
 }
-
-// ---- embedder: state, priority queue, query cache -------------------------------------------------
 
 export type EmbedderState = 'idle' | 'loading' | 'ready' | 'error' | 'closed';
 

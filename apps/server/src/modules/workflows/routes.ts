@@ -141,8 +141,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { run: view, graph, approvals, artifacts, gateAccess, workflow: versions ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null };
   }
 
-  // ---- definitions -------------------------------------------------------------------------
-
   app.get('/', member, async (req) => {
     const org = auth.org(req);
     const q = z.object({ projectId: uuid.optional(), includeArchived: z.coerce.boolean().optional() }).parse(req.query);
@@ -252,8 +250,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { approvals: await store.listPendingApprovals(ctx.db, org.id, { userId: user.id, all }) };
   });
 
-  // ---- gate rules (v3, PLAN §15.1 p.12) -----------------------------------------------------
-
   /** Org and project defaults of gate rules (everyone sees them; admins change them). */
   app.get('/gate-rules', member, async (req) => {
     const org = auth.org(req);
@@ -330,8 +326,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (q.repo && q.number) return { gates: await mod.engine.gateCardsForPullRequest(org.id, q.repo, q.number) };
     throw badRequest(sm('giveTaskidRepoNumber'));
   });
-
-  // ---- runs --------------------------------------------------------------------------------
 
   app.get('/runs', member, async (req) => {
     const org = auth.org(req);
@@ -541,8 +535,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { artifact };
   });
 
-  // ---- helpers for the run launcher ---------------------------------------------------------
-
   app.get('/tasks', member, async (req) => {
     const org = auth.org(req);
     const q = z.object({ projectId: uuid }).parse(req.query);
@@ -567,8 +559,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (!task || task.orgId !== org.id) throw notFound(sm('taskNotFound'));
     return { task: { id: task.id, number: task.number, title: task.title, status: task.status, priority: task.priority, projectId: task.projectId, description: task.description } };
   });
-
-  // ---- single definition -------------------------------------------------------------------
 
   app.get('/:id', member, async (req) => {
     const { id } = idParams.parse(req.params);

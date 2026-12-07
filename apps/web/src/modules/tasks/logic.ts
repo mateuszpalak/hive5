@@ -128,8 +128,6 @@ export function collectLabels(tasks: Task[]): string[] {
   return [...counts.values()].sort((a, b) => b.n - a.n || compareText(a.label, b.label)).map((e) => e.label);
 }
 
-// ---- boards (D36) ----------------------------------------------------------------------------
-
 /** Does a cached board view show this task? (older servers: one board, always) */
 export function inView(view: Pick<BoardResponse, 'board'>, task: Pick<Task, 'boardId'>): boolean {
   if (!view.board) return true;

@@ -20,9 +20,7 @@ import type { ServerMessage } from './server-messages.ts';
  * per-turn usage and cost (p.8), readable activity rows (p.13).
  */
 
-// ---------------------------------------------------------------------------------------------
 // Run provenance (p.3b): shared by agent runs, workflow runs and automation runs
-// ---------------------------------------------------------------------------------------------
 
 export const runProvenanceSchema = z.object({
   kind: z.enum(RUN_TRIGGER_KINDS),
@@ -86,9 +84,7 @@ export function describeProvenance(p: RunProvenance | null | undefined, names: {
   return who ? `${base}: ${who}` : base;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Invocation policy (p.3c)
-// ---------------------------------------------------------------------------------------------
 
 export const AGENT_INVOCATION_MODE_LABELS: Record<AgentInvocationMode, string> = {
   owner: 'Owner only',
@@ -141,9 +137,7 @@ export function canUseOwnerCommands(opts: { callerId: Id; ownerId: Id | null; ca
   return opts.callerIsAdmin || (opts.ownerId !== null && opts.callerId === opts.ownerId);
 }
 
-// ---------------------------------------------------------------------------------------------
 // Guard hooks (p.4): Claude Agent SDK hooks configuration
-// ---------------------------------------------------------------------------------------------
 
 export interface AgentGuardSettings {
   /** Stop with unfinished TODOs sends the agent back to work (max `maxPerPrompt` times) */
@@ -169,9 +163,7 @@ export const agentGuardSettingsSchema = z.object({
 /** run event emitted when a guard intervened (shown in the activity view) */
 export type AgentGuardKind = 'todo_continuation' | 'reply_guard' | 'compact_reinject';
 
-// ---------------------------------------------------------------------------------------------
 // Per-turn usage and cost (p.8)
-// ---------------------------------------------------------------------------------------------
 
 /** One agent turn's token use and cost (a run has ≥1 turns: steer / guard continuations add more). */
 export interface AgentTurnUsage {
@@ -248,9 +240,7 @@ export interface UsageReport {
   to: IsoDate;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Readable agent activity (p.13)
-// ---------------------------------------------------------------------------------------------
 
 export type AgentActivityVerb =
   'read' | 'searched' | 'edited' | 'created' | 'deleted' | 'ran' | 'tested' | 'fetched' | 'called' | 'delegated' | 'asked' | 'allowed' | 'replied' | 'thought' | 'guarded' | 'failed';
@@ -438,9 +428,7 @@ export function summarizeActivity(rows: readonly AgentActivityRow[], run: { id: 
   };
 }
 
-// ---------------------------------------------------------------------------------------------
 // Services shared with other modules (p.4, p.8)
-// ---------------------------------------------------------------------------------------------
 
 /**
  * Guard hooks of one run (p.4), decided by the server, handed to every runtime: the in-process

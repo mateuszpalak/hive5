@@ -99,8 +99,6 @@ export function describeLongFlowNote(note: LongFlowNote): string {
   }
 }
 
-// ---- stored shapes ---------------------------------------------------------------------------
-
 const decideSettingsSchema = z.object({
   mode: z.literal('decide_and_report'),
   budget: flowBudgetSchema,

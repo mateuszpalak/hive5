@@ -38,8 +38,6 @@ export function chatToken(c: DiffComment, onRemove?: () => void): ComposerToken 
   };
 }
 
-// ---- the diff with comments ----------------------------------------------------------------------
-
 export interface CommentableDiffProps {
   files: readonly ResultFileDiff[];
   mode: DiffMode;
@@ -294,8 +292,6 @@ export function EarlierComments({ comments, scope }: { comments: readonly DiffCo
     </details>
   );
 }
-
-// ---- the composer ----------------------------------------------------------------------------------
 
 export interface AgentComposerProps {
   /** my drafts: the composer's tokens */

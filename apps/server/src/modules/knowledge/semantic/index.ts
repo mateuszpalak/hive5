@@ -83,8 +83,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
   /** further sources embedded when documents and memories are up to date (code index) */
   const extraIndexers: ((embedder: Embedder) => Promise<number>)[] = [];
 
-  // ---- settings -----------------------------------------------------------------------------------
-
   async function settings(orgId: Id): Promise<SemanticSettings> {
     const cached = settingsCache.get(orgId);
     if (cached && Date.now() - cached.at < SETTINGS_TTL_MS) return cached.value;
@@ -112,8 +110,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     return !!embedder && (await settings(orgId)).semanticEnabled;
   }
 
-  // ---- queries --------------------------------------------------------------------------------------
-
   async function queryVector(orgId: Id, text: string): Promise<QueryVector> {
     if (!embedder) return { ok: false, reason: 'server-disabled' };
     if (!(await settings(orgId)).semanticEnabled) return { ok: false, reason: 'org-disabled' };
@@ -121,8 +117,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     if (!vec) return { ok: false, reason: 'not-ready' };
     return { ok: true, vector: toSqlVector(vec), minSimilarity };
   }
-
-  // ---- indexing -------------------------------------------------------------------------------------
 
   function skipped(): Id[] {
     const now = Date.now();
@@ -310,8 +304,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     wake();
     await emitStatus(orgId, true);
   }
-
-  // ---- status ---------------------------------------------------------------------------------------
 
   function phase(): EmbedderPhase {
     if (!embedder) return 'disabled';

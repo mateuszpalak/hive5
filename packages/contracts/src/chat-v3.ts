@@ -7,9 +7,7 @@ import type { Channel, ChannelKind, ChannelNotificationLevel, Id, IsoDate } from
  * the tests agree on the rules.
  */
 
-// ---------------------------------------------------------------------------------------------
 // Temporary channels (TTL) and archive state
-// ---------------------------------------------------------------------------------------------
 
 export const DEFAULT_CHANNEL_TTL_DAYS = 7;
 export const MIN_CHANNEL_TTL_DAYS = 1;
@@ -51,9 +49,7 @@ export const extendChannelBodySchema = z.object({
 });
 export type ExtendChannelBody = z.infer<typeof extendChannelBodySchema>;
 
-// ---------------------------------------------------------------------------------------------
 // Notification levels, thread follow / mute
-// ---------------------------------------------------------------------------------------------
 
 export const CHANNEL_NOTIFICATION_LEVEL_LABELS: Record<ChannelNotificationLevel, string> = {
   all: 'All messages',
@@ -135,9 +131,7 @@ export function shouldSendNativeNotification(opts: { activeElsewhere: boolean; t
   return !opts.activeElsewhere && !opts.thisDeviceFocused;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Owner chat commands for agents (PLAN §15.1 p.3d)
-// ---------------------------------------------------------------------------------------------
 
 /**
  * - stop:   interrupt the agent's current run in this conversation

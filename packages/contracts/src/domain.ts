@@ -25,9 +25,7 @@ export type IsoDate = string;
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
 
-// ---------------------------------------------------------------------------------------------
 // Identity, orgs, projects
-// ---------------------------------------------------------------------------------------------
 
 /** Roles in ascending order of privilege. */
 export const ORG_ROLES = ['member', 'admin', 'owner'] as const;
@@ -44,7 +42,6 @@ export interface User {
   /** photo URL, or an emoji the person picked (`avatarCustom`) */
   avatarUrl: string | null;
   createdAt: IsoDate;
-  // ---- profile (optional: absent from older servers and from lightweight user rows) ----------
   /** what they do in the team, e.g. "Frontend developer" ('' = not set) */
   title?: string;
   /** IANA time zone, e.g. Europe/Warsaw (null = not set) */
@@ -261,10 +258,6 @@ export interface AuditEntry {
   createdAt: IsoDate;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Chat
-// ---------------------------------------------------------------------------------------------
-
 export type ChannelKind = 'public' | 'private' | 'dm' | 'group_dm';
 
 export interface Channel {
@@ -277,7 +270,6 @@ export interface Channel {
   createdBy: Id;
   createdAt: IsoDate;
   archivedAt: IsoDate | null;
-  // ---- v3 (PLAN §15.1 p.5, p.10; optional: v1/v2 channels are stored without them) -----------
   /** temporary channel: archived automatically after `ttlDays` without activity */
   ephemeral?: boolean;
   /** inactivity TTL in days (null = never expires) */
@@ -338,7 +330,6 @@ export interface Attachment {
   size: number;
   /** server-relative download URL (`/api/chat/attachments/<id>/<name>`), authorized per channel */
   url: string;
-  // ---- v2 (optional; v1 messages stored without them) ----------------------------------------
   /** SHA-256 of the content (hex) */
   sha256?: string | null;
   /** images: pixel size and a small preview (`…?thumb=1`) */
@@ -430,9 +421,7 @@ export interface Transcript {
   markdown: string;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Agents & providers
-// ---------------------------------------------------------------------------------------------
 
 /** Status in the agent sidebar (herdr pattern). `blocked` = waiting for a human. */
 export type AgentStatus = 'working' | 'blocked' | 'done' | 'idle';
@@ -463,7 +452,6 @@ export interface Agent {
   status: AgentStatus;
   createdAt: IsoDate;
   updatedAt: IsoDate;
-  // ---- v3 (PLAN §15.1 p.3; optional) ---------------------------------------------------------
   /** the person responsible for the agent (approvals by the agent count as theirs); default authorId */
   ownerId?: Id | null;
   /** who may start the agent from chat (absent = DEFAULT_AGENT_INVOCATION_POLICY) */
@@ -724,10 +712,6 @@ export interface ProviderLoginStart {
   userCode?: string;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Marketplace
-// ---------------------------------------------------------------------------------------------
-
 export const MARKETPLACE_KINDS = [
   'agent',
   'skill',
@@ -769,10 +753,6 @@ export interface CatalogItem {
   installed: Installation | null;
   updateAvailable: boolean;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Tasks
-// ---------------------------------------------------------------------------------------------
 
 export const DEFAULT_TASK_COLUMNS = ['backlog', 'todo', 'in_progress', 'in_review', 'done'] as const;
 /** Columns are configurable per project; these are the defaults. */
@@ -856,10 +836,6 @@ export interface CreateTaskInput {
  * `repoId` sets the task's repository (a repository of the same project, null clears it)
  */
 export type UpdateTaskInput = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context' | 'boardId' | 'repoId'>>;
-
-// ---------------------------------------------------------------------------------------------
-// Workflows
-// ---------------------------------------------------------------------------------------------
 
 export type WorkflowNodeKind = 'start' | 'end' | 'agent' | 'approval' | 'condition' | 'action' | 'human_task' | 'decision';
 
@@ -1037,10 +1013,6 @@ export interface WorkflowRunRevisionRef {
 
 export type ApprovalDecision = 'approve' | 'reject';
 
-// ---------------------------------------------------------------------------------------------
-// Automations
-// ---------------------------------------------------------------------------------------------
-
 export type AutomationTrigger =
   | { kind: 'schedule'; cron: string; timezone?: string }
   | { kind: 'webhook'; source: string; event: string; filter?: JsonObject }
@@ -1128,10 +1100,6 @@ export interface AutomationRun {
   provenance?: RunProvenance | null;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Knowledge
-// ---------------------------------------------------------------------------------------------
-
 export type KnowledgeScope = { kind: 'org'; orgId: Id } | { kind: 'project'; orgId: Id; projectId: Id } | { kind: 'user'; orgId: Id; userId: Id } | { kind: 'agent'; orgId: Id; agentId: Id };
 
 export type KnowledgeDocType = 'note' | 'prd' | 'adr' | 'acceptance_criteria' | 'guideline' | 'artifact' | 'memory';
@@ -1198,9 +1166,7 @@ export type MemoryVisibility = 'owner' | 'team' | 'pending';
 export type PendingMemoryChoice = 'team' | 'personal' | 'discard';
 export const PENDING_MEMORY_CHOICES = ['team', 'personal', 'discard'] as const satisfies readonly PendingMemoryChoice[];
 
-// ---------------------------------------------------------------------------------------------
 // Notifications (rendered as toast in web and as a native notification on desktop/mobile)
-// ---------------------------------------------------------------------------------------------
 
 export type NotificationKind = 'mention' | 'dm' | 'approval' | 'task' | 'workflow' | 'agent' | 'system' | 'thread' | 'reminder';
 

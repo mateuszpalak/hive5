@@ -156,8 +156,6 @@ export async function planDecisions(db: Queryable, orgId: Id, userId: Id, locale
   });
 }
 
-// ---- conversation defaults -------------------------------------------------------------------------
-
 export async function channelPlanFirst(db: Queryable, orgId: Id, channelId: Id): Promise<PlanFirstChannelSetting> {
   const [row] = await db<{ planFirst: boolean; updatedBy: Id | null; updatedByName: string | null; updatedAt: string }[]>`
     SELECT c.plan_first, c.updated_by, coalesce(nullif(u.name, ''), u.email) AS updated_by_name, c.updated_at

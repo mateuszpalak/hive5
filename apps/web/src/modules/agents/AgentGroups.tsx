@@ -118,7 +118,6 @@ export function agentBlocks(
     ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, name: group.name, group, members: idle(members) })),
     { id: REST_GROUP, kind: 'rest' as const, name: groups.length ? t('sidebar.otherAgents') : t('sidebar.allAgents'), group: null, members: idle(arranged.rest) },
   ];
-  // while searching, a group without a match is noise
   return blocks.filter((b) => !q || b.members.length > 0).map((b) => ({ ...b, collapsed: opts.isCollapsed(b.id), waiting: waiting(b.members) }));
 }
 
@@ -371,8 +370,6 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
   );
 }
 
-// ---- group -------------------------------------------------------------------------------------
-
 interface GroupSectionProps {
   block: Block;
   ids: string[];
@@ -524,8 +521,6 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (name: stri
     />
   );
 }
-
-// ---- card --------------------------------------------------------------------------------------
 
 interface SortableAgentCardProps {
   agent: AgentDetails;

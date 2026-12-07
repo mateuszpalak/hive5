@@ -26,8 +26,6 @@ import type { MarketplaceServiceImpl } from './service.ts';
  * and automations as dependencies).
  */
 
-// ---- views ---------------------------------------------------------------------------------
-
 export interface TemplateVariableView extends ChannelTemplateVariable {
   builtin: boolean;
 }

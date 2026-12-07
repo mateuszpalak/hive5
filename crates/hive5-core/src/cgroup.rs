@@ -426,9 +426,7 @@ pub fn join_pre_exec(cmd: &mut tokio::process::Command, procs: Option<&Path>) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // Probing (startup)
-// ---------------------------------------------------------------------------------------------
 
 /// Probe the cgroup support once at startup. With a delegated subtree this moves the daemon into
 /// `<base>/daemon` and enables the controllers for the subtree.

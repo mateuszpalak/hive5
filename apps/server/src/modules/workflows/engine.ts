@@ -164,10 +164,6 @@ export class WorkflowEngine {
     this.#ci = new CiStatusCache(ctx);
   }
 
-  // -------------------------------------------------------------------------------------------
-  // infrastructure
-  // -------------------------------------------------------------------------------------------
-
   #track<T>(p: Promise<T>): Promise<T> {
     this.#inflight.add(p);
     void p.finally(() => this.#inflight.delete(p)).catch(() => {});
@@ -244,10 +240,6 @@ export class WorkflowEngine {
     await this.#ctx.bus.deliver({ org: orgId }, { t: 'event', type, payload, ts: new Date().toISOString() } as WsServerMessage);
   }
 
-  // -------------------------------------------------------------------------------------------
-  // views
-  // -------------------------------------------------------------------------------------------
-
   async view(runId: Id, workflowName?: string, db: Queryable = this.#ctx.db): Promise<WorkflowRunView | null> {
     const run = await store.getRunRow(db, runId);
     if (!run) return null;
@@ -304,10 +296,6 @@ export class WorkflowEngine {
       now: now(),
     };
   }
-
-  // -------------------------------------------------------------------------------------------
-  // start
-  // -------------------------------------------------------------------------------------------
 
   async startRun(input: StartRunInput): Promise<WorkflowRunView> {
     const key = input.idempotencyKey?.trim().slice(0, 300) || null;
@@ -472,10 +460,6 @@ export class WorkflowEngine {
     }
   }
 
-  // -------------------------------------------------------------------------------------------
-  // scheduling
-  // -------------------------------------------------------------------------------------------
-
   /** Re-evaluate a run (start ready nodes, skip dead paths, detect completion). */
   advance(runId: Id): Promise<void> {
     return this.#track(this.#withLock(runId, () => this.#advanceLocked(runId)));
@@ -599,10 +583,6 @@ export class WorkflowEngine {
     void job.finally(() => this.#executors.delete(job)).catch(() => {});
   }
 
-  // -------------------------------------------------------------------------------------------
-  // logs
-  // -------------------------------------------------------------------------------------------
-
   #log(runId: Id, stepId: Id, line: string): void {
     const text = `[${clock()}] ${line.replace(/\s+$/, '')}\n`;
     const buf = this.#logBuffers.get(stepId);
@@ -632,10 +612,6 @@ export class WorkflowEngine {
     const step = await store.updateStep(this.#ctx.db, stepId, { appendLog: text });
     await this.#ctx.bus.emit('workflow.step.updated', { runId: buf.runId, step: store.toStep(step) }, { audience: { topic: `workflow.run:${buf.runId}` } });
   }
-
-  // -------------------------------------------------------------------------------------------
-  // completion
-  // -------------------------------------------------------------------------------------------
 
   /** Report the outcome of a step (executors, approvals, human tasks). Stale reports are ignored. */
   async completeStep(stepId: Id, outcome: StepOutcome): Promise<void> {
@@ -724,7 +700,6 @@ export class WorkflowEngine {
         return { run: updatedRun, changed, runChanged: true, advance: false };
       }
 
-      // succeeded
       const upd = await store.updateStep(tx, stepId, {
         status: 'succeeded',
         output: outcome.output,
@@ -1094,9 +1069,7 @@ export class WorkflowEngine {
     for (const fn of a.cancelHooks) await Promise.resolve(fn()).catch((err: unknown) => this.#ctx.log.warn({ err, stepId }, 'cancel hook failed'));
   }
 
-  // -------------------------------------------------------------------------------------------
   // approvals (gate rules card, PLAN §15.1 p.3a, p.12) & manual completion
-  // -------------------------------------------------------------------------------------------
 
   /** Run, current approval step and its gate (no locks): to prefetch the evaluation context. */
   async #openGate(runId: Id, nodeId: string): Promise<{ run: RunRow; step: StepRow; approval: WorkflowApproval }> {
@@ -1639,10 +1612,6 @@ export class WorkflowEngine {
     for (const step of rows) await this.completeStep(step.id, { status: 'failed', error: 'The linked task was deleted' });
   }
 
-  // -------------------------------------------------------------------------------------------
-  // artifacts
-  // -------------------------------------------------------------------------------------------
-
   async saveArtifact(input: { runId: Id; stepId: Id | null; nodeId: string | null; name: string; title: string; body: string; author: Actor; docType?: KnowledgeDocType }): Promise<WorkflowArtifact> {
     const run = await store.getRunRow(this.#ctx.db, input.runId);
     if (!run) throw notFound(sm('runNotFound'));
@@ -1695,9 +1664,7 @@ export class WorkflowEngine {
     }
   }
 
-  // -------------------------------------------------------------------------------------------
   // cancel / retry / recovery
-  // -------------------------------------------------------------------------------------------
 
   async cancelRun(input: { runId: Id; actingUserId: Id | null; reason?: string }): Promise<WorkflowRunView> {
     const toAbort: Id[] = [];
@@ -1770,9 +1737,7 @@ export class WorkflowEngine {
     );
   }
 
-  // -------------------------------------------------------------------------------------------
   // PLQ-574 (D60, a1): unattended steps waiting for the author's device
-  // -------------------------------------------------------------------------------------------
 
   /** A newer schedule occurrence joins the waiting run of the same schedule (no second run). */
   async #foldIntoWaitingRun(workflowId: Id, sourceId: string | null): Promise<WorkflowRunView | null> {

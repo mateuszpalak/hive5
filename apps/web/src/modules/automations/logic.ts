@@ -15,10 +15,6 @@ import type {
   TriggerKind,
 } from './types';
 
-// ---------------------------------------------------------------------------------------------
-// Labels
-// ---------------------------------------------------------------------------------------------
-
 const { t } = automationsMessages;
 
 export const TRIGGER_LABEL: Readonly<Record<TriggerKind, string>> = lazyRecord(['schedule', 'webhook', 'poll', 'event'], (k) => t(`triggerKind.${k}`));
@@ -170,10 +166,6 @@ export function describeAction(
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Time
-// ---------------------------------------------------------------------------------------------
-
 export function timeAgo(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '–';
   const diff = (new Date(iso).getTime() - now) / 1000;
@@ -198,9 +190,7 @@ export function duration(start: string, end: string | null): string {
   return `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Filters (editor rows ↔ JSON filter)
-// ---------------------------------------------------------------------------------------------
 
 const FILTER_OP_IDS = ['eq', 'ne', 'in', 'contains', 'regex', 'gt', 'lt', 'exists'] as const;
 export const FILTER_OPS: readonly { readonly op: (typeof FILTER_OP_IDS)[number]; readonly label: string }[] = FILTER_OP_IDS.map((op) => ({
@@ -287,10 +277,6 @@ export function filterToRows(filter: JsonObject | undefined): FilterRow[] | null
   }
   return rows;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Editor draft
-// ---------------------------------------------------------------------------------------------
 
 export interface Draft {
   name: string;
@@ -524,9 +510,7 @@ export function validateDraft(d: Draft): Record<string, string> {
   return e;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Quick-start templates (match the catalog automations)
-// ---------------------------------------------------------------------------------------------
 
 export const TEMPLATES = {
   digest: {
@@ -687,9 +671,7 @@ export function automationToCatalogFile(
   return { schemaVersion: 1, trigger, actions, settings: [...settings.values()] };
 }
 
-// ---------------------------------------------------------------------------------------------
 // Delivery (webhook / polling)
-// ---------------------------------------------------------------------------------------------
 
 export const POLL_INTERVALS: readonly { readonly seconds: number; readonly label: string }[] = [60, 120, 300, 900, 1800, 3600].map((seconds) => ({
   seconds,

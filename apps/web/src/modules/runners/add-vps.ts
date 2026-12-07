@@ -162,8 +162,6 @@ export function stepState(steps: readonly VpsInstallStep[], step: VpsInstallStep
   return i < c ? 'done' : i === c ? 'current' : 'pending';
 }
 
-// ---- picking the machine -----------------------------------------------------------------------
-
 /** a machine to install on: from this computer's tailnet or the org's Tailscale integration */
 export interface VpsCandidate {
   key: string;

@@ -107,8 +107,6 @@ export class ChatAttachments {
     return this.files.limits();
   }
 
-  // ---- upload ---------------------------------------------------------------------------------
-
   async assertCanUpload(userId: Id, orgId: Id, channelId: Id | null): Promise<void> {
     if (channelId) {
       const access = await this.#chat.requireRead(userId, channelId);
@@ -143,8 +141,6 @@ export class ChatAttachments {
     if (!row) throw notFound(sm('fileNotFound'));
     await this.#removeUnreferenced([row.sha256]);
   }
-
-  // ---- posting ----------------------------------------------------------------------------------
 
   /**
    * Attach pending uploads to a new message (inside the message transaction). Every id must be
@@ -194,8 +190,6 @@ export class ChatAttachments {
       await files.remove(CHAT_FILES_NS, sha, { minAgeMs: REMOVE_MIN_AGE_MS }).catch((err) => this.#ctx.log.warn({ err, sha }, 'blob removal failed'));
     }
   }
-
-  // ---- reading ----------------------------------------------------------------------------------
 
   async getRow(id: Id): Promise<(AttachmentRow & { messageDeletedAt: string | null }) | null> {
     if (!isUuid(id)) return null;
@@ -277,8 +271,6 @@ export class ChatAttachments {
     }));
     return { attachments: items, hasMore: rows.length > limit };
   }
-
-  // ---- garbage collection ----------------------------------------------------------------------
 
   /** Drop uploads never posted within the TTL and blobs no record points to. */
   async gc(now = Date.now()): Promise<{ orphans: number; blobs: number }> {

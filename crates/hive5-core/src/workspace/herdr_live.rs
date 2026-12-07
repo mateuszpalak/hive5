@@ -432,7 +432,6 @@ pub fn paint(text: &str) -> Vec<u8> {
     out.into_bytes()
 }
 
-// ---- herdr core: framed terminal.attach ---------------------------------------------------------
 
 // `encode` and `read_frame` implement herdr-core's framed wire format and follow its
 // `crates/herdr-core/src/wire.rs` (https://github.com/herdrdev/herdr-core, Apache-2.0; see
@@ -659,7 +658,6 @@ pub(crate) mod hc {
     }
 }
 
-// ---- herdr TUI: polled screen, pane.send_text ---------------------------------------------------
 
 pub(crate) mod legacy {
     use super::*;

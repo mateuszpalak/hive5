@@ -110,9 +110,7 @@ pub fn valid_login_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-// ---------------------------------------------------------------------------------------------
 // parsing (pure, unit tested)
-// ---------------------------------------------------------------------------------------------
 
 /// Terminal output as plain text: OSC / CSI / other escape sequences removed, `\r` as a newline.
 pub fn strip_terminal_codes(raw: &str) -> String {
@@ -236,9 +234,7 @@ pub fn failure(raw: &str) -> LoginError {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // the running login
-// ---------------------------------------------------------------------------------------------
 
 struct Pending {
     id: String,

@@ -55,8 +55,6 @@ export function NewAgentDialog({ request, onClose }: { request: NewAgentRequest;
   );
 }
 
-// ---- step 1: what to start from --------------------------------------------------------------------
-
 /** ←/→/↑/↓ move between the cards of one grid (Tab still goes through everything). */
 function onGridKeyDown(e: KeyboardEvent<HTMLElement>) {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
@@ -168,8 +166,6 @@ function TemplatePickCard({ item, detail, onPick }: { item: CatalogItemView; det
     </button>
   );
 }
-
-// ---- step 2: only what matters now ---------------------------------------------------------------
 
 /** The plush mascots (stored as the emoji they ship with, so the avatar resolves to the art). */
 const MASCOT_CHOICES: { avatar: string; label: string }[] = [
@@ -341,8 +337,6 @@ function CustomizeStep({
     </Dialog>
   );
 }
-
-// ---- a whole team -----------------------------------------------------------------------------------
 
 function TeamStep({
   team,

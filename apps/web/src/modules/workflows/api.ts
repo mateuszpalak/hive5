@@ -41,8 +41,6 @@ export interface RunsFilter {
   limit?: number;
 }
 
-// ---- queries -------------------------------------------------------------------------------
-
 export function useWorkflows() {
   const { org } = useSession();
   return useQuery({
@@ -154,8 +152,6 @@ export function useRunDetail(runId: Id) {
   useWsEvent('workflow.gate.rules.changed', refresh);
   return useQuery({ queryKey: key, queryFn: () => api.get<RunDetail>(`${BASE}/runs/${runId}`) });
 }
-
-// ---- mutations -----------------------------------------------------------------------------
 
 export function useCreateWorkflow() {
   const qc = useQueryClient();
@@ -284,8 +280,6 @@ export function useSetGateCriterion(runId: Id) {
 export function useRefreshGate(runId: Id) {
   return useRunAction<{ nodeId: string }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}/rules/refresh`);
 }
-
-// ---- gate rule defaults (Settings → Gate rules) --------------------------------------
 
 export function useGateRules() {
   const { org } = useSession();

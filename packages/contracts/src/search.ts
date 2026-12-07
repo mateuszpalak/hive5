@@ -61,9 +61,7 @@ export interface SemanticStatus extends EmbeddingIndexStatus {
   chunks: number;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Code index (Knowledge → Code): source files of the repository connected to a project
-// ---------------------------------------------------------------------------------------------
 
 /**
  * - `off`       indexing not switched on for the project (admins opt in per project)

@@ -13,10 +13,6 @@ import type { StopRuleRef } from './stop-rules.ts';
  * Module-internal types (DB rows, executor state, UI-only view models) stay inside the modules.
  */
 
-// ---------------------------------------------------------------------------------------------
-// agents
-// ---------------------------------------------------------------------------------------------
-
 /** Agent as returned by /api/agents: the shared `Agent` plus UI fields. */
 export interface AgentDetails extends Agent {
   traits: string[];
@@ -175,10 +171,6 @@ export interface ProviderInfo {
   planMode?: boolean;
 }
 
-// ---------------------------------------------------------------------------------------------
-// tasks
-// ---------------------------------------------------------------------------------------------
-
 /**
  * D36: a board of a project, a stream of work (usually one team). A project has at least one; the
  * default board takes tasks created without a board (API, Linear, automations). The team is a
@@ -330,10 +322,6 @@ export interface AssignAgentInput {
   waitForMe?: boolean;
 }
 
-// ---------------------------------------------------------------------------------------------
-// workflows
-// ---------------------------------------------------------------------------------------------
-
 /** Artifact produced by a workflow step (also saved as a knowledge doc of type `artifact`). */
 export interface WorkflowArtifact {
   id: Id;
@@ -358,10 +346,6 @@ export interface WorkflowSummary {
   projectId: Id | null;
 }
 
-// ---------------------------------------------------------------------------------------------
-// chat
-// ---------------------------------------------------------------------------------------------
-
 /** Lightweight entry for pickers (automations, workflows). */
 export interface ChannelSummary {
   id: Id;
@@ -369,10 +353,6 @@ export interface ChannelSummary {
   kind: Channel['kind'];
   projectId: Id | null;
 }
-
-// ---------------------------------------------------------------------------------------------
-// integrations
-// ---------------------------------------------------------------------------------------------
 
 /** `integration.event`: produced by an app integration (webhook or AppContext.emit). */
 export interface IntegrationEventPayload {

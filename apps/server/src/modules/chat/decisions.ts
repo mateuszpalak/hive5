@@ -224,8 +224,6 @@ export class ChatDecisions implements ChatDecisionsService {
     return updated;
   }
 
-  // ---- internals ---------------------------------------------------------------------------------
-
   async #refusal(decisionId: Id): Promise<Error> {
     let row = await this.#row(decisionId);
     if (row?.status === 'pending') row = (await this.#expire(decisionId)) ?? row;

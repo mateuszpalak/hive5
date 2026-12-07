@@ -367,8 +367,6 @@ class Platform {
     return v.verifier;
   }
 
-  // ---- server -----------------------------------------------------------------------------------
-
   /**
    * Base URL for API/WS calls. Browser: same origin ('': Vite proxies in dev). Native: the
    * configured server (asked on first run).
@@ -420,8 +418,6 @@ class Platform {
     return url.toString();
   }
 
-  // ---- session token (native only; the browser uses an httpOnly cookie) -------------------------
-
   token(): string | null {
     return this.#token;
   }
@@ -460,8 +456,6 @@ class Platform {
     await store.save();
   }
 
-  // ---- this device (desktop runner pairing) ----------------------------------------------------
-
   /** device id of this app on the current server (null = not paired / browser) */
   async localDevice(): Promise<LocalDeviceBinding | null> {
     if (this.kind !== 'desktop') return null;
@@ -477,8 +471,6 @@ class Platform {
     else await store.delete(DEVICE_KEY);
     await store.save();
   }
-
-  // ---- native features ------------------------------------------------------------------------
 
   /** Open a URL in the system browser (native) or a new tab (web). */
   async openExternal(url: string): Promise<void> {
@@ -624,8 +616,6 @@ class Platform {
     return document.visibilityState === 'visible' && document.hasFocus();
   }
 
-  // ---- login callback (desktop/mobile Google sign-in) -----------------------------------------
-
   /**
    * Prepare a redirect URI for the native Google login and a promise for the callback.
    * Desktop prefers a loopback listener on 127.0.0.1 (works in `tauri dev` on every OS) and falls
@@ -665,8 +655,6 @@ class Platform {
     }
     return { redirectUri, result, cancel: () => settle({ error: 'cancelled' }) };
   }
-
-  // ---- updates (desktop) ----------------------------------------------------------------------
 
   /**
    * Check for an app update; returns a function that installs it and restarts, or null when the

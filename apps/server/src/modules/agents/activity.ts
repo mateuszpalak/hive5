@@ -43,8 +43,6 @@ const camel = (key: string): string => key.replace(/_([a-z])/g, (_m, c: string) 
 /** field of a tool input; persisted events come back from the database with camelCased keys */
 const f = (rec: Rec, key: string): unknown => (key in rec ? rec[key] : rec[camel(key)]);
 
-// ---- plurals (one / few / many) ----------------------------------------------------------------------
-
 /** Three plural forms (one, few, many) with the Polish rule: 1 plik · 2 pliki · 5 plików. English passes the same word as few and many. */
 export function plural(count: number, one: string, few: string, many: string): string {
   const abs = Math.abs(count);
@@ -56,8 +54,6 @@ export function plural(count: number, one: string, few: string, many: string): s
 }
 
 export const countOf = (count: number, one: string, few: string, many: string): string => `${count} ${plural(count, one, few, many)}`;
-
-// ---- helpers -----------------------------------------------------------------------------------
 
 /** `mcp__hive__post_message` → { server: 'hive', name: 'post_message' } */
 export function splitTool(name: string): { server: string | null; name: string } {
@@ -139,8 +135,6 @@ function setOutcome(row: AgentActivityRow, outcome: string | ServerMessage): voi
     delete row.outcomeI18n;
   } else Object.assign(row, outcomeOf(outcome));
 }
-
-// ---- the tracker -------------------------------------------------------------------------------
 
 interface Pending {
   row: AgentActivityRow;

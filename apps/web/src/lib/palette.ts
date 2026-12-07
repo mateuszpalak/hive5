@@ -140,9 +140,7 @@ function emptyQueryGroups(items: readonly PaletteItem[], recents: readonly Recen
   return groups;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Unread channel navigation (Alt+↑ / Alt+↓)
-// ---------------------------------------------------------------------------------------------
 
 export interface UnreadChannelLike {
   id: Id;

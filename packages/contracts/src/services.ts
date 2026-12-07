@@ -72,10 +72,6 @@ import type { AssignAgentInput, ChannelSummary, CreateFromConversationInput, Mov
  * but must keep the methods declared here working.
  */
 
-// ---------------------------------------------------------------------------------------------
-// chat
-// ---------------------------------------------------------------------------------------------
-
 export interface PostMessageInput {
   channelId: Id;
   author: Actor;
@@ -160,10 +156,6 @@ export interface ChatService {
    */
   importClaudeConversation(input: { orgId: Id; userId: Id; agentId: Id; deviceId: Id; transcript: ClaudeCliTranscript }): Promise<{ channelId: Id; conversationId: Id; imported: number }>;
 }
-
-// ---------------------------------------------------------------------------------------------
-// agents
-// ---------------------------------------------------------------------------------------------
 
 export interface RunAgentOptions {
   prompt: string;
@@ -315,9 +307,7 @@ export interface AgentsService {
   getFlowBudget?(flowId: Id): Promise<FlowBudgetState | null>;
 }
 
-// ---------------------------------------------------------------------------------------------
 // providers (Claude, later Codex): implemented by the agents module on top of provider plugins
-// ---------------------------------------------------------------------------------------------
 
 export interface ProvidersService {
   list(): Promise<{ id: string; name: string; version: string; available: boolean }[]>;
@@ -342,10 +332,6 @@ export interface ProvidersService {
   latestLimits(userIds: Id[], provider: string): Promise<Map<Id, ProviderLimits>>;
 }
 
-// ---------------------------------------------------------------------------------------------
-// marketplace
-// ---------------------------------------------------------------------------------------------
-
 export interface InstalledItem {
   installation: Installation;
   /** parsed manifest (see @hive/plugin-sdk manifestSchema) */
@@ -361,10 +347,6 @@ export interface MarketplaceService {
   getInstalled(input: { orgId: Id; kind?: MarketplaceKind }): Promise<Installation[]>;
   getInstalledItem(input: { orgId: Id; kind: MarketplaceKind; slug: string }): Promise<InstalledItem | null>;
 }
-
-// ---------------------------------------------------------------------------------------------
-// tasks
-// ---------------------------------------------------------------------------------------------
 
 export interface TasksService {
   createTask(input: CreateTaskInput, actor: Actor): Promise<Task>;
@@ -391,10 +373,6 @@ export interface TasksService {
   /** v2: latest task created with the key; `openOnly` skips tasks in a done column */
   findTaskByDedupeKey(orgId: Id, key: string, opts?: { openOnly?: boolean }): Promise<Task | null>;
 }
-
-// ---------------------------------------------------------------------------------------------
-// workflows
-// ---------------------------------------------------------------------------------------------
 
 export interface StartWorkflowRunInput {
   workflowId: Id;
@@ -500,10 +478,6 @@ export interface WorkflowsService {
   gateCardsForTask?(taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; card: GateRulesCard }[]>;
 }
 
-// ---------------------------------------------------------------------------------------------
-// automations
-// ---------------------------------------------------------------------------------------------
-
 export interface EmitTriggerInput {
   orgId: Id;
   kind: 'webhook' | 'event';
@@ -530,10 +504,6 @@ export interface AutomationsService {
    */
   ciChecks?(orgId: Id, query: CiChecksQuery): Promise<CiChecksResult>;
 }
-
-// ---------------------------------------------------------------------------------------------
-// knowledge
-// ---------------------------------------------------------------------------------------------
 
 export interface KnowledgeSearchInput {
   orgId: Id;
@@ -663,11 +633,7 @@ export interface CodeReadInput {
   endLine?: number;
 }
 
-// ---------------------------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------------------------
 // runners (PLAN §4a)
-// ---------------------------------------------------------------------------------------------
 
 export interface RunnersService {
   /**
@@ -724,9 +690,7 @@ export interface RunnersService {
   releaseRun?(deviceId: Id, runId: Id): boolean;
 }
 
-// ---------------------------------------------------------------------------------------------
 // a2a (v2): remote A2A agents of an org
-// ---------------------------------------------------------------------------------------------
 
 export interface A2AService {
   listRemoteAgents(orgId: Id): Promise<RemoteAgent[]>;

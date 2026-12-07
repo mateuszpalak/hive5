@@ -128,8 +128,6 @@ export interface PermissionEnv {
 
 export const MAX_RULE_PATTERN = 2000;
 
-// ---- shell words ------------------------------------------------------------------------------
-
 export type ShellUnsafeReason = 'empty' | 'compound' | 'substitution' | 'redirect' | 'expansion' | 'newline' | 'unterminated' | 'comment' | 'control';
 
 export type ShellWords = { ok: true; argv: string[] } | { ok: false; reason: ShellUnsafeReason };
@@ -389,8 +387,6 @@ function shellLabel(words: readonly string[]): string {
   return words.join(' ');
 }
 
-// ---- paths ------------------------------------------------------------------------------------
-
 const WRITE_TOOL_KIND = { Write: 'write_path', Edit: 'edit_path', MultiEdit: 'edit_path', NotebookEdit: 'edit_path' } as const satisfies Record<string, 'edit_path' | 'write_path'>;
 
 function writeKind(tool: string | null): 'edit_path' | 'write_path' | null {
@@ -458,8 +454,6 @@ function pathMatches(pattern: string, rel: string): boolean {
   return rel === pattern;
 }
 
-// ---- web --------------------------------------------------------------------------------------
-
 /** second-level labels of common multi-label public suffixes (`co.uk`, `com.pl`): never widened to */
 const SUFFIX_LABELS = new Set([
   'co',
@@ -526,11 +520,7 @@ function widenDomain(host: string): string | null {
   return base.join('.');
 }
 
-// ---- MCP --------------------------------------------------------------------------------------
-
 const MCP_TOOL = /^mcp__([A-Za-z0-9_.-]+?)__([A-Za-z0-9_.-]+)$/;
-
-// ---- stops (always ask) -----------------------------------------------------------------------
 
 /**
  * A reason why a call always needs a person, whatever rules or autonomy level exist. Built-in stops
@@ -608,8 +598,6 @@ function unknownKind(kind: never): false {
   return false;
 }
 
-// ---- matching ---------------------------------------------------------------------------------
-
 /** Does the rule cover this call? (Stops are checked separately, see `decideToolPermission`.) */
 export function matchesPermissionRule(rule: PermissionRuleSpec, call: PermissionToolCall, env: PermissionEnv): boolean {
   if (call.kind !== 'tool' || !call.tool) return false;
@@ -679,8 +667,6 @@ export function decideToolPermission<R extends PermissionRuleSpec>(
   if (level !== 'ask' && autonomyAllows(level, call, env)) return { action: 'allow', via: 'autonomy', level };
   return { action: 'ask', reason: 'no_rule' };
 }
-
-// ---- proposals --------------------------------------------------------------------------------
 
 function proposal(kind: PermissionRuleKind, pattern: string, label: string, allows: string): PermissionRuleProposal {
   return { key: `${kind}:${pattern}`, kind, pattern, label, allows };

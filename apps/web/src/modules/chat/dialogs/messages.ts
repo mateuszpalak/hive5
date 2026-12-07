@@ -12,7 +12,6 @@ export const chatDialogMessages = defineMessages(
     project: 'Project',
     includeThread: 'Include the whole thread',
     includeThreadHint: 'Otherwise only this message.',
-    // Browse channels
     'browse.joined': 'Joined #{name}',
     'browse.joinFailed': 'Could not join',
     'browse.title': 'Browse channels',
@@ -28,7 +27,6 @@ export const chatDialogMessages = defineMessages(
     'browse.members': { one: '{count} member', other: '{count} members' },
     'browse.open': 'Open',
     'browse.join': 'Join',
-    // Create channel
     'create.created': 'Channel #{name} created',
     'create.failed': 'Could not create the channel',
     'create.title': 'New channel',
@@ -48,7 +46,6 @@ export const chatDialogMessages = defineMessages(
     'create.project': 'Project (optional)',
     'create.wholeOrg': 'Whole organization',
     'create.invite': 'Invite right away (optional)',
-    // Create task
     'priority.none': 'None',
     'priority.low': 'Low',
     'priority.medium': 'Medium',
@@ -79,7 +76,6 @@ export const chatDialogMessages = defineMessages(
     'dm.description': 'A 1:1 or group conversation (up to 8 people and agents). In a conversation with an agent, it answers every message.',
     'dm.startGroup': 'Start a group conversation',
     'dm.start': 'Start the conversation',
-    // Router settings
     // Save to knowledge
     'knowledge.saved': 'Saved to knowledge',
     'knowledge.title': 'Save to knowledge',
@@ -94,7 +90,6 @@ export const chatDialogMessages = defineMessages(
     'knowledge.tagsPlaceholder': 'e.g. decision, backend',
     'knowledge.note': 'Note (optional)',
     'knowledge.notePlaceholder': 'Summary, conclusions, agreements…',
-    // Search
     'search.results': { one: '{count} message', other: '{count} messages' },
     'search.thisConversation': 'this conversation',
     'search.thisConversationChip': 'this conversation',

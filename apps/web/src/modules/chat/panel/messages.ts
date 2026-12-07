@@ -12,7 +12,6 @@ export const chatPanelMessages = defineMessages(
     members: 'Members',
     membersTitle: 'Members ({count})',
     membersFailed: 'Could not load the members. {error}',
-    // channel options
     'channel.saved': 'Channel settings saved',
     'channel.name': 'Name',
     'channel.topic': 'Topic',
@@ -38,7 +37,6 @@ export const chatPanelMessages = defineMessages(
     'channel.archiveTitle': 'Archive #{name}?',
     'channel.archiveHint': 'The channel will be read-only for everyone. The channel owner or an administrator can restore it later.',
     'channel.archiveConfirm': 'Archive',
-    // DMs
     'dm.left': 'Left the conversation',
     'dm.membership': 'The members of a private conversation do not change. An agent mentioned with @ answers here as a guest, only for that one message, and does not become a member.',
     'dm.membershipGroup': ' To talk with different people, start a new conversation.',
@@ -46,7 +44,6 @@ export const chatPanelMessages = defineMessages(
     'dm.leave': 'Leave the conversation',
     'dm.leaveTitle': 'Leave the conversation?',
     'dm.leaveHint': 'To come back, someone will have to start a new conversation with you. The others will still see your messages.',
-    // fields
     'member.you': '(You)',
     'member.agent': 'Agent',
     'member.owner': 'Channel owner',

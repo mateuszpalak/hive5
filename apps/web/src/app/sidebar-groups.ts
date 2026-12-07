@@ -103,8 +103,6 @@ export function nudgeItem(groups: readonly SidebarGroup[], itemId: string, delta
   });
 }
 
-// ---- server state ------------------------------------------------------------------------------
-
 export const sidebarLayoutKey = (orgId: string, scope: SidebarGroupScope) => ['core', 'sidebar-layout', orgId, scope] as const;
 
 const emptyLayout = (scope: SidebarGroupScope): SidebarLayout => ({ scope, groups: [], collapsed: [], source: 'none', orgDefault: null });
