@@ -393,6 +393,20 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const placeholder = direct ? t('composer.placeholderDm', { name: title }) : t('composer.placeholderChannel', { channel: channel.name });
   const tabArchived = Boolean(currentTab?.archivedAt);
   const tabImport = currentTab?.import ?? null;
+  // D82, D83: the agent controls around the composer, where agents answer (channels, a DM with an agent)
+  const agentTools =
+    !direct || agentPeer
+      ? {
+          channelId: channel.id,
+          channelName: channel.name,
+          composerKey: composerTargetKey({ channelId, conversationId }),
+          direct,
+          agentId: agentPeer?.id ?? null,
+          canWrite: canWrite && isMember,
+          archived: Boolean(channel.archivedAt),
+          projectId: channel.projectId,
+        }
+      : null;
   const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;
   const canAttach = canWrite && isMember && !channel.archivedAt;
   const tabsProps = {
@@ -680,23 +694,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
                   stop={stop}
                   // D82: "Plan", the autonomy level and the model sit in the composer bar where agents answer
                   // (channels, a DM with an agent); a DM between people keeps the plain field
-                  tools={
-                    !direct || agentPeer ? (
-                      <ModuleSlot
-                        name="chat.composer.tools"
-                        props={{
-                          channelId: channel.id,
-                          channelName: channel.name,
-                          composerKey: composerTargetKey({ channelId, conversationId }),
-                          direct,
-                          agentId: agentPeer?.id ?? null,
-                          canWrite: canWrite && isMember,
-                          archived: Boolean(channel.archivedAt),
-                          projectId: channel.projectId,
-                        }}
-                      />
-                    ) : undefined
-                  }
+                  tools={agentTools ? <ModuleSlot name="chat.composer.tools" props={agentTools} /> : undefined}
+                  // D83: where the agents work, above the field (not for a continued Claude Code tab: it runs where it lives)
+                  context={agentTools && !tabImport?.continuedAt ? <ModuleSlot name="chat.composer.context" props={agentTools} /> : undefined}
                 />
               </>
             )}

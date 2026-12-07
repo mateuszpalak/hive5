@@ -397,3 +397,23 @@ describe('Composer bar (D82)', () => {
     composerOptions.clear('d82b:');
   });
 });
+
+describe('Composer context row (D83)', () => {
+  it('puts the row above the field and sends the place with every message, "Plan" only once', async () => {
+    const { composerOptions } = await import('@/lib/composer-options');
+    const onSubmit = vi.fn();
+    render(<Composer channelId="d83" onSubmit={onSubmit} tools={<span />} context={<span>shop-web · MacBook</span>} />);
+    const row = screen.getByTestId('composer-context');
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    expect(row.textContent).toBe('shop-web · MacBook');
+    expect(row.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    composerOptions.set('d83:', { planFirst: true, runnerTarget: 'device:x', repoId: 'r1' });
+    fireEvent.change(box, { target: { value: 'one', selectionStart: 3 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('one', [], { planFirst: true, runnerTarget: 'device:x', repoId: 'r1' }));
+    fireEvent.change(box, { target: { value: 'two', selectionStart: 3 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith('two', [], { planFirst: false, runnerTarget: 'device:x', repoId: 'r1' }));
+    composerOptions.set('d83:', { runnerTarget: undefined, repoId: undefined });
+  });
+});

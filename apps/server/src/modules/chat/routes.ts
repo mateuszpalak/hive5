@@ -39,6 +39,16 @@ const postMessageBody = messageAttachmentsBodySchema.merge(threadReplyOptionsSch
   conversationId: uuid.nullable().optional(),
   /** D82: "Plan" in the composer: the agents this message starts plan first (this message only) */
   planFirst: z.boolean().optional(),
+  /**
+   * D83: where the agents this message starts work, as the sender picked in the composer's context
+   * row: one of their devices (`device:<id>`) and a project repository. The agents module checks
+   * both (only the payer's own device, D60 c1; a repository of the run's project, D36).
+   */
+  runnerTarget: z
+    .string()
+    .regex(/^device:[0-9a-f-]{36}$/i)
+    .optional(),
+  repoId: uuid.optional(),
 });
 
 const listQuery = z.object({
@@ -289,7 +299,15 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
       threadId: body.threadId ?? null,
       attachmentIds: body.attachmentIds,
       ...(body.threadId && body.alsoSendToChannel ? { alsoSendToChannel: true } : {}),
-      ...(body.clientId || body.planFirst ? { metadata: { ...(body.clientId ? { clientId: body.clientId } : {}), ...(body.planFirst ? { planFirst: true } : {}) } } : {}),
+      ...(body.clientId || body.planFirst || body.runnerTarget || body.repoId
+        ? {
+            metadata: {
+              ...(body.clientId ? { clientId: body.clientId } : {}),
+              ...(body.planFirst ? { planFirst: true } : {}),
+              ...(body.runnerTarget || body.repoId ? { runWhere: { ...(body.runnerTarget ? { runnerTarget: body.runnerTarget } : {}), ...(body.repoId ? { repoId: body.repoId } : {}) } } : {}),
+            },
+          }
+        : {}),
       ...(body.conversationId ? { conversationId: body.conversationId } : {}),
     });
     reply.code(201);
