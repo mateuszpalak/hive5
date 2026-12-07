@@ -265,6 +265,24 @@ async fn repository_paths_with_project_fallback() {
 }
 
 #[tokio::test]
+async fn status_reports_the_concurrent_run_limit() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = d.client().await;
+    // not configured yet: the default
+    let r = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(r["runner"]["maxConcurrentRuns"], 2);
+    let mut c = configure(&d, &server, json!({"maxConcurrentRuns": 1})).await;
+    let r = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(r["runner"]["maxConcurrentRuns"], 1);
+    // out of range is clamped; leaving it out keeps the stored value
+    let r = c.call("runner.configure", json!({"server": server.url(), "deviceToken": "hive_dev_test", "maxConcurrentRuns": 500})).await.unwrap();
+    assert_eq!(r["runner"]["maxConcurrentRuns"], 64);
+    let r = c.call("runner.configure", json!({"server": server.url(), "deviceToken": "hive_dev_test", "enable": false})).await.unwrap();
+    assert_eq!(r["runner"]["maxConcurrentRuns"], 64);
+}
+
+#[tokio::test]
 async fn rejections_steer_and_interrupt() {
     let d = TestDaemon::start().await;
     let server = Server::new().await;

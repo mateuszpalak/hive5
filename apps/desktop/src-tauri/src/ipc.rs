@@ -424,6 +424,9 @@ pub struct CoreRunnerInfo {
     /// project repository id → local repository path (runner config, PLQ-455)
     #[serde(default)]
     pub repos: BTreeMap<String, String>,
+    /// how many runs the device takes at once (absent from an older daemon)
+    #[serde(default)]
+    pub max_concurrent_runs: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]

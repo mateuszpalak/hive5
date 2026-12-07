@@ -268,6 +268,7 @@ fn schemas() -> Value {
             ("activeRuns", s("integer")),
             ("projects", str_map()),
             ("repos", str_map()),
+            ("maxConcurrentRuns", s("integer")),
         ],
         &["state", "server", "deviceId", "lastError", "connectedAt", "activeRuns", "projects", "repos"],
     );
