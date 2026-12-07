@@ -14,8 +14,6 @@ import { tasksMessages } from './messages';
 
 const { t: tr } = tasksMessages;
 
-// ---- create task -----------------------------------------------------------------------------
-
 export function CreateTaskDialog({
   open,
   onClose,
@@ -181,8 +179,6 @@ export function CreateTaskDialog({
   );
 }
 
-// ---- columns ---------------------------------------------------------------------------------
-
 interface DraftColumn {
   uid: string;
   key: string | null;
@@ -331,8 +327,6 @@ export function ColumnsDialog({
   );
 }
 
-// ---- assign agent ----------------------------------------------------------------------------
-
 export function AssignAgentDialog({ open, onClose, task, board }: { open: boolean; onClose: () => void; task: Task; board?: TaskBoard | null }) {
   const { data, isLoading } = useAssignees();
   const assign = useAssignAgent(task);
@@ -449,8 +443,6 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
     </Dialog>
   );
 }
-
-// ---- run workflow ----------------------------------------------------------------------------
 
 export function RunWorkflowDialog({ open, onClose, task }: { open: boolean; onClose: () => void; task: Task }) {
   const workflows = useWorkflowOptions(task.projectId, open);

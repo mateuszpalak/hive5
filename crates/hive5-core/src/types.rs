@@ -269,9 +269,6 @@ pub struct CoreEvent {
     pub data: Value,
 }
 
-// ---------------------------------------------------------------------------------------------
-// Request params
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

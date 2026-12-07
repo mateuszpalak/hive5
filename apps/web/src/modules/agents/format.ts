@@ -159,8 +159,6 @@ export function pretty(value: unknown): string {
 
 export const AVATAR_SUGGESTIONS = ['🤖', '🧠', '🔍', '🛠️', '🧪', '📋', '🐞', '🚀', '🦉', '🐝', '✍️', '📊'];
 
-// ---- v3 (PLAN §15.1 p.8, p.13) -----------------------------------------------------------------
-
 /** "$0.042" / "$1.25" (USD, decimal separator of the active language); `partial` = some turns had no cost data */
 export function formatCost(usd: number, partial = false): string {
   const digits = usd > 0 && usd < 0.1 ? 3 : 2;
@@ -180,8 +178,6 @@ export interface UsageTotalsLike {
 
 export const totalTokens = (t: Pick<UsageTotalsLike, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>): number =>
   t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens;
-
-// ---- idea W1: the work block under a chat reply ------------------------------------------------
 
 /** "0.4 s" · "12 s" · "3 min 5 s" · "1 h 2 min" */
 export function shortDuration(ms: number): string {

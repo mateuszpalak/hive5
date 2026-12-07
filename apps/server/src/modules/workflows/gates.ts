@@ -21,10 +21,6 @@ import type { CiTarget, RunRow, WorkflowApproval } from './types.ts';
  * the pure evaluation in `gate-rules.ts`.
  */
 
-// ---------------------------------------------------------------------------------------------
-// provenance
-// ---------------------------------------------------------------------------------------------
-
 /**
  * Provenance of a new run. A caller acting for a trigger (automations) passes it explicitly;
  * otherwise it is derived from `startedBy`:
@@ -55,9 +51,7 @@ export function runProvenance(input: Pick<StartWorkflowRunInput, 'startedBy' | '
   return makeProvenance('event', { sourceId: 'system' });
 }
 
-// ---------------------------------------------------------------------------------------------
 // rule levels, authors, members
-// ---------------------------------------------------------------------------------------------
 
 export async function loadRuleLevels(db: Queryable, run: Pick<RunRow, 'orgId' | 'projectId'>, nodeConfig: Record<string, unknown>): Promise<GateRuleLevels> {
   const [org, project] = await Promise.all([store.getGateRules(db, run.orgId, null), run.projectId ? store.getGateRules(db, run.orgId, run.projectId) : Promise.resolve(null)]);
@@ -124,9 +118,7 @@ export async function gateAuthors(ctx: ModuleContext, run: RunRow): Promise<Gate
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
 // CI target & status (GitHub through the automations module)
-// ---------------------------------------------------------------------------------------------
 
 function path(obj: unknown, keys: string[]): unknown {
   let cur = obj;
@@ -296,9 +288,7 @@ export class CiStatusCache {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
 // evaluation of a stored gate
-// ---------------------------------------------------------------------------------------------
 
 /** Rules of gates opened before v3: the node fields only. */
 export function levelsOf(approval: Pick<WorkflowApproval, 'ruleLevels'>): GateRuleLevels {

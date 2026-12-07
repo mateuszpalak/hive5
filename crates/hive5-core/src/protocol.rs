@@ -109,9 +109,6 @@ pub fn server_contract(hello: &Value) -> ServerContract {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Handshake
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HelloClient {
@@ -146,9 +143,6 @@ pub struct HelloResult {
     pub capabilities: Vec<String>,
 }
 
-// ---------------------------------------------------------------------------------------------
-// Journal events
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionSnapshotData {
@@ -317,9 +311,7 @@ impl JsonSchema for CoreEvent {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // Notifications (daemon → client)
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -366,9 +358,6 @@ pub enum Notification {
     SessionDetached(SessionDetachedNotification),
 }
 
-// ---------------------------------------------------------------------------------------------
-// Method results
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionsCounts {
@@ -517,9 +506,7 @@ pub struct ClaudeReadResult {
     pub transcript: crate::claude_history::ClaudeCliTranscript,
 }
 
-// ---------------------------------------------------------------------------------------------
 // Errors and envelopes
-// ---------------------------------------------------------------------------------------------
 
 /// `error.data`: a machine readable `reason` plus reason-specific fields (`oldestSeq`, `supported` …).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -582,9 +569,6 @@ pub enum ServerFrame {
     Result(ResultFrame),
 }
 
-// ---------------------------------------------------------------------------------------------
-// Schema document
-// ---------------------------------------------------------------------------------------------
 
 fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     let any_object = json!({"type": "object"});
@@ -718,9 +702,7 @@ pub fn json_schema_pretty() -> String {
     s
 }
 
-// ---------------------------------------------------------------------------------------------
 // Conformance helpers (tests, `tests/protocol.rs`)
-// ---------------------------------------------------------------------------------------------
 
 /// Numbers compare by value (`3` and `3.0` are the same on the wire for JS).
 fn same(a: &Value, b: &Value) -> bool {
@@ -782,9 +764,7 @@ pub fn conform_frame(frame: &Value) -> Result<(), String> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------
 // Sample frames (schema/hive5-core.samples.json, read by the TS conformance test)
-// ---------------------------------------------------------------------------------------------
 
 fn sample_session(kind: SessionKind) -> CoreSession {
     let mut labels = Labels::new();

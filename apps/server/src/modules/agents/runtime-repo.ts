@@ -49,8 +49,6 @@ export async function pendingExternalApprovals(db: Queryable, runId: Id): Promis
     SELECT * FROM agent_approvals WHERE run_id = ${runId} AND status = 'pending' AND external_id IS NOT NULL ORDER BY created_at`;
 }
 
-// ---- run tokens -------------------------------------------------------------------------------
-
 export async function insertRunToken(db: Queryable, input: { tokenHash: string; runId: Id; expiresAt: Date }): Promise<void> {
   await db`INSERT INTO agent_run_tokens (token_hash, run_id, expires_at) VALUES (${input.tokenHash}, ${input.runId}, ${input.expiresAt})`;
 }

@@ -276,8 +276,6 @@ export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { 
   return { tone, issues };
 }
 
-// ---- the decision hero ----------------------------------------------------------------------------
-
 /** Messages are worth reading, not deciding: they go to "To read", never to the hero. */
 export const MESSAGE_KINDS: readonly DashboardDecision['kind'][] = ['mention', 'dm'];
 export const WORKFLOW_DECISION_KINDS: readonly DashboardDecision['kind'][] = ['workflow_gate', 'workflow_review', 'human_task'];

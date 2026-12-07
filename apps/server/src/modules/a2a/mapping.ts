@@ -80,9 +80,7 @@ export function isSettled(state: A2ATaskState): boolean {
   return isTerminal(state) || state === 'input-required' || state === 'auth-required';
 }
 
-// ---------------------------------------------------------------------------------------------
 // parts / messages
-// ---------------------------------------------------------------------------------------------
 
 export function textPart(text: string, mediaType = 'text/plain'): Part {
   return { content: { $case: 'text', value: text }, metadata: undefined, filename: '', mediaType };

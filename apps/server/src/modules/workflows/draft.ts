@@ -88,10 +88,6 @@ export interface DraftRequest {
 
 export type Judge = (input: QuickJudgeInput) => Promise<QuickJudgeResult>;
 
-// ---------------------------------------------------------------------------------------------
-// model output
-// ---------------------------------------------------------------------------------------------
-
 const clip = (max: number) => z.string().transform((s) => s.trim().slice(0, max));
 const textList = z
   .array(z.unknown())
@@ -128,18 +124,14 @@ export function extractJson(text: string): unknown {
     if (!c) continue;
     try {
       return JSON.parse(c) as unknown;
-    } catch {
-      // next candidate
-    }
+    } catch {}
   }
   throw new Error('The answer is not a JSON object');
 }
 
 const zodErrors = (err: z.ZodError, prefix: string): string[] => err.issues.slice(0, 20).map((i) => `${[prefix, ...i.path.map(String)].filter(Boolean).join('.') || '(root)'}: ${i.message}`);
 
-// ---------------------------------------------------------------------------------------------
 // sanitizing: references must exist, gates stay human
-// ---------------------------------------------------------------------------------------------
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -327,9 +319,7 @@ export function sanitizeDraftGraph(graph: WorkflowGraph, catalog: WorkflowCatalo
   return { graph: { nodes, edges: graph.edges }, unknowns, assumptions, stripped };
 }
 
-// ---------------------------------------------------------------------------------------------
 // layout: the editor needs positions; the model's are unreliable
-// ---------------------------------------------------------------------------------------------
 
 const COL = 260;
 const ROW = 140;
@@ -362,10 +352,6 @@ export function layoutGraph(graph: WorkflowGraph, previous: WorkflowGraph | null
   for (const [d, ids] of rows) ids.forEach((id, i) => pos.set(id, { x: Math.round((i - (ids.length - 1) / 2) * COL), y: d * ROW }));
   return { nodes: graph.nodes.map((n) => ({ ...n, position: kept.get(n.id) ?? pos.get(n.id) ?? { x: 0, y: 0 } })), edges: graph.edges };
 }
-
-// ---------------------------------------------------------------------------------------------
-// prompt
-// ---------------------------------------------------------------------------------------------
 
 const SYSTEM = `You turn a plain-language description of a team process into a draft Hive5 workflow.
 Answer with ONE JSON object and nothing else (no prose, no code fence), of this shape:
@@ -438,9 +424,7 @@ export function buildPrompt(req: DraftRequest): { system: string; prompt: string
 const repairPrompt = (base: string, answer: string, errors: string[]) =>
   `${base}\n\nYour previous answer:\n${answer.slice(0, LIMITS.answerEcho)}\n\nIt cannot be used:\n${errors.map((e) => `- ${e}`).join('\n')}\n\nAnswer again with the whole corrected JSON object.`;
 
-// ---------------------------------------------------------------------------------------------
 // one attempt: parse + check
-// ---------------------------------------------------------------------------------------------
 
 type Checked = { ok: true; draft: Omit<WorkflowDraftResponse, 'attempts'>; soft: string[] } | { ok: false; errors: string[] };
 
@@ -513,10 +497,6 @@ export function checkAnswer(text: string, req: DraftRequest): Checked {
 function dedupe(xs: string[]): string[] {
   return [...new Set(xs)];
 }
-
-// ---------------------------------------------------------------------------------------------
-// the loop
-// ---------------------------------------------------------------------------------------------
 
 export async function generateDraft(judge: Judge, req: DraftRequest, opts: { signal?: AbortSignal } = {}): Promise<DraftOutcome> {
   const { system, prompt } = buildPrompt(req);

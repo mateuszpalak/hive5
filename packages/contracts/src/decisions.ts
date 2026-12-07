@@ -145,8 +145,6 @@ export function parseDurationSeconds(value: string): number | null {
   return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null;
 }
 
-// ---- decision tokens (Settings → API tokens) -------------------------------------------------------
-
 export const createDecisionTokenBodySchema = z.object({
   name: z.string().trim().min(1).max(80),
   channelId: z.uuid().nullable().optional(),
@@ -164,8 +162,6 @@ export interface DecisionTokenInfo {
   lastUsedAt: IsoDate | null;
   expiresAt: IsoDate;
 }
-
-// ---- the chat service part (`ctx.services.chat.decisions`) ----------------------------------------
 
 export type DecisionAsker = { kind: 'agent'; id: Id; onBehalfOf: Id; runId: Id | null } | { kind: 'user'; id: Id; tokenId: Id | null; tokenChannelId?: Id | null };
 

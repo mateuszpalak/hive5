@@ -169,8 +169,6 @@ export function useRunActivity(runId: Id, enabled = true) {
   });
 }
 
-// ---- idea W1: the work block under an agent's chat reply -------------------------------------
-
 const SUMMARY_BATCH = 50;
 let queued = new Map<Id, ((s: AgentRunWorkSummary | null) => void)[]>();
 let batchTimer: ReturnType<typeof setTimeout> | null = null;

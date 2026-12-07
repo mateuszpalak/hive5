@@ -210,9 +210,7 @@ export class Chat implements ChatService {
     this.decisions = new ChatDecisions(ctx, this);
   }
 
-  // ------------------------------------------------------------------------------------------
   // attachments (ChatService v2)
-  // ------------------------------------------------------------------------------------------
 
   getAttachment(attachmentId: Id): Promise<StoredAttachment | null> {
     return this.attachments.get(attachmentId);
@@ -225,10 +223,6 @@ export class Chat implements ChatService {
   get db() {
     return this.#ctx.db;
   }
-
-  // ------------------------------------------------------------------------------------------
-  // audiences
-  // ------------------------------------------------------------------------------------------
 
   /** Members (resolver) + non-member viewers of public channels (topic `channel:<id>`). */
   /**
@@ -244,10 +238,6 @@ export class Chat implements ChatService {
   channelEventAudience(channel: Pick<Channel, 'id' | 'kind' | 'orgId'>): Audience {
     return channel.kind === 'public' ? [{ org: channel.orgId }, { topic: `channel:${channel.id}` }] : this.audience(channel);
   }
-
-  // ------------------------------------------------------------------------------------------
-  // lookups
-  // ------------------------------------------------------------------------------------------
 
   async getChannelRow(channelId: Id, db: Queryable = this.db): Promise<ChannelRow | null> {
     if (!isUuid(channelId)) return null;
@@ -333,9 +323,7 @@ export class Chat implements ChatService {
       ORDER BY lower(name)`;
   }
 
-  // ------------------------------------------------------------------------------------------
   // directory (names of users and agents)
-  // ------------------------------------------------------------------------------------------
 
   async listUsers(orgId: Id): Promise<DirectoryUser[]> {
     const members = await this.#ctx.identity.listMembers(orgId);
@@ -394,10 +382,6 @@ export class Chat implements ChatService {
       return agents.get(a.id!) ?? 'Agent';
     };
   }
-
-  // ------------------------------------------------------------------------------------------
-  // channels
-  // ------------------------------------------------------------------------------------------
 
   /**
    * Make sure the org has a default channel and the user is in every default channel. PLQ-485
@@ -547,9 +531,7 @@ export class Chat implements ChatService {
     return (await this.summaryFor(userId, channelId))!;
   }
 
-  // ------------------------------------------------------------------------------------------
   // temporary channels (PLAN §15.1 p.5)
-  // ------------------------------------------------------------------------------------------
 
   /**
    * "Extend": restart the inactivity countdown (any member who may write). Changing the length
@@ -709,10 +691,6 @@ export class Chat implements ChatService {
     return { unread: s?.unread ?? 0, mentions: s?.mentions ?? 0 };
   }
 
-  // ------------------------------------------------------------------------------------------
-  // membership
-  // ------------------------------------------------------------------------------------------
-
   /** Drop unknown users/agents and members of other orgs. */
   async validateMembers(orgId: Id, members: Mention[]): Promise<Mention[]> {
     const out: Mention[] = [];
@@ -863,10 +841,6 @@ export class Chat implements ChatService {
     await this.#ctx.bus.emit('chat.channel.created', { channel: toChannel(created) }, { audience: this.audience(created) });
     return { channelId: created.id };
   }
-
-  // ------------------------------------------------------------------------------------------
-  // messages
-  // ------------------------------------------------------------------------------------------
 
   /** `conversationId`: a tab of a private conversation (null / absent = the main tab). */
   async listMessages(channelId: Id, opts: { before?: string; after?: string; limit?: number; conversationId?: Id | null } = {}): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
@@ -1333,9 +1307,7 @@ export class Chat implements ChatService {
     return { ...counts, lastReadAt: row?.lastReadAt ?? null };
   }
 
-  // ------------------------------------------------------------------------------------------
   // search & transcripts
-  // ------------------------------------------------------------------------------------------
 
   /**
    * Full-text + operator search over the messages the user can read: public channels and the
@@ -1459,8 +1431,6 @@ export class Chat implements ChatService {
     return (await this.listMessages(channelId, { limit, conversationId })).messages.filter((m) => !m.deletedAt);
   }
 }
-
-// ---------------------------------------------------------------------------------------------
 
 interface SummaryExtra {
   notificationLevel: ChannelNotificationLevel | null;

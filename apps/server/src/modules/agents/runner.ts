@@ -712,8 +712,6 @@ export class RunManager {
     return live;
   }
 
-  // ---- D60 (PLQ-573): the payer's runner ------------------------------------------------------------
-
   /** h2: the transitional server mode (HIVE_LEGACY_SERVER_RUNTIME, PLQ-571; off by default) */
   get serverAgents(): boolean {
     return this.#d.ctx.config.modules.legacyServerRuntime;
@@ -781,8 +779,6 @@ export class RunManager {
     return h.live;
   }
 
-  // ---- PLQ-540 reviewer models (D52) ----------------------------------------------------------
-
   /**
    * The reviewer of one run. A concrete choice is taken as is (a missing account or a used-up
    * limit then blocks the run on the payer check with "Hand off…", D9). "Different from the
@@ -814,8 +810,6 @@ export class RunManager {
     }
     return chooseReviewer({ spec, authors, agent, candidates, taken });
   }
-
-  // ---- PLQ-433 "Plan first" (D35) -------------------------------------------------------------
 
   /**
    * Does this run plan first? Only `true` counts (a run can't switch a default off). A provider
@@ -893,8 +887,6 @@ export class RunManager {
     await repo.updateRun(this.#d.ctx.db, runId, { planPhase: input.phase });
     await this.#resumeParked(h, input.prompt, input.phase === 'approved' ? 'Plan approved; the agent goes on with normal permissions.' : 'The agent is revising the plan (still read-only).');
   }
-
-  // ---- safeguards (PLAN §15.1 p.3) ---------------------------------------------------------------
 
   /** The chat message behind the run (`context.chatMessageId`, set by the chat module). */
   async #chatTrigger(context: AgentRunContext): Promise<ChatTrigger | null> {
@@ -1461,8 +1453,6 @@ export class RunManager {
     const at = new Date(window.resetsAt).toLocaleString('en-GB', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     return `${who} for ${providerLabel(provider)} is used up (${window.label}, resets ${at}). The agent runs on the limit of the person who called it; hand it off to someone with free limit ("Hand off…") or wait for the reset.`;
   }
-
-  // ---- F7: pause at 95 % of the payer's limit (packages/contracts/src/limit-guard.ts) ---------------
 
   /** Limits pushed mid-turn (`rate_limit`): remembered, acted on at the next step boundary. */
   #noteLimits(live: LiveRun, limits: ProviderLimits): void {
@@ -2043,8 +2033,6 @@ export class RunManager {
     await this.#finalize(live, agent, io, { status, result, error, usage }, options);
   }
 
-  // ---- hive5-core runtime (docs/HIVE5-CORE.md §11) ------------------------------------------------
-
   /** Hive5 tools + app tools of a run, with approvals wired to the run (served by /mcp/run). */
   async #buildRunTools(
     live: LiveRun,
@@ -2547,8 +2535,6 @@ export class RunManager {
       });
     }
   }
-
-  // ---- device runners (PLAN §4a) ------------------------------------------------------------------
 
   /** Prepare the job on the server (instructions, guidelines, memories) and hand it to the device. */
   async #executeOnDevice(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {

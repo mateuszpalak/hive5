@@ -119,7 +119,6 @@ async fn steer_queue_and_interrupt() {
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "Echo: in order");
 
-    // interrupt
     c.call("session.send", json!({"sessionId": sid, "text": "slow:20"})).await.unwrap();
     wait_event(&mut c, T, |e| is(e, "agent.event", &sid)).await;
     c.call("session.interrupt", json!({"sessionId": sid})).await.unwrap();

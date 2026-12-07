@@ -25,8 +25,6 @@ import { roleAtLeast, type Id, type IsoDate, type OrgRole } from './domain.ts';
  * treated as instructions.
  */
 
-// ---- decision mode and long-flow settings ---------------------------------------------------
-
 export const DECISION_MODES = ['ask', 'decide_and_report'] as const;
 export type DecisionMode = (typeof DECISION_MODES)[number];
 
@@ -155,8 +153,6 @@ export function canEnableDecideAndReport(input: { enabledBy: Id; via: LongFlowRe
   return { ok: false, reason: 'not_payer_or_admin' };
 }
 
-// ---- workflows (PLQ-561 PR 5) ----------------------------------------------------------------
-
 /**
  * A workflow's "Decide and report" default (`WorkflowDefinition.longFlow`, set with
  * `PUT /api/workflows/:id/long-flow`). Only the workflow author or an org admin sets it, in an app
@@ -192,8 +188,6 @@ export interface WorkflowRunLongFlow {
 
 /** `PUT /api/workflows/:id/long-flow` body: `{ mode: 'ask' }` clears the default. */
 export const workflowLongFlowBodySchema = z.strictObject({ longFlow: longFlowSettingsSchema });
-
-// ---- agent decision records -----------------------------------------------------------------
 
 export const AGENT_DECISION_SOURCES = ['request_decision', 'ask_choices', 'workflow_node'] as const;
 export type AgentDecisionSource = (typeof AGENT_DECISION_SOURCES)[number];
@@ -312,8 +306,6 @@ export const agentDecisionChangeSchema = z.strictObject({
   error: z.string().max(500).nullable().optional(),
 });
 export type AgentDecisionChange = z.infer<typeof agentDecisionChangeSchema>;
-
-// ---- "Change to…" (PLQ-561 PR 4) -------------------------------------------------------------
 
 /**
  * How a change reaches the agent:
@@ -446,7 +438,6 @@ export interface AgentDecisionChangeConflict {
   /** the newer record that replaced this one (status `superseded`) */
   supersededBy: string | null;
 }
-// ---- flow budget: enforcement (PLQ-561 PR 7) -------------------------------------------------
 
 /**
  * The four limits of a flow budget. Reaching one parks the flow (D57): a chat / task run waits on a

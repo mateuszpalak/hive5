@@ -132,8 +132,6 @@ export function autonomyReason(level: Exclude<AutonomyLevel, 'ask'>): string {
   return `autonomy level ${AUTONOMY_LEVEL_LABEL[level].label}`;
 }
 
-// ---- what Auto allows ---------------------------------------------------------------------------
-
 /** deleting, moving, signalling or rewriting history: always asked at Auto */
 const AUTO_DESTRUCTIVE =
   /(^|[\s;&|(])(rm|rmdir|unlink|mv|dd|shred|truncate|chmod|chown|chgrp|kill|pkill|killall|mkfs|crontab|launchctl|systemctl)(\s|$)|\bgit\s+(reset|clean|checkout|restore|rebase|push|stash\s+(drop|clear)|branch\s+-[dD]|tag\s+-d|filter-branch|update-ref|gc|prune)\b|\bfind\b[^\n]*\s-(delete|exec|execdir|ok)\b|\b(npm|pnpm|yarn)\s+(publish|unpublish|login|logout|config|cache\s+clean)\b/;
@@ -197,8 +195,6 @@ export function autonomyAllows(level: AutonomyLevel, call: PermissionToolCall, e
     }
   }
 }
-
-// ---- API shapes ---------------------------------------------------------------------------------
 
 /** GET /api/agents/autonomy?agentId&projectId&channelId&runId&automationId */
 export interface AutonomyView {

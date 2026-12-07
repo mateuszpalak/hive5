@@ -615,7 +615,6 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
   });
   const endRef = useRef<HTMLDivElement | null>(null);
   // Block body on purpose: Chromium's scrollIntoView returns a Promise, and an effect must never
-  // return anything but a cleanup function (React would call the Promise as `destroy`).
   // On wide screens the conversation scrolls in its own box: scroll only that box, so the page and
   // the list keep their place. On a phone the page scrolls (the detail header stays on top).
   useEffect(() => {

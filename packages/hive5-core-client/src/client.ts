@@ -284,8 +284,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     return this.#incompatible;
   }
 
-  // ---- connection --------------------------------------------------------------------------------
-
   async #open(): Promise<ServerHelloResult> {
     const stream = await this.#transport();
     this.#stream = stream;
@@ -518,8 +516,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     this.#finish();
   }
 
-  // ---- calls -------------------------------------------------------------------------------------
-
   #rawCall(method: string, params: unknown, options: CallOptions = {}): Promise<unknown> {
     const stream = this.#stream;
     if (!stream || this.#closed) return Promise.reject(new CoreRpcError(this.#closed ? CLIENT_ERROR.closed : CLIENT_ERROR.disconnected, 'hive5-core is not connected'));
@@ -571,8 +567,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     const [params, options] = args;
     return (await this.#rawCall(method, params, options)) as CoreResult<M>;
   }
-
-  // ---- typed helpers -----------------------------------------------------------------------------
 
   status(): Promise<CoreMethods['server.status']['result']> {
     return this.call('server.status');

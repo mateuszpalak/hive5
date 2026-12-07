@@ -199,8 +199,6 @@ export function createDecisionReport(ctx: ModuleContext) {
     return { unreviewed: row?.unreviewed ?? 0, today: row?.today ?? 0, latestRunId: row?.latestRunId ?? null };
   }
 
-  // ---- Notice Island: "N decisions to review" when a flow ends or parks ---------------------
-
   /**
    * flow ends / parks already reported (a workflow run is updated more than once after its end).
    * Only a report that told someone counts: a run that ends before its decisions are listed stays

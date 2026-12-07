@@ -140,9 +140,7 @@ export function emptyGraph(): WorkflowGraph {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
 // Edge condition shorthands
-// ---------------------------------------------------------------------------------------------
 
 export type EdgeConditionKind =
   { kind: 'option' } | { kind: 'always' } | { kind: 'else' } | { kind: 'decision'; decision: 'approve' | 'reject' } | { kind: 'bool'; value: boolean } | { kind: 'expression'; expression: string };
@@ -172,9 +170,7 @@ export function classifyEdge(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: 
   return { kind: 'expression', expression: raw };
 }
 
-// ---------------------------------------------------------------------------------------------
 // Decision points (PLQ-561, D57)
-// ---------------------------------------------------------------------------------------------
 
 export interface DecisionOption {
   key: ChoiceKey;
@@ -195,10 +191,6 @@ export function decisionOptions(graph: WorkflowGraph, nodeId: string): DecisionO
     .slice(0, MAX_CHOICE_OPTIONS)
     .map((e, i) => ({ key: CHOICE_KEYS[i]!, label: (e.label?.trim() || labels.get(e.target) || e.target).slice(0, 120), edgeId: e.id, target: e.target }));
 }
-
-// ---------------------------------------------------------------------------------------------
-// Structure helpers
-// ---------------------------------------------------------------------------------------------
 
 export interface GraphIndex {
   graph: WorkflowGraph;
@@ -288,10 +280,6 @@ export function reachableFromStart(idx: GraphIndex): Set<string> {
   }
   return seen;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Validation
-// ---------------------------------------------------------------------------------------------
 
 export interface GraphIssue {
   level: 'error' | 'warning';
@@ -426,9 +414,7 @@ export function hasErrors(issues: GraphIssue[]): boolean {
   return issues.some((i) => i.level === 'error');
 }
 
-// ---------------------------------------------------------------------------------------------
 // approval gate protection
-// ---------------------------------------------------------------------------------------------
 
 export interface ApprovalChange {
   nodeId: string;

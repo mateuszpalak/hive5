@@ -255,8 +255,6 @@ export function plansOfRun(plans: readonly RunPlan[], runId: Id): RunPlan[] {
   return plans.filter((p) => p.runId === runId).sort((a, b) => a.version - b.version);
 }
 
-// ---- chat slot: the card under the agent's reply ------------------------------------------------------
-
 /** Slot `chat.message.after`: the plan of the run behind this reply (earlier versions as one line each). */
 export function ChatPlanCards(props: ChatMessageSlotProps) {
   const runId = props.metadata['runId'];
@@ -276,8 +274,6 @@ function ChatPlanCardsFor({ channelId, runId }: { channelId: Id; runId: Id }) {
     </div>
   );
 }
-
-// ---- Notice Island (slot `notice.actions`) --------------------------------------------------------------
 
 /** `plan=<id>` in the link of a decision notification */
 export function planNoticeRef(notice: Pick<NoticeSlotProps['notice'], 'kind' | 'link'>): Id | null {
@@ -302,8 +298,6 @@ function NoticePlan({ id, onResolved }: { id: Id; onResolved: () => void }) {
   );
 }
 
-// ---- Dashboard / Inbox (slot `dashboard.decision`, kind `plan`) ------------------------------------------
-
 /**
  * PLQ-438: a plan waiting for me on the Dashboard and in the Inbox: the same card, decided in place
  * (approve / revise / reject), so mod+J reaches it too.
@@ -321,8 +315,6 @@ export function PlanDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
   return <PlanCard plan={q.data} onDecided={onDecided} />;
 }
 
-// ---- run page -------------------------------------------------------------------------------------------
-
 /** Run page: the waiting plan, and the record of every version (who decided, when). */
 export function RunPlans({ runId, planFirst, className }: { runId: Id; planFirst: boolean; className?: string }) {
   const q = useRunPlans(runId, planFirst);
@@ -336,8 +328,6 @@ export function RunPlans({ runId, planFirst, className }: { runId: Id; planFirst
     </section>
   );
 }
-
-// ---- options: agent default, run option, conversation default -------------------------------------------
 
 /** Can this provider plan first? (Codex cannot; the option is disabled with this reason.) */
 export function providerPlanSupport(providers: readonly Pick<ProviderInfo, 'id' | 'name' | 'available' | 'planMode'>[] | undefined, providerId: string): PlanFirstSupport {

@@ -143,8 +143,6 @@ export function registerRoutes(
   const runProjectFilter = z.union([z.literal('none'), z.string().uuid('Invalid identifier')]).optional();
   const daysQuery = z.object({ days: z.coerce.number().int().min(1).max(366).default(30) });
 
-  // ---- agents ----------------------------------------------------------------------------------
-
   app.get('/', member, async (req) => {
     const org = auth.org(req);
     const userId = auth.user(req).id;
@@ -233,8 +231,6 @@ export function registerRoutes(
     await repo.markSeen(db, agent.id, auth.user(req).id);
     return { agent: await repo.getAgent(db, agent.id, auth.user(req).id) };
   });
-
-  // ---- runs ------------------------------------------------------------------------------------
 
   app.post('/:agentId/runs', signedIn, async (req, reply) => {
     const { agent } = await agentFor(req, false);
@@ -454,8 +450,6 @@ export function registerRoutes(
     return { ok: true };
   });
 
-  // ---- runtimes / device runners (PLAN §4a, §4b) ----------------------------------------------
-
   /**
    * where server runs execute right now: hive5-core daemon, in-process SDK, or nowhere (core
    * required but down), and whether they get an OS sandbox (PLQ-556, D53: the UI warns when not)
@@ -491,8 +485,6 @@ export function registerRoutes(
     await runs.steer(run.id, text, { id: user.id, name: user.name || user.email });
     return { ok: true };
   });
-
-  // ---- approvals -------------------------------------------------------------------------------
 
   /** runs of these approvals whose content the viewer may read (participants, DM members, shared) */
   const readableApprovalRuns = async (userId: Id, rows: { runId: Id; actingUserId: Id }[], role: OrgRole): Promise<Set<Id>> => {
@@ -574,8 +566,6 @@ export function registerRoutes(
     const shown = (await readableApprovalRuns(user.id, [decided], role)).has(decided.runId) ? decided : redactApproval(decided);
     return { approval: shown, lesson, ...(rule ? { rule } : {}) };
   });
-
-  // ---- providers (Settings → AI accounts) -----------------------------------------------------
 
   /** org scoped: AI accounts lists only providers installed in the org's marketplace (plus connected leftovers) */
   app.get('/providers', member, async (req) => ({ providers: await providers.infoForOrg(auth.org(req).id) }));

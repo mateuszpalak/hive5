@@ -195,9 +195,7 @@ pub fn inside_roots(roots: &[PathBuf], canon: &Path) -> bool {
     })
 }
 
-// ---------------------------------------------------------------------------------------------
 // Capabilities and plans
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default)]
 pub struct Caps {
@@ -1001,9 +999,7 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------
 // uid allocation (uids.json)
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct UidFile {
@@ -1294,7 +1290,6 @@ mod tests {
         let e = run(with(policy(NetworkMode::Proxy, Some(vec!["10.0.0.1"]), None))).unwrap_err();
         assert_eq!(e.code, crate::error::code::INVALID_PARAMS);
         assert!(e.message.contains("isolation.network.allow"), "{}", e.message);
-        // wire forms
         let o: IsolationOptions = serde_json::from_value(serde_json::json!({"network": false})).unwrap();
         assert_eq!(o.network, Some(NetworkOption::Enabled(false)));
         let o: IsolationOptions =
@@ -1322,7 +1317,6 @@ mod tests {
         assert!(p.sandbox_unavailable && p.seatbelt.is_none());
         let e = plan(&none, &cfg, Some(&o(SandboxMode::Seatbelt, Some(true))), &[], true, |_| Ok(1)).unwrap_err();
         assert_eq!(e.reason, ErrorReason::IsolationUnavailable);
-        // wire value
         let w: IsolationOptions = serde_json::from_value(serde_json::json!({"sandbox": "seatbelt"})).unwrap();
         assert_eq!(w.sandbox, Some(SandboxMode::Seatbelt));
         // session.json of an older daemon has no seatbelt fields

@@ -89,7 +89,6 @@ const AGENTS: &[(&str, &str)] = &[
     ("crush", "crush"),
 ];
 
-// ---- ids ---------------------------------------------------------------------------------------
 
 /// The id part of a Rex id (`block:<id>` → `<id>`): letters, digits and `-`, not starting with `-`.
 pub fn valid_id_part(s: &str) -> bool {
@@ -118,7 +117,6 @@ fn block_arg(part: &str) -> String {
     format!("block:{part}")
 }
 
-// ---- parsing Rex's answers (data) ---------------------------------------------------------------
 
 /// A text from Rex for people: no control characters, trimmed, bounded.
 fn clean(s: &str, max: usize) -> String {
@@ -398,7 +396,6 @@ fn ids_in(v: &Value, key: &str, out: &mut Vec<String>, depth: u8) {
     }
 }
 
-// ---- the CLI ---------------------------------------------------------------------------------
 
 /// Where to look for the `rex` CLI.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -554,7 +551,6 @@ pub async fn send(program: &Path, block: &str, data: &[u8]) -> Result<(), String
     }
 }
 
-// ---- export (Hive5 → Rex) ------------------------------------------------------------------------
 
 /// How a Rex window reaches the daemon (`hive5-core --socket … --state-dir … attach <id> --control`;
 /// inside Rex, `REX_BLOCK` makes `attach` report the session's state with OSC 7501).
@@ -585,7 +581,6 @@ fn valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-// ---- the adapter -----------------------------------------------------------------------------
 
 /// What the last probe found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -818,7 +813,6 @@ pub async fn read(hub: &ImportHub, env: RexEnv, id: &str, lines: Option<u32>) ->
     RexWorkspace::new(env, None).read(id, lines).await
 }
 
-// ---- live view (polled `capture`, `send`; D38) ----------------------------------------------------
 
 /// The visible part of a capture for a viewer `rows` high.
 fn screen(raw: &str, rows: u16) -> String {
@@ -905,7 +899,6 @@ pub async fn attach_live(
     live.attach_polled(session_id, req.mode, owner, move |cmds, out| live_run(program, block, rows, first, cmds, out, LIVE_POLL_EVERY))
 }
 
-// ---- daemon --------------------------------------------------------------------------------------
 
 /// Effective settings: `runner.json` (server) OR `config.json` (local).
 pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Config) -> IntegrationSettings {

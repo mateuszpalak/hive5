@@ -49,8 +49,6 @@ export interface BoardBody {
 
 const errorToast = (title: string) => (err: unknown) => toast.error(title, { description: err instanceof Error ? err.message : String(err) });
 
-// ---- queries ---------------------------------------------------------------------------------
-
 export function useBoard(projectId: Id | null, view: BoardView | null) {
   return useQuery({
     queryKey: tasksKeys.board(projectId ?? 'none', view),
@@ -110,8 +108,6 @@ export function useLinearStatus() {
   });
 }
 
-// ---- cache helpers ---------------------------------------------------------------------------
-
 /** apply `fn` to every cached view of the project (one board, all boards) */
 function patchBoard(qc: QueryClient, projectId: Id, fn: (tasks: Task[], view: BoardResponse) => Task[]): void {
   qc.setQueriesData<BoardResponse>({ queryKey: tasksKeys.boards(projectId) }, (prev) => (prev ? { ...prev, tasks: fn(prev.tasks, prev) } : prev));
@@ -122,8 +118,6 @@ function putTask(qc: QueryClient, task: Task): void {
   patchBoard(qc, task.projectId, (tasks, view) => (inView(view, task) ? upsertTask(tasks, task) : tasks.filter((t) => t.id !== task.id)));
   qc.setQueryData<TaskDetailResponse>(tasksKeys.detail(task.id), (prev) => (prev ? { ...prev, task } : prev));
 }
-
-// ---- mutations -------------------------------------------------------------------------------
 
 export function useCreateTask() {
   const qc = useQueryClient();
@@ -223,8 +217,6 @@ export function useSetColumns(projectId: Id, boardId: Id | null) {
   });
 }
 
-// ---- boards (D36) ----------------------------------------------------------------------------
-
 export function useBoardMutations(projectId: Id) {
   const qc = useQueryClient();
   const refresh = () => void qc.invalidateQueries({ queryKey: tasksKeys.boards(projectId) });
@@ -294,8 +286,6 @@ export function useLinearSync() {
     onError: errorToast(tr('syncWithLinearFailed')),
   });
 }
-
-// ---- realtime --------------------------------------------------------------------------------
 
 /** Keep board + open task in sync with WS events (other users, agents, Linear). */
 export function useTasksRealtime(projectId: Id | null, taskId: Id | null) {

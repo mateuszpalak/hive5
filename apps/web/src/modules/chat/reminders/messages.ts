@@ -24,7 +24,6 @@ export const chatReminderMessages = defineMessages(
     completeFailed: 'Could not mark it as done',
     reopenFailed: 'Could not restore the reminder',
     deleteFailed: 'Could not delete the reminder',
-    // dialog
     'dialog.pickDate': 'Pick a date and time',
     'dialog.pickFuture': 'Pick a time in the future',
     'dialog.pickWhen': 'Pick a time',
@@ -45,7 +44,6 @@ export const chatReminderMessages = defineMessages(
     'dialog.note': 'Note (optional)',
     'dialog.whatPlaceholder': 'e.g. Call the client about the deployment',
     'dialog.notePlaceholder': 'e.g. Reply after the meeting',
-    // page
     'empty.due': 'Nothing for now',
     'empty.dueHint': 'When a reminder is due, it shows up here and stays until you handle it.',
     'empty.pending': 'No scheduled reminders',

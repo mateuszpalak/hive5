@@ -14,9 +14,7 @@ export const SECURITY_SCHEME = 'hiveToken';
 import type { AdvertisedSkill } from '@hive/contracts';
 export type { AdvertisedSkill };
 
-// ---------------------------------------------------------------------------------------------
 // server side: cards of published Hive5 agents
-// ---------------------------------------------------------------------------------------------
 
 export interface BuildCardInput {
   agent: Pick<Agent, 'slug' | 'name' | 'role' | 'description' | 'version' | 'avatar'>;
@@ -132,9 +130,7 @@ export function humanize(slug: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : slug;
 }
 
-// ---------------------------------------------------------------------------------------------
 // client side: cards of remote agents
-// ---------------------------------------------------------------------------------------------
 
 /**
  * Card URL to fetch: a URL ending in `.json` is used as is, anything else is an agent base URL

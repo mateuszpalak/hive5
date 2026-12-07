@@ -62,8 +62,6 @@ const DOT: Record<ConnectionState, string> = { online: 'bg-success', connecting:
 
 export const SETTINGS_LINK = '/settings?tab=app';
 
-// ---- building blocks -------------------------------------------------------------------------------
-
 /** One item: a link (or button) the height of the bar, with a tooltip above it on hover/focus. */
 function BarItem({
   label,
@@ -129,8 +127,6 @@ function BarItem({
 }
 
 const Divider = () => <span aria-hidden className="mx-0.5 h-3 w-px shrink-0 bg-border-faint" />;
-
-// ---- items -----------------------------------------------------------------------------------------
 
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
   const level = worstLevel(limits.map((l) => l.level));
@@ -308,8 +304,6 @@ function ConnectionItem({
   );
 }
 
-// ---- context menu ----------------------------------------------------------------------------------
-
 function BarMenu({
   at,
   prefs,
@@ -413,8 +407,6 @@ function BarMenu({
     document.body,
   );
 }
-
-// ---- the bar ---------------------------------------------------------------------------------------
 
 /**
  * Status bar on the bottom edge of the content column (desktop and browser, md+; phones keep their

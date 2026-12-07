@@ -73,8 +73,6 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
     return access;
   };
 
-  // ---- reminders (private to the owner) ----------------------------------------------------
-
   app.get('/reminders', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -152,8 +150,6 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
     reply.code(204);
   });
 
-  // ---- notification levels & thread subscriptions ------------------------------------------
-
   app.put('/channels/:id/notifications', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -188,8 +184,6 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
     return { subscription, explicit: true };
   });
 
-  // ---- temporary channels ------------------------------------------------------------------
-
   app.post('/channels/:id/extend', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -198,8 +192,6 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
     const { ttlDays } = z.object({ ttlDays: z.number().int().min(MIN_CHANNEL_TTL_DAYS).max(MAX_CHANNEL_TTL_DAYS).optional() }).parse(req.body ?? {});
     return { channel: await chat.extendChannel(user.id, id, ttlDays) };
   });
-
-  // ---- client activity (activeElsewhere) ---------------------------------------------------
 
   app.post('/activity', member, async (req, reply) => {
     const { clientId } = z.object({ clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).parse(req.body);

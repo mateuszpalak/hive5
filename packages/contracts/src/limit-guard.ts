@@ -105,8 +105,6 @@ export const limitPauseDecisionSchema = z.object({
 });
 export type LimitPauseDecision = z.input<typeof limitPauseDecisionSchema>;
 
-// ---- F12: chain brake ---------------------------------------------------------------------------
-
 export interface AgentChainLimits {
   /** agent-triggered runs allowed before the chain asks a person */
   maxRuns: number;

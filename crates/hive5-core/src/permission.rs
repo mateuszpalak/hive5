@@ -152,9 +152,7 @@ pub fn serve_session(_d: Arc<Daemon>, s: &Arc<Session>, _uid: Option<u32>) -> st
     Ok((s.dir.join("permission.sock"), tokio::spawn(async {})))
 }
 
-// ---------------------------------------------------------------------------------------------
 // stdio MCP server
-// ---------------------------------------------------------------------------------------------
 
 fn tool_definition() -> Value {
     json!({

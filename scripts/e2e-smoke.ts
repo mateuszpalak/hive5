@@ -89,10 +89,6 @@ const RUN = Date.now().toString(36);
 /** extra pages for the UI screenshots, filled while the scenario runs */
 const pages: [string, string][] = [];
 
-// ---------------------------------------------------------------------------------------------
-// tiny helpers
-// ---------------------------------------------------------------------------------------------
-
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 let failures = 0;
@@ -280,10 +276,6 @@ async function mcp(token: string, orgId: string, method: string, params: Json, i
   return msg['result'];
 }
 
-// ---------------------------------------------------------------------------------------------
-// scenario
-// ---------------------------------------------------------------------------------------------
-
 async function main(): Promise<void> {
   console.log(`Hive5 smoke test → ${BASE} (run ${RUN})`);
 
@@ -315,7 +307,6 @@ async function main(): Promise<void> {
   const project = (await ala.post('/api/projects', { name: `Smoke ${RUN}`, slug: `smoke-${RUN}`, description: 'e2e test project' }, 201))['project'] as Json;
   ok('create project', project['slug']);
 
-  // ---- chat: public channel ---------------------------------------------------------------
   let rootId = '';
   const pub = await check('public channel + realtime messages + thread', async () => {
     const { channel } = await ala.post('/api/chat/channels', { name: `smoke-${RUN}`, kind: 'public', projectId: project['id'] }, 201);
@@ -332,7 +323,6 @@ async function main(): Promise<void> {
     return `#${channel.name}`;
   });
 
-  // ---- chat: private channel --------------------------------------------------------------
   await check('private channel (member sees, outsider does not)', async () => {
     const { channel } = await ala.post('/api/chat/channels', { name: `tajny-${RUN}`, kind: 'private', members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
     const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Just for us' }, 201);
@@ -343,7 +333,6 @@ async function main(): Promise<void> {
     return `#${channel.name}`;
   });
 
-  // ---- chat: DM ---------------------------------------------------------------------------
   await check('direct message realtime', async () => {
     const { channel } = await ala.post('/api/chat/dms', { members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
     const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: `Hi Bartek (${RUN})` }, 201);
@@ -353,7 +342,6 @@ async function main(): Promise<void> {
     return channel.kind;
   });
 
-  // ---- task from thread -------------------------------------------------------------------
   let task: Json | undefined;
   if (pub && rootId) {
     task = await check('task from thread keeps the transcript', async () => {
@@ -369,7 +357,6 @@ async function main(): Promise<void> {
     if (task) ok('  task', `#${task['number']} ${task['title']}`);
   }
 
-  // ---- kanban move ------------------------------------------------------------------------
   if (task) {
     await check('kanban move (realtime to other user)', async () => {
       const { task: moved } = await ala.post(`/api/tasks/${task!['id']}/move`, { status: 'in_progress', index: 0 });
@@ -384,7 +371,6 @@ async function main(): Promise<void> {
     });
   }
 
-  // ---- marketplace ------------------------------------------------------------------------
   await check('install Code Reviewer (with dependencies)', async () => {
     const plan = await ala.get('/api/marketplace/items/agent/code-reviewer/plan');
     const res = await ala.post('/api/marketplace/installations', { kind: 'agent', slug: 'code-reviewer' }, 201);
@@ -403,7 +389,6 @@ async function main(): Promise<void> {
     return `${res['steps'].length} plan steps (${(plan['steps'] ?? plan['plan'] ?? []).length} in the preview)`;
   });
 
-  // ---- workflow with an approval gate -----------------------------------------------------
   await check('Feature delivery: agent step waits on the payer (D9), gate reached and approved', async () => {
     await ala.post('/api/marketplace/installations', { kind: 'workflow', slug: 'feature-delivery' }, 201);
     const def = await waitUntil('feature-delivery definition', async () => {
@@ -460,7 +445,6 @@ async function main(): Promise<void> {
     return `run ${after['run']['status']} (plan: payerBlocked ${expectBlocked}), ${after['artifacts']?.length ?? 0} artifact(s)`;
   });
 
-  // ---- knowledge + MCP --------------------------------------------------------------------
   await check('knowledge doc: create, full-text search, MCP', async () => {
     const word = `hummingbird${RUN}`;
     const { doc } = await ala.post(
@@ -493,7 +477,6 @@ async function main(): Promise<void> {
     return `${hits.length} hits, MCP ${init['serverInfo']['name']}`;
   });
 
-  // ---- automation -------------------------------------------------------------------------
   await check('create automation + manual run', async () => {
     const { channel } = await ala.post('/api/chat/channels', { name: `auto-${RUN}`, kind: 'public' }, 201);
     const { automation } = await ala.post(
@@ -522,15 +505,12 @@ async function main(): Promise<void> {
     return `next run ${automation['nextRunAt']}`;
   });
 
-  // ---- v2 ---------------------------------------------------------------------------------
   await dashboardAndTeamPart(ala, bartek);
   await attachmentsPart(ala, bartek, cezary, project);
   await semanticPart(ala, bartek);
   await a2aPart(ala, bartek);
   await devicePart(ala, bartek, project);
-  // ---- v3 (PLAN §15.1) ----------------------------------------------------------------------
   await v3Part(ala, bartek, project);
-  // ---- agent governance: consent rules, stop rules, autonomy, plan-first, decisions ----------
   await governancePart(ala, bartek, cezary, project);
 
   ala.close();
@@ -542,9 +522,7 @@ async function main(): Promise<void> {
   process.exit(failures ? 1 : 0);
 }
 
-// ---------------------------------------------------------------------------------------------
 // v3: PLAN §15.1
-// ---------------------------------------------------------------------------------------------
 
 const mentionOf = (kind: 'user' | 'agent', id: string, name: string) => `@[${name}](${kind}:${id})`;
 
@@ -569,7 +547,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     await c.put('/api/me/features/channel-canvas', { enabled: true });
   }
 
-  // ---- p.2 reminders ----------------------------------------------------------------------
   await check('v3 reminder: create → fired (due) + notification', async () => {
     const { channel } = await ala.post('/api/chat/channels', { name: `remind-${RUN}`, kind: 'public' }, 201);
     const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: `Check the deploy (${RUN})` }, 201);
@@ -593,7 +570,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     return `${fired['status']}, due=${summary['due']}`;
   });
 
-  // ---- p.5 temporary channel --------------------------------------------------------------
   const dbUrl = env('SMOKE_DATABASE_URL');
   if (!dbUrl) {
     skip('v3 temporary channel archive', 'no SMOKE_DATABASE_URL of the test instance database');
@@ -626,7 +602,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     });
   }
 
-  // ---- p.6 thread follow + also send to channel ----------------------------------------------
   await check('v3 thread: follow, reply also sent to the channel, follower notified', async () => {
     const { channel } = await ala.post('/api/chat/channels', { name: `watki-${RUN}`, kind: 'public' }, 201);
     await bartek.post(`/api/chat/channels/${channel.id}/join`);
@@ -644,7 +619,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     return 'followed thread + channel';
   });
 
-  // ---- p.3c / p.3d agent safeguards in chat ----------------------------------------------------
   let agent: Json | undefined;
   let agentChannel: Json | undefined;
   await check('v3 agent invocation policy: a non-owner is refused, the agent stays out of the channel', async () => {
@@ -678,7 +652,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     });
   }
 
-  // ---- p.3a / p.12 gate rules card --------------------------------------------------------------
   await check('v3 gate rules card: blocked until met, an agent approval does not count as human', async () => {
     const graph = {
       nodes: [
@@ -734,7 +707,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     return `${met}/${(s.approval['card'].requirements as Json[]).length} before the second approval, then green`;
   });
 
-  // ---- p.10 / p.11 channel template + canvas -----------------------------------------------------
   let tplChannel: Json | undefined;
   await check('v3 channel from template (Incydent): canvas, TTL, pins', async () => {
     const { templates } = await ala.get('/api/marketplace/channel-templates');
@@ -777,7 +749,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     });
   }
 
-  // ---- p.9 inbox ----------------------------------------------------------------------------------
   await check('v3 inbox: mention and reminder items with stable conversation ids', async () => {
     const { channel } = await bartek.post('/api/chat/channels', { name: `inbox-${RUN}`, kind: 'public' }, 201);
     await ala.post(`/api/chat/channels/${channel.id}/join`);
@@ -799,11 +770,9 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
   });
 }
 
-// ---------------------------------------------------------------------------------------------
 // agent governance (API level, no Claude account needed): "Permission rules" (D25), "Stop
 // rules" (D33), autonomy levels (D32), "Plan first" (D35), decision requests (D30).
 // The device part exercises the same decisions on real tool calls.
-// ---------------------------------------------------------------------------------------------
 
 async function governancePart(ala: Client, bartek: Client, cezary: Client, project: Json): Promise<void> {
   await check('consent rules (D25): listed, created only from a pending approval of the person', async () => {
@@ -910,9 +879,7 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
   });
 }
 
-// ---------------------------------------------------------------------------------------------
 // PLAN §14 dashboard + §5a team limits / handoffs
-// ---------------------------------------------------------------------------------------------
 
 async function dashboardAndTeamPart(ala: Client, bartek: Client): Promise<void> {
   await check('dashboard: decisions, counters and activity for the signed-in person', async () => {
@@ -951,9 +918,7 @@ async function dashboardAndTeamPart(ala: Client, bartek: Client): Promise<void> 
   });
 }
 
-// ---------------------------------------------------------------------------------------------
 // v2: chat attachments
-// ---------------------------------------------------------------------------------------------
 
 /** 1×1 PNG */
 const PNG_1PX = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/ePQ3bwAAAABJRU5ErkJggg==', 'base64'));
@@ -992,9 +957,7 @@ async function attachmentsPart(ala: Client, bartek: Client, cezary: Client, proj
   });
 }
 
-// ---------------------------------------------------------------------------------------------
 // v2: semantic knowledge search (the document and the query are Polish on purpose: they check the multilingual model)
-// ---------------------------------------------------------------------------------------------
 
 async function semanticPart(ala: Client, bartek: Client): Promise<void> {
   await check('semantic search: found by meaning (or clean full-text fallback)', async () => {
@@ -1043,9 +1006,7 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
 // v2: A2A (fake v0.3 peer served by this script + a published Hive5 agent)
-// ---------------------------------------------------------------------------------------------
 
 /** Minimal A2A v0.3 agent: card + blocking `message/send` (completes immediately) + `tasks/get`. */
 async function startFakePeer(): Promise<{ url: string; texts: string[]; close(): Promise<void> }> {
@@ -1179,9 +1140,7 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
 // v2: device runner (real hive5-core binary: pair → runner → agent turn + approval on the device)
-// ---------------------------------------------------------------------------------------------
 
 function hive5CoreBin(): string | null {
   const explicit = env('SMOKE_HIVE5_CORE_BIN');
@@ -1884,9 +1843,7 @@ async function deviceDecideAndReport(ala: Client, agent: Json, runOf: (runId: st
   });
 }
 
-// ---------------------------------------------------------------------------------------------
 // UI screenshots (optional): playwright + system Chrome
-// ---------------------------------------------------------------------------------------------
 
 async function screenshots(dir: string, email: string, project: Json): Promise<void> {
   const { mkdirSync } = await import('node:fs');

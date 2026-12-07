@@ -38,10 +38,6 @@ import type {
 
 const j = (db: Queryable, v: unknown) => db.json(v as never);
 
-// ---------------------------------------------------------------------------------------------
-// definitions
-// ---------------------------------------------------------------------------------------------
-
 interface DefinitionRow extends Omit<WorkflowDefinition, 'longFlow' | 'runWhere'> {
   /** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any device of the author) */
   runWhere: string | null;
@@ -244,9 +240,7 @@ export async function getVersion(db: Queryable, workflowId: Id, version: number)
   return row ?? null;
 }
 
-// ---------------------------------------------------------------------------------------------
 // runs & steps
-// ---------------------------------------------------------------------------------------------
 
 export function actorOf(kind: Actor['kind'], id: Id | null): Actor {
   if (kind === 'system' || !id) return { kind: 'system' };
@@ -607,10 +601,6 @@ export function runLongFlowOf(row: Pick<RunRow, 'longFlow'>): WorkflowRunLongFlo
   return { settings: lf.settings, enabledBy: lf.enabledBy, via: lf.via, source: lf.source };
 }
 
-// ---------------------------------------------------------------------------------------------
-// approvals
-// ---------------------------------------------------------------------------------------------
-
 export async function insertApproval(
   db: Queryable,
   input: {
@@ -731,9 +721,7 @@ export async function listPendingCiApprovals(db: Queryable, limit = 200): Promis
     ORDER BY created_at LIMIT ${limit}`;
 }
 
-// ---------------------------------------------------------------------------------------------
 // gate rule defaults (org / project)
-// ---------------------------------------------------------------------------------------------
 
 export interface GateRulesRow {
   orgId: Id;
@@ -772,10 +760,6 @@ export async function putGateRules(db: Queryable, input: { orgId: Id; projectId:
 export async function deleteGateRules(db: Queryable, orgId: Id, projectId: Id): Promise<void> {
   await db`DELETE FROM workflow_gate_rules WHERE org_id = ${orgId} AND project_id = ${projectId}`;
 }
-
-// ---------------------------------------------------------------------------------------------
-// artifacts
-// ---------------------------------------------------------------------------------------------
 
 interface ArtifactRow {
   id: Id;

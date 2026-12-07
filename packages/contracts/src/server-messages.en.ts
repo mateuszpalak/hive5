@@ -3,7 +3,6 @@ import type { ServerMessageCatalog } from './server-messages.ts';
 /* PLQ-485 (D42): English catalog (the base) of server messages. Keys without a dot are API errors (see server-messages.ts). */
 
 export const SERVER_MESSAGES_EN = {
-  // ---- API errors ------------------------------------------------------------
   noOrganization: 'No organization',
   notMemberOrganization: 'You are not a member of this organization',
   requiredRole: 'Required role: {role}',

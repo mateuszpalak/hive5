@@ -1,7 +1,5 @@
 import type { Id } from './domain.ts';
 
-// ---- one small, tool-less model call (implemented by the agents module) --------------------------
-
 export interface QuickJudgeInput {
   orgId: Id;
   /** whose provider account pays */

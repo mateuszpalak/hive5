@@ -118,7 +118,6 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   // Org-wide topics: "org:<orgId>".
   bus.registerTopicAuthorizer('org', async (userId, topic) => (await identity.getOrgRole(userId, topic.slice(4))) !== null);
 
-  // ---- plugins ---------------------------------------------------------------------------------
   await app.register(cookie, { secret: config.sessionSecret });
   await app.register(cors, {
     credentials: true,
@@ -148,7 +147,6 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     return reply.status(status).send(body);
   });
 
-  // ---- core routes -----------------------------------------------------------------------------
   const invites = new OrgInvites(db);
   // PLQ-523 (D50): a server without users accepts the first admin with a one-time setup token
   const setupToken = (await identity.hasUsers()) ? SetupToken.none() : SetupToken.forFreshServer(config.setupToken, log);
@@ -159,7 +157,6 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   hub.register(app, (token) => auth.verifyToken(token), { isSessionActive: (id) => sessions.isActive(id) });
   sessions.onRevoked((sessionId) => hub.closeSession(sessionId));
 
-  // ---- modules ---------------------------------------------------------------------------------
   const modules = await loadModules({
     modulesDir: opts.modulesDir ?? join(SERVER_SRC, 'modules'),
     log,
@@ -178,7 +175,6 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     },
   });
 
-  // ---- web (production build) ------------------------------------------------------------------
   const webDist = resolve(config.webDist);
   const hasWeb = existsSync(join(webDist, 'index.html'));
   if (hasWeb) {

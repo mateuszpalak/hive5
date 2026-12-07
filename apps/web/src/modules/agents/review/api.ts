@@ -28,8 +28,6 @@ export function useReviewDiff(reviewId: Id, version: number, against: number | n
   });
 }
 
-// ---- chat cards: the reviews of the replies on screen are fetched together ------------------
-
 const BATCH = 50;
 let queued = new Map<Id, ((r: ResultReview | null) => void)[]>();
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -70,8 +68,6 @@ export function useRunReviewBatched(runId: Id | null) {
     queryFn: () => loadRunReview(runId!),
   });
 }
-
-// ---- decisions -----------------------------------------------------------------------------------
 
 function settle(qc: QueryClient, review: ResultReview): void {
   for (const v of review.versions) qc.setQueryData(reviewKeys.ofRun(v.runId), review);

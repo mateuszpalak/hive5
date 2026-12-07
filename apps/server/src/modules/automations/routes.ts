@@ -43,8 +43,6 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     return automation;
   }
 
-  // ---- automations -----------------------------------------------------------------------------
-
   app.get('/', member, async (req) => {
     const org = auth.org(req);
     return { automations: await service.listAutomations(org.id) };
@@ -169,8 +167,6 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     if (!automation || !canSeeRuns(automation, auth.user(req).id, org.role)) throw notFound(sm('runNotFound'));
     return { run };
   });
-
-  // ---- integrations (GitHub, Sentry …) ----------------------------------------------------------
 
   app.get('/integrations', member, async (req) => {
     const org = auth.org(req);

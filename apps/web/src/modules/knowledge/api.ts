@@ -137,8 +137,6 @@ export function useRestoreVersion(docId: string) {
   });
 }
 
-// ---- memories ---------------------------------------------------------------------------------
-
 export function useMemories(q: string) {
   const { org } = useSession();
   return useQuery({
@@ -165,8 +163,6 @@ export function useMemoryMutations() {
   };
 }
 
-// ---- rules ------------------------------------------------------------------------------------
-
 export function useRules(projectId: string | null) {
   const { org } = useSession();
   return useQuery({
@@ -185,8 +181,6 @@ export function useSetDisabledGuidelines(projectId: string) {
   });
 }
 
-// ---- semantic search --------------------------------------------------------------------------
-
 export interface SemanticInfo {
   status: SemanticStatus;
   canManage: boolean;
@@ -198,7 +192,6 @@ export function useSemantic(enabled = true) {
     queryKey: kKeys.semantic(org.id),
     queryFn: () => api.get<SemanticInfo>(`${BASE}/semantic`),
     enabled,
-    // while the model loads / the index catches up, poll as a fallback to the realtime event
     refetchInterval: (q) => {
       const s = q.state.data?.status;
       return s && s.available && s.enabled && (s.phase === 'loading' || s.phase === 'idle' || s.pending > 0) ? 5_000 : false;
@@ -226,8 +219,6 @@ export function useSemanticMutations() {
   };
 }
 
-// ---- code index (Knowledge → Code) ----------------------------------------------------------------
-
 export interface CodeFilters {
   q?: string | undefined;
   projectId?: string | undefined;
@@ -244,7 +235,6 @@ export function useCodeIndex(enabled = true) {
     queryKey: kKeys.code(org.id),
     queryFn: () => api.get<CodeIndexOverview>(`${BASE}/code`),
     enabled,
-    // while a repository syncs or vectors are being computed, poll as a fallback to the realtime event
     refetchInterval: (q) => (q.state.data?.repos.some((r) => r.status === 'queued' || r.status === 'syncing' || (r.enabled && q.state.data!.semantic && r.embedded < r.chunks)) ? 4_000 : false),
   });
 }
@@ -302,8 +292,6 @@ export function useCodeMutations() {
     }),
   };
 }
-
-// ---- MCP / tokens -----------------------------------------------------------------------------
 
 export function useMcpInfo() {
   return useQuery({ queryKey: kKeys.mcp, queryFn: () => api.get<McpInfo>(`${BASE}/mcp-info`), staleTime: 5 * 60_000 });

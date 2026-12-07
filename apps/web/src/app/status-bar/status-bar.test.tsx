@@ -86,8 +86,6 @@ describe('status bar formatting', () => {
   });
 });
 
-// ---- the bar ---------------------------------------------------------------------------------------
-
 const h = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}),

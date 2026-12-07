@@ -44,7 +44,6 @@ export interface RunnerJob {
   taskId: Id | null;
   /** provider session to resume (conversation continuity) */
   resumeSessionId: string | null;
-  // ---- protocol v2 (all optional: v1 servers/runners ignore them) -----------------------------
   /** project the run belongs to; the device maps `project.id` to a local repository path */
   project?: RunnerJobProject | null;
   /**
@@ -216,10 +215,6 @@ export interface Runner {
   start(job: RunnerJob, sink: RunnerSink): Promise<RunnerExecution>;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Devices
-// ---------------------------------------------------------------------------------------------
-
 export interface Device {
   id: Id;
   orgId: Id;
@@ -258,9 +253,7 @@ export interface Device {
   providerLogin?: boolean | null;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Device sandbox (PLQ-554, D53: on by default on desktop, extra paths added explicitly)
-// ---------------------------------------------------------------------------------------------
 
 export type DeviceSandboxKind = 'bwrap' | 'seatbelt' | 'none';
 
@@ -382,9 +375,7 @@ export const deviceIntegrationSettingsSchema = z.object({
   rex: deviceWorkspaceSettingsSchema.optional(),
 }) satisfies z.ZodType<DeviceIntegrationSettings>;
 
-// ---------------------------------------------------------------------------------------------
 // Local sessions (agent sessions running outside Hive5 on a device, read-only)
-// ---------------------------------------------------------------------------------------------
 
 /** the tool's agent state (`done` = finished, not yet seen in the tool) */
 export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
@@ -492,9 +483,7 @@ export interface LocalSessionScreenResponse {
   text: string;
 }
 
-// ---------------------------------------------------------------------------------------------
 // Live view of / typing into a herdr session (PLQ-470, D38, docs/HIVE5-CORE.md §17.8)
-// ---------------------------------------------------------------------------------------------
 
 /** `observe` only watches (the default); `control` sends what the person types to the pane */
 export type LocalLiveMode = 'observe' | 'control';
@@ -540,9 +529,7 @@ export interface LocalLiveAttachResponse {
 /** why a live view ended (`runner.local_live.detached`) */
 export type LocalLiveEndReason = 'exited' | 'removed' | 'lost' | 'slow' | 'shutdown' | 'taken_over' | 'offline' | 'expired' | (string & {});
 
-// ---------------------------------------------------------------------------------------------
 // Claude Code CLI conversations on a device (PLQ-436, docs/HIVE5-CORE.md §18): read-only import
-// ---------------------------------------------------------------------------------------------
 
 /** Most conversations a device lists (newest first). */
 export const CLAUDE_CLI_LIST_MAX = 200;
@@ -635,9 +622,7 @@ export interface DevicesResponse {
   devices: Device[];
 }
 
-// ---------------------------------------------------------------------------------------------
 // Device pairing (headless `hive5-core pair` / one-click pairing from the desktop app)
-// ---------------------------------------------------------------------------------------------
 
 /**
  * Headless pairing (device-code flow):
@@ -783,9 +768,7 @@ export interface HostRunnerInfo {
   deviceId: Id | null;
 }
 
-// ---------------------------------------------------------------------------------------------
 // /ws/runner protocol
-// ---------------------------------------------------------------------------------------------
 
 /**
  * Protocol versions:
@@ -886,9 +869,7 @@ export const deviceProviderReportSchema = z.object({
 });
 export type DeviceProviderReport = z.infer<typeof deviceProviderReportSchema>;
 
-// ---------------------------------------------------------------------------------------------
 // Provider login on a device, driven from Hive5 (PLQ-589, D64 f1 step 4a, D60; HIVE5-CORE.md §10.10)
-// ---------------------------------------------------------------------------------------------
 
 /** providers a device can sign in to from Hive5 */
 export const DEVICE_PROVIDER_LOGIN_PROVIDERS = ['claude'] as const;
@@ -1085,7 +1066,6 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     t: z.literal('hello'),
     runnerVersion: z.string().max(40).optional(),
     os: z.string().max(40).optional(),
-    // v2
     protocol: z.number().int().min(1).max(100).optional(),
     features: z.array(z.string().max(40)).max(40).optional(),
     /** runs still alive (or finished but not yet reported) on the device after a reconnect */
@@ -1129,7 +1109,6 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     result: z.string().max(1_000_000).nullable().default(null),
     error: z.string().max(20_000).nullable().default(null),
     providerSessionId: z.string().max(200).nullable().optional(),
-    // v2
     usage: usageSchema.nullable().optional(),
     seq: z.number().int().positive().optional(),
     /** PLQ-436: the device's hive5-core restarted mid-turn; the run waits for "Continue" */

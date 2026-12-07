@@ -130,8 +130,6 @@ export function createCodeIndex(
   let timer: NodeJS.Timeout | null = null;
   let current: Id | null = null;
 
-  // ---- repository resolution ---------------------------------------------------------------------
-
   async function githubToken(orgId: Id, projectId: Id): Promise<string | null> {
     const automations = ctx.services.optional('automations');
     if (!automations) return null;
@@ -179,8 +177,6 @@ export function createCodeIndex(
     if (input.repo?.trim()) return (await resolveRepoRef(input.orgId, input.repo, input.projectId)).id;
     return undefined;
   }
-
-  // ---- status ------------------------------------------------------------------------------------
 
   async function loadRow(repoId: Id): Promise<RepoRow | null> {
     const [row] = await db<RepoRow[]>`SELECT * FROM knowledge_code_repos WHERE repo_id = ${repoId}`;
@@ -275,8 +271,6 @@ export function createCodeIndex(
     };
   }
 
-  // ---- settings ----------------------------------------------------------------------------------
-
   async function wipe(repoId: Id): Promise<void> {
     await db`DELETE FROM knowledge_code_files WHERE repo_id = ${repoId}`;
     await mirror.remove(repoId).catch(() => {});
@@ -319,8 +313,6 @@ export function createCodeIndex(
     const keep = await db<{ repoId: Id }[]>`SELECT repo_id FROM knowledge_code_repos WHERE enabled`;
     await mirror.prune(new Set(keep.map((k) => k.repoId))).catch((err) => log.debug({ err }, 'code index mirror cleanup failed'));
   }
-
-  // ---- sync --------------------------------------------------------------------------------------
 
   async function setStatus(repoId: Id, fields: Partial<Pick<RepoRow, 'status' | 'lastError'>> & { touch?: boolean }): Promise<void> {
     await db`
@@ -477,8 +469,6 @@ export function createCodeIndex(
     });
   }
 
-  // ---- embeddings (called by the semantic indexer when docs and memories are up to date) -----------
-
   async function embedPending(embedder: Embedder): Promise<number> {
     const now = Date.now();
     for (const [id, until] of failedChunks) if (until <= now) failedChunks.delete(id);
@@ -509,8 +499,6 @@ export function createCodeIndex(
     });
     return rows.length;
   }
-
-  // ---- search ------------------------------------------------------------------------------------
 
   async function assertAccess(actor: Actor, orgId: Id, actingUserId?: Id): Promise<void> {
     const viewer = await resolveViewer(actor, orgId, actingUserId);
@@ -667,8 +655,6 @@ export function createCodeIndex(
       url: githubUrl(file.source, file.commit, path, start, end),
     };
   }
-
-  // ---- loop --------------------------------------------------------------------------------------
 
   async function nextDue(): Promise<Id | null> {
     if (config.intervalMs <= 0) {

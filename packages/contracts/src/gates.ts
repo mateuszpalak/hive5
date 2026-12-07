@@ -118,9 +118,7 @@ export function agentApprovals(approvals: readonly GateApprovalRecord[]): GateAp
   return approvals.filter((a) => a.actor.kind === 'agent' && a.decision === 'approve');
 }
 
-// ---------------------------------------------------------------------------------------------
 // CI checks per repository (PLQ-457, D36)
-// ---------------------------------------------------------------------------------------------
 
 /**
  * A required CI check, optionally for one repository: `build` (any repository the gate checks) or
@@ -161,9 +159,7 @@ export function ciCheckApplies(ref: CiCheckRef, repo: GateCiRepo | null | undefi
   return repo.aliases.includes(ref.repo.toLowerCase());
 }
 
-// ---------------------------------------------------------------------------------------------
 // CI checks of a commit / PR (AutomationsService.ciChecks: GitHub check runs + statuses)
-// ---------------------------------------------------------------------------------------------
 
 export type CiCheckState = 'success' | 'failure' | 'pending';
 

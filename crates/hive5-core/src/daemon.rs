@@ -129,7 +129,6 @@ impl Daemon {
         Ok(d)
     }
 
-    // ---- small accessors ---------------------------------------------------------------------
 
     pub fn shutdown_signal(&self) -> watch::Receiver<bool> {
         self.shutdown_tx.subscribe()
@@ -200,7 +199,6 @@ impl Daemon {
         self.agents.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
     }
 
-    // ---- events & status ---------------------------------------------------------------------
 
     /// Emit a session event (journal + subscriptions) and track the session's `lastSeq`.
     pub fn emit(&self, s: &Session, st: &mut SessionState, kind: &str, data: Value) -> u64 {
@@ -263,7 +261,6 @@ impl Daemon {
         }
     }
 
-    // ---- session.start -----------------------------------------------------------------------
 
     pub async fn start_session(self: &Arc<Self>, p: SessionStartParams) -> RpcResult<(CoreSession, bool)> {
         self.start_session_with(p, Vec::new()).await
@@ -660,7 +657,6 @@ impl Daemon {
         Ok(dir)
     }
 
-    // ---- simple methods ----------------------------------------------------------------------
 
     pub fn list(&self, kind: Option<SessionKind>, labels: Option<&Labels>, status: Option<&[SessionStatus]>, include_exited: bool) -> Vec<CoreSession> {
         let mut out: Vec<CoreSession> = self
@@ -1130,7 +1126,6 @@ impl Daemon {
         f
     }
 
-    // ---- startup recovery & retention --------------------------------------------------------
 
     /// Load persisted sessions after a (re)start (§8.3).
     pub async fn load_sessions(self: &Arc<Self>) {
@@ -1306,7 +1301,6 @@ impl Daemon {
         self.bus.maintain();
     }
 
-    // ---- shutdown ----------------------------------------------------------------------------
 
     /// Stop the daemon (§5 `server.stop`): optionally wait for running turns, then suspend agents
     /// and end terminals.

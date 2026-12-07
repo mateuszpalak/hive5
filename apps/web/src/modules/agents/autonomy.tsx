@@ -69,8 +69,6 @@ const browserTimeZone = (): string | undefined => {
   }
 };
 
-// ---- chip --------------------------------------------------------------------------------------
-
 /** "Auto · from project Hive5": Full is a warning chip (an agent acts without asking). */
 export function AutonomyChip({ view, className }: { view: Pick<AutonomyView, 'effective' | 'label'>; className?: string }) {
   const full = view.effective.level === 'full';
@@ -81,8 +79,6 @@ export function AutonomyChip({ view, className }: { view: Pick<AutonomyView, 'ef
     </Badge>
   );
 }
-
-// ---- picker ------------------------------------------------------------------------------------
 
 const SCOPE_HINT: Readonly<Record<AutonomySetting['scope'], string>> = lazyRecord(['org', 'project', 'agent', 'channel', 'automation', 'run'], (s) => t(`scope.${s}`));
 
@@ -251,8 +247,6 @@ export function OrgAutonomyCard() {
   );
 }
 
-// ---- the level of one run when starting it ------------------------------------------------------
-
 /** `''` = the inherited level */
 export type RunAutonomyChoice = AutonomyLevel | '';
 
@@ -270,8 +264,6 @@ export function RunAutonomySelect({ value, onChange, place }: { value: RunAutono
     </Select>
   );
 }
-
-// ---- "What Hive5 decided for you" ------------------------------------------------------------
 
 const PAGE = 50;
 
@@ -385,8 +377,6 @@ export function AutoDecisionsPage() {
     </div>
   );
 }
-
-// ---- slots ---------------------------------------------------------------------------------------
 
 /** `project.settings`: the project's level in Settings → Projekty. */
 export function ProjectAutonomySlot({ projectId, projectName }: ProjectSlotProps) {

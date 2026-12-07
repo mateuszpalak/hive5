@@ -88,8 +88,6 @@ describe('ServiceRegistry', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 class Client {
   messages: WsServerMessage[] = [];
   #waiters: { pred: (m: WsServerMessage) => boolean; resolve: (m: WsServerMessage) => void }[] = [];

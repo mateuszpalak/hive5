@@ -39,8 +39,6 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     throw forbidden(CREDENTIAL_SETTINGS_KINDS.includes(kind) ? sm('onlyAdminAppSettings') : sm('onlyInstallerOrAdminSettings'));
   }
 
-  // ---- catalog ---------------------------------------------------------------------------------
-
   app.get('/items', member, async (req) => {
     const q = z.object({ kind: kindSchema.optional(), q: z.string().max(200).optional() }).parse(req.query);
     const items = await service.listAll({ orgId: auth.org(req).id, ...(q.kind ? { kind: q.kind } : {}), ...(q.q ? { query: q.q } : {}) });
@@ -67,8 +65,6 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
   });
 
   app.post('/catalog/reload', admin, async () => service.reloadCatalog());
-
-  // ---- installations ---------------------------------------------------------------------------
 
   app.get('/installations', member, async (req) => {
     const { kind } = z.object({ kind: kindSchema.optional() }).parse(req.query);
@@ -127,8 +123,6 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     return service.uninstallDetailed({ orgId: auth.org(req).id, kind, slug, actingUserId: auth.user(req).id, actor: actor(req), force: force === '1' || force === 'true' });
   });
 
-  // ---- org items (create your own) ---------------------------------------------------------------
-
   app.get('/org-items', member, async (req) => {
     const { kind } = z.object({ kind: orgKindSchema.optional() }).parse(req.query);
     return { items: await orgItems.list(auth.org(req).id, kind) };
@@ -175,8 +169,6 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     await orgItems.deleteItem(auth.org(req).id, actor(req), kind, slug);
     return reply.code(204).send();
   });
-
-  // ---- channel templates (PLAN §15.1 p.10) ------------------------------------------------------
 
   app.get('/channel-templates', member, async (req) => ({ templates: await templates.list(auth.org(req).id) }));
 
