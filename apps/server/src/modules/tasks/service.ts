@@ -332,10 +332,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return `${taskKeyPrefix(project?.slug ?? 'task')}-${task.number}`;
   }
 
-  // -------------------------------------------------------------------------------------------
-  // create
-  // -------------------------------------------------------------------------------------------
-
   /** open = its column is not a done column */
   async function findByDedupeKey(q: Queryable, orgId: Id, key: string, openOnly: boolean): Promise<Task | null> {
     const rows = await q.unsafe<TaskRow[]>(
@@ -448,10 +444,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     }
     return { task, reused: false };
   }
-
-  // -------------------------------------------------------------------------------------------
-  // update
-  // -------------------------------------------------------------------------------------------
 
   async function updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options: UpdateOptions = {}): Promise<Task> {
     const origin = options.origin ?? 'hive';
@@ -630,10 +622,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     await ctx.audit({ orgId: row.orgId, actor, action: 'task.deleted', target: `task:${taskId}`, data: { title: row.title, number: row.number } }).catch(() => {});
   }
 
-  // -------------------------------------------------------------------------------------------
-  // queries
-  // -------------------------------------------------------------------------------------------
-
   async function getTask(taskId: Id): Promise<Task | null> {
     const row = await loadRow(db, taskId);
     return row ? rowToTask(row) : null;
@@ -688,10 +676,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return !!row;
   }
 
-  // -------------------------------------------------------------------------------------------
-  // columns
-  // -------------------------------------------------------------------------------------------
-
   async function setColumns(
     projectId: Id,
     input: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[],
@@ -736,9 +720,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return columns;
   }
 
-  // -------------------------------------------------------------------------------------------
   // boards (D36)
-  // -------------------------------------------------------------------------------------------
 
   async function emitBoards(project: Pick<Project, 'id' | 'orgId'>): Promise<TaskBoard[]> {
     const boards = await selectBoards(db, project.id);
@@ -922,9 +904,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return { moved: outcome.moved.length, to: outcome.to };
   }
 
-  // -------------------------------------------------------------------------------------------
   // comments & activity
-  // -------------------------------------------------------------------------------------------
 
   async function addComment(taskId: Id, body: string, author: Actor, metadata: JsonObject = {}): Promise<TaskComment> {
     const text = body.trim();
@@ -990,9 +970,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows.map(rowToActivity);
   }
 
-  // -------------------------------------------------------------------------------------------
   // conversation → task
-  // -------------------------------------------------------------------------------------------
 
   async function createFromConversation(input: CreateFromConversationInput, actor: Actor): Promise<Task> {
     const chat = ctx.services.chat;
@@ -1030,10 +1008,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       actor,
     );
   }
-
-  // -------------------------------------------------------------------------------------------
-  // agents
-  // -------------------------------------------------------------------------------------------
 
   async function assignToAgent(taskId: Id, input: AssignAgentInput, actor: Actor): Promise<{ task: Task; runId: Id | null }> {
     const agents = ctx.services.agents;
@@ -1135,10 +1109,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       });
     }
   }
-
-  // -------------------------------------------------------------------------------------------
-  // workflows
-  // -------------------------------------------------------------------------------------------
 
   async function runWorkflow(taskId: Id, workflowId: Id, actor: Actor, opts: { provenance?: RunProvenance } = {}): Promise<{ task: Task; runId: Id }> {
     const workflows = ctx.services.workflows;

@@ -73,7 +73,6 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const showGoogle = Boolean(config.data?.google) || !password;
 
   // PLQ-583 (D64), desktop: a hive5://setup link for this server fills the admin form's token; one
-  // for another server is kept for that server and the person is told where it belongs
   useEffect(
     () =>
       platform.onSetupLink((link) => {

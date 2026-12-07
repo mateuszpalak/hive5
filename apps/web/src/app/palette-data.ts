@@ -284,7 +284,6 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
         icon: s.icon,
       });
 
-    // commands
     const cmd = (c: PaletteCommand): PaletteItem => ({
       key: `cmd:${c.id}`,
       kind: 'command',

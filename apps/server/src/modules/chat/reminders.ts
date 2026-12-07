@@ -339,9 +339,7 @@ export class ChatReminders implements ChatRemindersService {
     );
   }
 
-  // ------------------------------------------------------------------------------------------
   // dashboard & inbox
-  // ------------------------------------------------------------------------------------------
 
   dashboard(): DashboardContributor {
     return {

@@ -158,8 +158,6 @@ describe('built-in channel templates (catalog/channel-templates)', async () => {
   });
 });
 
-// ---- API flow ------------------------------------------------------------------------------
-
 let t: TestApp;
 let fx: Fixture;
 let ala: { token: string; id: string };

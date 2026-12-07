@@ -183,8 +183,6 @@ export class ResultReviews {
     }
   }
 
-  // ---- run hooks -------------------------------------------------------------------------------
-
   /** Snapshot of a task worktree before the agent's turn (other workspaces have no review). */
   async beginRun(runId: Id, workspace: WorkspaceInfo): Promise<void> {
     if (workspace.kind !== 'worktree' || !this.#git.isRepository(workspace.cwd)) return;
@@ -285,8 +283,6 @@ export class ResultReviews {
       WHERE id = ${reviewId} AND status = 'revising' AND (revision_run_id IS NULL OR revision_run_id = ${runId})`;
     await this.#emit(reviewId);
   }
-
-  // ---- reads -----------------------------------------------------------------------------------
 
   async #openReview(db: Queryable, orgId: Id, cwd: string): Promise<ReviewRow | null> {
     const [row] = await db<ReviewRow[]>`
@@ -483,8 +479,6 @@ export class ResultReviews {
     }
   }
 
-  // ---- decisions -------------------------------------------------------------------------------
-
   #assertHuman(actor: ReviewActor): void {
     if (actor.client === 'api') throw forbidden(sm('versionAcceptedApprovedPersonHive5App'));
   }
@@ -628,8 +622,6 @@ export class ResultReviews {
     await this.#emit(reviewId);
     return (await this.get(reviewId, actor, orgId))!;
   }
-
-  // ---- events ----------------------------------------------------------------------------------
 
   async #emit(reviewId: Id): Promise<void> {
     const { db, bus, services } = this.#ctx;

@@ -99,8 +99,6 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
     return reply.code(201).send(out);
   });
 
-  // ---- PLQ-431 line comments ---------------------------------------------------------------------
-
   app.get('/reviews/:id/comments', member, async (req) => {
     const { id } = idParams.parse(req.params);
     return { comments: await comments.listForReview(id, actorOf(req), auth.org(req).id) };

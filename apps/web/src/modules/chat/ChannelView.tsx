@@ -191,7 +191,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
   );
   const closeThread = () => void navigate({ to: '/chat/$channelId', params: { channelId }, search: conversationId ? { c: conversationId } : {} } as never);
 
-  // ---- tabs (PLQ-407) -----------------------------------------------------------------------
   const selectTab = useCallback(
     (id: Id | null, opts: { replace?: boolean } = {}) =>
       void navigate({ to: '/chat/$channelId', params: { channelId }, search: id ? { c: id } : {}, ...(opts.replace ? { replace: true } : {}) } as never),

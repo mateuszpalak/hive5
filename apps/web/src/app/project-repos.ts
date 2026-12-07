@@ -47,7 +47,6 @@ export function repoDraftOf(repo: ProjectRepo): RepoDraft {
     description: repo.description,
     sourceKind: repo.sourceKind,
     source: repo.source,
-    // for github sources the GitHub name is the source itself
     githubRepo: repo.sourceKind === 'github' ? '' : (repo.githubRepo ?? ''),
     defaultBranch: repo.defaultBranch ?? '',
     sentryProject: repo.sentryProject ?? '',

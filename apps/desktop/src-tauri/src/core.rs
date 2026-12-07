@@ -123,9 +123,7 @@ impl Method {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // paths (same rules as `defaultSocketPath` in packages/hive5-core-client)
-// ---------------------------------------------------------------------------------------------
 
 fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
@@ -239,9 +237,7 @@ pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
     Some((it.next()??, it.next().flatten().unwrap_or(0), it.next().flatten().unwrap_or(0)))
 }
 
-// ---------------------------------------------------------------------------------------------
 // settings (keep the daemon running after the app quits)
-// ---------------------------------------------------------------------------------------------
 
 fn settings_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join(SETTINGS_FILE))
@@ -262,9 +258,6 @@ pub fn save_settings(app: &AppHandle, s: &CoreSettings) -> CommandResult<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------
-// JSON-RPC connection
-// ---------------------------------------------------------------------------------------------
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<CommandResult<Value>>>>>;
 
@@ -423,9 +416,6 @@ fn decode<T: DeserializeOwned>(method: Method, value: Value) -> CommandResult<T>
     serde_json::from_value(value).map_err(|e| CommandError::protocol(format!("Unexpected Hive5 Core response to {}: {e}", method.as_str())))
 }
 
-// ---------------------------------------------------------------------------------------------
-// manager
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Default)]
 pub struct CoreManager {
@@ -559,9 +549,7 @@ fn spawn_daemon(bin: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------
 // local Claude Code login (`claude auth status --json`)
-// ---------------------------------------------------------------------------------------------
 
 pub fn parse_claude_status(raw: &str) -> Result<LocalClaudeStatus, String> {
     let v: Value = serde_json::from_str(raw.trim()).map_err(|e| format!("Unexpected response of claude auth status: {e}"))?;
@@ -609,9 +597,7 @@ pub async fn claude_status() -> LocalClaudeStatus {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // "Log in to Claude" on this computer (PLQ-587, PLQ-581 4b)
-// ---------------------------------------------------------------------------------------------
 
 /// The only argv `claude_login` runs: the webview passes nothing (no generic shell channel).
 pub const CLAUDE_LOGIN_ARGS: [&str; 2] = ["auth", "login"];
@@ -737,9 +723,7 @@ pub async fn report_providers(mgr: &CoreManager) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
 // typed daemon calls (one per method the web UI uses)
-// ---------------------------------------------------------------------------------------------
 
 /// A session / attachment id from the webview: non-empty, short, no control characters.
 fn checked_id<'a>(what: &str, id: &'a str) -> CommandResult<&'a str> {
@@ -840,9 +824,7 @@ pub async fn terminal_resize(app: &AppHandle, mgr: &CoreManager, session_id: &st
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------
 // runner (device token in the keychain)
-// ---------------------------------------------------------------------------------------------
 
 pub fn validate_repo_path(path: &str) -> CommandResult<()> {
     let p = Path::new(path);

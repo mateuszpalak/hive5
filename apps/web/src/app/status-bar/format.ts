@@ -14,8 +14,6 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many;
 }
 
-// ---- Claude limits ---------------------------------------------------------------------------------
-
 export interface BarLimit {
   id: string;
   /** short label on the bar: "5 h", "Week" */
@@ -51,8 +49,6 @@ export function worstLevel(levels: LimitLevel[]): LimitLevel {
   return 'unknown';
 }
 
-// ---- agents and runs -------------------------------------------------------------------------------
-
 /** messages (mentions, DMs) have unread badges of their own; the bar counts what needs a decision */
 const MESSAGE_KINDS: DashboardDecisionKind[] = ['mention', 'dm'];
 
@@ -76,8 +72,6 @@ export function agentsSummary(data: Pick<DashboardData, 'counters' | 'decisions'
     autoDecided: data.counters.autoDecided?.today ?? 0,
   };
 }
-
-// ---- computer load ---------------------------------------------------------------------------------
 
 export type LoadTone = 'ok' | 'high' | 'critical';
 
@@ -112,8 +106,6 @@ export function batteryText(b: NonNullable<HostMetrics['battery']>): string {
   return t('battery.onBattery', { percent: b.percent });
 }
 
-// ---- connection ------------------------------------------------------------------------------------
-
 export type ConnectionState = 'online' | 'connecting' | 'offline';
 
 export function connectionState(ws: 'idle' | 'connecting' | 'open' | 'closed', browserOnline = true): ConnectionState {
@@ -132,8 +124,6 @@ export function syncingRepos(prev: ReadonlyMap<string, string>, repo: { projectI
   else next.delete(repo.projectId);
   return next;
 }
-
-// ---- live region -----------------------------------------------------------------------------------
 
 export interface Watched {
   connection: ConnectionState | null;
@@ -159,8 +149,6 @@ export function announcements(prev: Watched, next: Watched, limitNames: Record<s
   if (next.battery && prev.battery && next.battery !== prev.battery && next.battery !== 'ok') out.push(next.battery === 'critical' ? t('announce.batteryCritical') : t('announce.batteryLow'));
   return out;
 }
-
-// ---- contract (PLQ-421) ---------------------------------------------------------------------------
 
 /** tooltip lines about the client ↔ server contract; `short` = the word shown in the bar (or null) */
 export function contractSummary(state: ContractState | null): { lines: string[]; short: string | null } {

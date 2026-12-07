@@ -118,10 +118,6 @@ export function isDateOperator(op: ChatSearchOperator): op is ChatSearchDateOper
   return op === 'before' || op === 'after' || op === 'on';
 }
 
-// ---------------------------------------------------------------------------------------------
-// tokenizer
-// ---------------------------------------------------------------------------------------------
-
 export interface ChatSearchToken {
   op: ChatSearchOperator;
   /** value after the colon, quotes removed (may be '' while typing) */
@@ -216,10 +212,6 @@ export function activeOperator(input: string, caret: number = input.length): { o
   if (!parsed) return null;
   return { ...parsed, value: text.slice(text.indexOf(':') + 1).replace(/^"/, ''), start, end: caret };
 }
-
-// ---------------------------------------------------------------------------------------------
-// dates
-// ---------------------------------------------------------------------------------------------
 
 /** A local calendar range `[from, to)` that a date value stands for. */
 export interface SearchDateRange {
@@ -391,9 +383,7 @@ export function dateWindow(filters: { op: ChatSearchDateOperator; range: SearchD
   return { after, before };
 }
 
-// ---------------------------------------------------------------------------------------------
 // API: GET /api/chat/search
-// ---------------------------------------------------------------------------------------------
 
 const csv = <T>(item: z.ZodType<T, string>, max: number) =>
   z

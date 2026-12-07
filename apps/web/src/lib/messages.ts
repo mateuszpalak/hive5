@@ -4,7 +4,6 @@ import { defineMessages } from '@/lib/i18n';
 export const libMessages = defineMessages(
   'lib',
   {
-    // api-errors.ts
     'error.generic': 'Something went wrong. Please try again.',
     'error.contract': 'The server sent unexpected data. Update the server or the app.',
     'error.network': 'No connection to the Hive5 server',
@@ -67,21 +66,17 @@ export const libMessages = defineMessages(
     'error.tailscaleAuthFailed': 'Tailscale rejected the credentials',
     'error.tailscaleScopeMissing': 'The Tailscale credentials lack a required scope',
     'error.tailscaleUnavailable': 'Tailscale did not answer. Try again in a moment.',
-    // api.ts
     'api.blockedMethod': 'This Hive5 server does not accept {method} requests from the desktop app. Ask your administrator to update the server.',
     'api.blockedPath': 'The Hive5 server responds, but the request {method} {path} was blocked. Check that the server is up to date.',
     'api.contractDetails': '{message} {endpoint} · server contract: {revision}{version}, app: {client}',
     unknown: 'unknown',
-    // auth.ts
     'login.notAllowed': 'This Google account has no access to this Hive5 server.',
     'login.unverified': 'The e-mail address of this Google account is not verified.',
     'login.timeout': 'Signing in took too long. Please try again.',
     'login.cancelled': 'Sign-in was cancelled.',
     'login.failed': 'Sign-in failed. Please try again.',
-    // update-channel.ts
     'update.stable': 'Stable',
     'update.preview': 'Preview',
-    // palette.ts
     'palette.group.recent': 'Recent',
     'palette.group.unread': 'Unread',
     'palette.group.channels': 'Channels',
@@ -104,7 +99,6 @@ export const libMessages = defineMessages(
     'palette.kind.page': 'Page',
     'palette.kind.command': 'Command',
     'palette.kind.message': 'Message',
-    // server-contract.ts
     'capability.cors-methods': 'saving changes from the desktop app',
     'capability.dm-tabs': 'tabs in direct messages',
     'capability.herdr': 'herdr integration saved on the server',
@@ -153,7 +147,6 @@ export const libMessages = defineMessages(
     'capability.run-resume-window': '"Wait for me" and the resume window of agent runs',
     'contract.serverOutdated': 'The server needs an update (version {server}, required {required})',
     'contract.clientOutdated': 'Update the app (server: version {server}, app: {client})',
-    // shortcuts.ts
     'shortcut.group.navigation': 'Navigation',
     'shortcut.group.chat': 'Chat',
     'shortcut.group.general': 'General',

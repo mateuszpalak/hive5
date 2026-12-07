@@ -353,8 +353,6 @@ function Announcer({ summary: s, active }: { summary: AgentRunWorkSummary; activ
   );
 }
 
-// ---- the steps -----------------------------------------------------------------------------------
-
 function Steps({ runId, rows, now }: { runId: string; rows: readonly AgentActivityRow[]; now: number }) {
   const items = useMemo(() => foldActivity(rows.filter((r) => r.verb !== 'replied')), [rows]);
   const shown = items.slice(0, MAX_ITEMS);

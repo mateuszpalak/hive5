@@ -326,7 +326,6 @@ where
     }
 }
 
-// ---- HTTP -----------------------------------------------------------------------------------
 
 fn find_head_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|w| w == b"\r\n\r\n")
@@ -558,7 +557,6 @@ fn response_head(head: &[u8]) -> (Vec<u8>, bool) {
     (out, false)
 }
 
-// ---- SOCKS5 (RFC 1928, no authentication, CONNECT only) ---------------------------------------
 
 const SOCKS_OK: u8 = 0x00;
 const SOCKS_FAILURE: u8 = 0x01;

@@ -154,8 +154,6 @@ export class PlatformCore {
     return this.#cmd('deviceInfo');
   }
 
-  // ---- terminals and live sessions (docs/HIVE5-CORE.md §7) --------------------------------------
-
   /** start a terminal (the user's shell) in a mapped project directory */
   startTerminal(input: TerminalStartInput): Promise<LocalCoreSession> {
     return this.#cmd('coreTerminalStart', input);

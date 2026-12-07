@@ -268,7 +268,6 @@ async fn real_orca_live_view_round_trip() {
     result.unwrap();
 }
 
-// ---- handoff (PLQ-546) ----------------------------------------------------------------------------
 
 use hive5_core::workspace::orca_handoff::{self, CreateRequest};
 

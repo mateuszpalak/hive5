@@ -361,8 +361,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
     });
   });
 
-  // ---- REST --------------------------------------------------------------------------------------
-
   const member = { preHandler: ctx.auth.requireOrgRole('member') };
   const idParams = z.object({ id: z.string().uuid() });
 
@@ -686,8 +684,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
     return reply.status(204).send();
   });
 
-  // ---- pairing (device-code flow, HIVE5-CORE.md §10.2) ---------------------------------------------
-
   const pairings = new PairingsRepo(ctx.db);
   const box = new TokenBox(ctx.config.sessionSecret);
   const pollHash = (token: string) => hmac(ctx.config.sessionSecret, `pairing:${token}`);
@@ -811,8 +807,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
   });
 
-  // ---- one-time runner pairing tokens (PLQ-506): headless machines without a person at the screen ----
-
   const pairingTokens = new PairingTokensRepo(ctx.db);
   const admin = { preHandler: ctx.auth.requireOrgRole('admin') };
   const pairingTokenHash = (token: string) => hmac(ctx.config.sessionSecret, `runner-pairing-token:${token}`);
@@ -869,11 +863,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     return created;
   });
 
-  // ---- the host runner server.sh set up at install time, claimed by the first admin (PLQ-590, D64 2b) ----
-
   registerHostRunner(ctx, { box, pairingTokens, mintPairingToken });
-
-  // ---- Tailscale (PLQ-532, D51) and the install command for "Add VPS" ----
 
   const tailscale = registerTailscale(ctx);
 
@@ -959,8 +949,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
     reply.status(201);
     return { device: view(device), token: deviceToken };
   });
-
-  // ---- /ws/runner ----------------------------------------------------------------------------------
 
   ctx.rootApp.get('/ws/runner', { websocket: true, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (socket, req) => {
     const early: string[] = [];

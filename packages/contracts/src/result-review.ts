@@ -203,8 +203,6 @@ export function canMergeResult(review: Pick<ResultReview, 'status' | 'acceptedVe
   return review.status === 'accepted' && review.acceptedVersion === review.latestVersion;
 }
 
-// ---- response schemas (PLQ-422: the web client parses with these) ------------------------------
-
 const shaSchema = z.string().max(64);
 const pathSchema = z.string().max(4096);
 const personSchema = conforms<ResultPerson>()(z.looseObject({ id: idSchema, name: z.string().max(500).nullable() }));

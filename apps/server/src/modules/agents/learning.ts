@@ -97,8 +97,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     return u ? u.name || u.email : null;
   }
 
-  // ---- feedback -------------------------------------------------------------------------------
-
   /** the agent message the person rates: readable by them, finished, from an agent of their org */
   async function ratedMessage(userId: Id, messageId: Id) {
     const chat = ctx.services.optional('chat');
@@ -205,8 +203,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       };
     },
   };
-
-  // ---- instruction proposals ------------------------------------------------------------------
 
   const PROPOSAL_COLS = () => db`p.id, p.org_id, p.agent_id, a.name AS agent_name, p.run_id, p.proposed_by, pu.name AS proposed_by_name, pu.email AS proposed_by_email,
     p.base_instructions, p.proposed_instructions, a.instructions AS current_instructions, p.rationale, p.status,
@@ -403,7 +399,6 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
     return agent;
   }
 
-  // ---- feedback ----
   app.put('/feedback', signedIn, async (req) => ({ feedback: await learning.feedback.put(auth.user(req).id, req.body) }));
 
   app.delete('/feedback/:messageId', signedIn, async (req) => {
@@ -426,7 +421,6 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
     return learning.feedback.summary(agent, days);
   });
 
-  // ---- instruction proposals ----
   app.get('/:agentId/proposals', signedIn, async (req) => {
     const agent = await managedAgent(req);
     const { status } = z.object({ status: z.enum(['pending', 'accepted', 'rejected']).optional() }).parse(req.query);

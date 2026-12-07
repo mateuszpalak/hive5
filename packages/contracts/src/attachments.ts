@@ -62,10 +62,8 @@ export interface StoredAttachment extends Attachment {
   createdAt: IsoDate;
 }
 
-// ---------------------------------------------------------------------------------------------
 // files service (implemented by the files module; storage methods are server-only, see
 // apps/server/src/modules/files/types.ts)
-// ---------------------------------------------------------------------------------------------
 
 export interface FilesLimits {
   /** max upload size (HIVE_ATTACHMENT_MAX_BYTES) */

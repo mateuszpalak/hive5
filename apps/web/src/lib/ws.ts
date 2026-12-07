@@ -253,7 +253,6 @@ export class WsClient {
     this.send({ t: 'typing', channelId, threadId });
   }
 
-  // presence ------------------------------------------------------------------------------------
   presence(userId: Id): PresenceStatus {
     return this.#presence.get(userId) ?? 'offline';
   }
@@ -269,7 +268,6 @@ export class WsClient {
     this.#presenceListeners.forEach((l) => l());
   }
 
-  // typing --------------------------------------------------------------------------------------
   typing(channelId: Id, threadId: Id | null = null): TypingEntry[] {
     const now = Date.now();
     return this.#typing.filter((t) => t.until > now && t.channelId === channelId && t.threadId === threadId && t.userId !== this.userId);

@@ -132,8 +132,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     return project;
   }
 
-  // ---- board ---------------------------------------------------------------------------------
-
   async function boardFor(projectId: Id, boardId: string) {
     const board = await service.getBoard(uuid.parse(boardId));
     if (!board || board.projectId !== projectId) throw notFound(sm('boardNotFound'));
@@ -160,8 +158,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const boardCounts = Object.fromEntries(boards.map((b) => [b.id, counts.find((c) => c.boardId === b.id)?.n ?? 0]));
     return { project: { id: project.id, name: project.name, slug: project.slug }, board: board ?? null, boards, columns, boardColumns, boardCounts, tasks };
   });
-
-  // ---- boards (D36) --------------------------------------------------------------------------
 
   app.get('/projects/:projectId/boards', member, async (req) => {
     const project = await projectFor(req, (req.params as { projectId: string }).projectId);
@@ -251,8 +247,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     return { labels: rows };
   });
 
-  // ---- pickers -------------------------------------------------------------------------------
-
   app.get('/assignees', member, async (req) => {
     const org = auth.org(req);
     const members = await ctx.identity.listMembers(org.id);
@@ -283,8 +277,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
         .map((d) => ({ id: d.id, name: d.name, description: d.description ?? '', projectId: d.projectId ?? null })),
     };
   });
-
-  // ---- tasks ---------------------------------------------------------------------------------
 
   app.post('/', member, async (req, reply) => {
     const body = createBody.parse(req.body);
@@ -406,8 +398,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const body = z.object({ workflowId: uuid }).parse(req.body);
     return service.runWorkflow(task.id, body.workflowId, userActor(req));
   });
-
-  // ---- linear --------------------------------------------------------------------------------
 
   app.get('/linear/status', member, async (req) => ({ status: await linear.status(auth.org(req).id) }));
 

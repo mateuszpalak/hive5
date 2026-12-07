@@ -120,7 +120,6 @@ describe('built-in stop rules', () => {
     ['git branch -d release/1.2', 'git_branch_delete_protected'],
     ['git update-ref -d refs/heads/main', 'git_branch_delete_protected'],
     ['git filter-branch --tree-filter "rm x" HEAD', 'git_history_rewrite'],
-    // rm
     ['rm -rf node_modules', 'rm_recursive'],
     ['rm -fr dist', 'rm_recursive'],
     ['rm -Rf build', 'rm_recursive'],
@@ -153,7 +152,6 @@ describe('built-in stop rules', () => {
     ['env -S "rm -rf x"', 'rm_recursive'],
     ['if true; then rm -rf x; fi', 'rm_recursive'],
     ['for f in a b; do rm -rf $f; done', 'rm_recursive'],
-    // SQL
     ['psql -c "DROP TABLE users"', 'destructive_sql'],
     ['psql "$DATABASE_URL" -c "drop database app"', 'destructive_sql'],
     ['psql -c "TRUNCATE orders"', 'destructive_sql'],
@@ -170,7 +168,6 @@ describe('built-in stop rules', () => {
     ['supabase db reset', 'destructive_sql'],
     ['redis-cli FLUSHALL', 'destructive_sql'],
     ['mongosh --eval "db.dropDatabase()"', 'destructive_sql'],
-    // production migrations
     ['npx prisma migrate deploy', 'prod_migration'],
     ['prisma migrate deploy', 'prod_migration'],
     ['NODE_ENV=production npm run migrate', 'prod_migration'],
@@ -319,7 +316,6 @@ describe('pushes to the default branch and pull request merges (D58)', () => {
   const stopAt = (command: string, e: PermissionEnv) => matchStopRule(bash(command), e)?.id ?? null;
 
   it.each([
-    // explicit destination
     ['git push origin main', 'git_push_default_branch'],
     ['git push origin master', 'git_push_default_branch'],
     ['git push -u origin main', 'git_push_default_branch'],
@@ -365,7 +361,6 @@ describe('pushes to the default branch and pull request merges (D58)', () => {
     ['B=main; git push origin $B', 'git_push_default_branch'],
     ['$(echo git) push origin main', 'git_push_default_branch'],
     ['ssh host "cd app && git push origin main"', 'git_push_default_branch'],
-    // merges
     ['gh pr merge', 'pr_merge'],
     ['gh pr merge 42', 'pr_merge'],
     ['gh pr merge 42 --squash --delete-branch', 'pr_merge'],

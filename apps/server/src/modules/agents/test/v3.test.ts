@@ -267,8 +267,6 @@ describe('usage (pure)', () => {
   });
 });
 
-// ---- integration -------------------------------------------------------------------------------
-
 let t: TestApp;
 let ola: AuthTokenResponse; // org owner (admin); creates no agents here
 let jan: AuthTokenResponse; // member, owns the agents

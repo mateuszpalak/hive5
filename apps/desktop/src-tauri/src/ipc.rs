@@ -16,9 +16,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-// ---------------------------------------------------------------------------------------------
-// keychain
-// ---------------------------------------------------------------------------------------------
 
 /// Keychain entries the web UI may read and write. Everything else (e.g. `runner.deviceToken`,
 /// which only the Rust side hands to hive5-core) cannot even be named by the webview.
@@ -36,9 +33,6 @@ impl SecureKey {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// this computer
-// ---------------------------------------------------------------------------------------------
 
 /// Name and OS of this computer (prefills the device name when pairing).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -93,9 +87,7 @@ pub struct AppUpdateInfo {
     pub notes: String,
 }
 
-// ---------------------------------------------------------------------------------------------
 // local Hive5 server through Docker (PLQ-526, local_server.rs)
-// ---------------------------------------------------------------------------------------------
 
 /// State of the Hive5 server this app runs on this computer through Docker (`local_server_status`).
 /// A closed set: the first-run wizard (PLQ-527) branches on `state`.
@@ -125,9 +117,7 @@ pub enum LocalServerStatus {
     Error { message: String },
 }
 
-// ---------------------------------------------------------------------------------------------
 // runner on a VPS over SSH, local Tailscale (PLQ-533, vps.rs / tailscale.rs)
-// ---------------------------------------------------------------------------------------------
 
 /// One machine of the local tailnet (`tailscale status --json`, `Self` or a `Peer` entry).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -274,9 +264,7 @@ pub struct VpsServerInstallResult {
     pub tail: Vec<String>,
 }
 
-// ---------------------------------------------------------------------------------------------
 // Hive5 Core: app-side state
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -326,9 +314,7 @@ pub struct LocalClaudeStatus {
     pub error: Option<String>,
 }
 
-// ---------------------------------------------------------------------------------------------
 // Hive5 Core: command inputs
-// ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -392,9 +378,7 @@ pub struct DeviceHerdrSettings {
     pub import: bool,
 }
 
-// ---------------------------------------------------------------------------------------------
 // Hive5 Core: daemon replies (subset of crates/hive5-core/src/types.rs)
-// ---------------------------------------------------------------------------------------------
 
 /// `CoreRunnerState` in `@hive/contracts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]

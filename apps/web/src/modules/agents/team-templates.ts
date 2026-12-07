@@ -46,8 +46,6 @@ export function teamTemplate(id: string | undefined): TeamTemplate | null {
   return TEAM_TEMPLATES.find((t) => t.id === id) ?? null;
 }
 
-// ---- the dialog's request (one dialog serves every entry point) ----------------------------------
-
 export type NewAgentRequest = { template?: string; team?: string; start?: 'blank' };
 
 let request: NewAgentRequest | null = null;

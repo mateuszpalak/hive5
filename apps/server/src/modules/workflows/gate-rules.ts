@@ -126,10 +126,6 @@ export interface GateEvalInput {
   now?: IsoDate;
 }
 
-// ---------------------------------------------------------------------------------------------
-// rule sets
-// ---------------------------------------------------------------------------------------------
-
 export const ORG_ROLE_VALUES = ['member', 'admin', 'owner'] as const satisfies readonly OrgRole[];
 
 export const gateRuleSetSchema = z
@@ -225,10 +221,6 @@ export function mergeRuleLevels(levels: GateRuleLevels, nodeArtifacts: readonly 
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// criteria checklist
-// ---------------------------------------------------------------------------------------------
-
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.+?)\s*$/;
 
 /**
@@ -244,10 +236,6 @@ export function parseCriteriaChecklist(criteria: string): ChecklistItem[] {
   }
   return items;
 }
-
-// ---------------------------------------------------------------------------------------------
-// evaluation
-// ---------------------------------------------------------------------------------------------
 
 /** "1 approval", "2 approvals" */
 export function approvalsWord(n: number): string {

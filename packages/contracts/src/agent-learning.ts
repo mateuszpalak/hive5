@@ -10,8 +10,6 @@ import type { Id, IsoDate, UserSettings } from './domain.ts';
  *  - the agent proposes a change to its own instructions; the owner (or an admin) accepts a diff.
  */
 
-// ---- reply style ----------------------------------------------------------------------------
-
 export type AgentReplyStyle = 'simple' | 'technical';
 export const AGENT_REPLY_STYLES = ['simple', 'technical'] as const satisfies readonly AgentReplyStyle[];
 
@@ -36,8 +34,6 @@ export function agentReplyStyleOf(settings: Pick<UserSettings, 'agentReplyStyle'
   const v = settings?.agentReplyStyle;
   return v === 'simple' || v === 'technical' ? v : null;
 }
-
-// ---- feedback on agent replies --------------------------------------------------------------
 
 export type AgentFeedbackRating = 'up' | 'down';
 
@@ -120,8 +116,6 @@ export function lessonFromFeedback(input: { reasons: readonly AgentFeedbackReaso
   if (comment) parts.push(` What to improve: ${comment}`);
   return parts.join('');
 }
-
-// ---- instruction proposals ------------------------------------------------------------------
 
 export type AgentInstructionProposalStatus = 'pending' | 'accepted' | 'rejected' | 'superseded';
 

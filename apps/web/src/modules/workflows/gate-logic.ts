@@ -59,10 +59,6 @@ export function approveBlockReason(input: { access: { canApprove: boolean; reaso
   return null;
 }
 
-// ---------------------------------------------------------------------------------------------
-// provenance
-// ---------------------------------------------------------------------------------------------
-
 export interface ProvenanceView {
   label: string;
   detail: string | null;
@@ -81,9 +77,7 @@ export function provenanceView(p: RunProvenance | null | undefined, names: { act
 
 export const AUTHORITY_TEXT: Readonly<Record<'trusted' | 'untrusted', string>> = lazyRecord(['trusted', 'untrusted'], (k) => t(`authority.${k}`));
 
-// ---------------------------------------------------------------------------------------------
 // rule set form (Settings → Gate rules)
-// ---------------------------------------------------------------------------------------------
 
 export interface RuleForm {
   minApprovals: string;

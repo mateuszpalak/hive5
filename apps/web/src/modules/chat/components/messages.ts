@@ -4,7 +4,6 @@ import { defineMessages } from '@/shell';
 export const chatComponentMessages = defineMessages(
   'chat.components',
   {
-    // AgentFeedback
     'feedback.saveFailed': 'Could not save the rating',
     'feedback.good': 'Good reply',
     'feedback.goodTitle': 'Good reply: only you and the agent owner see the rating',
@@ -34,11 +33,9 @@ export const chatComponentMessages = defineMessages(
     send: 'Send',
     save: 'Save',
     retry: 'Try again',
-    // ChatProfileDialog
     'profile.agent': 'Agent profile',
     'profile.person': 'Profile',
     'profile.full': 'Open the full profile',
-    // ChoiceCard
     'choice.sendFailed': 'Could not send the answer',
     'choice.cancelled': 'The question was withdrawn.',
     'choice.expired': 'The time to answer is up.',
@@ -58,7 +55,6 @@ export const chatComponentMessages = defineMessages(
     'choice.sendCount': 'Send ({count})',
     'choice.yours': 'Your answer',
     'choice.answerBy': 'Answer: {name}',
-    // Composer
     'composer.mentionList': 'Mention a person or an agent',
     'composer.attach': 'Add',
     'composer.attachTitle': 'Attach files, keyboard help',
@@ -87,7 +83,6 @@ export const chatComponentMessages = defineMessages(
     'composer.hintSpoken': 'Enter sends, Shift+Enter adds a new line, @ mentions a person or an agent. Attachments and keyboard help are in the Add menu.',
     'composer.tokens': 'Attached to the message',
     'composer.removeToken': 'Remove from the message: {label}',
-    // ConversationTabs
     'tabs.rename': 'Rename',
     'tabs.close': 'Close tab',
     'tabs.archive': 'Archive conversation',
@@ -104,7 +99,6 @@ export const chatComponentMessages = defineMessages(
     'tabs.closeTab': 'Close tab "{name}"',
     'tabs.closeTitle': 'Close tab ({keys})',
     'tabs.name': 'Conversation name',
-    // GuestNote
     'guest.title': 'Invited with an @mention: answers only this message and is not a participant of the conversation',
     'guest.badge': 'guest',
     'guest.you': 'you',
@@ -113,7 +107,6 @@ export const chatComponentMessages = defineMessages(
     'guest.invited': 'A guest invited with an @mention only for this message: it did not join the conversation.',
     'guest.groupTitle': 'A separate group conversation: this conversation stays as it is',
     'guest.group': 'Create a group conversation with @{name}',
-    // ImportedConversationBar
     'import.partial': '{imported} of {total} messages (newest)',
     'import.all': { one: '{count} message', other: '{count} messages' },
     'import.branch': 'branch {name}',
@@ -122,7 +115,6 @@ export const chatComponentMessages = defineMessages(
     'import.notMine': 'Only the person who imported the conversation can continue it.',
     'import.continue': 'Continue in Hive5',
     'import.continued': 'Continuing the Claude Code conversation on your device',
-    // MessageItem
     'message.pickReaction': 'Choose a reaction',
     'message.planWaiting': 'The plan is waiting for approval',
     'message.restartPaused': 'Interrupted by a restart: waiting for a decision',
@@ -166,13 +158,11 @@ export const chatComponentMessages = defineMessages(
     'message.copyText': 'Copy text',
     'message.textCopied': 'Text copied',
     'message.textCopyFailed': 'Could not copy the text',
-    // MessageList
     'list.label': 'Messages',
     'list.older': 'Load older',
     'list.newMessages': 'New messages',
     'list.new': 'New',
     'list.jump': 'To the newest',
-    // MessageRef
     'ref.unavailable': 'Message unavailable',
     'ref.loading': 'Message…',
     'ref.deleted': 'Message deleted',
@@ -199,14 +189,11 @@ export const chatComponentMessages = defineMessages(
     'notify.cardDescription':
       'By default channels notify only about mentions and followed threads, and private conversations about every message. "{all}": {hint}. You follow or mute threads in the thread panel.',
     'notify.noChannels': 'You are not a member of any channel yet.',
-    // SlashMenu
     'slash.label': 'Commands',
-    // SteerMark
     'steer.steeredTitle': '{agent} got this message while working and takes it into account in the reply it is writing now',
     'steer.queuedTitle': '{agent} cannot take this message during the current reply: it will answer right after it',
     'steer.steered': 'added to the reply in progress',
     'steer.queued': 'queued: answered after the current reply',
-    // ThreadFollowMenu
     'follow.following': 'Following',
     'follow.muted': 'Muted',
     'follow.none': 'Follow',
@@ -218,19 +205,16 @@ export const chatComponentMessages = defineMessages(
     'follow.mute': 'Mute the thread',
     'follow.muteHint': 'No notifications about replies',
     'follow.label': 'Thread: {state}',
-    // ThreadPanel
     'thread.alsoSend': 'Also send to the channel',
     'thread.label': 'Thread',
     'thread.close': 'Close the thread',
     'thread.loadFailed': 'Could not load the thread.',
     'thread.noReplies': 'No replies: start the thread',
     'thread.placeholder': 'Reply in the thread…',
-    // TtlCountdown
     'ttl.extended': '#{name} extended by {days}',
     'ttl.extendFailed': 'Could not extend the channel',
     'ttl.title': 'Temporary channel: it will be archived after {days} without activity{when}',
     'ttl.extend': 'Extend',
-    // TypingLine
     'typing.one': '{name} is typing…',
     'typing.two': '{a} and {b} are typing…',
     'typing.many': 'Several people are typing…',

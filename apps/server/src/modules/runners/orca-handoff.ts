@@ -288,8 +288,6 @@ export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps):
     return { handoff: view((await repo.get(id))!, null) };
   });
 
-  // ---- the way back: one comment per handoff ----------------------------------------------------
-
   async function deliver(row: HandoffRow, state: OrcaHandoffState): Promise<void> {
     if (!(await repo.close(row.id, 'returned'))) return;
     try {

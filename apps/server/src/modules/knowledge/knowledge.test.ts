@@ -90,13 +90,11 @@ describe('documents', () => {
     const s2 = await call<{ hits: { doc: KnowledgeDoc; snippet: string }[] }>(owner.token, 'GET', '/search?q=uzywamy');
     expect(s2.body.hits[0]?.doc.id).toBe(adr.id);
     expect(s2.body.hits[0]?.snippet).toContain('**Używamy**');
-    // prefix
     const s3 = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=postg');
     expect(s3.body.hits[0]?.doc.id).toBe(adr.id);
     // typo in title (trigram)
     const s4 = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=architektra');
     expect(s4.body.hits[0]?.doc.id).toBe(adr.id);
-    // type filter
     const s5 = await call<{ hits: unknown[] }>(owner.token, 'GET', '/search?q=kolejka&types=prd,note');
     expect(s5.body.hits).toHaveLength(0);
   });
@@ -334,7 +332,6 @@ describe('memories', () => {
     expect(saved.status).toBe(200);
     expect(saved.body.memory).toMatchObject({ visibility: 'team', pendingFor: null, owner: { kind: 'agent', id: agentId } });
     expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true })).map((m) => m.id)).toEqual([pending.id]);
-    // decided once
     expect((await call(bob.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'discard' })).status).toBe(404);
 
     // "Keep personal": it moves into Bob's own memory

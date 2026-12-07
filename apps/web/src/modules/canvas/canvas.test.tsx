@@ -4,8 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CanvasDocument } from '@hive/contracts';
 import { collapseRows, diffCounts, hasConflictMarkers, lineDiff, threeWayMerge } from './merge';
 
-// ---- pure helpers ----------------------------------------------------------------------------
-
 describe('lineDiff / collapseRows', () => {
   it('lists removed before added lines', () => {
     expect(lineDiff('a\nb\nc\n', 'a\nB\nc\nd\n')).toEqual([
@@ -58,8 +56,6 @@ describe('threeWayMerge', () => {
     expect(threeWayMerge(base, base, '', L)).toEqual({ text: '', conflicts: 0 });
   });
 });
-
-// ---- ChannelCanvas ---------------------------------------------------------------------------
 
 const doc = (over: Partial<CanvasDocument> = {}): CanvasDocument => ({
   id: 'c1',

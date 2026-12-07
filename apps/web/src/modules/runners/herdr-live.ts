@@ -74,8 +74,6 @@ export function statusTone(s: LocalSession['status']): 'waiting' | 'info' | 'suc
   }
 }
 
-// ---- Notice Island: "herdr: <agent> is waiting" ----------------------------------------------------
-
 export const herdrNoticeKey = (deviceId: string, sessionId: string) => `herdr:${deviceId}:${sessionId}`;
 
 /** a sticky notice for every herdr agent that waits for the person (it answers in the live view) */
@@ -97,8 +95,6 @@ export function blockedNotices(devices: readonly DeviceLocalSessions[], now = ne
   }
   return out;
 }
-
-// ---- keys and input -------------------------------------------------------------------------
 
 export type QuickKey = 'enter' | 'esc' | 'ctrl-c' | 'up' | 'down' | 'tab';
 
@@ -219,8 +215,6 @@ export function endText(reason: LocalLiveEndReason): string {
   }
 }
 
-// ---- HTTP ------------------------------------------------------------------------------------
-
 const base = (deviceId: string) => `/api/runners/local-sessions/${deviceId}/live`;
 
 export const herdrLiveApi = {
@@ -231,8 +225,6 @@ export const herdrLiveApi = {
   /** `unloading`: the tab is closing; the request must outlive the page */
   close: (deviceId: string, attachId: string, unloading = false) => api.delete<{ ok: true }>(`${base(deviceId)}/${attachId}`, unloading ? { keepalive: true } : {}),
 };
-
-// ---- size on phones (D38) ---------------------------------------------------------------------
 
 /** a phone or a narrow window: the pane is not resized to the view unless the person opts in */
 export const PHONE_QUERY = '(pointer: coarse), (max-width: 767px)';

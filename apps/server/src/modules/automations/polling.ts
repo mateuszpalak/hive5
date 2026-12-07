@@ -43,10 +43,6 @@ export function backoffSeconds(intervalSeconds: number, failures: number): numbe
   return Math.min(intervalSeconds * 2 ** Math.min(failures, 10), Math.max(MAX_BACKOFF_SECONDS, intervalSeconds));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Storage
-// ---------------------------------------------------------------------------------------------
-
 export interface PollerRow {
   id: Id;
   orgId: Id;
@@ -263,10 +259,6 @@ export function scrubSecrets(message: string, settings: JsonObject, secretKeys: 
   }
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Poll loop
-// ---------------------------------------------------------------------------------------------
 
 export interface PollOutcome {
   ok: boolean;

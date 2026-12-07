@@ -69,8 +69,6 @@ export const statusExpiresAtSchema = z
   }, 'Pick a time in the future (at most a year from today)')
   .nullable();
 
-// ---- U5: what other agents already asked a person ------------------------------------------------
-
 export type OpenQuestionKind = 'choice' | 'approval' | 'message';
 
 /** A question an agent asked a person recently (hive tool `list_open_questions`, run prompt). */

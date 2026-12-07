@@ -28,8 +28,6 @@ export function validateNewAgentSearch(search: Record<string, unknown>): NewAgen
   return start ? { start, ...full } : { ...full };
 }
 
-// ---- "All settings": the dialog hands what was typed to the full form ---------------------
-
 let fullFormDraft: { template: string | null; values: AgentFormValues } | null = null;
 
 export function stashFullFormDraft(template: string | null, values: AgentFormValues): void {

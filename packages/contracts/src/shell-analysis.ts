@@ -39,8 +39,6 @@ const MAX_DEPTH = 8;
 const MAX_COMMANDS = 400;
 const MAX_UNWRAP = 16;
 
-// ---- lexer ------------------------------------------------------------------------------------
-
 type Piece = { k: 'lit'; text: string; quoted: boolean } | { k: 'var'; name: string; fallback: string | null; quoted: boolean } | { k: 'sub'; src: string; quoted: boolean };
 
 interface Word {
@@ -364,8 +362,6 @@ function lex(src: string): Tok[] {
   }
   return toks;
 }
-
-// ---- evaluation -------------------------------------------------------------------------------
 
 interface Scope {
   vars: Map<string, string>;

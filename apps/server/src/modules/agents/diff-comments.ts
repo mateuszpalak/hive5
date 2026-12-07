@@ -117,8 +117,6 @@ export class DiffComments {
     if (actor.client === 'api') throw forbidden(sm('diffCommentsOnlyByPerson'));
   }
 
-  // ---- reading ---------------------------------------------------------------------------------
-
   async #readableRun(runId: Id, viewer: ReviewActor, orgId: Id): Promise<AgentRunDetails> {
     const run = await repo.getRun(this.#ctx.db, runId);
     if (!run || run.orgId !== orgId || !(await this.#access.canRead(viewer.id, run))) throw notFound(sm('runNotFound'));
@@ -250,8 +248,6 @@ export class DiffComments {
     );
   }
 
-  // ---- writing ---------------------------------------------------------------------------------
-
   async #insert(input: {
     orgId: Id;
     runId: Id;
@@ -339,8 +335,6 @@ export class DiffComments {
     await this.#ownDraft(id, actor, orgId);
     await this.#ctx.db`DELETE FROM agent_diff_comments WHERE id = ${id} AND state = 'draft'`;
   }
-
-  // ---- sending ---------------------------------------------------------------------------------
 
   /**
    * The sender's drafts among `ids` that belong to `scope` (a review: its versions and the live

@@ -50,8 +50,6 @@ export async function refusalFor(
   };
 }
 
-// ---- storage -------------------------------------------------------------------------------
-
 interface RefusalRow {
   id: Id;
   orgId: Id;
@@ -162,8 +160,6 @@ export async function takeGrant(db: Queryable, runId: Id, call: { tool: string |
   return used.length ? view((await getRow(db, match.id))!) : null;
 }
 
-// ---- "Approve and finish" ------------------------------------------------------------------
-
 const ACTIVE = new Set(['queued', 'running', 'blocked', 'waiting_for_runner']);
 
 export interface FinishDeps {
@@ -225,8 +221,6 @@ function finishPrompt(row: RefusalRow): string {
     'Make that call, then finish the work it was needed for. Any other call that needs approval is asked as usual.',
   ].join('\n');
 }
-
-// ---- routes (mounted at /api/agents) -------------------------------------------------------
 
 /**
  * - `GET /runs/:runId/tool-refusals`: the run's refused calls (same visibility as the run, D11)

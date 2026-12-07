@@ -118,10 +118,6 @@ export function addChip(chips: readonly SearchChip[], chip: SearchChip): SearchC
   return [...rest, chip];
 }
 
-// ---------------------------------------------------------------------------------------------
-// resolution
-// ---------------------------------------------------------------------------------------------
-
 const isDirect = (kind: string) => kind === 'dm' || kind === 'group_dm';
 
 /** lowercase, no diacritics, letters/digits only: `Ala Smoke` ≈ `alasmoke` ≈ `ala.smoke` */
@@ -271,10 +267,6 @@ export function absorbOperators(
   return { text: out, chips: next, unresolved };
 }
 
-// ---------------------------------------------------------------------------------------------
-// autocomplete
-// ---------------------------------------------------------------------------------------------
-
 export type ChipSuggestion =
   | { type: 'chip'; key: string; chip: SearchChip; label: string; hint?: string; avatar?: ChipAvatar }
   | { type: 'operator'; key: string; op: ChatSearchOperator; insert: string; label: string; hint: string };
@@ -408,10 +400,6 @@ export function applySuggestion(text: string, s: ChipSuggestion, range: { start:
   const head = text.slice(0, range.start);
   return s.type === 'operator' ? `${head}${insert}${after ? ` ${after}` : ''}` : `${head}${after}`.replace(/\s{2,}/g, ' ');
 }
-
-// ---------------------------------------------------------------------------------------------
-// query string
-// ---------------------------------------------------------------------------------------------
 
 export interface ChatSearchQuery {
   q: string;

@@ -142,8 +142,6 @@ export function diffCommentsMessage(text: string, comments: readonly PromptComme
   return parts.join('\n\n');
 }
 
-// ---- response schemas ------------------------------------------------------------------------------
-
 const personSchema = z.looseObject({ id: idSchema, name: z.string().max(500).nullable() });
 
 export const diffCommentSchema = conforms<DiffComment>()(

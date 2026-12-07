@@ -164,8 +164,6 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticIndex | null = null) {
   const { db } = ctx;
 
-  // ---- helpers ----------------------------------------------------------------------------------
-
   async function resolveViewer(actor: Actor, orgId: Id, actingUserId?: Id): Promise<Viewer> {
     const role = actor.kind === 'user' ? await ctx.auth.getOrgRole(actor.id, orgId) : null;
     let acting: Id | undefined;
@@ -288,8 +286,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     }
   }
 
-  // ---- retrieval mode ----------------------------------------------------------------------------
-
   /** Mode asked for, or the org default: hybrid when semantic search is on, else full-text. */
   async function requestedMode(orgId: Id, mode: SearchMode | undefined): Promise<SearchMode> {
     if (mode) return mode;
@@ -304,8 +300,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     if (!q.ok) return { mode: 'fulltext', vector: null, minSimilarity: 1, fallback: q.reason };
     return { mode, vector: q.vector, minSimilarity: q.minSimilarity, fallback: null };
   }
-
-  // ---- service -----------------------------------------------------------------------------------
 
   const code = createCodeIndex(ctx, semantic, resolveViewer);
 
@@ -546,8 +540,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       return doc;
     },
 
-    // ---- memories --------------------------------------------------------------------------------
-
     async remember(input: {
       orgId: Id;
       owner: { kind: 'user' | 'agent'; id: Id };
@@ -770,8 +762,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     canAccessMemories,
 
-    // ---- guidelines ------------------------------------------------------------------------------
-
     async guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }> {
       await syncGuidelines(orgId);
       const project = projectId ? await ctx.identity.getProject(projectId) : null;
@@ -840,8 +830,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       await ctx.bus.emit('knowledge.rules.changed', { orgId: viewer.orgId, projectId }, { audience: { org: viewer.orgId } });
       return valid;
     },
-
-    // ---- listing / detail / history -----------------------------------------------------------
 
     async listDocs(input: ListDocsInput): Promise<DocSummary[]> {
       const viewer = await resolveViewer(input.viewer, input.orgId, input.actingUserId);

@@ -139,7 +139,6 @@ async fn exports_sessions_and_imports_herdr_agents() {
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(calls.lock().unwrap().iter().filter(|(m, _)| m == "layout.apply").count(), 1);
 
-    // import off: nothing imported, reads refused
     c.call("herdr.configure", json!({"import": false})).await.unwrap();
     let s = c.call("herdr.sessions", json!({})).await.unwrap();
     assert_eq!(s["sessions"], json!([]));
@@ -192,7 +191,6 @@ async fn attach_reports_state_to_its_herdr_pane() {
     assert!(all.lines().all(|l| seq_of(l) <= seq_of(release)), "{all}");
 }
 
-// ---- herdr core (hc, the Herdr app) -------------------------------------------------------------------
 
 /// Fake herdr core at `<dir>/st/herdr-core/default/default.sock`, where the Herdr app's core
 /// listens (`$XDG_STATE_HOME/herdr-core/<session>/<session>.sock`). JSON-RPC 2.0, numeric ids;
@@ -368,7 +366,6 @@ async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
     assert!(status.success());
 }
 
-// ---- live view and typing (§17.8, PLQ-470) -------------------------------------------------------
 
 /// hc frames: `[channel u32 LE][kind u8][len u32 LE][payload]` (herdr-core `wire.rs`)
 fn hc_frame(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {

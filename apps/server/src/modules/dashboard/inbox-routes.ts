@@ -331,8 +331,6 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     return { draft };
   });
 
-  // ---- reminders ----------------------------------------------------------------------------
-
   async function ownReminder(orgId: Id, userId: Id, id: Id): Promise<Reminder> {
     const svc = remindersService(ctx);
     const r = svc ? await svc.get({ id, userId }) : (await listReminders(null, repo, orgId, userId)).reminders.find((x) => x.id === id);
@@ -408,8 +406,6 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
   // mirror of reminder events (fallback when no reminders service is provided)
   ctx.bus.on('reminder.changed', (p) => repo.mirrorReminder(p.reminder, p.change === 'deleted'));
   ctx.bus.on('reminder.fired', (p) => repo.mirrorReminder(p.reminder));
-
-  // ---- usage --------------------------------------------------------------------------------
 
   ctx.app.get('/usage', member, async (req): Promise<DashboardUsageResponse> => {
     const org = ctx.auth.org(req);

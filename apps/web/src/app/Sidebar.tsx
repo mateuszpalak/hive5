@@ -30,8 +30,6 @@ export function sectionBlocks(nav: string | null | undefined, sections: readonly
 
 export const SECTION_SIDEBAR_ID = 'section-sidebar';
 
-// ---- org / project switcher ------------------------------------------------------------------------
-
 /**
  * Org and project pickers. `bar`: compact, in the desktop top bar (always in view, whatever the
  * section and even with the sidebar hidden); `panel`: stacked, at the top of the phone drawer.
@@ -119,8 +117,6 @@ export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
   );
 }
 
-// ---- section sub-items -----------------------------------------------------------------------------
-
 /** true while the element scrolls and its end is out of view; drives the "more below" fade */
 function useMoreBelow<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -161,8 +157,6 @@ function SectionBlocks({ blocks }: { blocks: SidebarSection[] }) {
     </>
   );
 }
-
-// ---- desktop sidebar -------------------------------------------------------------------------------
 
 const ROW = 'flex items-center rounded-lg text-sm transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none';
 
@@ -328,8 +322,6 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
     </div>
   );
 }
-
-// ---- phone drawer ----------------------------------------------------------------------------------
 
 /**
  * Phone drawer: org/project switcher, search and the active section's sub-items, or the chat lists

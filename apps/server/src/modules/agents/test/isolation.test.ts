@@ -53,7 +53,6 @@ describe('per-user workspaces for isolated sessions', () => {
     expect(git(['remote', 'get-url', 'origin'], info.cwd)).toBe(`file://${repo}`);
     expect(git(['rev-parse', '--abbrev-ref', 'HEAD'], info.cwd)).toBe('hive/task-7');
     expect(await readFile(join(info.cwd, 'README.md'), 'utf8')).toBe('hello');
-    // reused
     expect((await ws.forTask({ task, project, owner: userA })).cwd).toBe(info.cwd);
 
     // repository Claude Code settings are neutralized and hidden from git
@@ -61,7 +60,6 @@ describe('per-user workspaces for isolated sessions', () => {
     expect(changed).toEqual(['.claude/settings.json']);
     expect(JSON.parse(await readFile(join(info.cwd, '.claude', 'settings.json'), 'utf8'))).toEqual({ includeCoAuthoredBy: false });
     expect(git(['status', '--porcelain'], info.cwd)).toBe('');
-    // idempotent
     expect(await ws.neutralizeClaudeSettings(info.cwd)).toEqual([]);
 
     // local settings an agent wrote in a previous run are removed

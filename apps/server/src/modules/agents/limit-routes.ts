@@ -130,8 +130,6 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     return { pause: fresh };
   });
 
-  // ---- PLQ-561 PR 7 (D57): flow budget stops ------------------------------------------------------
-
   /** Continue or end one run that waits on a `flow_budget` pause (the flow's decision is already made). */
   async function settleFlowPause(pause: LimitPause, action: FlowBudgetAction, userId: Id): Promise<boolean> {
     if (action === 'continue') {

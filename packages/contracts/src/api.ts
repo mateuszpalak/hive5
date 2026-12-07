@@ -4,8 +4,6 @@ import { statusExpiresAtSchema } from './statuses.ts';
 
 export const sessionClientSchema = z.enum(['web', 'desktop', 'mobile', 'api']);
 
-// ---- auth -------------------------------------------------------------------------------------
-
 export interface AuthConfigResponse {
   google: boolean;
   devLogin: boolean;
@@ -31,8 +29,6 @@ export const authExchangeBodySchema = z.object({
   verifier: z.string().min(43).max(128).optional(),
 });
 export type AuthExchangeBody = z.infer<typeof authExchangeBodySchema>;
-
-// ---- first-run setup and password login (PLQ-523, D50) -------------------------------------------
 
 /** Prefix of the one-time setup token (`HIVE_SETUP_TOKEN`, or the one the server logs at startup). */
 export const SETUP_TOKEN_PREFIX = 'hive_setup_';
@@ -79,8 +75,6 @@ export interface AuthTokenResponse {
   user: User;
 }
 
-// ---- core api ---------------------------------------------------------------------------------
-
 export type MeResponse = Me;
 
 export const createProjectBodySchema = z.object({
@@ -102,8 +96,6 @@ export const updateProjectBodySchema = z.object({
   archived: z.boolean().optional(),
 });
 export type UpdateProjectBody = z.input<typeof updateProjectBodySchema>;
-
-// ---- project repositories (PLQ-451, D36) ----------------------------------------------------
 
 export const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const PROJECT_REPO_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;

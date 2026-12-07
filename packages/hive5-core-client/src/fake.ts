@@ -168,8 +168,6 @@ export class FakeCore {
     };
   }
 
-  // ---- transports --------------------------------------------------------------------------------
-
   /** In-memory connection (client end). */
   connect(): Duplex {
     const [client, server] = duplexPair();
@@ -220,8 +218,6 @@ export class FakeCore {
     this.#servers = [];
   }
 
-  // ---- inspection --------------------------------------------------------------------------------
-
   get headSeq(): number {
     return this.#seq;
   }
@@ -258,8 +254,6 @@ export class FakeCore {
     });
   }
   readonly #waiters = new Set<(e: CoreEvent) => void>();
-
-  // ---- connection handling -----------------------------------------------------------------------
 
   #accept(stream: Duplex): void {
     const conn: Connection = { id: `c_${randomUUID().slice(0, 8)}`, stream, hello: false, subscriptions: new Map(), attachments: new Map() };
@@ -325,8 +319,6 @@ export class FakeCore {
   #notify<M extends keyof CoreNotificationMap>(conn: Connection, method: M, params: CoreNotificationMap[M]): void {
     this.#write(conn, { jsonrpc: '2.0', method, params });
   }
-
-  // ---- methods -----------------------------------------------------------------------------------
 
   #handle(conn: Connection, method: string, p: Record<string, unknown>): { result: unknown; after?: () => void } {
     const r = <M extends CoreMethod>(_m: M, result: CoreMethods[M]['result'], after?: () => void) => ({ result, ...(after ? { after } : {}) });
@@ -668,8 +660,6 @@ export class FakeCore {
     return { result: { format: 'events', events: page, nextSeq: page.at(-1)?.seq ?? fromSeq, more: after.length > page.length } };
   }
 
-  // ---- agent turns -------------------------------------------------------------------------------
-
   #startTurn(s: SessionState, input: string, mode: SessionSendMode | 'start' | 'recovery'): void {
     const a = s.agent!;
     const info = s.session.agent!;
@@ -792,8 +782,6 @@ export class FakeCore {
     pa.resolve({ decision, message });
   }
 
-  // ---- terminals ---------------------------------------------------------------------------------
-
   #termInput(s: SessionState, data: string): void {
     const t = s.terminal!;
     for (const ch of data) {
@@ -894,8 +882,6 @@ export class FakeCore {
       this.#event(s, 'terminal.control', { controller: null });
     }
   }
-
-  // ---- state & events ----------------------------------------------------------------------------
 
   #setStatus(s: SessionState, status: CoreSessionStatus, reason: string | null): void {
     const previous = s.session.status;

@@ -323,7 +323,6 @@ describe('instruction proposals (F8)', () => {
     expect(agent.body.agent.instructions).toContain('4 sentences');
     const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${agentId} ORDER BY created_at`;
     expect(audit.map((r) => r.action)).toEqual(expect.arrayContaining(['agent.instructions.proposed', 'agent.instructions.proposal.accepted']));
-    // decided once
     expect((await api('POST', `/api/agents/proposals/${p!.id}/decide`, ala.token, { decision: 'reject' })).status).toBe(409);
   });
 

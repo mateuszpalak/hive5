@@ -147,9 +147,7 @@ export function extractJsonBlock(text: string): JsonObject | null {
   return null;
 }
 
-// ---------------------------------------------------------------------------------------------
 // start / end / condition
-// ---------------------------------------------------------------------------------------------
 
 export const startExecutor: Executor = async (ec) => ({ status: 'succeeded', output: { context: ec.run.context } });
 
@@ -172,10 +170,6 @@ export const conditionExecutor: Executor = async (ec) => {
     return { status: 'failed', error: `Expression error: ${errMsg(err)}` };
   }
 };
-
-// ---------------------------------------------------------------------------------------------
-// agent
-// ---------------------------------------------------------------------------------------------
 
 export function describeEvent(ev: AgentRunEvent): string | null {
   switch (ev.type) {
@@ -610,9 +604,7 @@ export const agentExecutor: Executor = async (ec) => {
   return { status: 'failed', error: lastError };
 };
 
-// ---------------------------------------------------------------------------------------------
 // decision (PLQ-561, D57): an advisory decision point, never a gate
-// ---------------------------------------------------------------------------------------------
 
 export interface DecisionRecommendation {
   key: ChoiceKey;
@@ -764,9 +756,7 @@ export const decisionExecutor: Executor = async (ec) => {
   }
 };
 
-// ---------------------------------------------------------------------------------------------
 // action (app plugins + built-in hive.* actions)
-// ---------------------------------------------------------------------------------------------
 
 /** Runs an action of an installed app (marketplace decrypts the settings and loads the plugin). */
 async function runAppAction(ec: ExecContext, action: string, params: JsonObject): Promise<JsonObject> {
@@ -1057,10 +1047,6 @@ export const actionExecutor: Executor = async (ec) => {
   return { status: 'failed', error: lastError || 'The action failed' };
 };
 
-// ---------------------------------------------------------------------------------------------
-// approval gate
-// ---------------------------------------------------------------------------------------------
-
 export async function resolveApprovers(ctx: ModuleContext, run: RunRow, spec: unknown, scope?: Record<string, unknown>): Promise<Id[]> {
   const members = await ctx.identity.listMembers(run.orgId);
   const memberIds = new Set(members.map((m) => m.userId));
@@ -1200,10 +1186,6 @@ export const approvalExecutor: Executor = async (ec) => {
   }
   return { status: 'blocked', meta: { approvalId: approval.id } };
 };
-
-// ---------------------------------------------------------------------------------------------
-// human task
-// ---------------------------------------------------------------------------------------------
 
 export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
   const title = s(ec.input['title']) || ec.node.label || 'Task from a workflow';

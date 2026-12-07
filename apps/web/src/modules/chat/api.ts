@@ -143,7 +143,6 @@ export const chatApi = {
   saveKnowledge: (messageId: Id, body: { scope: 'org' | 'project' | 'user'; projectId?: Id; title?: string; note?: string; tags?: string[]; includeThread: boolean }) =>
     api.post<{ doc: KnowledgeDoc }>(`${B}/messages/${messageId}/knowledge`, body).then((r) => r.doc),
 
-  // ---- PLQ-407: tabs of private conversations --------------------------------------------------
   conversations: (channelId: Id) => api.get<ConversationList>(`${B}/channels/${channelId}/conversations`),
   createConversation: (channelId: Id, title?: string) =>
     api.post<{ conversation: ChatConversationSummary }>(`${B}/channels/${channelId}/conversations`, title ? { title } : {}).then((r) => r.conversation),
@@ -153,7 +152,6 @@ export const chatApi = {
   /** PLQ-436: "Continue in Hive5": an imported Claude Code conversation goes on with the agent */
   continueImport: (id: Id) => api.post<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}/continue`, {}).then((r) => r.conversation),
 
-  // ---- v3 (PLAN §15.1 p.2, p.5, p.6) ---------------------------------------------------------
   /** "Extend": restart the inactivity countdown of a temporary channel */
   extendChannel: (id: Id, ttlDays?: number) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/extend`, ttlDays ? { ttlDays } : {}).then((r) => r.channel),
   /** my notification level (null = default for the kind) */

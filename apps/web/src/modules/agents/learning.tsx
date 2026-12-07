@@ -69,8 +69,6 @@ export function LearningRealtime() {
   return null;
 }
 
-// ---- proposal card ------------------------------------------------------------------------------
-
 /** an instructions proposal: a quiet card (faint stroke, radius 12, 13 px, no shadow; D70) */
 export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal: AgentInstructionProposal; highlighted?: boolean; onDecided?: () => void }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
@@ -236,8 +234,6 @@ export function ProposalDecisionSlot({ decision, onDecided }: DecisionSlotProps)
   return <ProposalCard proposal={q.data} onDecided={onDecided} />;
 }
 
-// ---- ratings for the owner ----------------------------------------------------------------------
-
 export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {
   const router = useRouter();
   const q = useQuery({
@@ -313,8 +309,6 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
     </ListSection>
   );
 }
-
-// ---- reply style ------------------------------------------------------------------------------
 
 export function useReplyStyle(): [AgentReplyStyle | null, (s: AgentReplyStyle | null) => void] {
   const { settings, updateSettings } = useSession();

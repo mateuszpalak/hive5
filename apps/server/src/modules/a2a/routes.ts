@@ -25,7 +25,6 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
     return agent;
   };
 
-  // ---- exposed Hive5 agents ----------------------------------------------------------------
   ctx.app.get('/exposures', member, async (req) => ({ agents: await service.listExposures(ctx.auth.org(req).id) }));
 
   ctx.app.put('/exposures/:agentId', admin, async (req) => {
@@ -42,7 +41,6 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
     return { card: await service.previewCard(agentId) };
   });
 
-  // ---- remote agents ----------------------------------------------------------------------
   ctx.app.get('/remote-agents', member, async (req) => ({ remoteAgents: await service.remote.list(ctx.auth.org(req).id) }));
 
   ctx.app.get('/mentionables', member, async (req) => ({ remoteAgents: await service.mentionables(ctx.auth.org(req).id) }));

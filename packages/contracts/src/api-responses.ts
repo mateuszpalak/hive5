@@ -49,8 +49,6 @@ function exhaustive<U extends string>() {
 const nullableId = idSchema.nullable();
 const nullableDate = isoDateSchema.nullable();
 
-// ---- identity ---------------------------------------------------------------------------------
-
 export const userSchema = conforms<User>()(
   z.looseObject({
     id: idSchema,
@@ -97,8 +95,6 @@ export const authConfigResponseSchema = conforms<AuthConfigResponse>()(
     version: z.string().max(80),
   }),
 );
-
-// ---- chat -------------------------------------------------------------------------------------
 
 const memberKind = tolerantEnum(['user', 'agent'], 'user');
 
@@ -231,8 +227,6 @@ export interface ChatMessagesPage {
   hasMore: boolean;
 }
 export const chatMessagesPageSchema = conforms<ChatMessagesPage>()(z.looseObject({ messages: z.array(chatMessageSchema), hasMore: z.boolean() }));
-
-// ---- agents -----------------------------------------------------------------------------------
 
 const statusLineSchema = conforms<AgentStatusLine>()(
   z.looseObject({ emoji: z.string().max(64).nullable(), text: z.string().max(1000), expiresAt: nullableDate, setAt: isoDateSchema, runId: nullableId }),
@@ -472,8 +466,6 @@ export const agentRunDetailResponseSchema = conforms<AgentRunDetailResponse>()(
     worktree: z.boolean().optional(),
   }),
 );
-
-// ---- team -------------------------------------------------------------------------------------
 
 export const teamSettingsSchema = conforms<TeamSettings>()(
   z.looseObject({

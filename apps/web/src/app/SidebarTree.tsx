@@ -51,8 +51,6 @@ function focusRow(el: Element | null | undefined) {
   if (el instanceof HTMLElement) el.focus();
 }
 
-// ---- root --------------------------------------------------------------------------------------
-
 export interface TreeContainer {
   id: string;
   kind: TreeGroupKind;
@@ -217,8 +215,6 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
     </DndContext>
   );
 }
-
-// ---- group -------------------------------------------------------------------------------------
 
 export interface SidebarTreeGroupProps {
   id: string;
@@ -391,8 +387,6 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (name: stri
   );
 }
 
-// ---- row ---------------------------------------------------------------------------------------
-
 export interface SidebarTreeItemProps {
   id: string;
   groupId: string;
@@ -530,8 +524,6 @@ export function SidebarTreeMore({ hidden, expanded, onToggle }: { hidden: number
     </div>
   );
 }
-
-// ---- menus -------------------------------------------------------------------------------------
 
 export interface GroupCopy {
   /** "Move to category" */
