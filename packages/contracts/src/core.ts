@@ -84,6 +84,11 @@ export interface CoreRunnerInfo {
   projects: Record<Id, string>;
   /** PLQ-455 (D36): project repository id → local path (runner config); absent on a daemon before PLQ-455 */
   repos?: Record<Id, string>;
+  /**
+   * How many runs the device takes at once (`runner.json` `maxConcurrentRuns`, default 2, 1…64);
+   * one more is rejected `busy`. Absent / null on a daemon that does not report it.
+   */
+  maxConcurrentRuns?: number | null;
 }
 
 /** Labels hive5-core sessions created for Hive5 runs carry (filters, recovery). */

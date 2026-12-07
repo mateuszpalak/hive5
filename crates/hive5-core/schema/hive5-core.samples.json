@@ -75,7 +75,8 @@
             },
             "repos": {
               "r_1": "/home/ala/payments"
-            }
+            },
+            "maxConcurrentRuns": 2
           },
           "isolation": {
             "runAs": false,
@@ -701,7 +702,8 @@
             },
             "repos": {
               "r_1": "/home/ala/payments"
-            }
+            },
+            "maxConcurrentRuns": 2
           }
         }
       }

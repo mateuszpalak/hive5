@@ -2760,6 +2760,12 @@
             "type": "string"
           },
           "description": "PLQ-455 (D36): project repository id → local path"
+        },
+        "maxConcurrentRuns": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "how many runs this device takes at once (`runner.json` `maxConcurrentRuns`, default 2,\n1…64); a further `run.start` is rejected `busy`"
         }
       },
       "required": [
@@ -2770,7 +2776,8 @@
         "connectedAt",
         "activeRuns",
         "projects",
-        "repos"
+        "repos",
+        "maxConcurrentRuns"
       ]
     },
     "IsolationInfo": {
