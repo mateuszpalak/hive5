@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListGroup, ListSection, PageHeader, SectionToolbar, Select, Spinner, Tabs, toast } from '@/ui';
+import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListGroup, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
 import { guardMessages } from './guard.messages';
@@ -250,18 +250,41 @@ export function OrgAutonomyCard() {
 /** `''` = the inherited level */
 export type RunAutonomyChoice = AutonomyLevel | '';
 
-export function RunAutonomySelect({ value, onChange, place }: { value: RunAutonomyChoice; onChange: (v: RunAutonomyChoice) => void; place: AutonomyPlaceQuery }) {
+/**
+ * D84: the level of one run as a chip of the start field's bar (like the conversation's chip in the
+ * chat composer): the inherited level, or Ask / Auto / Full for this run (Full still asks for
+ * press-and-hold on "Run").
+ */
+export function RunAutonomyChip({ value, onChange, place }: { value: RunAutonomyChoice; onChange: (v: RunAutonomyChoice) => void; place: AutonomyPlaceQuery }) {
   const query = useAutonomy(place);
   if (!useAutonomySupported()) return null;
+  const inherited = query.data ? query.data.label : t('autonomy.asUsual');
+  const items: MenuItem[] = [
+    { label: t('autonomy.runDefault', { label: inherited }), onSelect: () => onChange('') },
+    { type: 'separator' },
+    ...(['ask', 'auto', 'full'] as const).map((l) => ({ label: AUTONOMY_LEVEL_LABEL[l].label, hint: levelInfo(l).title, onSelect: () => onChange(l) })),
+  ];
+  const full = value === 'full';
   return (
-    <Select value={value} onChange={(e) => onChange(e.target.value as RunAutonomyChoice)} aria-label={t('autonomy.runLabel')} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none">
-      <option value="">{t('autonomy.runDefault', { label: query.data ? query.data.label : t('autonomy.asUsual') })}</option>
-      {(['ask', 'auto', 'full'] as const).map((l) => (
-        <option key={l} value={l}>
-          {t('autonomy.runOption', { label: AUTONOMY_LEVEL_LABEL[l].label, title: levelInfo(l).title.toLowerCase() })}
-        </option>
-      ))}
-    </Select>
+    <Menu
+      align="end"
+      items={items}
+      trigger={(p) => (
+        <button
+          type="button"
+          {...p}
+          aria-label={t('autonomy.runLabel')}
+          title={t('autonomy.runLabel')}
+          data-testid="start-autonomy"
+          className="inline-flex min-h-control-sm max-w-full shrink-0 items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-control-md"
+        >
+          <Badge tone={full ? 'warning' : 'neutral'} dot={false} className="max-w-full">
+            {full ? <ShieldAlert aria-hidden className="text-muted" /> : <Gauge aria-hidden />}
+            <span className="truncate">{value ? AUTONOMY_LEVEL_LABEL[value].label : inherited}</span>
+          </Badge>
+        </button>
+      )}
+    />
   );
 }
 

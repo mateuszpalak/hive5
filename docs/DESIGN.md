@@ -481,6 +481,8 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   label, then Send. A DM between people keeps the one-row field. Above the field a quiet row of 12 px
   muted text buttons (D83) says where the agents work: the project, the repository ("Automatic") and my
   device ("Preferred device"), each opening a menu; no fill, no border, it scrolls sideways on phones.
+  The agent page's "Start a run" field uses the same row, field and bar (D84): "Plan", "Wait for me",
+  the level of this run, the model and "Run".
 - **Working.** A reply being written shows a shimmering status word ("Working…" before the first word,
   "Drafting…" while the text streams; `text-shimmer`: a brighter band moves across the muted text in a
   2 s loop, plain muted text under reduced motion). The agent's bee in that row moves (see "The living

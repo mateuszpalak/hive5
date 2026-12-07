@@ -2482,3 +2482,21 @@ follows in code and product), **links**.
   `docs/DESIGN.md` ("Composer") and `docs/ARCHITECTURE.md` (slots) say so. Changing the model per
   message stays out (D82).
 - **Links:** D82, D60, D65, D36, PLQ-436.
+
+<a id="d84"></a>
+## D84 (2026-12-08) The agent page's "Start a run" field looks like the chat composer
+
+- **Context:** the owner, 2026-12-08 (chat, no Linear issue), after D82 and D83 shipped: "on the
+  Agents view there is an input and it does not have the changes from the chat". The agent page
+  started a run from a plain text box in a well, with selects (repository, device, level) and
+  checkboxes ("Plan first", "Wait for me") under it.
+- **Decision:** the agent page's start field uses the same parts as the chat composer: above it the
+  where row (the project from the top bar, a repository, my device; the transitional server mode
+  also offers "Hive5 server", D60 h2), the rounded field, and a bar under it with "Plan" (⇧Tab;
+  fixed on when the agent always plans first), "Wait for me", the level of **this run** as a chip
+  with a menu (inherited, Ask, Auto, Full; Full still asks for press-and-hold on "Run"), the model
+  and "Run" (Ctrl/⌘+Enter). Here the choices belong to this one run and are not remembered, as
+  before. "Decide and report" stays a section under the field.
+- **Consequences:** `RunAutonomySelect` is replaced by `RunAutonomyChip`; `WhereRow` and
+  `BarToggle` are shared by the chat composer and the agent page. No server change.
+- **Links:** D82, D83, D63, D69.

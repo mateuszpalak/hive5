@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { Bot, FolderKanban, Laptop, Pencil, Pin, PinOff, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { Bot, Hourglass, Laptop, ListChecks, Pencil, Pin, PinOff, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
 import {
   checkDecideAndReport,
@@ -8,11 +8,11 @@ import {
   DecideAndReportFields,
   decideAndReportMessages,
   PublishButton,
-  RunnerSelect,
   RunnerSettingsLink,
   runnerLabel,
   ServerSandboxWarning,
   useProjectRepos,
+  useServerAgents,
   useRunnerDeviceList,
   useServerCapability,
   pinAgentLabel,
@@ -20,33 +20,17 @@ import {
   useSession,
   type PlanContext,
 } from '@/shell';
-import {
-  Badge,
-  Button,
-  cn,
-  EmptyState,
-  shortcutTooltip,
-  HoldButton,
-  ListEmpty,
-  ListGroup,
-  ListRow,
-  ListSection,
-  Markdown,
-  Select,
-  SettingsWell,
-  Spinner,
-  StatusText,
-  Textarea,
-  agentStatus,
-  toast,
-} from '@/ui';
+import { Badge, Button, EmptyState, shortcutTooltip, HoldButton, ListEmpty, ListGroup, ListRow, ListSection, Markdown, Spinner, StatusText, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
 import { providerPlanSupport } from './plan-first';
 import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
 import { AgentPermissionRulesCard } from './permission-rules';
-import { AutonomyCard, RunAutonomySelect, type RunAutonomyChoice } from './autonomy';
+import { AutonomyCard, RunAutonomyChip, type RunAutonomyChoice } from './autonomy';
+import { WhereRow } from './composer-context';
+import { composerMessages } from './composer.messages';
+import { BarToggle } from './composer-tools';
 import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentSetupCard, AgentSetupResume } from './AgentSetup';
@@ -136,7 +120,7 @@ function RunRow({ run }: { run: AgentRunDetails }) {
 }
 
 function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped to put the cursor in the prompt (setup checklist "First task") */ focusSignal?: number }) {
-  const { project, settings } = useSession();
+  const { project, settings, user } = useSession();
   // PLQ-617 (D67 b1): "Wait for me" for this run; the person's default from Settings → Agents
   const resumeServer = useServerCapability('run-resume-window') === true;
   const [waitForMe, setWaitForMe] = useState(() => runEndOf(settings).mode === 'wait');
@@ -151,6 +135,10 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const { repos } = useProjectRepos(repoServer && projectId ? projectId : null);
   const [repoId, setRepoId] = useState('');
   const repoValue = repos.some((r) => r.id === repoId) ? repoId : '';
+  // D84: my own devices for the "where" row (I pay for the run, D60 c1)
+  const ownDevices = (useRunnerDeviceList().data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
+  const serverAgents = useServerAgents();
+  const shellRunnerServer = tr('start.server');
   // PLQ-433: "Plan first" for this run (an agent that always plans first cannot be switched off here)
   const [planFirst, setPlanFirst] = useState(false);
   const providers = useAgentOptions().data?.providers;
@@ -240,91 +228,92 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
         {tr('start.run')}
       </Button>
     );
-  // a flat section, the form in a well; "Run" is the well's footer action (D69, D63)
+  const planAvailable = planServer && !decideOn && planSupport.status === 'supported';
+  // D84: the start field looks like the chat composer (D82, D83): where it runs above, the field,
+  // a bar under it with "Plan", "Wait for me", the level of this run, the model and "Run"
   return (
     <ListSection title={tr('start.title')} description={providerName ? tr('start.description', { provider: providerName }) : tr('start.descriptionAi')}>
-      <SettingsWell
-        as="form"
+      <form
         aria-label={tr('start.title')}
+        className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
-        actions={runButton}
-        actionsStart={
-          // D65: the only default for where a run goes is the preferred device in Settings → Devices
-          !runner && (
-            <span>
-              {tr('start.whereHelp')} <RunnerSettingsLink />.
-            </span>
-          )
-        }
       >
-        <Textarea
-          ref={promptRef}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          placeholder={tr('start.placeholder', { name: agent.name })}
-          className="min-h-28"
-          aria-label={tr('start.label')}
-        />
-        {decideAvailable && <DecideAndReportFields draft={decide} onChange={setDecide} plan={planContext} errors={decideCheck.errors} />}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* read only: the project comes from the top bar switcher */}
-          <span className="inline-flex h-control-md max-w-full min-w-0 items-center gap-1.5 px-1 text-sm text-muted" title={tr('start.projectHint')} data-testid="start-project">
-            <FolderKanban className="size-4 shrink-0" aria-hidden />
-            <span className="truncate">{project ? tr('start.inProject', { name: project.name }) : tr('start.noProject')}</span>
-          </span>
-          {repos.length > 0 && (
-            <Select
-              value={repoValue}
-              onChange={(e) => setRepoId(e.target.value)}
-              className="w-auto max-w-full min-w-40 flex-1 sm:flex-none"
-              aria-label={tr('start.repo')}
-              title={tr('start.repoTitle')}
-            >
-              <option value="">{tr('start.noRepo')}</option>
-              {repos.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                  {r.primary && repos.length > 1 ? tr('start.primary') : ''}
-                </option>
-              ))}
-            </Select>
-          )}
-          <RunnerSelect value={runner} onChange={setRunner} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label={tr('start.where')} />
-          <RunAutonomySelect value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
-          {planServer && !decideOn && (
-            <label
-              className={cn('inline-flex h-control-md items-center gap-2 rounded-lg px-1 text-sm', planSupport.status === 'unsupported' && 'text-muted')}
-              title={planSupport.status === 'unsupported' ? planSupport.reason : agent.planFirst ? tr('start.alwaysPlan') : tr('start.planHint')}
-            >
-              <input
-                type="checkbox"
-                className="size-4 accent-accent"
-                checked={planFirstOn && planSupport.status === 'supported'}
-                disabled={Boolean(agent.planFirst) || planSupport.status === 'unsupported'}
-                onChange={(e) => setPlanFirst(e.target.checked)}
-              />
-              {tr('start.planFirst')}
-            </label>
-          )}
-          {resumeServer && (
-            <label className="inline-flex h-control-md items-center gap-2 rounded-lg px-1 text-sm" title={tr('start.waitForMeHint')}>
-              <input type="checkbox" className="size-4 accent-accent" checked={waitForMe} onChange={(e) => setWaitForMe(e.target.checked)} data-testid="start-wait-for-me" />
-              {tr('start.waitForMe')}
-            </label>
+        <div>
+          <div className="mb-1 flex min-w-0 items-center gap-0.5 overflow-x-auto px-1.5" data-testid="start-where">
+            <WhereRow
+              project={project ?? { name: tr('start.noProject') }}
+              repos={repos}
+              repoId={repoValue || undefined}
+              onRepo={(id) => setRepoId(id ?? '')}
+              devices={ownDevices}
+              runnerTarget={runner ?? undefined}
+              onDevice={(target) => setRunner(target ?? null)}
+              server={serverAgents || runner === 'server' ? { label: shellRunnerServer } : null}
+            />
+          </div>
+          <div className="rounded-4xl border border-border bg-surface p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong focus-within:ring-[3px] focus-within:ring-ring/15 hover:border-border-strong">
+            <textarea
+              ref={promptRef}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  submit();
+                  return;
+                }
+                // D82: ⇧Tab switches "Plan" for this run, as in the chat composer
+                if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && planAvailable && !agent.planFirst) {
+                  e.preventDefault();
+                  setPlanFirst((v) => !v);
+                }
+              }}
+              placeholder={tr('start.placeholder', { name: agent.name })}
+              aria-label={tr('start.label')}
+              rows={3}
+              className="max-h-[min(20rem,45dvh)] min-h-20 w-full resize-none bg-transparent px-2.5 pt-1.5 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:text-subtle pointer-coarse:text-base"
+            />
+            <div className="flex flex-wrap items-center gap-1" data-testid="start-bar">
+              {planServer && !decideOn && planSupport.status === 'supported' && (
+                <BarToggle
+                  icon={<ListChecks />}
+                  label={composerMessages.t('plan')}
+                  on={planFirstOn}
+                  fixed={Boolean(agent.planFirst)}
+                  title={agent.planFirst ? tr('start.alwaysPlan') : tr('start.planHint')}
+                  keys={composerMessages.t('planShortcut')}
+                  testId="start-plan"
+                  onToggle={() => setPlanFirst((v) => !v)}
+                />
+              )}
+              {resumeServer && (
+                <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />
+              )}
+              <div className="ml-auto flex min-w-0 items-center gap-1">
+                <RunAutonomyChip value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
+                {agent.model && (
+                  <span className="hidden max-w-40 truncate px-2 text-xs text-muted sm:inline" title={agent.model}>
+                    {agent.model}
+                  </span>
+                )}
+                {runButton}
+              </div>
+            </div>
+          </div>
+          {/* D65: the only default for where a run goes is the preferred device in Settings → Devices */}
+          {!runner && (
+            <p className="mt-1.5 px-2 text-xs text-muted">
+              {tr('start.whereHelp')} <RunnerSettingsLink />.
+            </p>
           )}
         </div>
+        {decideAvailable && <DecideAndReportFields draft={decide} onChange={setDecide} plan={planContext} errors={decideCheck.errors} />}
         <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
         <AgentNetworkSummary agent={agent} target={runner ?? agent.runnerTarget} project={project} />
-      </SettingsWell>
+      </form>
     </ListSection>
   );
 }
