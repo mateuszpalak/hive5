@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { cloneElement, useEffect, type ReactElement } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ListChecks } from 'lucide-react';
 import { composerOptions, useComposerOptions, type ComposerToolsSlotProps } from '@/shell';
@@ -50,21 +50,59 @@ export function PlanChip({ channelId, composerKey, direct, agentId, canWrite, ar
   const on = fixed || options.planFirst;
   const title = channelDefault ? t('planChannelTitle') : agentDefault ? t('planAgentTitle', { name: agent?.name ?? '' }) : on ? t('planOnTitle') : t('planOffTitle');
   return (
+    <BarToggle
+      icon={<ListChecks />}
+      label={t('plan')}
+      on={on}
+      fixed={fixed}
+      title={title}
+      keys={t('planShortcut')}
+      testId="composer-plan"
+      onToggle={() => composerOptions.set(composerKey, { planFirst: !options.planFirst })}
+    />
+  );
+}
+
+/**
+ * D82, D84: a quiet rounded toggle chip of the composer bar ("Plan", "Wait for me"): honey tint when
+ * on; `fixed` = on and set elsewhere (the tooltip says where), clicking does nothing.
+ */
+export function BarToggle({
+  icon,
+  label,
+  on,
+  fixed = false,
+  title,
+  keys,
+  testId,
+  onToggle,
+}: {
+  icon: ReactElement<{ className?: string }>;
+  label: string;
+  on: boolean;
+  fixed?: boolean;
+  title: string;
+  /** the keyboard shortcut, shown with a mouse on wide screens */
+  keys?: string;
+  testId?: string;
+  onToggle: () => void;
+}) {
+  return (
     <Button
       size="sm"
       variant="ghost"
       aria-pressed={on}
       aria-disabled={fixed || undefined}
       title={title}
-      data-testid="composer-plan"
+      data-testid={testId}
       onClick={() => {
-        if (!fixed) composerOptions.set(composerKey, { planFirst: !options.planFirst });
+        if (!fixed) onToggle();
       }}
-      className={cn('shrink-0 rounded-full px-2.5', on ? 'bg-accent-soft text-fg hover:bg-accent-soft' : 'text-muted', fixed && 'cursor-default')}
+      className={cn('shrink-0 rounded-full px-2.5 [&_svg]:size-4', on ? 'bg-accent-soft text-fg hover:bg-accent-soft' : 'text-muted', fixed && 'cursor-default', on && '[&_svg]:text-accent-hover')}
     >
-      <ListChecks className={cn('size-4', on && 'text-accent-hover')} aria-hidden />
-      {t('plan')}
-      {!fixed && <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted pointer-fine:sm:inline">{t('planShortcut')}</kbd>}
+      {cloneElement(icon, { 'aria-hidden': true } as never)}
+      {label}
+      {keys && !fixed && <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted pointer-fine:sm:inline">{keys}</kbd>}
     </Button>
   );
 }
