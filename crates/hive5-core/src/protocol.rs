@@ -892,6 +892,7 @@ pub fn sample_frames() -> Vec<Value> {
         active_runs: 1,
         projects: BTreeMap::from([("p_1".to_string(), "/home/ala/repo".to_string())]),
         repos: BTreeMap::from([("r_1".to_string(), "/home/ala/payments".to_string())]),
+        max_concurrent_runs: 2,
     };
     let daemon = DaemonInfo {
         version: "0.2.0".into(),

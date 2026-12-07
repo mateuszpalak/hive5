@@ -540,6 +540,9 @@ pub struct CoreRunnerInfo {
     pub projects: BTreeMap<String, String>,
     /// PLQ-455 (D36): project repository id → local path
     pub repos: BTreeMap<String, String>,
+    /// how many runs this device takes at once (`runner.json` `maxConcurrentRuns`, default 2,
+    /// 1…64); a further `run.start` is rejected `busy`
+    pub max_concurrent_runs: u32,
 }
 
 impl CoreRunnerInfo {
@@ -553,6 +556,7 @@ impl CoreRunnerInfo {
             active_runs: 0,
             projects: BTreeMap::new(),
             repos: BTreeMap::new(),
+            max_concurrent_runs: crate::runner::DEFAULT_MAX_RUNS,
         }
     }
 }

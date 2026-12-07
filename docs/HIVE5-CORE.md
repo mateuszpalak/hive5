@@ -1292,7 +1292,10 @@ and the core runner then uses only v1 messages (no seq/ack, no resume, approvals
 repos: { <repoId>: "/abs/repo/path" }, maxConcurrentRuns (default 2), enabled }`; the device token lives in `runner.token` (0600);
 desktop: written through `runner.configure` (the Tauri side may additionally keep it in the OS
 keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
-`disabled|connecting|online|offline|unauthorized|revoked`, lastError, activeRuns, projects, repos).
+`disabled|connecting|online|offline|unauthorized|revoked`, lastError, activeRuns, projects, repos,
+maxConcurrentRuns: the limit in force, default 2, clamped to 1…64; absent from daemons before it was
+added). `runner.configure {maxConcurrentRuns}` stores a new limit and reconnects (like a changed
+mapping); runs still going keep running, and a `run.start` past the limit is `run.rejected {busy}`.
 
 **Repository paths (PLQ-455, D36).** A project has 0..N repositories (`project_repos`), so the
 device maps a local path per **repository**: `repos { <repoId>: path }`, set with

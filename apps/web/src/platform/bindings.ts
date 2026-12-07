@@ -342,6 +342,8 @@ export type CoreRunnerInfo_Deserialize = {
 	projects?: { [key in string]: string },
 	/**  project repository id → local repository path (runner config, PLQ-455) */
 	repos?: { [key in string]: string },
+	/**  how many runs the device takes at once (absent from an older daemon) */
+	maxConcurrentRuns?: number | null,
 };
 
 /**  `CoreRunnerInfo` in `@hive/contracts`. */
@@ -356,6 +358,8 @@ export type CoreRunnerInfo_Serialize = {
 	projects: { [key in string]: string },
 	/**  project repository id → local repository path (runner config, PLQ-455) */
 	repos: { [key in string]: string },
+	/**  how many runs the device takes at once (absent from an older daemon) */
+	maxConcurrentRuns: number | null,
 };
 
 /**  `CoreRunnerState` in `@hive/contracts`. */

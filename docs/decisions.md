@@ -2391,3 +2391,27 @@ follows in code and product), **links**.
   slot `agents.device.sessions` (props `{ deviceId }`) and the shared `SidebarDetailLink` row.
   Chat, Tasks and Agents are the sections that nest lists; every other section keeps its tabs (D59).
 - **Links:** D9, D11, D12, D46, D54, D59, D60.
+
+<a id="d81"></a>
+## D81 (2026-12-07) How many agents run at once on this computer is a setting of the desktop app
+
+- **Context:** the owner, 2026-12-07 (chat, no Linear issue): asked whether one agent can run
+  several separate sessions at once (yes: every run is its own session, parallel runs in one
+  repository get their own temporary worktree, PLQ-611), learned that a device takes at most 2 runs
+  at once (Hive5 Core `runner.json` `maxConcurrentRuns`, editable only by hand) and asked for it to
+  be settable in the app's settings.
+- **Decision:**
+  - Settings → Devices → "This computer" (desktop app, paired) has "Agents at once on this
+    computer": 1 to 10 runs, default 2 (a larger value already stored, Core allows up to 64, stays
+    listed). It counts every run on the device, whatever agent it belongs to.
+  - Saving goes through `runner.configure {maxConcurrentRuns}` and keeps "Share this device" as it
+    is. The runner reconnects like after a changed repository path; runs that are going keep going.
+  - A run past the limit is still refused by the device as busy (no queue); queueing is not
+    decided here.
+  - Other devices (a VPS runner) keep their limit in their own `runner.json`; changing it from
+    another device's app is not part of this.
+- **Consequences:** `runner.status` / `runner.configure` report `maxConcurrentRuns` (the limit in
+  force; absent from older daemons, then the app shows the default 2): `docs/HIVE5-CORE.md`,
+  the OpenRPC / JSON schemas, `CoreRunnerInfo` in `@hive/contracts`, the Tauri `CoreRunnerInfo`
+  and the generated bindings.
+- **Links:** D60, PLQ-611.
