@@ -30,8 +30,11 @@ export function serverText(i18n: ServerMessage | null | undefined, fallback: str
   return serverMessageText(i18n?.key, i18n?.params, fallback);
 }
 
-/** The body of a system chat message in the active language (`metadata.i18n`), else its stored body. */
-export function systemMessageBody(message: { body: string; metadata?: unknown }): string {
-  const i18n = systemMessageI18n(message.metadata);
+/**
+ * The body of a system chat message in the active language (`metadata.i18n`, or the viewer's own
+ * version in `metadata.i18nFor`), else its stored body.
+ */
+export function systemMessageBody(message: { body: string; metadata?: unknown }, viewerId?: string): string {
+  const i18n = systemMessageI18n(message.metadata, viewerId);
   return i18n ? serverMessageText(i18n.key, i18n.params, message.body) : message.body;
 }

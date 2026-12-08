@@ -69,13 +69,17 @@ export interface TeamServiceImpl extends TeamService {
   sweep(): Promise<void>;
 }
 
-/** PLQ-490: the handoff request DM to the executor (the agent and the scope only when known). */
-export function handoffRequestMessage(h: { title: string; agent: string | null; scope: string | null; url: string }): ServerMessage {
+/**
+ * PLQ-490: the handoff request DM (the agent and the scope only when known). The executor reads
+ * "Accept or reject"; the requester reads `sent` ("Handoff request sent", waiting for an answer),
+ * because only the executor decides.
+ */
+export function handoffRequestMessage(h: { title: string; agent: string | null; scope: string | null; url: string }, sent = false): ServerMessage {
   const { title, url } = h;
-  if (h.agent && h.scope) return sm('notice.handoffRequestAgentScope', { title, agent: h.agent, scope: h.scope, url });
-  if (h.agent) return sm('notice.handoffRequestAgent', { title, agent: h.agent, url });
-  if (h.scope) return sm('notice.handoffRequestScope', { title, scope: h.scope, url });
-  return sm('notice.handoffRequest', { title, url });
+  if (h.agent && h.scope) return sm(sent ? 'notice.handoffSentAgentScope' : 'notice.handoffRequestAgentScope', { title, agent: h.agent, scope: h.scope, url });
+  if (h.agent) return sm(sent ? 'notice.handoffSentAgent' : 'notice.handoffRequestAgent', { title, agent: h.agent, url });
+  if (h.scope) return sm(sent ? 'notice.handoffSentScope' : 'notice.handoffRequestScope', { title, scope: h.scope, url });
+  return sm(sent ? 'notice.handoffSent' : 'notice.handoffRequest', { title, url });
 }
 
 export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
@@ -111,7 +115,8 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
 
   /** a DM between the two people with the request (best effort: chat is optional) */
   /** PLQ-490: an English body plus `metadata.i18n`, so both people read it in their own language */
-  async function dm(orgId: Id, from: Id, to: Id, message: ServerMessage): Promise<void> {
+  /** `forSender`: the sender's own version of the message (`metadata.i18nFor`), e.g. "request sent" */
+  async function dm(orgId: Id, from: Id, to: Id, message: ServerMessage, forSender?: ServerMessage): Promise<void> {
     const chat = ctx.services.optional('chat');
     if (!chat) return;
     try {
@@ -123,8 +128,9 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         ],
         createdBy: from,
       });
-      const i18n: JsonObject = message.params ? { key: message.key, params: { ...message.params } } : { key: message.key };
-      await chat.postMessage({ channelId, author: { kind: 'system' }, body: renderServerMessage('en', message), orgId, onBehalfOf: from, metadata: { team: 'handoff', i18n } });
+      const asJson = (m: ServerMessage): JsonObject => (m.params ? { key: m.key, params: { ...m.params } } : { key: m.key });
+      const metadata: JsonObject = { team: 'handoff', i18n: asJson(message), ...(forSender && from !== to ? { i18nFor: { [from]: asJson(forSender) } } : {}) };
+      await chat.postMessage({ channelId, author: { kind: 'system' }, body: renderServerMessage('en', message), orgId, onBehalfOf: from, metadata });
     } catch (err) {
       ctx.log.warn({ err }, 'handoff DM failed');
     }
@@ -443,7 +449,8 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         body: [h.source.title, h.estimate].filter(Boolean).join(' · '),
         link: `/team?handoff=${h.id}`,
       });
-      await dm(orgId, requesterId, body.executorId, handoffRequestMessage({ title: h.source.title, agent: h.agentName, scope: h.estimate, url: `/team?handoff=${h.id}` }));
+      const request = { title: h.source.title, agent: h.agentName, scope: h.estimate, url: `/team?handoff=${h.id}` };
+      await dm(orgId, requesterId, body.executorId, handoffRequestMessage(request), handoffRequestMessage(request, true));
       return h;
     },
 

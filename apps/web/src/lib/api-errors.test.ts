@@ -101,6 +101,15 @@ describe('systemMessageBody (PLQ-485)', () => {
     expect(systemMessageBody({ body: 'old notice', metadata: { kind: 'channel_archived' } })).toBe('old notice');
     expect(systemMessageBody({ body: 'newer', metadata: { i18n: { key: 'notice.fromTheFuture' } } })).toBe('newer');
   });
+
+  it('shows the requester of a handoff that it was sent, the executor "Accept or reject"', () => {
+    setLocalePreference('en');
+    const params = { title: 'Report', url: '/team?handoff=1' };
+    const m = { body: 'x', metadata: { team: 'handoff', i18n: { key: 'notice.handoffRequest', params }, i18nFor: { ala: { key: 'notice.handoffSent', params } } } };
+    expect(systemMessageBody(m, 'ala')).toBe('**Handoff request sent** (Team limits): Report\nWaiting for an answer. [Open the request](/team?handoff=1)');
+    expect(systemMessageBody(m, 'bartek')).toBe('**Handoff request** (Team limits): Report\n[Accept or reject](/team?handoff=1)');
+    setLocalePreference('pl');
+  });
 });
 
 describe('server text with a message key (PLQ-490)', () => {

@@ -143,9 +143,16 @@ export interface SystemMessageI18n {
   params?: ServerMessageParams;
 }
 
-/** `metadata.i18n` of a stored message, when it is a known message key. */
-export function systemMessageI18n(metadata: unknown): SystemMessageI18n | null {
+/**
+ * `metadata.i18n` of a stored message, when it is a known message key. A message may carry a
+ * version for one reader in `metadata.i18nFor[<userId>]` (e.g. the person who sent a handoff
+ * request sees "sent", not "Accept or reject"); with `viewerId` that version wins.
+ */
+export function systemMessageI18n(metadata: unknown, viewerId?: string | null): SystemMessageI18n | null {
   if (typeof metadata !== 'object' || metadata === null) return null;
+  const forViewer = viewerId ? (metadata as { i18nFor?: Record<string, unknown> }).i18nFor : undefined;
+  const own = forViewer && typeof forViewer === 'object' ? systemMessageI18n({ i18n: forViewer[viewerId!] }) : null;
+  if (own) return own;
   const raw = (metadata as { i18n?: unknown }).i18n;
   if (!isServerMessage(raw)) return null;
   const params = (raw as { params?: unknown }).params;
