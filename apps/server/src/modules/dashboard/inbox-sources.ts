@@ -121,7 +121,7 @@ export function threadsSource(db: Queryable): InboxContributor {
           tags: [...INBOX_KIND_TAGS.thread_reply],
           title: t(dm ? sm('card.threadInDm', { text }) : sm('card.threadIn', { channel: r.channelName, text })),
           // a system reply (archive notice, handoff, …) in the viewer's language, like the conversation panel
-          preview: `${who}: ${plainText(messageBody(locale, { authorKind: r.lastAuthorKind, body: r.lastBody, metadata: r.lastMetadata }))}`,
+          preview: `${who}: ${plainText(messageBody(locale, { authorKind: r.lastAuthorKind, body: r.lastBody, metadata: r.lastMetadata }, q.userId))}`,
           link: messageLink(r.channelId, r.lastId, r.rootId),
           at: r.lastAt,
           unread: !r.myLastAt || r.lastAt > r.myLastAt,

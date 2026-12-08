@@ -301,7 +301,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
           id: r.authorId,
           name: r.authorName ?? (r.authorKind === 'system' ? 'Hive5' : t(sm('card.unknownAuthor'))),
         },
-        body: r.deletedAt ? t(sm('card.messageDeleted')) : messageBody(who.locale, r).replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
+        body: r.deletedAt ? t(sm('card.messageDeleted')) : messageBody(who.locale, r, who.userId).replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
         createdAt: r.createdAt,
         replyCount: r.replyCount,
       })),

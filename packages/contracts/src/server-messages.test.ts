@@ -83,6 +83,12 @@ describe('server messages (PLQ-485, D42)', () => {
     expect(systemMessageI18n({ i18n: { key: 'no.such.key' } })).toBeNull();
     expect(systemMessageI18n({ kind: 'task_created' })).toBeNull();
     expect(systemMessageI18n(null)).toBeNull();
+    // one reader's own version (metadata.i18nFor) wins for that reader only
+    const both = { i18n: { key: 'notice.handoffRequest', params: { title: 'T', url: '/u' } }, i18nFor: { u1: { key: 'notice.handoffSent', params: { title: 'T', url: '/u' } } } };
+    expect(systemMessageI18n(both, 'u1')?.key).toBe('notice.handoffSent');
+    expect(systemMessageI18n(both, 'u2')?.key).toBe('notice.handoffRequest');
+    expect(systemMessageI18n(both)?.key).toBe('notice.handoffRequest');
+    expect(systemMessageI18n({ ...both, i18nFor: { u1: { key: 'no.such.key' } } }, 'u1')?.key).toBe('notice.handoffRequest');
     expect(isServerMessageKey('toString')).toBe(false);
   });
 });

@@ -289,7 +289,7 @@ export const MessageItem = memo(function MessageItem({
             {timeLabel(m.createdAt)}
           </span>
           <div className="min-w-0 flex-1" data-chat-part="content">
-            <MessageBody body={systemMessageBody(m)} className="text-sm text-muted" />
+            <MessageBody body={systemMessageBody(m, user.id)} className="text-sm text-muted" />
             {!preview && <MessageCards m={m} />}
           </div>
         </div>
