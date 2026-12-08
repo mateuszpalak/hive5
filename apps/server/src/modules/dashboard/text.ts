@@ -18,9 +18,9 @@ export function plainText(body: string, max = 300): string {
 /**
  * A stored chat message's text in the viewer's language (PLQ-485, PLQ-491): a system message with a
  * known `metadata.i18n` is rendered from it; any other message, and a system message without it
- * (older rows), keeps its stored body.
+ * (older rows), keeps its stored body. `viewerId` picks the reader's own version (`metadata.i18nFor`).
  */
-export function messageBody(locale: ServerLocale, m: { authorKind: string; body: string; metadata: unknown }): string {
-  const i18n = m.authorKind === 'system' ? systemMessageI18n(m.metadata) : null;
+export function messageBody(locale: ServerLocale, m: { authorKind: string; body: string; metadata: unknown }, viewerId?: string): string {
+  const i18n = m.authorKind === 'system' ? systemMessageI18n(m.metadata, viewerId) : null;
   return i18n ? renderServerMessage(locale, i18n) : m.body;
 }
