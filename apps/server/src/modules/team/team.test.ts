@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentRunDetails, AuthTokenResponse, DashboardData, Handoff, Id, TeamLimitsResponse, TeamSettings } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../test/fake-provider.ts';
-import { renderServerMessage } from '../../sdk.ts';
+import { renderServerMessage, systemMessageI18n } from '@hive/contracts';
 import { autoAccepts, availableOf, handoffRequestMessage, limitsVisible } from './service.ts';
 
 let t: TestApp;
@@ -37,7 +37,7 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-team-catalog-'));
   t = await createTestApp({
-    modules: ['agents', 'team', 'dashboard', 'runners'],
+    modules: ['agents', 'team', 'dashboard', 'runners', 'chat'],
     env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
   });
   ala = await t.login('ala@example.com', 'Ala');
@@ -199,5 +199,28 @@ describe('handoff request DM (PLQ-490)', () => {
     expect(handoffRequestMessage({ title: 'X', agent: null, scope: null, url: '/u' }).key).toBe('notice.handoffRequest');
     expect(handoffRequestMessage({ title: 'X', agent: 'A', scope: null, url: '/u' }).key).toBe('notice.handoffRequestAgent');
     expect(handoffRequestMessage({ title: 'X', agent: null, scope: 's', url: '/u' }).key).toBe('notice.handoffRequestScope');
+  });
+
+  it('only the executor reads "Accept or reject"; the requester reads that the request was sent', async () => {
+    const sent = handoffRequestMessage({ title: 'Weekly report', agent: 'Pomocnik', scope: null, url: '/team?handoff=1' }, true);
+    expect(renderServerMessage('en', sent)).toBe('**Handoff request sent** (Team limits): Weekly report, agent Pomocnik\nWaiting for an answer. [Open the request](/team?handoff=1)');
+    expect(renderServerMessage('pl', sent)).toBe('**Wysłano prośbę o przekazanie pracy** (Limity zespołu): Weekly report, agent Pomocnik\nCzeka na odpowiedź. [Otwórz prośbę](/team?handoff=1)');
+
+    const created = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, {
+      executorId: bartek.user.id,
+      agentId,
+      prompt: 'Review it',
+      source: { kind: 'manual', title: 'DM check' },
+    });
+    expect(created.status).toBe(201);
+    const id = created.body.handoff.id;
+    const [msg] = await t.db<{ body: string; metadata: unknown }[]>`
+      SELECT m.body, m.metadata FROM chat_messages m WHERE m.author_kind = 'system' AND m.metadata->>'team' = 'handoff' AND m.body LIKE ${'%' + id + '%'}`;
+    expect(msg).toBeDefined();
+    // the stored English body (agents, search) is the executor's version
+    expect(msg!.body).toContain('[Accept or reject]');
+    expect(systemMessageI18n(msg!.metadata, bartek.user.id)?.key).toBe('notice.handoffRequestAgent');
+    expect(systemMessageI18n(msg!.metadata, ala.user.id)?.key).toBe('notice.handoffSentAgent');
+    expect(systemMessageI18n(msg!.metadata)?.key).toBe('notice.handoffRequestAgent');
   });
 });
