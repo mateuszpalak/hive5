@@ -319,8 +319,9 @@ export interface ProvidersService {
   /** per-user config dir for the provider CLI (e.g. data/users/<id>/claude) */
   configDir(userId: Id, provider: string): string;
   /**
-   * v2: limits pushed by a run (rate_limit events); merged into the user's latest limits and
-   * persisted. PLQ-576: `origin.runId` names the run, so the reading says which device it came from.
+   * v2: limits pushed by a run (rate_limit events); merged into the latest limits of the account the
+   * run's device is signed in to (PLQ-619, D85) and persisted. PLQ-576: `origin.runId` names the run,
+   * so the reading says which device it came from.
    */
   recordLimits(userId: Id, provider: string, limits: ProviderLimits, origin?: { runId?: Id }): Promise<void>;
   /**
@@ -328,8 +329,19 @@ export interface ProvidersService {
    * Works with and without the transitional server mode; `removed: false` when there was none.
    */
   removeServerLogin(userId: Id, provider: string): Promise<{ removed: boolean }>;
-  /** v2: last known limits of these users (pulled or pushed; no CLI call): team limits view */
-  latestLimits(userIds: Id[], provider: string): Promise<Map<Id, ProviderLimits>>;
+  /**
+   * v2: last known limits of these users (pulled or pushed; no CLI call). PLQ-619 (D85): limits
+   * belong to the provider account, and one person may use different accounts on different devices.
+   * With `scope` (one person): the account of that run's device or of that device, never another
+   * account's reading. Without: the person's freshest reading (team limits, dashboard).
+   */
+  latestLimits(userIds: Id[], provider: string, scope?: LimitsScope): Promise<Map<Id, ProviderLimits>>;
+}
+
+/** PLQ-619 (D85): whose provider account a limits reading is for: a run (its device) or a device */
+export interface LimitsScope {
+  runId?: Id;
+  deviceId?: Id;
 }
 
 export interface InstalledItem {

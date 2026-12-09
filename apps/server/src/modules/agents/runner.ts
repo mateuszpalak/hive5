@@ -1445,7 +1445,8 @@ export class RunManager {
   async #payerExhausted(live: LiveRun, agent: AgentDetails): Promise<string | null> {
     const { ctx, providers } = this.#d;
     const provider = agent.provider || 'claude';
-    const limits = (await providers.latestLimits([live.executorUserId], provider).catch(() => null))?.get(live.executorUserId) ?? null;
+    // PLQ-619 (D85): the limit of the account on the run's device, not of the person's other accounts
+    const limits = (await providers.latestLimits([live.executorUserId], provider, { runId: live.runId }).catch(() => null))?.get(live.executorUserId) ?? null;
     const window = exhaustedLimitWindow(limits);
     if (!window) return null;
     const user = await ctx.identity.getUser(live.executorUserId).catch(() => null);
@@ -1472,7 +1473,7 @@ export class RunManager {
     let hit = live.limitHit;
     if (!hit && Date.now() - live.limitCheckedAt >= LIMIT_CHECK_MS) {
       live.limitCheckedAt = Date.now();
-      const limits = (await this.#d.providers.latestLimits([live.executorUserId], agent.provider || 'claude').catch(() => null))?.get(live.executorUserId) ?? null;
+      const limits = (await this.#d.providers.latestLimits([live.executorUserId], agent.provider || 'claude', { runId: live.runId }).catch(() => null))?.get(live.executorUserId) ?? null;
       hit = limitPauseWindow(limits);
     }
     if (!hit || idle()) return;
