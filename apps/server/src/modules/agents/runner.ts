@@ -1976,7 +1976,7 @@ export class RunManager {
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools, runId));
-      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
+      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options, RUNNER_SERVER));
       const guards = await this.#guards(agent, options);
 
       const plugin = await providers.plugin(agent.provider);
@@ -2269,7 +2269,7 @@ export class RunManager {
       const input = await this.#attachmentInput(runId, options, workspace.cwd, true, io.emit);
       const skillHints = skills.map((sk, i) => ({ name: sk.name, description: `${sk.description} (instructions: .claude/skills/${found[i]?.slug ?? sk.name}/SKILL.md)` }));
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skillHints, set.tools, live.runId));
-      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
+      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options, RUNNER_SERVER));
       const guards = await this.#guards(agent, options);
       const tokens = this.#d.tokens;
       if (!tokens) throw new Error('run tokens unavailable');
@@ -2570,7 +2570,7 @@ export class RunManager {
       // the device reaches these through /mcp/run (#buildRunTools); here they only describe the run
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], this.#planTools(live, agent, io, tools), live.runId));
       const claudeImport = claudeImportOf(options.context);
-      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options)) ?? claudeImport?.sessionId ?? null;
+      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options, run.runner)) ?? claudeImport?.sessionId ?? null;
       const project = route.project;
       const projectId = route.note ? null : (options.context.projectId ?? project?.id ?? null);
       // the device reaches Hive5 tools through the run-scoped remote MCP
@@ -3050,16 +3050,19 @@ export class RunManager {
   /**
    * Provider session to continue: the conversation's (`conversationKey`), else (PLQ-429 "Revise")
    * the session of the run being revised (`context.resumeRunId`) when it ran on the same account.
+   * PLQ-621: only a session created on `runner` (the run's device, or the server): a Claude session
+   * exists only on the device that created it, so on another device the run starts a new session
+   * (a chat run carries the conversation in its prompt; D67 "a new session with context").
    */
-  async #resumeSession(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }): Promise<string | null> {
+  async #resumeSession(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, runner: string): Promise<string | null> {
     const { db } = this.#d.ctx;
     if (!this.#caps(options).resume) return null;
     const key = options.context['conversationKey'];
     // PLQ-539: a session is resumed only on the provider that created it (`agent` carries the run's)
-    const byKey = typeof key === 'string' ? await repo.findConversationSession(db, agent.id, options.actingUserId, key, agent.provider) : null;
+    const byKey = typeof key === 'string' ? await repo.findConversationSession(db, agent.id, options.actingUserId, key, agent.provider, runner) : null;
     if (byKey) return byKey;
     const from = options.context['resumeRunId'];
-    return typeof from === 'string' ? repo.findRunSession(db, from, { agentId: agent.id, executorId: options.executorUserId ?? options.actingUserId, provider: agent.provider }) : null;
+    return typeof from === 'string' ? repo.findRunSession(db, from, { agentId: agent.id, executorId: options.executorUserId ?? options.actingUserId, provider: agent.provider, runner }) : null;
   }
 
   /**
