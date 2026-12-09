@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { Archive, ArchiveRestore, Check, ChevronDown, MoreHorizontal, Pencil, Plus, RotateCcw, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, ChevronDown, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { TopBarButton, detectMac, formatShortcut } from '@/shell';
 import { Button, cn, CountBadge, Menu, Spinner, type MenuItem } from '@/ui';
@@ -34,6 +34,11 @@ export interface ConversationTabsProps {
   onArchive(conversation: ChatConversationSummary): void;
   /** closed or archived tab → open again */
   onReopen(conversation: ChatConversationSummary): void;
+  /**
+   * PLQ-638 (D88): delete for good (asks first). Only given when I am the only person in the
+   * conversation (the others are agents): the active tab and the archived ones offer it.
+   */
+  onDelete?: (conversation: ChatConversationSummary) => void;
 }
 
 /** Tabs that are on the bar: not closed by me, not archived; plus the one on screen. */
@@ -47,7 +52,7 @@ export function openTabs(list: ConversationList | undefined, activeId: Id | null
  * every open tab (to reach the ones scrolled away) and the closed / archived tabs.
  */
 export function ConversationTabs(props: ConversationTabsProps) {
-  const { list, activeId, canWrite, creating, variant = 'strip', peer, className, onSelect, onNew, onRename, onClose, onArchive, onReopen } = props;
+  const { list, activeId, canWrite, creating, variant = 'strip', peer, className, onSelect, onNew, onRename, onClose, onArchive, onReopen, onDelete } = props;
   const bar = variant === 'bar';
   const [renaming, setRenaming] = useState<Id | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -72,16 +77,24 @@ export function ConversationTabs(props: ConversationTabsProps) {
     requestAnimationFrame(() => scroller.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus());
   };
 
-  const reopenItems = (items: ChatConversationSummary[], icon: ReactNode): MenuItem[] => items.map((c) => ({ label: conversationLabel(c), icon, onSelect: () => onReopen(c) }));
+  const reopenItems = (items: ChatConversationSummary[], icon: ReactNode, deletable = false): MenuItem[] =>
+    items.map((c) => ({
+      label: conversationLabel(c),
+      icon,
+      onSelect: () => onReopen(c),
+      ...(deletable && onDelete ? { action: { label: tr('tabs.deleteNamed', { name: conversationLabel(c) }), icon: <Trash2 />, danger: true, onSelect: () => onDelete(c) } } : {}),
+    }));
+  const deleteItem: MenuItem[] = active && onDelete ? [{ label: tr('tabs.delete'), icon: <Trash2 />, danger: true, onSelect: () => onDelete(active) }] : [];
   const menu: MenuItem[] = [
     ...(active && canWrite
       ? ([
           { label: tr('tabs.rename'), icon: <Pencil />, onSelect: () => setRenaming(active.id) },
           { label: tr('tabs.close'), icon: <X />, hint: formatShortcut(CLOSE_TAB_KEYS, IS_MAC), onSelect: () => onClose(active) },
           { label: tr('tabs.archive'), icon: <Archive />, onSelect: () => onArchive(active) },
+          ...deleteItem,
         ] satisfies MenuItem[])
       : []),
-    ...(active && !canWrite ? ([{ label: tr('tabs.close'), icon: <X />, onSelect: () => onClose(active) }] satisfies MenuItem[]) : []),
+    ...(active && !canWrite ? ([{ label: tr('tabs.close'), icon: <X />, onSelect: () => onClose(active) }, ...deleteItem] satisfies MenuItem[]) : []),
     // the title bar has no room for a scrollbar: every open tab is one click away here
     ...(bar && tabs.length
       ? ([
@@ -97,7 +110,7 @@ export function ConversationTabs(props: ConversationTabsProps) {
       : []),
     ...((active || (bar && tabs.length)) && (closed.length || archived.length) ? [{ type: 'separator' } as const] : []),
     ...(closed.length ? [{ type: 'label', label: tr('tabs.closed') } as const, ...reopenItems(closed, <RotateCcw />)] : []),
-    ...(archived.length ? [{ type: 'label', label: tr('tabs.archived') } as const, ...reopenItems(archived, <ArchiveRestore />)] : []),
+    ...(archived.length ? [{ type: 'label', label: tr('tabs.archived') } as const, ...reopenItems(archived, <ArchiveRestore />, true)] : []),
     ...(!active && !closed.length && !archived.length && !(bar && tabs.length) ? [{ label: tr('tabs.none'), onSelect: () => {}, disabled: true }] : []),
   ];
 

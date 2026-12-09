@@ -3,8 +3,19 @@ import { createPortal } from 'react-dom';
 import { cn } from './cn';
 import { usePresence } from './motion';
 
+/** a second, smaller action at the end of an item's row (e.g. delete an entry of a list) */
+export interface MenuItemAction {
+  /** accessible name and tooltip */
+  label: string;
+  icon: ReactNode;
+  onSelect: () => void;
+  danger?: boolean;
+}
+
 export type MenuItem =
-  { type?: 'item'; label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode } | { type: 'separator' } | { type: 'label'; label: ReactNode };
+  | { type?: 'item'; label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode; action?: MenuItemAction }
+  | { type: 'separator' }
+  | { type: 'label'; label: ReactNode };
 
 export interface MenuProps {
   /** render-prop trigger; spread the props on a button */
@@ -95,7 +106,7 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
                     {it.label}
                   </div>
                 );
-              return (
+              const row = (
                 <button
                   key={i}
                   role="menuitem"
@@ -110,12 +121,36 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
                     'flex min-h-8 w-full items-center gap-2 rounded-[10px] px-2.5 py-1 text-left disabled:opacity-50 pointer-coarse:min-h-control-md',
                     active === i && 'bg-hover',
                     it.danger ? 'text-danger' : 'text-fg',
+                    it.action && 'pr-9 pointer-coarse:pr-12',
                   )}
                 >
                   {it.icon && <span className="text-muted [&>svg]:size-4">{it.icon}</span>}
                   <span className="flex-1">{it.label}</span>
                   {it.hint && <span className="text-xs text-subtle">{it.hint}</span>}
                 </button>
+              );
+              if (!it.action) return row;
+              const action = it.action;
+              return (
+                <div key={i} role="none" className="relative">
+                  {row}
+                  <button
+                    type="button"
+                    aria-label={action.label}
+                    title={action.label}
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => {
+                      setOpen(false);
+                      action.onSelect();
+                    }}
+                    className={cn(
+                      'absolute top-1/2 right-1 grid size-control-sm -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&>svg]:size-4',
+                      action.danger ? 'hover:text-danger' : 'hover:text-fg',
+                    )}
+                  >
+                    {action.icon}
+                  </button>
+                </div>
               );
             })}
           </div>,

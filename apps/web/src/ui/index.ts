@@ -2,7 +2,7 @@ export { cn } from './cn';
 export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button';
 export { Input, Textarea, Select, Field, Switch, type ControlSize } from './Input';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
-export { Menu, type MenuItem } from './Menu';
+export { Menu, type MenuItem, type MenuItemAction } from './Menu';
 export { Avatar, avatarTone, initials, type AvatarProps } from './Avatar';
 export {
   CATALOG_MASCOTS,
