@@ -11,14 +11,16 @@ import { Avatar, cn, Menu } from '@/ui';
 import { useSession } from './session';
 import { NavTip } from './NavTip';
 import { shellMessages } from './messages';
+import { orgMenuItems } from './org-menu';
 
 /**
- * The account menu at the bottom of the desktop sidebar: my profile (PLQ-467), "First steps" (U7),
- * theme and sign out. Settings sit right above it in the sidebar; the Claude limits live in the
+ * The account menu at the bottom of the desktop sidebar: my profile (PLQ-467), the organization
+ * (PLQ-632: its name, or the switcher when I belong to more than one), "First steps" (U7), theme and
+ * sign out. Settings sit right above it in the sidebar; the Claude limits live in the
  * status bar only. Collapsed sidebar: the avatar alone, with the name as a tooltip.
  */
 export function UserMenu({ collapsed }: { collapsed: boolean }) {
-  const { user, org, settings, updateSettings } = useSession();
+  const { user, org, orgs, setOrg, settings, updateSettings } = useSession();
   const presence = usePresence(user.id);
   const [theme, setTheme] = useTheme();
   // PLQ-598: save like Settings -> Appearance and the command palette, so the choice survives a reload
@@ -45,6 +47,9 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
           hint: t('nav.myProfile'),
           onSelect: () => void navigate({ to: '/people/$userId', params: { userId: user.id } } as never),
         },
+        { type: 'separator' },
+        // PLQ-632: the organization lives in the account menu too (the top bar has the same picker)
+        ...orgMenuItems(orgs, org, setOrg),
         { type: 'separator' },
         {
           // U7: brings back the onboarding bar on the Dashboard (hidden, finished or for an older account)
