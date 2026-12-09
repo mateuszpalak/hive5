@@ -1,7 +1,10 @@
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { createManifestSource, newerUpdate, pickUpdate, previewManifestUrl, UPDATE_CHANNELS } from './updates.ts';
+
+/** D86: core module, always on (Tauri updater endpoint) */
+export const manifest = { id: 'desktop', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 /**
  * Desktop module: the Tauri updater endpoint (PLAN §1/§12). Public on purpose: the updater

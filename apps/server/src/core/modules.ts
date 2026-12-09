@@ -3,6 +3,7 @@ import { mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { FastifyInstance } from 'fastify';
+import { moduleManifestSchema, type ModuleManifest, type ModuleManifestInput } from '@hive/contracts';
 import type { HiveConfig } from './config.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './bus.ts';
@@ -13,6 +14,7 @@ import type { PresenceApi } from './ws.ts';
 import type { Logger } from './logger.ts';
 import type { AuditFn } from './audit.ts';
 import type { Identity } from './identity.ts';
+import { moduleGuard, type ModulesServiceImpl } from './org-modules.ts';
 
 /** Everything a backend module gets in `register(ctx)`. */
 export interface ModuleContext {
@@ -43,6 +45,11 @@ export interface ModuleContext {
 
 export interface HiveModule {
   register(ctx: ModuleContext): void | Promise<void>;
+  /**
+   * PLQ-636 (D86): `id` (the directory name), `optional` (an org admin or owner may switch it off)
+   * and `requires` (hard dependencies). A module without one is treated as core.
+   */
+  manifest?: ModuleManifestInput;
 }
 
 export type ModuleContextBase = Omit<ModuleContext, 'name' | 'app' | 'log' | 'dataDir' | 'onReady' | 'onClose'>;
@@ -54,7 +61,7 @@ export interface LoadedModules {
 }
 
 /** Discover `<modulesDir>/<name>/index.ts` exporting `register(ctx)` and register each under /api/<name>. */
-export async function loadModules(opts: { modulesDir: string; base: ModuleContextBase; log: Logger; only?: string[] }): Promise<LoadedModules> {
+export async function loadModules(opts: { modulesDir: string; base: ModuleContextBase; log: Logger; only?: string[]; modules?: ModulesServiceImpl }): Promise<LoadedModules> {
   const readyHooks: { name: string; fn: () => void | Promise<void> }[] = [];
   const closeHooks: { name: string; fn: () => void | Promise<void> }[] = [];
   const names: string[] = [];
@@ -66,17 +73,31 @@ export async function loadModules(opts: { modulesDir: string; base: ModuleContex
     .filter((n) => !opts.only || opts.only.includes(n))
     .sort();
 
+  // import everything first: the manifests are known before any module registers (D86)
+  const loaded: { name: string; mod: Partial<HiveModule>; manifest: ModuleManifest }[] = [];
   for (const name of dirs) {
     const mod = (await import(pathToFileURL(join(opts.modulesDir, name, 'index.ts')).href)) as Partial<HiveModule>;
     if (typeof mod.register !== 'function') {
       opts.log.warn({ module: name }, 'module index.ts does not export register(ctx); skipped');
       continue;
     }
+    loaded.push({ name, mod, manifest: readManifest(name, mod.manifest) });
+  }
+  const loadedIds = new Set(loaded.map((l) => l.name));
+  for (const { manifest } of loaded) {
+    const unknown = manifest.requires.filter((id) => !loadedIds.has(id));
+    if (unknown.length) opts.log.warn({ module: manifest.id, requires: unknown }, 'module requires modules that are not loaded');
+  }
+  opts.modules?.setManifests(loaded.map((l) => l.manifest));
+
+  for (const { name, mod, manifest } of loaded) {
     const dataDir = join(opts.base.config.dataDir, name);
     await mkdir(dataDir, { recursive: true });
     const log = opts.log.child({ module: name });
     await opts.base.rootApp.register(
       async (scoped) => {
+        // D86: an optional module's routes answer 404 `module_off` for an org where it is off
+        if (manifest.optional && opts.modules) scoped.addHook('onRequest', moduleGuard(name, { identity: opts.base.identity, modules: opts.modules }));
         const ctx: ModuleContext = {
           ...opts.base,
           name,
@@ -115,4 +136,13 @@ export async function loadModules(opts: { modulesDir: string; base: ModuleContex
       }
     },
   };
+}
+
+/** The validated manifest of a module; `id` must equal the directory name. No manifest = core. */
+export function readManifest(dirName: string, raw: unknown): ModuleManifest {
+  if (raw === undefined) return { id: dirName, optional: false, requires: [] };
+  const manifest = moduleManifestSchema.parse(raw);
+  if (manifest.id !== dirName) throw new Error(`module "${dirName}": manifest id "${manifest.id}" must equal the directory name`);
+  if (manifest.requires.includes(manifest.id)) throw new Error(`module "${dirName}": a module cannot require itself`);
+  return manifest;
 }

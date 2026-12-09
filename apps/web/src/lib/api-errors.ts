@@ -167,6 +167,10 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.tailscaleScopeMissing');
     case 'tailscale_unavailable':
       return t('error.tailscaleUnavailable');
+    case 'module_off':
+      return t('error.moduleOff');
+    case 'module_dependency':
+      return t('error.moduleDependency');
     default: {
       const exhaustive: never = code;
       return exhaustive;

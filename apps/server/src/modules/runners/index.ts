@@ -60,7 +60,7 @@ import {
   type RunnerInstallCommandResponse,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { badRequest, forbidden, hmac, notFound, randomToken, sm, unauthorized } from '../../sdk.ts';
 import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
 import { LIVE_SOURCES, LiveViews, type LiveSource } from './live.ts';
@@ -69,6 +69,9 @@ import { DevicesRepo, type DeviceRecord } from './repo.ts';
 import { registerOrcaHandoffs } from './orca-handoff.ts';
 import { registerTailscale } from './tailscale-routes.ts';
 import { registerHostRunner } from './host-runner.ts';
+
+/** D86: core module, always on (D60: agents run only on the payer's runners) */
+export const manifest = { id: 'runners', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 /** PLQ-572: how long a `review.git` request waits for the device (a snapshot of a large repository, a push) */
 const REVIEW_GIT_TIMEOUT_MS = 120_000;

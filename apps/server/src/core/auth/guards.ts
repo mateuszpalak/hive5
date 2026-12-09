@@ -79,19 +79,23 @@ export interface AuthApi {
   createApiToken(userId: Id, name: string): Promise<{ token: string; id: Id; expiresAt: string }>;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The org a request is about: route param `orgId`, header `x-hive-org`, query `orgId`, else the
+ * user's first org. Null when there is none or the candidate is not a uuid. Membership is not
+ * checked here (`requireOrgRole` does that; the module guard of PLQ-636 uses it too).
+ */
+export async function resolveRequestOrgId(req: FastifyRequest, userId: Id, identity: Identity): Promise<Id | null> {
+  const params = (req.params ?? {}) as Record<string, unknown>;
+  const query = (req.query ?? {}) as Record<string, unknown>;
+  const header = req.headers[ORG_HEADER];
+  const candidate = (typeof params['orgId'] === 'string' && params['orgId']) || (typeof header === 'string' && header) || (typeof query['orgId'] === 'string' && query['orgId']) || null;
+  const orgId = candidate ?? (await identity.listOrgs(userId))[0]?.id ?? null;
+  return orgId && UUID_RE.test(orgId) ? orgId : null;
+}
+
 export function createAuthApi(sessions: SessionStore, identity: Identity): AuthApi {
-  const resolveOrgId = async (req: FastifyRequest, userId: Id): Promise<Id | null> => {
-    const params = (req.params ?? {}) as Record<string, unknown>;
-    const query = (req.query ?? {}) as Record<string, unknown>;
-    const header = req.headers[ORG_HEADER];
-    const candidate = (typeof params['orgId'] === 'string' && params['orgId']) || (typeof header === 'string' && header) || (typeof query['orgId'] === 'string' && query['orgId']) || null;
-    if (candidate) return candidate;
-    const orgs = await identity.listOrgs(userId);
-    return orgs[0]?.id ?? null;
-  };
-
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
   const api: AuthApi = {
     requireUser: async (req: FastifyRequest, _reply: FastifyReply) => {
       if (!req.user) throw unauthorized();
@@ -99,8 +103,8 @@ export function createAuthApi(sessions: SessionStore, identity: Identity): AuthA
     requireOrgRole(role: OrgRole = 'member') {
       return async (req: FastifyRequest) => {
         if (!req.user) throw unauthorized();
-        const orgId = await resolveOrgId(req, req.user.id);
-        if (!orgId || !UUID_RE.test(orgId)) throw forbidden(sm('noOrganization'));
+        const orgId = await resolveRequestOrgId(req, req.user.id, identity);
+        if (!orgId) throw forbidden(sm('noOrganization'));
         const actual = await identity.getOrgRole(req.user.id, orgId);
         if (!actual) throw forbidden(sm('notMemberOrganization'));
         if (!roleAtLeast(actual, role)) throw forbidden(sm('requiredRole', { role }));

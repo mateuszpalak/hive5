@@ -105,6 +105,9 @@ export const API_ERROR_CODES = [
   'tailscale_auth_failed',
   'tailscale_scope_missing',
   'tailscale_unavailable',
+  // PLQ-636 (D86): optional modules switched per org
+  'module_off',
+  'module_dependency',
 ] as const;
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES);

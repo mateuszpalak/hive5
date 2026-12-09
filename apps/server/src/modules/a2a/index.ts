@@ -1,4 +1,4 @@
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { registerChatBridge } from './chat-bridge.ts';
 import { createRemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
@@ -7,6 +7,9 @@ import { registerRoutes } from './routes.ts';
 import { createSecretBox } from './secrets.ts';
 import { mountA2AServer } from './server.ts';
 import { createA2AService, type A2AServiceImpl } from './service.ts';
+
+/** D86: optional, an org admin or owner may switch it off (data kept, migrations still run) */
+export const manifest = { id: 'a2a', optional: true, requires: [] } satisfies ModuleManifestInput;
 
 /** Test seam: replaces network access of the module (cards and A2A calls of remote agents). */
 export interface A2ATestHooks {
