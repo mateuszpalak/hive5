@@ -37,6 +37,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   emptyMessage: 'Pusta wiadomość',
   remoteAgentTaskNotFound: 'Nie znaleziono zadania zdalnego agenta',
   cancelOnlyOwnTasks: 'Możesz anulować tylko własne zadania',
+  agentFromTemplateExists: '{name} (@{slug}) jest już w zespole. Otwórz go albo świadomie utwórz kolejną kopię',
   agentNotFound: 'Nie znaleziono agenta',
   onlyAdminsSeeAllTasks: 'Tylko administratorzy widzą wszystkie zadania',
   taskNotFound: 'Nie znaleziono zadania',

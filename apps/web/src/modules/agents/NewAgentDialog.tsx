@@ -1,19 +1,19 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowRight, Check, Info, MessageSquare, PencilLine, Shuffle, SlidersHorizontal, Users } from 'lucide-react';
+import { ArrowRight, Check, Copy, Info, MessageSquare, PencilLine, Shuffle, SlidersHorizontal, Users } from 'lucide-react';
 import { Badge, Button, CATALOG_MASCOTS, cn, DEFAULT_MASCOT, Dialog, EmptyState, Field, Input, Spinner, toast } from '@/ui';
 import { useCatalogItem, useCatalogItems } from '@/shell';
 import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 import { defaultValues } from './AgentForm';
-import { useAgentOptions } from './api';
+import { useAgentOptions, useAgents } from './api';
 import { AgentAvatar } from './components';
 import { NetworkAccessField } from './network';
 import { ProviderModelFields } from './ProviderFields';
-import { useCreateAgents } from './create-agents';
+import { useCreateAgents, type NewAgentEntry } from './create-agents';
 import { missingDependencies, stashFullFormDraft, templateFields, valuesFromTemplate } from './new-agent';
 import { useTemplateDetails } from './template-parts';
-import { availableTeams, teamTemplate, type NewAgentRequest, type TeamTemplate } from './team-templates';
-import type { AgentFormValues } from './types';
+import { agentFromTemplate, availableTeams, teamTemplate, type NewAgentRequest, type TeamTemplate } from './team-templates';
+import type { AgentDetails, AgentFormValues } from './types';
 import { formMessages } from './form.messages';
 
 const { t: tr } = formMessages;
@@ -35,8 +35,9 @@ export function NewAgentDialog({ request, onClose }: { request: NewAgentRequest;
   const [pick, setPick] = useState<Pick | null>(() => initialPick(request));
   const { create, progress, busy } = useCreateAgents();
   const close = () => !busy && onClose();
-  const finish = async (list: AgentFormValues[]) => {
+  const finish = async (list: NewAgentEntry[]) => {
     const { created, error } = await create(list);
+    if (!error && created.length === 0) return;
     if (error) {
       toast.error(created.length ? tr('dialog.createdSome', { created: created.length, total: list.length }) : tr('dialog.createFailed'), { description: error.message });
       if (created.length === 0) return;
@@ -49,9 +50,9 @@ export function NewAgentDialog({ request, onClose }: { request: NewAgentRequest;
   if (!pick) return <ChooseStep onPick={setPick} onClose={close} />;
   if (pick.kind === 'team') return <TeamStep team={teamTemplate(pick.id)!} onBack={() => setPick(null)} onClose={close} onCreate={finish} progress={progress} />;
   return pick.kind === 'template' ? (
-    <TemplateCustomize slug={pick.slug} onBack={() => setPick(null)} onClose={close} onCreate={(v) => void finish([v])} busy={busy} />
+    <TemplateCustomize slug={pick.slug} onBack={() => setPick(null)} onClose={close} onCreate={(v, copy) => void finish([{ values: v, template: pick.slug, copy }])} busy={busy} />
   ) : (
-    <CustomizeStep template={null} initial={defaultValues()} onBack={() => setPick(null)} onClose={close} onCreate={(v) => void finish([v])} busy={busy} />
+    <CustomizeStep template={null} initial={defaultValues()} onBack={() => setPick(null)} onClose={close} onCreate={(v) => void finish([{ values: v }])} busy={busy} />
   );
 }
 
@@ -75,6 +76,7 @@ const CARD =
 
 function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: () => void }) {
   const items = useCatalogItems('agent');
+  const agents = useAgents();
   const list = items.data ?? [];
   const details = useTemplateDetails(list);
   const teams = availableTeams(list.map((i) => i.slug));
@@ -98,7 +100,12 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
           {items.isLoading && [0, 1, 2, 3, 4].map((n) => <li key={n} aria-hidden className="h-[4.75rem] animate-pulse rounded-xl bg-fill" />)}
           {list.map((item, n) => (
             <li key={item.slug}>
-              <TemplatePickCard item={item} detail={details[n]?.data ?? null} onPick={() => onPick({ kind: 'template', slug: item.slug })} />
+              <TemplatePickCard
+                item={item}
+                detail={details[n]?.data ?? null}
+                inTeam={agentFromTemplate(agents.data ?? [], item.slug) !== null}
+                onPick={() => onPick({ kind: 'template', slug: item.slug })}
+              />
             </li>
           ))}
         </ul>
@@ -151,7 +158,7 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
   );
 }
 
-function TemplatePickCard({ item, detail, onPick }: { item: CatalogItemView; detail: CatalogItemDetail | null; onPick: () => void }) {
+function TemplatePickCard({ item, detail, inTeam, onPick }: { item: CatalogItemView; detail: CatalogItemDetail | null; inTeam: boolean; onPick: () => void }) {
   const t = detail ? templateFields(detail) : null;
   return (
     <button type="button" data-pick onClick={onPick} className={cn(CARD, 'border-border-faint')}>
@@ -159,7 +166,7 @@ function TemplatePickCard({ item, detail, onPick }: { item: CatalogItemView; det
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate font-semibold">{item.name}</span>
-          {item.installed && <Badge tone="success">{tr('dialog.inTeamBadge')}</Badge>}
+          {inTeam && <Badge tone="success">{tr('dialog.inTeamBadge')}</Badge>}
         </span>
         <span className="line-clamp-2 text-xs text-pretty text-muted">{t?.role || item.description}</span>
       </span>
@@ -178,9 +185,13 @@ const MASCOT_CHOICES: { avatar: string; label: string }[] = [
   ...Object.entries(CATALOG_MASCOTS).map(([slug, avatar]) => ({ avatar, label: slug })),
 ];
 
-function TemplateCustomize({ slug, onBack, onClose, onCreate, busy }: { slug: string; onBack: () => void; onClose: () => void; onCreate: (v: AgentFormValues) => void; busy: boolean }) {
+function TemplateCustomize({ slug, onBack, onClose, onCreate, busy }: { slug: string; onBack: () => void; onClose: () => void; onCreate: (v: AgentFormValues, copy: boolean) => void; busy: boolean }) {
   const item = useCatalogItem('agent', slug);
-  if (item.isLoading || !item.data) {
+  const agents = useAgents();
+  // PLQ-629: the team already has this agent: open it, or make another copy only when asked for
+  const [copy, setCopy] = useState(false);
+  const existing = agentFromTemplate(agents.data ?? [], slug);
+  if (item.isLoading || !item.data || agents.isLoading) {
     return (
       <Dialog open onClose={onClose} size="md" title={tr('dialog.customize')}>
         {item.isError || (!item.isLoading && !item.data) ? (
@@ -196,7 +207,48 @@ function TemplateCustomize({ slug, onBack, onClose, onCreate, busy }: { slug: st
       </Dialog>
     );
   }
-  return <CustomizeStep template={item.data} initial={valuesFromTemplate(item.data)} onBack={onBack} onClose={onClose} onCreate={onCreate} busy={busy} />;
+  if (existing && !copy) return <AlreadyInTeamStep agent={existing} onCopy={() => setCopy(true)} onBack={onBack} onClose={onClose} />;
+  return <CustomizeStep template={item.data} initial={valuesFromTemplate(item.data)} onBack={onBack} onClose={onClose} onCreate={(v) => onCreate(v, existing !== null)} busy={busy} />;
+}
+
+/** PLQ-629: picking a template the team already has opens that agent; a second copy is a deliberate choice. */
+function AlreadyInTeamStep({ agent, onCopy, onBack, onClose }: { agent: AgentDetails; onCopy: () => void; onBack: () => void; onClose: () => void }) {
+  const navigate = useNavigate();
+  const open = () => {
+    void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } });
+    onClose();
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      size="md"
+      title={tr('dialog.alreadyTitle', { name: agent.name })}
+      description={tr('dialog.alreadyHelp', { slug: agent.slug })}
+      footer={
+        <>
+          <Button variant="ghost" className="mr-auto max-sm:order-last max-sm:mr-0 max-sm:w-full" onClick={onBack}>
+            {tr('back')}
+          </Button>
+          <Button variant="outline" className="max-sm:flex-1" icon={<Copy className="size-4" />} onClick={onCopy}>
+            {tr('dialog.createCopy')}
+          </Button>
+          <Button variant="primary" className="max-sm:flex-1" icon={<ArrowRight className="size-4" />} onClick={open} data-autofocus>
+            {tr('dialog.openExisting', { name: agent.name })}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex items-center gap-3 rounded-xl bg-fill px-4 py-3">
+        <AgentAvatar agent={agent} size="md" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{agent.name}</span>
+          <span className="block truncate text-xs text-muted">@{agent.slug}</span>
+        </span>
+        <Badge tone="success">{tr('dialog.inTeamBadge')}</Badge>
+      </div>
+    </Dialog>
+  );
 }
 
 function CustomizeStep({
@@ -348,18 +400,22 @@ function TeamStep({
   team: TeamTemplate;
   onBack: () => void;
   onClose: () => void;
-  onCreate: (v: AgentFormValues[]) => Promise<void>;
+  onCreate: (v: NewAgentEntry[]) => Promise<void>;
   progress: { done: number; total: number } | null;
 }) {
   const items = useCatalogItems('agent');
+  const agents = useAgents();
   const members = team.agents.map((slug) => (items.data ?? []).find((i) => i.slug === slug)).filter((i): i is CatalogItemView => !!i);
   const details = useTemplateDetails(members);
-  // a template that already is in the team starts unticked (it would be a second copy)
+  // PLQ-629: "in the team" = an agent made from this template exists (the dialog makes agents without
+  // installing the marketplace package, so `installed` alone missed them and the team was made twice)
+  const inTeam = (m: CatalogItemView) => agentFromTemplate(agents.data ?? [], m.slug) !== null;
+  // a template that already is in the team starts unticked; ticking it again is a deliberate second copy
   const [skip, setSkip] = useState<Set<string> | null>(null);
-  const skipped = skip ?? new Set(members.filter((m) => m.installed).map((m) => m.slug));
-  const ready = details.every((d) => d.data);
-  const chosen = members.flatMap((m, n) => (skipped.has(m.slug) || !details[n]?.data ? [] : [details[n]!.data]));
-  const first = chosen[0];
+  const skipped = skip ?? new Set(members.filter(inTeam).map((m) => m.slug));
+  const ready = details.every((d) => d.data) && agents.isSuccess;
+  const chosen = members.flatMap((m, n) => (skipped.has(m.slug) || !details[n]?.data ? [] : [{ slug: m.slug, detail: details[n]!.data, copy: inTeam(m) }]));
+  const first = chosen[0]?.detail;
   const busy = progress !== null;
   const toggle = (slug: string) => {
     const next = new Set(skipped);
@@ -385,7 +441,13 @@ function TeamStep({
           <Button variant="ghost" onClick={onBack} disabled={busy}>
             {tr('back')}
           </Button>
-          <Button variant="primary" icon={<Users className="size-4" />} loading={busy} disabled={!ready || chosen.length === 0} onClick={() => void onCreate(chosen.map((d) => valuesFromTemplate(d)))}>
+          <Button
+            variant="primary"
+            icon={<Users className="size-4" />}
+            loading={busy}
+            disabled={!ready || chosen.length === 0}
+            onClick={() => void onCreate(chosen.map((c) => ({ values: valuesFromTemplate(c.detail), template: c.slug, copy: c.copy })))}
+          >
             {chosen.length === 1 ? tr('dialog.createAgent') : tr('dialog.createTeam', { count: chosen.length })}
           </Button>
         </>
@@ -415,7 +477,7 @@ function TeamStep({
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 text-sm font-medium">
                         <span className="truncate">{m.name}</span>
-                        {m.installed && <Badge tone="success">{tr('dialog.inTeamBadge')}</Badge>}
+                        {inTeam(m) && <Badge tone="success">{tr('dialog.inTeamBadge')}</Badge>}
                       </span>
                       <span className="block truncate text-xs text-muted">{t ? t.role || m.description : ' '}</span>
                     </span>

@@ -1,5 +1,5 @@
 import { agentResponseSchema } from '@hive/contracts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Id } from '@hive/contracts';
@@ -7,6 +7,20 @@ import { api, useSession } from '@/shell';
 import { agentKeys, toAgentBody } from './api';
 import { startSetups } from './agent-setup';
 import type { AgentDetails, AgentFormValues } from './types';
+
+/**
+ * One agent to create. `template` = the catalog agent it is made from (the server remembers it as the
+ * agent's `sourceSlug`); `copy` = a second agent from a template the team already has, on purpose (PLQ-629).
+ */
+export interface NewAgentEntry {
+  values: AgentFormValues;
+  template?: string;
+  copy?: boolean;
+}
+
+export function createBody(entry: NewAgentEntry) {
+  return { ...toAgentBody(entry.values), ...(entry.template ? { template: entry.template, ...(entry.copy ? { copy: true } : {}) } : {}) };
+}
 
 /**
  * The one creation path of the "New agent" dialog (U6), for one agent or a whole team (U7):
@@ -17,14 +31,18 @@ export function useCreateAgents() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  // a second click before the first render of `busy` must not create the agents twice
+  const running = useRef(false);
 
-  const create = async (list: AgentFormValues[]): Promise<{ created: AgentDetails[]; error: Error | null }> => {
+  const create = async (list: NewAgentEntry[]): Promise<{ created: AgentDetails[]; error: Error | null }> => {
     const created: AgentDetails[] = [];
     let error: Error | null = null;
+    if (running.current) return { created, error };
+    running.current = true;
     setProgress({ done: 0, total: list.length });
-    for (const values of list) {
+    for (const entry of list) {
       try {
-        created.push((await api.post('/api/agents', toAgentBody(values), agentResponseSchema)).agent);
+        created.push((await api.post('/api/agents', createBody(entry), agentResponseSchema)).agent);
         setProgress({ done: created.length, total: list.length });
       } catch (err) {
         error = err as Error;
@@ -47,6 +65,7 @@ export function useCreateAgents() {
       }
     }
     setProgress(null);
+    running.current = false;
     return { created, error };
   };
 
