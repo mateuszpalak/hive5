@@ -62,9 +62,11 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const services = ctx.services;
     const agentsSvc = services.optional('agents');
     const workflowsSvc = services.optional('workflows');
+    // PLQ-641 (D86): workflows turned off in the org: no workflow to start (empty, not "unknown")
+    const workflowsOff = Boolean((await services.optional('modules')?.offIds(org.id))?.includes('workflows'));
     const chatSvc = services.optional('chat');
     const agents = await optionalList(agentsSvc ? () => agentsSvc.listAgents(org.id) : undefined);
-    const workflows = await optionalList(workflowsSvc ? () => workflowsSvc.listDefinitions(org.id) : undefined);
+    const workflows = workflowsOff ? [] : await optionalList(workflowsSvc ? () => workflowsSvc.listDefinitions(org.id) : undefined);
     const channels = await optionalList(chatSvc ? () => chatSvc.listChannels(org.id) : undefined);
     const members = await ctx.identity.listMembers(org.id);
     const apps = integrations.availableApps().map((a) => ({

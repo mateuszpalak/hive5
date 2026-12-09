@@ -13,3 +13,12 @@
   (`HIVE_TEAM_BACKGROUND=0` disables it in tests).
 - Dashboard contribution: pending requests to the person (`kind: handoff`).
 - Events `team.handoff.changed` (requester + executor), `team.settings.changed` (the user).
+
+## Turned off in an org (PLQ-641, D86)
+
+The module is optional. While an org admin has it off: `/api/team/*` answers 404 `module_off`; the
+service refuses `limits`, `saveSettings`, `create` and `decide` with 404 `module_off`, `canSeeLimits`
+shows only the person's own limits and `pendingFor` is empty (no dashboard card, no team limits on
+the dashboard). A run stopped by its payer's limit or account gets no handoff offer: the caller
+pays (D9 unchanged). Handoffs that already run finish and are closed as usual; pending ones wait
+(or expire). Data is kept; turning it on restores everything.

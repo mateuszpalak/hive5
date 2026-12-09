@@ -153,6 +153,14 @@ export class AutomationEngine {
     this.#seen = seen ?? null;
   }
 
+  /**
+   * PLQ-641 (D86): is the module on in the org? While an admin has it off, no trigger (webhook,
+   * poll, event, schedule) starts a run there; runs that already run finish.
+   */
+  async #moduleOn(orgId: Id): Promise<boolean> {
+    return (await this.#ctx.services.optional('modules')?.isEnabled(orgId, 'automations')) ?? true;
+  }
+
   // Trigger entry points
 
   /**
@@ -161,6 +169,7 @@ export class AutomationEngine {
    */
   async emitTrigger(input: EmitTriggerInput, opts: { via?: 'webhook' | 'poll' } = {}): Promise<{ runIds: Id[] }> {
     if (this.#closed) return { runIds: [] };
+    if (!(await this.#moduleOn(input.orgId))) return { runIds: [] };
     const source = input.kind === 'webhook' ? (input.source ?? '') : null;
     if (input.kind === 'webhook' && source && opts.via !== 'poll' && this.#seen) {
       await this.#seen.recordWebhook(input.orgId, source, input.event).catch((err) => this.#ctx.log.warn({ err }, 'webhook activity not recorded'));
@@ -207,6 +216,7 @@ export class AutomationEngine {
       this.#ctx.log.debug({ type }, 'event without resolvable org; automations skipped');
       return;
     }
+    if (!(await this.#moduleOn(orgId))) return;
     const json = (toJson(payload) ?? {}) as JsonObject;
     const projectId = this.#projectOf(json);
     const enriched: JsonObject = { ...json, ...(projectId && !json['projectId'] ? { projectId } : {}), orgId };
@@ -236,6 +246,8 @@ export class AutomationEngine {
     if (!(await this.#repo.claimSlot(automationId, slot))) return null;
     const automation = await this.#repo.get(automationId);
     if (!automation || !automation.enabled || automation.trigger.kind !== 'schedule') return null;
+    // module off: the tick is claimed above and dropped, so turning it on again replays nothing
+    if (!(await this.#moduleOn(automation.orgId))) return null;
     return this.start(automation, { triggerKind: 'schedule', triggerEvent: null, payload: { scheduledAt: slot.toISOString() } });
   }
 
@@ -255,6 +267,11 @@ export class AutomationEngine {
     const policy = catchUpPolicy(trigger);
     const toRun = ticksToRun(policy, missed);
     const latest = slotOf(missed.slots.at(-1)!);
+    if (!(await this.#moduleOn(automation.orgId))) {
+      // module off (D86): missed ticks are claimed, never run later (no backlog when it is on again)
+      await this.#repo.claimSlot(automationId, latest);
+      return { missed: missed.total, runIds: [] };
+    }
     this.#catchingUp.add(automationId);
     const runIds: Id[] = [];
     try {
@@ -305,6 +322,7 @@ export class AutomationEngine {
   /** Poll trigger: one new item of the app's poller (already de-duplicated by the poller). */
   async firePoll(automation: AutomationDef, event: string, source: string, payload: JsonObject, key: string | null): Promise<Id | null> {
     if (this.#closed || automation.trigger.kind !== 'poll') return null;
+    if (!(await this.#moduleOn(automation.orgId))) return null;
     if (!this.#projectMatches(automation, payload)) return null;
     if (!matchesFilter(automation.trigger.filter, payload)) return null;
     return this.start(automation, { triggerKind: 'poll', triggerEvent: event, source, payload, ...(key ? { dedupeKey: key } : {}) });

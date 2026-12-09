@@ -139,6 +139,15 @@ export class PollersRepo {
     return row ?? null;
   }
 
+  /**
+   * PLQ-641 (D86): the module is off in the poller's org: no call to the app. The cursor is cleared,
+   * so the first poll after it is on again only sets a new baseline (null cursor = emit nothing):
+   * items from the time it was off are not replayed.
+   */
+  async skipOff(id: Id, intervalSeconds: number): Promise<void> {
+    await this.#db`UPDATE automation_pollers SET cursor = NULL, next_poll_at = now() + make_interval(secs => ${intervalSeconds}) WHERE id = ${id}`;
+  }
+
   async finish(
     id: Id,
     input: { ok: true; cursor: string | null; fired: number; intervalSeconds: number } | { ok: false; error: string; failures: number; intervalSeconds: number },
@@ -352,6 +361,10 @@ export class PollManager {
     if (this.#running.has(row.id)) return { ok: false, fired: 0, skipped: 0, error: 'Polling is already running', state: null };
     this.#running.add(row.id);
     try {
+      if ((await this.#ctx.services.optional('modules')?.isEnabled(row.orgId, 'automations')) === false) {
+        await this.#repo.skipOff(row.id, row.intervalSeconds);
+        return { ok: false, fired: 0, skipped: 0, error: null, state: null };
+      }
       return await this.#poll(row);
     } finally {
       this.#running.delete(row.id);
