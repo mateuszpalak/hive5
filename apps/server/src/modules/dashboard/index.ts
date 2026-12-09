@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import type { DashboardContributor, DashboardData, DashboardService, Id, ProviderLimits } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { badRequest, sm } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
 import { registerInbox } from './inbox-routes.ts';
 import { viewerLocale } from './locale.ts';
+
+/** D86: core module, always on (home page, Inbox and the registry of module contributions) */
+export const manifest = { id: 'dashboard', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 /**
  * Dashboard (PLAN §14): the start page: what needs the signed-in person's decision, counters,

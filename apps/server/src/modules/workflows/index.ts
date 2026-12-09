@@ -1,4 +1,4 @@
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
 import { registerRoutes } from './routes.ts';
@@ -6,6 +6,9 @@ import { isRunParticipant } from './participants.ts';
 import { createWorkflowsModule } from './service.ts';
 import * as store from './store.ts';
 import type { WorkflowEngine } from './engine.ts';
+
+/** D86: optional, an org admin or owner may switch it off (data kept, migrations still run) */
+export const manifest = { id: 'workflows', optional: true, requires: [] } satisfies ModuleManifestInput;
 
 /**
  * Test hook: engine + context per running app, keyed by its service registry. Kept on globalThis

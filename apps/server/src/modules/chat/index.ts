@@ -1,4 +1,4 @@
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { chatDashboard } from './dashboard.ts';
 import { ChatActions } from './actions.ts';
 import { AgentRunner } from './agent-runner.ts';
@@ -11,6 +11,9 @@ import { registerRoutes } from './routes.ts';
 import { Chat } from './service.ts';
 import './types.ts';
 import { registerV3Routes } from './v3-routes.ts';
+
+/** D86: core module, always on (D60: everything writes to the chat) */
+export const manifest = { id: 'chat', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 const ATTACHMENT_GC_INTERVAL_MS = 3600_000;
 /** due reminders fire within this interval (HIVE_CHAT_REMINDER_TICK_MS) */

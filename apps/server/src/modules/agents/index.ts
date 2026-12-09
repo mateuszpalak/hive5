@@ -1,5 +1,5 @@
 import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter, createApprovalAudience } from './approvals.ts';
 import { registerToolRefusalRoutes } from './refuse-and-continue.ts';
@@ -35,6 +35,9 @@ import { createAgentsService } from './service.ts';
 import { WorkspaceManager } from './workspace.ts';
 import { createWorktreeCleanups, registerWorktreeCleanupRoutes } from './worktree-cleanup.ts';
 import './types.ts';
+
+/** D86: core module, always on (the product core) */
+export const manifest = { id: 'agents', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 /**
  * Agents module (PLAN §4, §4a server runner, §5): agent definitions, sidebar statuses, runs on the

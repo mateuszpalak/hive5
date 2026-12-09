@@ -49,6 +49,7 @@ import type { AgentActivityRow, AgentTurnUsage } from './agents-v3.ts';
 import type { CanvasDocument } from './canvas.ts';
 import type { GateRulesCard } from './gates.ts';
 import type { ChannelNotificationLevel } from './domain.ts';
+import { modulesOffSchema, type ModuleState } from './org-modules.ts';
 
 /**
  * Every event that flows through the server bus (and, when it has an audience, over WebSocket to
@@ -243,6 +244,8 @@ export interface HiveEventMap {
   'inbox.changed': { userId: Id; conversationId?: string };
   /** an org server flag of a preview feature changed */
   'features.changed': { orgId: Id; featureId: string; enabled: boolean };
+  /** PLQ-636 (D86): an optional module was switched on or off in the org; `modules` is the new state of all modules */
+  'modules.changed': { orgId: Id; moduleId: string; enabled: boolean; modules: ModuleState[] };
 }
 
 export type HiveEventType = keyof HiveEventMap & string;
@@ -300,6 +303,8 @@ export const wsServerControlMessageSchema = z.discriminatedUnion('t', [
     contractRevision: z.number().int().nonnegative().optional(),
     /** PLQ-421: `SERVER_CAPABILITIES` of the server; may hold ids unknown to an older client */
     capabilities: z.array(z.string().max(200)).max(500).optional(),
+    /** PLQ-636 (D86): optional modules that are off, per org of the connection (absent on older servers = all on) */
+    modulesOff: modulesOffSchema.optional(),
   }),
   z.object({ t: z.literal('presence'), userId: wsIdSchema, status: presenceStatusSchema }),
   z.object({ t: z.literal('typing'), userId: wsIdSchema, channelId: wsIdSchema, threadId: wsIdSchema.nullable() }),
