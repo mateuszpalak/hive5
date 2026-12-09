@@ -46,6 +46,7 @@ import type { TeamService } from './team.ts';
 import type { DashboardService } from './dashboard.ts';
 import type { InboxService } from './inbox.ts';
 import type { FeaturesService } from './features.ts';
+import type { ModulesService } from './org-modules.ts';
 import type { OpenQuestion } from './statuses.ts';
 import type { CanvasDocument, CanvasRevision, CanvasRevisionSummary, CanvasWriteResult } from './canvas.ts';
 import type { ChatRemindersService } from './reminders.ts';
@@ -738,6 +739,8 @@ export interface HiveServices {
   inbox: InboxService;
   /** v3: PLAN §15.1 p.7 preview features (provided by core, always present) */
   features: FeaturesService;
+  /** PLQ-636 (D86): module manifests and the per-org switch of optional modules (provided by core, always present) */
+  modules: ModulesService;
   /** v3: PLAN §15.1 p.11 channel canvas (canvas module); optional */
   canvas: CanvasService;
 }

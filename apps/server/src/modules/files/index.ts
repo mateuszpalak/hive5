@@ -1,7 +1,10 @@
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { Files } from './service.ts';
 import { filesLimitsFromEnv } from './config.ts';
 import './types.ts';
+
+/** D86: core module, always on (chat attachments) */
+export const manifest = { id: 'files', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 const TMP_SWEEP_MS = 3600_000;
 

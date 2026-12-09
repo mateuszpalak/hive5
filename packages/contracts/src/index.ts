@@ -23,6 +23,7 @@ export * from './canvas.ts';
 export * from './channel-templates.ts';
 export * from './inbox.ts';
 export * from './features.ts';
+export * from './org-modules.ts';
 export * from './payer.ts';
 export * from './run-runner.ts';
 export * from './run-where.ts';

@@ -153,6 +153,7 @@ follows in code and product), **links**.
   215).
 - **Links:** `docs/ARCHITECTURE.md` (module table, Golden rules, Migrations, Services); commits
   `c0725fe`, `4a2a460`; PR #17.
+- Extended by D86 (module manifest, optional modules switched per org).
 
 <a id="d5"></a>
 ## D5 (2026-11-26) Agent safeguards: an agent never replaces a required human approval
@@ -2144,6 +2145,7 @@ follows in code and product), **links**.
   only. Internal callers of the marketplace service (provider setup, Settings → Integrations) keep
   their own admin guards.
 - **Links:** D9, D42.
+- Extended by D86 (Tailscale is installed from the Marketplace by an admin only).
 
 <a id="d75"></a>
 ## D75 (2026-12-05) The conversation header has a Members button; DMs have no details dialog
@@ -2533,3 +2535,45 @@ follows in code and product), **links**.
   scope (`runId` or `deviceId`). Settings → AI accounts and the composer show which account each
   device uses (PLQ-620). Later: the chain brake and the flow budget keep their baseline per account.
 - **Links:** PLQ-619, PLQ-620, D9, D19, D57, D60, D65, D83.
+
+<a id="d86"></a>
+## D86 (2026-12-09) Optional modules are switched per org by an admin; Tailscale comes from the Marketplace, admin only
+
+- **Context:** PLQ-624, owner question: can modules be turned on and off in Settings, and can
+  Tailscale be installed from the Marketplace instead of being there from the start? The research
+  (comment "Propozycja: moduły..." on PLQ-624) found that the server modules already talk only
+  through services and events, and that a per-org flag pattern exists (`org_feature_flags`, the
+  canvas preview). The owner accepted the recommendation ("według rekomendacji" = a2, a4, a6, b1,
+  2026-12-09).
+- **Decision:**
+  - Every server module declares a **manifest** next to `register(ctx)`: `id` (its directory name),
+    `optional` and `requires` (hard dependencies). It extends D4; discovery and the service
+    registry are unchanged.
+  - **Core modules, always on:** chat, agents, runners (D60), marketplace, files, dashboard,
+    desktop and, for now, tasks (D76: onboarding ends with a project). **Optional:** canvas, a2a,
+    knowledge, workflows, automations, team.
+  - An org **admin or owner** switches an optional module on or off for the org, in Settings, at
+    run time, without a restart (`PUT /api/orgs/:orgId/modules/:id`, audited as
+    `org.module.toggle`). **Default: every module is on.**
+  - A module that is off keeps **all its data**; nothing is deleted. Its **migrations always run**.
+    Turning it on again restores everything.
+  - While a module is off in an org, its `/api/<id>` routes answer **404 `module_off`** for that
+    org (closed code, D24); later each module also stops giving its agent tools and skips the org
+    in its schedulers and listeners (one PR per module).
+  - Turning off a module that another enabled module **requires** is refused with the list of
+    dependents (409 `module_dependency`); turning on a module whose requirement is off is refused
+    with the list of what is missing. Soft dependencies (`services.optional(...)`) only hide
+    actions.
+  - Modules are not preview features: they get their own Settings panel, not "Experimental"
+    (D46, D54).
+  - **Tailscale is installed from the Marketplace** (a catalog app that switches on the built-in
+    integration). Installing it is **admin only**, an exception to D74 like AI providers. D51 is
+    unchanged: secret sealed on the server, only `api.tailscale.com`, one-time short-lived keys.
+- **Consequences:** core migration `036_core_org_modules.sql` (`org_modules`, no row = on);
+  `ModulesService` (`ctx.services.modules`: `isEnabled`, `list`, `offIds`, `setEnabled`);
+  `GET /api/modules`; the module state in the WS `hello` (`modulesOff`) and the event
+  `modules.changed`; server capability `org-modules`. Follow-ups: the web filters navigation,
+  routes, settings panels and slots and gets Settings > Modules; the per-module "off" behaviour;
+  Tailscale from the Marketplace (PLQ-637). Public routes outside `/api/<id>` (A2A cards,
+  webhooks) check the switch in their module's own PR.
+- **Links:** PLQ-624, PLQ-636, PLQ-637, D4, D24, D46, D51, D54, D60, D74, D76.

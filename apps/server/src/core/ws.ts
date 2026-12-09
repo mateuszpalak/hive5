@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
-import { serverContractInfo, WS_CLOSE, wsClientMessageSchema, type Id, type PresenceStatus, type WsClientMessage, type WsServerMessage } from '@hive/contracts';
+import { serverContractInfo, WS_CLOSE, wsClientMessageSchema, type Id, type ModulesOff, type PresenceStatus, type WsClientMessage, type WsServerMessage } from '@hive/contracts';
 import type { AuthUser } from './auth/guards.ts';
 import { extractToken } from './auth/guards.ts';
 import type { EventBus } from './bus.ts';
@@ -54,6 +54,7 @@ export class WsHub implements PresenceApi {
   #heartbeat: NodeJS.Timeout | null = null;
   #sessionCheck: NodeJS.Timeout | null = null;
   #isSessionActive: ((sessionId: Id) => Promise<boolean>) | null = null;
+  #modulesOff: ((orgId: Id) => Promise<string[]>) | null = null;
 
   constructor(bus: EventBus, identity: Identity, log: Logger) {
     this.#bus = bus;
@@ -65,8 +66,17 @@ export class WsHub implements PresenceApi {
     });
   }
 
-  register(app: FastifyInstance, verifyToken: (token: string) => Promise<AuthUser | null>, opts: { isSessionActive?: (sessionId: Id) => Promise<boolean> } = {}): void {
+  register(
+    app: FastifyInstance,
+    verifyToken: (token: string) => Promise<AuthUser | null>,
+    opts: {
+      isSessionActive?: (sessionId: Id) => Promise<boolean>;
+      /** PLQ-636 (D86): the optional modules that are off in an org, sent in the hello */
+      modulesOff?: (orgId: Id) => Promise<string[]>;
+    } = {},
+  ): void {
     this.#isSessionActive = opts.isSessionActive ?? null;
+    this.#modulesOff = opts.modulesOff ?? null;
     app.get('/ws', { websocket: true }, async (socket, req) => {
       // Buffer messages that arrive while we authenticate (listeners must be attached synchronously).
       const early: string[] = [];
@@ -139,6 +149,8 @@ export class WsHub implements PresenceApi {
 
   async #accept(socket: WebSocket, user: AuthUser): Promise<Connection> {
     const orgs = await this.#identity.listOrgs(user.id);
+    // before the connection is registered: no event frame may reach the client ahead of the hello
+    const modulesOff = await this.#helloModulesOff(new Set(orgs.map((o) => o.id)));
     const conn: Connection = {
       id: randomUUID(),
       user,
@@ -176,9 +188,22 @@ export class WsHub implements PresenceApi {
       connectionId: conn.id,
       online: [...online].map(([userId, status]) => ({ userId, status })),
       ...serverContractInfo(),
+      ...(modulesOff ? { modulesOff } : {}),
     });
     if (!wasOnline) this.#broadcastPresence(user.id);
     return conn;
+  }
+
+  /** null when unknown (no provider or it failed): the client then keeps its last state or asks GET /api/modules */
+  async #helloModulesOff(orgIds: Set<Id>): Promise<ModulesOff | null> {
+    const resolve = this.#modulesOff;
+    if (!resolve) return null;
+    try {
+      return await Promise.all([...orgIds].map(async (orgId) => ({ orgId, ids: await resolve(orgId) })));
+    } catch (err) {
+      this.#log.warn({ err }, 'ws hello: module state unavailable');
+      return null;
+    }
   }
 
   async #onMessage(conn: Connection, raw: string): Promise<void> {

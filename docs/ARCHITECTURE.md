@@ -24,6 +24,10 @@ typed, catalog formats pinned by tests):
 
 Core owns 000–099; 880–889 dashboard (v3 Inbox), 890–899 canvas, 900–999 are for future modules.
 
+Core modules (always on, D86): chat, agents, runners, marketplace, files, dashboard, desktop,
+tasks. Optional modules (an org admin or owner switches them off per org): canvas, a2a, knowledge,
+workflows, automations, team. See "Module manifest and the per-org switch" below.
+
 ### Dashboard (PLAN §14)
 
 `packages/contracts/src/dashboard.ts`: every module registers a `DashboardContributor` in its
@@ -445,9 +449,12 @@ curl -s localhost:3560/api/me -H "authorization: Bearer $TOKEN"
 
 ```ts
 import { z } from 'zod';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { notFound } from '../../sdk.ts';
 import { createTasksService } from './service.ts';
+
+/** D86: id = directory name; optional = an org admin may switch it off; requires = hard dependencies */
+export const manifest = { id: 'tasks', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 export async function register(ctx: ModuleContext): Promise<void> {
   const service = createTasksService(ctx);
@@ -468,7 +475,40 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
 Discovery: every directory in `src/modules` that contains `index.ts` is imported in alphabetical
 order and `register(ctx)` is awaited inside a Fastify plugin with prefix `/api/<name>`. A directory
-without `index.ts` is ignored. A throwing `register` aborts server start (fail fast).
+without `index.ts` is ignored. A throwing `register` aborts server start (fail fast). All
+`index.ts` files are imported (and their manifests validated) before the first `register` runs.
+
+### Module manifest and the per-org switch (D86)
+
+Every module exports `manifest` next to `register` (`ModuleManifestInput`,
+`packages/contracts/src/org-modules.ts`):
+
+- `id`: the directory name (a mismatch aborts start);
+- `optional`: `false` = core, always on; `true` = an org admin or owner may switch it off;
+- `requires`: hard dependencies (modules that must be on while this one is on). Soft dependencies
+  (`services.optional(...)`, actions that are hidden) are not listed. All current manifests have
+  `requires: []`: every link between optional modules is soft today.
+
+A module without a manifest is treated as core. State per org lives in `org_modules` (core
+migration 036; no row = on, default all on). Core provides `ctx.services.modules`
+(`ModulesService`: `manifests()`, `isEnabled(orgId, id)`, `list(orgId)`, `offIds(orgId)`,
+`setEnabled(orgId, id, on, actor)`), with an in-process cache invalidated on every switch.
+
+| route | who | what |
+|---|---|---|
+| `GET /api/modules` | member | `{ modules: ModuleState[] }` for the current org |
+| `PUT /api/orgs/:orgId/modules/:id` `{ enabled }` | admin, owner | switches an optional module; audited `org.module.toggle`; 409 `conflict` for a core module, 409 `module_dependency` (`details.dependents` / `details.missing`) for a dependency refusal |
+
+- **Guard:** `loadModules` adds an `onRequest` hook to every optional module's scoped instance:
+  a signed-in member of the request's org (resolved like `requireOrgRole`) gets **404
+  `module_off`** while the module is off there. Requests without a session or for an org the
+  person is not in fall through to the route's own guard. Routes a module registers on `rootApp`
+  (`/a2a/…`, `/webhooks/<app>`, `/mcp`) are not covered: each module checks
+  `services.modules.isEnabled` there itself.
+- **Clients:** the WS `hello` carries `modulesOff: [{ orgId, ids }]`; a switch emits
+  `modules.changed { orgId, moduleId, enabled, modules }` to the org. Capability `org-modules`.
+- **Off means:** data kept, migrations still run, routes 404. A module's agent tools, schedulers
+  and listeners skipping the org are added per module (`isEnabled` in its own code).
 
 `ModuleContext` (see `src/core/modules.ts`):
 

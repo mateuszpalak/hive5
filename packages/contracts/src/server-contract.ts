@@ -122,6 +122,8 @@ export const SERVER_CAPABILITIES = [
   'run-continue',
   /** PLQ-617 (D67 b1 c1): "Wait for me" at the start (`waitForMe`), the person's `runEnd` settings, the resume window in `GET …/continue`, "End" (`POST /api/agents/runs/:id/release`) */
   'run-resume-window',
+  /** PLQ-636 (D86): module manifests and the per-org switch of optional modules (`GET /api/modules`, `PUT /api/orgs/:orgId/modules/:id`, `modulesOff` in the WS hello, event `modules.changed`) */
+  'org-modules',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

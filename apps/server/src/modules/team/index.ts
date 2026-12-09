@@ -1,9 +1,12 @@
 import type { HandoffResponse, HandoffsResponse, TeamLimitsResponse, TeamSettingsResponse } from '@hive/contracts';
 import { z } from 'zod';
 import type { HandoffStatus } from '@hive/contracts';
-import type { ModuleContext, ServerMessage } from '../../sdk.ts';
+import type { ModuleContext, ServerMessage, ModuleManifestInput } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 import { createTeamService } from './service.ts';
+
+/** D86: optional, an org admin or owner may switch it off (data kept, migrations still run) */
+export const manifest = { id: 'team', optional: true, requires: [] } satisfies ModuleManifestInput;
 
 const SWEEP_MS = 60_000;
 

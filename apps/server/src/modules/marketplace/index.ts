@@ -1,11 +1,14 @@
 import semver from 'semver';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { createOrgItems } from './org-items.ts';
 import { registerRoutes } from './routes.ts';
 import { createMarketplaceService } from './service.ts';
 import { createTemplateChannels } from './template-channels.ts';
 import { registerWebhooks } from './webhooks.ts';
+
+/** D86: core module, always on (providers and apps are installed here) */
+export const manifest = { id: 'marketplace', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 /**
  * Marketplace (PLAN §6): built-in catalog (catalog/ + plugins/) and org items, per-org

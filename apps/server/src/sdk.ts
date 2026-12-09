@@ -21,6 +21,8 @@ export { HttpError, badRequest, unauthorized, forbidden, notFound, conflict, Ser
 // PLQ-485 (D42): message keys for API errors, notifications, system messages and seeded content
 export { sm, renderServerMessage, renderLocalizable, serverLocaleOf } from '@hive/contracts';
 export type { ServerMessage, ServerLocale, Localizable } from '@hive/contracts';
+// PLQ-636 (D86): the module manifest exported next to register(ctx)
+export type { ModuleManifestInput } from '@hive/contracts';
 export { createPluginKv } from './core/plugin-kv.ts';
 // PLQ-521: manifest-named files (entry, instructionsFile, canvas.entry) stay inside the item dir
 export { resolveItemFile } from './core/item-path.ts';
