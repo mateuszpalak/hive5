@@ -116,6 +116,19 @@ struct Turn {
     sigint_sent: bool,
     usage: Option<TokenUsage>,
     last: Option<CliResult>,
+    /// the turn's input, sent again when the CLI could not resume the session (PLQ-622)
+    content: Vec<serde_json::Value>,
+    /// already started over in a new session once
+    fresh_retry: bool,
+}
+
+/// What the Claude CLI prints when `--resume` names a session it does not have (another device or
+/// account, an expired or deleted session); the process exits before it answers.
+const RESUME_MISSING: &str = "No conversation found with session ID";
+
+/// PLQ-622: the CLI exited because the session to resume is not there.
+fn resume_missing(stderr_tail: &str) -> bool {
+    stderr_tail.contains(RESUME_MISSING)
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -148,6 +161,8 @@ struct Actor {
     permission_task: Option<tokio::task::JoinHandle<()>>,
     /// queued message to start as the next turn (set when a turn finishes)
     pending_start: Option<QueuedSend>,
+    /// the running process was started with `--resume` (PLQ-622)
+    resumed: bool,
 }
 
 /// Create the runtime of an agent session: permission socket + actor. With `spawn_now` the
@@ -182,6 +197,7 @@ pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResu
         permission_socket: sock_path,
         permission_task: Some(task),
         pending_start: None,
+        resumed: false,
     };
     if spawn_now {
         if let Err(e) = actor.spawn(false) {
@@ -325,7 +341,6 @@ impl Actor {
         self.idle_at = if secs == 0 { None } else { Some(Instant::now() + Duration::from_secs(secs)) };
     }
 
-
     async fn on_cmd(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::StartTurn { text, mode, attachments, reply } => {
@@ -458,6 +473,8 @@ impl Actor {
             sigint_sent: false,
             usage: None,
             last: None,
+            content: content.clone(),
+            fresh_retry: false,
         });
         self.mapper.reset_turn();
         if self.proc.is_none() {
@@ -542,7 +559,6 @@ impl Actor {
         }
     }
 
-
     async fn on_proc(&mut self, msg: ProcMsg) {
         match msg {
             ProcMsg::Line(gen, line) if gen == self.gen => self.on_line(&line),
@@ -619,6 +635,9 @@ impl Actor {
             }
             Stopping::No => {}
         }
+        if self.start_fresh_after_missing_resume().await {
+            return;
+        }
         {
             let mut st = self.s.lock();
             self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Suspended);
@@ -649,6 +668,51 @@ impl Actor {
             self.d.set_status(&self.s, &mut st, SessionStatus::Error, Some(format!("The Claude process exited unexpectedly (code {code_s})")));
             self.s.persist_locked(&st);
         }
+    }
+
+    /**
+     * PLQ-622: the CLI could not resume the session (`--resume` named one this device or account
+     * does not have, or one that expired) and exited before it answered. Like Codex
+     * (`thread/resume`), the turn goes on in a new session: the session id is forgotten, the CLI
+     * starts without `--resume` and gets the same input, once per turn. The new session id reaches
+     * the server as usual (`agent.claude_session`, `agent.turn.finished`). False: not that case.
+     */
+    async fn start_fresh_after_missing_resume(&mut self) -> bool {
+        let resumed = std::mem::replace(&mut self.resumed, false);
+        let Some(t) = self.turn.as_ref() else { return false };
+        if !resumed || t.fresh_retry || t.interrupt_at.is_some() || t.last.is_some() {
+            return false;
+        }
+        let tail = {
+            let ring = self.stderr.lock().unwrap_or_else(|e| e.into_inner());
+            let bytes: Vec<u8> = ring.iter().copied().collect();
+            tail_utf8(&bytes, 2000)
+        };
+        if !resume_missing(&tail) {
+            return false;
+        }
+        let Some(t) = self.turn.as_mut() else { return false };
+        t.fresh_retry = true;
+        let (number, uuid, content) = (t.number, t.initial_uuid.clone(), t.content.clone());
+        tracing::info!(session = %self.s.id, "claude could not resume the session, starting a new one");
+        self.stderr.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.mapper = Mapper::new(None);
+        {
+            let mut st = self.s.lock();
+            if let Some(a) = st.info.agent.as_mut() {
+                a.claude_session_id = None;
+            }
+            let notice = AgentEvent::Thinking { text: "The earlier Claude conversation is not available on this device; continuing in a new session.".into() };
+            self.d.emit(&self.s, &mut st, "agent.event", json!({"turn": number, "event": notice}));
+            self.s.persist_locked(&st);
+        }
+        if let Err(e) = self.spawn(true) {
+            self.finish_turn("failed", None, Some(e.message.clone()));
+            return true;
+        }
+        let line = input::user_message_line(content, &uuid, None);
+        self.write_stdin(&line).await;
+        true
     }
 
     /// End the running turn, then start the next queued message (or settle the status).
@@ -699,7 +763,6 @@ impl Actor {
             None => self.arm_idle(),
         }
     }
-
 
     fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let (spec, env, plan, cwd, model, resume, permission_mode) = {
@@ -769,8 +832,10 @@ impl Actor {
                 args.extend([if replace { "--system-prompt" } else { "--append-system-prompt" }.into(), sp.clone()]);
             }
         }
+        self.resumed = false;
         if let Some(r) = resume.filter(|r| !r.is_empty()) {
             args.extend(["--resume".into(), r]);
+            self.resumed = true;
         }
         if let Some(n) = spec.max_turns {
             args.extend(["--max-turns".into(), n.to_string()]);
@@ -970,4 +1035,16 @@ fn prepare_hooks_dir(dir: &Path, uid: Option<u32>) -> std::io::Result<()> {
     #[cfg(not(unix))]
     let _ = uid;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resume_missing;
+
+    #[test]
+    fn detects_a_session_the_cli_cannot_resume() {
+        assert!(resume_missing("Error: No conversation found with session ID: 1f0c-aa\n"));
+        assert!(!resume_missing("crashed on purpose"));
+        assert!(!resume_missing(""));
+    }
 }

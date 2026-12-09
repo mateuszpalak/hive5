@@ -268,6 +268,36 @@ async fn failed_turn_and_crash_resume() {
 }
 
 #[tokio::test]
+async fn resume_of_a_missing_session_starts_a_new_one() {
+    // PLQ-622: `--resume` of a session this device does not have (another device or account, an
+    // expired one): the turn goes on in a new session, once, instead of failing
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let sid = start_agent(&mut c, &d, json!({"prompt": "hello", "permissionMode": "full", "resume": "missing-1"})).await;
+    let notice = wait_event(&mut c, T, |e| is(e, "agent.event", &sid) && e["data"]["event"]["type"] == "thinking").await;
+    assert!(notice["data"]["event"]["text"].as_str().unwrap().contains("continuing in a new session"), "{notice}");
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
+    assert_eq!(fin["data"]["result"], "Echo: hello");
+    let fresh = fin["data"]["claudeSessionId"].as_str().unwrap().to_string();
+    assert!(!fresh.is_empty() && fresh != "missing-1", "{fresh}");
+
+    let inv = d.fake_invocations();
+    let argvs: Vec<Vec<String>> = inv.iter().map(|i| serde_json::from_value(i["argv"].clone()).unwrap()).collect();
+    assert_eq!(argvs.len(), 2, "one failed resume, one fresh start: {argvs:?}");
+    assert!(argvs[0].windows(2).any(|w| w[0] == "--resume" && w[1] == "missing-1"));
+    assert!(!argvs[1].iter().any(|a| a == "--resume"), "{:?}", argvs[1]);
+
+    // the next message resumes the new session
+    c.call("session.send", json!({"sessionId": sid, "text": "again"})).await.unwrap();
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
+    let s = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
+    assert_eq!(s["session"]["agent"]["claudeSessionId"], fresh.as_str());
+}
+
+#[tokio::test]
 async fn idle_timeout_suspends_and_resumes() {
     let d = TestDaemon::start().await;
     let mut c = d.client().await;
