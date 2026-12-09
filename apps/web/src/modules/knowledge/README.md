@@ -10,7 +10,7 @@ UI for PLAN §10 (server: `apps/server/src/modules/knowledge/README.md`). Nav: K
 | `/knowledge/doc/$docId/edit` | `DocEditorPage`: optimistic concurrency (409) + banner when someone else saves |
 | `/knowledge/code?q&projectId&mode` | `CodePage`: code search (path:lines, symbol, snippet with line numbers, file dialog, GitHub link), per-project repository status with opt-in switch / "Sync" (admins), "What Knowledge search covers", limits |
 | `/knowledge/memory` | `MemoryPage`: "My memory" (remember / recall / edit / forget) |
-| `/knowledge/rules` | `RulesPage`: project rules, org guidelines on/off per project, preview of what agents get |
+| `/knowledge/rules` | `RulesPage`: project rules, org guidelines on/off per project, preview of what agents get. Both sections have "Marketplace" and "New" (PLQ-634): for the project, "Marketplace" (`MarketplaceRulesDialog`) adds a project-scope copy of a catalog guideline (tags `marketplace`, `marketplace:<slug>`; editable, not updated by the marketplace); for the org it opens the marketplace guideline tab |
 | `/knowledge/mcp` | `McpPage`: personal tokens (core `/api/me/tokens`) + Claude Code config snippets, tool list |
 
 - Settings panel **Settings → Knowledge** (`SemanticSettingsPanel`): model status, index progress,
