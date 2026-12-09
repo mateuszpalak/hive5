@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import semver from 'semver';
 import {
-  canInstallMarketplaceKind,
+  canInstallMarketplaceItem,
   canManageInstallation,
   roleAtLeast,
   toJsonObject,
@@ -241,7 +241,8 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       installed,
       updateAvailable: installed?.updateAvailable ?? false,
       installable: isInstallable(latest),
-      codeAvailable: isCodeKind(m.kind) ? latest.codeDir !== null : null,
+      // PLQ-637: a built-in app (no plugin code) is served by the server itself
+      codeAvailable: isCodeKind(m.kind) ? latest.codeDir !== null || (m.kind === 'app' && m.app.builtin) : null,
     };
   }
 
@@ -259,10 +260,15 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
 
   type Change = { type: 'installed'; row: InstallationRow } | { type: 'updated'; row: InstallationRow; fromVersion: string };
 
-  /** D74: a person installs or updates only the kinds their role allows, dependencies included. */
+  /**
+   * D74: a person installs or updates only the items their role allows, dependencies included
+   * (providers and admin-only items such as Tailscale: admins, PLQ-637).
+   */
   function assertPlanAllowed(steps: PlanStep[], actor: MarketplaceActor | undefined) {
     if (!actor) return;
-    if (steps.some((s) => s.action !== 'keep' && !canInstallMarketplaceKind(actor.role, s.kind))) throw forbidden(sm('onlyAdminInstallProvider'));
+    const refused = steps.find((s) => s.action !== 'keep' && !canInstallMarketplaceItem(actor.role, s));
+    if (!refused) return;
+    throw forbidden(refused.kind === 'provider' ? sm('onlyAdminInstallProvider') : sm('onlyAdminInstallItem', { name: refused.entry.manifest.name }));
   }
 
   async function applyPlan(tx: Queryable, orgId: Id, steps: PlanStep[], actingUserId: Id): Promise<{ changes: Change[]; root: InstallationRow }> {

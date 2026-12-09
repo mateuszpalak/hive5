@@ -15,13 +15,17 @@ vi.mock('@/shell', async () => ({
   useServerCapability: (c: string) => (c === 'tailscale' ? tailscaleCap : true),
   useSession: () => session,
   api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a), delete: (...a: unknown[]) => del(...a) },
+  useWsEvent: vi.fn(),
   platform: { vps: { available: false } },
 }));
+const navigate = vi.fn();
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 
 const { TailscalePanel, tailscaleConnectBody, tailscaleFormErrors, EMPTY_TAILSCALE_FORM } = await import('./TailscaleSettings');
 
 const CONNECTED: TailscaleStatus = {
   connected: true,
+  installed: true,
   authKind: 'oauth',
   tailnet: 'example.com',
   scopes: ['devices:core:read', 'auth_keys'],
@@ -62,7 +66,7 @@ describe('Tailscale form (PLQ-534)', () => {
   });
 
   it('connects with an OAuth client, then shows the status without the secret', async () => {
-    get.mockResolvedValue({ connected: false });
+    get.mockResolvedValue({ connected: false, installed: true });
     put.mockResolvedValue(CONNECTED);
     wrap();
     expect(await screen.findByText('Not connected')).toBeTruthy();
@@ -85,7 +89,7 @@ describe('Tailscale form (PLQ-534)', () => {
   });
 
   it('shows the server error and keeps the form', async () => {
-    get.mockResolvedValue({ connected: false });
+    get.mockResolvedValue({ connected: false, installed: true });
     put.mockRejectedValue(new Error('Tailscale refused the credentials'));
     wrap();
     fireEvent.click(await screen.findByRole('tab', { name: 'API key' }));
@@ -107,6 +111,17 @@ describe('Tailscale form (PLQ-534)', () => {
     fireEvent.click(buttons.at(-1)!);
     await waitFor(() => expect(del).toHaveBeenCalledWith('/api/runners/tailscale'));
     expect(await screen.findByText('Not connected')).toBeTruthy();
+  });
+
+  it('until Tailscale is installed from the Marketplace it only links there (PLQ-637)', async () => {
+    get.mockResolvedValue({ connected: false, installed: false });
+    wrap();
+    expect(await screen.findByText(/Tailscale is not installed in this organization/)).toBeTruthy();
+    expect(screen.getByText('Not installed')).toBeTruthy();
+    expect(screen.queryByLabelText('OAuth client ID')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Marketplace' }));
+    expect(navigate).toHaveBeenCalledWith({ to: '/marketplace/item/$kind/$slug', params: { kind: 'app', slug: 'tailscale' } });
   });
 
   it('members and old servers get an explanation, not a form', async () => {

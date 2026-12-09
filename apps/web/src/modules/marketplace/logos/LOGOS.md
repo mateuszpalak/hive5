@@ -26,6 +26,7 @@ cropping, as each vendor's guidelines allow.
 | `python` | Python two-snake logo, in the official blue `#3776AB` and yellow `#FFD43B` | simple-icons 16.38.1 (`python`) path, split into its two snakes and coloured as the python.org/community/logos mark | Path data CC0 1.0. Trademark Python Software Foundation, PSF Trademark Usage Policy. |
 | `ruby` | Ruby gem | simple-icons 16.38.1 (`ruby`), from ruby-lang.org/en/about/logo | Ruby logo © Yukihiro Matsumoto, CC BY-SA 2.5. |
 | `rust` | Rust gear | simple-icons 16.38.1 (`rust`), from rust-lang.org/policies/media-guide | CC BY-SA 4.0 per simple-icons metadata; Rust Foundation media guide. |
+| `tailscale` | Tailscale nine dots | simple-icons 16.38.1 (`tailscale`), from tailscale.com/press | Path data CC0 1.0. Trademark Tailscale Inc. |
 | `typescript` | TypeScript "TS" square | simple-icons 16.38.1 (`typescript`), from typescriptlang.org/branding | Path data CC0 1.0. Trademark Microsoft. |
 
 ## Adding a logo
