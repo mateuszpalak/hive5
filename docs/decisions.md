@@ -2500,3 +2500,36 @@ follows in code and product), **links**.
 - **Consequences:** `RunAutonomySelect` is replaced by `RunAutonomyChip`; `WhereRow` and
   `BarToggle` are shared by the chat composer and the agent page. No server change.
 - **Links:** D82, D83, D63, D69.
+
+<a id="d85"></a>
+## D85 (2026-12-09) Different Claude accounts on one person's devices are normal; limits belong to the account
+
+- **Context:** PLQ-619, owner question (2026-12-09): a person signed in to Hive5 on two computers
+  with a different Claude account on each sees the first computer's account in the app. Runs
+  already use the login of the device they run on (D60), but the server kept one limits reading
+  per person (`provider_limit_snapshots`, `(user_id, provider)`) and merged every pushed reading
+  into it, so two subscriptions mixed: a run on computer 2 could be blocked because the account on
+  computer 1 was used up, or let through when its own was. The owner accepted the recommendation
+  ("tak, zakładaj issue i zacznij", 2026-12-09).
+- **Decision:**
+  - Different provider accounts on different devices of one person are a normal case, not a
+    misconfiguration. The app does not warn about it.
+  - Limits belong to the **provider account**: the account the device reports
+    (`device.providers`, its email, case ignored), the device itself when it reports none, the
+    server's own login in the transitional mode (D60 h2). Two devices on the same account share
+    one reading.
+  - Every check made for a run (the exhausted limit before a start, a plan or a resume; the 95 %
+    pause) reads the account of the device the run runs on: the freshest of that account's reading
+    and readings whose account is unknown (stored before this decision, or without a known runner).
+    A reading known to belong to another account is never used for it.
+  - No silent fallback to another account or device when one account is used up (D9): "Hand off..."
+    or another device chosen by the person. D9 is unchanged: the same person pays, from the
+    subscription on the chosen device.
+  - Views about a person (team limits, the dashboard, the reviewer choice before a run is placed,
+    the chain brake and the flow budget) read the person's freshest reading for now.
+- **Consequences:** migration `291_agents_limits_per_account.sql` (key
+  `(user_id, provider, account_key)`; existing rows stay as one unknown-account reading until the
+  person's first keyed reading replaces it). `ProvidersService.latestLimits` takes an optional
+  scope (`runId` or `deviceId`). Settings → AI accounts and the composer show which account each
+  device uses (PLQ-620). Later: the chain brake and the flow budget keep their baseline per account.
+- **Links:** PLQ-619, PLQ-620, D9, D19, D57, D60, D65, D83.
