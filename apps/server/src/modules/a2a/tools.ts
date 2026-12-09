@@ -4,10 +4,15 @@ import type { Id } from '@hive/contracts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
 import type { ModuleContext } from '../../sdk.ts';
+import { a2aOn } from './server.ts';
+
+const MODULE_OFF = 'Remote A2A agents are turned off in this organization.';
 
 /**
- * Agent tools for delegating to remote A2A agents. The agents module can add them to a run with
- * `ctx.services.a2a.agentTools(orgId)` once that method is part of the contracts (see README).
+ * Agent tools for delegating to remote A2A agents, added to a run by the agents module through
+ * `ctx.services.a2a.agentTools(orgId)` (server-only declaration merging in service.ts). The runner
+ * leaves them out while the a2a module is off in the org; the handlers re-check the switch, since
+ * it may change during a run (PLQ-640, D86).
  */
 export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId: Id): ToolDefinition[] {
   const list = defineTool({
@@ -16,6 +21,7 @@ export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId
     inputSchema: z.object({}),
     readOnly: true,
     async handler() {
+      if (!(await a2aOn(ctx, orgId))) return { content: MODULE_OFF, isError: true };
       const agents = (await repo.listRemoteAgents(ctx.db, orgId)).filter((a) => a.enabled);
       return {
         content: agents.map((a) => ({
@@ -40,6 +46,7 @@ export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId
       taskId: z.string().optional(),
     }),
     async handler(input, call) {
+      if (!(await a2aOn(ctx, orgId))) return { content: MODULE_OFF, isError: true };
       const agent = await repo.getRemoteAgentBySlug(ctx.db, call.orgId, input.agent);
       if (!agent || agent.orgId !== orgId) return { content: `Remote agent @${input.agent} not found`, isError: true };
       try {

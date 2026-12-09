@@ -62,6 +62,15 @@ Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/w
 `POST /remote-agents/:id/messages {text, contextId?, taskId?}`, `GET /remote-agents/:id/tasks[?all=1]`,
 `GET /mentionables`, `GET /tasks/:id`, `POST /tasks/:id/cancel`.
 
+## Module switch (D86, PLQ-640)
+
+An optional module. While an admin has it off in the org: `/api/a2a` answers 404 `module_off`;
+the public `/a2a/<orgSlug>/...` cards and JSON-RPC endpoints answer the same 404 as an unknown agent
+(a caller does not learn the module is off); runs get no `list_remote_agents` /
+`delegate_to_remote_agent` (tools handed out earlier refuse); `send` (workflow A2A steps) throws 404
+`module_off`; `mentionables` is empty and chat `@slug` does nothing. Published exposures and remote
+agents are kept; turning it on restores them.
+
 ## Gaps (need changes outside this module)
 
 - **contracts**: `ExposedAgentView`/`AdvertisedSkill` (mirrored in the web module),

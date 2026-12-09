@@ -114,6 +114,10 @@ export function createCodeIndex(
   opts: CodeIndexOptions = {},
 ) {
   const { db, log } = ctx;
+  // PLQ-640 (D86): repositories of an org where the knowledge module is off are not synced or
+  // embedded (their index is kept). The scheduler reads the core table `org_modules` (no row = on)
+  // in SQL, so an org that is off never blocks the queue.
+  const moduleOn = () => db`NOT EXISTS (SELECT 1 FROM org_modules om WHERE om.org_id = k.org_id AND om.module_id = 'knowledge' AND NOT om.enabled)`;
   const config = opts.config ?? codeIndexConfig(ctx.config.moduleEnv);
   const mirror = new CodeMirror(ctx.config.dataDir);
   const embedBatchSize = opts.embedBatch ?? 32;
@@ -334,6 +338,8 @@ export function createCodeIndex(
     if (!row?.enabled || !config.enabled) return;
     const repo = await loadRepo(repoId);
     if (!repo) return;
+    // PLQ-640 (D86): a sync asked for by hand or by an event skips an org where knowledge is off
+    if (!((await ctx.services.optional('modules')?.isEnabled(repo.orgId, 'knowledge')) ?? true)) return;
     const { src, branch } = resolve(repo);
     if (!src) {
       if (row.source) await wipe(repoId);
@@ -476,9 +482,9 @@ export function createCodeIndex(
     const rows = await db<{ id: string; path: string; symbol: string | null; context: string | null; content: string }[]>`
       SELECT c.id, c.path, c.symbol, c.context, c.content
       FROM knowledge_code_chunks c
-      JOIN knowledge_code_repos r ON r.repo_id = c.repo_id AND r.enabled
+      JOIN knowledge_code_repos k ON k.repo_id = c.repo_id AND k.enabled
       LEFT JOIN knowledge_settings ks ON ks.org_id = c.org_id
-      WHERE c.embedding IS NULL AND coalesce(ks.semantic_enabled, true)
+      WHERE c.embedding IS NULL AND coalesce(ks.semantic_enabled, true) AND ${moduleOn()}
         AND NOT (c.id = ANY(${skip}::bigint[]))
       ORDER BY c.id
       LIMIT ${embedBatchSize}`;
@@ -658,12 +664,12 @@ export function createCodeIndex(
 
   async function nextDue(): Promise<Id | null> {
     if (config.intervalMs <= 0) {
-      const [first] = await db<{ repoId: Id }[]>`SELECT repo_id FROM knowledge_code_repos WHERE enabled AND last_synced_at IS NULL LIMIT 1`;
+      const [first] = await db<{ repoId: Id }[]>`SELECT repo_id FROM knowledge_code_repos k WHERE enabled AND last_synced_at IS NULL AND ${moduleOn()} LIMIT 1`;
       return first?.repoId ?? null;
     }
     const [row] = await db<{ repoId: Id }[]>`
-      SELECT repo_id FROM knowledge_code_repos
-      WHERE enabled AND (last_synced_at IS NULL OR last_synced_at < now() - make_interval(secs => ${config.intervalMs / 1000}))
+      SELECT repo_id FROM knowledge_code_repos k
+      WHERE enabled AND (last_synced_at IS NULL OR last_synced_at < now() - make_interval(secs => ${config.intervalMs / 1000})) AND ${moduleOn()}
       ORDER BY last_synced_at NULLS FIRST LIMIT 1`;
     return row?.repoId ?? null;
   }

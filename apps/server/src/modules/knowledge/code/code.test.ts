@@ -220,6 +220,34 @@ describe('code index', () => {
     await expect(knowledge.searchCode!({ orgId, query: 'verifyPasskey', viewer: { kind: 'user', id: eve.user.id } })).rejects.toThrow();
   });
 
+  it('skips the org while the knowledge module is off and catches up when it is on again (PLQ-640, D86)', async () => {
+    const code = (t.services.get('knowledge') as unknown as { code: { requestSync(id: string): void; drainSync(): Promise<void>; embedPending(e: unknown): Promise<number> } }).code;
+    const indexed = async () => (await t.db<{ indexedCommit: string | null }[]>`SELECT indexed_commit FROM knowledge_code_repos WHERE repo_id = ${repoId}`)[0]!.indexedCommit;
+    const before = await indexed();
+    const toggle = async (enabled: boolean) =>
+      expect((await t.app.inject({ method: 'PUT', url: `/api/orgs/${orgId}/modules/knowledge`, headers: t.bearer(ala.token), payload: { enabled } })).statusCode).toBe(200);
+    await toggle(false);
+    try {
+      write('src/late.ts', 'export const lateArrival = 1;\n');
+      git('add', '-A');
+      git('commit', '-q', '-m', 'late');
+      // due on the schedule and asked for by hand: neither syncs while the module is off
+      await t.db`UPDATE knowledge_code_repos SET last_synced_at = NULL WHERE repo_id = ${repoId}`;
+      code.requestSync(repoId);
+      await code.drainSync();
+      expect(await indexed()).toBe(before);
+      // the routes are off too; the index itself is kept
+      expect((await call(ala.token, 'GET', '/code')).status).toBe(404);
+      expect((await t.db`SELECT 1 FROM knowledge_code_chunks WHERE repo_id = ${repoId} LIMIT 1`).length).toBe(1);
+    } finally {
+      await toggle(true);
+    }
+    await code.drainSync();
+    const r = await waitFor((x) => x.status === 'ready' && x.indexedCommit === git('rev-parse', 'HEAD'), 'sync after switching on');
+    expect(r.indexedCommit).not.toBe(before);
+    expect((await search('lateArrival', '&mode=fulltext')).body.hits[0]?.path).toBe('src/late.ts');
+  });
+
   it('a second repository starts off, is switched on separately and is searched with `repo`', async () => {
     const created = await call<{ repo: { id: string; primary: boolean } }>(
       ala.token,
