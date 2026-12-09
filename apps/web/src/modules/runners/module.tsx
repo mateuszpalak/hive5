@@ -37,9 +37,11 @@ export default defineWebModule({
   ],
   sectionRoutes: [
     { path: '/import', nav: '/chat' },
-    { path: '/herdr', nav: '/dashboard' },
-    { path: '/orca', nav: '/dashboard' },
-    { path: '/rex', nav: '/dashboard' },
+    // PLQ-630 (D80): a herdr / Orca / Rex session opens from the Agents sidebar, so its page belongs to Agents
+    // (the sidebar keeps Agents and its device groups open instead of jumping to the Dashboard)
+    { path: '/herdr', nav: '/agents' },
+    { path: '/orca', nav: '/agents' },
+    { path: '/rex', nav: '/agents' },
   ],
   // "herdr: <agent> is waiting" / "Orca: …" / "Rex: …" on the Notice Island
   Background: LocalNoticeWatcher,

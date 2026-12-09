@@ -58,7 +58,7 @@ export const herdrMessages = defineMessages(
     'settings.serverOldLocal':
       'The Hive5 server does not support the herdr integration yet: update the server. Until then the switches work only on this computer: Hive5 sessions show up in herdr, but herdr sessions do not reach the Dashboard.',
     'settings.serverOld': 'The Hive5 server does not support the herdr integration yet: update the server to turn it on.',
-    dashboard: 'Dashboard',
+    backToAgents: 'Agents',
     gone: 'This session no longer exists',
     'off.title': 'The herdr integration is off',
     'off.hint': 'It is an experimental feature. Turn it on in Settings → Experimental, then turn on herdr for a device in Settings → Devices.',
@@ -137,7 +137,7 @@ export const herdrMessages = defineMessages(
     'settings.serverOldLocal':
       'Serwer Hive5 nie obsługuje jeszcze integracji z herdr: zaktualizuj serwer. Do tego czasu przełączniki działają tylko na tym komputerze: sesje Hive5 pojawią się w herdr, ale sesje z herdr nie trafią na Pulpit.',
     'settings.serverOld': 'Serwer Hive5 nie obsługuje jeszcze integracji z herdr: zaktualizuj serwer, aby ją włączyć.',
-    dashboard: 'Pulpit',
+    backToAgents: 'Agenty',
     gone: 'Tej sesji już nie ma',
     'off.title': 'Integracja z herdr jest wyłączona',
     'off.hint': 'To funkcja eksperymentalna. Włącz ją w Ustawienia → Eksperymentalne, a potem włącz herdr dla urządzenia w Ustawienia → Urządzenia.',
