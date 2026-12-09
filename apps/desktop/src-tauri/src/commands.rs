@@ -38,7 +38,6 @@ fn unsupported<T>(what: &str) -> CommandResult<T> {
     Err(CommandError::unsupported(format!("{what} is not available on this device")))
 }
 
-
 #[tauri::command]
 #[specta::specta]
 pub fn secure_get(key: SecureKey) -> CommandResult<Option<String>> {
@@ -74,7 +73,6 @@ pub fn secure_delete(key: SecureKey) -> CommandResult<()> {
         unsupported("The keychain")
     }
 }
-
 
 /// Start a one-shot HTTP listener on 127.0.0.1 for the Google login redirect; returns its port.
 /// The callback URL is emitted to the webview as the `auth-callback` event.
@@ -147,7 +145,6 @@ pub fn app_window_reveal(app: AppHandle, source: crate::startup::RevealSource) -
     Ok(())
 }
 
-
 /// Daemon availability, connection, version and the app's core settings.
 #[tauri::command]
 #[specta::specta]
@@ -214,7 +211,6 @@ pub fn core_set_keep_running(app: AppHandle, keep: bool) -> CommandResult<()> {
     }
 }
 
-
 /// Runner mode state of the local daemon (`runner.status`).
 #[tauri::command]
 #[specta::specta]
@@ -264,7 +260,6 @@ pub fn core_runner_paired() -> CommandResult<bool> {
     Ok(false)
 }
 
-
 /// herdr integration on this computer: the herdr found, counts, last error (`herdr.status`).
 #[tauri::command]
 #[specta::specta]
@@ -290,7 +285,6 @@ pub async fn core_herdr_configure(app: AppHandle, settings: DeviceHerdrSettings)
         no_core()
     }
 }
-
 
 /// Sessions of the local daemon (`session.list`; exited ones only with `includeExited`).
 #[tauri::command]
@@ -397,7 +391,6 @@ pub async fn core_terminal_resize(app: AppHandle, session_id: String, cols: u16,
         no_core()
     }
 }
-
 
 /// Local Claude Code login of this computer (`claude auth status --json`).
 #[tauri::command]
@@ -510,7 +503,6 @@ fn hostname() -> Option<String> {
     std::process::Command::new("hostname").output().ok().and_then(|o| clean(String::from_utf8_lossy(&o.stdout).into_owned()))
 }
 
-
 /// State of the Hive5 server this app runs on this computer through Docker (`local_server.rs`).
 #[tauri::command]
 #[specta::specta]
@@ -578,7 +570,6 @@ pub async fn local_server_setup_token(app: AppHandle) -> CommandResult<Option<St
         unsupported("A local server")
     }
 }
-
 
 /// The local Tailscale client's view of the tailnet (`tailscale status --json`). A missing CLI is
 /// `installed: false`, a stopped daemon `running: false`: neither is an error.
@@ -712,7 +703,6 @@ pub async fn vps_install_server(app: AppHandle, host: String, install_id: String
     }
 }
 
-
 /// Check for an app update through the configured Hive5 server (or the build-time endpoint).
 /// Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
 #[tauri::command]
@@ -739,7 +729,6 @@ pub async fn app_update_install(app: AppHandle) -> CommandResult<()> {
         unsupported("Updating the app")
     }
 }
-
 
 /// All commands, for the invoke handler and the TypeScript bindings. A command missing here is
 /// neither callable nor typed.

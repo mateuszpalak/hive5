@@ -74,7 +74,6 @@ pub fn hc_space_id() -> String {
 /// `device.settings`) and/or `config.json` (`herdr`, local override); either one enables.
 pub type HerdrSettings = IntegrationSettings;
 
-
 /// Which herdr speaks on a socket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -301,7 +300,6 @@ pub fn not_found_message(env: &HerdrEnv) -> String {
     }
 }
 
-
 /// A herdr API endpoint (the real socket or a test fake).
 pub trait HerdrApi: Send + Sync {
     fn call(&self, method: &str, params: Value) -> impl Future<Output = Result<Value, String>> + Send;
@@ -397,7 +395,6 @@ async fn call_socket(_socket: &Path, _flavor: Flavor, _method: &str, _params: Va
     Err("the herdr integration works on macOS and Linux".into())
 }
 
-
 /// What one endpoint answered to a handshake (`herdr.status`, Settings → Devices).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -432,7 +429,6 @@ pub async fn probe<A: HerdrApi>(ep: &HerdrEndpoint, api: &A) -> EndpointProbe {
     }
     p
 }
-
 
 // A herdr agent is a [`LocalSession`] with id `herdr:<endpoint name>:<pane id / hc terminal
 // address>`, `workspace` (and, for older servers, `herdrSession`) = the endpoint name, and `agent`
@@ -552,7 +548,6 @@ pub async fn import_all<A: HerdrApi>(endpoints: &[(HerdrEndpoint, A)]) -> Import
     }
     snap
 }
-
 
 /// Sessions to export: alive, not opted out (`hive.herdr=off`).
 pub fn candidates(sessions: &[CoreSession]) -> Vec<ExportCandidate> {
@@ -711,7 +706,6 @@ impl Exporter {
         Ok((id, tab))
     }
 }
-
 
 /// legacy herdr's reportable state for a Hive5 status (`done` is derived by herdr itself).
 pub fn herdr_state(status: &str) -> &'static str {
@@ -965,7 +959,6 @@ fn on_path(cmd: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
 }
 
-
 #[derive(Debug, Default)]
 struct HubState {
     settings: HerdrSettings,
@@ -1159,7 +1152,6 @@ pub async fn read_pane<A: HerdrApi>(flavor: Flavor, api: &A, pane_id: &str, line
 pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Config) -> HerdrSettings {
     crate::runner::RunnerConfig::load(paths).herdr.or(cfg.herdr)
 }
-
 
 /// herdr as an [`ExternalWorkspace`]: discovery and handshakes, `terminal.list` / `agent.list`
 /// import, export into herdr core (or the herdr TUI), pane reads. The live view (§17.8) is
