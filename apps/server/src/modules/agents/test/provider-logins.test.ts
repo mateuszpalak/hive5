@@ -203,6 +203,54 @@ describe('without the transitional server mode (default)', () => {
     expect((await api<{ limits: ProviderLimits | null }>('GET', '/api/dashboard', bob.token)).body.limits).toBeNull();
   });
 
+  it("PLQ-619 (D85): limits of different Claude accounts on one person's devices never mix", async () => {
+    const providers = t.services.optional('providers')!;
+    const signedIn = async (name: string, email: string) => {
+      const d = await device(ala, name, ['seq', 'resume', 'provider_status']);
+      d.fake.send({ t: 'device.providers', providers: [{ id: 'claude', loggedIn: true, email }] });
+      await waitFor(async () => (await status(ala)).devices?.find((x) => x.deviceId === d.id)?.account?.email === email);
+      return d;
+    };
+    const work = await signedIn('Ala work', 'ala@work.example');
+    const home = await signedIn('Ala home', 'ala@home.example');
+    const sameAsWork = await signedIn('Ala tablet', 'Ala@Work.example');
+    const agent = await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Two accounts agent', role: 'r', instructions: 'i' });
+    const runOn = async (deviceId: Id) => {
+      const [run] = await t.db<{ id: Id }[]>`
+        INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, provider, runner)
+        VALUES (${agent.body.agent.id}, ${orgId}, ${ala.user.id}, 'x', 'claude', ${`device:${deviceId}`}) RETURNING id`;
+      return run!.id;
+    };
+    const fiveHour = (l: ProviderLimits | undefined) => l?.windows.find((w) => w.id === 'five_hour')?.usedPercent;
+    const scoped = async (scope: { runId?: Id; deviceId?: Id }) => fiveHour((await providers.latestLimits([ala.user.id], 'claude', scope)).get(ala.user.id));
+
+    // a reading stored before PLQ-619 (account unknown) is used until a keyed one replaces it
+    await t.db`DELETE FROM provider_limit_snapshots WHERE user_id = ${ala.user.id}`;
+    await t.db`INSERT INTO provider_limit_snapshots (user_id, provider, account_key, limits, source) VALUES (${ala.user.id}, 'claude', '', ${t.db.json(window5h(50) as never)}, 'push')`;
+    expect(await scoped({ deviceId: home.id })).toBe(50);
+
+    const workRun = await runOn(work.id);
+    await providers.recordLimits(ala.user.id, 'claude', window5h(97), { runId: workRun });
+    const homeRun = await runOn(home.id);
+    await providers.recordLimits(ala.user.id, 'claude', { ...window5h(12), windows: [] }, { runId: homeRun });
+
+    // the work account is exhausted, the home account is not: each run sees its own account
+    expect(await scoped({ runId: workRun })).toBe(97);
+    expect(await scoped({ runId: homeRun })).toBeUndefined(); // home pushed no window; work's 97 % is not borrowed
+    await providers.recordLimits(ala.user.id, 'claude', window5h(12), { runId: homeRun });
+    expect(await scoped({ runId: homeRun })).toBe(12);
+    expect(await scoped({ deviceId: home.id })).toBe(12);
+    // another device on the same account (email case ignored) shares the reading
+    expect(await scoped({ deviceId: sameAsWork.id })).toBe(97);
+    // the legacy reading is gone once a keyed one exists
+    expect((await t.db`SELECT 1 FROM provider_limit_snapshots WHERE user_id = ${ala.user.id} AND account_key = ''`).length).toBe(0);
+    const keys = await t.db<{ accountKey: string }[]>`SELECT account_key FROM provider_limit_snapshots WHERE user_id = ${ala.user.id} ORDER BY account_key`;
+    expect(keys.map((k) => k.accountKey)).toEqual(['email:ala@home.example', 'email:ala@work.example']);
+    // without a scope: the freshest reading of any of the person's accounts
+    expect(fiveHour((await providers.latestLimits([ala.user.id], 'claude')).get(ala.user.id))).toBe(12);
+    await Promise.all([work.fake.close(), home.fake.close(), sameAsWork.fake.close()]);
+  });
+
   it('a stored server login is shown as deprecated and removed only on request', async () => {
     await mkdir(serverLoginDir(ala.user.id), { recursive: true });
     await writeFile(join(serverLoginDir(ala.user.id), '.credentials.json'), '{"fake":true}');
