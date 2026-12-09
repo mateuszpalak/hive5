@@ -6,6 +6,7 @@ import { teamMessages } from './messages';
 import { TeamSettingsPanel } from './SettingsPanel';
 import { TeamLimitsLink } from './TeamLimitsLink';
 import { HandoffNoticeActions, HandoffNoticeAvatar } from './notice';
+import { HandoffButton, HandoffDialog } from './HandoffDialog';
 
 /** keep team views fresh: handoff requests and limit changes arrive over WS */
 function TeamRealtime() {
@@ -23,6 +24,8 @@ export default defineWebModule({
   // "Team limits" has no nav item of its own: it belongs to the Dashboard, whose "My limits" card links to it
   // (`dashboard.limits`, D59)
   sectionRoutes: [{ path: '/team', nav: '/dashboard' }],
+  // PLQ-635: "Hand off…" on tasks, runs, workflow steps and chat (`HandoffButton` / `HandoffDialog` from '@/shell')
+  provides: { HandoffButton, HandoffDialog },
   settingsPanels: [
     {
       id: 'team',

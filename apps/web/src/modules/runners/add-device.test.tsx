@@ -10,7 +10,7 @@ let role: 'member' | 'admin' = 'member';
 let devices: Partial<Device>[] | null = [];
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
-vi.mock('./session', () => ({
+vi.mock('@/app/session', () => ({
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u-ola' }, hasRole: (r: string) => r === 'member' || role === 'admin' }),
 }));
 vi.mock('@/lib/api', () => ({
@@ -31,8 +31,12 @@ registerModuleSlots([
     slots: { 'devices.hostRunner': [{ id: 'host', order: 10, component: ({ sshHost }: { sshHost?: string }) => <div data-testid="host-runner-steps">host steps {sshHost ?? 'guess'}</div> }] },
   } as never,
 ]);
-const { AddDeviceCard, DESKTOP_DOWNLOAD_URL, markOfferHostRunner, NoDeviceHint, ownDevices } = await import('./AddDevice');
-const { DeviceWaitNotice, formatTimeLeft } = await import('./DeviceWait');
+const { AddDeviceCard, DESKTOP_DOWNLOAD_URL, NoDeviceHint, ownDevices } = await import('./AddDevice');
+const { markOfferHostRunner } = await import('@/app/offer-host-runner');
+// PLQ-635: the shell's "waiting for a device" notice shows this module's NoDeviceHint (`WebModule.provides`)
+const { registerModuleContributions } = await import('@/lib/provides');
+registerModuleContributions([{ id: 'runners', provides: { NoDeviceHint } }]);
+const { DeviceWaitNotice, formatTimeLeft } = await import('@/app/DeviceWait');
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 

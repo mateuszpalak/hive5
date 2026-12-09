@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Laptop } from 'lucide-react';
 import { formatDateParts } from '@/lib/i18n';
 import { Badge, cn } from '@/ui';
-import { NoDeviceHint } from './AddDevice';
+import { NoDeviceHint } from './module-provided';
 import { deviceSetupMessages } from './devices.messages';
 
 const { t } = deviceSetupMessages;

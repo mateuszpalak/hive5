@@ -32,6 +32,8 @@ import { agentsMessages } from './messages';
 import { continueMessages } from './continue.messages';
 import { RunEndPanel } from './RunEndPanel';
 import { AgentSessionsSection } from './SessionsSidebar';
+import { ServerModeBanner } from './ServerSandbox';
+import { agentsOnboardingFacts, agentsProvides } from './provides';
 
 const { t } = agentsMessages;
 
@@ -203,10 +205,15 @@ export default defineWebModule({
       run: () => openNewAgent({ team: 'product' }),
     },
   ],
-  // idea W1: "N steps · tools · time" under an agent's reply in chat
+  // PLQ-635: the server mode, sandbox warning, agent list and "New agent" for the shell and other modules
+  provides: agentsProvides,
+  onboardingFacts: agentsOnboardingFacts,
   slots: {
+    // PLQ-575 (D60 h2): admins see the transitional server mode strip above the content
+    'shell.banner': [{ id: 'agents.server-mode', order: 10, component: ServerModeBanner }],
     // D76: the onboarding's "Connect your Claude account" step
     'onboarding.ai': [{ id: 'agents.onboarding-ai', order: 10, component: OnboardingAiStep }],
+    // idea W1: "N steps · tools · time" under an agent's reply in chat
     'chat.agent-reply': [
       { id: 'agents.work-block', order: 10, component: AgentWorkBlock },
       // PLQ-429: the result version of this turn: "Open review" on the run page

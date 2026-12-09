@@ -10,6 +10,7 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 - Native features ONLY via `platform` (`openExternal`, `notify`, `setBadge` …), never import `@tauri-apps/*`.
 - Query keys start with `['agents', …]`. UI copy follows the language rule in `AGENTS.md` §2. Must work at phone width.
 - Scope & server contract: `apps/server/src/modules/agents/README.md`.
+- PLQ-635 (`provides.ts`, `ServerSandbox.tsx`): moved here from the shell and provided through `@/shell` (`WebModule.provides`): `useServerAgents`, `ServerSandboxWarning`, `useAgentList`, `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`; the onboarding facts "Claude connected" and "agents" (`onboardingFacts`); the transitional server mode strip fills the `shell.banner` slot. The catalog agent install uses the marketplace's `InstallDialog` from `@/shell`.
 
 v3 (PLAN §15.1): agent form section "Safeguards" (who can call me + allowlist, guard hooks),
 agent page: "Turn off / Turn on" (`!off` / `!on`), card "Usage and cost" (per day, per run; owner and

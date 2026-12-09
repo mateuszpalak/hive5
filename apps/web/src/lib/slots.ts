@@ -14,6 +14,7 @@ import type { ModuleMenuItem, ModuleMenuName, ModuleSlotEntry, ModuleSlotName, M
 type Registry = { [K in ModuleSlotName]: (ModuleSlotEntry<K> & { moduleId: string })[] };
 
 const empty = (): Registry => ({
+  'shell.banner': [],
   'notice.avatar': [],
   'notice.actions': [],
   'channel.header': [],

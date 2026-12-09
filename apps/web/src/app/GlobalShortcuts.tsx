@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { clientId, startActivityHeartbeat } from '@/lib/activity';
-import { api } from '@/lib/api';
 import { onOpenShortcutsHelp, openCommandPalette, openShortcutsHelp } from '@/lib/commands';
-import { adjacentUnread, channelIdFromPath, hasUnread, sidebarOrder } from '@/lib/palette';
 import { touchRecent } from '@/lib/recents';
-import { detectMac, editableHasText, isEditableTarget, isModalOpen, matchesShortcut, OTHER_SHORTCUTS, SHELL_SHORTCUTS, shortcutGroupLabel, shortcutLabel, type ShortcutGroup } from '@/lib/shortcuts';
-import { ws } from '@/lib/ws';
+import { detectMac, isModalOpen, matchesShortcut, OTHER_SHORTCUTS, SHELL_SHORTCUTS, shortcutGroupLabel, shortcutLabel, type ShortcutGroup } from '@/lib/shortcuts';
 import { Dialog, toast } from '@/ui';
 import { ShortcutKeys, useNavigateTo } from './CommandPalette';
 import { nextWaiting } from './next-waiting';
-import { useChatChannels, useMarkChannelRead } from './palette-data';
 import { useSession } from './session';
 import { toggleSidebarCollapsed } from './shell-layout';
 import { fetchStatusDashboard, statusDashboardKey } from './status-bar/data';
@@ -21,21 +16,20 @@ const IS_MAC = detectMac();
 
 /**
  * Global keyboard shortcuts of the shell (PLAN §15.1 p.1):
- * ⌘K palette · ⇧⌘K new message · Alt+↑/↓ previous/next unread conversation · Esc mark the open
- * conversation as read · ⌘J next item waiting for me (cycling) · ⌘\ expand / collapse the sidebar · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
+ * ⌘K palette · ⇧⌘K new message · ⌘J next item waiting for me (cycling) · ⌘\ expand / collapse the
+ * sidebar · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl. PLQ-635: the chat module handles its own
+ * shortcuts (Alt+↑/↓ previous / next unread conversation, Esc marks the open conversation as read).
  */
 export function GlobalShortcuts() {
-  const { org, project, user } = useSession();
+  const { org, user } = useSession();
   const qc = useQueryClient();
   const lastWaiting = useRef<string | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigateTo = useNavigateTo();
-  const channels = useChatChannels();
-  const markRead = useMarkChannelRead();
 
   // the handler reads the latest values without re-binding on every render
-  const state = useRef({ pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead, userId: user.id, orgId: org.id, qc });
-  state.current = { pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead, userId: user.id, orgId: org.id, qc };
+  const state = useRef({ pathname, navigateTo, userId: user.id, orgId: org.id, qc });
+  state.current = { pathname, navigateTo, userId: user.id, orgId: org.id, qc };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -79,24 +73,6 @@ export function GlobalShortcuts() {
           .catch(() => toast.error(shellMessages.t('shortcuts.waitingFailed')));
         return;
       }
-      const up = matchesShortcut(e, 'alt+arrowup', IS_MAC);
-      if (up || matchesShortcut(e, 'alt+arrowdown', IS_MAC)) {
-        // in editors outside the chat ⌥↑/⌥↓ keep their text meaning (macOS: paragraph jump)
-        if (isEditableTarget(e.target) && !s.pathname.startsWith('/chat')) return;
-        e.preventDefault();
-        const list = sidebarOrder(s.channels ?? [], s.projectId);
-        const target = adjacentUnread(list, channelIdFromPath(s.pathname), up ? -1 : 1);
-        if (target) s.navigateTo(`/chat/${target.id}`);
-        else toast.info(shellMessages.t('shortcuts.noUnread'));
-        return;
-      }
-      if (matchesShortcut(e, 'escape', IS_MAC)) {
-        const channelId = channelIdFromPath(s.pathname);
-        if (!channelId || editableHasText(e.target)) return;
-        const channel = s.channels?.find((c) => c.id === channelId);
-        if (!channel || !hasUnread(channel)) return;
-        void s.markRead(channelId);
-      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -110,29 +86,6 @@ export function RecentsTracker() {
   const { org } = useSession();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => touchRecent(org.id, pathname), [org.id, pathname]);
-  return null;
-}
-
-/**
- * Activity heartbeat (PLAN §15.1 p.6): reports this window as actively used, so the server can hold
- * native notifications back on my other devices; also keeps WS presence (online / away) current.
- */
-export function ActivityHeartbeat() {
-  useEffect(
-    () =>
-      startActivityHeartbeat({
-        heartbeat: () => void api.post('/api/chat/activity', { clientId }).catch(() => {}),
-        presence: (status) => ws.send({ t: 'presence', status }),
-        onReconnect: (fn) => {
-          let prev = ws.status;
-          return ws.onStatus(() => {
-            if (ws.status === 'open' && prev !== 'open') fn();
-            prev = ws.status;
-          });
-        },
-      }),
-    [],
-  );
   return null;
 }
 

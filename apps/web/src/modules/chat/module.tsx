@@ -13,6 +13,7 @@ import { ChatDialogs } from './dialogs/ChatDialogs';
 import { ChatNoticeActions, ChatNoticeAvatar, ChoiceDecisionSlot, ChoiceNoticeWatcher } from './notice';
 import { DecisionTokensCard } from './decisions/DecisionTokensCard';
 import { useChatBadge } from './hooks';
+import { ActivityHeartbeat, ChatShortcuts, chatPaletteSources, useChatChannels, useChatDirectory } from './palette';
 import { ChannelsSection, DirectMessagesSection, PeopleSection, PinnedAgentsBlock, UnreadSection, useChatSidebarCounts } from './Sidebar';
 
 const { t } = chatMessages;
@@ -23,6 +24,9 @@ function ChatBackground() {
       <ChatRealtime />
       <ChatDialogs />
       <ChoiceNoticeWatcher />
+      {/* PLQ-635: Alt+↑/↓ and Esc on conversations, and the activity heartbeat, moved from the shell */}
+      <ChatShortcuts />
+      <ActivityHeartbeat />
     </>
   );
 }
@@ -36,6 +40,9 @@ const validateChatSearch = (search: Record<string, unknown>): { c?: string; thre
 
 export default defineWebModule({
   id: 'chat',
+  // PLQ-635: channels, DMs, agents and messages in the ⌘K palette; my conversations and the directory for other modules
+  paletteSources: chatPaletteSources,
+  provides: { useChatChannels, useChatDirectory },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/chat', component: ChatIndexPage }),
     // v3 (PLAN §15.1 p.2): static segment, wins over /chat/$channelId

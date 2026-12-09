@@ -8,6 +8,7 @@ import { ItemIcon } from './components';
 import { OnboardingAgentsStep } from './OnboardingAgentsStep';
 import { MarketplacePage, validateMarketplaceSearch } from './MarketplacePage';
 import { MarketplaceRealtime } from './Realtime';
+import { InstallDialog } from './InstallDialog';
 
 function PinsInHeader({ channelId, canWrite }: ChannelSlotProps) {
   return <ChannelPins channelId={channelId} canEdit={canWrite} className="hidden max-w-[16rem] @3xl:flex" />;
@@ -45,6 +46,8 @@ export default defineWebModule({
     }),
   ],
   navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount, placement: 'footer' }],
+  // PLQ-635: the install dialog with its dependency plan (the agents module's catalog agent install)
+  provides: { InstallDialog },
   slots: {
     'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],
     'catalog.icon': [{ id: 'marketplace.item-icon', order: 0, component: CatalogIcon }],

@@ -6,16 +6,15 @@ import { setLocalePreference } from '@/lib/i18n';
 
 /**
  * PLQ-575 (D60 h2): the server as a runner exists only in the transitional server mode. Off (the
- * default): no "No sandbox" warning for the server, no server option in the runner selector (a
- * stored `server` value shows as off). On: admins see a strip saying the mode is transitional.
+ * default): no "No sandbox" warning for the server. On: admins see a strip saying the mode is
+ * transitional. (The runner selector's server option: modules/runners/runner-select.test.tsx.)
  */
 
 const h = vi.hoisted(() => ({ get: vi.fn(), admin: true }));
 vi.mock('@/lib/api', () => ({ api: { get: h.get }, ApiError: class extends Error {} }));
-vi.mock('./session', () => ({ useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => h.admin }) }));
+vi.mock('@/app/session', () => ({ useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => h.admin }) }));
 
 const { ServerModeBanner, ServerSandboxWarning } = await import('./ServerSandbox');
-const { RunnerSelect } = await import('./RunnerSelect');
 
 afterEach(() => {
   cleanup();
@@ -43,7 +42,6 @@ function wrap(node: ReactNode) {
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
-const options = () => Array.from(document.querySelectorAll('option')).map((o) => o.value);
 
 describe('server mode off (the default)', () => {
   it('shows no "No sandbox" warning for the server', async () => {
@@ -56,20 +54,6 @@ describe('server mode off (the default)', () => {
     expect(screen.queryByText('No sandbox')).toBeNull();
   });
 
-  it('does not offer the server; a stored server value shows as off', async () => {
-    setLocalePreference('en');
-    runtime({ server: 'off', sandbox: 'none', serverAgents: false });
-    wrap(<RunnerSelect value="my-device" onChange={() => {}} />);
-    await screen.findByRole('option', { name: /Desk/ });
-    expect(options()).toEqual(['', 'device:d1']);
-    cleanup();
-
-    wrap(<RunnerSelect value="server" onChange={() => {}} />);
-    await screen.findByRole('option', { name: /Desk/ });
-    expect(options()).toEqual(['', 'server', 'device:d1']);
-    expect(screen.getByRole('option', { name: 'Hive5 server (off: runs on your device instead)' })).toBeTruthy();
-  });
-
   it('shows no transitional-mode strip, not even to an admin', async () => {
     runtime({ server: 'off', sandbox: 'none', serverAgents: false });
     wrap(<ServerModeBanner />);
@@ -80,17 +64,10 @@ describe('server mode off (the default)', () => {
 });
 
 describe('server mode on (HIVE_LEGACY_SERVER_RUNTIME=1)', () => {
-  it('offers the server and keeps the "No sandbox" warning', async () => {
+  it('keeps the "No sandbox" warning for the server', async () => {
     runtime({ server: 'core', sandbox: 'none', serverAgents: true });
-    wrap(
-      <>
-        <RunnerSelect value="server" onChange={() => {}} />
-        <ServerSandboxWarning target="server" />
-      </>,
-    );
+    wrap(<ServerSandboxWarning target="server" />);
     expect(await screen.findByTestId('server-sandbox-warning')).toBeTruthy();
-    expect(options()).toEqual(['', 'server', 'device:d1']);
-    expect(screen.getByRole('option', { name: 'Serwer Hive5' })).toBeTruthy();
   });
 
   it('warns admins that the mode is transitional, in Polish and English; "Hide" hides it for the session', async () => {
