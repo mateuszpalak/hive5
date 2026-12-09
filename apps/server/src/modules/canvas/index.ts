@@ -1,7 +1,10 @@
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { registerRoutes } from './routes.ts';
 import { createCanvasService } from './service.ts';
+
+/** D86: optional, an org admin or owner may switch it off (data kept, migrations still run) */
+export const manifest = { id: 'canvas', optional: true, requires: [] } satisfies ModuleManifestInput;
 
 /**
  * Channel document, the canvas (PLAN §15.1 p.11): one markdown document per channel with a revision

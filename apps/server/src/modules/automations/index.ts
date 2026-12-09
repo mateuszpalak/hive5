@@ -1,4 +1,4 @@
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { automationsDashboard } from './dashboard.ts';
 import { CatalogBridge } from './catalog-bridge.ts';
 import { AutomationEngine } from './engine.ts';
@@ -10,6 +10,9 @@ import { Scheduler } from './schedule.ts';
 import { createAutomationsService, type AutomationsCore } from './service.ts';
 import { registerWebhookRoutes } from './webhooks.ts';
 import './types.ts';
+
+/** D86: optional, an org admin or owner may switch it off (data kept, migrations still run) */
+export const manifest = { id: 'automations', optional: true, requires: [] } satisfies ModuleManifestInput;
 
 export type { AutomationsCore } from './service.ts';
 

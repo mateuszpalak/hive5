@@ -28,6 +28,7 @@ import { writeAudit } from './core/audit.ts';
 import { toApiError } from './core/errors.ts';
 import { createFeaturesService, loadPreviewFeatures, registerFeatureRoutes } from './core/features.ts';
 import { registerSidebarLayoutRoutes } from './core/sidebar-layouts.ts';
+import { createModulesService, registerModuleRoutes } from './core/org-modules.ts';
 import type { PreviewFeatureDescriptor } from '@hive/contracts';
 
 export const VERSION: string = (JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
@@ -102,6 +103,9 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const auth = createAuthApi(sessions, identity);
   const features = createFeaturesService({ db, identity, descriptors: opts.previewFeatures ?? loadPreviewFeatures(undefined, log) });
   services.provide('features', features);
+  // PLQ-636 (D86): manifests are set by loadModules; until then the list is empty
+  const orgModules = createModulesService({ db, bus });
+  services.provide('modules', orgModules);
   const hub = new WsHub(bus, identity, log.child({ component: 'ws' }));
   const plugins = new PluginRegistry({ pluginsDir: config.pluginsDir, dataDir: config.dataDir, baseUrl: config.baseUrl, log: log.child({ component: 'plugins' }) });
   await plugins.scan();
@@ -154,13 +158,15 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   await registerCoreRoutes(app, { db, auth, identity, invites, sessions, bus, hub, version: VERSION, serverUrl: config.baseUrl, support: config.support });
   await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });
   await registerSidebarLayoutRoutes(app, { db, auth, bus });
-  hub.register(app, (token) => auth.verifyToken(token), { isSessionActive: (id) => sessions.isActive(id) });
+  await registerModuleRoutes(app, { auth, modules: orgModules });
+  hub.register(app, (token) => auth.verifyToken(token), { isSessionActive: (id) => sessions.isActive(id), modulesOff: (orgId) => orgModules.offIds(orgId) });
   sessions.onRevoked((sessionId) => hub.closeSession(sessionId));
 
   const modules = await loadModules({
     modulesDir: opts.modulesDir ?? join(SERVER_SRC, 'modules'),
     log,
     ...(opts.modules ? { only: opts.modules } : {}),
+    modules: orgModules,
     base: {
       rootApp: app,
       db,

@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { knowledgeDashboard } from './dashboard.ts';
 import { registerMcp } from './mcp.ts';
 import { registerRoutes } from './routes.ts';
 import { createKnowledgeService } from './service.ts';
 import { createSemanticIndex } from './semantic/index.ts';
+
+/** D86: optional, an org admin or owner may switch it off (data kept, migrations still run) */
+export const manifest = { id: 'knowledge', optional: true, requires: [] } satisfies ModuleManifestInput;
 
 function packageVersion(): string {
   try {
