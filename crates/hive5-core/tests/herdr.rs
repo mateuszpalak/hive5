@@ -191,7 +191,6 @@ async fn attach_reports_state_to_its_herdr_pane() {
     assert!(all.lines().all(|l| seq_of(l) <= seq_of(release)), "{all}");
 }
 
-
 /// Fake herdr core at `<dir>/st/herdr-core/default/default.sock`, where the Herdr app's core
 /// listens (`$XDG_STATE_HOME/herdr-core/<session>/<session>.sock`). JSON-RPC 2.0, numeric ids;
 /// it knows none of the herdr TUI's methods (`agent.list` → unknown_method, like hc 0.1.22).
@@ -365,7 +364,6 @@ async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
     let status = tokio::time::timeout(T, attach.wait()).await.expect("attach exits").unwrap();
     assert!(status.success());
 }
-
 
 /// hc frames: `[channel u32 LE][kind u8][len u32 LE][payload]` (herdr-core `wire.rs`)
 fn hc_frame(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {

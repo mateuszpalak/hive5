@@ -325,7 +325,6 @@ impl Actor {
         self.idle_at = if secs == 0 { None } else { Some(Instant::now() + Duration::from_secs(secs)) };
     }
 
-
     async fn on_cmd(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::StartTurn { text, mode, attachments, reply } => {
@@ -542,7 +541,6 @@ impl Actor {
         }
     }
 
-
     async fn on_proc(&mut self, msg: ProcMsg) {
         match msg {
             ProcMsg::Line(gen, line) if gen == self.gen => self.on_line(&line),
@@ -699,7 +697,6 @@ impl Actor {
             None => self.arm_idle(),
         }
     }
-
 
     fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let (spec, env, plan, cwd, model, resume, permission_mode) = {

@@ -129,7 +129,6 @@ pub fn decide_navigation(url: &Url, dev_url: Option<&Url>, server: Option<&Serve
     }
 }
 
-
 fn store_path<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|dir| dir.join(STORE_FILE))
 }
@@ -219,7 +218,6 @@ pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Resul
 
     builder.build()
 }
-
 
 /// `GET <server>/auth/config` from Rust: the CSP only lets the webview reach the server it is
 /// already configured for, so a new address is checked here before the UI saves it.
