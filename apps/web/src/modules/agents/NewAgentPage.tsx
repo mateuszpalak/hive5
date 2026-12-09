@@ -13,7 +13,7 @@ import { agentKeys, useAgents } from './api';
 import { AgentAvatar } from './components';
 import { missingDependencies, newAgentStep, previousSearch, searchFor, takeFullFormDraft, templateFields, valuesFromTemplate, type NewAgentSearch, type NewAgentStep } from './new-agent';
 import { NeedsList, useTemplateDetails } from './template-parts';
-import { openNewAgent } from './team-templates';
+import { agentFromTemplate, openNewAgent } from './team-templates';
 import type { AgentDetails } from './types';
 import { formMessages } from './form.messages';
 
@@ -270,7 +270,7 @@ function TemplateReview({ slug, onSaved, onStatus }: { slug: string; onSaved: (a
   const t = templateFields(detail);
   const deps = detail.dependencies.filter((d) => d.kind !== 'agent');
   const missing = missingDependencies(deps);
-  const existing = (agents.data ?? []).find((a) => a.source === 'marketplace' && a.sourceSlug === slug);
+  const existing = agentFromTemplate(agents.data ?? [], slug);
 
   return (
     <div className="space-y-8">

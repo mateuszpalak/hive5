@@ -36,6 +36,7 @@ export const SERVER_MESSAGES_EN = {
   emptyMessage: 'Empty message',
   remoteAgentTaskNotFound: 'Remote agent task not found',
   cancelOnlyOwnTasks: 'You can cancel only your own tasks',
+  agentFromTemplateExists: '{name} (@{slug}) is already in the team. Open it, or create another copy on purpose',
   agentNotFound: 'Agent not found',
   onlyAdminsSeeAllTasks: 'Only admins see all tasks',
   taskNotFound: 'Task not found',
