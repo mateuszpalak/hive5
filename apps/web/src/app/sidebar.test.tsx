@@ -19,6 +19,7 @@ vi.mock('./session', () => ({
 vi.mock('./TopNav', async () => {
   const { LayoutDashboard, LifeBuoy, MessageSquare, Settings, Store } = await import('lucide-react');
   return {
+    useNavItems: () => [],
     mainNavItems: () => [
       { to: '/dashboard', label: 'Pulpit', icon: LayoutDashboard, order: 1 },
       { to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: () => 3 },
@@ -35,6 +36,7 @@ vi.mock('./modules', () => ({
     { id: 'chat.channels', nav: '/chat', order: 10, component: () => <a href="/chat/c1">ogólny</a> },
     { id: 'chat.dms', nav: '/chat', order: 20, component: () => <a href="/chat/d1">Ola</a> },
   ] satisfies SidebarSection[],
+  moduleOf: () => undefined,
 }));
 vi.mock('./SidebarFilters', () => ({ SIDEBAR_PANEL_ID: 'p', SidebarFilters: () => null, sidebarTabId: () => 't' }));
 vi.mock('@/lib/hooks', () => ({ usePresence: () => 'online', useWsStatus: () => 'open', useWsEvent: () => {} }));

@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { OrgInvitesResponse, OrgMembersResponse } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
 import { api } from '@/lib/api';
-import { onboardingFactSource } from '@/lib/provides';
+import { onboardingFactModule, onboardingFactSource } from '@/lib/provides';
+import { isModuleOn } from '@/lib/org-modules';
 import { slotEntries } from '@/lib/slots';
 import { useSession } from '../session';
 
@@ -46,9 +47,11 @@ export function useOnboardingFacts(enabled = true) {
     staleTime: 10_000,
     queryFn: async (): Promise<OnboardingFacts> => {
       const ctx = { orgId: org.id, userId: user.id, admin };
-      const readDevices = onboardingFactSource('devices');
-      const readClaude = onboardingFactSource('claudeConnected');
-      const readAgents = onboardingFactSource('agents');
+      // PLQ-639 (D86): a module switched off in the org reads nothing (its step is left out)
+      const on = (key: 'devices' | 'claudeConnected' | 'agents') => isModuleOn(onboardingFactModule(key) ?? '');
+      const readDevices = on('devices') ? onboardingFactSource('devices') : undefined;
+      const readClaude = on('claudeConnected') ? onboardingFactSource('claudeConnected') : undefined;
+      const readAgents = on('agents') ? onboardingFactSource('agents') : undefined;
       const [devices, claudeConnected, agents, members, invites] = await Promise.all([
         slotEntries('onboarding.device').length && readDevices ? readDevices(ctx) : null,
         slotEntries('onboarding.ai').length && readClaude ? readClaude(ctx) : null,

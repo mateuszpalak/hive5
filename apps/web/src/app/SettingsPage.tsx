@@ -2,6 +2,7 @@ import { Component, createContext, useContext, useId, useState, type ComponentTy
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Blocks,
   Bell,
   Building2,
   ChevronRight,
@@ -55,7 +56,9 @@ import {
   toast,
   type NavTabItem,
 } from '@/ui';
-import { settingsPanels } from './modules';
+import { useModulesOff } from '@/lib/org-modules';
+import { moduleOf, settingsPanels } from './modules';
+import { ModulesPanel } from './ModulesPanel';
 import { settingsCardsFor } from './settings-cards';
 import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
 import { useSession } from './session';
@@ -172,11 +175,11 @@ function AppearancePanel() {
 }
 
 function ProfilePanel() {
-  const { projects, hasRole, settings, updateSettings } = useSession();
+  const { projects, settings, updateSettings } = useSession();
   const [theme] = useTheme();
   const { t } = settingsMessages.useT();
   const openSection = useContext(OpenSection);
-  const panels = settingsPanelDefs(hasRole);
+  const panels = useSettingsPanelDefs();
   const sections = SECTION_IDS.flatMap((id) => panels.filter((p) => p.id === id)); // in SECTION_IDS order
   const language = LANGUAGES.find((l) => l.id === (parseLocalePreference(settings.locale) ?? 'en'));
   const meta: Record<string, string | undefined> = {
@@ -596,7 +599,8 @@ interface PanelDef {
 /** Cards that modules put into a core tab (`WebModule.settingsCards`), in order. */
 function SlotCards({ slot, minOrder = -Infinity, maxOrder = Infinity }: { slot: SettingsCardSlot; minOrder?: number; maxOrder?: number }) {
   const { hasRole } = useSession();
-  const cards = settingsCardsFor(slot).filter((c) => c.order >= minOrder && c.order < maxOrder && (!c.minRole || hasRole(c.minRole)));
+  const off = useModulesOff();
+  const cards = settingsCardsFor(slot).filter((c) => c.order >= minOrder && c.order < maxOrder && (!c.minRole || hasRole(c.minRole)) && !off.has(moduleOf(c) ?? ''));
   return (
     <>
       {cards.map(({ id, component: C }) => (
@@ -634,7 +638,7 @@ function NotificationsPanel() {
   );
 }
 
-type CorePanelId = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'org' | 'projects' | 'app' | 'experimental';
+type CorePanelId = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'org' | 'projects' | 'modules' | 'app' | 'experimental';
 /** a core panel; its label is translated when read */
 const core = (id: CorePanelId, icon: LucideIcon, group: PanelGroup, component: ComponentType): PanelDef => ({
   id,
@@ -653,21 +657,33 @@ const CORE_PANELS: PanelDef[] = [
   core('tokens', KeyRound, 'account', withSlot('tokens', TokensPanel)),
   core('org', Building2, 'team', OrgPanel),
   core('projects', FolderKanban, 'team', ProjectsPanel),
+  core('modules', Blocks, 'team', ModulesPanel),
   core('app', MonitorSmartphone, 'app', withSlot('app', AppPanel)),
   core('experimental', FlaskConical, 'app', withSlot('experimental', ExperimentalPanel)),
 ];
 
-export function settingsPanelDefs(isAllowed: (role: OrgRole) => boolean): PanelDef[] {
+/**
+ * PLQ-639 (D86): `modules` shows Settings → Modules (admins and owners on a server with the
+ * capability `org-modules`); `off` leaves out the panels of modules switched off in the org.
+ */
+export function settingsPanelDefs(isAllowed: (role: OrgRole) => boolean, opts: { modules?: boolean; off?: ReadonlySet<string> } = {}): PanelDef[] {
+  const corePanels = CORE_PANELS.filter((p) => p.id !== 'modules' || (opts.modules && isAllowed('admin')));
   const modulePanels: PanelDef[] = settingsPanels
-    .filter((p) => !p.minRole || isAllowed(p.minRole))
+    .filter((p) => (!p.minRole || isAllowed(p.minRole)) && !opts.off?.has(moduleOf(p) ?? ''))
     .map((p) => ({ id: p.id, label: p.label, icon: p.icon ?? Palette, group: MODULE_GROUP[p.id] ?? 'integrations', component: p.component }));
-  return [...CORE_PANELS, ...modulePanels].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
+  return [...corePanels, ...modulePanels].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
+}
+
+function useSettingsPanelDefs(): PanelDef[] {
+  const { hasRole } = useSession();
+  const off = useModulesOff();
+  const modules = useServerCapability('org-modules') === true;
+  return settingsPanelDefs(hasRole, { modules, off });
 }
 
 /** The open settings tab (`?tab=`, default: the first panel the user may see) and a setter. */
 function useSettingsTab() {
-  const { hasRole } = useSession();
-  const panels = settingsPanelDefs(hasRole);
+  const panels = useSettingsPanelDefs();
   const searchTab: unknown = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] as string | undefined });
   const navigate = useNavigate();
   const current = panels.find((p) => p.id === searchTab) ?? panels[0]!;

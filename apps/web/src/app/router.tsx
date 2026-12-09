@@ -1,5 +1,7 @@
 import { createRootRoute, createRoute, createRouter, Navigate } from '@tanstack/react-router';
-import { webModules, navItems } from './modules';
+import { webModules, navItems, moduleOf } from './modules';
+import { tagModuleRoutes } from './ModuleOffPage';
+import { isModuleOn } from '@/lib/org-modules';
 import { AppGate } from './App';
 import { HomePage, NotFoundPage } from './pages';
 import { SettingsPage } from './SettingsPage';
@@ -13,7 +15,8 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: () => {
-    const first = navItems[0];
+    // PLQ-639 (D86): the first section of a module that is on in the org
+    const first = navItems.find((n) => isModuleOn(moduleOf(n) ?? ''));
     return first ? <Navigate to={first.to} replace /> : <HomePage />;
   },
 });
@@ -28,7 +31,7 @@ const whatsNewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/wha
 
 const personRoute = createRoute({ getParentRoute: () => rootRoute, path: '/people/$userId', component: PersonPage });
 
-const moduleRoutes = webModules.flatMap((m) => m.routes?.(rootRoute) ?? []);
+const moduleRoutes = webModules.flatMap((m) => tagModuleRoutes(m.id, m.routes?.(rootRoute) ?? []));
 
 export const routeTree = rootRoute.addChildren([indexRoute, homeRoute, settingsRoute, supportRoute, whatsNewRoute, personRoute, ...moduleRoutes]);
 
