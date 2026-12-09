@@ -372,6 +372,15 @@ and agent pages and in the agents overview; Dashboard and Inbox show the same ri
 
 Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contracts/src/limit-guard.ts`.
 
+- **Limits per provider account** (PLQ-619, D85, migration `291_agents_limits_per_account.sql`):
+  `provider_limit_snapshots` holds one reading per `(user_id, provider, account_key)`; the key is the
+  account the run's device reports (`email:<address>`), else `device:<id>`, `server` for the server's
+  own login (D60 h2), `unknown` otherwise, `''` for a reading from before PLQ-619 (replaced by the
+  person's first keyed one). `recordLimits` merges only within the run's account; `latestLimits(...,
+  { runId | deviceId })` returns the freshest of that account's and unknown-account readings, never
+  another account's: the exhausted-limit check and the 95 % pause pass the run. Without a scope (team
+  limits, dashboard, reviewer choice, chain brake, flow budget): the person's freshest reading.
+
 - **Pause at 95 % of the payer's limit** (`runner.ts` `#atStepBoundary` / `#park`, `limit-pause.ts`): limits pushed
   by the run (`rate_limit`) and the stored snapshot (re-read every 20 s at step boundaries) are watched; when the
   payer's 5-hour or weekly window reaches `LIMIT_PAUSE_PERCENT` (95), the session is interrupted after the

@@ -48,7 +48,8 @@ scope and results stay the requester's (`agent_runs.executor_user_id`; tool appr
 executor, who can also stop the run). Workflow steps are handed off with
 `WorkflowsService.handoffStep` (`context.stepExecutors[nodeId]`, failed runs are retried). Limits
 come from `provider_limit_snapshots` (agents module: pulled by the CLI or pushed by runs'
-`rate_limit` events; also hive5-core and device runs). A run that fails on exhausted limits sends
+`rate_limit` events; also hive5-core and device runs), one reading per provider account (D85: a
+person may use different accounts on different devices; a run's checks read its device's account). A run that fails on exhausted limits sends
 its requester a proposal with the best candidate. Every step is in the audit log.
 
 ### Collaboration model: shared agent, the caller pays (PLQ-414)

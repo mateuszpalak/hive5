@@ -8,6 +8,7 @@ import {
   type ProviderAccountStatus,
   type ProviderDeviceLogin,
   type ProviderLimits,
+  type LimitsScope,
   type ProviderLimitsOrigin,
   type ProvidersService,
 } from '@hive/contracts';
@@ -118,31 +119,80 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     }
   }
 
-  /** PLQ-576: which device a pushed reading came from (the run's runner), or the server */
-  async function originOf(userId: Id, runId: Id | undefined): Promise<ProviderLimitsOrigin | undefined> {
-    if (!runId || !UUID_RE.test(runId)) return undefined;
+  /**
+   * PLQ-619 (D85): limits belong to the provider account, not to the person: one person may sign in
+   * to different Claude accounts on different devices. The key is the account the device reports
+   * (`email:<address>`), the device itself when it reported none (`device:<id>`), `server` for the
+   * server's own login (D60 h2) and `unknown` for a reading without a known runner. `''` is a reading
+   * stored before PLQ-619 (one per person, possibly mixed): used until a keyed one replaces it.
+   */
+  async function accountOfDevice(userId: Id, provider: string, deviceId: Id): Promise<{ key: string; name: string }> {
+    const login = (await deviceLogins(userId, provider)).find((d) => d.deviceId === deviceId);
+    const email = login?.loggedIn === true ? login.account?.email?.trim().toLowerCase() : undefined;
+    return { key: email ? `email:${email}` : `device:${deviceId}`, name: login?.name ?? '' };
+  }
+
+  /** the run's runner: a device, the server, or not placed yet (`my-device` while it waits for any device) */
+  async function runnerOf(runId: Id | undefined): Promise<{ kind: 'device'; deviceId: Id } | { kind: 'server' } | null> {
+    if (!runId || !UUID_RE.test(runId)) return null;
     const [row] = await ctx.db<{ runner: string }[]>`SELECT runner FROM agent_runs WHERE id = ${runId}`.catch(() => []);
-    if (!row) return undefined;
-    if (!row.runner.startsWith('device:')) return { kind: 'server' };
-    const deviceId = row.runner.slice('device:'.length);
-    const name = (await deviceLogins(userId, 'claude')).find((d) => d.deviceId === deviceId)?.name ?? '';
-    return { kind: 'device', deviceId, deviceName: name };
-  }
-
-  async function saveSnapshot(userId: Id, provider: string, limits: ProviderLimits, source: 'pull' | 'push'): Promise<void> {
-    await ctx.db`
-      INSERT INTO provider_limit_snapshots (user_id, provider, limits, source, updated_at)
-      VALUES (${userId}, ${provider}, ${ctx.db.json(limits as never)}, ${source}, now())
-      ON CONFLICT (user_id, provider) DO UPDATE SET limits = EXCLUDED.limits, source = EXCLUDED.source, updated_at = now()`.catch((err: unknown) =>
-      ctx.log.warn({ err, userId, provider }, 'saving limits snapshot failed'),
-    );
-  }
-
-  async function snapshotOf(userId: Id, provider: string): Promise<ProviderLimits | null> {
-    const [row] = await ctx.db<{ limits: ProviderLimits; updatedAt: string }[]>`
-      SELECT limits, updated_at FROM provider_limit_snapshots WHERE user_id = ${userId} AND provider = ${provider}`;
     if (!row) return null;
-    return { ...row.limits, stale: Date.now() - new Date(row.updatedAt).getTime() > SNAPSHOT_FRESH_MS };
+    if (row.runner.startsWith('device:')) return { kind: 'device', deviceId: row.runner.slice('device:'.length) };
+    return row.runner === 'server' ? { kind: 'server' } : null;
+  }
+
+  /** the account a reading belongs to, and where it came from (PLQ-576: the run's runner) */
+  async function accountOfRun(userId: Id, provider: string, runId: Id | undefined): Promise<{ key: string; origin?: ProviderLimitsOrigin }> {
+    const runner = await runnerOf(runId);
+    if (!runner) return { key: 'unknown' };
+    if (runner.kind === 'server') return { key: 'server', origin: { kind: 'server' } };
+    const account = await accountOfDevice(userId, provider, runner.deviceId);
+    return { key: account.key, origin: { kind: 'device', deviceId: runner.deviceId, deviceName: account.name } };
+  }
+
+  async function saveSnapshot(userId: Id, provider: string, accountKey: string, limits: ProviderLimits, source: 'pull' | 'push'): Promise<void> {
+    await ctx.db
+      .begin(async (tx) => {
+        await tx`
+          INSERT INTO provider_limit_snapshots (user_id, provider, account_key, limits, source, updated_at)
+          VALUES (${userId}, ${provider}, ${accountKey}, ${tx.json(limits as never)}, ${source}, now())
+          ON CONFLICT (user_id, provider, account_key) DO UPDATE SET limits = EXCLUDED.limits, source = EXCLUDED.source, updated_at = now()`;
+        // the reading stored before PLQ-619 mixed the person's accounts: the first keyed one replaces it
+        if (accountKey !== '') await tx`DELETE FROM provider_limit_snapshots WHERE user_id = ${userId} AND provider = ${provider} AND account_key = ''`;
+      })
+      .catch((err: unknown) => ctx.log.warn({ err, userId, provider }, 'saving limits snapshot failed'));
+  }
+
+  type SnapshotRow = { userId: Id; accountKey: string; limits: ProviderLimits; updatedAt: string };
+  const withStale = (r: SnapshotRow): ProviderLimits => ({ ...r.limits, stale: Date.now() - new Date(r.updatedAt).getTime() > SNAPSHOT_FRESH_MS });
+
+  async function snapshotRows(userIds: Id[], provider: string): Promise<SnapshotRow[]> {
+    if (!userIds.length) return [];
+    return ctx.db<SnapshotRow[]>`
+      SELECT user_id, account_key, limits, updated_at FROM provider_limit_snapshots
+      WHERE provider = ${provider} AND user_id = ANY(${userIds}::uuid[])
+      ORDER BY updated_at DESC`;
+  }
+
+  /**
+   * One person's reading. With a run or a device: the freshest of that account's reading and the
+   * readings whose account is not known (`unknown`, `''` from before PLQ-619); never a reading known
+   * to be another account's (D9). A run not placed on a device yet reads as the person. Without a
+   * scope: the freshest reading of any of the person's accounts.
+   */
+  async function readingOf(userId: Id, provider: string, rows: SnapshotRow[], scope: LimitsScope | undefined): Promise<ProviderLimits | null> {
+    const own = rows.filter((r) => r.userId === userId);
+    let key: string | null = null;
+    if (scope?.deviceId) key = (await accountOfDevice(userId, provider, scope.deviceId)).key;
+    else if (scope?.runId) {
+      const runner = await runnerOf(scope.runId);
+      if (runner?.kind === 'device') key = (await accountOfDevice(userId, provider, runner.deviceId)).key;
+      else if (runner?.kind === 'server') key = 'server';
+    }
+    if (key === null) return own[0] ? withStale(own[0]) : null;
+    // rows are newest first
+    const row = own.find((r) => r.accountKey === key || r.accountKey === 'unknown' || r.accountKey === '');
+    return row ? withStale(row) : null;
   }
 
   const isKnownSoon = (id: string) => COMING_SOON_PROVIDERS.some((p) => p.id === id) && ctx.plugins.available(id).length === 0;
@@ -321,29 +371,30 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       // D60: limits come only from devices (pushed by their runs); the server reads no CLI login
       if (!legacy()) {
         await plugin(provider);
-        return (await snapshotOf(userId, provider)) ?? { provider, windows: [], fetchedAt: new Date().toISOString(), stale: false };
+        return (await readingOf(userId, provider, await snapshotRows([userId], provider), undefined)) ?? { provider, windows: [], fetchedAt: new Date().toISOString(), stale: false };
       }
       const p = await plugin(provider);
       try {
         const pulled = await p.limits(userContext(userId, provider), options);
         const limits: ProviderLimits = pulled.windows.length ? { ...pulled, origin: { kind: 'server' } } : pulled;
-        if (limits.windows.length && !limits.stale) await saveSnapshot(userId, provider, limits, 'pull');
+        if (limits.windows.length && !limits.stale) await saveSnapshot(userId, provider, 'server', limits, 'pull');
         // a pull that came back empty (e.g. credentials not readable) → the pushed limits
-        if (!limits.windows.length) return (await snapshotOf(userId, provider)) ?? limits;
+        if (!limits.windows.length) return (await readingOf(userId, provider, await snapshotRows([userId], provider), undefined)) ?? limits;
         return limits;
       } catch (err) {
         // the CLI read failed (backoff, unreadable login): the last pushed/pulled limits, marked stale
-        const snap = await snapshotOf(userId, provider);
+        const snap = await readingOf(userId, provider, await snapshotRows([userId], provider), undefined);
         if (snap) return { ...snap, stale: true };
         throw providerError(err, 503);
       }
     },
     async recordLimits(userId, provider, pushed, from) {
-      const prev = await snapshotOf(userId, provider);
-      const byId = new Map((prev?.windows ?? []).map((w) => [w.id, w]));
+      // the reading names its account and source; whatever a device put into it is replaced (untrusted)
+      const { key, origin } = await accountOfRun(userId, provider, from?.runId);
+      // windows the push did not carry are kept, but only from the same account (PLQ-619)
+      const [prevRow] = (await snapshotRows([userId], provider)).filter((r) => r.accountKey === key);
+      const byId = new Map((prevRow?.limits.windows ?? []).map((w) => [w.id, w]));
       for (const w of pushed.windows) byId.set(w.id, w);
-      // the reading names its source; whatever a device put into it is replaced (untrusted)
-      const origin = await originOf(userId, from?.runId);
       const merged: ProviderLimits = {
         provider,
         windows: [...byId.values()],
@@ -351,7 +402,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         stale: false,
         ...(origin ? { origin } : {}),
       };
-      await saveSnapshot(userId, provider, merged, 'push');
+      await saveSnapshot(userId, provider, key, merged, 'push');
       // the server-side plugin's cache matters only where the server reads its own login (D60 h2)
       if (legacy()) {
         const p = await plugin(provider).catch(() => null);
@@ -363,12 +414,13 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       }
       await ctx.bus.emit('agent.provider.limits', { userId, provider, limits: merged }, { audience: { users: [userId] } });
     },
-    async latestLimits(userIds, provider) {
+    async latestLimits(userIds, provider, scope) {
       const out = new Map<Id, ProviderLimits>();
-      if (!userIds.length) return out;
-      const rows = await ctx.db<{ userId: Id; limits: ProviderLimits; updatedAt: string }[]>`
-        SELECT user_id, limits, updated_at FROM provider_limit_snapshots WHERE provider = ${provider} AND user_id = ANY(${userIds}::uuid[])`;
-      for (const r of rows) out.set(r.userId, { ...r.limits, stale: Date.now() - new Date(r.updatedAt).getTime() > SNAPSHOT_FRESH_MS });
+      const rows = await snapshotRows(userIds, provider);
+      for (const userId of new Set(userIds)) {
+        const reading = await readingOf(userId, provider, rows, scope);
+        if (reading) out.set(userId, reading);
+      }
       return out;
     },
     async update(provider, actingUserId, orgId) {
