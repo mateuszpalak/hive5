@@ -312,10 +312,9 @@ In the web app modules still import only `@/shell`, `@/ui`, `@hive/contracts` an
 modules' screens are extended through **slots** (`WebModule.slots`, rendered by
 `<ModuleSlot name props>` from `@/shell`): `channel.header` (document button, pinned workflows),
 `channel.panel` (document panel next to the conversation), `channel.options` (the channel's "Always
-plan first" in its settings dialog, D82), `chat.composer.tools` (the composer bar: "Plan" for the next
-message, the autonomy level, the model, D82; options of the next message go through
-`composerOptions`), `chat.composer.context` (the row above the composer: project, repository, my
-device, D83), `task.panel` (gate rules card on the task
+plan first" in its settings dialog, D82), `chat.composer.tools` (the composer bar where agents answer: "Plan" for
+the next message, where the agents work (repository, my device), the autonomy level, the model, D82,
+D87; options of the next message go through `composerOptions`), `task.panel` (gate rules card on the task
 page); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the
 "+" menu next to Channels, `moduleMenuItems()`); **settings cards** `WebModule.settingsCards` (slots
 `profile`, `notifications`, `app`, `experimental`) and **⌘K commands** (`NavItem.commands`,

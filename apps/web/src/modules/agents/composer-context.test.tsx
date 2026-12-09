@@ -35,7 +35,7 @@ vi.mock('@/shell', async () => ({
   }),
 }));
 
-const { ComposerContextRow, savedWhere } = await import('./composer-context');
+const { ComposerWhere, savedWhere } = await import('./composer-context');
 const { composerOptions } = await import('@/lib/composer-options');
 
 const props = (patch: Partial<ComposerToolsSlotProps> = {}): ComposerToolsSlotProps => ({
@@ -65,10 +65,11 @@ afterEach(() => {
   composerOptions.clear('c1:');
 });
 
-describe('D83: the composer context row', () => {
-  it('shows the project, "Automatic" and "Preferred device"; only my own devices are offered', () => {
-    render(<ComposerContextRow {...props()} />);
-    expect(screen.getByTestId('context-project').textContent).toBe('Shop');
+describe('PLQ-627 (D83): where the agents work, as chips in the composer bar', () => {
+  it('shows "Automatic" and "Preferred device", no project; only my own devices are offered', () => {
+    render(<ComposerWhere {...props()} />);
+    expect(screen.queryByTestId('context-project')).toBeNull();
+    expect(screen.queryByText('Shop')).toBeNull();
     expect(screen.getByTestId('context-repo').textContent).toContain('Automatic');
     expect(screen.getByTestId('context-device').textContent).toContain('Preferred device');
     fireEvent.click(screen.getByTestId('context-device'));
@@ -80,7 +81,7 @@ describe('D83: the composer context row', () => {
   });
 
   it('a picked device and repository go with the next messages and are kept for the conversation', () => {
-    render(<ComposerContextRow {...props()} />);
+    render(<ComposerWhere {...props()} />);
     fireEvent.click(screen.getByTestId('context-device'));
     fireEvent.click(screen.getByRole('menuitem', { name: /VPS/ }));
     fireEvent.click(screen.getByTestId('context-repo'));
@@ -96,35 +97,42 @@ describe('D83: the composer context row', () => {
     cleanup();
     expect(composerOptions.get('c1:').runnerTarget).toBeUndefined();
     savedWhere.reset(); // read back from localStorage, like after a reload
-    render(<ComposerContextRow {...props()} />);
+    render(<ComposerWhere {...props()} />);
     expect(composerOptions.get('c1:')).toMatchObject({ runnerTarget: `device:${VPS}`, repoId: 'r-api' });
     // another conversation starts automatic
     cleanup();
-    render(<ComposerContextRow {...props({ channelId: 'c2', composerKey: 'c2:' })} />);
+    render(<ComposerWhere {...props({ channelId: 'c2', composerKey: 'c2:' })} />);
     expect(composerOptions.get('c2:').runnerTarget).toBeUndefined();
   });
 
   it('a stored device or repository that is gone falls back to automatic; a DM uses my current project', () => {
     savedWhere.set(ME, 'c1', { runnerTarget: `device:${BOBS}`, repoId: 'r-removed' });
-    render(<ComposerContextRow {...props()} />);
+    render(<ComposerWhere {...props()} />);
     expect(composerOptions.get('c1:')).toEqual({ planFirst: false });
     expect(screen.getByTestId('context-repo').textContent).toContain('Automatic');
     cleanup();
     repos = [];
-    render(<ComposerContextRow {...props({ projectId: null, direct: true })} />);
-    expect(screen.getByTestId('context-project').textContent).toBe('Current');
+    render(<ComposerWhere {...props({ projectId: null, direct: true })} />);
     expect(screen.queryByTestId('context-repo')).toBeNull();
+    expect(screen.getByTestId('context-device')).toBeTruthy();
+  });
+
+  it('a continued Claude Code tab runs where it lives: no chips and no stored place goes with the message', () => {
+    savedWhere.set(ME, 'c1', { runnerTarget: `device:${MAC}`, repoId: 'r-web' });
+    const { container } = render(<ComposerWhere {...props({ continuedSession: true })} />);
+    expect(container.textContent).toBe('');
+    expect(composerOptions.get('c1:')).toEqual({ planFirst: false });
   });
 
   it('nothing when I cannot write here', () => {
-    const { container } = render(<ComposerContextRow {...props({ canWrite: false })} />);
+    const { container } = render(<ComposerWhere {...props({ canWrite: false })} />);
     expect(container.textContent).toBe('');
   });
 
   it('PLQ-620 (D85): with two Claude accounts on my devices, the device says which one pays', () => {
     const login = (deviceId: string, name: string, email: string) => ({ deviceId, name, online: true, loggedIn: true, account: { email }, checkedAt: null });
     claudeDevices = [login(MAC, 'MacBook', 'me@work.example'), login(VPS, 'VPS', 'me@home.example')];
-    render(<ComposerContextRow {...props()} />);
+    render(<ComposerWhere {...props()} />);
     expect(screen.queryByTestId('context-device-account')).toBeNull(); // "Preferred device": no device chosen
     fireEvent.click(screen.getByTestId('context-device'));
     expect(screen.getByRole('menuitem', { name: /VPS/ }).textContent).toContain('me@home.example');
@@ -135,7 +143,7 @@ describe('D83: the composer context row', () => {
 
   it('PLQ-620: one Claude account on all my devices is not repeated next to the device', () => {
     claudeDevices = [MAC, VPS].map((deviceId) => ({ deviceId, name: deviceId, online: true, loggedIn: true, account: { email: 'me@work.example' }, checkedAt: null }));
-    render(<ComposerContextRow {...props()} />);
+    render(<ComposerWhere {...props()} />);
     fireEvent.click(screen.getByTestId('context-device'));
     fireEvent.click(screen.getByRole('menuitem', { name: /MacBook/ }));
     expect(screen.queryByTestId('context-device-account')).toBeNull();

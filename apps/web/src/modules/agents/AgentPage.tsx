@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { Bot, Hourglass, Laptop, ListChecks, Pencil, Pin, PinOff, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { Bot, Hourglass, Laptop, ListChecks, Pencil, Pin, PinOff, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
 import {
   checkDecideAndReport,
@@ -20,7 +20,24 @@ import {
   useSession,
   type PlanContext,
 } from '@/shell';
-import { Badge, Button, EmptyState, shortcutTooltip, HoldButton, ListEmpty, ListGroup, ListRow, ListSection, Markdown, Spinner, StatusText, agentStatus, toast } from '@/ui';
+import {
+  Badge,
+  Button,
+  ComposerField,
+  ComposerSendButton,
+  EmptyState,
+  shortcutTooltip,
+  HoldButton,
+  ListEmpty,
+  ListGroup,
+  ListRow,
+  ListSection,
+  Markdown,
+  Spinner,
+  StatusText,
+  agentStatus,
+  toast,
+} from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
 import { providerPlanSupport } from './plan-first';
@@ -28,7 +45,7 @@ import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
 import { AgentPermissionRulesCard } from './permission-rules';
 import { AutonomyCard, RunAutonomyChip, type RunAutonomyChoice } from './autonomy';
-import { WhereRow } from './composer-context';
+import { WhereChips } from './composer-context';
 import { composerMessages } from './composer.messages';
 import { BarToggle } from './composer-tools';
 import { AgentFeedbackCard, AgentProposals } from './learning';
@@ -203,34 +220,29 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
     }
     launch();
   };
+  const canRun = Boolean(prompt.trim()) && !decideInvalid;
+  // PLQ-627: the chat composer's round send button; Full still asks for press-and-hold
   const runButton =
     autonomy === 'full' ? (
       <HoldButton
-        size="md"
+        size="sm"
         variant="primary"
         hint={tr('start.holdFull')}
         confirmLabel={tr('start.confirmFull')}
         loading={start.isPending}
-        disabled={!prompt.trim() || decideInvalid}
+        disabled={!canRun}
         onConfirm={launch}
+        className="shrink-0 rounded-full"
       >
         {tr('start.holdButton')}
       </HoldButton>
     ) : (
-      <Button
-        type="submit"
-        variant="primary"
-        icon={<Play className="size-4" />}
-        loading={start.isPending}
-        disabled={!prompt.trim() || decideInvalid}
-        title={shortcutTooltip(tr('start.run'), 'mod+enter')}
-      >
-        {tr('start.run')}
-      </Button>
+      <ComposerSendButton type="submit" canSend={canRun} sending={start.isPending} label={tr('start.run')} title={shortcutTooltip(tr('start.run'), 'mod+enter')} testId="start-run" />
     );
   const planAvailable = planServer && !decideOn && planSupport.status === 'supported';
-  // D84: the start field looks like the chat composer (D82, D83): where it runs above, the field,
-  // a bar under it with "Plan", "Wait for me", the level of this run, the model and "Run"
+  // D84, PLQ-627: the start field is the chat composer: the field over a bar with "Plan", "Wait for
+  // me", where it runs (a repository, my device), the level of this run, the model and Run. No row
+  // above the field: the project is the one in the top bar.
   return (
     <ListSection title={tr('start.title')} description={providerName ? tr('start.description', { provider: providerName }) : tr('start.descriptionAi')}>
       <form
@@ -242,67 +254,63 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
         }}
       >
         <div>
-          <div className="mb-1 flex min-w-0 items-center gap-0.5 overflow-x-auto px-1.5" data-testid="start-where">
-            <WhereRow
-              project={project ?? { name: tr('start.noProject') }}
-              repos={repos}
-              repoId={repoValue || undefined}
-              onRepo={(id) => setRepoId(id ?? '')}
-              devices={ownDevices}
-              runnerTarget={runner ?? undefined}
-              onDevice={(target) => setRunner(target ?? null)}
-              server={serverAgents || runner === 'server' ? { label: shellRunnerServer } : null}
-            />
-          </div>
-          <div className="rounded-4xl border border-border bg-surface p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong focus-within:ring-[3px] focus-within:ring-ring/15 hover:border-border-strong">
-            <textarea
-              ref={promptRef}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  submit();
-                  return;
-                }
-                // D82: ⇧Tab switches "Plan" for this run, as in the chat composer
-                if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && planAvailable && !agent.planFirst) {
-                  e.preventDefault();
-                  setPlanFirst((v) => !v);
-                }
-              }}
-              placeholder={tr('start.placeholder', { name: agent.name })}
-              aria-label={tr('start.label')}
-              rows={3}
-              className="max-h-[min(20rem,45dvh)] min-h-20 w-full resize-none bg-transparent px-2.5 pt-1.5 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:text-subtle pointer-coarse:text-base"
-            />
-            <div className="flex flex-wrap items-center gap-1" data-testid="start-bar">
-              {planServer && !decideOn && planSupport.status === 'supported' && (
-                <BarToggle
-                  icon={<ListChecks />}
-                  label={composerMessages.t('plan')}
-                  on={planFirstOn}
-                  fixed={Boolean(agent.planFirst)}
-                  title={agent.planFirst ? tr('start.alwaysPlan') : tr('start.planHint')}
-                  keys={composerMessages.t('planShortcut')}
-                  testId="start-plan"
-                  onToggle={() => setPlanFirst((v) => !v)}
+          <ComposerField
+            ref={promptRef}
+            layout="bar"
+            submitKey="mod-enter"
+            value={prompt}
+            onChange={setPrompt}
+            onSubmit={submit}
+            canSend={!decideInvalid}
+            sending={start.isPending}
+            sendLabel={tr('start.run')}
+            onKeyDown={(e) => {
+              // D82: ⇧Tab switches "Plan" for this run, as in the chat composer
+              if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && planAvailable && !agent.planFirst) {
+                e.preventDefault();
+                setPlanFirst((v) => !v);
+              }
+            }}
+            placeholder={tr('start.placeholder', { name: agent.name })}
+            aria-label={tr('start.label')}
+            className="max-h-[min(20rem,45dvh)] min-h-20"
+            tools={
+              <>
+                {planAvailable && (
+                  <BarToggle
+                    icon={<ListChecks />}
+                    label={composerMessages.t('plan')}
+                    on={planFirstOn}
+                    fixed={Boolean(agent.planFirst)}
+                    title={agent.planFirst ? tr('start.alwaysPlan') : tr('start.planHint')}
+                    keys={composerMessages.t('planShortcut')}
+                    testId="start-plan"
+                    onToggle={() => setPlanFirst((v) => !v)}
+                  />
+                )}
+                {resumeServer && (
+                  <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />
+                )}
+                <span className="flex-1" aria-hidden />
+                <WhereChips
+                  repos={repos}
+                  repoId={repoValue || undefined}
+                  onRepo={(id) => setRepoId(id ?? '')}
+                  devices={ownDevices}
+                  runnerTarget={runner ?? undefined}
+                  onDevice={(target) => setRunner(target ?? null)}
+                  server={serverAgents || runner === 'server' ? { label: shellRunnerServer } : null}
                 />
-              )}
-              {resumeServer && (
-                <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />
-              )}
-              <div className="ml-auto flex min-w-0 items-center gap-1">
                 <RunAutonomyChip value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
                 {agent.model && (
-                  <span className="hidden max-w-40 truncate px-2 text-xs text-muted sm:inline" title={agent.model}>
+                  <span className="hidden max-w-40 shrink-0 truncate px-2 text-xs text-muted sm:inline" title={agent.model}>
                     {agent.model}
                   </span>
                 )}
-                {runButton}
-              </div>
-            </div>
-          </div>
+              </>
+            }
+            send={runButton}
+          />
           {/* D65: the only default for where a run goes is the preferred device in Settings → Devices */}
           {!runner && (
             <p className="mt-1.5 px-2 text-xs text-muted">

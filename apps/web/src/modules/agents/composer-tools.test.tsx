@@ -16,6 +16,9 @@ vi.mock('@/shell', async () => ({
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children, title }: { children: ReactNode; title?: string }) => <a title={title}>{children}</a> }));
 vi.mock('./api', () => ({ useAgent: (id?: string) => ({ data: id && agent ? { agent } : undefined }), useProviders: () => ({ data: [] }) }));
 vi.mock('./autonomy', () => ({ AutonomyButton: ({ title }: { title: string }) => <button type="button">{`autonomy: ${title}`}</button> }));
+vi.mock('./composer-context', () => ({
+  ComposerWhere: ({ continuedSession }: { continuedSession?: boolean }) => (continuedSession ? null : <span data-testid="where">where</span>),
+}));
 vi.mock('./plan-first', () => ({
   usePlanFirstSupported: () => serverPlans,
   useChannelPlanFirst: (_id: string, enabled: boolean) => ({ data: enabled ? { planFirst: channelDefault } : undefined }),
@@ -98,5 +101,19 @@ describe('D82: agent controls in the composer bar', () => {
     render(<ComposerAgentTools {...props({ canWrite: false, archived: true })} />);
     expect(screen.queryByTestId('composer-plan')).toBeNull();
     expect(screen.queryByRole('button', { name: /autonomy/ })).toBeNull();
+  });
+
+  it('PLQ-627: the same set in a channel, a DM with an agent and a group DM: Plan, where, autonomy (model only with a DM agent)', () => {
+    agent = { id: 'a1', name: 'Kodzik', model: 'sonnet', provider: 'claude' };
+    for (const p of [props(), props({ direct: true, agentId: 'a1' }), props({ direct: true })]) {
+      render(<ComposerAgentTools {...p} />);
+      expect(screen.getByTestId('composer-plan')).toBeTruthy();
+      expect(screen.getByTestId('where')).toBeTruthy();
+      expect(screen.getByRole('button', { name: /autonomy/ })).toBeTruthy();
+      expect(screen.queryByText('sonnet') !== null).toBe(p.agentId === 'a1');
+      cleanup();
+    }
+    render(<ComposerAgentTools {...props({ continuedSession: true })} />);
+    expect(screen.queryByTestId('where')).toBeNull();
   });
 });
