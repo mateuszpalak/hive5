@@ -273,6 +273,11 @@ The full shape is `CoreSession` in `protocol.ts`: `id` (`s_<uuid>`), `kind` (`ag
 `starting → running → (suspended ⇄ running) → exited`. `suspended` exists only for agents: the
 CLI process was stopped while idle (`idleTimeoutSec`, default 600) or was lost with a daemon
 restart; the next `session.send` respawns `claude --resume <claudeSessionId>` transparently.
+When the CLI cannot resume the session (it exits before answering with "No conversation found
+with session ID": another device or account, an expired or deleted session), the turn goes on in
+a new session, once per turn (PLQ-622): the session id is forgotten, the CLI starts without
+`--resume`, gets the same input and the run sees a `thinking` notice; the new id arrives as
+`agent.claude_session` and in `agent.turn.finished`, like Codex's failed `thread/resume`.
 Lifecycle changes are also reported through `session.status` (with unchanged `status`).
 `session.kill` → `exited` (status becomes `idle` with reason `killed` if it was working/blocked).
 

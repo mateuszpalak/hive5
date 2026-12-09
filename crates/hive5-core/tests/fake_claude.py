@@ -99,6 +99,12 @@ if LOG:
     with open(LOG, "a") as f:
         f.write(json.dumps({"argv": ARGS, "pid": os.getpid(), "uid": os.getuid(), "cwd": os.getcwd(), "env": sorted(os.environ.keys())}) + "\n")
 
+# like the real CLI (PLQ-622): a session this device does not have ends the process at once
+if RESUME and RESUME.startswith("missing-"):
+    sys.stderr.write("No conversation found with session ID: {}\n".format(RESUME))
+    sys.stderr.flush()
+    sys.exit(1)
+
 
 def load_turns():
     if not STATE_DIR:
