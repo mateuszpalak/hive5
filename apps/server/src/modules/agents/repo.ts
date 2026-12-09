@@ -486,12 +486,15 @@ export async function listRuns(
  * Provider session id of the latest finished run of this conversation on `provider` (for
  * resuming). Runs that started before the agent's `!reset` (session_reset_at) are not resumed, and
  * a session of another provider never is (PLQ-539: a Claude session id means nothing to Codex).
+ * With `runner`, only a session created there (PLQ-621: a Claude session lives on the device, and
+ * account, that created it; another device cannot resume it and starts a new session).
  */
-export async function findConversationSession(db: Queryable, agentId: Id, userId: Id, key: string, provider: string): Promise<string | null> {
+export async function findConversationSession(db: Queryable, agentId: Id, userId: Id, key: string, provider: string, runner?: string): Promise<string | null> {
   const [row] = await db<{ providerSessionId: string | null }[]>`
     SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
     WHERE r.agent_id = ${agentId} AND r.acting_user_id = ${userId} AND r.context ? 'conversationKey' AND r.context ->> 'conversationKey' = ${key}
       AND r.provider = ${provider}
+      ${runner ? db`AND r.runner = ${runner}` : db``}
       AND r.provider_session_id IS NOT NULL AND (a.session_reset_at IS NULL OR r.started_at > a.session_reset_at)
     ORDER BY r.started_at DESC LIMIT 1`;
   return row?.providerSessionId ?? null;
@@ -499,13 +502,14 @@ export async function findConversationSession(db: Queryable, agentId: Id, userId
 
 /**
  * Provider session of a run when it belongs to this agent, ran on this account and on `provider`
- * (not across a `!reset`).
+ * (not across a `!reset`), and with `runner`, ran there (PLQ-621).
  */
-export async function findRunSession(db: Queryable, runId: Id, input: { agentId: Id; executorId: Id; provider: string }): Promise<string | null> {
+export async function findRunSession(db: Queryable, runId: Id, input: { agentId: Id; executorId: Id; provider: string; runner?: string }): Promise<string | null> {
   const [row] = await db<{ providerSessionId: string | null }[]>`
     SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
     WHERE r.id = ${runId} AND r.agent_id = ${input.agentId} AND coalesce(r.executor_user_id, r.acting_user_id) = ${input.executorId}
       AND r.provider = ${input.provider}
+      ${input.runner ? db`AND r.runner = ${input.runner}` : db``}
       AND r.provider_session_id IS NOT NULL AND (a.session_reset_at IS NULL OR r.started_at > a.session_reset_at)`;
   return row?.providerSessionId ?? null;
 }
