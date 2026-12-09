@@ -106,6 +106,12 @@ export const appManifestSchema = z.object({
   kind: z.literal('app'),
   app: z.object({
     entry: itemPathSchema.default('index.ts'),
+    /**
+     * PLQ-637 (D86): an integration built into the Hive5 server (e.g. `tailscale`): a listing in
+     * `catalog/apps/` without plugin code. Installing it turns the server's integration on for the
+     * org; the owning server module checks the installation.
+     */
+    builtin: z.boolean().default(false),
     settings: z.array(settingsFieldSchema).default([]),
     /** webhook events the app can emit, e.g. "pull_request.opened" */
     webhooks: z.array(z.string()).default([]),

@@ -22,6 +22,7 @@ export const CATALOG_BRANDS: Record<string, LogoKey> = {
   'app/github': 'github',
   'app/linear': 'linear',
   'app/sentry': 'sentry',
+  'app/tailscale': 'tailscale',
   'guideline/git-pr': 'git',
   'guideline/go': 'go',
   'guideline/python': 'python',

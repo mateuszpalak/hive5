@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { Store } from 'lucide-react';
 import {
   TAILSCALE_API_KEY_RE,
+  TAILSCALE_APP_SLUG,
   TAILSCALE_DEFAULT_TAILNET,
   TAILSCALE_OAUTH_CLIENT_ID_RE,
   TAILSCALE_OAUTH_CLIENT_SECRET_RE,
@@ -51,10 +54,12 @@ export function tailscaleConnectBody(form: TailscaleForm): TailscaleConnectBody 
 /**
  * Settings → Integrations → Tailscale (PLQ-534, D51; org admins only). Status, connect with an OAuth
  * client (preferred) or an API key, disconnect. Secrets are write-only: the server never returns
- * them and the form forgets them after saving.
+ * them and the form forgets them after saving. PLQ-637 (D86): until an admin installs Tailscale from
+ * the Marketplace the panel only says so and links there.
  */
 export function TailscalePanel() {
   const { hasRole } = useSession();
+  const navigate = useNavigate();
   const supported = useServerCapability('tailscale');
   const status = useTailscaleIntegration();
   const disconnect = useDisconnectTailscale();
@@ -89,6 +94,22 @@ export function TailscalePanel() {
     content = (
       <SettingsWell>
         <p className="text-sm text-danger">{(status.error as Error).message}</p>
+      </SettingsWell>
+    );
+  else if (s && !s.installed)
+    content = (
+      <SettingsWell
+        actions={
+          <Button
+            variant="outline"
+            icon={<Store className="size-4" />}
+            onClick={() => void navigate({ to: '/marketplace/item/$kind/$slug', params: { kind: 'app', slug: TAILSCALE_APP_SLUG } as never })}
+          >
+            {t('ts.openMarketplace')}
+          </Button>
+        }
+      >
+        <p className="text-sm text-muted">{t('ts.notInstalled')}</p>
       </SettingsWell>
     );
   else if (!s?.connected || editing)
@@ -131,7 +152,9 @@ export function TailscalePanel() {
     );
 
   const chip =
-    supported === false || !admin || !s ? null : !s.connected ? (
+    supported === false || !admin || !s ? null : !s.installed ? (
+      <Badge>{t('ts.notInstalledChip')}</Badge>
+    ) : !s.connected ? (
       <Badge>{t('ts.notConnected')}</Badge>
     ) : s.secretReadable ? (
       <Badge tone="success">{t('ts.connected')}</Badge>

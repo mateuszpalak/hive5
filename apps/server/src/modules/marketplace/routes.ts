@@ -25,10 +25,10 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
 
   // D74: members install, update and create; the installer or an admin manages an installation;
   // app / provider settings (org credentials) stay admin only. Rules: @hive/contracts marketplace-permissions.
-  async function installerOf(orgId: string, kind: CatalogKind, slug: string): Promise<{ kind: CatalogKind; installedBy: string | null }> {
+  async function installerOf(orgId: string, kind: CatalogKind, slug: string): Promise<{ kind: CatalogKind; slug: string; installedBy: string | null }> {
     const found = await service.installer({ orgId, kind, slug });
     if (!found) throw notFound(sm('itemNotInstalled', { slug }));
-    return { kind, installedBy: found.installedBy };
+    return { kind, slug, installedBy: found.installedBy };
   }
   async function assertCanManage(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
     if (!canManageInstallation(who, await installerOf(orgId, kind, slug))) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));

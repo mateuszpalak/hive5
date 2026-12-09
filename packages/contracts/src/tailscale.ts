@@ -20,6 +20,14 @@ import type { Id, IsoDate } from './domain.ts';
  */
 export const TAILSCALE_API_ORIGIN = 'https://api.tailscale.com';
 
+/**
+ * PLQ-637 (D86): the Marketplace item (`catalog/apps/tailscale`, a built-in app without plugin
+ * code) that switches the integration on for an org. Admins only install it; without an enabled
+ * installation the routes above refuse (`tailscale_not_installed`), except the status and
+ * DELETE. Uninstalling it deletes the stored connection.
+ */
+export const TAILSCALE_APP_SLUG = 'tailscale';
+
 /** the tailnet of the credential's owner */
 export const TAILSCALE_DEFAULT_TAILNET = '-';
 /** the tag a runner's auth key gets unless the admin picks others */
@@ -78,11 +86,15 @@ export const tailscaleConnectBodySchema = z.discriminatedUnion('kind', [
 ]);
 export type TailscaleConnectBody = z.input<typeof tailscaleConnectBodySchema>;
 
-/** GET / PUT /api/runners/tailscale. Never carries a secret. */
+/**
+ * GET / PUT /api/runners/tailscale. Never carries a secret. `installed`: the org has the
+ * Tailscale Marketplace item installed and turned on (PLQ-637); without it nothing is connected.
+ */
 export type TailscaleStatus =
-  | { connected: false }
+  | { connected: false; installed: boolean }
   | {
       connected: true;
+      installed: true;
       authKind: TailscaleAuthKind;
       tailnet: string;
       /** scopes the OAuth token reported (empty for an API key or when Tailscale did not say) */

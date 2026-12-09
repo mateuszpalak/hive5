@@ -10,7 +10,7 @@ import { InstallDialog } from './InstallDialog';
 import { formatBytes, formatDate, isEditableKind, isCatalogKind, KIND_META } from './lib';
 import { SettingsForm } from './SettingsForm';
 import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
-import { canConfigureInstallation, canInstallMarketplaceKind, canManageInstallation, useMarketplaceActor } from './permissions';
+import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem, useMarketplaceActor } from './permissions';
 import type { CatalogItemDetail } from './types';
 import { marketplaceMessages } from './messages';
 
@@ -42,6 +42,9 @@ export function ItemPage() {
   return <ItemDetail item={q.data} onVersion={setVersion} />;
 }
 
+/** PLQ-637: built-in apps whose settings are their own Settings tab (not the Integrations list) */
+const SETTINGS_TAB_OF_APP: Readonly<Record<string, string>> = { tailscale: 'tailscale' };
+
 export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (v: string | undefined) => void }) {
   const { hasRole } = useSession();
   const navigate = useNavigate();
@@ -62,7 +65,8 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
   const hasSettings = installed && (item.kind === 'provider' || item.kind === 'automation');
   // D74: members install and update (providers: admins); the installer or an admin turns it off or
   // uninstalls it; app and provider settings (org credentials) stay admin only
-  const canInstall = canInstallMarketplaceKind(actor.role, item.kind);
+  const canInstall = canInstallMarketplaceItem(actor.role, item);
+  const adminOnly = isAdminOnlyItem(item);
   const canManage = !!installed && canManageInstallation(actor, installed);
   const canConfigure = !!installed && canConfigureInstallation(actor, installed);
 
@@ -209,7 +213,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
                   {isAdmin && appSettingsElsewhere && (
                     <Link
                       to="/settings"
-                      search={{ tab: 'automations-integrations' } as never}
+                      search={{ tab: SETTINGS_TAB_OF_APP[item.slug] ?? 'automations-integrations' } as never}
                       className="inline-flex items-center gap-1.5 text-sm font-medium text-link hover:text-link-hover hover:underline"
                     >
                       <Settings2 className="size-3.5" aria-hidden />
@@ -218,10 +222,10 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
                     </Link>
                   )}
                   {!isAdmin && appSettingsElsewhere && <p className="text-xs text-muted">{tr('appCredentialsByAdmin')}</p>}
-                  {!canManage && <p className="text-xs text-muted">{tr('managedByInstallerOrAdmin')}</p>}
+                  {!canManage && <p className="text-xs text-muted">{adminOnly ? tr('itemManagedByAdmins') : tr('managedByInstallerOrAdmin')}</p>}
                 </>
               ) : (
-                !canInstall && <p className="text-xs text-muted">{tr('providersAreInstalledByAdmins')}</p>
+                !canInstall && <p className="text-xs text-muted">{item.kind === 'provider' ? tr('providersAreInstalledByAdmins') : tr('itemManagedByAdmins')}</p>
               )}
             </SettingsWell>
           </ListSection>

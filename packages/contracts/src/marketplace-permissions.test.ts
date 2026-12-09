@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canConfigureInstallation, canInstallMarketplaceKind, canManageInstallation } from './marketplace-permissions.ts';
+import { canConfigureInstallation, canInstallMarketplaceItem, canInstallMarketplaceKind, canManageInstallation, isAdminOnlyItem } from './marketplace-permissions.ts';
 
 const member = { id: 'u-member', role: 'member' as const };
 const admin = { id: 'u-admin', role: 'admin' as const };
@@ -30,5 +30,20 @@ describe('Marketplace permissions (D74)', () => {
     expect(canConfigureInstallation(admin, { kind: 'app', installedBy: 'u-other' })).toBe(true);
     expect(canConfigureInstallation(member, { kind: 'automation', installedBy: 'u-member' })).toBe(true);
     expect(canConfigureInstallation(member, { kind: 'automation', installedBy: 'u-other' })).toBe(false);
+  });
+
+  it('Tailscale is admin only: install, turn off and uninstall (PLQ-637, D86, D51)', () => {
+    const tailscale = { kind: 'app', slug: 'tailscale' } as const;
+    expect(isAdminOnlyItem(tailscale)).toBe(true);
+    expect(isAdminOnlyItem({ kind: 'app', slug: 'github' })).toBe(false);
+    expect(isAdminOnlyItem({ kind: 'provider', slug: 'claude' })).toBe(true);
+    expect(canInstallMarketplaceItem('member', tailscale)).toBe(false);
+    expect(canInstallMarketplaceItem('admin', tailscale)).toBe(true);
+    expect(canInstallMarketplaceItem('owner', tailscale)).toBe(true);
+    expect(canInstallMarketplaceItem('member', { kind: 'app', slug: 'github' })).toBe(true);
+    // even a member who installed it while they were an admin no longer manages it
+    expect(canManageInstallation(member, { ...tailscale, installedBy: 'u-member' })).toBe(false);
+    expect(canManageInstallation(admin, { ...tailscale, installedBy: 'u-other' })).toBe(true);
+    expect(canManageInstallation(member, { kind: 'app', slug: 'github', installedBy: 'u-member' })).toBe(true);
   });
 });

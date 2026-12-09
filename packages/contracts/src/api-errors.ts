@@ -108,6 +108,8 @@ export const API_ERROR_CODES = [
   // PLQ-636 (D86): optional modules switched per org
   'module_off',
   'module_dependency',
+  // PLQ-637 (D86): the Tailscale Marketplace item is not installed (or turned off)
+  'tailscale_not_installed',
 ] as const;
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES);
