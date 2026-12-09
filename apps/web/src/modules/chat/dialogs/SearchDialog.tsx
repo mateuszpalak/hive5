@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Hash, Lock, MessageCircle, Search, SlidersHorizontal, X } from 'lucide-react';
-import type { Id } from '@hive/contracts';
+import type { Actor, Id } from '@hive/contracts';
 import {
   useSession,
   markdownToPlain,
@@ -23,6 +23,7 @@ import { formatBytes } from '../attachments/files';
 import { chatApi, chatKeys } from '../api';
 import { dayLabel, snippetParts, timeLabel } from '../format';
 import { useChannels, useDirectory, useLookup } from '../hooks';
+import type { Directory } from '../types';
 import { chatDialogMessages } from './messages';
 
 const { t: tr } = chatDialogMessages;
@@ -292,7 +293,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
                         } as never);
                       }}
                     >
-                      <Avatar name={lookup.actorName(m.author)} size="sm" kind={m.author.kind === 'agent' ? 'agent' : 'user'} />
+                      <AuthorAvatar author={m.author} name={lookup.actorName(m.author)} directory={directory.data} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-xs text-muted">
                           <span className="font-semibold text-fg">{lookup.actorName(m.author)}</span>
@@ -347,6 +348,16 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
 }
 
 /** Empty field: what can be typed; each row types its operator into the field. */
+/** PLQ-633: a hit's author with their photo (a person) or plush face (an agent), not only initials */
+function AuthorAvatar({ author, name, directory }: { author: Actor; name: string; directory: Directory | undefined }) {
+  if (author.kind === 'agent') {
+    const a = directory?.agents.find((x) => x.id === author.id);
+    return <Avatar name={name} src={a?.avatar ?? null} slug={a?.slug ?? null} size="sm" kind="agent" />;
+  }
+  if (author.kind === 'system') return <Avatar name={name} src="🐝" size="sm" kind="agent" />;
+  return <Avatar name={name} src={directory?.users.find((x) => x.id === author.id)?.avatarUrl ?? null} size="sm" />;
+}
+
 function OperatorHelp({ onPick }: { onPick: (stub: string) => void }) {
   return (
     <div className="py-2">

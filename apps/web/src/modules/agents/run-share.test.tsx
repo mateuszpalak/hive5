@@ -15,7 +15,7 @@ vi.mock('@/shell', async () => ({
       members: [
         { userId: 'u1', user: { name: 'Bartek', email: 'b@x' } },
         { userId: 'u2', user: { name: 'Cezary', email: 'c@x' } },
-        { userId: 'u3', user: { name: 'Eryk', email: 'e@x' } },
+        { userId: 'u3', user: { name: 'Eryk', email: 'e@x', avatarUrl: 'https://lh3.test/eryk.jpg' } },
       ],
     },
   }),
@@ -51,6 +51,8 @@ describe('RunShareButton (PLQ-615)', () => {
     // the picker offers neither the person who started the run nor someone it is already shared with
     const select = screen.getByTestId('run-share-person') as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(['Wybierz osobę…', 'Cezary']);
+    // PLQ-633: a person share shows their photo
+    expect(document.querySelector('img[alt="Eryk"]')?.getAttribute('src')).toBe('https://lh3.test/eryk.jpg');
     fireEvent.change(select, { target: { value: 'u2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Udostępnij' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/shares', { userId: 'u2' }));
