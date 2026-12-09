@@ -28,6 +28,8 @@ export const unauthorized = (message: Localizable = sm('loginRequired')) => new 
 export const forbidden = (message: Localizable = sm('permissionDenied')) => new HttpError(403, 'forbidden', message);
 export const notFound = (message: Localizable = sm('notFound')) => new HttpError(404, 'not_found', message);
 export const conflict = (message: Localizable = sm('conflictGeneric'), details?: unknown) => new HttpError(409, 'conflict', message, details);
+/** PLQ-631 (D89): a write to an archived project (archived projects are read-only until restored) */
+export const projectArchived = () => new HttpError(409, 'project_archived', sm('projectArchived'));
 
 export class ServiceUnavailableError extends Error {
   override name = 'ServiceUnavailableError';

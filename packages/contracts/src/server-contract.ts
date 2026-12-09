@@ -124,6 +124,8 @@ export const SERVER_CAPABILITIES = [
   'run-resume-window',
   /** PLQ-636 (D86): module manifests and the per-org switch of optional modules (`GET /api/modules`, `PUT /api/orgs/:orgId/modules/:id`, `modulesOff` in the WS hello, event `modules.changed`) */
   'org-modules',
+  /** PLQ-631 (D89): archived projects are read-only (409 `project_archived`); `DELETE /api/projects/:id` of an archived project, event `project.deleted` */
+  'project-delete',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

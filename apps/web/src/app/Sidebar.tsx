@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Check, ChevronsUpDown, FolderKanban, Plus, Search, WifiOff } from 'lucide-react';
+import { Archive, Check, ChevronsUpDown, FolderKanban, Plus, Search, WifiOff } from 'lucide-react';
+import type { Project } from '@hive/contracts';
 import type { NavItem, SidebarSection } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
@@ -10,6 +11,7 @@ export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseLis
 export { CreateProjectDialog } from './CreateProjectDialog';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { isModuleOn } from '@/lib/org-modules';
+import { ArchiveProjectDialog } from './ProjectLifecycle';
 import { moduleOf, sidebarSections } from './modules';
 import { useSession } from './session';
 import { Logo } from './Logo';
@@ -38,8 +40,9 @@ export const SECTION_SIDEBAR_ID = 'section-sidebar';
  * section and even with the sidebar hidden); `panel`: stacked, at the top of the phone drawer.
  */
 export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
-  const { org, orgs, projects, project, setOrg, setProject } = useSession();
+  const { org, orgs, projects, project, setOrg, setProject, hasRole } = useSession();
   const [creating, setCreating] = useState(false);
+  const [archiving, setArchiving] = useState<Project | null>(null);
   const bar = variant === 'bar';
   return (
     <div className={bar ? 'flex min-w-0 items-center gap-0.5' : 'space-y-1 px-2 pt-3'}>
@@ -80,6 +83,8 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
           // D76: every member may create a project (without a repository; admins add those in Settings → Projects)
           { type: 'separator' as const },
           { label: shellMessages.t('sidebar.newProject'), icon: <Plus />, onSelect: () => setCreating(true) },
+          // PLQ-631 (D89): admins archive the current project here (restore and delete: Settings → Projects → Archived)
+          ...(project && hasRole('admin') ? [{ label: shellMessages.t('sidebar.archiveProject', { name: project.name }), icon: <Archive />, onSelect: () => setArchiving(project) }] : []),
         ]}
         trigger={(p) => (
           <button
@@ -98,6 +103,7 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
         )}
       />
       <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
+      <ArchiveProjectDialog project={archiving} onClose={() => setArchiving(null)} />
     </div>
   );
 }
