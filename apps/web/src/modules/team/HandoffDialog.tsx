@@ -2,11 +2,15 @@ import { agentsResponseSchema, handoffResponseSchema, teamLimitsResponseSchema }
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Forward, Laptop, Sparkles } from 'lucide-react';
-import type { CreateHandoffBody, Handoff, HandoffSourceKind, Id, TeamMemberLimits } from '@hive/contracts';
-import { api } from '@/lib/api';
-import { Avatar, Badge, Button, Dialog, Field, Input, Select, Spinner, Textarea, limitLevel, toast, type ButtonProps, type LimitLevel } from '@/ui';
-import { useSession } from './session';
-import { shellMessages } from './messages';
+import type { CreateHandoffBody, Id, TeamMemberLimits } from '@hive/contracts';
+import { api, useSession, type HandoffButtonProps, type HandoffDialogProps } from '@/shell';
+import { Avatar, Badge, Button, Dialog, Field, Input, Select, Spinner, Textarea, limitLevel, toast, type LimitLevel } from '@/ui';
+import { handoffMessages } from './handoff.messages';
+
+/**
+ * PLQ-635: "Hand off…" belongs to the team module; `HandoffButton` and `HandoffDialog` are provided
+ * to the shell and other modules (`WebModule.provides`, the same names from '@/shell').
+ */
 
 export const teamKeys = {
   limits: (orgId: string) => ['team', 'limits', orgId] as const,
@@ -24,49 +28,18 @@ export function useTeamLimits(enabled = true) {
   });
 }
 
-export interface HandoffTarget {
-  kind: HandoffSourceKind;
-  id?: Id;
-  nodeId?: string;
-  channelId?: Id;
-  threadId?: Id | null;
-  /** PLQ-407: tab of a DM (null / absent = the main tab) */
-  conversationId?: Id | null;
-  title: string;
-}
-
 /** The free share of the 5-hour window as a short label. */
 export function availableLabel(m: Pick<TeamMemberLimits, 'available' | 'fiveHour'>): string {
-  if (m.available === null) return shellMessages.t('handoff.limitUnknown');
-  return shellMessages.t('handoff.free', { percent: m.available });
+  if (m.available === null) return handoffMessages.t('handoff.limitUnknown');
+  return handoffMessages.t('handoff.free', { percent: m.available });
 }
 
 /**
  * "Hand off…" (PLAN §5a): pick a teammate with free Claude limits (sorted, best candidate
  * suggested) and send them a request; after they accept, the work runs on their account.
  */
-export function HandoffDialog({
-  target,
-  agentId: fixedAgentId,
-  prompt: initialPrompt,
-  needsPrompt,
-  executorId: preselected,
-  onSent,
-  onClose,
-}: {
-  target: HandoffTarget;
-  /** preselect the executor (Team limits → "Hand off…" at a person) */
-  executorId?: Id;
-  /** agent of the work (run sources carry their own) */
-  agentId?: Id | null;
-  prompt?: string;
-  /** ask for an instruction (chat / manual) */
-  needsPrompt?: boolean;
-  /** the request was sent (e.g. a paused run marks itself handed off) */
-  onSent?: (handoff: Handoff) => void;
-  onClose: () => void;
-}) {
-  const { t } = shellMessages.useT();
+export function HandoffDialog({ target, agentId: fixedAgentId, prompt: initialPrompt, needsPrompt, executorId: preselected, onSent, onClose }: HandoffDialogProps) {
+  const { t } = handoffMessages.useT();
   const { org } = useSession();
   const qc = useQueryClient();
   const limits = useTeamLimits();
@@ -240,19 +213,12 @@ function LimitBar({ value }: { value: number | null }) {
 }
 
 /** "Hand off…" button (task, run, workflow step, chat). */
-export function HandoffButton({
-  target,
-  agentId,
-  prompt,
-  needsPrompt,
-  label,
-  ...rest
-}: { target: HandoffTarget; agentId?: Id | null; prompt?: string; needsPrompt?: boolean; label?: string } & Omit<ButtonProps, 'onClick' | 'children'>) {
+export function HandoffButton({ target, agentId, prompt, needsPrompt, label, ...rest }: HandoffButtonProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" variant="ghost" icon={<Forward className="size-4" />} {...rest} onClick={() => setOpen(true)}>
-        {label ?? shellMessages.t('handoff.title')}
+        {label ?? handoffMessages.t('handoff.title')}
       </Button>
       {open && (
         <HandoffDialog

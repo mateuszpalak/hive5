@@ -1,7 +1,10 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { AnyRoute } from '@tanstack/react-router';
 import type { LucideIcon } from 'lucide-react';
-import type { Id, OrgRole } from '@hive/contracts';
+import type { CatalogKind, ChatChannelView, Device, HandoffSourceKind, Handoff, Id, OrgRole } from '@hive/contracts';
+import type { ButtonProps } from './ui';
+import type { PaletteItem } from './lib/palette';
+import type { ChatSearchQuery, ChipDirectory } from './lib/search-chips';
 
 /**
  * Contract between the app shell and a web module (apps/web/src/modules/<name>/module.tsx).
@@ -256,6 +259,7 @@ export interface AgentProfileSlotProps {
  * - `workflow.run.decisions`: the agent decisions of a workflow run (run page, PLQ-561 part 6)
  * - `dashboard.limits`: actions in the header of the Dashboard's "My limits" card (the link to team limits, D59)
  * - `onboarding.device` / `onboarding.ai` / `onboarding.agents`: steps of the first-run onboarding (D76, `OnboardingStepSlotProps`)
+ * - `shell.banner`: a strip above the content of every screen (the transitional server mode warning, PLQ-635)
  * - `catalog.icon`   : the marketplace's logo of an app/provider (Settings → AI accounts, Integrations); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -355,7 +359,14 @@ export interface DeviceSessionsSlotProps {
   deviceId: string;
 }
 
+/**
+ * PLQ-635: props of `shell.banner`: a strip above the content of every screen (the agents module's
+ * "transitional server mode" warning for admins). Entries decide themselves whether to show anything.
+ */
+export type ShellBannerSlotProps = Record<string, never>;
+
 export interface ModuleSlotProps {
+  'shell.banner': ShellBannerSlotProps;
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
   'channel.header': ChannelSlotProps;
@@ -401,6 +412,176 @@ export interface ModuleMenuItem {
   to: string;
 }
 
+/**
+ * PLQ-635 (PLQ-624): a source of ⌘K palette items that belongs to a module (chat: channels, DMs,
+ * agents and message hits; tasks, workflows, knowledge: their search hits). The shell owns the
+ * palette, its core items, the ranking and the debounce; modules add their items through
+ * `WebModule.paletteSources` instead of the shell calling their HTTP API.
+ *
+ * `useItems` is a React hook. The list of sources is fixed once the modules are registered, so the
+ * palette calls every source's hook on every render, in the same order.
+ */
+export interface PaletteSource {
+  id: string;
+  /** the palette mode the source fills (default `search`; `new-message` = people to write to, ⇧⌘K) */
+  mode?: 'search' | 'new-message';
+  useItems: (input: PaletteSourceInput) => PaletteSourceResult;
+}
+
+export interface PaletteSourceInput {
+  /** the palette is open in the source's mode: load local lists */
+  open: boolean;
+  /** the typed words without search operators, debounced and trimmed */
+  query: string;
+  /** server searches for `query` are on (2+ characters, no filter chips) */
+  remote: boolean;
+  /** the message search (the words, or the filter chips), debounced; null = off */
+  messageQuery: ChatSearchQuery | null;
+  /** the message search is narrowed by filter chips (only message hits are shown) */
+  filtered: boolean;
+  /** the current path (commands about the open conversation) */
+  pathname: string;
+}
+
+export interface PaletteSourceResult {
+  items: PaletteItem[];
+  /** a server search of this source is still running */
+  searching?: boolean;
+}
+
+/**
+ * PLQ-635 (D76): what the first-run onboarding (`app/onboarding`) needs to know to skip steps that
+ * are already done, read by the module that owns the data. A fact without a source (module missing)
+ * is `null` and its step is left out. Each reader returns null when the server does not answer.
+ */
+export interface OnboardingFactContext {
+  orgId: Id;
+  userId: Id;
+  admin: boolean;
+}
+export interface OnboardingFactSources {
+  /** my own devices (runners) */
+  devices: (ctx: OnboardingFactContext) => Promise<number | null>;
+  /** my Claude account is connected (agents); null when Claude is not offered to me */
+  claudeConnected: (ctx: OnboardingFactContext) => Promise<boolean | null>;
+  /** the agents of the org (agents) */
+  agents: (ctx: OnboardingFactContext) => Promise<{ id: Id; name: string }[] | null>;
+}
+
+/** PLQ-635: props of the runners module's per-start device choice (`RunnerSelect` from '@/shell'). */
+export interface RunnerSelectProps {
+  value: string | null | undefined;
+  onChange: (value: string | null) => void;
+  id?: string;
+  className?: string;
+  'aria-label'?: string;
+  'aria-describedby'?: string;
+  autoFocus?: boolean;
+}
+
+/** `RunnerSelect` with its label and help line (`RunnerField` from '@/shell'). */
+export interface RunnerFieldProps {
+  label: string;
+  value: string | null | undefined;
+  onChange: (value: string | null) => void;
+  autoFocus?: boolean;
+}
+
+/** "Where to run" of a workflow or an automation (`RunWhereField` from '@/shell'). */
+export interface RunWhereFieldProps {
+  value: string | null | undefined;
+  onChange: (value: string | null) => void;
+  authorId: string | null | undefined;
+  disabled?: boolean;
+}
+
+/** What a hand-off request is about (`HandoffButton` / `HandoffDialog` from '@/shell'). */
+export interface HandoffTarget {
+  kind: HandoffSourceKind;
+  id?: Id;
+  nodeId?: string;
+  channelId?: Id;
+  threadId?: Id | null;
+  /** PLQ-407: tab of a DM (null / absent = the main tab) */
+  conversationId?: Id | null;
+  title: string;
+}
+
+export interface HandoffDialogProps {
+  target: HandoffTarget;
+  /** preselect the executor (Team limits → "Hand off…" at a person) */
+  executorId?: Id;
+  /** agent of the work (run sources carry their own) */
+  agentId?: Id | null;
+  prompt?: string;
+  /** ask for an instruction (chat / manual) */
+  needsPrompt?: boolean;
+  /** the request was sent (e.g. a paused run marks itself handed off) */
+  onSent?: (handoff: Handoff) => void;
+  onClose: () => void;
+}
+
+export type HandoffButtonProps = { target: HandoffTarget; agentId?: Id | null; prompt?: string; needsPrompt?: boolean; label?: string } & Omit<ButtonProps, 'onClick' | 'children'>;
+
+/** The marketplace's install / update dialog with its dependency plan (`InstallDialog` from '@/shell'). */
+export interface InstallDialogProps {
+  open: boolean;
+  onClose: () => void;
+  /** called after a successful install/update (e.g. to open the settings tab) */
+  onDone?: () => void;
+  kind: CatalogKind;
+  slug: string;
+  name: string;
+  version?: string;
+  mode: 'install' | 'update';
+}
+
+/** Where "New agent" opens: the gallery, one template or team, or a blank agent. */
+export type NewAgentRequest = { template?: string; team?: string; start?: 'blank' };
+
+/**
+ * PLQ-635 (PLQ-624): components, hooks and actions one module provides to the shell and to other
+ * modules (`WebModule.provides`). Modules never import each other: the consumer imports the
+ * same-named facade from '@/shell', which uses the provider's implementation, or a quiet fallback
+ * (nothing rendered, empty data) when the providing module is not installed. One provider per key.
+ */
+export interface ModuleProvides {
+  // runners
+  /** GET /api/runners/devices of the org (shared cache with the Devices settings) */
+  useRunnerDevices: () => { data: Device[] | undefined };
+  RunnerSelect: ComponentType<RunnerSelectProps>;
+  RunnerField: ComponentType<RunnerFieldProps>;
+  RunWhereField: ComponentType<RunWhereFieldProps>;
+  /** inline "no device" line with the ways to add one (renders nothing when I have a device) */
+  NoDeviceHint: ComponentType<{ className?: string }>;
+  /** the Dashboard's "Add a device" card (D60 a1, h3) */
+  AddDeviceCard: ComponentType<{ className?: string }>;
+  // agents
+  /** D60 h2: the transitional server mode is on (agents may run on the Hive5 server) */
+  useServerAgents: () => boolean;
+  /** the "No sandbox" warning where a run's runner is chosen */
+  ServerSandboxWarning: ComponentType<{ target: string | null | undefined; className?: string }>;
+  /** the agents of the org */
+  useAgentList: () => { data: { id: Id; name: string }[] | undefined; isLoading: boolean };
+  /** my account of a provider is connected (undefined while loading or unknown) */
+  useProviderConnected: (provider: string) => { connected: boolean | undefined; isLoading: boolean };
+  /** open the "New agent" dialog */
+  openNewAgent: (req?: NewAgentRequest) => void;
+  /** a team template of "New agent" (id and translated name), null when it does not exist */
+  agentTeamTemplate: (id: string) => { id: string; name: string } | null;
+  // team
+  HandoffButton: ComponentType<HandoffButtonProps>;
+  HandoffDialog: ComponentType<HandoffDialogProps>;
+  // chat
+  /** my conversations (channels and DMs) with their unread counters */
+  useChatChannels: () => { data: ChatChannelView[] | undefined; isLoading: boolean };
+  /** people and agents to mention or search by (the chat directory) */
+  useChatDirectory: (enabled?: boolean) => { data: ChipDirectory | undefined };
+  // marketplace
+  InstallDialog: ComponentType<InstallDialogProps>;
+}
+export type ModuleProvidesKey = keyof ModuleProvides;
+
 export interface WebModule {
   /** module directory name (chat, agents, tasks …) */
   id: string;
@@ -420,6 +601,12 @@ export interface WebModule {
   settingsCards?: SettingsCard[];
   /** ⌘K palette commands not tied to a nav item */
   paletteCommands?: PaletteCommand[];
+  /** PLQ-635: items of the ⌘K palette read from this module's data (channels, tasks, documents …) */
+  paletteSources?: PaletteSource[];
+  /** PLQ-635: components, hooks and actions this module provides to the shell and other modules (see `ModuleProvides`) */
+  provides?: Partial<ModuleProvides>;
+  /** PLQ-635 (D76): the onboarding facts this module reads (see `OnboardingFactSources`) */
+  onboardingFacts?: Partial<OnboardingFactSources>;
   /** components placed into other modules' extension points (see `ModuleSlotProps`) */
   slots?: { [K in ModuleSlotName]?: ModuleSlotEntry<K>[] };
   /** entries for other modules' menus, e.g. `'channel.create'` in the sidebar "Channels" menu */

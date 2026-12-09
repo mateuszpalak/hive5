@@ -5,6 +5,7 @@ import { usePendingApprovals, useWorkflowsRealtime } from './api';
 import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings';
 import { workflowsMessages } from './messages';
+import { workflowsPaletteSources } from './palette';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
 
@@ -21,6 +22,8 @@ function usePendingApprovalsBadge(): number {
 /** Workflows with approval gates (PLAN §8). Editor and live run view are lazy (React Flow). */
 export default defineWebModule({
   id: 'workflows',
+  // PLQ-635: this module's items of the ⌘K palette
+  paletteSources: workflowsPaletteSources,
   slots: {
     'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }],
     // a gate posted into the chat: summary + "Open and decide" (decided on the run page)

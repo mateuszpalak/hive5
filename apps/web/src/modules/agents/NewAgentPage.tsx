@@ -2,10 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, Sparkles, Store } from 'lucide-react';
-import { lazyRecord, useCatalogItem, useCatalogItems, useLeaveGuard, useSession } from '@/shell';
+// PLQ-635: the catalog agent install reuses the marketplace's dependency-plan dialog, provided through '@/shell'
+import { InstallDialog, lazyRecord, useCatalogItem, useCatalogItems, useLeaveGuard, useSession } from '@/shell';
 import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, FormHeader, PageHeader, Spinner } from '@/ui';
-// eslint-disable-next-line hive/module-boundaries -- the catalog agent install reuses the marketplace dependency-plan dialog; moving it behind the shell is a follow-up
-import { InstallDialog } from '../marketplace/InstallDialog';
 import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '@hive/contracts';
 import { AGENT_FORM_ID, AgentForm, type AgentFormStatus } from './AgentForm';
 import { AgentsPage } from './AgentsPage';

@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, Download, Laptop, Link2, Server } from 'lucide-react';
-import { defineMessages, DESKTOP_DOWNLOAD_URL, platform, useSession, type OnboardingStepSlotProps } from '@/shell';
+import { defineMessages, platform, useSession, type OnboardingStepSlotProps } from '@/shell';
+import { DESKTOP_DOWNLOAD_URL } from './AddDevice';
 import { Badge, Button, ListGroup, ListRow } from '@/ui';
 import { useDevices } from './api';
 import { AddVpsButton } from './AddVpsDialog';

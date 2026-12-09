@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Command } from 'cmdk';
-import { useRouter, useRouterState } from '@tanstack/react-router';
-import { ArrowDown, CalendarDays, CheckCheck, CornerDownLeft, Hash, MessageSquarePlus, Search, SlidersHorizontal, X } from 'lucide-react';
-import { freeText, parseChatSearch, type Id, type Mention } from '@hive/contracts';
-import { api } from '@/lib/api';
+import { useRouter } from '@tanstack/react-router';
+import { CalendarDays, CornerDownLeft, Hash, MessageSquarePlus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { freeText, parseChatSearch } from '@hive/contracts';
 import { onOpenCommandPalette, openShortcutsHelp, type PaletteMode } from '@/lib/commands';
-import { GROUP, adjacentUnread, channelIdFromPath, groupItems, hasUnread, kindLabel, rankPalette, sidebarOrder, type PaletteItem } from '@/lib/palette';
+import { GROUP, groupItems, kindLabel, rankPalette, type PaletteItem } from '@/lib/palette';
 import { loadRecents, recordRecent, type RecentEntry, type RecentKind } from '@/lib/recents';
 import { detectMac, shortcutKeys } from '@/lib/shortcuts';
 import { chipAriaLabel, chipKey, type ChipContext, type ChipSuggestion } from '@/lib/search-chips';
 import { HAS_ICON, IS_ICON, SearchChipPill, useSearchChips } from '@/lib/search-chips-ui';
 import { Avatar, CountBadge, Spinner, cn, toast, usePresence, type PresenceState } from '@/ui';
-import { useChatChannels, useChatDirectory, useMarkChannelRead, useNewMessageItems, usePaletteItems } from './palette-data';
+import { useChatChannels, useChatDirectory } from './module-provided';
+import { useNewMessageItems, usePaletteItems } from './palette-data';
 import { useSession } from './session';
 import { shellMessages } from './messages';
 
@@ -75,12 +75,11 @@ export function CommandPalette({
 }) {
   const { org, user } = useSession();
   const navigateTo = useNavigateTo();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [peopleQuery, setPeopleQuery] = useState('');
   const [recents, setRecents] = useState<RecentEntry[]>(() => loadRecents(org.id));
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const markRead = useMarkChannelRead();
+  // PLQ-635: the chat module's conversations and directory (through '@/shell'), for the search chips
   const channels = useChatChannels();
   const directory = useChatDirectory(mode === 'search');
   // search mode: message operators (from:@ala has:link …) become chips in the input
@@ -112,9 +111,9 @@ export function CommandPalette({
     };
   }, [open, opener]);
 
-  const currentChannelId = channelIdFromPath(pathname);
-  const contextCommands = useMemo<PaletteItem[]>(() => {
-    const out: PaletteItem[] = [
+  // the shell's command about the palette itself; the chat module adds the ones about the open conversation
+  const contextCommands = useMemo<PaletteItem[]>(
+    () => [
       {
         key: 'cmd:core.new-message',
         kind: 'command',
@@ -125,58 +124,15 @@ export function CommandPalette({
         shortcut: 'mod+shift+k',
         run: () => (onModeChange('new-message'), 'keep-open'),
       },
-    ];
-    const list = sidebarOrder(channels.data ?? []);
-    const current = list.find((c) => c.id === currentChannelId);
-    if (current && hasUnread(current)) {
-      out.push({
-        key: 'cmd:core.mark-read',
-        kind: 'command',
-        label: shellMessages.t('palette.markRead'),
-        keywords: ['przeczytane', 'mark read'],
-        group: GROUP.commands,
-        icon: CheckCheck,
-        shortcut: 'escape',
-        run: () => void markRead(current.id),
-      });
-    }
-    const next = adjacentUnread(list, currentChannelId, 1);
-    if (next) {
-      out.push({
-        key: 'cmd:core.next-unread',
-        kind: 'command',
-        label: shellMessages.t('palette.nextUnread'),
-        keywords: ['nieprzeczytane', 'unread'],
-        group: GROUP.commands,
-        icon: ArrowDown,
-        shortcut: 'alt+arrowdown',
-        to: `/chat/${next.id}`,
-      });
-    }
-    return out;
-  }, [channels.data, currentChannelId, markRead, onModeChange]);
+    ],
+    [onModeChange],
+  );
 
   const search = usePaletteItems(mode === 'search', query, contextCommands, filtered ? chips.query : null);
   const pickChip = chips.pick;
   const filterItems = useMemo<PaletteItem[]>(() => (mode === 'search' ? chips.suggestions.map((sg) => suggestionItem(sg, () => pickChip(sg))) : []), [mode, chips.suggestions, pickChip]);
 
-  const openDm = useCallback(
-    async (member: Mention, label: string) => {
-      setBusy(true);
-      try {
-        const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [member] });
-        recordRecent(org.id, { to: `/chat/${channel.id}`, label, kind: 'dm' });
-        onClose();
-        navigateTo(`/chat/${channel.id}`);
-      } catch (err) {
-        toast.error(shellMessages.t('palette.openFailed'), { description: err instanceof Error ? err.message : String(err) });
-      } finally {
-        setBusy(false);
-      }
-    },
-    [org.id, onClose, navigateTo],
-  );
-  const people = useNewMessageItems(mode === 'new-message', openDm);
+  const people = useNewMessageItems(mode === 'new-message');
 
   const groups = useMemo(() => {
     if (mode === 'search') {
@@ -202,10 +158,15 @@ export function CommandPalette({
     };
     if (item.run) {
       try {
-        const result = await item.run(ctx);
+        const pending = item.run(ctx);
+        // an action that waits for the server (opening a DM) shows the spinner and blocks a second pick
+        if (pending instanceof Promise) setBusy(true);
+        const result = await pending;
         if (result !== 'keep-open' && item.kind === 'command') onClose();
       } catch (err) {
         toast.error(shellMessages.t('palette.runFailed'), { description: err instanceof Error ? err.message : String(err) });
+      } finally {
+        setBusy(false);
       }
       return;
     }
