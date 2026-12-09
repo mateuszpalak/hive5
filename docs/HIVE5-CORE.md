@@ -98,7 +98,7 @@ hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sand
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive5-core --version                            # "hive5-core 0.6.0 (protocol 1)"
+hive5-core --version                            # "hive5-core 0.7.0 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
@@ -1781,7 +1781,7 @@ URL (`http://hive-server:3560/mcp/run`).
 - Version: the sidecar is built from `crates/hive5-core` at the desktop build's commit, so it has
   that commit's crate version. Because a running daemon with the same or a newer version is reused
   (below, and `process.rs` `take_over`), the crate's minor version is bumped with every protocol
-  change (0.3.0: D60, PLQ-579; 0.4.0: `provider_login`, PLQ-589; 0.5.0: `resume_window`, PLQ-617; 0.6.0: `private_retention`, PLQ-595). Headless runners get the same crate as static musl binaries from
+  change (0.3.0: D60, PLQ-579; 0.4.0: `provider_login`, PLQ-589; 0.5.0: `resume_window`, PLQ-617; 0.6.0: `private_retention`, PLQ-595; 0.7.0: `runner.status` reports `maxConcurrentRuns`, D81). Headless runners get the same crate as static musl binaries from
   `packaging/core/release.sh` (`docs/RUNNER-VPS.md`, "Releasing hive5-core").
 - `scripts/build-core-sidecar.ts [--target <triple>] [--debug]` (`npm run core:sidecar`, release by
   default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path
