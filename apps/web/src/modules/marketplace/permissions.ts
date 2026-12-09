@@ -1,7 +1,7 @@
 import type { MarketplaceActor } from '@hive/contracts';
 import { useSession } from '@/shell';
 
-export { canConfigureInstallation, canInstallMarketplaceKind, canManageInstallation } from '@hive/contracts';
+export { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem } from '@hive/contracts';
 
 /** The signed-in person as the Marketplace permission rules (D74) see them. */
 export function useMarketplaceActor(): MarketplaceActor {
