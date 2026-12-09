@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-
 /// Keychain entries the web UI may read and write. Everything else (e.g. `runner.deviceToken`,
 /// which only the Rust side hands to hive5-core) cannot even be named by the webview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -32,7 +31,6 @@ impl SecureKey {
         }
     }
 }
-
 
 /// Name and OS of this computer (prefills the device name when pairing).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]

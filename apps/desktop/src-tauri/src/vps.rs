@@ -92,7 +92,6 @@ pub(crate) fn vps_err(code: VpsErrorCode, message: impl Into<String>) -> Command
     CommandError::vps(code, message)
 }
 
-
 /// `name` (with `.exe` on Windows) in PATH plus the usual install locations, then `extra`.
 pub fn find_bin(name: &str, extra: &[PathBuf]) -> Option<PathBuf> {
     let exts: &[&str] = if cfg!(windows) { &[".exe", ""] } else { &[""] };
@@ -174,7 +173,6 @@ pub async fn run_capture(bin: &Path, args: &[OsString], stdin: Option<Vec<u8>>, 
     }
 }
 
-
 /// Mask every secret (8+ characters) and any `hive_rpt_...` / `tskey-...` / `hive_setup_...` /
 /// `hive_host_...` value in `text` (the host secret is never printed by server.sh or runner.sh; masked
 /// anyway, PLQ-591).
@@ -218,7 +216,6 @@ pub fn tail_lines(text: &str, secrets: &[&str], n: usize) -> Option<String> {
     let tail = lines[lines.len().saturating_sub(n)..].join("\n");
     (!tail.is_empty()).then_some(tail)
 }
-
 
 /// A validated SSH destination.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -330,7 +327,6 @@ impl Target {
         }
     }
 }
-
 
 /// A host key line (`<pattern> <type> <base64>`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -474,7 +470,6 @@ async fn user_file_keys(pattern: &str) -> Vec<HostKey> {
     parse_host_keys(&any_host, pattern)
 }
 
-
 pub(crate) fn ssh_bin() -> CommandResult<PathBuf> {
     find_bin("ssh", &[]).ok_or_else(|| vps_err(VpsErrorCode::SshMissing, "ssh (OpenSSH client) was not found on this computer"))
 }
@@ -616,7 +611,6 @@ pub async fn trust_host(host: &str, confirmed: &str, app_known_hosts: &Path) -> 
     log::info!("vps: trusted the {} host key {} of {pattern}", key.key_type, key.fingerprint);
     Ok(key.public())
 }
-
 
 /// The validated install arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]

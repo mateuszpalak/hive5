@@ -432,7 +432,6 @@ pub fn paint(text: &str) -> Vec<u8> {
     out.into_bytes()
 }
 
-
 // `encode` and `read_frame` implement herdr-core's framed wire format and follow its
 // `crates/herdr-core/src/wire.rs` (https://github.com/herdrdev/herdr-core, Apache-2.0; see
 // NOTICE).
@@ -657,7 +656,6 @@ pub(crate) mod hc {
         result
     }
 }
-
 
 pub(crate) mod legacy {
     use super::*;

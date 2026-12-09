@@ -109,7 +109,6 @@ pub fn server_contract(hello: &Value) -> ServerContract {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HelloClient {
     pub name: String,
@@ -142,7 +141,6 @@ pub struct HelloResult {
     /// [`CAPABILITIES`]
     pub capabilities: Vec<String>,
 }
-
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionSnapshotData {
@@ -358,7 +356,6 @@ pub enum Notification {
     SessionDetached(SessionDetachedNotification),
 }
 
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionsCounts {
     pub total: u64,
@@ -568,7 +565,6 @@ pub enum ServerFrame {
     Error(ErrorFrame),
     Result(ResultFrame),
 }
-
 
 fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     let any_object = json!({"type": "object"});
