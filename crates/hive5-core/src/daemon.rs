@@ -129,7 +129,6 @@ impl Daemon {
         Ok(d)
     }
 
-
     pub fn shutdown_signal(&self) -> watch::Receiver<bool> {
         self.shutdown_tx.subscribe()
     }
@@ -199,7 +198,6 @@ impl Daemon {
         self.agents.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
     }
 
-
     /// Emit a session event (journal + subscriptions) and track the session's `lastSeq`.
     pub fn emit(&self, s: &Session, st: &mut SessionState, kind: &str, data: Value) -> u64 {
         let ev = self.bus.publish(Some((&s.id, &st.info.labels)), kind, data);
@@ -260,7 +258,6 @@ impl Daemon {
             self.set_status(s, st, if working { SessionStatus::Working } else { SessionStatus::Idle }, None);
         }
     }
-
 
     pub async fn start_session(self: &Arc<Self>, p: SessionStartParams) -> RpcResult<(CoreSession, bool)> {
         self.start_session_with(p, Vec::new()).await
@@ -656,7 +653,6 @@ impl Daemon {
         store::set_mode(&dir, 0o750)?;
         Ok(dir)
     }
-
 
     pub fn list(&self, kind: Option<SessionKind>, labels: Option<&Labels>, status: Option<&[SessionStatus]>, include_exited: bool) -> Vec<CoreSession> {
         let mut out: Vec<CoreSession> = self
@@ -1126,7 +1122,6 @@ impl Daemon {
         f
     }
 
-
     /// Load persisted sessions after a (re)start (§8.3).
     pub async fn load_sessions(self: &Arc<Self>) {
         let Ok(entries) = std::fs::read_dir(self.paths.sessions()) else { return };
@@ -1300,7 +1295,6 @@ impl Daemon {
         }
         self.bus.maintain();
     }
-
 
     /// Stop the daemon (§5 `server.stop`): optionally wait for running turns, then suspend agents
     /// and end terminals.

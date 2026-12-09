@@ -691,7 +691,6 @@ impl Runner {
         seq
     }
 
-
     fn run_of(&self, ev: &CoreEvent) -> Option<String> {
         let sid = ev.session_id.as_deref()?;
         let s = self.d.get(sid).ok()?;
@@ -824,7 +823,6 @@ impl Runner {
             self.flush_text(&id);
         }
     }
-
 
     async fn on_server(&mut self, v: Value) {
         let t = v.get("t").and_then(Value::as_str).unwrap_or("");

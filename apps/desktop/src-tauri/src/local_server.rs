@@ -59,7 +59,6 @@ const HEALTH_WAIT: Duration = Duration::from_secs(4 * 60);
 const HEALTH_POLL: Duration = Duration::from_secs(2);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
 
-
 /// One start / stop at a time; `starting` makes `status` answer `starting` while a start pulls
 /// images and waits for the healthcheck.
 #[derive(Default)]
@@ -133,7 +132,6 @@ pub fn find_docker() -> Option<PathBuf> {
     let exts: &[&str] = if cfg!(windows) { &[".exe", ""] } else { &[""] };
     ["docker", "podman"].iter().find_map(|name| dirs.iter().flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}")))).find(|p| p.is_file()))
 }
-
 
 #[derive(Debug)]
 struct Output {
@@ -460,7 +458,6 @@ pub fn compute_status(entries: &[PsEntry], port: u16, starting: bool) -> LocalSe
     }
 }
 
-
 fn http_client() -> CommandResult<reqwest::Client> {
     // loopback only, but reqwest is built with rustls and needs a crypto provider to build a client
     if rustls::crypto::CryptoProvider::get_default().is_none() {
@@ -494,7 +491,6 @@ async fn healthy(client: &reqwest::Client, port: u16) -> bool {
 async fn needs_setup(client: &reqwest::Client, port: u16) -> Option<bool> {
     get_json(client, &format!("{}/api/setup", local_url(port))).await?.get("needsSetup")?.as_bool()
 }
-
 
 /// The engine is usable and the project's `.env` exists: the project and its env.
 async fn open_project(dir: &Path) -> Result<(Project, LocalEnv), LocalServerStatus> {

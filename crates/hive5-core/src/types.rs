@@ -269,7 +269,6 @@ pub struct CoreEvent {
     pub data: Value,
 }
 
-
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct IsolationLimits {

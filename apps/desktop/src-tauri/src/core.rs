@@ -258,7 +258,6 @@ pub fn save_settings(app: &AppHandle, s: &CoreSettings) -> CommandResult<()> {
     Ok(())
 }
 
-
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<CommandResult<Value>>>>>;
 
 pub struct Conn {
@@ -415,7 +414,6 @@ fn forward_notification(app: &AppHandle, msg: &Value) {
 fn decode<T: DeserializeOwned>(method: Method, value: Value) -> CommandResult<T> {
     serde_json::from_value(value).map_err(|e| CommandError::protocol(format!("Unexpected Hive5 Core response to {}: {e}", method.as_str())))
 }
-
 
 #[derive(Default)]
 pub struct CoreManager {
