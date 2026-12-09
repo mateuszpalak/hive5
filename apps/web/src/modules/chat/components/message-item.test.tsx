@@ -209,3 +209,18 @@ describe('MessageItem grouping (D70)', () => {
     expect(row(container, 'a3').querySelector('[data-testid="agent-working"] img, [data-testid="agent-working"] [role="img"]')).toBeTruthy();
   });
 });
+
+describe('payer label on agent replies (D9, PLQ-626)', () => {
+  const bee = { kind: 'agent' as const, id: 'bee' };
+  const payerLabel = (c: HTMLElement, id: string) => [...row(c, id).querySelectorAll('span')].find((s) => /limi/.test(s.textContent ?? '') && s.hasAttribute('title')) ?? null;
+
+  it('says nothing when the reply ran on my own limit', () => {
+    const { container } = renderList([msg('a1', bee, 'Done', 0, { metadata: { payerId: 'me' } })]);
+    expect(payerLabel(container, 'a1')).toBeNull();
+  });
+
+  it('still names someone else whose limit paid for the reply', () => {
+    const { container } = renderList([msg('a1', bee, 'Done', 0, { metadata: { payerId: 'ola' } })]);
+    expect(payerLabel(container, 'a1')?.textContent).toContain('Ola Nowak');
+  });
+});

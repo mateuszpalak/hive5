@@ -157,11 +157,11 @@ export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id 
   return null;
 }
 
-function PayerLabel({ payerId, lookup, me }: { payerId: Id; lookup: NameLookup; me: Id }) {
-  const who = lookup.userName(payerId);
+/** D9: whose limit paid for the reply, shown only when it is someone else's (PLQ-626: "on your limit" was noise). */
+function PayerLabel({ payerId, lookup }: { payerId: Id; lookup: NameLookup }) {
   return (
     <span className="min-w-0 truncate text-xs text-subtle" title={tr('message.payerTitle')}>
-      {payerId === me ? tr('message.payerMine') : tr('message.payerOther', { name: who })}
+      {tr('message.payerOther', { name: lookup.userName(payerId) })}
     </span>
   );
 }
@@ -439,7 +439,7 @@ export const MessageItem = memo(function MessageItem({
                 {timeLabel(m.createdAt)}
               </time>
               {rating && <MyRatingMark rating={rating} />}
-              {payerId && !m.metadata?.['payerBlocked'] && <PayerLabel payerId={payerId} lookup={lookup} me={user.id} />}
+              {payerId && payerId !== user.id && !m.metadata?.['payerBlocked'] && <PayerLabel payerId={payerId} lookup={lookup} />}
             </div>
           )}
           {editing ? (
