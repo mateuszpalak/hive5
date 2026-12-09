@@ -315,7 +315,8 @@ export interface ProvidersService {
   startLogin(userId: Id, provider: string): Promise<ProviderLoginStart>;
   completeLogin(userId: Id, provider: string, input: { loginId: string; code: string }): Promise<ProviderAccountStatus>;
   logout(userId: Id, provider: string): Promise<void>;
-  limits(userId: Id, provider: string, options?: { force?: boolean }): Promise<ProviderLimits>;
+  /** PLQ-620 (D85): `deviceId`: the reading of the account that device is signed in to */
+  limits(userId: Id, provider: string, options?: { force?: boolean; deviceId?: Id }): Promise<ProviderLimits>;
   /** per-user config dir for the provider CLI (e.g. data/users/<id>/claude) */
   configDir(userId: Id, provider: string): string;
   /**

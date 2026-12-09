@@ -248,6 +248,14 @@ describe('without the transitional server mode (default)', () => {
     expect(keys.map((k) => k.accountKey)).toEqual(['email:ala@home.example', 'email:ala@work.example']);
     // without a scope: the freshest reading of any of the person's accounts
     expect(fiveHour((await providers.latestLimits([ala.user.id], 'claude')).get(ala.user.id))).toBe(12);
+    // PLQ-620: the AI accounts panel reads one device's account
+    const viaRoute = async (who: AuthTokenResponse, deviceId: string) =>
+      fiveHour((await api<{ limits: ProviderLimits }>('GET', `/api/agents/providers/claude/limits?deviceId=${deviceId}`, who.token)).body.limits);
+    expect(await viaRoute(ala, work.id)).toBe(97);
+    expect(await viaRoute(ala, home.id)).toBe(12);
+    // Ala's device read by Bob is none of Bob's accounts: nothing of Ala's leaks
+    expect(await viaRoute(bob, work.id)).toBeUndefined();
+    expect((await api('GET', '/api/agents/providers/claude/limits?deviceId=not-a-uuid', ala.token)).status).toBe(400);
     await Promise.all([work.fake.close(), home.fake.close(), sameAsWork.fake.close()]);
   });
 
