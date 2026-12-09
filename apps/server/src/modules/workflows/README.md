@@ -407,3 +407,12 @@ decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: '
 - **Views:** `WorkflowRun.flowId`, `revisionOf`, `revisions` ("Revision of run #…" / "Revised in run
   #…" on the run page); the run page's "Agent decisions" tab is the `workflow.run.decisions` slot
   (filled by the agents module).
+
+## Turned off in an org (PLQ-641, D86)
+
+The module is optional. While an org admin has it off: `/api/workflows/*` answers 404
+`module_off`; `startRun`, `startRevision` and `decideGateAsAgent` refuse with 404 `module_off`, so no
+new run starts (by hand, from an automation's "start workflow", from a task, from an agent decision);
+the tasks and chat pickers and the automation editor offer no workflow; agent runs in the org are
+not given `workflow_gate_decide`. Runs that already run go on and finish (steps waiting for a person
+on the run page wait until the module is on again). Data is kept; turning it on restores everything.

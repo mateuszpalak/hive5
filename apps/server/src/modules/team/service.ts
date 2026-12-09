@@ -18,7 +18,7 @@ import {
   type TeamSettings,
 } from '@hive/contracts';
 import type { ModuleContext, Localizable, ServerMessage } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
 import * as repo from './repo.ts';
 
 /** link of a chat handoff: the conversation, on its DM tab when there is one (PLQ-407) */
@@ -84,6 +84,17 @@ export function handoffRequestMessage(h: { title: string; agent: string | null; 
 
 export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   const { db } = ctx;
+
+  /**
+   * PLQ-641 (D86): while an admin has the module off in the org, limit sharing and handoffs are
+   * refused with 404 `module_off` (like its routes). Data is kept; running handoffs finish.
+   */
+  async function moduleOn(orgId: Id): Promise<boolean> {
+    return (await ctx.services.optional('modules')?.isEnabled(orgId, 'team')) ?? true;
+  }
+  async function assertModuleOn(orgId: Id): Promise<void> {
+    if (!(await moduleOn(orgId))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'team' }), { module: 'team' });
+  }
 
   async function agentName(agentId: Id | null): Promise<string | null> {
     if (!agentId) return null;
@@ -326,6 +337,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     settings: (orgId, userId) => repo.getSettings(db, orgId, userId),
 
     async saveSettings(orgId, userId, body) {
+      await assertModuleOn(orgId);
       const patch = teamSettingsBodySchema.parse(body);
       const members = new Set((await ctx.identity.listMembers(orgId)).map((m) => m.userId));
       for (const id of [...(patch.selectedUserIds ?? []), ...(patch.autoAcceptFrom ?? [])]) if (!members.has(id)) throw badRequest(sm('chosenPersonNotMemberOrganization'));
@@ -346,10 +358,12 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     },
 
     async canSeeLimits(orgId, viewerId, userId) {
+      if (!(await moduleOn(orgId))) return viewerId === userId;
       return limitsVisible(await repo.getSettings(db, orgId, userId), viewerId, userId);
     },
 
     async limits(orgId, viewerId) {
+      await assertModuleOn(orgId);
       const members = await ctx.identity.listMembers(orgId);
       const settings = await repo.settingsOf(
         db,
@@ -393,6 +407,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     },
 
     async pendingFor(orgId, userId) {
+      if (!(await moduleOn(orgId))) return [];
       return service.list(orgId, userId, 'incoming', ['pending']);
     },
 
@@ -403,6 +418,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     },
 
     async create(orgId, requesterId, raw) {
+      await assertModuleOn(orgId);
       const body = createHandoffBodySchema.parse(raw);
       if (body.executorId === requesterId) throw badRequest(sm('cannotHandWorkOffYourself'));
       if (!(await ctx.auth.getOrgRole(body.executorId, orgId))) throw badRequest(sm('personNotMemberOrganization'));
@@ -459,6 +475,7 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       const row = await repo.getHandoff(db, id);
       if (!row || (row.executorId !== executorId && row.requesterId !== executorId)) throw notFound(sm('requestNotFound'));
       if (row.executorId !== executorId) throw forbidden(sm('requestDecidedPersonWhoShouldRun'));
+      await assertModuleOn(row.orgId);
       if (row.status !== 'pending') throw conflict(sm('requestAlreadyDecided'));
       if (new Date(row.expiresAt).getTime() < Date.now()) throw conflict(sm('requestExpired'));
       if (body.decision === 'reject') {
@@ -542,6 +559,8 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         ?.getRun(input.runId)
         .catch(() => null);
       if (!run || run.executorUserId) return;
+      // module off: no handoff to propose; the run stays blocked for its payer (D9 unchanged)
+      if (!(await moduleOn(run.orgId))) return;
       const { suggestedUserId, members } = await service.limits(run.orgId, run.actingUserId);
       const best = members.find((m) => m.userId === suggestedUserId);
       await notify(run.actingUserId, {

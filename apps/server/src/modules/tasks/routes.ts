@@ -268,6 +268,8 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const q = z.object({ projectId: uuid.optional() }).parse(req.query);
     const workflows = ctx.services.optional('workflows');
     if (!workflows) return { available: false, listable: false, workflows: [] };
+    // PLQ-641 (D86): turned off in the org: no "Start workflow" (its start would answer `module_off`)
+    if ((await ctx.services.optional('modules')?.offIds(org.id))?.includes('workflows')) return { available: false, listable: false, workflows: [] };
     const defs = await workflows.listDefinitions(org.id, q.projectId ?? null);
     return {
       available: true,

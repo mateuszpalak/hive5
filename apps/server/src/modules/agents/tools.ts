@@ -69,7 +69,12 @@ export interface HiveToolsContext {
    * `post_message` stay inside it. Absent or null: the run has no project, no boundary.
    */
   runProject?(): Promise<RunProjectRef | null>;
+  /** PLQ-641 (D86): optional modules turned off in the run's org; their tools are not given */
+  modulesOff?: readonly string[];
 }
+
+/** PLQ-641 (D86): tools that belong to an optional module (left out while it is off in the org) */
+const TOOL_MODULE: Readonly<Record<string, string>> = { workflow_gate_decide: 'workflows' };
 
 /** PLQ-561 (D57): what the agent hands over when it decides on its own (agent output: bounded data) */
 interface DecideInput {
@@ -878,5 +883,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       }),
     );
   }
-  return tools;
+  const off = new Set(c.modulesOff ?? []);
+  return off.size ? tools.filter((t) => !off.has(TOOL_MODULE[t.name] ?? '')) : tools;
 }

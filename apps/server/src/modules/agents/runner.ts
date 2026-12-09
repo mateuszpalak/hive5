@@ -152,6 +152,11 @@ export const LIMIT_RESUME_PROMPT =
   'Your work was paused because the Claude limit of the person whose account you run on reached 95%. Now you can continue: finish the task from where it stopped (check the state of the working directory and what was already done).';
 
 /** F7: a paused run without a session to resume starts over with the original prompt and this note */
+/** PLQ-641 (D86): optional modules an admin turned off in the org (their agent tools are left out) */
+async function modulesOffIn(ctx: ModuleContext, orgId: Id): Promise<string[]> {
+  return (await ctx.services.optional('modules')?.offIds(orgId)) ?? [];
+}
+
 function limitRestartPrompt(prompt: string): string {
   return `${prompt}\n\n(Note: the previous attempt at this work was paused at 95% of the Claude limit. Check what was already done in the working directory and finish the task.)`;
 }
@@ -1966,6 +1971,7 @@ export class RunManager {
         capabilities: caps,
         ...this.#statusAndQuestionTools(agent, options, runId),
         ...(await this.#decisionTools(runId)),
+        modulesOff: await modulesOffIn(ctx, agent.orgId),
         runProject: runProjectLoader(ctx, runId, agent.orgId),
         requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
       });
@@ -2053,6 +2059,7 @@ export class RunManager {
       capabilities: this.#caps(options),
       ...this.#statusAndQuestionTools(agent, options, live.runId),
       ...(await this.#decisionTools(live.runId)),
+      modulesOff: await modulesOffIn(ctx, agent.orgId),
       runProject: runProjectLoader(ctx, live.runId, agent.orgId),
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });
@@ -2553,6 +2560,7 @@ export class RunManager {
         capabilities: this.#caps(options),
         ...this.#statusAndQuestionTools(agent, options, live.runId),
         ...(await this.#decisionTools(live.runId)),
+        modulesOff: await modulesOffIn(ctx, agent.orgId),
         requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
       });
       // PLQ-455 (D36): the repository is routed here, never picked by the device
