@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Laptop, Send, Server, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { payerBlockReason, type AgentRunSandbox, type Device } from '@hive/contracts';
-import { api, NoSandboxBadge, SandboxBadge, useServerSandbox } from '@/shell';
+import { api } from '@/shell';
+import { NoSandboxBadge, SandboxBadge, useServerSandbox } from './ServerSandbox';
 import { Badge, Button, Input, toast } from '@/ui';
 import { useRunnerDevices } from './api';
 import type { AgentRunDetails } from './types';

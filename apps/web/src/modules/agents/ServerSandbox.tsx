@@ -2,10 +2,15 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
 import { agentRunSandbox, type AgentRunSandbox, type AgentsRuntimeResponse } from '@hive/contracts';
-import { api } from '@/lib/api';
+import { api, useSession } from '@/shell';
 import { Badge, Button } from '@/ui';
-import { shellMessages } from './messages';
-import { useSession } from './session';
+import { serverSandboxMessages } from './server-sandbox.messages';
+
+/**
+ * PLQ-635: the server runtime and sandbox state of the agents module. `useServerAgents` and
+ * `ServerSandboxWarning` are provided to the shell and other modules (`WebModule.provides`, the
+ * same names from '@/shell'); `ServerModeBanner` fills the `shell.banner` slot.
+ */
 
 /**
  * GET /api/agents/runtime, shared by the hooks below (one request). null = the agents module is
@@ -51,7 +56,7 @@ export function useServerSandbox(): AgentRunSandbox | undefined {
 
 /** The "No sandbox" chip with its explanation (title + screen readers); `device` = a device run (PLQ-554). */
 export function NoSandboxBadge({ className, device }: { className?: string; device?: boolean }) {
-  const { t } = shellMessages;
+  const { t } = serverSandboxMessages;
   const hint = device ? t('sandbox.deviceHint') : t('sandbox.serverHint');
   return (
     <Badge tone="warning" className={className} title={hint}>
@@ -65,7 +70,7 @@ const SANDBOX_NAME: Record<Exclude<AgentRunSandbox, 'none'>, string> = { bwrap: 
 
 /** PLQ-554: a run that got an OS sandbox (`bwrap` / `seatbelt`): a neutral chip naming it, with the explanation. */
 export function SandboxBadge({ kind, className }: { kind: Exclude<AgentRunSandbox, 'none'>; className?: string }) {
-  const { t } = shellMessages;
+  const { t } = serverSandboxMessages;
   return (
     <Badge className={className} title={t('sandbox.onHint')}>
       {t('sandbox.on', { kind: SANDBOX_NAME[kind] })}
@@ -84,8 +89,8 @@ export function ServerSandboxWarning({ target, className }: { target: string | n
   if (target !== 'server' || sandbox !== 'none') return null;
   return (
     <p className={className ?? 'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted'} data-testid="server-sandbox-warning">
-      <Badge tone="warning">{shellMessages.t('sandbox.none')}</Badge>
-      <span>{shellMessages.t('sandbox.serverHint')}</span>
+      <Badge tone="warning">{serverSandboxMessages.t('sandbox.none')}</Badge>
+      <span>{serverSandboxMessages.t('sandbox.serverHint')}</span>
     </p>
   );
 }
@@ -110,7 +115,7 @@ export function ServerModeBanner() {
   });
   // only a server that says so (PLQ-573+): an older one has no transitional mode to warn about
   if (!admin || hidden || res?.serverAgents !== true) return null;
-  const { t } = shellMessages;
+  const { t } = serverSandboxMessages;
   const hide = () => {
     setHidden(true);
     try {

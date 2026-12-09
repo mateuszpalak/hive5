@@ -201,8 +201,8 @@ a `no_runner` reason (`payerBlockReason`), so the chat, the run page and workflo
 **Server runs today (D53, PLQ-556).** Agents that run on the server itself have no OS sandbox
 (bwrap does not work in the `hive-server` container). `GET /api/agents/runtime` reports
 `sandbox: 'none' | 'bwrap'` for server runs, each server run records what it got in
-`agent_runs.sandbox`, and the web shows a "No sandbox" warning chip (`ServerSandboxWarning`,
-`NoSandboxBadge` from `@/shell`) where the server is chosen and on the run page. Details and the
+`agent_runs.sandbox`, and the web shows a "No sandbox" warning chip (`ServerSandboxWarning`
+from `@/shell`, `NoSandboxBadge` in the agents module) where the server is chosen and on the run page. Details and the
 user-namespace investigation: `docs/HIVE5-CORE.md` §9.9. D60 replaces this mode (below).
 
 ### Where agents run (D60, PLQ-568)
@@ -223,7 +223,7 @@ their desktop app or their VPS. The server keeps no provider login.
 | result review (D28, D52, D57) | snapshots and bounded diffs taken on the device | done (PLQ-572): `run.snapshot` and `review.git` on the device (§10.8 of HIVE5-CORE.md), commit and push after acceptance on the device; only runs in a mapped repository | PLQ-572 |
 | server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | done (PLQ-575): off by default, the server starts no agent session (no `CoreBridge`, `RunManager.#executeOnServer` blocks a server run with "Hand off...", `GET /api/agents/runtime` says `server: 'off'`), the container starts no session daemon, compose files without `HIVE5_CORE_SANDBOX`, the server option and its "No sandbox" chip only in the mode; `HIVE_LEGACY_SERVER_RUNTIME=1` opts in (admins see a transitional-mode strip), `HIVE_AGENT_RUNTIME` then picks `core` / `sdk` | PLQ-575 |
 | provider logins and limits | on devices only | landed (PLQ-576): devices report their logins (`device.providers`), limits only from device runs; the server login stays only in the transitional mode (`HIVE_LEGACY_SERVER_RUNTIME=1`) and is removed by "Remove server login", never automatically | PLQ-576 |
-| UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | done (PLQ-574, PLQ-577): the agent form shows "On a device of the person who pays" (no device pin; requirements are not enforced by `resolveRunRunner` yet); "Add a device" card on the Dashboard (desktop app, "Add server (VPS)", this host for admins, opened right after the first admin is created); one "waiting for a device" notice with the countdown in chat, the run page, workflow steps and automation history (`apps/web/src/app/AddDevice.tsx`, `DeviceWait.tsx`); the forced network restriction of unattended runs is recorded (`AgentRunNetwork.forced`) | PLQ-577 |
+| UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | done (PLQ-574, PLQ-577): the agent form shows "On a device of the person who pays" (no device pin; requirements are not enforced by `resolveRunRunner` yet); "Add a device" card on the Dashboard (desktop app, "Add server (VPS)", this host for admins, opened right after the first admin is created); one "waiting for a device" notice with the countdown in chat, the run page, workflow steps and automation history (`apps/web/src/modules/runners/AddDevice.tsx`, `apps/web/src/app/DeviceWait.tsx`); the forced network restriction of unattended runs is recorded (`AgentRunNetwork.forced`) | PLQ-577 |
 | end to end | `npm run smoke` with a real `hive5-core` device runner and no server runtime; post-merge verification (D21) | done (PLQ-578): against a server without `HIVE_LEGACY_SERVER_RUNTIME` the smoke runs the D60 part ("End-to-end smoke test" below); with it the transitional mode is checked as before | PLQ-578 |
 
 Until a part has landed, the code behaves as in the "today" column; module READMEs say the same.
@@ -320,6 +320,33 @@ page); **menu items** `WebModule.menuItems['channel.create']` ("New channel from
 "+" menu next to Channels, `moduleMenuItems()`); **settings cards** `WebModule.settingsCards` (slots
 `profile`, `notifications`, `app`, `experimental`) and **⌘K commands** (`NavItem.commands`,
 `WebModule.paletteCommands`, `usePaletteCommands()` for the screen that is mounted).
+
+The web shell (`apps/web/src/app`) calls no module's HTTP API either (PLQ-635, PLQ-624): what used to
+live there belongs to the module that owns the data and reaches the shell and other modules through
+module contributions, so a module that is switched off takes its UI with it:
+
+- **`WebModule.provides`** (`ModuleProvides` in `apps/web/src/module-api.ts`): components, hooks and
+  actions with one provider each. The consumer imports the same-named facade from `@/shell`
+  (`app/module-provided.tsx`), which uses the provider or, without it, renders nothing / returns
+  empty data. runners: `RunnerSelect`, `RunnerField`, `RunWhereField`, `useRunnerDeviceList`,
+  `NoDeviceHint`, `AddDeviceCard`; agents: `useServerAgents`, `ServerSandboxWarning`, `useAgentList`,
+  `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`; team: `HandoffButton`,
+  `HandoffDialog`; chat: `useChatChannels`, `useChatDirectory`; marketplace: `InstallDialog`. The
+  registry (`lib/provides.ts`) is filled once at startup, so a provided hook is the same function on
+  every render.
+- **`WebModule.paletteSources`**: the module's items of the ⌘K palette (chat: channels, DMs, agents,
+  message hits, "Mark as read" / "Next unread", the people of ⇧⌘K; tasks, knowledge, workflows: their
+  search hits). The shell keeps its own items, the debounce and the ranking.
+- **`WebModule.onboardingFacts`**: the onboarding (D76) reads my devices (runners), my Claude account
+  and the agents (agents) through the owning module; the shell reads only members and invites.
+- The slot `shell.banner` puts a strip above the content (the agents module's transitional server
+  mode warning). Chat's Alt+↑/↓, Esc "mark as read" and the activity heartbeat run in the chat
+  module's `Background`.
+
+What stays in the shell: `runnerLabel` / `RunnerSettingsLink` (no API call), the "waiting for a
+device" notice (`DeviceWaitNotice`, which shows the runners module's `NoDeviceHint`), the first-run
+setup (`app/first-run`, it runs before an org exists) and the offer of this host as a runner
+(`app/offer-host-runner.ts`, read by the runners module).
 
 ### Decide and report (PLQ-561, D57)
 

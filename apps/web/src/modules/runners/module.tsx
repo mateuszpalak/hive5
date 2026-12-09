@@ -10,12 +10,16 @@ import { OrcaHandoffPanel } from './OrcaHandoffPanel';
 import { runnersMessages } from './messages';
 import { TailscalePanel } from './TailscaleSettings';
 import { vpsMessages } from './vps.messages';
+import { runnersOnboardingFacts, runnersProvides } from './provides';
 
 const { t } = runnersMessages;
 
 /** Runners (PLAN §4a): Settings → Devices (PLQ-534: "Add server (VPS)", Tailscale); PLQ-436: "Import from Claude Code"; PLQ-470: herdr live; PLQ-544: Orca sessions; PLQ-547: Rex sessions; PLQ-546: "Open in Orca" on a task. */
 export default defineWebModule({
   id: 'runners',
+  // PLQ-635: the device choices and "Add a device" for the shell and other modules
+  provides: runnersProvides,
+  onboardingFacts: runnersOnboardingFacts,
   // PLQ-546 (D54): "Open in Orca" on a task (experimental feature `orca`)
   slots: {
     'task.panel': [{ id: 'runners.orca-handoff', order: 30, component: OrcaHandoffPanel }],

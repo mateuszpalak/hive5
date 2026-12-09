@@ -63,6 +63,14 @@ function FakeDeviceStep({ formId, onStatus, next }: OnboardingStepSlotProps) {
 
 const { registerModuleSlots } = await import('@/lib/slots');
 registerModuleSlots([{ id: 'runners', slots: { 'onboarding.device': [{ id: 'device', order: 10, component: FakeDeviceStep }] } } as never]);
+// PLQ-635: devices, the Claude account and the agents are read by the modules that own them
+const { registerModuleContributions } = await import('@/lib/provides');
+const { runnersOnboardingFacts } = await import('../../modules/runners/provides');
+const { agentsOnboardingFacts } = await import('../../modules/agents/provides');
+registerModuleContributions([
+  { id: 'agents', onboardingFacts: agentsOnboardingFacts },
+  { id: 'runners', onboardingFacts: runnersOnboardingFacts },
+]);
 const { OnboardingPage } = await import('./OnboardingPage');
 const { OnboardingGate } = await import('./OnboardingGate');
 

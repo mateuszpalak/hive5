@@ -47,6 +47,21 @@ export {
   type WorkflowRunDecisionsSlotProps,
   type HostRunnerSlotProps,
   type OnboardingStepSlotProps,
+  type ShellBannerSlotProps,
+  type PaletteSource,
+  type PaletteSourceInput,
+  type PaletteSourceResult,
+  type OnboardingFactContext,
+  type OnboardingFactSources,
+  type ModuleProvides,
+  type RunnerSelectProps,
+  type RunnerFieldProps,
+  type RunWhereFieldProps,
+  type HandoffTarget,
+  type HandoffDialogProps,
+  type HandoffButtonProps,
+  type InstallDialogProps,
+  type NewAgentRequest,
   type IslandNotice,
   type NoticeKind,
   type NoticeSlotProps,
@@ -80,19 +95,48 @@ export { useOrgMembers, useStartDm } from './app/profile/api';
 export { ORG_ROLE_LABEL } from './app/profile/format';
 export { InviteDialog } from './app/OrgInvites';
 export type { PublishPayload } from './lib/publish';
-export { RunnerField, RunnerSelect, RunnerSettingsLink, RunWhereField, RunWhereSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
-/** PLQ-577 (D60): "Add a device", this host as a runner (h3) and the "waiting for a device" notice (a1) */
-export { AddDeviceActions, AddDeviceCard, DESKTOP_DOWNLOAD_URL, NoDeviceHint, useMyDevices } from './app/AddDevice';
+export { runnerLabel, RunnerSettingsLink } from './app/runner-label';
+/**
+ * PLQ-635 (PLQ-624): what modules provide to the shell and to each other (`WebModule.provides`):
+ * runners (device choices, "Add a device"), agents (server mode, sandbox warning, agent list, "New
+ * agent"), team ("Hand off…"), chat (conversations, directory) and marketplace (install dialog).
+ * Without the providing module these render nothing / return empty data.
+ */
+export {
+  AddDeviceCard,
+  agentTeamTemplate,
+  HandoffButton,
+  HandoffDialog,
+  InstallDialog,
+  NoDeviceHint,
+  openNewAgent,
+  RunnerField,
+  RunnerSelect,
+  RunWhereField,
+  ServerSandboxWarning,
+  useAgentList,
+  useChatChannels,
+  useChatDirectory,
+  useProviderConnected,
+  useRunnerDeviceList,
+  useServerAgents,
+} from './app/module-provided';
+/** PLQ-580 (D60 h3): the first-run offer of this server's host as the admin's runner (read by the runners module) */
+export { clearHostRunnerOffer, hostRunnerOffer } from './app/offer-host-runner';
+/** PLQ-577 (D60): the "waiting for a device" notice (a1) */
 export { DeviceWaitNotice, formatTimeLeft, useTimeLeft, WaitCountdown } from './app/DeviceWait';
-export { NoSandboxBadge, SandboxBadge, ServerSandboxWarning, useServerAgents, useServerSandbox } from './app/ServerSandbox';
-export { HandoffButton, HandoffDialog, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
 export type { LocalServerState, LocalServerStatus } from './platform';
 /** PLQ-534: "Add server (VPS)" over SSH from the desktop app (`platform.vps`, PLQ-533) */
 export { VPS_INSTALL_STEPS, commandErrorMessage, vpsErrorCode, vpsHostSchema } from './platform';
 export type { TailscalePeer, TailscaleStatus as LocalTailscaleStatus, VpsErrorCode, VpsHostKey, VpsInstallEvent, VpsInstallStep, VpsProbe } from './platform';
-export { detectMac, formatShortcut, isEditableTarget, isModalOpen, isTypingEvent, matchesShortcut, shortcutKeys } from './lib/shortcuts';
+export { detectMac, editableHasText, formatShortcut, isEditableTarget, isModalOpen, isTypingEvent, matchesShortcut, shortcutKeys } from './lib/shortcuts';
 export { isLinkOnScreen } from './lib/links';
+/** PLQ-635: the ⌘K palette model for module palette sources (`WebModule.paletteSources`) and the chat's unread navigation */
+export { adjacentUnread, channelIdFromPath, GROUP, hasUnread, isDirectKind, sidebarOrder, type PaletteItem } from './lib/palette';
+export { recordRecent } from './lib/recents';
+/** PLQ-635: the activity heartbeat (the chat module reports this window as actively used) */
+export { clientId, startActivityHeartbeat } from './lib/activity';
 export { useLeaveGuard, type LeaveGuard } from './app/leave-guard';
 export { markdownToPlain } from './lib/plain-text';
 export { chipAriaLabel, chipKey, hasSearchInput, OPERATOR_HELP, type ChipContext, type SearchChip } from './lib/search-chips';

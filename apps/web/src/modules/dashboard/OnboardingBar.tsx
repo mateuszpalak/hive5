@@ -3,28 +3,23 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { CircleCheck, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
 import { reopenOnboardingFlowPatch, type Id, type OrgMembersResponse } from '@hive/contracts';
-import { api, coreKeys, useSession } from '@/shell';
+import { agentTeamTemplate, api, coreKeys, openNewAgent, useAgentList, useChatChannels, useProviderConnected, useSession } from '@/shell';
 import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
-/* eslint-disable hive/module-boundaries -- onboarding walks across modules (Claude account, agents, a first DM): until the web has a typed
-   cross-module surface these reads and the "New agent" dialog are imported from the agents and chat modules (follow-up). */
-import { useAgents, useProviderStatus } from '../agents/api';
-import { openNewAgent, teamTemplate } from '../agents/team-templates';
-import { useChannels } from '../chat/hooks';
-/* eslint-enable hive/module-boundaries */
 import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
 import './onboarding.css';
 import { dashboardMessages } from './messages';
 
-const PRODUCT_TEAM = teamTemplate('product');
+/** the "Product team" of "New agent" (agents module, PLQ-635: read through '@/shell'); null without it */
+const productTeam = () => agentTeamTemplate('product');
 
 /** What the bee says at each step. */
 const says = (step: OnboardingStepId | 'done') => dashboardMessages.t(`onboarding.says.${step}`);
 
 function useOnboardingFacts() {
   const { org, projects } = useSession();
-  const claude = useProviderStatus('claude');
-  const agents = useAgents();
-  const channels = useChannels();
+  const claude = useProviderConnected('claude');
+  const agents = useAgentList();
+  const channels = useChatChannels();
   const members = useQuery({ queryKey: coreKeys.members(org.id), staleTime: 60_000, queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
   const loading = claude.isLoading || agents.isLoading || channels.isLoading || members.isLoading;
   const list = agents.data ?? [];
@@ -32,7 +27,7 @@ function useOnboardingFacts() {
     loading,
     agents: list,
     steps: onboardingSteps({
-      claudeConnected: claude.data?.connected === true,
+      claudeConnected: claude.connected === true,
       agents: list.length,
       wroteToAgent: wroteToAgent(channels.data ?? [], list),
       members: members.data?.members.length ?? 1,
@@ -139,7 +134,8 @@ function StepItem({ step, index, current, firstAgent }: { step: OnboardingStep; 
   const go = useGo();
   const openDm = useOpenDm();
   const open = () => {
-    if (step.id === 'agent') openNewAgent(PRODUCT_TEAM ? { team: PRODUCT_TEAM.id } : {});
+    const team = productTeam();
+    if (step.id === 'agent') openNewAgent(team ? { team: team.id } : {});
     else if (step.id === 'dm') void (firstAgent ? openDm(firstAgent.id) : go('/agents'));
     else go(STEP_LINK[step.id]!);
   };
@@ -183,19 +179,21 @@ function StepActions({ step, target }: { step: OnboardingStepId; target: { id: I
           {t('connectClaude')}
         </Button>
       );
-    case 'agent':
+    case 'agent': {
+      const team = productTeam();
       return (
         <>
           <Button variant="outline" onClick={() => openNewAgent()}>
             {t('onboarding.oneAgent')}
           </Button>
-          {PRODUCT_TEAM && (
-            <Button variant="primary" icon={<Users className="size-4" />} onClick={() => openNewAgent({ team: PRODUCT_TEAM.id })}>
-              {PRODUCT_TEAM.name}
+          {team && (
+            <Button variant="primary" icon={<Users className="size-4" />} onClick={() => openNewAgent({ team: team.id })}>
+              {team.name}
             </Button>
           )}
         </>
       );
+    }
     case 'dm': {
       const first = target;
       if (!first) return null;

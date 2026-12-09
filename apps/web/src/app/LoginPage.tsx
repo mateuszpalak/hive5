@@ -7,7 +7,7 @@ import { devLogin, fetchSetupStatus, loginWithGoogle, watchLateNativeLogin } fro
 import { coreKeys } from '@/lib/query';
 import { platform } from '@/platform';
 import { Button, Field, Input, Spinner, toast } from '@/ui';
-import { markOfferHostRunner } from './AddDevice';
+import { markOfferHostRunner } from './offer-host-runner';
 import { AdminSetupForm } from './first-run/AdminSetupForm';
 import { firstRunMessages } from './first-run/messages';
 import { PasswordLoginForm } from './first-run/PasswordLoginForm';

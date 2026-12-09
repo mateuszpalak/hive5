@@ -22,8 +22,8 @@ import { WhatsNewHost } from './whats-new/WhatsNew';
 import { ProfileCardHost } from './profile/ProfileCardHost';
 import { StatusBar } from './status-bar/StatusBar';
 import { ServerContractBanner } from './ServerContractBanner';
-import { ServerModeBanner } from './ServerSandbox';
-import { ActivityHeartbeat, GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
+import { ModuleSlot } from '@/lib/slots';
+import { GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
 import { SoundBridge } from './SoundBridge';
 import { NoticeIsland } from './notice-island/NoticeIsland';
 import { noticeFromNotification, pushNotice } from './notice-island/store';
@@ -133,7 +133,8 @@ export function Shell() {
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
           <TopNav onOpenSidebar={() => setDrawer(true)} />
           <ServerContractBanner />
-          <ServerModeBanner />
+          {/* PLQ-635: module strips above the content (the agents module's transitional server mode warning) */}
+          <ModuleSlot name="shell.banner" props={{}} />
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             {/* no permanent view-transition-name: styles.css names it `hive-page` only during a route transition */}
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-bg outline-none">
@@ -151,7 +152,6 @@ export function Shell() {
       <CommandPaletteHost />
       <WhatsNewHost />
       <ProfileCardHost />
-      <ActivityHeartbeat />
       <RecentsTracker />
       {moduleBackgrounds.map(({ id, Component }) => (
         <Component key={id} />

@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import type { Device, DevicesResponse } from '@hive/contracts';
-import { api } from '@/lib/api';
+import { api, RunnerSettingsLink, ServerSandboxWarning, useServerAgents, useSession, type RunnerFieldProps, type RunnerSelectProps, type RunWhereFieldProps } from '@/shell';
 import { Field, Select } from '@/ui';
-import { useSession } from './session';
-import { ServerSandboxWarning, useServerAgents } from './ServerSandbox';
-import { shellMessages } from './messages';
+import { runnerSelectMessages } from './runner-select.messages';
 
-/** same key as the runners module (shared cache of GET /api/runners/devices) */
+/**
+ * PLQ-635: the per-start device choices, provided to the shell and other modules as
+ * `RunnerSelect` / `RunnerField` / `RunWhereField` / `useRunnerDeviceList` from '@/shell'
+ * (`WebModule.provides`). `runnerLabel` and `RunnerSettingsLink` stay in the shell (no API calls).
+ */
+
+/** same key as the Devices settings (shared cache of GET /api/runners/devices) */
 const devicesKey = (orgId: string) => ['runners', 'devices', orgId] as const;
 
 export function useRunnerDeviceList() {
@@ -25,29 +28,6 @@ export function useRunnerDeviceList() {
   });
 }
 
-export function runnerLabel(target: string | null | undefined, devices: Device[] = []): string {
-  const { t } = shellMessages;
-  if (!target || target === 'my-device') return t('runner.default');
-  if (target === 'server') return t('runner.server');
-  const id = target.startsWith('device:') ? target.slice('device:'.length) : target;
-  return t('runner.device', { name: devices.find((d) => d.id === id)?.name ?? t('runner.unknownName') });
-}
-
-/** Settings → Devices, where the preferred device (the only default, D65) is set. */
-const DEVICES_SETTINGS = { to: '/settings', search: { tab: 'devices' } as never } as const;
-
-/**
- * D65: the one link from every per-start device choice to the only default ("Preferred" in
- * Settings → Devices).
- */
-export function RunnerSettingsLink({ className }: { className?: string }) {
-  return (
-    <Link {...DEVICES_SETTINGS} className={className ?? 'font-medium text-link hover:text-link-hover hover:underline'}>
-      {shellMessages.t('runner.settingsLink')}
-    </Link>
-  );
-}
-
 /**
  * Where one run executes (D60, D65): empty = "Default: your preferred device" (Settings → Devices,
  * the only default), or one of the viewer's own devices. Only the viewer's devices are offered:
@@ -56,24 +36,8 @@ export function RunnerSettingsLink({ className }: { className?: string }) {
  * only in the transitional server mode (D60 h2, PLQ-575); a stored `server` value then shows as
  * such and means "no choice" (the payer's device runs it).
  */
-export function RunnerSelect({
-  value,
-  onChange,
-  id,
-  className,
-  'aria-label': ariaLabel,
-  'aria-describedby': describedBy,
-  autoFocus,
-}: {
-  value: string | null | undefined;
-  onChange: (value: string | null) => void;
-  id?: string;
-  className?: string;
-  'aria-label'?: string;
-  'aria-describedby'?: string;
-  autoFocus?: boolean;
-}) {
-  const { t } = shellMessages;
+export function RunnerSelect({ value, onChange, id, className, 'aria-label': ariaLabel, 'aria-describedby': describedBy, autoFocus }: RunnerSelectProps) {
+  const { t } = runnerSelectMessages;
   const { user } = useSession();
   const devices = useRunnerDeviceList();
   const serverAgents = useServerAgents();
@@ -107,8 +71,8 @@ export function RunnerSelect({
  * D65: `RunnerSelect` with its label and the one help line ("Default: your preferred device" is set
  * in Settings → Devices) plus the server sandbox warning. For per-start choices in forms.
  */
-export function RunnerField({ label, value, onChange, autoFocus }: { label: string; value: string | null | undefined; onChange: (value: string | null) => void; autoFocus?: boolean }) {
-  const { t } = shellMessages;
+export function RunnerField({ label, value, onChange, autoFocus }: RunnerFieldProps) {
+  const { t } = runnerSelectMessages;
   return (
     <Field
       label={label}
@@ -149,7 +113,7 @@ export function RunWhereSelect({
   disabled?: boolean;
   'aria-describedby'?: string;
 }) {
-  const { t } = shellMessages;
+  const { t } = runnerSelectMessages;
   const devices = useRunnerDeviceList();
   const own = (devices.data ?? []).filter((d) => !d.revokedAt && d.ownerId === authorId);
   const v = value && value !== 'my-device' ? value : '';
@@ -168,8 +132,8 @@ export function RunWhereSelect({
 }
 
 /** PLQ-574: `RunWhereSelect` with its label and the rule in one line (workflow and automation editors). */
-export function RunWhereField(props: { value: string | null | undefined; onChange: (value: string | null) => void; authorId: string | null | undefined; disabled?: boolean }) {
-  const { t } = shellMessages;
+export function RunWhereField(props: RunWhereFieldProps) {
+  const { t } = runnerSelectMessages;
   return (
     <Field label={t('runWhere.label')} help={t('runWhere.help')}>
       {(field) => <RunWhereSelect {...props} id={field.id} {...(field['aria-describedby'] ? { 'aria-describedby': field['aria-describedby'] } : {})} />}
