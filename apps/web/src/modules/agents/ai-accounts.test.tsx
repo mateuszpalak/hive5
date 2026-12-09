@@ -23,6 +23,8 @@ const base: ProviderInfo = {
 let providers: ProviderInfo[] = [];
 let statuses: Record<string, ProviderAccountStatus> = {};
 let limits: ProviderLimits | null = null;
+/** PLQ-620: `?deviceId=` reads the account of that device */
+let limitsByDevice: Record<string, ProviderLimits> = {};
 let serverLogins: { provider: string; members: number }[] = [];
 
 vi.mock('@/shell', async () => ({
@@ -35,11 +37,12 @@ vi.mock('@/shell', async () => ({
       ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ slug, icon }: { slug: string; icon: string | null }) => <span data-testid="catalog-icon">{`${slug}:${icon}`}</span> }]
       : [],
   api: {
-    get: async (url: string) => {
+    get: async (url: string, opts?: { query?: { deviceId?: string } }) => {
       if (url === '/api/agents/providers') return { providers };
       const status = /\/providers\/([^/]+)\/status$/.exec(url)?.[1];
       if (status) return { status: statuses[status] ?? { provider: status, connected: false, checkedAt: '' } };
-      if (url.endsWith('/limits')) return { limits: limits ?? { provider: 'claude', windows: [], fetchedAt: '' } };
+      const byDevice = opts?.query?.deviceId ? limitsByDevice[opts.query.deviceId] : undefined;
+      if (url.endsWith('/limits')) return { limits: byDevice ?? limits ?? { provider: 'claude', windows: [], fetchedAt: '' } };
       if (url === '/api/agents/providers/server-logins') return { serverLogins };
       return {};
     },
@@ -72,6 +75,7 @@ afterEach(() => {
   cleanup();
   statuses = {};
   limits = null;
+  limitsByDevice = {};
   serverLogins = [];
 });
 
@@ -146,6 +150,40 @@ describe('Settings → Konta AI', () => {
     expect(list.textContent).toContain('Brak zgłoszenia');
     expect(await screen.findByText(/Z Twojego urządzenia Ala MacBook, 5 min temu/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Połącz konto/ })).toBeNull();
+  });
+
+  it('PLQ-620 (D85): devices on different Claude accounts: the header counts them, limits per account', async () => {
+    providers = [base];
+    const at = new Date(Date.now() - 5 * 60_000).toISOString();
+    const login = (deviceId: string, name: string, email: string) => ({ deviceId, name, online: true, loggedIn: true, account: { email }, checkedAt: at });
+    statuses = {
+      claude: {
+        provider: 'claude',
+        connected: true,
+        account: { email: 'ala@work.example' },
+        checkedAt: '',
+        source: 'devices',
+        devices: [login('d1', 'Praca', 'ala@work.example'), login('d2', 'Dom', 'ala@home.example'), login('d3', 'Tablet', 'Ala@Work.example')],
+        serverLogin: { stored: false, allowed: false },
+      },
+    };
+    const reading = (usedPercent: number, deviceId: string, deviceName: string): ProviderLimits => ({
+      provider: 'claude',
+      windows: [{ id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent, resetsAt: null }],
+      fetchedAt: at,
+      stale: false,
+      origin: { kind: 'device', deviceId, deviceName },
+    });
+    limitsByDevice = { d1: reading(97, 'd1', 'Praca'), d2: reading(12, 'd2', 'Dom') };
+    renderPanel();
+    // not the first device's address alone: both accounts, counted with the Polish plural
+    expect(await screen.findByText(/2 konta Claude: ala@work\.example, ala@home\.example/)).toBeTruthy();
+    expect(screen.getByText(/Twoje urządzenia używają różnych kont/)).toBeTruthy();
+    expect(screen.getByText('Limity ala@work.example')).toBeTruthy();
+    expect(screen.getByText('Używane na: Praca, Tablet')).toBeTruthy();
+    expect(screen.getByText('Limity ala@home.example')).toBeTruthy();
+    expect(await screen.findByText(/Z Twojego urządzenia Praca/)).toBeTruthy();
+    expect(await screen.findByText(/Z Twojego urządzenia Dom/)).toBeTruthy();
   });
 
   it('marks a stored server login as deprecated with "Remove server login"', async () => {

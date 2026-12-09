@@ -625,8 +625,9 @@ export function registerRoutes(
 
   app.get('/providers/:provider/limits', signedIn, async (req) => {
     const { provider } = providerParam.parse(req.params);
-    const q = z.object({ force: z.enum(['0', '1']).optional() }).parse(req.query);
-    return { limits: await providers.limits(auth.user(req).id, provider, { force: q.force === '1' }) };
+    // PLQ-620 (D85): `deviceId`: the account of one of my devices (another person's device reads as none of mine)
+    const q = z.object({ force: z.enum(['0', '1']).optional(), deviceId: z.string().uuid().optional() }).parse(req.query);
+    return { limits: await providers.limits(auth.user(req).id, provider, { force: q.force === '1', ...(q.deviceId ? { deviceId: q.deviceId } : {}) }) };
   });
 
   app.post('/providers/:provider/update', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
