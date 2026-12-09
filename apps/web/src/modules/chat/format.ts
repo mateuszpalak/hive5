@@ -1,5 +1,6 @@
 import type { Actor, Id } from '@hive/contracts';
 import { compareText, formatDateParts } from '@/shell';
+import type { AvatarStackMember } from '@/ui';
 import { chatMessages } from './messages';
 import type { ChannelSummary, ChatMessage, Directory } from './types';
 
@@ -27,10 +28,27 @@ export function isDirect(c: Pick<ChannelSummary, 'kind'>): boolean {
   return c.kind === 'dm' || c.kind === 'group_dm';
 }
 
+/** The participants of a DM other than me, in member order (the title and the stacked faces, PLQ-628). */
+export function otherMembers(c: Pick<ChannelSummary, 'members'>, me: Id): { kind: 'user' | 'agent'; id: Id }[] {
+  return (c.members ?? []).filter((m) => !(m.kind === 'user' && m.id === me));
+}
+
+/** PLQ-628: the faces of a group DM's other members (people and agents, without me), for `<AvatarStack>`. */
+export function groupMembers(channel: ChannelSummary, me: Id, dir: Directory | undefined): AvatarStackMember[] {
+  return otherMembers(channel, me).map((m) => {
+    if (m.kind === 'agent') {
+      const a = dir?.agents.find((x) => x.id === m.id);
+      return { id: m.id, kind: 'agent', name: a?.name ?? t('agent'), src: a?.avatar ?? null, slug: a?.slug ?? null };
+    }
+    const u = dir?.users.find((x) => x.id === m.id);
+    return { id: m.id, kind: 'user', name: u?.name ?? '?', src: u?.avatarUrl ?? null };
+  });
+}
+
 /** "#name" for channels; other participants' names for DMs ("You" when talking to yourself). */
 export function channelTitle(c: ChannelSummary, me: Id, lookup: NameLookup): string {
   if (!isDirect(c)) return c.name;
-  const others = (c.members ?? []).filter((m) => !(m.kind === 'user' && m.id === me));
+  const others = otherMembers(c, me);
   if (!others.length) return t('you');
   return others.map((m) => (m.kind === 'user' ? lookup.userName(m.id) : lookup.agentName(m.id))).join(', ');
 }

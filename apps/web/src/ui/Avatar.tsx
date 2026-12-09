@@ -9,8 +9,11 @@ import { isImageAvatar, mascotRig, resolveAgentAvatar, type AgentMood, type Masc
 import './mascot-mood.css';
 
 /** `tile`: 56 px, the pinned agent tiles of the chat sidebar (D71) */
-type Size = 'xs' | 'sm' | 'md' | 'lg' | 'tile' | 'xl';
+export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'tile' | 'xl';
+type Size = AvatarSize;
 const sizes: Record<Size, string> = { xs: 'size-5 text-[11px]', sm: 'size-7 text-xs', md: 'size-9 text-sm', lg: 'size-12 text-base', tile: 'size-14 text-lg', xl: 'size-16 text-xl' };
+/** the box of each size (for faces drawn next to an avatar, e.g. the "+N" of a stack) */
+export const AVATAR_BOX: Readonly<Record<Size, string>> = sizes;
 const EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-[15px]', md: 'text-lg', lg: 'text-2xl', tile: 'text-[1.75rem]', xl: 'text-[2rem]' };
 /** the role emoji riding along with the placeholder bee ("prop" badge) */
 const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-[18px] text-[11px]', lg: 'size-6 text-[13px]', tile: 'size-6 text-sm', xl: 'size-7 text-base' };

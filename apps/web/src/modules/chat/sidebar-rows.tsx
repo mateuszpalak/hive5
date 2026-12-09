@@ -2,8 +2,8 @@ import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Ellipsis, Hash, Lock, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { formatDateParts, formatTime, usePresence } from '@/shell';
-import { Avatar, CountBadge, Menu, StatusMark, agentStatus, cn, personStatus, type MenuItem } from '@/ui';
-import { dmPeer, isDirect, type NameLookup } from './format';
+import { Avatar, AvatarStack, CountBadge, Menu, StatusMark, agentStatus, cn, personStatus, type MenuItem } from '@/ui';
+import { dmPeer, groupMembers, isDirect, type NameLookup } from './format';
 import { useDirectory } from './hooks';
 import type { ChannelSummary } from './types';
 import { chatSidebarMessages } from './sidebar.messages';
@@ -59,6 +59,8 @@ export function ConversationFace({ channel, me }: { channel: ChannelSummary; me:
       </span>
     );
   }
+  const group = peer ? [] : groupMembers(channel, me, data);
+  if (group.length) return <AvatarStack members={group} layout="cluster" ringClassName="ring-sidebar" />;
   if (!peer) {
     return (
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-sidebar-ink/6 text-sidebar-muted">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setLocalePreference } from '@/lib/i18n';
-import { badgeTotal, buildRows, firstUnreadId, groupByDay, channelTitle, dayLabel, makeLookup, replyLabel, snippetParts } from './format';
+import { badgeTotal, buildRows, firstUnreadId, groupByDay, channelTitle, dayLabel, groupMembers, makeLookup, replyLabel, snippetParts } from './format';
 import type { ChannelSummary, ChatMessage } from './types';
 
 const ME = 'me';
@@ -122,6 +122,32 @@ describe('helpers', () => {
     });
     expect(channelTitle(dm, ME, lookup)).toBe('Ala, Reviewer');
     expect(channelTitle(channel({ name: 'dev' }), ME, lookup)).toBe('dev');
+  });
+
+  it('gives a group DM the faces of its other members, people and agents, without me (PLQ-628)', () => {
+    const dir = {
+      users: [
+        { id: ME, name: 'Me', email: '', avatarUrl: 'https://lh3.test/me.jpg' },
+        { id: 'u1', name: 'Ala', email: '', avatarUrl: 'https://lh3.test/ala.jpg' },
+      ],
+      agents: [{ id: 'a1', slug: 'code-reviewer', name: 'Reviewer', avatar: '🔍', role: '', status: 'idle' as const }],
+    };
+    const dm = channel({
+      kind: 'group_dm',
+      members: [
+        { kind: 'user', id: 'u1' },
+        { kind: 'user', id: ME },
+        { kind: 'agent', id: 'a1' },
+        { kind: 'user', id: 'gone' },
+      ],
+    });
+    expect(groupMembers(dm, ME, dir)).toEqual([
+      { id: 'u1', kind: 'user', name: 'Ala', src: 'https://lh3.test/ala.jpg' },
+      { id: 'a1', kind: 'agent', name: 'Reviewer', src: '🔍', slug: 'code-reviewer' },
+      { id: 'gone', kind: 'user', name: '?', src: null },
+    ]);
+    // the same people, in the same order, as the title
+    expect(channelTitle(dm, ME, makeLookup(dir))).toBe('Ala, Reviewer, Nieznany użytkownik');
   });
 
   it('badge counts mentions and direct unread', () => {
