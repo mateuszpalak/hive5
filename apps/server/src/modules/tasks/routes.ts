@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Actor, Id, Task } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, sm } from '../../sdk.ts';
+import { notFound, projectArchived, sm } from '../../sdk.ts';
 import type { LinearBridge } from './linear-bridge.ts';
 import type { TasksServiceImpl } from './service.ts';
 import type { AssigneeOption, TaskColumn } from './types.ts';
@@ -121,6 +121,13 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const task = await service.getTask(id);
     if (!task) throw notFound(sm('taskNotFound'));
     await auth.assertOrgRole(auth.user(req).id, task.orgId);
+    return task;
+  }
+
+  /** PLQ-631 (D89): a task of an archived project is read-only */
+  async function writableTaskFor(req: Parameters<typeof auth.user>[0], taskId: string): Promise<Task> {
+    const task = await taskFor(req, taskId);
+    if ((await ctx.identity.getProject(task.projectId))?.archivedAt) throw projectArchived();
     return task;
   }
 
@@ -283,6 +290,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   app.post('/', member, async (req, reply) => {
     const body = createBody.parse(req.body);
     const project = await projectFor(req, body.projectId);
+    if (project.archivedAt) throw projectArchived();
     const { startWorkflowId, ...rest } = body;
     const task = await service.createTask({ ...rest, orgId: project.orgId, ...(startWorkflowId ? { startWorkflowId } : {}) }, userActor(req));
     return reply.status(201).send({ task });
@@ -304,6 +312,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
       })
       .parse(req.body);
     const project = await projectFor(req, body.projectId);
+    if (project.archivedAt) throw projectArchived();
     const task = await service.createFromConversation(defined({ ...body, orgId: project.orgId }), userActor(req));
     return reply.status(201).send({ task });
   });
@@ -320,21 +329,21 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.patch('/:taskId', member, async (req) => {
-    const current = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const current = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
     const patch = updateBody.parse(req.body);
     const task = await service.updateTask(current.id, defined(patch), userActor(req));
     return { task };
   });
 
   app.post('/:taskId/move', member, async (req) => {
-    const current = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const current = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
     const body = z.object({ status, index: z.number().int().min(0).max(100_000).optional() }).parse(req.body);
     const task = await service.moveTask(current.id, defined(body), userActor(req));
     return { task };
   });
 
   app.delete('/:taskId', member, async (req, reply) => {
-    const current = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const current = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
     await service.deleteTask(current.id, userActor(req));
     return reply.status(204).send();
   });
@@ -345,7 +354,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.post('/:taskId/comments', member, async (req, reply) => {
-    const task = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
     const body = z.object({ body: z.string().trim().min(1).max(50_000) }).parse(req.body);
     const comment = await service.addComment(task.id, body.body, userActor(req));
     return reply.status(201).send({ comment });
@@ -353,7 +362,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   app.patch('/:taskId/comments/:commentId', member, async (req) => {
     const params = req.params as { taskId: string; commentId: string };
-    const task = await taskFor(req, params.taskId);
+    const task = await writableTaskFor(req, params.taskId);
     const existing = await service.getComment(uuid.parse(params.commentId));
     if (!existing || existing.taskId !== task.id) throw notFound(sm('commentNotFound'));
     const body = z.object({ body: z.string().trim().min(1).max(50_000) }).parse(req.body);
@@ -362,7 +371,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   app.delete('/:taskId/comments/:commentId', member, async (req, reply) => {
     const params = req.params as { taskId: string; commentId: string };
-    const task = await taskFor(req, params.taskId);
+    const task = await writableTaskFor(req, params.taskId);
     const existing = await service.getComment(uuid.parse(params.commentId));
     if (!existing || existing.taskId !== task.id) throw notFound(sm('commentNotFound'));
     await service.deleteComment(existing.id, userActor(req));
@@ -375,7 +384,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.post('/:taskId/assign-agent', member, async (req) => {
-    const task = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
     const body = z
       .object({
         agentId: uuid,
@@ -396,7 +405,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.post('/:taskId/run-workflow', member, async (req) => {
-    const task = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
     const body = z.object({ workflowId: uuid }).parse(req.body);
     return service.runWorkflow(task.id, body.workflowId, userActor(req));
   });

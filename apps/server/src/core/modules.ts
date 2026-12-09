@@ -15,6 +15,7 @@ import type { Logger } from './logger.ts';
 import type { AuditFn } from './audit.ts';
 import type { Identity } from './identity.ts';
 import { moduleGuard, type ModulesServiceImpl } from './org-modules.ts';
+import type { ProjectDeleteHandler, ProjectDeletion } from './project-deletion.ts';
 
 /** Everything a backend module gets in `register(ctx)`. */
 export interface ModuleContext {
@@ -41,6 +42,11 @@ export interface ModuleContext {
   onReady(fn: () => void | Promise<void>): void;
   /** run on shutdown (stop schedulers, abort runs); called in reverse registration order */
   onClose(fn: () => void | Promise<void>): void;
+  /**
+   * PLQ-631 (D89): remove or unlink this module's own data of a project an admin deletes for good
+   * (only archived projects). Runs inside the delete's transaction; see `ProjectDeleteHandler`.
+   */
+  onProjectDelete(fn: ProjectDeleteHandler): void;
 }
 
 export interface HiveModule {
@@ -52,7 +58,7 @@ export interface HiveModule {
   manifest?: ModuleManifestInput;
 }
 
-export type ModuleContextBase = Omit<ModuleContext, 'name' | 'app' | 'log' | 'dataDir' | 'onReady' | 'onClose'>;
+export type ModuleContextBase = Omit<ModuleContext, 'name' | 'app' | 'log' | 'dataDir' | 'onReady' | 'onClose' | 'onProjectDelete'>;
 
 export interface LoadedModules {
   names: string[];
@@ -61,7 +67,14 @@ export interface LoadedModules {
 }
 
 /** Discover `<modulesDir>/<name>/index.ts` exporting `register(ctx)` and register each under /api/<name>. */
-export async function loadModules(opts: { modulesDir: string; base: ModuleContextBase; log: Logger; only?: string[]; modules?: ModulesServiceImpl }): Promise<LoadedModules> {
+export async function loadModules(opts: {
+  modulesDir: string;
+  base: ModuleContextBase;
+  log: Logger;
+  only?: string[];
+  modules?: ModulesServiceImpl;
+  projectDeletion?: ProjectDeletion;
+}): Promise<LoadedModules> {
   const readyHooks: { name: string; fn: () => void | Promise<void> }[] = [];
   const closeHooks: { name: string; fn: () => void | Promise<void> }[] = [];
   const names: string[] = [];
@@ -106,6 +119,7 @@ export async function loadModules(opts: { modulesDir: string; base: ModuleContex
           dataDir,
           onReady: (fn) => readyHooks.push({ name, fn }),
           onClose: (fn) => closeHooks.push({ name, fn }),
+          onProjectDelete: (fn) => opts.projectDeletion?.register(name, fn),
         };
         await mod.register!(ctx);
       },

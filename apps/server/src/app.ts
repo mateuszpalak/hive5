@@ -24,6 +24,7 @@ import { OrgInvites } from './core/invites.ts';
 import { WsHub } from './core/ws.ts';
 import { PluginRegistry } from './core/plugins.ts';
 import { loadModules, type LoadedModules } from './core/modules.ts';
+import { ProjectDeletion } from './core/project-deletion.ts';
 import { writeAudit } from './core/audit.ts';
 import { toApiError } from './core/errors.ts';
 import { createFeaturesService, loadPreviewFeatures, registerFeatureRoutes } from './core/features.ts';
@@ -155,7 +156,9 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   // PLQ-523 (D50): a server without users accepts the first admin with a one-time setup token
   const setupToken = (await identity.hasUsers()) ? SetupToken.none() : SetupToken.forFreshServer(config.setupToken, log);
   await registerAuthRoutes(app, { config, db, sessions, identity, invites, bus, hub, google, setupToken, log, version: VERSION });
-  await registerCoreRoutes(app, { db, auth, identity, invites, sessions, bus, hub, version: VERSION, serverUrl: config.baseUrl, support: config.support });
+  // PLQ-631 (D89): modules register what they remove when an archived project is deleted
+  const projectDeletion = new ProjectDeletion(log.child({ component: 'project-deletion' }));
+  await registerCoreRoutes(app, { db, auth, identity, invites, sessions, bus, hub, version: VERSION, serverUrl: config.baseUrl, support: config.support, projectDeletion });
   await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });
   await registerSidebarLayoutRoutes(app, { db, auth, bus });
   await registerModuleRoutes(app, { auth, modules: orgModules });
@@ -167,6 +170,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     log,
     ...(opts.modules ? { only: opts.modules } : {}),
     modules: orgModules,
+    projectDeletion,
     base: {
       rootApp: app,
       db,

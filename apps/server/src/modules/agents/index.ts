@@ -33,6 +33,7 @@ import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
 import { createAgentsService } from './service.ts';
 import { WorkspaceManager } from './workspace.ts';
+import { deleteProjectData } from './project-delete.ts';
 import { createWorktreeCleanups, registerWorktreeCleanupRoutes } from './worktree-cleanup.ts';
 import './types.ts';
 
@@ -179,6 +180,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
   registerWorktreeCleanupRoutes(ctx, worktreeCleanups);
   registerEgressRoutes(ctx, egress);
+  // PLQ-631 (D89): deleting an archived project (refused while its runs are in progress)
+  ctx.onProjectDelete((tx, project) => deleteProjectData(ctx, workspaces, tx, project));
 
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(

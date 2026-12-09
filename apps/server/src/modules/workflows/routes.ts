@@ -14,7 +14,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, projectArchived, sm } from '../../sdk.ts';
 import { loadWorkflowCatalog } from './catalog.ts';
 import { generateDraft } from './draft.ts';
 import { cleanRuleSet, gateRuleSetSchema } from './gate-rules.ts';
@@ -173,6 +173,8 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (body.projectId) {
       const project = await ctx.identity.getProject(body.projectId);
       if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
+      // PLQ-631 (D89): nothing new is put into an archived project
+      if (project.archivedAt) throw projectArchived();
     }
     const workflow = await mod.createDefinition({
       orgId: org.id,
@@ -588,6 +590,8 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (body.projectId) {
       const project = await ctx.identity.getProject(body.projectId);
       if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
+      // PLQ-631 (D89): nothing new is put into an archived project
+      if (project.archivedAt) throw projectArchived();
     }
     if (body.graph !== undefined && !isAdmin(org.role)) {
       // gates are the team's control points: weakening them (other approvers, criteria, removing

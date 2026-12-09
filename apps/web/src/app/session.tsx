@@ -77,6 +77,10 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
 
   useWsEvent('project.created', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
   useWsEvent('project.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
+  // PLQ-631 (D89): an admin deleted an archived project; its tasks, documents and links are gone too
+  useWsEvent('project.deleted', ({ orgId }) => {
+    if (orgId === org.id) void qc.invalidateQueries();
+  });
   useWsEvent('org.member.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.me }));
   // PLQ-477: people joining (accepted invite), leaving, and invite changes
   useWsEvent('org.member.added', ({ member }) => {

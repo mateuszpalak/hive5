@@ -1,6 +1,6 @@
 import type { AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
-import { badRequest, forbidden, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, projectArchived, type ModuleContext, sm } from '../../sdk.ts';
 import { fetchCiChecks } from './ci-checks.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
@@ -49,6 +49,8 @@ export function createAutomationsService(deps: {
     if (input.projectId) {
       const project = await ctx.identity.getProject(input.projectId);
       if (!project || project.orgId !== orgId) throw badRequest(sm('projectDoesNotBelongOrganization'));
+      // PLQ-631 (D89): nothing new is put into an archived project
+      if (project.archivedAt) throw projectArchived();
     }
     if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest(sm('ownerMustMemberOrganization'));
     const trigger = input.trigger;
@@ -61,6 +63,7 @@ export function createAutomationsService(deps: {
       if (action.kind === 'create_task' && /^[0-9a-f-]{36}$/i.test(action.projectId)) {
         const project = await ctx.identity.getProject(action.projectId);
         if (!project || project.orgId !== orgId) throw badRequest(sm('taskProjectDoesNotBelongOrganization'));
+        if (project.archivedAt) throw projectArchived();
       }
       const channelRef = action.kind === 'post_message' ? action.channelId : action.kind === 'run_agent' ? (action.postToChannelId ?? '') : '';
       if (/^[0-9a-f-]{36}$/i.test(channelRef)) {
