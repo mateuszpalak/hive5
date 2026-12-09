@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { A2AService, Agent, ExposedAgentView, Id, RemoteAgent, RemoteAgentTask, SendToRemoteAgentInput } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
-import { notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { HttpError, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import { cardToJson } from './card.ts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
-import { advertisedSkills, buildCardFor, cardUrl, endpointUrl } from './server.ts';
+import { a2aOn, advertisedSkills, buildCardFor, cardUrl, endpointUrl } from './server.ts';
 import { remoteAgentTools } from './tools.ts';
 
 export type { ExposedAgentView } from '@hive/contracts';
@@ -68,6 +68,10 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
     updatedAt: exposure?.updatedAt ?? null,
   });
 
+  const assertOn = async (orgId: Id) => {
+    if (!(await a2aOn(ctx, orgId))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'a2a' }), { module: 'a2a' });
+  };
+
   const loadAgent = async (agentId: Id): Promise<Agent> => {
     const agent = await ctx.services.agents.getAgent(agentId);
     if (!agent || (agent as Agent & { archivedAt?: string | null }).archivedAt) throw notFound(sm('agentNotFound'));
@@ -85,10 +89,16 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
       const a = await repo.getRemoteAgentBySlug(ctx.db, orgId, slug);
       return a ? repo.toPublic(a) : null;
     },
-    send: (input: SendToRemoteAgentInput): Promise<RemoteAgentTask> => remote.send(input),
+    async send(input: SendToRemoteAgentInput): Promise<RemoteAgentTask> {
+      // PLQ-640 (D86): a workflow step or another module cannot call out while a2a is off in the org
+      const agent = await remote.get(input.remoteAgentId);
+      if (agent) await assertOn(agent.orgId);
+      return remote.send(input);
+    },
     cancel: (taskId, actingUserId) => remote.cancel(taskId, actingUserId),
     agentTools: (orgId) => remoteAgentTools(ctx, remote, orgId),
     async mentionables(orgId) {
+      if (!(await a2aOn(ctx, orgId))) return [];
       return (await repo.listRemoteAgents(ctx.db, orgId)).filter((a) => a.enabled).map((a) => ({ id: a.id, slug: a.slug, name: a.name, description: a.card?.description ?? '' }));
     },
 

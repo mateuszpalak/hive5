@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import {
   CHANNEL_TEMPLATE_KIND,
-  PREVIEW_FEATURE_IDS,
   createChannelFromTemplateBodySchema,
   renderTemplateVariables,
   templateVariables,
@@ -403,8 +402,8 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       if (final.canvas) {
         const canvasSvc = ctx.services.optional('canvas');
         if (!canvasSvc) warnings.push('The channel document is not available on this server; the starting document was skipped');
-        else if (!(await (ctx.services.optional('features')?.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, orgId) ?? Promise.resolve(true)).catch(() => false))) {
-          // the preview feature is switched off for the org: REST, agent and MCP tools refuse it too
+        else if (await (ctx.services.optional('modules')?.offIds(orgId) ?? Promise.resolve([] as string[])).then((off) => off.includes('canvas')).catch(() => true)) {
+          // PLQ-640 (D86): the canvas module is off in the org: REST, agent and MCP tools refuse it too
           warnings.push('The channel document is turned off in this organization; the starting document was skipped');
         } else {
           const res = await canvasSvc.set(channelId, { body: final.canvas.body, title: final.canvas.title || `#${name}`, expectedRevision: 0 }, { kind: 'user', id: user.id }).catch((err: unknown) => {

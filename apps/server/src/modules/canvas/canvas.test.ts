@@ -155,14 +155,48 @@ describe('canvas REST', () => {
     expect((await api('POST', canvasUrl(id, '/publish'), ala.token, {})).status).toBe(200);
   });
 
-  it('is disabled when the org turns the preview feature off', async () => {
-    const off = await api('PUT', `/api/orgs/${orgId}/features/channel-canvas`, ala.token, { enabled: false });
-    expect(off.status).toBe(200);
-    const res = await api<{ error: { code: string } }>('GET', canvasUrl(channelId), ala.token);
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('feature_disabled');
-    await api('PUT', `/api/orgs/${orgId}/features/channel-canvas`, ala.token, { enabled: null });
+  it('follows the module switch, not the preview flag (PLQ-640, D86)', async () => {
+    // the org-level preview flag no longer gates the server
+    expect((await api('PUT', `/api/orgs/${orgId}/features/channel-canvas`, ala.token, { enabled: false })).status).toBe(200);
     expect((await api('GET', canvasUrl(channelId), ala.token)).status).toBe(200);
+    await api('PUT', `/api/orgs/${orgId}/features/channel-canvas`, ala.token, { enabled: null });
+
+    const before = await api<{ canvas: CanvasDocument }>('GET', canvasUrl(channelId), ala.token);
+    expect((await api('PUT', `/api/orgs/${orgId}/modules/canvas`, ala.token, { enabled: false })).status).toBe(200);
+    for (const [method, url, payload] of [
+      ['GET', canvasUrl(channelId), undefined],
+      ['PUT', canvasUrl(channelId), { body: 'x', expectedRevision: before.body.canvas.revision }],
+      ['POST', canvasUrl(channelId, '/append'), { text: 'x' }],
+      ['POST', canvasUrl(channelId, '/publish'), {}],
+    ] as const) {
+      const res = await api<{ error: { code: string } }>(method, url, bob.token, payload);
+      expect(res.status, `${method} ${url}`).toBe(404);
+      expect(res.body.error.code).toBe('module_off');
+    }
+    const AGENT = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const def = (t.services.canvas as CanvasServiceImpl).agentTools({ orgId, agentId: AGENT, actingUserId: ala.id, channelId }).find((d) => d.name === 'canvas_get')!;
+    const refused = await def.handler(def.inputSchema.parse({}), { orgId, actingUserId: ala.id });
+    expect(refused).toMatchObject({ isError: true });
+    expect(String(refused.content)).toContain('turned off');
+
+    // on again: the document is still there
+    expect((await api('PUT', `/api/orgs/${orgId}/modules/canvas`, ala.token, { enabled: true })).status).toBe(200);
+    const after = await api<{ canvas: CanvasDocument }>('GET', canvasUrl(channelId), ala.token);
+    expect(after.status).toBe(200);
+    expect(after.body.canvas).toMatchObject({ revision: before.body.canvas.revision, body: before.body.canvas.body });
+    expect((await def.handler(def.inputSchema.parse({}), { orgId, actingUserId: ala.id })).isError).toBeFalsy();
+  });
+
+  it('refuses publishing while the knowledge module is off (PLQ-640)', async () => {
+    expect((await api('PUT', `/api/orgs/${orgId}/modules/knowledge`, ala.token, { enabled: false })).status).toBe(200);
+    try {
+      const res = await api<{ error: { code: string; details: { module: string } } }>('POST', canvasUrl(channelId, '/publish'), ala.token, {});
+      expect(res.status).toBe(404);
+      expect(res.body.error).toMatchObject({ code: 'module_off', details: { module: 'knowledge' } });
+    } finally {
+      await api('PUT', `/api/orgs/${orgId}/modules/knowledge`, ala.token, { enabled: true });
+    }
+    expect((await api('POST', canvasUrl(channelId, '/publish'), ala.token, {})).status).toBe(200);
   });
 });
 

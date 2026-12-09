@@ -2,8 +2,14 @@
 
 One markdown document per channel (public or private, not DMs) with version history, restore,
 save conflict detection, live updates, agent tools and publishing to knowledge.
-Preview feature `channel-canvas`: the organization flag (`features.isOrgEnabled`) blocks the API
-(403 `feature_disabled`), the user toggle hides the UI.
+Optional module (D86, PLQ-640): while an admin has it off in the org, `/api/canvas` answers 404
+`module_off`, runs get no canvas tools, the MCP canvas tools are not listed and refuse, and a channel
+template skips its starting document. Documents are kept; turning it on restores them. The
+org-level preview flag `channel-canvas` no longer gates the server: migration
+`893_canvas_module_from_preview_flag.sql` turned the module off once for an org that had the flag
+off and removed the flag rows. The per-person preview toggle still only decides whether the web
+shows the document (until the web retires it). Publishing refuses with `module_off` (`knowledge`)
+while the knowledge module is off.
 
 ## Model
 

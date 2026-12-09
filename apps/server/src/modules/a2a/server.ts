@@ -325,9 +325,17 @@ function isArchived(agent: Agent): boolean {
   return Boolean((agent as Agent & { archivedAt?: string | null }).archivedAt);
 }
 
+/** PLQ-640 (D86): the a2a module is on in the org (no modules service, e.g. a unit test: on). */
+export async function a2aOn(ctx: Pick<ModuleContext, 'services'>, orgId: Id): Promise<boolean> {
+  return (await ctx.services.optional('modules')?.isEnabled(orgId, 'a2a')) ?? true;
+}
+
 export async function resolvePublished(ctx: ModuleContext, orgSlug: string, agentSlug: string): Promise<Published | null> {
   const org = await repo.orgBySlug(ctx.db, orgSlug);
   if (!org) return null;
+  // PLQ-640 (D86): while the a2a module is off in the org its agents are not published (plain 404,
+  // a stranger does not learn that the org switched the module off)
+  if (!(await a2aOn(ctx, org.id))) return null;
   const agents = ctx.services.optional('agents');
   if (!agents) return null;
   const agent = await agents.getAgentBySlug(org.id, agentSlug);
