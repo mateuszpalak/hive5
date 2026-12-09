@@ -106,13 +106,14 @@ export function useProviderStatus(provider: string, enabled = true) {
   return useQuery({ ...providerStatusQuery(provider), enabled });
 }
 
-export function useProviderLimits(provider: string, enabled: boolean) {
+/** PLQ-620 (D85): with `deviceId`, the limits of the account that device is signed in to */
+export function useProviderLimits(provider: string, enabled: boolean, deviceId?: Id) {
   return useQuery({
-    queryKey: agentKeys.providerLimits(provider),
+    queryKey: deviceId ? [...agentKeys.providerLimits(provider), deviceId] : agentKeys.providerLimits(provider),
     enabled,
     staleTime: 4 * 60_000,
     refetchInterval: 5 * 60_000,
-    queryFn: async () => (await api.get<{ limits: ProviderLimits }>(`/api/agents/providers/${provider}/limits`)).limits,
+    queryFn: async () => (await api.get<{ limits: ProviderLimits }>(`/api/agents/providers/${provider}/limits`, deviceId ? { query: { deviceId } } : undefined)).limits,
   });
 }
 

@@ -368,10 +368,12 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       return out;
     },
     async limits(userId, provider, options): Promise<ProviderLimits> {
-      // D60: limits come only from devices (pushed by their runs); the server reads no CLI login
-      if (!legacy()) {
+      // D60: limits come only from devices (pushed by their runs); the server reads no CLI login.
+      // PLQ-620 (D85): one device's account is a stored reading too (the server cannot read it)
+      if (!legacy() || options?.deviceId) {
         await plugin(provider);
-        return (await readingOf(userId, provider, await snapshotRows([userId], provider), undefined)) ?? { provider, windows: [], fetchedAt: new Date().toISOString(), stale: false };
+        const scope = options?.deviceId ? { deviceId: options.deviceId } : undefined;
+        return (await readingOf(userId, provider, await snapshotRows([userId], provider), scope)) ?? { provider, windows: [], fetchedAt: new Date().toISOString(), stale: false };
       }
       const p = await plugin(provider);
       try {
