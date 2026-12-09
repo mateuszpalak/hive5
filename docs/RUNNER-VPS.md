@@ -330,7 +330,9 @@ trust anchor is the hive5.run domain (HTTPS) and the R2 bucket's credentials.
   owner signs the device in to Claude from Hive5, PLQ-589, HIVE5-CORE.md §10.10); 0.5.0 adds
   `resume_window` (a parallel run's worktree stays for the resume window, `run.release`, PLQ-617,
   HIVE5-CORE.md §10.3); 0.6.0 adds `private_retention` (a DM / group DM run's session, scratch
-  folder and worktree go when its resume window ends, PLQ-595, HIVE5-CORE.md §10.3).
+  folder and worktree go when its resume window ends, PLQ-595, HIVE5-CORE.md §10.3); 0.7.0 reports
+  `maxConcurrentRuns` in `runner.status` (D81) and starts a new Claude session when the old one
+  cannot be resumed (PLQ-622).
 - A bump matters beyond the label: a starting daemon (and the desktop app) reuses a running
   hive5-core whose version is the same or newer (`process.rs` `take_over`, `HIVE5-CORE.md` §12),
   so without a bump a new sidecar keeps an old daemon running.
