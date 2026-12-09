@@ -474,15 +474,20 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   (Enter, Shift+Enter, @, /); there is no hint line under the field (screen readers get the keys with the
   field). The send button is round: honey with something to send, muted when empty; "Stop · Esc" while
   an agent works on my turn. Placeholders: "Message <name>…", "Write in #channel…".
-  Where agents answer (a channel, a DM with an agent) the field takes the whole width, two lines high,
-  over a bar (D82, like a chat app Build): "+" on the left, then the agent controls (slot `chat.composer.tools`):
-  "Plan" for the next message (a quiet rounded chip with ⇧Tab, honey tint when on, the keys hidden on
-  touch screens), then on the right the autonomy chip (keeps its word) and the agent's model as a muted
-  label, then Send. A DM between people keeps the one-row field. Above the field a quiet row of 12 px
-  muted text buttons (D83) says where the agents work: the project, the repository ("Automatic") and my
-  device ("Preferred device"), each opening a menu; no fill, no border, it scrolls sideways on phones.
-  The agent page's "Start a run" field uses the same row, field and bar (D84): "Plan", "Wait for me",
-  the level of this run, the model and "Run".
+  One composer everywhere (D87): in every conversation the field takes the whole width, two lines
+  high, over a bar (D82, like a chat app Build): "+" on the left, then the controls (slot
+  `chat.composer.tools`), then Send. Where agents answer (a channel, a DM with an agent, a group DM
+  with an agent) the controls are "Plan" for the next message (a quiet rounded chip with ⇧Tab, honey
+  tint when on, the keys hidden on touch screens), then on the right where the agents work as two
+  quiet rounded 12 px chips, the repository ("Automatic") and my device ("Preferred device", with the
+  Claude account it pays from when my devices use more than one, D85; the account only in the tooltip
+  and the menu on a phone), the autonomy chip (keeps its word) and the agent's model as a muted label
+  (hidden on a phone). A conversation of people only has the same bar with "+" and Send. The controls
+  scroll sideways when they do not fit. There is no row above the field (no project line). A thread
+  reply and an edited message keep the one-row field. The agent page's "Start a run" field is the same
+  frame and bar (D84, D87): "Plan", "Wait for me", the repository and device chips, the level of this
+  run, the model and the round Run button (Ctrl/⌘+Enter; press-and-hold for Full). The frame lives in
+  `ui/ComposerField.tsx` (`ComposerFrame`, `ComposerSendButton`).
 - **Working.** A reply being written shows a shimmering status word ("Working…" before the first word,
   "Drafting…" while the text streams; `text-shimmer`: a brighter band moves across the muted text in a
   2 s loop, plain muted text under reduced motion). The agent's bee in that row moves (see "The living

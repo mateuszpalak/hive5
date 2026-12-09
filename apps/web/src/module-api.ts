@@ -159,9 +159,10 @@ export interface ChannelSlotProps {
 }
 
 /**
- * D82: props of `chat.composer.tools`: controls in the bar of a conversation's composer (channels
- * and DMs with an agent): "Plan" for the next message, the autonomy level, the model. Options for
- * the next message go through `composerOptions` under `composerKey`.
+ * D82, PLQ-627: props of `chat.composer.tools`: controls in the bar of a conversation's composer
+ * where agents answer (a channel, a DM with an agent, a group DM with an agent): "Plan" for the next
+ * message, where the agents work (repository, my device), the autonomy level, the model. Options
+ * for the next message go through `composerOptions` under `composerKey`.
  */
 export interface ComposerToolsSlotProps {
   channelId: Id;
@@ -175,6 +176,8 @@ export interface ComposerToolsSlotProps {
   canWrite: boolean;
   archived: boolean;
   projectId?: Id | null;
+  /** a continued Claude Code tab (PLQ-436): it runs where it lives, no device or repository choice */
+  continuedSession?: boolean;
 }
 
 /** Props of `project.settings`: sections of a project's settings dialog (Settings → Projekty): the autonomy level, and read-only summaries of the project's overrides kept in other tabs (PLQ-602). */
@@ -374,8 +377,6 @@ export interface ModuleSlotProps {
   /** D82: the channel's options in its settings dialog (e.g. "Always plan first") */
   'channel.options': ChannelSlotProps;
   'chat.composer.tools': ComposerToolsSlotProps;
-  /** D83: the context row above the composer: project, repository, device */
-  'chat.composer.context': ComposerToolsSlotProps;
   'project.settings': ProjectSlotProps;
   'task.panel': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;

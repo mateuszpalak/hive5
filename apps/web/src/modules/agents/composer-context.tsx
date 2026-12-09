@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import { ChevronDown, FolderGit2, FolderKanban, Laptop } from 'lucide-react';
+import { ChevronDown, FolderGit2, Laptop } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { composerOptions, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession, type ComposerToolsSlotProps } from '@/shell';
 import { cn, Menu, type MenuItem } from '@/ui';
@@ -66,36 +66,37 @@ function useSavedWhere(userId: Id, channelId: Id): SavedWhere {
 }
 
 const TRIGGER =
-  'inline-flex h-control-sm max-w-48 min-w-0 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md [&_svg]:size-3.5 [&_svg]:shrink-0';
+  'inline-flex h-control-sm max-w-40 min-w-0 shrink-0 items-center gap-1 rounded-full px-2 text-xs text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md [&_svg]:size-3.5 [&_svg]:shrink-0';
 
 /**
- * Slot `chat.composer.context` (D83): where the agents I call here work, above the field like a chat app
- * Build ("hive · main · This Mac"): the conversation's project, a repository of it ("Automatic" =
- * the usual routing, D36) and one of my devices ("Preferred device" = Settings → Devices, D65).
- * Only my own devices are offered (I pay, D60 c1); the server checks both again. The choice is
- * kept per conversation in this browser and goes with each message I send here.
+ * PLQ-627 (supersedes the D83 row above the field): where the agents I call here work, as two quiet
+ * chips in the composer bar: a repository of the conversation's project ("Automatic" = the usual
+ * routing, D36) and one of my devices ("Preferred device" = Settings → Devices, D65), with the Claude
+ * account it pays from when my devices use more than one (D85). Only my own devices are offered (I
+ * pay, D60 c1); the server checks both again. The choice is kept per conversation in this browser
+ * and goes with each message I send here. A continued Claude Code tab runs where it lives: no chips.
  */
-export function ComposerContextRow({ channelId, composerKey, projectId: channelProjectId, canWrite, archived }: ComposerToolsSlotProps) {
-  const { user, project: current, projects } = useSession();
+export function ComposerWhere({ channelId, composerKey, projectId: channelProjectId, canWrite, archived, continuedSession }: ComposerToolsSlotProps) {
+  const { user, project: current } = useSession();
+  // a DM has no project of its own: my current project
   const projectId = channelProjectId ?? current?.id ?? null;
-  const project = projects.find((p) => p.id === projectId) ?? null;
   const reposSupported = useServerCapability('task-repos') === true;
   const { repos } = useProjectRepos(reposSupported ? projectId : null);
   const own = (useRunnerDeviceList().data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
   const saved = useSavedWhere(user.id, channelId);
+  const active = canWrite && !archived && !continuedSession;
   // a device or repository that is gone (revoked, removed from the project) falls back to automatic
-  const runnerTarget = saved.runnerTarget && own.some((d) => `device:${d.id}` === saved.runnerTarget) ? saved.runnerTarget : undefined;
-  const repoId = saved.repoId && repos.some((r) => r.id === saved.repoId) ? saved.repoId : undefined;
+  const runnerTarget = active && saved.runnerTarget && own.some((d) => `device:${d.id}` === saved.runnerTarget) ? saved.runnerTarget : undefined;
+  const repoId = active && saved.repoId && repos.some((r) => r.id === saved.repoId) ? saved.repoId : undefined;
 
   useEffect(() => {
     composerOptions.set(composerKey, { runnerTarget, repoId });
     return () => composerOptions.set(composerKey, { runnerTarget: undefined, repoId: undefined });
   }, [composerKey, runnerTarget, repoId]);
 
-  if (!canWrite || archived) return null;
+  if (!active) return null;
   return (
-    <WhereRow
-      project={project}
+    <WhereChips
       repos={repos}
       repoId={repoId}
       onRepo={(id) => savedWhere.set(user.id, channelId, { repoId: id })}
@@ -107,12 +108,13 @@ export function ComposerContextRow({ channelId, composerKey, projectId: channelP
 }
 
 /**
- * D83, D84: the row of where agents work, shared by the chat composer and the agent page's start
- * field: the project (read only), a repository ("Automatic" = routing) and one of my own devices
- * ("Preferred device" = Settings → Devices). Quiet 12 px buttons, each opening a menu.
+ * D83, D84, PLQ-627: where agents work, as chips of the composer bar, shared by the chat composer and
+ * the agent page's start field: a repository ("Automatic" = routing) and one of my own devices
+ * ("Preferred device" = Settings → Devices). Quiet rounded 12 px buttons, each opening a menu. The
+ * project is not shown (the owner, PLQ-627): a conversation's project is its own, the agent page uses
+ * the one in the top bar.
  */
-export function WhereRow({
-  project,
+export function WhereChips({
   repos,
   repoId,
   onRepo,
@@ -121,7 +123,6 @@ export function WhereRow({
   onDevice,
   server = null,
 }: {
-  project: { name: string } | null;
   repos: readonly { id: Id; name: string; primary?: boolean }[];
   repoId: Id | undefined;
   onRepo: (repoId: Id | undefined) => void;
@@ -140,13 +141,6 @@ export function WhereRow({
   const accountOf = (id: Id | undefined) => accountShownFor(accounts, id);
   const account = accountOf(device?.id);
   const parts: ReactNode[] = [];
-  if (project)
-    parts.push(
-      <span key="project" className={cn(TRIGGER, 'hover:bg-transparent hover:text-muted')} title={t('projectTitle', { name: project.name })} data-testid="context-project">
-        <FolderKanban aria-hidden />
-        <span className="truncate">{project.name}</span>
-      </span>,
-    );
   if (repos.length > 0) {
     const items: MenuItem[] = [
       { label: t('repoAuto'), hint: t('repoAutoHint'), onSelect: () => onRepo(undefined) },
@@ -182,14 +176,15 @@ export function WhereRow({
           <button
             type="button"
             {...p}
-            className={cn(TRIGGER, account && 'max-w-80')}
+            className={cn(TRIGGER, account && 'sm:max-w-72')}
             title={device && account ? t('deviceAccountTitle', { device: device.name, email: account }) : t('deviceTitle')}
             data-testid="context-device"
           >
             <Laptop aria-hidden />
             <span className="truncate">{device ? device.name : runnerTarget === 'server' && server ? server.label : t('devicePreferred')}</span>
+            {/* on a phone the account stays in the tooltip and the menu, the chip keeps the device */}
             {account && (
-              <span className="min-w-0 truncate text-subtle" data-testid="context-device-account">
+              <span className="hidden min-w-0 truncate text-subtle sm:inline" data-testid="context-device-account">
                 {account}
               </span>
             )}

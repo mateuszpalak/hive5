@@ -24,7 +24,6 @@ const empty = (): Registry => ({
   'channel.panel': [],
   'channel.options': [],
   'chat.composer.tools': [],
-  'chat.composer.context': [],
   'project.settings': [],
   'task.panel': [],
   'catalog.icon': [],
