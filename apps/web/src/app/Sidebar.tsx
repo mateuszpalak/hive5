@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Building2, Check, ChevronsUpDown, FolderKanban, Plus, Search, WifiOff } from 'lucide-react';
+import { Check, ChevronsUpDown, FolderKanban, Plus, Search, WifiOff } from 'lucide-react';
 import type { NavItem, SidebarSection } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
@@ -17,6 +17,7 @@ import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from './SidebarFilters
 import { footerNavItems, mainNavItems } from './TopNav';
 import { NavTip } from './NavTip';
 import { UserMenu } from './UserMenu';
+import { orgMenuItems } from './org-menu';
 import { shellMessages } from './messages';
 
 /**
@@ -40,24 +41,30 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
   const bar = variant === 'bar';
   return (
     <div className={bar ? 'flex min-w-0 items-center gap-0.5' : 'space-y-1 px-2 pt-3'}>
-      <Menu
-        items={[{ type: 'label', label: shellMessages.t('sidebar.orgs') }, ...orgs.map((o) => ({ label: o.name, icon: o.id === org.id ? <Check /> : <Building2 />, onSelect: () => setOrg(o.id) }))]}
-        trigger={(p) => (
-          <button
-            {...p}
-            type="button"
-            aria-label={shellMessages.t('sidebar.org', { name: org.name })}
-            className={cn(
-              'flex min-w-0 items-center text-left hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-              bar ? 'h-7 gap-1.5 rounded-md px-1.5' : 'w-full gap-2.5 rounded-lg px-2 py-1.5',
-            )}
-          >
-            <Logo className={bar ? 'size-5 shrink-0' : 'size-7 shrink-0'} />
-            <span className={cn('min-w-0 truncate font-display font-extrabold tracking-[-0.01em] text-sidebar-ink', bar ? 'max-w-40 text-sm' : 'flex-1 text-base')}>{org.name}</span>
-            <ChevronsUpDown className={cn('shrink-0 text-sidebar-muted', bar ? 'size-3.5' : 'size-4')} aria-hidden />
-          </button>
-        )}
-      />
+      {orgs.length > 1 ? (
+        <Menu
+          items={orgMenuItems(orgs, org, setOrg)}
+          trigger={(p) => (
+            <button
+              {...p}
+              type="button"
+              aria-label={shellMessages.t('sidebar.org', { name: org.name })}
+              className={cn(
+                'flex min-w-0 items-center text-left hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                bar ? 'h-7 gap-1.5 rounded-md px-1.5' : 'w-full gap-2.5 rounded-lg px-2 py-1.5',
+              )}
+            >
+              <OrgName name={org.name} bar={bar} />
+              <ChevronsUpDown className={cn('shrink-0 text-sidebar-muted', bar ? 'size-3.5' : 'size-4')} aria-hidden />
+            </button>
+          )}
+        />
+      ) : (
+        // PLQ-632: with one organization there is nothing to pick: just its name
+        <div data-testid="org-name" title={shellMessages.t('sidebar.org', { name: org.name })} className={cn('flex min-w-0 items-center', bar ? 'h-7 gap-1.5 px-1.5' : 'w-full gap-2.5 px-2 py-1.5')}>
+          <OrgName name={org.name} bar={bar} />
+        </div>
+      )}
       {bar && (
         <span aria-hidden className="px-0.5 text-sm text-sidebar-ink/20">
           /
@@ -90,6 +97,15 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
       />
       <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
     </div>
+  );
+}
+
+function OrgName({ name, bar }: { name: string; bar: boolean }) {
+  return (
+    <>
+      <Logo className={bar ? 'size-5 shrink-0' : 'size-7 shrink-0'} />
+      <span className={cn('min-w-0 truncate font-display font-extrabold tracking-[-0.01em] text-sidebar-ink', bar ? 'max-w-40 text-sm' : 'flex-1 text-base')}>{name}</span>
+    </>
   );
 }
 
