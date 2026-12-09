@@ -1,6 +1,8 @@
 /**
  * D70: the day label between messages, small muted type in the middle of the column. It sticks to
- * the top while its day scrolls by, so it is a pill with its own fill (a step lighter than the plane and
+ * the top while its day scrolls by. MessageList renders it as the first child of its day's block
+ * (PLQ-625), so it sticks only inside that day and the next day's label pushes it away instead of
+ * piling on top of it. Because it sticks, it is a pill with its own fill (a step lighter than the plane and
  * the bubbles) and a faint stroke: messages passing under it never show through its text. The
  * full-width row around the pill lets clicks through to the messages under it.
  */
