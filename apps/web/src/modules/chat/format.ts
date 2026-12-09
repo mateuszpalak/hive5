@@ -118,6 +118,31 @@ export function buildRows(messages: ChatMessage[], opts: { unreadFromId?: Id | n
   return rows;
 }
 
+/** One day of the list: its label and the rows under it (PLQ-625). The label sticks only inside its own day, so the next day's label pushes it away instead of piling on top of it. */
+export interface DayGroup {
+  key: string;
+  label: string | null;
+  rows: Exclude<ListRow, { type: 'day' }>[];
+}
+
+/** Split `buildRows` output at each day row. Rows before the first day row (none today) get a group without a label. */
+export function groupByDay(rows: ListRow[]): DayGroup[] {
+  const groups: DayGroup[] = [];
+  for (const row of rows) {
+    if (row.type === 'day') {
+      groups.push({ key: row.key, label: row.label, rows: [] });
+      continue;
+    }
+    let current = groups.at(-1);
+    if (!current) {
+      current = { key: 'day-none', label: null, rows: [] };
+      groups.push(current);
+    }
+    current.rows.push(row);
+  }
+  return groups;
+}
+
 export function sortChannels(list: ChannelSummary[]): ChannelSummary[] {
   return [...list].sort((a, b) => (a.isDefault === b.isDefault ? compareText(a.name, b.name) : a.isDefault ? -1 : 1));
 }
