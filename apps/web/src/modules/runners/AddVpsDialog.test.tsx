@@ -57,7 +57,7 @@ const minted = (authKey = false): RunnerInstallCommandResponse => ({
   tailscaleAuthKey: null,
 });
 
-let tailscale: TailscaleStatus = { connected: false };
+let tailscale: TailscaleStatus = { connected: false, installed: false };
 let tokenDevice: string | null = null;
 
 function routes(path: string): unknown {
@@ -79,7 +79,7 @@ const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new Qu
 
 beforeEach(() => {
   setLocalePreference('en');
-  tailscale = { connected: false };
+  tailscale = { connected: false, installed: false };
   tokenDevice = null;
   get.mockImplementation(async (path: string) => routes(path));
   vps.tailscaleStatus.mockResolvedValue({ installed: true, running: true, loggedIn: true, backendState: 'Running', tailnet: 't', magicDnsSuffix: 't.ts.net', selfNode: null, peers: [], detail: null });
@@ -213,15 +213,25 @@ describe('AddVpsDialog (PLQ-534)', () => {
     expect(await screen.findByTestId('pair-command')).toBeTruthy();
   });
 
-  it('offers joining the tailnet only when the integration can create auth keys', async () => {
+  it('offers joining the tailnet only when Tailscale is installed and can create auth keys (PLQ-637)', async () => {
     post.mockResolvedValue(minted(true));
-    const { unmount } = wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
+    // not installed from the Marketplace: no tailnet options, the tailnet's machines are not asked for
+    const first = wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/runners/tailscale'));
     expect(screen.queryByRole('switch', { name: 'Add the server to your tailnet' })).toBeNull();
-    unmount();
+    expect(get).not.toHaveBeenCalledWith('/api/runners/tailscale/devices');
+    first.unmount();
+
+    // installed, not connected
+    tailscale = { connected: false, installed: true };
+    const second = wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
+    await waitFor(() => expect(get.mock.calls.filter((c) => c[0] === '/api/runners/tailscale')).toHaveLength(2));
+    expect(screen.queryByRole('switch', { name: 'Add the server to your tailnet' })).toBeNull();
+    second.unmount();
 
     tailscale = {
       connected: true,
+      installed: true,
       authKind: 'oauth',
       tailnet: '-',
       scopes: [],

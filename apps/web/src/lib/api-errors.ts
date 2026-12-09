@@ -171,6 +171,8 @@ export function errorCodeMessage(code: ErrorCode): string {
       return t('error.moduleOff');
     case 'module_dependency':
       return t('error.moduleDependency');
+    case 'tailscale_not_installed':
+      return t('error.tailscaleNotInstalled');
     default: {
       const exhaustive: never = code;
       return exhaustive;

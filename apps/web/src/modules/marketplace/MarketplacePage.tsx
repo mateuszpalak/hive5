@@ -5,7 +5,7 @@ import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, ListEmpty, ListGro
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemCard, ItemIcon, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
-import { canInstallMarketplaceKind, canManageInstallation, useMarketplaceActor } from './permissions';
+import { canInstallMarketplaceItem, canManageInstallation, useMarketplaceActor } from './permissions';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
 import { useMarketplaceTabs, type MarketplaceTab } from './tabs';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
@@ -237,7 +237,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
               meta={
                 <>
                   {i.updateAvailable &&
-                    (canInstallMarketplaceKind(actor.role, i.kind) ? (
+                    (canInstallMarketplaceItem(actor.role, i) ? (
                       <Button size="sm" variant="outline" icon={<ArrowUpCircle className="size-4" />} onClick={() => setUpdate(i)}>
                         {i.latestVersion}
                       </Button>

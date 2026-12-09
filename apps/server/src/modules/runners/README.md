@@ -62,6 +62,14 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   stored). The secret is sealed with `TokenBox` (purpose `hive-runner-tailscale`); OAuth access
   tokens are cached in memory per org until a minute before they expire. Only
   `https://api.tailscale.com` is called (`fetch` resolved at call time; tests stub it).
+  PLQ-637 (D86): the integration is the built-in Marketplace item `app:tailscale`
+  (`catalog/apps/tailscale`, `app.builtin`, no plugin code; admins only install, turn off or
+  uninstall it). Without an enabled installation `GET` answers `{connected: false, installed: false}`
+  and PUT, devices, auth keys and the install command's auth key refuse with
+  `tailscale_not_installed`; DELETE still deletes. `marketplace.uninstalled` deletes the stored
+  connection (audited as `runner.tailscale.disconnected`, system actor). On start, an org with a
+  stored connection and no installation gets one (actor: `connected_by`, else an owner); idempotent
+  (`test/runners-tailscale-marketplace.test.ts`).
 - **`/ws/runner` protocol v2** (`hub.ts`): server hello announces protocol 2 + features; runners
   without `protocol` in their hello speak v1. Per-run `seq` with `run.ack` (every 50 messages / 1 s
   / at `run.done`), duplicates ignored; `run.rejected` → failed run with a readable hint;

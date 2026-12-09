@@ -195,6 +195,13 @@ export class Integrations {
     return { enabled: row.enabled, settings: { ...row.settings, ...this.#secrets(row) }, source: 'automations', version: null, updatedAt: row.updatedAt };
   }
 
+  /** PLQ-637: an installed app built into the server (manifest `app.builtin`, no plugin code) */
+  async #isBuiltinApp(orgId: Id, slug: string): Promise<boolean> {
+    const manifest = (await this.#marketplace()?.getInstalledItem({ orgId, kind: 'app', slug }))?.manifest;
+    const app = manifest?.['app'];
+    return typeof app === 'object' && app !== null && !Array.isArray(app) && app['builtin'] === true;
+  }
+
   /** name/description/icon of an installed app whose plugin is not on this server */
   async #installedMeta(orgId: Id, slug: string): Promise<{ name?: string | undefined; description?: string | undefined; icon?: string | null | undefined }> {
     try {
@@ -325,6 +332,8 @@ export class Integrations {
     if (marketplace) {
       try {
         for (const i of await marketplace.getInstalled({ orgId, kind: 'app' })) {
+          // PLQ-637: a built-in app (e.g. Tailscale) has its own settings panel, not an integration card
+          if (await this.#isBuiltinApp(orgId, i.slug)) continue;
           slugs.add(i.slug);
           installed.set(i.slug, { enabled: i.enabled, version: i.version });
         }

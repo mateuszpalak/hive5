@@ -112,9 +112,11 @@ const errorCode = (r: { body: unknown }) => (r.body as { error?: { code?: string
 const connectOAuth = (extra: object = {}) => api<TailscaleStatus>('PUT', '/api/runners/tailscale', admin.token, { kind: 'oauth', clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, ...extra });
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['runners'] });
+  t = await createTestApp({ modules: ['runners', 'marketplace'] });
   admin = await t.login('ola@example.com', 'Ola'); // first user: org owner
   member = await t.login('piotr@example.com', 'Piotr');
+  // PLQ-637: the integration is the Marketplace item app:tailscale (runners-tailscale-marketplace.test.ts)
+  expect((await api('POST', '/api/marketplace/installations', admin.token, { kind: 'app', slug: 'tailscale' })).status).toBe(201);
 });
 
 afterAll(async () => {
@@ -133,7 +135,7 @@ afterEach(async () => {
 
 describe('Tailscale integration', () => {
   it('is off by default and only for admins', async () => {
-    expect((await api<TailscaleStatus>('GET', '/api/runners/tailscale', admin.token)).body).toEqual({ connected: false });
+    expect((await api<TailscaleStatus>('GET', '/api/runners/tailscale', admin.token)).body).toEqual({ connected: false, installed: true });
     for (const [method, url] of [
       ['GET', '/api/runners/tailscale'],
       ['PUT', '/api/runners/tailscale'],
@@ -320,7 +322,7 @@ describe('Tailscale integration', () => {
   it('disconnects', async () => {
     await connectOAuth();
     expect((await api('DELETE', '/api/runners/tailscale', admin.token)).status).toBe(204);
-    expect((await api<TailscaleStatus>('GET', '/api/runners/tailscale', admin.token)).body).toEqual({ connected: false });
+    expect((await api<TailscaleStatus>('GET', '/api/runners/tailscale', admin.token)).body).toEqual({ connected: false, installed: true });
     expect((await t.db`SELECT 1 FROM runner_tailscale_integrations`).length).toBe(0);
   });
 });
