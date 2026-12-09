@@ -39,7 +39,7 @@ export function AutomationsPage() {
 
   // the same project scope as the list
   const failing = (automations.data ?? []).filter((a) => scope.matches(a.projectId, { withUnscoped: true }) && a.lastStatus === 'failed').length;
-  const memberName = (id: string) => options.data?.members.find((m) => m.id === id)?.name;
+  const member = (id: string) => options.data?.members.find((m) => m.id === id);
 
   return (
     <div className="flex h-full flex-col">
@@ -114,7 +114,7 @@ export function AutomationsPage() {
                       automation={a}
                       triggerLabel={describeTrigger(a.trigger, options.data)}
                       projectName={projects.find((p) => p.id === a.projectId)?.name}
-                      ownerName={memberName(a.ownerId)}
+                      owner={member(a.ownerId)}
                       canEdit={a.ownerId === user.id || a.createdBy === user.id || hasRole('admin')}
                     />
                   ))}
@@ -129,17 +129,18 @@ export function AutomationsPage() {
   );
 }
 
-function AutomationRow({
+export function AutomationRow({
   automation: a,
   triggerLabel,
   projectName,
-  ownerName,
+  owner,
   canEdit,
 }: {
   automation: AutomationDef;
   triggerLabel: string;
   projectName: string | undefined;
-  ownerName: string | undefined;
+  /** PLQ-633: the owner's name and photo (the Google avatar), not just initials */
+  owner: { name: string; avatarUrl: string | null } | undefined;
   canEdit: boolean;
 }) {
   const save = useSaveAutomation();
@@ -187,9 +188,9 @@ function AutomationRow({
       meta={
         <>
           <span className="max-sm:hidden">{lastRun}</span>
-          {ownerName && (
-            <span className="hidden md:block" title={tr('runsOnBehalfOf2', { ownerName })}>
-              <Avatar name={ownerName} size="sm" />
+          {owner && (
+            <span className="hidden md:block" title={tr('runsOnBehalfOf2', { ownerName: owner.name })}>
+              <Avatar name={owner.name} src={owner.avatarUrl} size="sm" />
             </span>
           )}
           {canEdit ? (

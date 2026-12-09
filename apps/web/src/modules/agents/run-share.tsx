@@ -136,7 +136,7 @@ function RunShareDialog({ open, onClose, run, data }: { open: boolean; onClose: 
                         <Hash className="size-4" />
                       </span>
                     ) : (
-                      <Avatar name={name} size="sm" />
+                      <Avatar name={name} src={(s.userId && members.data?.members.find((m) => m.userId === s.userId)?.user.avatarUrl) || null} size="sm" />
                     )}
                     <span className="min-w-0 flex-1 truncate text-sm">{s.channelId ? `#${name}` : name}</span>
                     {data.canShare && (
