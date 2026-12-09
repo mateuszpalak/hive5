@@ -1,7 +1,8 @@
 import { handoffResponseSchema, handoffsResponseSchema, teamSettingsResponseSchema } from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DecideHandoffBody, HandoffStatus, TeamSettingsBody } from '@hive/contracts';
-import { api, teamKeys, useSession } from '@/shell';
+import { api, useSession } from '@/shell';
+import { teamKeys } from './HandoffDialog';
 import { teamMessages } from './messages';
 
 export function useHandoffs(box: 'incoming' | 'outgoing', statuses?: HandoffStatus[]) {

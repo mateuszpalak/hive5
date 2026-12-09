@@ -9,14 +9,26 @@ import { setLocalePreference } from '@/lib/i18n';
  * option is "Default: your preferred device" with a link to Settings → Devices.
  */
 
-const h = vi.hoisted(() => ({ get: vi.fn() }));
+const h = vi.hoisted(() => ({ get: vi.fn(), serverAgents: false }));
 vi.mock('@/lib/api', () => ({ api: { get: h.get }, ApiError: class extends Error {} }));
-vi.mock('./session', () => ({ useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => false }) }));
+vi.mock('@/app/session', () => ({ useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => false }) }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, search }: { children: ReactNode; search: { tab: string } }) => <a href={`/settings?tab=${search.tab}`}>{children}</a>,
 }));
 
 const { RunnerField, RunnerSelect } = await import('./RunnerSelect');
+const { registerModuleContributions } = await import('@/lib/provides');
+
+// PLQ-635: the agents module provides the server mode (D60 h2) and the sandbox warning; a stand-in here
+registerModuleContributions([
+  {
+    id: 'agents',
+    provides: {
+      useServerAgents: () => h.serverAgents,
+      ServerSandboxWarning: ({ target }) => (target === 'server' && h.serverAgents ? <p data-testid="server-sandbox-warning">No sandbox</p> : null),
+    },
+  },
+]);
 
 const devices = [
   { id: 'd1', name: 'Desk', online: true, ownerId: 'u1', revokedAt: null },
@@ -36,6 +48,7 @@ const options = () => Array.from(document.querySelectorAll('option')).map((o) =>
 
 afterEach(() => {
   cleanup();
+  h.serverAgents = false;
   setLocalePreference('pl');
 });
 
@@ -84,5 +97,29 @@ describe('RunnerSelect (D65)', () => {
     await screen.findByRole('option', { name: /Desk/ });
     expect(screen.getByRole('option', { name: 'Domyślnie: Twoje preferowane urządzenie' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Ustawienia → Urządzenia' })).toBeTruthy();
+  });
+});
+
+describe('RunnerSelect and the transitional server mode (PLQ-575, D60 h2)', () => {
+  it('does not offer the server while the mode is off; a stored server value shows as off', async () => {
+    setLocalePreference('en');
+    wrap(<RunnerSelect value="my-device" onChange={() => {}} />);
+    await screen.findByRole('option', { name: /Desk/ });
+    expect(options().map(([v]) => v)).toEqual(['', 'device:d1', 'device:d2']);
+    cleanup();
+
+    wrap(<RunnerSelect value="server" onChange={() => {}} />);
+    await screen.findByRole('option', { name: /Desk/ });
+    expect(options().map(([v]) => v)).toEqual(['', 'server', 'device:d1', 'device:d2']);
+    expect(screen.getByRole('option', { name: 'Hive5 server (off: runs on your device instead)' })).toBeTruthy();
+  });
+
+  it('offers the server while the mode is on, and the field keeps the "No sandbox" warning', async () => {
+    h.serverAgents = true;
+    wrap(<RunnerField label="Gdzie uruchomić" value="server" onChange={() => {}} />);
+    await screen.findByRole('option', { name: /Desk/ });
+    expect(options().map(([v]) => v)).toEqual(['', 'server', 'device:d1', 'device:d2']);
+    expect(screen.getByRole('option', { name: 'Serwer Hive5' })).toBeTruthy();
+    expect(screen.getByTestId('server-sandbox-warning')).toBeTruthy();
   });
 });

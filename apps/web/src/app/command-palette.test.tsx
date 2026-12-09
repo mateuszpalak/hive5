@@ -36,6 +36,20 @@ vi.mock('./session', () => ({
 import { CommandPaletteHost } from './CommandPalette';
 import { GlobalShortcuts } from './GlobalShortcuts';
 import { loadRecents } from '@/lib/recents';
+import { registerModuleContributions } from '@/lib/provides';
+// PLQ-635: the palette's channels, DMs, agents, messages, tasks, documents and workflows come from the
+// modules' palette sources, and Alt+↑/↓ / Esc from the chat module (this test covers the whole palette)
+import { ChatShortcuts, chatPaletteSources, useChatChannels, useChatDirectory } from '../modules/chat/palette';
+import { tasksPaletteSources } from '../modules/tasks/palette';
+import { knowledgePaletteSources } from '../modules/knowledge/palette';
+import { workflowsPaletteSources } from '../modules/workflows/palette';
+
+registerModuleContributions([
+  { id: 'chat', paletteSources: chatPaletteSources, provides: { useChatChannels, useChatDirectory } },
+  { id: 'knowledge', paletteSources: knowledgePaletteSources },
+  { id: 'tasks', paletteSources: tasksPaletteSources },
+  { id: 'workflows', paletteSources: workflowsPaletteSources },
+]);
 
 const channels = [
   { id: CH_GENERAL, kind: 'public', name: 'ogólny', isDefault: true, unread: 0, mentions: 0, lastMessageAt: null, createdAt: '2026-01-01T00:00:00Z' },
@@ -97,6 +111,7 @@ function renderShell() {
   return render(
     <QueryClientProvider client={qc}>
       <GlobalShortcuts />
+      <ChatShortcuts />
       <CommandPaletteHost />
     </QueryClientProvider>,
   );

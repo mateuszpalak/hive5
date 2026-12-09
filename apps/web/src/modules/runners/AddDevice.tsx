@@ -3,52 +3,35 @@ import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Download, Laptop, Server, Terminal, X } from 'lucide-react';
 import type { Device, DevicesResponse } from '@hive/contracts';
-import { api } from '@/lib/api';
-import { platform } from '@/platform';
-import { ModuleSlot } from '@/lib/slots';
+import { api, clearHostRunnerOffer, hostRunnerOffer, ModuleSlot, platform, useSession } from '@/shell';
 import { Badge, Button, cn, Collapse } from '@/ui';
-import { useSession } from './session';
-import { deviceSetupMessages } from './devices.messages';
+import { addDeviceMessages } from './add-device.messages';
 
-const { t } = deviceSetupMessages;
+const { t } = addDeviceMessages;
 
 /** PLQ-577 (D60): where the desktop app is downloaded (the landing page's download section). */
 export const DESKTOP_DOWNLOAD_URL = 'https://hive5.run/#get';
 
-/** set by the first-run admin setup (PLQ-527) so the first screen offers this host as a runner (h3) */
-const OFFER_HOST_KEY = 'hive5.offerHostRunner';
 const hiddenKey = (orgId: string, userId: string) => `hive5.addDeviceHidden.${orgId}.${userId}`;
 
-function readStorage(store: 'local' | 'session', key: string): string | null {
+function readHidden(key: string): boolean {
   try {
-    return (store === 'local' ? window.localStorage : window.sessionStorage).getItem(key);
+    return window.localStorage.getItem(key) === '1';
   } catch {
-    return null;
+    return false;
   }
 }
-function writeStorage(store: 'local' | 'session', key: string, value: string | null): void {
+function writeHidden(key: string): void {
   try {
-    const s = store === 'local' ? window.localStorage : window.sessionStorage;
-    if (value === null) s.removeItem(key);
-    else s.setItem(key, value);
+    window.localStorage.setItem(key, '1');
   } catch {
     // private mode / blocked storage: the card simply shows again
   }
 }
 
-/**
- * The first admin was just created: the next screen offers registering this host as their runner
- * (h3). `sshHost`: the SSH host the desktop's VPS wizard installed the server on (PLQ-588), which
- * the host card then uses instead of guessing it from the server address.
- */
-export function markOfferHostRunner(sshHost?: string): void {
-  writeStorage('session', OFFER_HOST_KEY, sshHost || '1');
-}
-
-/** the SSH host stored with the offer, if any */
+/** the SSH host stored with the first-run offer (`hostRunnerOffer` from '@/shell'), if any */
 function offeredSshHost(): string | undefined {
-  const value = readStorage('session', OFFER_HOST_KEY);
-  return value && value !== '1' ? value : undefined;
+  return hostRunnerOffer()?.sshHost;
 }
 
 /** Own devices that are not revoked (c1: only these run the person's agents). */
@@ -138,9 +121,9 @@ export function AddDeviceCard({ className }: { className?: string }) {
   const mine = useMyDevices();
   const navigate = useNavigate();
   const admin = hasRole('admin');
-  const [fresh] = useState(() => readStorage('session', OFFER_HOST_KEY) !== null);
+  const [fresh] = useState(() => hostRunnerOffer() !== null);
   const [sshHost] = useState(offeredSshHost);
-  const [hidden, setHidden] = useState(() => readStorage('local', hiddenKey(org.id, user.id)) === '1');
+  const [hidden, setHidden] = useState(() => readHidden(hiddenKey(org.id, user.id)));
   const [hostOpen, setHostOpen] = useState(fresh && admin);
   const hasDevice = Boolean(mine && mine.length > 0);
   // PLQ-580: the host steps stay on screen after the host connects (the provider login comes next)
@@ -150,7 +133,7 @@ export function AddDeviceCard({ className }: { className?: string }) {
   }, [admin, hostOpen, mine, hasDevice]);
   // the offer is shown once: a device was added, or the person saw it
   useEffect(() => {
-    if (fresh && hasDevice) writeStorage('session', OFFER_HOST_KEY, null);
+    if (fresh && hasDevice) clearHostRunnerOffer();
   }, [fresh, hasDevice]);
   if (!mine) return null;
   if (hasDevice) {
@@ -170,8 +153,8 @@ export function AddDeviceCard({ className }: { className?: string }) {
   if (hidden && !fresh) return null;
   const desktop = platform.kind === 'desktop';
   const hide = () => {
-    writeStorage('local', hiddenKey(org.id, user.id), '1');
-    writeStorage('session', OFFER_HOST_KEY, null);
+    writeHidden(hiddenKey(org.id, user.id));
+    clearHostRunnerOffer();
     setHidden(true);
   };
   return (

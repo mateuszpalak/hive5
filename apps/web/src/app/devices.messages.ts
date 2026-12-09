@@ -1,27 +1,12 @@
 import { defineMessages } from '@/lib/i18n';
 
 /**
- * PLQ-577 (D60): the shared "Add a device" card, the "this server's host" runner steps (h3) and the
- * "waiting for a device" notice (a1) used by the run page, chat, workflow steps and automations.
+ * PLQ-577 (D60): the "waiting for a device" notice (a1) used by the run page, chat, workflow steps
+ * and automations. The "Add a device" card and hint belong to the runners module (PLQ-635).
  */
 export const deviceSetupMessages = defineMessages(
   'deviceSetup',
   {
-    'card.title': 'Add a device to run agents',
-    'card.body': 'Agents run only on your own devices: the Hive5 app on your computer or your own server (VPS). The Hive5 server keeps the data and does not run agents.',
-    'card.readyTitle': 'Your Hive5 server is ready',
-    'card.readyBody': "Agents run only on devices, never inside the server. Add a device for yourself, for example this server's own host.",
-    'card.hide': 'Hide',
-    'card.hideLabel': 'Hide "Add a device"',
-    'option.desktop': 'Download the desktop app',
-    'option.desktopHelp': 'macOS, Windows and Linux. It runs agents on your computer in a sandbox.',
-    'option.thisComputer': 'Use this computer',
-    'option.thisComputerHelp': 'Turn on the runner of this Hive5 app in Settings → Devices.',
-    'option.vps': 'Add server (VPS)',
-    'option.vpsHelp': 'Your own Linux server keeps working when your laptop sleeps.',
-    'option.host': "Run agents on this server's host",
-    'option.hostHelp': 'For a self-hosted install: install the runner on the host, outside Docker, as your device.',
-    'host.title': 'Register this host as your runner',
     'wait.chipWaiting': 'Waiting for a device',
     'wait.chipBlocked': 'No device',
     'wait.left': 'It waits {left} more (until {time}), then it stops and you can hand it off.',
@@ -32,24 +17,8 @@ export const deviceSetupMessages = defineMessages(
     'left.minutes': { one: '{count} minute', other: '{count} minutes' },
     'left.hours': { one: '{count} h', other: '{count} h' },
     'left.hoursMinutes': '{hours} h {minutes} min',
-    'noDevice.inline': 'You have no device that can run agents.',
   },
   {
-    'card.title': 'Dodaj urządzenie, na którym działają agenty',
-    'card.body': 'Agenty działają tylko na Twoich urządzeniach: w aplikacji Hive5 na komputerze albo na Twoim serwerze (VPS). Serwer Hive5 przechowuje dane i nie uruchamia agentów.',
-    'card.readyTitle': 'Twój serwer Hive5 jest gotowy',
-    'card.readyBody': 'Agenty działają tylko na urządzeniach, nigdy wewnątrz serwera. Dodaj swoje urządzenie, na przykład host tego serwera.',
-    'card.hide': 'Ukryj',
-    'card.hideLabel': 'Ukryj „Dodaj urządzenie”',
-    'option.desktop': 'Pobierz aplikację desktop',
-    'option.desktopHelp': 'macOS, Windows i Linux. Uruchamia agenty na Twoim komputerze w sandboxie.',
-    'option.thisComputer': 'Użyj tego komputera',
-    'option.thisComputerHelp': 'Włącz runner tej aplikacji Hive5 w Ustawienia → Urządzenia.',
-    'option.vps': 'Dodaj serwer (VPS)',
-    'option.vpsHelp': 'Twój własny serwer z Linuxem działa także wtedy, gdy laptop śpi.',
-    'option.host': 'Uruchamiaj agenty na hoście tego serwera',
-    'option.hostHelp': 'Dla instalacji self-hosted: zainstaluj runner na hoście, poza Dockerem, jako swoje urządzenie.',
-    'host.title': 'Zarejestruj ten host jako swój runner',
     'wait.chipWaiting': 'Czeka na urządzenie',
     'wait.chipBlocked': 'Brak urządzenia',
     'wait.left': 'Czeka jeszcze {left} (do {time}), potem się zatrzyma i będzie można go przekazać.',
@@ -60,6 +29,5 @@ export const deviceSetupMessages = defineMessages(
     'left.minutes': { one: '{count} minutę', few: '{count} minuty', many: '{count} minut', other: '{count} minuty' },
     'left.hours': { one: '{count} godz.', few: '{count} godz.', many: '{count} godz.', other: '{count} godz.' },
     'left.hoursMinutes': '{hours} godz. {minutes} min',
-    'noDevice.inline': 'Nie masz urządzenia, które może uruchamiać agenty.',
   },
 );
