@@ -5,13 +5,14 @@ import { freeText, parseChatSearch } from '@hive/contracts';
 import type { PaletteCommand, PaletteSourceInput } from '@/module-api';
 import { useRegisteredPaletteCommands, openShortcutsHelp } from '@/lib/commands';
 import { GROUP, type PaletteItem } from '@/lib/palette';
-import { paletteSources } from '@/lib/provides';
+import { paletteSourceModule, paletteSources } from '@/lib/provides';
+import { useModulesOff } from '@/lib/org-modules';
 import type { ThemePreference } from '@hive/contracts';
 import { useTheme } from '@/lib/theme';
 import { hasSearchInput, type ChatSearchQuery } from '@/lib/search-chips';
 import { webModules } from './modules';
 import { useSession } from './session';
-import { allNavItems } from './TopNav';
+import { useNavItems } from './TopNav';
 import { type LocalePreference } from '@/lib/i18n';
 import { shellMessages } from './messages';
 import { whatsNewMessages } from './whats-new/messages';
@@ -50,6 +51,20 @@ export const SETTINGS_PAGES: { tab: 'profile' | 'appearance' | 'notifications' |
   { tab: 'experimental', keywords: ['podgląd', 'preview', 'beta'], icon: FlaskConical },
 ];
 
+const NO_ITEMS: PaletteItem[] = [];
+
+/**
+ * PLQ-639 (D86): run the sources of one mode. A source of a module switched off in the org still
+ * runs (the hook order stays fixed) but closed, so it fetches nothing, and its items are dropped.
+ */
+function useSourceResults(mode: 'search' | 'new-message', input: PaletteSourceInput, off: ReadonlySet<string>) {
+  return paletteSources(mode).map((source) => {
+    const on = !off.has(paletteSourceModule(source) ?? '');
+    const r = source.useItems(on ? input : { ...input, open: false, remote: false, messageQuery: null });
+    return on ? r : { items: NO_ITEMS, searching: false };
+  });
+}
+
 export interface PaletteData {
   items: PaletteItem[];
   /** remote searches still running for the current query */
@@ -66,6 +81,9 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
   const [, setTheme] = useTheme();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const registered = useRegisteredPaletteCommands();
+  // PLQ-639 (D86): pages, commands and sources of modules switched off in the org are left out
+  const off = useModulesOff();
+  const navItems = useNavItems();
 
   // operators (`from:@ala has:link`) only narrow the message results; the rest searches the words
   const words = useMemo(() => freeText(parseChatSearch(query)), [query]);
@@ -78,17 +96,20 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
 
   // PLQ-635: the module sources; the list is fixed at startup, so the hooks run in the same order every render
   const input: PaletteSourceInput = { open, query: q, remote: remoteOn, messageQuery: messagesOn ? messageQuery : null, filtered, pathname };
-  const results = paletteSources('search').map((source) => source.useItems(input));
+  const results = useSourceResults('search', input, off);
   const sourceLists = results.map((r) => r.items);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one dependency per source (each memoizes its items; fixed length)
   const sourceItems = useMemo(() => sourceLists.flat(), sourceLists);
 
-  const moduleCommands = useMemo<PaletteCommand[]>(() => webModules.flatMap((m) => [...(m.navItems ?? []).flatMap((n) => n.commands ?? []), ...(m.paletteCommands ?? [])]), []);
+  const moduleCommands = useMemo<PaletteCommand[]>(
+    () => webModules.filter((m) => !off.has(m.id)).flatMap((m) => [...(m.navItems ?? []).flatMap((n) => n.commands ?? []), ...(m.paletteCommands ?? [])]),
+    [off],
+  );
 
   const local = useMemo<PaletteItem[]>(() => {
     // the module items that are not commands first (channels, DMs, agents, workflows …)
     const out: PaletteItem[] = sourceItems.filter((i) => i.kind !== 'command');
-    for (const n of allNavItems) out.push({ key: `page:${n.to}`, kind: 'page', label: n.label, group: GROUP.pages, to: n.to, icon: n.icon, ...(n.shortLabel ? { keywords: [n.shortLabel] } : {}) });
+    for (const n of navItems) out.push({ key: `page:${n.to}`, kind: 'page', label: n.label, group: GROUP.pages, to: n.to, icon: n.icon, ...(n.shortLabel ? { keywords: [n.shortLabel] } : {}) });
     // PLQ-467: my own profile page (the one others see, with "Edit profile")
     out.push({
       key: 'page:me',
@@ -193,7 +214,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
         );
     for (const c of [...moduleCommands, ...registered]) if (!c.minRole || hasRole(c.minRole)) out.push(cmd(c));
     return out;
-  }, [sourceItems, user.id, user.name, user.email, projects, project, orgs, org.id, moduleCommands, registered, extraCommands, hasRole, setOrg, setProject, setTheme, updateSettings]);
+  }, [sourceItems, navItems, user.id, user.name, user.email, projects, project, orgs, org.id, moduleCommands, registered, extraCommands, hasRole, setOrg, setProject, setTheme, updateSettings]);
 
   const searching = (remoteOn && q !== words.trim()) || (messagesOn && messageKey !== JSON.stringify(messageFilters ?? { q })) || results.some((r) => r.searching);
   return { items: local, searching };
@@ -203,7 +224,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
 export function useNewMessageItems(open: boolean): PaletteItem[] {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const input: PaletteSourceInput = { open, query: '', remote: false, messageQuery: null, filtered: false, pathname };
-  const results = paletteSources('new-message').map((source) => source.useItems(input));
+  const results = useSourceResults('new-message', input, useModulesOff());
   const lists = results.map((r) => r.items);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one dependency per source (fixed length)
   return useMemo(() => lists.flat(), lists);

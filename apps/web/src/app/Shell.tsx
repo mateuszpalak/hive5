@@ -10,10 +10,12 @@ import { useSyncedTheme } from '@/lib/theme';
 import { useSyncedLocale } from '@/lib/i18n';
 import { platform } from '@/platform';
 import { toast, usePresence } from '@/ui';
+import { useModulesOff } from '@/lib/org-modules';
 import { moduleBackgrounds } from './modules';
+import { ModuleRouteGate } from './ModuleOffPage';
 import { useSession } from './session';
 import { DrawerSidebar, Sidebar } from './Sidebar';
-import { allNavItems, BottomNav, TopNav } from './TopNav';
+import { BottomNav, TopNav, useNavItems } from './TopNav';
 import { TopBar } from './TopBar';
 import { shellMessages } from './messages';
 import { activeNavItem, useSidebarCollapsed } from './shell-layout';
@@ -72,8 +74,6 @@ function NotificationBridge() {
   return null;
 }
 
-const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
-
 /**
  * Authenticated app layout.
  *
@@ -103,7 +103,11 @@ export function Shell() {
   const drawerPresence = usePresence(drawer);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
-  const active = activeNavItem(pathname, allNavItems);
+  // PLQ-639 (D86): sections, backgrounds and pages of modules switched off in the org are left out
+  const off = useModulesOff();
+  const navItems = useNavItems();
+  const active = activeNavItem(pathname, navItems);
+  const chatItem = navItems.find((i) => i.to === '/chat') ?? null;
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
 
   return (
@@ -126,7 +130,7 @@ export function Shell() {
         {drawerPresence.mounted && (
           <div ref={drawerPresence.ref} inert={!drawer} className="fixed inset-0 z-40 md:hidden">
             <div data-state={drawerPresence.state} className="absolute inset-0 motion-fade bg-black/50" onClick={() => setDrawer(false)} />
-            <DrawerSidebar item={active} chat={CHAT_ITEM} state={drawerPresence.state} className="relative z-10 motion-drawer-left shadow-pop safe-area-pad" />
+            <DrawerSidebar item={active} chat={chatItem} state={drawerPresence.state} className="relative z-10 motion-drawer-left shadow-pop safe-area-pad" />
           </div>
         )}
         {/* the content plane: flat and opaque, one tone lighter than the chrome; that tone is the only separation (no frame, no shadow) */}
@@ -138,7 +142,9 @@ export function Shell() {
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             {/* no permanent view-transition-name: styles.css names it `hive-page` only during a route transition */}
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-bg outline-none">
-              <Outlet />
+              <ModuleRouteGate>
+                <Outlet />
+              </ModuleRouteGate>
             </main>
           </div>
           <StatusBar />
@@ -153,9 +159,11 @@ export function Shell() {
       <WhatsNewHost />
       <ProfileCardHost />
       <RecentsTracker />
-      {moduleBackgrounds.map(({ id, Component }) => (
-        <Component key={id} />
-      ))}
+      {moduleBackgrounds
+        .filter(({ id }) => !off.has(id))
+        .map(({ id, Component }) => (
+          <Component key={id} />
+        ))}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   type WsServerMessage,
 } from '@hive/contracts';
 import { platform } from '@/platform';
+import { orgModules } from './org-modules';
 import { serverContract } from './server-contract';
 
 export type WsStatus = 'idle' | 'connecting' | 'open' | 'closed';
@@ -183,6 +184,8 @@ export class WsClient {
         this.connectionId = msg.connectionId;
         // PLQ-421: compared on every connect: a reconnect may land on an updated server
         serverContract.announce(msg);
+        // PLQ-639 (D86): the modules switched off in each org of the connection (absent on older servers)
+        orgModules.announce(msg.modulesOff);
         this.#presence = new Map(msg.online.map((o) => [o.userId, o.status]));
         this.#presence.set(msg.userId, 'online');
         this.#emitPresence();
@@ -201,6 +204,8 @@ export class WsClient {
         break;
       }
       case 'event':
+        // PLQ-639 (D86): an admin switched a module; kept here so the state is current before any listener runs
+        if (msg.type === 'modules.changed') orgModules.setStates(msg.payload.orgId, msg.payload.modules);
         for (const l of this.#eventListeners.get(msg.type) ?? []) l(msg.payload, msg.ts);
         break;
     }
