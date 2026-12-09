@@ -109,7 +109,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
     if (window.recorded && !window.endsAt) return false;
     const provider = run.provider || 'claude';
     const key = run.context['conversationKey'];
-    if (typeof key === 'string' && (await repo.findConversationSession(db, run.agentId, payerId, key, provider))) return true;
+    if (typeof key === 'string' && (await repo.findConversationSession(db, run.agentId, payerId, key, provider, run.runner))) return true;
     return Boolean(await repo.findRunSession(db, run.id, { agentId: run.agentId, executorId: payerId, provider }));
   }
 

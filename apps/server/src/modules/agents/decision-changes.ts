@@ -457,7 +457,7 @@ export class DecisionChanges {
   async #sessionOf(run: AgentRunDetails, clickerId: Id, provider: string): Promise<boolean> {
     const { db } = this.#ctx;
     const key = run.context['conversationKey'];
-    if (typeof key === 'string' && (await repo.findConversationSession(db, run.agentId, clickerId, key, provider))) return true;
+    if (typeof key === 'string' && (await repo.findConversationSession(db, run.agentId, clickerId, key, provider, run.runner))) return true;
     return Boolean(await repo.findRunSession(db, run.id, { agentId: run.agentId, executorId: clickerId, provider }));
   }
 
