@@ -251,6 +251,18 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return { conversation: await chat.conversations.update(user.id, id, stripUndefined(patch)) };
   });
 
+  // PLQ-638 (D88): delete a tab for good (only the person alone with agents in the DM)
+  app.delete('/conversations/:id', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const existing = await chat.conversations.get(id);
+    if (!existing) throw notFound(sm('conversationNotFound'));
+    await loadChannel(user.id, org.id, existing.channelId);
+    await chat.conversations.remove(user.id, id);
+    reply.code(204);
+  });
+
   // PLQ-436: "Continue in Hive5": an imported Claude Code conversation goes on with the agent
   app.post('/conversations/:id/continue', member, async (req) => {
     const org = auth.org(req);

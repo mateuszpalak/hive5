@@ -5,6 +5,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { getRunLongFlow, listDecisions, recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
+import { eraseConversationRuns } from './conversation-erase.ts';
 import type { Egress } from './egress.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
@@ -103,6 +104,8 @@ export function createAgentsService(
     async cancelRun(runId: Id, reason?: string) {
       await runs.cancel(runId, reason);
     },
+    // PLQ-638 (D88): a deleted chat conversation tab takes the content of its runs with it
+    eraseConversationRuns: (input) => eraseConversationRuns(ctx, input),
     async steerRun(runId: Id, text: string, author: { id: Id; name: string }) {
       await runs.steer(runId, text, author);
     },

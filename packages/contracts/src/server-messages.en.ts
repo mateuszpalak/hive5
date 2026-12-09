@@ -291,6 +291,8 @@ export const SERVER_MESSAGES_EN = {
   conversationArchived: 'The conversation is archived',
   conversationNotImported: 'This conversation was not imported',
   onlyPersonWhoImportedConversationContinue: 'Only the person who imported the conversation can continue it',
+  conversationDeleteOnlyAlone: 'A conversation can be deleted only when you are the only person in it',
+  conversationRunActive: 'An agent is still working in this conversation. Stop it first, then delete the conversation',
   channelNamedNotFound: 'Channel #{name} not found',
   decisionRequestNotFound: 'Decision request not found',
   tokenBoundOnlyChannelNotDirect: 'A token can be bound only to a channel, not to a direct conversation',

@@ -2577,3 +2577,38 @@ follows in code and product), **links**.
   Tailscale from the Marketplace (PLQ-637). Public routes outside `/api/<id>` (A2A cards,
   webhooks) check the switch in their module's own PR.
 - **Links:** PLQ-624, PLQ-636, PLQ-637, D4, D24, D46, D51, D54, D60, D74, D76.
+
+<a id="d88"></a>
+## D88 (2026-12-10) A conversation with an agent can be deleted, only by the person alone in it
+
+- **Status:** proposed in PLQ-638 (the conservative proposal of the issue); **waiting for the
+  owner's confirmation in the pull request**.
+- **Context:** PLQ-638, owner report (2026-12-10): the tab menu of an agent conversation
+  ("<Agent> · Main", "+", the "Archived" section) only archives a conversation; nothing deletes one.
+  The server had only `PATCH /api/chat/conversations/:id` (`archived`, `hidden`).
+- **Decision:**
+  - **Who:** "Delete" exists only for a conversation tab of a DM / group DM where the caller is the
+    **only person**; the other members are agents. A conversation with another person, a channel,
+    and another person's conversation are refused (the menu does not offer it); archive and close
+    stay as they are there (D14: DM membership is identity, nobody deletes history others share).
+  - **What:** the tab, its messages and thread replies, their attachments (the stored bytes when
+    nothing else uses them), its decision requests, and the content of its agent runs: prompt,
+    result, error, transcript, tool output, approvals, plans, decisions, diff comments, shares,
+    and the device session of the run ("End", D67). The main tab ("Main") is the DM itself and is
+    not deleted.
+  - **What stays:** the run rows with their status, times, people, provider and model, and their
+    usage and cost (`agent_turn_usage`), so admins keep seeing usage and cost (D11). They keep
+    only where they belong (the DM channel, so they stay private runs; the project; the trigger),
+    not the conversation.
+  - **A working agent:** the delete is **refused** (409 `conflict`, key `conversationRunActive`, "Stop it first")
+    while a run of the conversation has not finished; nothing is deleted then. It does not stop the
+    run on its own.
+  - **Confirmation:** the app asks first and says it cannot be undone.
+  - **Audit:** `chat.conversation.delete` with counts only (messages, attachments, runs), no content.
+  - Run content goes through the agents service (`AgentsService.eraseConversationRuns`); the chat
+    module never touches agent tables.
+- **Consequences:** `DELETE /api/chat/conversations/:id`, the `chat.conversation.deleted` event,
+  "Delete conversation…" in the tab menu and on archived entries. No migration. Not covered yet:
+  agent memories written from the conversation (D66), handoffs that quote it, and result review
+  snapshots in a repository stay; a follow-up decides about them.
+- **Links:** PLQ-638, D9, D11, D14, D66, D67.

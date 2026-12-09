@@ -112,6 +112,8 @@ export interface HiveEventMap {
   /** PLQ-407: a tab of a private conversation was created / renamed / archived / closed by me */
   'chat.conversation.created': { conversation: ChatConversation };
   'chat.conversation.updated': { conversation: ChatConversation };
+  /** PLQ-638 (D88): a tab was deleted for good with its messages and the content of its runs */
+  'chat.conversation.deleted': { channelId: Id; conversationId: Id };
 
   'agent.deleted': { agentId: Id; orgId: Id };
   'agent.approval.requested': { approval: AgentApproval };
