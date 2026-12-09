@@ -8,6 +8,10 @@ const MAC = '11111111-1111-4111-8111-111111111111';
 const VPS = '22222222-2222-4222-8222-222222222222';
 const BOBS = '33333333-3333-4333-8333-333333333333';
 let repos: { id: string; name: string; primary?: boolean }[] = [];
+/** PLQ-620: what my devices reported about their Claude login */
+let claudeDevices: { deviceId: string; name: string; online: boolean; loggedIn: boolean | null; account?: { email: string }; checkedAt: null }[] = [];
+
+vi.mock('./api', () => ({ useProviderStatus: () => ({ data: { provider: 'claude', connected: true, checkedAt: '', source: 'devices', devices: claudeDevices } }) }));
 
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
@@ -53,6 +57,7 @@ beforeEach(() => {
     { id: 'r-web', name: 'shop-web', primary: true },
     { id: 'r-api', name: 'shop-api' },
   ];
+  claudeDevices = [];
   setLocalePreference('en');
 });
 afterEach(() => {
@@ -114,5 +119,25 @@ describe('D83: the composer context row', () => {
   it('nothing when I cannot write here', () => {
     const { container } = render(<ComposerContextRow {...props({ canWrite: false })} />);
     expect(container.textContent).toBe('');
+  });
+
+  it('PLQ-620 (D85): with two Claude accounts on my devices, the device says which one pays', () => {
+    const login = (deviceId: string, name: string, email: string) => ({ deviceId, name, online: true, loggedIn: true, account: { email }, checkedAt: null });
+    claudeDevices = [login(MAC, 'MacBook', 'me@work.example'), login(VPS, 'VPS', 'me@home.example')];
+    render(<ComposerContextRow {...props()} />);
+    expect(screen.queryByTestId('context-device-account')).toBeNull(); // "Preferred device": no device chosen
+    fireEvent.click(screen.getByTestId('context-device'));
+    expect(screen.getByRole('menuitem', { name: /VPS/ }).textContent).toContain('me@home.example');
+    fireEvent.click(screen.getByRole('menuitem', { name: /VPS/ }));
+    expect(screen.getByTestId('context-device-account').textContent).toBe('me@home.example');
+    expect(screen.getByTestId('context-device').getAttribute('title')).toBe('Runs on VPS pay from the Claude account me@home.example');
+  });
+
+  it('PLQ-620: one Claude account on all my devices is not repeated next to the device', () => {
+    claudeDevices = [MAC, VPS].map((deviceId) => ({ deviceId, name: deviceId, online: true, loggedIn: true, account: { email: 'me@work.example' }, checkedAt: null }));
+    render(<ComposerContextRow {...props()} />);
+    fireEvent.click(screen.getByTestId('context-device'));
+    fireEvent.click(screen.getByRole('menuitem', { name: /MacBook/ }));
+    expect(screen.queryByTestId('context-device-account')).toBeNull();
   });
 });

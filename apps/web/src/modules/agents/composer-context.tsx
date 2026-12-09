@@ -3,7 +3,9 @@ import { ChevronDown, FolderGit2, FolderKanban, Laptop } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { composerOptions, useProjectRepos, useRunnerDeviceList, useServerCapability, useSession, type ComposerToolsSlotProps } from '@/shell';
 import { cn, Menu, type MenuItem } from '@/ui';
+import { useProviderStatus } from './api';
 import { composerMessages } from './composer.messages';
+import { accountShownFor, deviceAccounts } from './device-accounts';
 
 const { t } = composerMessages;
 
@@ -132,6 +134,11 @@ export function WhereRow({
 }) {
   const device = devices.find((d) => `device:${d.id}` === runnerTarget);
   const repo = repos.find((r) => r.id === repoId);
+  // PLQ-620 (D85): with more than one Claude account on my devices, say which one a device pays from
+  const claude = useProviderStatus('claude', devices.length > 0);
+  const accounts = deviceAccounts(claude.data?.devices ?? []);
+  const accountOf = (id: Id | undefined) => accountShownFor(accounts, id);
+  const account = accountOf(device?.id);
   const parts: ReactNode[] = [];
   if (project)
     parts.push(
@@ -165,16 +172,27 @@ export function WhereRow({
       { label: t('devicePreferred'), hint: t('devicePreferredHint'), onSelect: () => onDevice(undefined) },
       { type: 'separator' },
       ...(server ? [{ label: server.label, onSelect: () => onDevice('server') }] : []),
-      ...devices.map((d) => ({ label: d.name, hint: d.online ? t('online') : t('offline'), onSelect: () => onDevice(`device:${d.id}`) })),
+      ...devices.map((d) => ({ label: d.name, hint: [accountOf(d.id), d.online ? t('online') : t('offline')].filter(Boolean).join(' · '), onSelect: () => onDevice(`device:${d.id}`) })),
     ];
     parts.push(
       <Menu
         key="device"
         items={items}
         trigger={(p) => (
-          <button type="button" {...p} className={TRIGGER} title={t('deviceTitle')} data-testid="context-device">
+          <button
+            type="button"
+            {...p}
+            className={cn(TRIGGER, account && 'max-w-80')}
+            title={device && account ? t('deviceAccountTitle', { device: device.name, email: account }) : t('deviceTitle')}
+            data-testid="context-device"
+          >
             <Laptop aria-hidden />
             <span className="truncate">{device ? device.name : runnerTarget === 'server' && server ? server.label : t('devicePreferred')}</span>
+            {account && (
+              <span className="min-w-0 truncate text-subtle" data-testid="context-device-account">
+                {account}
+              </span>
+            )}
             {device && !device.online && <span className="text-subtle">{t('offline')}</span>}
             <ChevronDown aria-hidden />
           </button>

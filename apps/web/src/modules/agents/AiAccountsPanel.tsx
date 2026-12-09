@@ -5,6 +5,7 @@ import { ArrowRight, Check, CircleHelp, Copy, Download, ExternalLink, Laptop, Re
 import { platform, slotEntries, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Dialog, Field, Input, LimitMeter, ListEmpty, ListGroup, ListRow, ListSection, Spinner, toast } from '@/ui';
 import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useRemoveServerLogins, useServerLogins, useUpdateProvider } from './api';
+import { deviceAccounts, type DeviceAccount } from './device-accounts';
 import { relativeTime } from './format';
 import type { ProviderAccountStatus, ProviderInfo, ProviderLimits, ProviderLoginStart } from './types';
 import { profileMessages } from './profile.messages';
@@ -211,9 +212,13 @@ export function limitsSource(limits: ProviderLimits): string {
   return tr('accounts.readAt', { when });
 }
 
-function Limits({ provider, fromDevices }: { provider: ProviderInfo; fromDevices: boolean }) {
+/**
+ * The provider's limits. `account` (PLQ-620, D85): when the person's devices use different accounts,
+ * one block per account with the reading of that account (its first device names it).
+ */
+function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fromDevices: boolean; account?: DeviceAccount }) {
   const qc = useQueryClient();
-  const limits = useProviderLimits(provider.id, true);
+  const limits = useProviderLimits(provider.id, true, account?.devices[0]?.deviceId);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
@@ -228,10 +233,11 @@ function Limits({ provider, fromDevices }: { provider: ProviderInfo; fromDevices
   return (
     <div className="space-y-2">
       <SubHeading
-        title={tr('accounts.limits')}
+        title={account ? tr('accounts.accountLimits', { email: account.email }) : tr('accounts.limits')}
+        {...(account ? { hint: tr('accounts.accountDevices', { devices: account.devices.map((d) => d.name).join(', ') }) } : {})}
         actions={
           // D60: device readings arrive with the device's runs; the server has nothing to re-read
-          fromDevices ? undefined : (
+          fromDevices || account ? undefined : (
             <Button variant="ghost" icon={<RefreshCw className={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'} />} onClick={() => void refresh()} disabled={refreshing}>
               {tr('refresh')}
             </Button>
@@ -414,6 +420,9 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
   const s = status.data;
   /** D60: the person's devices answer; the server keeps no login (outside the transitional mode) */
   const fromDevices = s?.source === 'devices';
+  /** PLQ-620 (D85): the accounts my devices are signed in to; more than one is normal */
+  const accounts = deviceAccounts(s?.devices ?? []);
+  const manyAccounts = accounts.length > 1;
 
   if (!provider.available) {
     return (
@@ -439,6 +448,10 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
         line={
           status.isLoading ? (
             tr('accounts.checking')
+          ) : s?.connected && manyAccounts ? (
+            <span title={tr('accounts.accountsHint')}>
+              {tr('accounts.accountsCount', { count: accounts.length, provider: provider.name })}: {accounts.map((a) => a.email).join(', ')}
+            </span>
           ) : s?.connected ? (
             <>
               {s.account?.email ?? tr('accounts.accountConnected')}
@@ -503,7 +516,10 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
 
       {s && (fromDevices || (s.devices?.length ?? 0) > 0) && <DeviceLogins provider={provider} status={s} />}
 
-      {s?.connected && <Limits provider={provider} fromDevices={fromDevices} />}
+      {s?.connected && manyAccounts && <p className="text-sm text-pretty text-muted">{tr('accounts.accountsHint')}</p>}
+
+      {s?.connected &&
+        (manyAccounts ? accounts.map((a) => <Limits key={a.email} provider={provider} fromDevices={fromDevices} account={a} />) : <Limits provider={provider} fromDevices={fromDevices} />)}
 
       {s && <ServerLoginNotice provider={provider} status={s} />}
 
