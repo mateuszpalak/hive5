@@ -8,6 +8,8 @@ import { KNOWLEDGE_CONTENT, KnowledgeHeader, ListSection } from './components';
 import { timeAgo } from './labels';
 import type { DocSummary } from './types';
 import { knowledgeMessages } from './messages';
+import { MarketplaceRulesDialog } from './MarketplaceRulesDialog';
+import { copiedSlugs } from './marketplace-rules';
 
 const { t: tr } = knowledgeMessages;
 
@@ -18,6 +20,7 @@ export function RulesPage() {
   const effective = current && projects.some((p) => p.id === current.id) ? current.id : null;
   const rules = useRules(effective);
   const navigate = useNavigate();
+  const [picking, setPicking] = useState(false);
   useWsEvent('knowledge.rules.changed', () => void queryClient.invalidateQueries({ queryKey: [...kKeys.org(org.id), 'rules'] }));
 
   const header = <KnowledgeHeader section="rules" title={tr('projectRules')} description={current ? tr('theRulesOfTheOrganization', { name: current.name }) : tr('theRulesOfTheOrganization2')} />;
@@ -53,13 +56,10 @@ export function RulesPage() {
                 description={tr('specificToThisProjectThey')}
                 actions={
                   rules.data.canManage && (
-                    <Button
-                      variant="primary"
-                      icon={<Plus className="size-4" />}
-                      onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'project', projectId: effective, type: 'guideline' } as never })}
-                    >
-                      {tr('addRule')}
-                    </Button>
+                    <RuleActions
+                      onMarketplace={() => setPicking(true)}
+                      onNew={() => void navigate({ to: '/knowledge/new', search: { scope: 'project', projectId: effective, type: 'guideline' } as never })}
+                    />
                   )
                 }
               >
@@ -69,11 +69,34 @@ export function RulesPage() {
               <OrgGuidelines projectId={effective} rules={rules.data.orgGuidelines} canManage={rules.data.canManage} />
 
               <PreviewCard text={rules.data.text} />
+              {rules.data.canManage && current && (
+                <MarketplaceRulesDialog open={picking} onClose={() => setPicking(false)} projectId={effective} projectName={current.name} projectRules={rules.data.projectRules} />
+              )}
             </div>
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * PLQ-634: the same two actions, words and style on both sections: "Marketplace" (a project gets a
+ * copy of the rule, the org installs it) and "New". `onNew` is left out for people who may not
+ * write rules of that scope.
+ */
+export function RuleActions({ onMarketplace, onNew }: { onMarketplace: () => void; onNew?: () => void }) {
+  return (
+    <>
+      <Button variant="outline" icon={<Store className="size-4" />} onClick={onMarketplace}>
+        {tr('marketplace')}
+      </Button>
+      {onNew && (
+        <Button variant="outline" icon={<Plus className="size-4" />} onClick={onNew}>
+          {tr('new')}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -98,9 +121,9 @@ function RuleRow({ doc, trailing, muted }: { doc: DocSummary; trailing?: ReactNo
       leading={<ScrollText className="text-muted" />}
       title={doc.title}
       titleExtra={
-        doc.source === 'marketplace' && (
+        (doc.source === 'marketplace' || copiedSlugs([doc]).size > 0) && (
           <Badge>
-            <Store className="size-3" /> Marketplace
+            <Store className="size-3" /> {tr('marketplace')}
           </Badge>
         )
       }
@@ -131,16 +154,10 @@ function OrgGuidelines({ projectId, rules, canManage }: { projectId: string; rul
       }
       description={tr('rulesOfTheWholeOrganization')}
       actions={
-        <>
-          <Button variant="outline" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace' })}>
-            Marketplace
-          </Button>
-          {hasRole('admin') && (
-            <Button variant="outline" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never })}>
-              {tr('new')}
-            </Button>
-          )}
-        </>
+        <RuleActions
+          onMarketplace={() => void navigate({ to: '/marketplace', search: { tab: 'guideline' } as never })}
+          onNew={hasRole('admin') ? () => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never }) : undefined}
+        />
       }
     >
       {rules.length === 0 ? (
