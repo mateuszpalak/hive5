@@ -4,6 +4,7 @@ import { appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promis
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import type { Id, Project, ProjectRepo } from '@hive/contracts';
+import { createKeyedLock } from '../../sdk.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -83,23 +84,12 @@ export class WorkspaceManager {
   readonly root: string;
   readonly reposRoot: string;
   readonly #git: GitRunner;
-  readonly #locks = new Map<string, Promise<unknown>>();
+  readonly #locks = createKeyedLock();
 
   constructor(opts: { dataDir: string; git?: GitRunner }) {
     this.root = join(opts.dataDir, 'workspaces');
     this.reposRoot = join(opts.dataDir, 'repos');
     this.#git = opts.git ?? defaultGit;
-  }
-
-  async #locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.#locks.get(key) ?? Promise.resolve();
-    const next = prev.catch(() => {}).then(fn);
-    this.#locks.set(key, next);
-    try {
-      return await next;
-    } finally {
-      if (this.#locks.get(key) === next) this.#locks.delete(key);
-    }
   }
 
   async scratch(agentId: Id, owner?: Id): Promise<WorkspaceInfo> {
@@ -136,7 +126,7 @@ export class WorkspaceManager {
       if (!existsSync(src.path)) throw new Error(`Repository ${src.path} does not exist`);
       return src.path;
     }
-    return this.#locked(dir, async () => {
+    return this.#locks.run(dir, async () => {
       if (existsSync(join(dir, '.git'))) {
         await this.#git(['fetch', '--prune', 'origin'], dir, auth).catch(() => '');
       } else {
@@ -183,7 +173,7 @@ export class WorkspaceManager {
     const github = input.github ?? {};
     const { repo, defaultBranch } = await this.#baseFor(input);
     const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
-    return this.#locked(repo, async () => {
+    return this.#locks.run(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
         const [mine, theirs] = await Promise.all([this.#commonDir(cwd), this.#commonDir(repo)]);
         if (mine && theirs && mine !== theirs) throw new Error('the task worktree belongs to a different repository than the chosen one');
@@ -208,7 +198,7 @@ export class WorkspaceManager {
     const { repo, src, defaultBranch } = await this.#baseFor(input);
     const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
     const upstream = src?.kind === 'url' ? src.url : null;
-    return this.#locked(repo, async () => {
+    return this.#locks.run(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
         if (upstream) {
           const origin = await this.#git(['remote', 'get-url', 'origin'], cwd).catch(() => null);
@@ -299,7 +289,7 @@ export class WorkspaceManager {
       }
       await rm(cwd, { recursive: true, force: true });
     };
-    return repo ? this.#locked(repo, work) : work();
+    return repo ? this.#locks.run(repo, work) : work();
   }
 
   async neutralizeClaudeSettings(cwd: string): Promise<string[]> {

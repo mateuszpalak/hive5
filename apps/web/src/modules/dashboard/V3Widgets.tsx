@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, Bot, CheckCircle2, Coins, StickyNote } from 'lucide-react';
-import type { Reminder } from '@hive/contracts';
+import type { DashboardUsageResponse, Reminder, RemindersWidgetResponse } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 import { Button, cn, ListEmpty, ListGroup, ListRow, ListSection, Spinner, toast } from '@/ui';
 import { SnoozeMenu } from './InboxView';
 import { dueLabel, formatCost, formatTokens, turnsLabel } from './inbox-logic';
-import type { DashboardUsageResponse, RemindersWidgetResponse } from './types';
 import { dashboardMessages } from './messages';
 
 function reminderTitle(r: Reminder): string {

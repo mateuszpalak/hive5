@@ -1,4 +1,21 @@
-import type { Actor, GateRequirement, GateRuleSet, Id, IsoDate, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowNodeKind, WorkflowRun, WorkflowStep, WorkflowStepStatus } from '@hive/contracts';
+import type {
+  Actor,
+  AgentOpinion,
+  ApprovalDecisionEntry,
+  ChecklistItem,
+  EdgeStateMap,
+  GateCard,
+  GraphIssue,
+  Id,
+  IsoDate,
+  JsonObject,
+  WorkflowDefinition,
+  WorkflowGraph,
+  WorkflowNodeKind,
+  WorkflowRun,
+  WorkflowStep,
+  WorkflowVersionInfo,
+} from '@hive/contracts';
 
 export interface WorkflowListItem extends WorkflowDefinition {
   sourceRef: string | null;
@@ -6,35 +23,11 @@ export interface WorkflowListItem extends WorkflowDefinition {
   stats: { total: number; active: number; lastRunAt: IsoDate | null };
 }
 
-export interface GraphIssue {
-  level: 'error' | 'warning';
-  message: string;
-  nodeId?: string;
-  edgeId?: string;
-}
-
-export interface WorkflowVersionInfo {
-  version: number;
-  name: string;
-  note: string;
-  createdBy: Id | null;
-  createdAt: IsoDate;
-}
-
 export interface WorkflowDetail {
   workflow: WorkflowDefinition & { sourceRef: string | null; archivedAt: IsoDate | null };
   versions: WorkflowVersionInfo[];
   issues: GraphIssue[];
 }
-
-export interface WorkflowTemplate {
-  id: string;
-  name: string;
-  description: string;
-  graph: WorkflowGraph;
-}
-
-export type EdgeStateMap = Record<string, 'taken' | 'skipped'>;
 
 export interface RunStep extends WorkflowStep {
   nodeKind: WorkflowNodeKind;
@@ -49,59 +42,10 @@ export interface RunView extends Omit<WorkflowRun, 'steps'> {
   updatedAt: IsoDate;
 }
 
-export interface ApprovalDecisionEntry {
-  userId: Id;
-  decision: 'approve' | 'reject';
-  comment: string | null;
-  at: IsoDate;
-}
-
-export type GateRequirementKind = GateRequirement['kind'] | 'criteria';
-export interface GateCardRequirement extends Omit<GateRequirement, 'kind'> {
-  kind: GateRequirementKind;
-}
-
-export interface GateCard {
-  requirements: GateCardRequirement[];
-  satisfied: boolean;
-  evaluatedAt: IsoDate;
-  countedApproverIds: Id[];
-}
-
-export interface ChecklistItem {
-  id: string;
-  label: string;
-  checkedBy: Id | null;
-  checkedAt: IsoDate | null;
-}
-
-export interface AgentOpinion {
-  agentId: Id;
-  agentName: string;
-  ownerId: Id | null;
-  decision: 'approve' | 'reject';
-  comment: string | null;
-  at: IsoDate;
-}
-
 export interface GateAccess {
   canDecide: boolean;
   canApprove: boolean;
   reason: string | null;
-}
-
-export interface GateRulesRow {
-  orgId: Id;
-  projectId: Id | null;
-  rules: GateRuleSet;
-  updatedBy: Id | null;
-  updatedAt: IsoDate;
-}
-
-export interface GateRulesResponse {
-  org: GateRulesRow | null;
-  projects: GateRulesRow[];
-  canEdit: boolean;
 }
 
 export interface Approval {
@@ -208,4 +152,17 @@ export interface TaskOption {
   priority: string;
 }
 
-export type { WorkflowStepStatus };
+export type {
+  AgentOpinion,
+  ApprovalDecisionEntry,
+  ChecklistItem,
+  EdgeStateMap,
+  GateCard,
+  GateRequirement,
+  GateRulesResponse,
+  GateRulesRow,
+  GraphIssue,
+  WorkflowStepStatus,
+  WorkflowTemplate,
+  WorkflowVersionInfo,
+} from '@hive/contracts';
