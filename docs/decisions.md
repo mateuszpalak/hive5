@@ -2584,6 +2584,7 @@ follows in code and product), **links**.
   Tailscale from the Marketplace (PLQ-637). Public routes outside `/api/<id>` (A2A cards,
   webhooks) check the switch in their module's own PR.
 - **Links:** PLQ-624, PLQ-636, PLQ-637, D4, D24, D46, D51, D54, D60, D74, D76.
+- Extended by D94 (module settings in the manifest).
 
 <a id="d87"></a>
 ## D87 (2026-12-10) One composer everywhere; no row above the field
@@ -2853,6 +2854,32 @@ follows in code and product), **links**.
   image's LGPL dependency, one copyright holder) are handled separately.
 - **Links:** PLQ-645, D6, D20, D39.
 
+<a id="d94"></a>
+## D94 (2026-12-10) A module declares its settings in its manifest
+
+- **Context:** PLQ-643 (code quality audit, plan row 3.1, the owner chose "according to the
+  recommendation" = a1 to k1). Module settings lived in the core: `ModuleSettings` (17 fields) and
+  `MODULE_ENV_KEYS` (21 keys) in `apps/server/src/core/config.ts`, so every new module setting
+  changed a shared file.
+- **Decision:**
+  - The manifest (D86) gets an optional `settings`: a zod schema over the environment variables
+    the module reads, usually with a `.transform` to named, typed fields. It lives in the module's
+    `settings.ts`.
+  - The core parses it generically: `loadConfig` keeps the non-secret `HIVE_*` / `HIVE5_*`
+    variables in `config.moduleEnv` (never the keys in `SECRET_ENV_KEYS` or names ending in
+    `TOKEN`, `SECRET`, `PASSWORD`, `AUTH_KEY`); `loadModules` parses each module's schema against
+    it before the first `register` runs and gives the result as `ctx.settings`. A rejected value
+    aborts start with the module id and the variable. `ctx.config` in a module has no
+    `moduleEnv`: a module reads only what its own schema declares.
+  - A module types its context as `ModuleContext<z.output<typeof schema>>` (e.g. `ChatContext`).
+  - Variable names and defaults are unchanged. `HIVE_LEGACY_SERVER_RUNTIME` stays a core setting
+    (`config.legacyServerRuntime`) because agents, automations and workflows read it through the
+    core helper `agentServerMode`.
+- **Consequences:** the core has no `ModuleSettings`, `MODULE_ENV_KEYS` or `AgentRuntimeMode`; a
+  new module setting changes only that module. Shared env parsers (`envOffWhenZero`,
+  `envPositiveMs`, `envMsAtLeast`, `envCsv`, `envString`) come from `sdk.ts`.
+- **Links:** PLQ-643, D4, D86, D92.
+
 <a id="d95"></a>
 ## D95 (2026-12-10) Service layers: chat, agents, tasks, workflows call down; upward calls go through ports
 
@@ -2891,3 +2918,32 @@ follows in code and product), **links**.
   modules). Adding a module to the layers is an edit of the rule's options in
   `tools/eslint-config/index.mjs` and of this list.
 - **Links:** PLQ-643, D92, D86.
+
+## D96 (2026-12-10) Stored JSON is decoded by a schema; a bad row falls back safely and is logged without content
+
+- **Context:** PLQ-643 plan row 3.7 (owner choice "according to the recommendation", D92). The
+  server read JSONB columns and JSON inside them with `as` casts (`agent_run_events.data` as an
+  activity event, a run's stored provenance, handoff context, workflow revision info, the
+  multi-review carry, task agent runs, Linear task context, integration settings). A row that did
+  not match its type could crash a request or, for provenance, be trusted as if it were valid.
+- **Decision:**
+  - A JSON value read from the database goes through a zod schema per column (or per key inside a
+    column) with `safeParse`, never an `as` cast. The schema describes what the server actually
+    writes, older shapes included: no length caps that the writer never had, optional fields that
+    were optional when written, `null` accepted where old rows may hold it.
+  - **A row that does not match uses a fallback, and the fallback never widens authority.** A
+    malformed stored provenance becomes an untrusted one (`UNTRUSTED_RUN_PROVENANCE`, kind
+    `event`, not on behalf of the owner), never "no provenance" (which means full capabilities for
+    legacy runs). A missing provenance stays missing. Other fallbacks are "empty" (no assignee, no
+    carried reviewers, no revision fields) or skip the bad item (a run event, a list entry).
+  - **A list is never shortened on write because of a bad entry**: task agent runs keep unreadable
+    entries as they are and only skip them when looking a run up.
+  - **The fallback is logged with where, not what**: column name, row id, zod issue path and code
+    (`decodeJsonColumn` / `decodeJsonArray` in `apps/server/src/core/json-column.ts`, exported from
+    `sdk.ts`). Values, messages and keys of the row are not logged.
+  - Public HTTP responses stay the same: raw run events in `GET /runs/:id` are returned as stored;
+    only derived views (activity rows, summaries, continuation prompts) skip unreadable events.
+- **Consequences:** follows the `runnerHold` codec from plan row 2.2a. Rows typed only through a
+  query generic (for example `automations.trigger` / `actions`) and manifests from the plugin
+  registry are not covered yet and stay a follow-up.
+- **Links:** PLQ-643, D92, AGENTS.md §5 (safe defaults).

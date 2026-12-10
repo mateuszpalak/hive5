@@ -1,6 +1,7 @@
 import type { AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
-import { badRequest, forbidden, notFound, projectArchived, type ModuleContext, sm } from '../../sdk.ts';
+import { z } from 'zod';
+import { badRequest, decodeJsonArray, forbidden, notFound, projectArchived, type ModuleContext, sm } from '../../sdk.ts';
 import { fetchCiChecks } from './ci-checks.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
@@ -18,6 +19,10 @@ export interface AutomationsCore extends AutomationsService {
   assertCanEdit(automation: AutomationDef, userId: Id): Promise<void>;
   withNextRun(automation: AutomationDef): AutomationDef;
 }
+
+const repoMappingSchema = z
+  .looseObject({ projectId: z.unknown().optional(), repo: z.unknown().optional() })
+  .transform((r) => (typeof r.repo === 'string' ? { projectId: r.projectId, repo: r.repo } : null));
 
 export function createAutomationsService(deps: {
   ctx: ModuleContext;
@@ -206,11 +211,11 @@ export function createAutomationsService(deps: {
       const raw = await integrations.rawSettings(orgId, 'github').catch(() => null);
       if (!raw || !raw.enabled) return { repo: null, token: null };
       const settings = raw.settings;
-      const repos = Array.isArray(settings['repos']) ? (settings['repos'] as { projectId?: unknown; repo?: unknown }[]) : [];
-      const mapped = repos.find((r) => r.projectId === projectId && typeof r.repo === 'string');
+      const repos = decodeJsonArray(repoMappingSchema, settings['repos'], { log: ctx.log, column: 'integration_settings.github.repos', rowId: orgId });
+      const mapped = repos.find((r) => r?.projectId === projectId);
       const primary = mapped ? null : (await ctx.identity.listProjectRepos(projectId)).find((r) => r.primary && r.githubRepo);
       const project = mapped || primary ? null : await ctx.identity.getProject(projectId);
-      const repo = (mapped?.repo as string | undefined) ?? primary?.githubRepo ?? (typeof project?.settings.githubRepo === 'string' ? project.settings.githubRepo : null);
+      const repo = mapped?.repo ?? primary?.githubRepo ?? (typeof project?.settings.githubRepo === 'string' ? project.settings.githubRepo : null);
       const token = typeof settings['token'] === 'string' && settings['token'] ? settings['token'] : null;
       return { repo: repo || null, token };
     },

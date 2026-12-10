@@ -3,6 +3,7 @@ import { badRequest, HttpError, notFound, sm } from '../../../sdk.ts';
 import { buildAgentPrompt } from '../prompt.ts';
 import { rowToTask } from '../repo.ts';
 import type { AssignAgentInput, TaskAgentRun } from '../types.ts';
+import { findAgentRun, storedAgentRuns } from '../stored-json.ts';
 import type { TaskActivityLog } from './activity.ts';
 import type { TaskBoardStore } from './boards.ts';
 import type { TaskComments } from './comments.ts';
@@ -66,7 +67,7 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
     }
 
     const entry: TaskAgentRun = { runId: handle.runId, agentId: agent.id, agentName: agent.name, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, startedBy: actor };
-    const runs = [...((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []), entry].slice(-20);
+    const runs = [...storedAgentRuns(task.context, ctx.log, task.id), entry].slice(-20);
     const patch: UpdateTaskInput = { context: { ...task.context, agentRuns: runs } };
     const inProgress = columns.find((c) => c.key === 'in_progress');
     const startIdx = columns.findIndex((c) => c.key === task.status);
@@ -91,11 +92,11 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
       const row = await loadRow(tx, hit.id, true);
       if (!row) return null;
       const task = rowToTask(row);
-      const runs = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).map((r) => ({ ...r }));
-      const run = runs.find((r) => r.runId === runId);
-      if (!run || TERMINAL_RUN.includes(run.status)) return null;
-      run.status = result.status;
-      run.finishedAt = new Date().toISOString();
+      const runs = storedAgentRuns(task.context, ctx.log, task.id);
+      const found = findAgentRun(runs, runId, ctx.log, task.id);
+      if (!found || TERMINAL_RUN.includes(found.run.status)) return null;
+      const run = { ...found.run, status: result.status, finishedAt: new Date().toISOString() };
+      runs[found.index] = run;
       await tx`UPDATE tasks SET context = ${tx.json({ ...task.context, agentRuns: runs } as never)} WHERE id = ${task.id}`;
       return { task, run };
     });
