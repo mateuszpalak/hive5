@@ -5,6 +5,7 @@ import { createPluginKv } from '../../sdk.ts';
 import type { TasksServiceImpl } from './service.ts';
 import type { IntegrationEventPayload, TaskColumn } from './types.ts';
 import { repoForRefs, routeIssue, teamMatches, type IssueTarget, type RoutingBoard } from './linear-routing.ts';
+import { storedLinearContext, storedLinearObject } from './stored-json.ts';
 
 interface LinearSettingsShape {
   apiKey: string;
@@ -238,7 +239,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     const existing = await service.findBySource(orgId, 'linear', fields.externalId);
 
     if (existing) {
-      const prev = (existing.context['linear'] ?? null) as LinearTaskContext | null;
+      const prev = storedLinearContext(existing.context, log, existing.id);
       if (prev?.updatedAt && fields.updatedAt && prev.updatedAt >= fields.updatedAt && prev.stateId === lin.stateId) return 'skipped';
       const patch: UpdateTaskInput = {
         title: fields.title,
@@ -439,9 +440,9 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     if (parsed.action === 'remove') {
       const task = await service.findBySource(r.appCtx.orgId, 'linear', id);
       if (!task) return 'skipped';
-      const lin = (task.context['linear'] ?? {}) as JsonObject;
+      const lin = storedLinearObject(task.context, log, task.id);
       await service.updateTask(task.id, { context: { ...task.context, linear: { ...lin, removed: true } } }, SYSTEM, { origin: 'linear', silent: true });
-      await service.recordActivity(task, SYSTEM, 'linear_removed', { identifier: (lin['identifier'] as string | undefined) ?? id });
+      await service.recordActivity(task, SYSTEM, 'linear_removed', { identifier: typeof lin['identifier'] === 'string' ? lin['identifier'] : id });
       return 'removed';
     }
     let issue: LinearIssueLike | null = null;
@@ -477,7 +478,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     if (!r || !r.ok || !r.settings.pushStatus) return;
     const columns = await service.listColumns(task.projectId, task.boardId);
     const column = columns.find((c) => c.key === task.status);
-    const lin = (task.context['linear'] ?? null) as LinearTaskContext | null;
+    const lin = storedLinearContext(task.context, log, task.id);
     if (lin?.removed) return;
     try {
       const state = await r.plugin.taskSync.setIssueStatus(r.appCtx, {
@@ -489,7 +490,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
       if (!state) return;
       const fresh = await service.getTask(task.id);
       if (fresh) {
-        const freshLin = (fresh.context['linear'] ?? {}) as JsonObject;
+        const freshLin = storedLinearObject(fresh.context, log, fresh.id);
         await service.updateTask(fresh.id, { context: { ...fresh.context, linear: { ...freshLin, stateId: state.id, stateName: state.name } } }, SYSTEM, { origin: 'linear', silent: true });
       }
       await service.recordActivity(task, SYSTEM, 'linear_pushed', { stateName: state.name });

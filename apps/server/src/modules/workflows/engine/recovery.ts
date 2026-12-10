@@ -1,8 +1,8 @@
-import type { JsonObject } from '@hive/contracts';
 import { workflowStepIdempotencyKey } from '@hive/contracts';
 import { actionParams, checkActionEffect } from '../executors.ts';
 import { flowIdOf } from '../revision.ts';
 import * as store from '../store.ts';
+import { storedJsonObject } from '../stored-json.ts';
 import type { RunRow, StepOutcome, StepRow } from '../types.ts';
 import { advanceLocked } from './advance.ts';
 import { completeLocked } from './complete.ts';
@@ -27,9 +27,8 @@ async function recoveryPlan(core: EngineCore, run: RunRow, st: StepRow): Promise
     if (agentRun && LIVE_AGENT_RUN.has(String(agentRun.status))) return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the running agent run' };
     return { kind: 'requeue', inheritKey: false, log: 'Resumed after a server restart' };
   }
-  if (st.nodeKind === 'decision' && st.meta['revisionChoice'] && typeof st.meta['revisionChoice'] === 'object') {
-    return { kind: 'complete', outcome: { status: 'succeeded', output: st.meta['revisionChoice'] as JsonObject, log: 'The changed choice applied after a restart' } };
-  }
+  const revisionChoice = st.nodeKind === 'decision' && st.meta['revisionChoice'] ? storedJsonObject(st.meta['revisionChoice'], core.ctx.log, 'workflow_steps.meta.revisionChoice', st.id) : null;
+  if (revisionChoice) return { kind: 'complete', outcome: { status: 'succeeded', output: revisionChoice, log: 'The changed choice applied after a restart' } };
   if (st.nodeKind === 'decision' && typeof st.meta['agentRunId'] === 'string') {
     return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the agent run that recommends' };
   }
