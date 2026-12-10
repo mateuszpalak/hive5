@@ -186,7 +186,7 @@ describe('API tokens (D63, D69)', () => {
     fireEvent.change(within(dialog).getByLabelText('Nazwa'), { target: { value: ' Laptop ' } });
     expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/me/tokens', { name: 'Laptop' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/me/tokens', { name: 'Laptop' }, expect.anything()));
     expect(await screen.findByDisplayValue('hive_secret')).toBeTruthy();
   });
 });

@@ -40,7 +40,7 @@ function fakeServer(routes: Record<string, Route>) {
   return calls;
 }
 
-const user = { id: 'u1', email: 'ada@example.com', name: 'Ada', avatarUrl: null };
+const user = { id: 'u1', email: 'ada@example.com', name: 'Ada', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' };
 const authOk = () => json({ token: 'session-token', expiresAt: '2027-01-01T00:00:00.000Z', user });
 
 beforeEach(() => {

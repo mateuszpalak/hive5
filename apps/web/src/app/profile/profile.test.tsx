@@ -98,7 +98,7 @@ describe('profile card', () => {
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: 'Ala Kowalska' });
-    expect(apiGet).toHaveBeenCalledWith('/api/orgs/org-1/members/u-ala');
+    expect(apiGet).toHaveBeenCalledWith('/api/orgs/org-1/members/u-ala', expect.anything());
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(dialog);
     expect(dialog.textContent).toContain('Frontend developer');

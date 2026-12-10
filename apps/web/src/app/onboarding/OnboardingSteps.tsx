@@ -1,7 +1,8 @@
+import { orgInviteResponseSchema, projectResponseSchema, userResponseSchema } from '@hive/contracts';
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, CircleCheck, Copy, FolderKanban, FolderPlus, Languages, Monitor } from 'lucide-react';
-import { GIT_URL_RE, GITHUB_REPO_RE, roleAtLeast, type InviteRole, type Me, type OrgInviteResponse, type Project, type SkippableOnboardingStep, type User } from '@hive/contracts';
+import { GIT_URL_RE, GITHUB_REPO_RE, roleAtLeast, type InviteRole, type Me, type OrgInviteResponse, type SkippableOnboardingStep } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { parseLocalePreference, type LocalePreference } from '@/lib/i18n';
 import { coreKeys } from '@/lib/query';
@@ -48,7 +49,7 @@ export function WelcomeStep({ formId, onStatus, next, headingRef }: StepProps) {
     if (name.trim() !== user.name) {
       setBusy(true);
       try {
-        const res = await api.patch<{ user: User }>('/api/me/profile', { name: name.trim() });
+        const res = await api.patch('/api/me/profile', { name: name.trim() }, userResponseSchema);
         qc.setQueryData<Me | null>(coreKeys.me, (prev) => (prev ? { ...prev, user: res.user } : prev));
       } catch (err) {
         setBusy(false);
@@ -146,7 +147,7 @@ export function ProjectStep({ formId, onStatus, next, headingRef, again }: StepP
     }
     setBusy(true);
     try {
-      const { project: created } = await api.post<{ project: Project }>('/api/projects', { name: name.trim(), ...(repoKeys && Object.keys(repoKeys).length ? { settings: repoKeys } : {}) });
+      const { project: created } = await api.post('/api/projects', { name: name.trim(), ...(repoKeys && Object.keys(repoKeys).length ? { settings: repoKeys } : {}) }, projectResponseSchema);
       setProject(created.id);
       await qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
       next();
@@ -250,7 +251,7 @@ export function TeamStep({ formId, onStatus, next, headingRef }: StepProps) {
     }
     setBusy(true);
     try {
-      const res = await api.post<OrgInviteResponse>(`/api/orgs/${org.id}/invites`, { email: email.trim(), role });
+      const res = await api.post(`/api/orgs/${org.id}/invites`, { email: email.trim(), role }, orgInviteResponseSchema);
       setInvited((list) => [...list.filter((i) => i.invite.email !== res.invite.email), res]);
       setEmail('');
       void qc.invalidateQueries({ queryKey: coreKeys.invites(org.id) });

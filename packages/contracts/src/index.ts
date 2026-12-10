@@ -104,3 +104,4 @@ export * from './text.ts';
 export * from './schemas/marketplace.ts';
 export * from './schemas/dashboard.ts';
 export * from './schemas/agents.ts';
+export * from './schemas/core.ts';
