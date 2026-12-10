@@ -364,7 +364,7 @@ a decision, add or move the path here.
 - `apps/web/src/`: `module-api.ts`, `shell.ts`
 - `apps/web/src/app/`: `DecideAndReport.tsx`, `decide-and-report.messages.ts`, `decide-and-report.test.tsx`
 - `apps/web/src/app/notice-island/`: `store.ts`
-- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `RunPage.tsx`, `agent-decisions.tsx`, `decisions.messages.ts`, `flow-budget.messages.ts`, `flow-budget.tsx`, `limit-guard.tsx`, `module.tsx`, `start-flow.messages.ts`, `start-flow.tsx`, `tool-refusals.tsx`
+- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `RunPage.tsx`, `agent-decisions.tsx`, `decisions.messages.ts`, `flow-budget.messages.ts`, `flow-budget.tsx`, `limit-pause-card.tsx`, `module.tsx`, `start-flow.messages.ts`, `start-flow.tsx`, `tool-refusals.tsx`
 - `apps/web/src/modules/dashboard/`: `CountersWidget.tsx`, `InboxView.tsx`, `inbox-logic.ts`, `logic.ts`
 - `apps/web/src/modules/workflows/`: `ConfigPanel.tsx`, `DecisionBox.tsx`, `LongFlowSettings.tsx`, `RunPage.tsx`, `StartRunDialog.tsx`, `WorkflowEditor.tsx`, `api.ts`, `decide-and-report.test.tsx`, `graph-utils.ts`
 - `crates/hive5-core/src/`: `review_git.rs`
@@ -446,7 +446,7 @@ a decision, add or move the path here.
 ## D63: One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints
 
 - `apps/web/src/app/`: `SettingsPage.tsx`, `leave-guard.tsx`
-- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `NewAgentPage.tsx`, `egress.test.tsx`, `egress.tsx`, `limit-guard.tsx`, `new-agent.test.tsx`, `stop-rules.test.tsx`, `stop-rules.tsx`
+- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `NewAgentPage.tsx`, `chain-brake-settings.tsx`, `egress.test.tsx`, `egress.tsx`, `new-agent.test.tsx`, `stop-rules.test.tsx`, `stop-rules.tsx`
 - `apps/web/src/modules/automations/`: `AutomationEditor.tsx`
 - `apps/web/src/modules/chat/decisions/`: `DecisionTokensCard.tsx`, `decision-tokens.test.tsx`
 - `apps/web/src/modules/knowledge/`: `DocEditorPage.tsx`, `MemoryPage.tsx`
