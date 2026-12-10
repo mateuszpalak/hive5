@@ -2,17 +2,9 @@ import type { AgentPermissionMode, CatalogItemDetail, DependencyView } from '@hi
 import { defaultValues } from './AgentForm';
 import type { AgentFormValues } from './types';
 
-/**
- * "New agent" (PLQ-413): a first step asks how to start: from a catalog template or from scratch.
- * The step lives in the URL (`/agents/new?start=template&template=code-reviewer`), so every entry point
- * (Agents page, sidebar "+", ⌘K, empty states) lands on the same chooser and the browser back button
- * walks the steps.
- */
 export interface NewAgentSearch {
   start?: 'template' | 'blank';
-  /** catalog slug of the chosen agent template */
   template?: string;
-  /** the full form ("All settings") instead of the two-step dialog */
   full?: true;
 }
 
@@ -34,7 +26,6 @@ export function stashFullFormDraft(template: string | null, values: AgentFormVal
   fullFormDraft = { template, values };
 }
 
-/** The dialog's values for this template (null = blank agent), once. */
 export function takeFullFormDraft(template: string | null): AgentFormValues | null {
   const d = fullFormDraft;
   fullFormDraft = null;
@@ -48,7 +39,6 @@ export function newAgentStep(search: NewAgentSearch): NewAgentStep {
   return 'choose';
 }
 
-/** Where "Back" goes from each step. */
 export function previousSearch(step: NewAgentStep): NewAgentSearch | null {
   switch (step) {
     case 'choose':
@@ -70,7 +60,6 @@ export function searchFor(step: NewAgentStep, slug?: string): NewAgentSearch {
   return {};
 }
 
-/** The `agent` section of an agent manifest, as far as the form needs it. */
 export interface AgentTemplateFields {
   role: string;
   persona: string;
@@ -96,7 +85,6 @@ export function templateFields(item: Pick<CatalogItemDetail, 'manifest' | 'conte
   return {
     role: str(a['role']),
     persona: str(a['persona']),
-    // the server inlines instructionsFile into `agent.instructions`; the entry file is the fallback
     instructions: str(a['instructions']) || item.content || '',
     model: str(a['model']) || null,
     provider: str(a['provider']) || null,
@@ -108,7 +96,6 @@ export function templateFields(item: Pick<CatalogItemDetail, 'manifest' | 'conte
   };
 }
 
-/** Form values pre-filled from a template; everything the template does not set keeps the blank-form default. */
 export function valuesFromTemplate(item: Pick<CatalogItemDetail, 'name' | 'description' | 'manifest' | 'content' | 'icon'>): AgentFormValues {
   const t = templateFields(item);
   const base = defaultValues();
@@ -129,7 +116,6 @@ export function valuesFromTemplate(item: Pick<CatalogItemDetail, 'name' | 'descr
   };
 }
 
-/** Dependencies of a template that are not installed in the org yet (and can be). */
 export function missingDependencies(deps: DependencyView[]): DependencyView[] {
   return deps.filter((d) => d.installedVersion === null && d.available);
 }

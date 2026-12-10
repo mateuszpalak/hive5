@@ -24,7 +24,6 @@ export function formatSize(bytes: number): string {
   return `${formatNumber(bytes / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB`;
 }
 
-/** "1 conflict" / "2 conflicts" (Polish: 1 konflikt, 2 konflikty, 5 konfliktów) */
 export function pluralConflicts(n: number): string {
   return canvasMessages.t('conflicts', { count: n });
 }

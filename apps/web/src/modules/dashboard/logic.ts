@@ -4,7 +4,6 @@ import { dashboardMessages } from './messages';
 
 const { t } = dashboardMessages;
 
-/** Widget ids (incl. v3 `reminders` and `usage`, PLAN §15.1 p.2 and p.8). */
 export type WidgetId = DashboardWidgetId;
 export const WIDGETS: { id: WidgetId; readonly label: string }[] = DASHBOARD_WIDGETS.map(({ id }) => ({
   id,
@@ -13,11 +12,6 @@ export const WIDGETS: { id: WidgetId; readonly label: string }[] = DASHBOARD_WID
   },
 }));
 
-/**
- * Widget order + visibility from UserSettings.dashboard. A widget the saved layout doesn't know yet appears
- * (visible) right after the widget that precedes it in the default order, or first when nothing does, so
- * "Ask an agent" lands on top and "Since your last visit" next to the counters, not at the bottom.
- */
 export function resolveWidgets(settings: DashboardSettings | undefined): ResolvedWidget[] {
   const saved = (settings?.widgets ?? []) as { id: WidgetId; visible: boolean }[];
   const known = new Map(WIDGETS.map((w) => [w.id, w.label]));
@@ -52,7 +46,6 @@ export function moveWidget<T>(list: T[], index: number, delta: -1 | 1): T[] {
 export type ResolvedWidget = { id: WidgetId; label: string; visible: boolean };
 export type WidgetSpan = 'full' | 'half';
 
-/** Natural width on the two-column (lg) grid: the decision hero and the counters strip need the full row. */
 export const WIDGET_SPAN: Record<WidgetId, WidgetSpan> = {
   ask: 'full',
   decisions: 'full',
@@ -65,11 +58,6 @@ export const WIDGET_SPAN: Record<WidgetId, WidgetSpan> = {
   usage: 'half',
 };
 
-/**
- * Actual width of each visible widget, in order. Half-width widgets pair up left to right; one left alone in
- * its row (followed by a full-width widget or the end) stretches to the full row instead of leaving a hole.
- * DOM order stays visual order (no `grid-auto-flow: dense`), so dragging and reading order always agree.
- */
 export function widgetSpans(ids: readonly WidgetId[]): WidgetSpan[] {
   const out: WidgetSpan[] = [];
   for (let i = 0; i < ids.length; i++) {
@@ -86,7 +74,6 @@ export function widgetSpans(ids: readonly WidgetId[]): WidgetSpan[] {
   return out;
 }
 
-/** Moves `id` one visible slot earlier / later (hidden widgets keep their place in the saved order). */
 export function moveVisibleWidget<T extends { id: string; visible: boolean }>(list: T[], id: string, delta: -1 | 1): T[] {
   const from = list.findIndex((w) => w.id === id);
   if (from < 0) return list;
@@ -96,7 +83,6 @@ export function moveVisibleWidget<T extends { id: string; visible: boolean }>(li
   return reorderWidget(list, id, list[to]!.id);
 }
 
-/** Drag & drop: puts `activeId` where `overId` is now (the rest shift by one). */
 export function reorderWidget<T extends { id: string }>(list: T[], activeId: string, overId: string): T[] {
   const from = list.findIndex((w) => w.id === activeId);
   const to = list.findIndex((w) => w.id === overId);
@@ -107,7 +93,6 @@ export function reorderWidget<T extends { id: string }>(list: T[], activeId: str
   return copy;
 }
 
-/** Screen-reader text after a move: "Agents: position 3 of 5." (counts visible widgets only). */
 export function positionLabel(list: { id: string; label: string; visible: boolean }[], id: string): string {
   const visible = list.filter((w) => w.visible);
   const i = visible.findIndex((w) => w.id === id);
@@ -117,10 +102,8 @@ export function positionLabel(list: { id: string; label: string; visible: boolea
 
 export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete' | 'continue' | 'after_reset' | 'stop' | 'end'; label: string; tone: 'primary' | 'ghost' };
 
-/** buttons offered right on the dashboard for a decision (the rest: "Open") */
 export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: DashboardDecision['ref'] }): DecisionAction[] {
   switch (d.kind) {
-    // a gate is decided only on its run page, where its rules, checklist and other approvers are visible
     case 'workflow_gate':
       return [];
     case 'tool_approval':
@@ -135,19 +118,16 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
       ];
     case 'human_task':
       return [{ id: 'complete', label: t('action.complete'), tone: 'primary' }];
-    // F7: a run paused at 95 % of the limit ("Hand off…" and "Cancel" are on its card)
     case 'limit_pause':
       return [
         { id: 'continue', label: t('action.continue'), tone: 'primary' },
         { id: 'after_reset', label: t('action.afterReset'), tone: 'ghost' },
       ];
-    // F12: an agent ↔ agent chain waits for the payer
     case 'chain_brake':
       return [
         { id: 'continue', label: d.ref?.['grant'] ? t('action.continueGrant', { grant: d.ref['grant'] }) : t('action.continueChain'), tone: 'primary' },
         { id: 'stop', label: t('action.stopChain'), tone: 'ghost' },
       ];
-    // PLQ-561 PR 7 (D57): a decide-and-report flow reached its budget (the payer decides)
     case 'flow_budget': {
       const grant = Number(d.ref?.['grant'] ?? 0);
       const unit = d.ref?.['limit'] === 'window' ? 'action.continueFlowPercent' : d.ref?.['limit'] === 'duration' ? 'action.continueFlowHours' : 'action.continueGrant';
@@ -159,21 +139,14 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
   }
 }
 
-/**
- * decisions a module's `dashboard.decision` slot shows and answers in full (PLQ-432 choice cards,
- * PLQ-438 plan cards: approve / revise / reject next to the plan itself)
- */
 export const DECIDED_IN_SLOT: ReadonlySet<DashboardDecision['kind']> = new Set(['choice', 'plan']);
 
-/** Dashboard: the button that unfolds such a decision's card right under its row */
 export function inlineDecisionLabel(kind: DashboardDecision['kind']): string | null {
   if (!DECIDED_IN_SLOT.has(kind)) return null;
   return kind === 'plan' ? t('decision.reviewPlan') : t('decision.answer');
 }
 
-/** where a gate is decided: its run page, opened on that gate's decision card */
 export function gateDecisionLink(d: Pick<DashboardDecision, 'kind' | 'ref'>): string | null {
-  // the diff of proposed agent instructions is read (and edited) on the agent page
   if (d.kind === 'instructions_proposal') {
     const { agentId, proposalId } = d.ref;
     return agentId && proposalId ? `/agents/${encodeURIComponent(agentId)}?proposal=${encodeURIComponent(proposalId)}` : null;
@@ -184,7 +157,6 @@ export function gateDecisionLink(d: Pick<DashboardDecision, 'kind' | 'ref'>): st
   return runId && nodeId ? `/workflows/runs/${encodeURIComponent(runId)}?gate=${encodeURIComponent(nodeId)}` : null;
 }
 
-/** REST call behind a dashboard action */
 export function actionRequest(d: Pick<DashboardDecision, 'kind' | 'ref'>, action: DecisionAction['id']): { path: string; body: Record<string, unknown> } | null {
   const r = d.ref;
   switch (d.kind) {
@@ -227,7 +199,6 @@ const DECISION_KINDS = [
 
 export const DECISION_LABEL: Readonly<Record<DashboardDecision['kind'], string>> = lazyRecord(DECISION_KINDS, (k) => t(`decision.kind.${k}`));
 
-/** WS events that change what the dashboard shows */
 export const DASHBOARD_EVENTS = [
   'agent.approval.requested',
   'agent.approval.decided',
@@ -261,10 +232,6 @@ export const DASHBOARD_EVENTS = [
 export type HealthTone = 'ok' | 'warning' | 'danger';
 export type HealthIssue = { key: string; label: string; to: string; tone: Exclude<HealthTone, 'ok'> };
 
-/**
- * What in the counters needs attention (errors, blocked / failed workflows, failing automations, agents waiting).
- * `shownElsewhere` drops what the decision hero already lists, so one problem is signalled once.
- */
 export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { failedRuns?: boolean; workflowDecisions?: boolean } = {}): { tone: HealthTone; issues: HealthIssue[] } {
   const issues: HealthIssue[] = [];
   if (c.errors?.open) issues.push({ key: 'errors', label: t('health.errors', { count: c.errors.open }), to: '/tasks', tone: 'danger' });
@@ -276,11 +243,9 @@ export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { 
   return { tone, issues };
 }
 
-/** Messages are worth reading, not deciding: they go to "To read", never to the hero. */
 export const MESSAGE_KINDS: readonly DashboardDecision['kind'][] = ['mention', 'dm'];
 export const WORKFLOW_DECISION_KINDS: readonly DashboardDecision['kind'][] = ['workflow_gate', 'workflow_review', 'human_task'];
 
-/** Real decisions (gates, reviews, workflow tasks, tool approvals, handoffs) vs. things to read (mentions, DMs). */
 export function splitDecisions(decisions: DashboardDecision[]): { decide: DashboardDecision[]; read: DashboardDecision[] } {
   const decide: DashboardDecision[] = [];
   const read: DashboardDecision[] = [];
@@ -292,10 +257,6 @@ export type FailedRun = { key: string; runId: string; workflow: string; error: s
 
 const runName = (a: DashboardActivityItem) => a.title.replace(/:\s*[^:]*$/, '').trim() || a.title;
 
-/**
- * Workflow runs whose LATEST run failed (a later success of the same workflow clears it), newest first.
- * The next action follows the error: a missing Claude account → connect it, otherwise → run again.
- */
 export function failedRuns(activity: DashboardActivityItem[], limit = 3): FailedRun[] {
   const latest = new Map<string, DashboardActivityItem>();
   for (const a of activity) {

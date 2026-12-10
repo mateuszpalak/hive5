@@ -6,13 +6,6 @@ import { Badge, cn, ListGroup, ListRow, type BadgeTone } from '@/ui';
 import { countersHealth, type HealthIssue } from './logic';
 import { dashboardMessages } from './messages';
 
-/**
- * "Counters and status": one chip per problem, stat rows only for metrics that have something (tabular
- * numerals) and a quieter strip with the rest (+ tasks per column). When no tile has anything to say
- * the section is a single calm "All good" line. What the decision card already lists
- * (failed runs, workflow gates) is not repeated here.
- */
-
 type Tone = 'neutral' | 'warning' | 'danger';
 type Metric = { value: number; caption: string };
 
@@ -21,13 +14,8 @@ const openCount = (r: Record<string, number> | undefined) =>
     .filter(([k]) => k !== 'done')
     .reduce((s, [, n]) => s + n, 0);
 
-/** W3: tiles stay neutral surfaces; a problem shows only as a chip with an icon (amber = waits for a human) */
 const CHIP_TONE: Record<Exclude<Tone, 'neutral'>, BadgeTone> = { warning: 'waiting', danger: 'danger' };
 
-/**
- * One metric as a quiet stat row (D69): the label, the number on the right in tabular numerals, the
- * caption and footer as the muted second line. A problem adds a state chip (D15), never a fill.
- */
 function PrimaryTile({ icon, label, metric, tone = 'neutral', footer, to }: { icon: ReactNode; label: string; metric: Metric; tone?: Tone; footer?: ReactNode; to: string }) {
   return (
     <ListRow
@@ -46,14 +34,12 @@ function PrimaryTile({ icon, label, metric, tone = 'neutral', footer, to }: { ic
   );
 }
 
-/** where "Agents decided for you" leads: the Inbox filter, else the run of the newest unreviewed decision */
 export function agentDecisionsTarget(c: { latestRunId: string | null } | null, inboxOn: boolean): string | null {
   if (!c) return null;
   if (inboxOn) return '/dashboard?tab=inbox&filter=agent_decisions';
   return c.latestRunId ? `/agents/runs/${c.latestRunId}` : null;
 }
 
-/** new errors per day (7 days); hidden when there were none: an all-zero row used to render as a red dashed line */
 function ErrorTrend({ values }: { values: number[] }) {
   const { t } = dashboardMessages.useT();
   const total = values.reduce((s, v) => s + v, 0);
@@ -71,7 +57,6 @@ function ErrorTrend({ values }: { values: number[] }) {
   );
 }
 
-/** One chip per problem (no extra "Needs attention" pill: the chips already say it). Amber only when a person is awaited. */
 const WAITING_ISSUES = new Set(['agents', 'wf-blocked']);
 
 function HealthIssues({ issues }: { issues: HealthIssue[] }) {
@@ -109,21 +94,11 @@ function SecondaryItem({ icon, label, children, to, tone }: { icon: ReactNode; l
   );
 }
 
-export function CountersWidget({
-  data,
-  shownElsewhere = {},
-  inboxOn = false,
-}: {
-  data: DashboardData;
-  shownElsewhere?: { failedRuns?: boolean; workflowDecisions?: boolean };
-  /** the Inbox preview feature is on: "Agents decided for you" opens its filter */
-  inboxOn?: boolean;
-}) {
+export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: { data: DashboardData; shownElsewhere?: { failedRuns?: boolean; workflowDecisions?: boolean }; inboxOn?: boolean }) {
   const { t } = dashboardMessages.useT();
   const c = data.counters;
   const [more, setMore] = useState(false);
   const health = countersHealth(c, shownElsewhere);
-  // only tiles that have something to say; "nothing here" tiles collapse into one calm line
   const tiles: ReactNode[] = [];
   const calm: string[] = [];
 
@@ -192,7 +167,6 @@ export function CountersWidget({
     else calm.push(t('counters.nothingToReview'));
   }
 
-  // PLQ-430: tool calls Hive5 allowed without asking me today (autonomy levels + "Always allow" rules)
   if (c.autoDecided?.today)
     tiles.push(
       <PrimaryTile
@@ -205,8 +179,6 @@ export function CountersWidget({
       />,
     );
 
-  // PLQ-561 (D57): choices agents made on their own in "Decide and report" that nobody reviewed yet
-  // (a neutral tile: nothing waits on them, they are reported)
   const agentDecisionsLink = agentDecisionsTarget(c.agentDecisions ?? null, inboxOn);
   if (c.agentDecisions?.unreviewed && agentDecisionsLink)
     tiles.push(
@@ -264,7 +236,6 @@ export function CountersWidget({
       </div>
       {allCalm && (
         <p className="mb-1 flex items-start gap-2 text-sm">
-          {/* failed runs are listed in the decision hero above: never call the whole page fine under them */}
           <CheckCircle2 className={cn('mt-0.5 size-4 shrink-0', shownElsewhere.failedRuns ? 'text-muted' : 'text-success')} />
           <span>
             <span className="font-medium">{shownElsewhere.failedRuns ? t('counters.allGoodExceptFailed') : t('counters.allGood')}</span>

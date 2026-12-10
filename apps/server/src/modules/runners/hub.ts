@@ -39,17 +39,13 @@ import {
 } from '@hive/contracts';
 import type { Logger } from '../../sdk.ts';
 
-/** close codes of /ws/runner */
 export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, shutdown: 1001 } as const;
 
 const HEARTBEAT_MS = 30_000;
-/** ack at least every N messages / after this long (HIVE5-CORE.md §10.4) */
 const ACK_EVERY = 50;
 const ACK_AFTER_MS = 1000;
-/** messages kept for an offline device (steer / approval decisions / interrupts) */
 const MAX_QUEUED = 200;
 
-/** Features this server implements for protocol v2. */
 export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'seq',
   'resume',
@@ -62,41 +58,27 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'local_sessions_live',
   'repo_paths',
   'local_sessions_orca',
-  // PLQ-555: jobs may carry `network` (the egress allowlist)
   'egress_proxy',
   'local_sessions_rex',
   'local_sessions_orca_live',
   'sandbox_settings',
-  // PLQ-560: `network.mcpOrigins` (the server's MCP origin, also on private addresses)
   'egress_mcp',
-  // PLQ-546 (D54): "Open in Orca" on a task and its result back as a comment
   'orca_handoff',
-  // PLQ-571 (D60 f2): judge jobs (`judge.start`) on the payer's own device
   'judge',
-  // PLQ-572 (D60 i1): result reviews of device runs (`run.snapshot`, `review.git`)
   'result_snapshots',
-  // PLQ-576 (D60): the device reports its own provider logins (`device.providers`)
   'provider_status',
-  // PLQ-589 (D64 f1 4a): the owner signs the device in to a provider from Hive5 (`provider.login.*`)
   'provider_login',
-  // PLQ-617 (D67 c1): jobs carry the resume window; "End" sends `run.release`
   'resume_window',
-  // PLQ-595 (D11): DM / group DM jobs carry `privateConversation`; their content goes with the window
   'private_retention',
 ];
 
-/** how long a `local.read` waits for the device */
 const LOCAL_READ_TIMEOUT_MS = 8000;
-/** how long `claude.list` / `claude.read` wait (the device reads up to 200 session files) */
 const CLAUDE_READ_TIMEOUT_MS = 20_000;
-/** how long a `local.attach` waits for the device (it connects to herdr first) */
 const LIVE_ATTACH_TIMEOUT_MS = 10_000;
 
-/** what a live herdr view (PLQ-470) produces on the device */
 export type LiveEvent =
   { t: 'output'; seq: number; dataBase64: string } | { t: 'resized'; cols: number; rows: number } | { t: 'rejected'; error: string; reason: string | null } | { t: 'detached'; reason: string };
 
-/** the device opened the view */
 export interface LiveOpened {
   flavor: 'core' | 'legacy';
   cols: number | null;
@@ -110,13 +92,11 @@ interface LiveLink {
   pending: { resolve: (o: LiveOpened) => void; reject: (err: Error) => void; timer: NodeJS.Timeout } | null;
 }
 
-/** what a device last reported about one tool's sessions (memory only: it is live state) */
 export interface DeviceLocalState {
   available: boolean;
   error: string | null;
   sessions: LocalSession[];
   updatedAt: string;
-  /** the tool's version (Orca, PLQ-544) */
   version: string | null;
 }
 
@@ -127,7 +107,6 @@ interface PendingRead {
   timer: NodeJS.Timeout;
 }
 
-/** a request of `orca.handoff` (PLQ-546) without its id */
 export type OrcaHandoffAsk = DistributiveOmit<Extract<RunnerServerMessage, { t: 'orca.handoff' }>, 't' | 'requestId'>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -138,10 +117,8 @@ interface PendingHandoff {
   timer: NodeJS.Timeout;
 }
 
-/** answers of `claude.list` / `claude.read` (PLQ-436) */
 type ClaudeAnswer = { kind: 'list'; sessions: ClaudeCliSession[] } | { kind: 'read'; transcript: ClaudeCliTranscript };
 
-/** a judge job waiting for the device (PLQ-571) */
 interface PendingJudge {
   deviceId: Id;
   resolve: (answer: RunnerJudgeAnswer) => void;
@@ -149,27 +126,20 @@ interface PendingJudge {
   cleanup: () => void;
 }
 
-/** PLQ-589: a provider login on a device, driven by its owner (at most one per device) */
 interface DeviceLogin {
   deviceId: Id;
   loginId: string;
   userId: Id;
   provider: DeviceProviderLoginProvider;
-  /** `starting`: waiting for the URL; `waiting`: for the person's code; `completing`: for the CLI */
   state: 'starting' | 'waiting' | 'completing';
-  /** the step being waited for */
   waiter: ((step: DeviceLoginStep) => void) | null;
-  /** forgets the login after its lifetime (the device ends it itself, this is the server's bound) */
   expiry: NodeJS.Timeout;
 }
 
-/** one step of a device login: the URL (`start`), the outcome (`complete`), or why not */
 export type DeviceLoginStep = { ok: true; url?: string; expiresAt?: string } | { ok: false; code: DeviceProviderLoginErrorCode; error: string };
 
-/** what the server waits beyond the device's own bounds */
 const LOGIN_GRACE_MS = 15_000;
 
-/** what the server waits beyond the job's own timeout (the device answers `timeout` itself) */
 const JUDGE_GRACE_MS = 5_000;
 
 interface PendingClaude {
@@ -180,11 +150,6 @@ interface PendingClaude {
   timer: NodeJS.Timeout;
 }
 
-/**
- * Sink of a device run. Besides events and the final result it may answer tool approvals the
- * device asks for (protocol v2) and learn the last event seq (persisted for resume after a
- * server restart).
- */
 export type DeviceRunSink = RunnerSink;
 
 type DoneInput = Parameters<RunnerSink['done']>[0] & { usage?: TokenUsage | null };
@@ -193,11 +158,9 @@ interface Connection {
   deviceId: Id;
   socket: WebSocket;
   alive: boolean;
-  /** negotiated protocol (1 until the device's hello says otherwise) */
   protocol: number;
   features: Set<string>;
   helloReceived: boolean;
-  /** PLQ-554: the sandbox a run gets on the device (its hello); null = not reported */
   sandbox: DeviceSandboxStatus | null;
 }
 
@@ -205,47 +168,28 @@ interface DeviceRun {
   runId: Id;
   deviceId: Id;
   sink: DeviceRunSink;
-  /** highest event seq stored for the run (v2) */
   lastSeq: number;
-  /** last seq we acked */
   ackedSeq: number;
   unacked: number;
   ackTimer: NodeJS.Timeout | null;
-  /** device disconnected: the run fails when this fires */
   graceTimer: NodeJS.Timeout | null;
-  /** messages for the device while it is offline */
   queue: RunnerServerMessage[];
-  /** approvals the device is waiting for (requestId) */
   approvals: Set<string>;
   cancelled: boolean;
 }
 
-/** A run the hub does not know (server restarted): the agents module may adopt it. */
 export type OrphanHandler = RunnerOrphanHandler;
 
-/**
- * Live /ws/runner connections (one per device; a new connection replaces the old one) and the
- * `Runner` implementation for devices. Runs dispatched to a device are tracked by run id; only
- * the device a run was sent to may report its events.
- *
- * Protocol v2 (docs/HIVE5-CORE.md §10): per-run event seq with acks, reconnect with `activeRuns`
- * and `run.resume` (runs survive a disconnect for RUNNER_RESUME_GRACE_MS), tool approvals relayed
- * to the run's requester, `run.rejected`. Devices that say nothing about a protocol speak v1.
- */
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
   readonly #runs = new Map<Id, DeviceRun>();
-  /** device → tool → its last snapshot (PLQ-544: one per tool, a tool never replaces another's) */
   readonly #local = new Map<Id, Map<ExternalWorkspaceSource, DeviceLocalState>>();
   readonly #reads = new Map<string, PendingRead>();
   readonly #claude = new Map<string, PendingClaude>();
   readonly #handoffs = new Map<string, PendingHandoff>();
   readonly #judges = new Map<string, PendingJudge>();
-  /** PLQ-589: the provider login running on a device (device id → login) */
   readonly #logins = new Map<Id, DeviceLogin>();
-  /** PLQ-572: `review.git` requests waiting for their device */
   readonly #reviews = new Map<string, PendingHandoff>();
-  /** live herdr views (attach id → device), PLQ-470 */
   readonly #live = new Map<string, LiveLink>();
   #readSeq = 0;
   readonly #log: Logger;
@@ -260,7 +204,6 @@ export class RunnerHub {
     log: Logger;
     onStatus: (deviceId: Id, online: boolean) => void;
     onLocalSessions?: (deviceId: Id, source: ExternalWorkspaceSource) => void;
-    /** PLQ-576 (feature `provider_status`): the device reported its own provider logins */
     onProviders?: (deviceId: Id, reports: DeviceProviderReport[]) => void;
     graceMs?: number;
   }) {
@@ -278,9 +221,7 @@ export class RunnerHub {
         conn.alive = false;
         try {
           conn.socket.ping();
-        } catch {
-          /* closing */
-        }
+        } catch {}
       }
     }, HEARTBEAT_MS);
     this.#heartbeat.unref();
@@ -298,37 +239,28 @@ export class RunnerHub {
     return [...this.#connections.keys()];
   }
 
-  /** negotiated protocol of a connected device (null = offline) */
   protocolOf(deviceId: Id): number | null {
     return this.#connections.get(deviceId)?.protocol ?? null;
   }
 
-  /** one tool's sessions the device reported last (null = nothing reported / offline) */
   localSessions(deviceId: Id, source: ExternalWorkspaceSource = 'herdr'): DeviceLocalState | null {
     return this.#local.get(deviceId)?.get(source) ?? null;
   }
 
-  /** PLQ-554: the sandbox the connected device offers (its hello); null = offline or not reported */
   sandboxStatusOf(deviceId: Id): DeviceSandboxStatus | null {
     return this.#connections.get(deviceId)?.sandbox ?? null;
   }
 
-  /** does the connected device understand `device.settings` / `local.*` */
   supportsLocalSessions(deviceId: Id): boolean {
     return this.#connections.get(deviceId)?.features.has('local_sessions') ?? false;
   }
 
-  /**
-   * push the device's opt-ins, every tool (no-op for offline devices and runners without the
-   * feature). `herdr` repeats `integrations.herdr` for devices older than PLQ-543.
-   */
   sendSettings(deviceId: Id, integrations: Required<DeviceIntegrationSettings>): boolean {
     const conn = this.#connections.get(deviceId);
     if (!conn || !conn.features.has('local_sessions')) return false;
     return this.#send(conn, { t: 'device.settings', herdr: integrations.herdr, integrations });
   }
 
-  /** recent text of a local session, read on the device */
   readLocal(deviceId: Id, sessionId: string, lines?: number): Promise<string> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new Error('The device is offline'));
@@ -349,22 +281,15 @@ export class RunnerHub {
     });
   }
 
-  /** the device reports its Orca sessions (`local_sessions_orca`, PLQ-544) */
   supportsOrca(deviceId: Id): boolean {
     const f = this.#connections.get(deviceId)?.features;
     return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_orca') ?? false);
   }
 
-  /** the device hands tasks over to Orca (`orca_handoff`, PLQ-546) */
   supportsOrcaHandoff(deviceId: Id): boolean {
     return this.#connections.get(deviceId)?.features.has('orca_handoff') ?? false;
   }
 
-  /**
-   * Ask the device's Orca (`orca.handoff`, PLQ-546): its repositories and agents, a new worktree with
-   * an agent, or the handed-off agent's state. The answer is the device's `result`, unchecked: the
-   * caller validates it.
-   */
   orcaHandoff(deviceId: Id, ask: OrcaHandoffAsk, timeoutMs: number): Promise<unknown> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new Error('The device is offline'));
@@ -385,10 +310,6 @@ export class RunnerHub {
     });
   }
 
-  /**
-   * PLQ-572 (feature `result_snapshots`): a git operation of a result review on the device. The
-   * answer is the device's `result`, unchecked: the runners service validates it per `op`.
-   */
   reviewGit(deviceId: Id, request: DeviceReviewRequest, timeoutMs: number): Promise<unknown> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new Error('The device is offline; the changes are on it. Start the Hive5 app on the device and try again.'));
@@ -409,28 +330,21 @@ export class RunnerHub {
     });
   }
 
-  /** the device reports its Rex sessions (`local_sessions_rex`, PLQ-547) */
   supportsRex(deviceId: Id): boolean {
     const f = this.#connections.get(deviceId)?.features;
     return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_rex') ?? false);
   }
 
-  /** the device relays live views of, and typing into, Orca terminals (`local_sessions_orca_live`, PLQ-545) */
   supportsOrcaLive(deviceId: Id): boolean {
     const f = this.#connections.get(deviceId)?.features;
     return this.supportsLiveSessions(deviceId) && this.supportsOrca(deviceId) && (f?.has('local_sessions_orca_live') ?? false);
   }
 
-  /** the device relays live herdr views and typing (`local.attach`, PLQ-470) */
   supportsLiveSessions(deviceId: Id): boolean {
     const f = this.#connections.get(deviceId)?.features;
     return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_live') ?? false);
   }
 
-  /**
-   * Open a live view of a herdr session or an Orca terminal (PLQ-545) on the device. Events arrive through `onEvent` until a
-   * `detached` one (also when the device disconnects: `offline`).
-   */
   openLive(deviceId: Id, attachId: string, req: { sessionId: string; mode: LocalLiveMode; cols: number; rows: number; keepSize?: boolean }, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new Error('The device is offline'));
@@ -451,7 +365,6 @@ export class RunnerHub {
     });
   }
 
-  /** typing / the view's size → the device (false = the view is gone) */
   sendLive(attachId: string, msg: { t: 'local.input'; data: string } | { t: 'local.resize'; cols: number; rows: number }): boolean {
     const link = this.#live.get(attachId);
     const conn = link ? this.#connections.get(link.deviceId) : undefined;
@@ -459,7 +372,6 @@ export class RunnerHub {
     return this.#send(conn, { ...msg, attachId });
   }
 
-  /** end a view (no `detached` event follows) */
   closeLive(attachId: string): void {
     const link = this.#live.get(attachId);
     if (!link) return;
@@ -517,11 +429,6 @@ export class RunnerHub {
     }
   }
 
-  /**
-   * PLQ-571 (D60 f2, HIVE5-CORE §10.7): one tool-less model turn on the device (`judge.start`).
-   * Never rejects: an offline / outdated device, a timeout or the device's refusal is an answer
-   * with `ok: false`. The caller picks the device (the payer's own) and bounds the input.
-   */
   judge(deviceId: Id, ask: Omit<Extract<RunnerServerMessage, { t: 'judge.start' }>, 't' | 'requestId'>, signal?: AbortSignal): Promise<RunnerJudgeAnswer> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.resolve({ ok: false, code: 'offline', error: 'The device is offline' });
@@ -546,11 +453,6 @@ export class RunnerHub {
     });
   }
 
-  /**
-   * PLQ-589 (D64 f1 4a, HIVE5-CORE §10.10): start a provider login on the device. A login already
-   * running there is cancelled first (one at a time). Resolves with the sign-in URL (checked: https,
-   * the provider's own domain) or why there is none; never rejects. The URL is never logged.
-   */
   loginStart(deviceId: Id, userId: Id, provider: DeviceProviderLoginProvider): Promise<{ ok: true; loginId: string; url: string; expiresAt: string } | Extract<DeviceLoginStep, { ok: false }>> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.resolve({ ok: false, code: 'offline', error: 'The device is offline' });
@@ -582,7 +484,6 @@ export class RunnerHub {
     });
   }
 
-  /** PLQ-589: type the person's code into the device's login; resolves when the CLI confirmed it (or why not). */
   loginComplete(deviceId: Id, userId: Id, loginId: string, code: string): Promise<DeviceLoginStep> {
     const conn = this.#connections.get(deviceId);
     const login = this.#logins.get(deviceId);
@@ -594,7 +495,6 @@ export class RunnerHub {
     return this.#loginStep(login, DEVICE_PROVIDER_LOGIN_LIMITS.confirmTimeoutMs + LOGIN_GRACE_MS, () => this.#send(conn, { t: 'provider.login.complete', loginId, code }));
   }
 
-  /** PLQ-589: stop the device's login; false when no such login runs. */
   loginCancel(deviceId: Id, userId: Id, loginId: string): boolean {
     const login = this.#logins.get(deviceId);
     if (!login || login.loginId !== loginId || login.userId !== userId) return false;
@@ -604,7 +504,6 @@ export class RunnerHub {
     return true;
   }
 
-  /** wait for the device's answer to one step (sent by `send`), bounded by `timeoutMs` */
   #loginStep(login: DeviceLogin, timeoutMs: number, send: () => boolean): Promise<DeviceLoginStep> {
     return new Promise<DeviceLoginStep>((resolve) => {
       const timer = setTimeout(() => {
@@ -624,7 +523,6 @@ export class RunnerHub {
     });
   }
 
-  /** the login is over: answer whoever waits and forget it */
   #endLogin(login: DeviceLogin, step: DeviceLoginStep): void {
     if (this.#logins.get(login.deviceId) === login) this.#logins.delete(login.deviceId);
     clearTimeout(login.expiry);
@@ -635,7 +533,6 @@ export class RunnerHub {
 
   #onLoginMessage(conn: Connection, msg: Extract<RunnerClientMessage, { t: 'provider.login.url' | 'provider.login.done' }>): void {
     const login = this.#logins.get(conn.deviceId);
-    // only the device's own current login; a late answer for a replaced one is dropped
     if (!login || login.loginId !== msg.loginId || !conn.features.has('provider_login')) return;
     if (msg.t === 'provider.login.url') {
       if (login.state !== 'starting') return;
@@ -653,27 +550,23 @@ export class RunnerHub {
     this.#endLogin(login, { ok: false, code, error: msg.error ?? 'The login failed.' });
   }
 
-  /** PLQ-436: the device's Claude Code CLI conversations (asked when the person opens the import) */
   async claudeSessions(deviceId: Id): Promise<ClaudeCliSession[]> {
     const answer = await this.#askClaude(deviceId, { kind: 'list' });
     return answer.kind === 'list' ? answer.sessions : [];
   }
 
-  /** PLQ-436: the bounded transcript of one conversation (asked when the person imports it) */
   async claudeTranscript(deviceId: Id, sessionId: string): Promise<ClaudeCliTranscript> {
     const answer = await this.#askClaude(deviceId, { kind: 'read', sessionId });
     if (answer.kind !== 'read' || answer.transcript.session.id !== sessionId) throw new Error('The device returned a different conversation');
     return answer.transcript;
   }
 
-  /** PLQ-617 (feature `resume_window`): "End": the ended run's window on the device ends now */
   releaseRun(deviceId: Id, runId: Id): boolean {
     const conn = this.#connections.get(deviceId);
     if (!conn || !conn.features.has('resume_window')) return false;
     return this.#send(conn, { t: 'run.release', runId });
   }
 
-  /** PLQ-455: a feature the connected device announced in its hello */
   supportsFeature(deviceId: Id, feature: string): boolean {
     return this.#connections.get(deviceId)?.features.has(feature) ?? false;
   }
@@ -716,14 +609,11 @@ export class RunnerHub {
     return [...this.#runs.values()].filter((r) => !deviceId || r.deviceId === deviceId).map((r) => r.runId);
   }
 
-  /** Attach an authenticated socket of a device. */
   attach(deviceId: Id, socket: WebSocket, onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void): void {
     const previous = this.#connections.get(deviceId);
     if (previous) {
       previous.socket.close(RUNNER_CLOSE.replaced, 'replaced by a new connection');
-      // live views belonged to the old connection's runner session
       this.#dropLive(deviceId);
-      // so did a provider login (the device stops it with that connection, PLQ-589)
       const login = this.#logins.get(deviceId);
       if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device reconnected; start the login again' });
     }
@@ -740,7 +630,6 @@ export class RunnerHub {
     if (!previous) this.#onStatus(deviceId, true);
   }
 
-  /** Close the device's connection (revoked). */
   disconnect(deviceId: Id, code: number = RUNNER_CLOSE.revoked, reason = 'revoked'): void {
     this.#connections.get(deviceId)?.socket.close(code, reason);
   }
@@ -766,7 +655,6 @@ export class RunnerHub {
         this.#send(conn, { t: 'pong', ...(msg.id ? { id: msg.id } : {}) });
         return;
       case 'run.accepted': {
-        // PLQ-554: what the run's session got on the device (shown on the run page)
         const run = this.#runs.get(msg.runId);
         const sandbox = agentRunSandbox(msg.sandbox);
         if (run && run.deviceId === conn.deviceId && sandbox) run.sink.isolation?.({ sandbox });
@@ -776,7 +664,6 @@ export class RunnerHub {
         if (!conn.features.has('local_sessions')) return;
         if (msg.source === 'orca' && !conn.features.has('local_sessions_orca')) return;
         if (msg.source === 'rex' && !conn.features.has('local_sessions_rex')) return;
-        // a snapshot names its tool, and every session in it must belong to that tool
         const sessions = msg.sessions.filter((s) => s.source === msg.source);
         let tools = this.#local.get(conn.deviceId);
         if (!tools) this.#local.set(conn.deviceId, (tools = new Map()));
@@ -821,13 +708,11 @@ export class RunnerHub {
         return;
       }
       case 'device.providers': {
-        // PLQ-576 (D60): untrusted; it only tells whether the owner can run on this device
         if (!conn.features.has('provider_status')) return;
         this.#onProviders(conn.deviceId, msg.providers);
         return;
       }
       case 'run.snapshot': {
-        // PLQ-572: only for a run of this device, and only when both sides negotiated the feature
         const run = this.#own(conn, msg.runId);
         if (!run || !conn.features.has('result_snapshots')) return;
         run.sink.snapshot?.({ cwd: msg.cwd, commit: msg.commit, head: msg.head, branch: msg.branch ?? null });
@@ -862,7 +747,6 @@ export class RunnerHub {
         if (!run || !this.#fresh(conn, run, msg.seq)) return;
         const parsed = agentRunEventSchema.safeParse(msg.event);
         if (!parsed.success) {
-          // PLQ-515: a remote runner is untrusted: drop the event (its seq stays acked, so it is not resent)
           this.#log.warn({ deviceId: conn.deviceId, runId: run.runId, eventType: msg.event.type, issues: contractIssues(parsed.error) }, 'dropped an invalid run event from a runner');
           return;
         }
@@ -903,13 +787,11 @@ export class RunnerHub {
     }
   }
 
-  /** run of this device (others may not report for it) */
   #own(conn: Connection, runId: Id): DeviceRun | null {
     const run = this.#runs.get(runId);
     return run && run.deviceId === conn.deviceId ? run : null;
   }
 
-  /** v2 dedupe + ack bookkeeping; v1 messages (no seq) are always fresh */
   #fresh(conn: Connection, run: DeviceRun, seq: number | undefined): boolean {
     if (seq === undefined) return true;
     if (seq <= run.lastSeq) return false;
@@ -957,7 +839,6 @@ export class RunnerHub {
       });
   }
 
-  /** v2 hello after (re)connect: resume what both sides still have, abandon the rest. */
   async #resumeAfterHello(conn: Connection, activeRuns: { runId: Id; lastSeq: number; finished: boolean }[]): Promise<void> {
     const listed = new Set<Id>();
     for (const ar of activeRuns) {
@@ -992,7 +873,6 @@ export class RunnerHub {
       const queued = run.queue.splice(0);
       for (const m of queued) this.#send(conn, m);
     }
-    // runs we wait for that the device no longer has
     for (const run of [...this.#runs.values()]) {
       if (run.deviceId !== conn.deviceId || listed.has(run.runId) || !run.graceTimer) continue;
       this.#end(run);
@@ -1001,7 +881,7 @@ export class RunnerHub {
   }
 
   #onClose(conn: Connection): void {
-    if (this.#connections.get(conn.deviceId) !== conn) return; // replaced
+    if (this.#connections.get(conn.deviceId) !== conn) return;
     this.#connections.delete(conn.deviceId);
     for (const run of [...this.#runs.values()]) {
       if (run.deviceId !== conn.deviceId) continue;
@@ -1012,7 +892,6 @@ export class RunnerHub {
         run.sink.done({ status: 'failed', result: null, error: 'The device disconnected during the run; start it again or move it to the server.' });
         continue;
       }
-      // v2: the device keeps running and buffering; it may come back within the grace period
       run.graceTimer ??= setTimeout(() => {
         if (this.#runs.get(run.runId) !== run) return;
         this.#end(run);
@@ -1035,7 +914,6 @@ export class RunnerHub {
     for (const pending of [...this.#judges.values()]) {
       if (pending.deviceId === conn.deviceId) pending.resolve({ ok: false, code: 'offline', error: 'The device disconnected' });
     }
-    // the device stops its login with the connection (PLQ-589)
     const login = this.#logins.get(conn.deviceId);
     if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device disconnected' });
     for (const [id, pending] of [...this.#reviews]) {
@@ -1071,7 +949,6 @@ export class RunnerHub {
     if (this.#runs.get(run.runId) === run) this.#runs.delete(run.runId);
   }
 
-  /** send now, or (v2, device away) keep for the resume */
   #toDevice(run: DeviceRun, message: RunnerServerMessage): boolean {
     const conn = this.#connections.get(run.deviceId);
     if (conn && this.#send(conn, message)) return true;
@@ -1099,7 +976,6 @@ export class RunnerHub {
     };
   }
 
-  /** `Runner` for one device. */
   runnerFor(deviceId: Id): Runner {
     return {
       id: `device:${deviceId}`,
@@ -1109,7 +985,6 @@ export class RunnerHub {
         const conn = this.#connections.get(deviceId);
         if (!conn) throw new Error('The device is offline');
         const run = this.#track(job.runId, deviceId, sink as DeviceRunSink);
-        // v1 runners only understand the v1 job fields; extra fields are ignored by them
         if (!this.#send(conn, { t: 'run.start', job })) {
           this.#end(run);
           throw new Error('Could not send the job to the device');
@@ -1136,12 +1011,10 @@ export class RunnerHub {
   }
 }
 
-/** `judge.result.code` → the hub's code (an unknown one from a newer device counts as `failed`) */
 function judgeCode(code: string | undefined): Extract<RunnerJudgeAnswer, { ok: false }>['code'] {
   return (RUNNER_JUDGE_ERROR_CODES as readonly string[]).includes(code ?? '') ? (code as RunnerJudgeErrorCode) : 'failed';
 }
 
-/** Polish message for a rejected job. */
 export function rejectionMessage(code: Extract<RunnerClientMessage, { t: 'run.rejected' }>['code'], message: string): string {
   switch (code) {
     case 'no_project_mapping':

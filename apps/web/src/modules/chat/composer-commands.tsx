@@ -10,7 +10,6 @@ import type { ChannelSummary, ChatMessage, Directory } from './types';
 
 const { t } = chatMessages;
 
-/** Agent replies still streaming that I may stop: the ones started by my turn (moderators: all). */
 export function stoppableRuns(messages: ChatMessage[], me: Id, moderator: boolean): ChatMessage[] {
   return messages.filter((m) => m.author.kind === 'agent' && m.metadata?.['streaming'] === true && !m.deletedAt && (moderator || m.metadata?.['actingUserId'] === me));
 }
@@ -20,7 +19,6 @@ export function stopTitle(runs: ChatMessage[], lookup: NameLookup): string {
   return t('stopTitle', { names: names.join(', ') });
 }
 
-/** The skill request inserted by the "/" menu: the agent sees its skills by name in its instructions. */
 export function skillRequest(slug: string): string {
   return t('skillRequest', { slug });
 }
@@ -28,19 +26,15 @@ export function skillRequest(slug: string): string {
 interface Options {
   channel: ChannelSummary | undefined;
   directory: Directory | undefined;
-  /** agents that are members of the conversation */
   memberAgentIds: Id[];
-  /** the agent of a 1:1 conversation (answers without a mention) */
   dmAgentId: Id | null;
   messages: ChatMessage[];
   post: (body: string, attachments?: Attachment[]) => Promise<ChatMessage | null>;
   openTask: (m: ChatMessage) => void;
   openHandoff: (v: { prompt: string; agentId: Id | null }) => void;
-  /** set while an agent works on my turn */
   onStop: (() => void) | null;
 }
 
-/** "/" commands of a conversation: existing actions (task, handoff, reminder, stop) + skills of its agents. */
 export function useComposerCommands(o: Options): SlashCommand[] {
   const { channel, directory, memberAgentIds, dmAgentId, messages, post, openTask, openHandoff, onStop } = o;
   const memberKey = memberAgentIds.join(',');
@@ -115,7 +109,6 @@ export function useComposerCommands(o: Options): SlashCommand[] {
         description: t('cmd.skill.description', { agent: agent.name, slug }),
         group: 'skills' as const,
         icon: <Sparkles />,
-        // a 1:1 agent answers every message; elsewhere the request is addressed with a mention
         insert:
           id === dmAgentId
             ? { text: skillRequest(slug).replace(/^./, (c) => c.toUpperCase()) }

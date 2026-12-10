@@ -1,6 +1,5 @@
 import type { ReactNode, Ref } from 'react';
 
-/** The title and lead of an onboarding step (Nunito: the first run is a brand moment, D68), then its content. */
 export function StepFrame({ title, lead, art, headingRef, children }: { title: ReactNode; lead?: ReactNode; art?: ReactNode; headingRef: Ref<HTMLHeadingElement>; children?: ReactNode }) {
   return (
     <div className="space-y-6">

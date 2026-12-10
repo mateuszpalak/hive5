@@ -1,21 +1,9 @@
-//! Language of the native shell (PLQ-485, D42): the tray menu, the unread tooltip, the macOS app
-//! menu and the default title of native dialogs.
-//!
-//! The web app owns the language choice (`UserSettings.locale`, `'system'` resolved from the
-//! OS / browser in `apps/web/src/lib/i18n`). It reports the effective language through the
-//! `set_locale` command when it loads and whenever it changes; the shell keeps it here and rebuilds
-//! its menus. Until the web app reports, the shell speaks English (the base language).
-//!
-//! The strings live in one small table per language ([`Strings`]); English is the base, Polish the
-//! translation, no em dash.
-
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use serde::Deserialize;
 use specta::Type;
 
-/// The app language the web app resolved (`'system'` is already resolved on the web side).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum AppLocale {
@@ -33,13 +21,10 @@ impl AppLocale {
     }
 }
 
-/// Every native string of the shell, in one language.
 pub struct Strings {
     pub tray_show: &'static str,
     pub tray_quit: &'static str,
-    /// default title of the folder picker when the web app passes none
     pub pick_folder: &'static str,
-    /// macOS app menu
     pub menu_about: &'static str,
     pub menu_services: &'static str,
     pub menu_hide: &'static str,
@@ -61,12 +46,10 @@ pub struct Strings {
     pub menu_minimize: &'static str,
     pub menu_zoom: &'static str,
     pub menu_help: &'static str,
-    /// tray tooltip with `count` unread conversations (`count > 0`)
     unread: fn(u32) -> String,
 }
 
 impl Strings {
-    /// Tray tooltip: "Hive5" without unread messages, else the count.
     pub fn tooltip(&self, unread: u32) -> String {
         if unread == 0 {
             APP_NAME.to_string()
@@ -134,7 +117,6 @@ static PL: Strings = Strings {
     unread: |n| format!("Hive5: {n} {}", polish_plural(n, "nieprzeczytana", "nieprzeczytane", "nieprzeczytanych")),
 };
 
-/// Polish plural forms (CLDR): one (1), few (2-4, not 12-14), many (the rest).
 fn polish_plural(n: u32, one: &'static str, few: &'static str, many: &'static str) -> &'static str {
     if n == 1 {
         return one;
@@ -147,8 +129,6 @@ fn polish_plural(n: u32, one: &'static str, few: &'static str, many: &'static st
     }
 }
 
-/// The shell's current language and the last unread count (managed state), so a language change can
-/// rebuild the tooltip without waiting for the next count.
 #[derive(Debug, Default)]
 pub struct ShellLocale {
     locale: Mutex<AppLocale>,
@@ -160,7 +140,6 @@ impl ShellLocale {
         self.locale.lock().map(|l| *l).unwrap_or_default()
     }
 
-    /// Store `locale`; `true` when it changed.
     pub fn set(&self, locale: AppLocale) -> bool {
         match self.locale.lock() {
             Ok(mut current) => std::mem::replace(&mut *current, locale) != locale,
@@ -189,7 +168,6 @@ mod tests {
     fn locales_are_lowercase_on_the_wire() {
         assert_eq!(serde_json::from_str::<AppLocale>("\"en\"").unwrap(), AppLocale::En);
         assert_eq!(serde_json::from_str::<AppLocale>("\"pl\"").unwrap(), AppLocale::Pl);
-        // 'system' is resolved by the web app, never sent
         assert!(serde_json::from_str::<AppLocale>("\"system\"").is_err());
         assert!(serde_json::from_str::<AppLocale>("\"de\"").is_err());
     }
@@ -259,7 +237,6 @@ mod tests {
             assert!(!s.is_empty());
             assert!(!s.contains('\u{2014}'), "em dash in {s:?}");
         }
-        // "Hive5" alone is a name, not a string to translate
         let same: Vec<_> = en.iter().zip(&pl).filter(|(e, p)| e == p).collect();
         assert!(same.is_empty(), "untranslated: {same:?}");
     }

@@ -9,8 +9,6 @@ import { dueLabel, formatCost, formatTokens, turnsLabel } from './inbox-logic';
 import type { DashboardUsageResponse, RemindersWidgetResponse } from './types';
 import { dashboardMessages } from './messages';
 
-/** "Reminders" (PLAN §15.1 p.2) and "Agent cost" (p.8) dashboard widgets. */
-
 function reminderTitle(r: Reminder): string {
   if (r.target.kind === 'note') return r.note.split('\n')[0] || dashboardMessages.t('reminders.reminder');
   if (r.preview) return `${r.preview.authorName}${r.preview.channelName ? ` (${r.preview.channelName})` : ''}: ${r.preview.excerpt}`;
@@ -52,7 +50,6 @@ export function RemindersWidget() {
 
   const due = q.data?.due ?? [];
   const upcoming = q.data?.upcoming ?? [];
-  // a flat section with a grouped list (D69): due reminders first with their actions, then the upcoming ones
   return (
     <ListSection title={due.length ? t('reminders.titleCount', { count: due.length }) : t('reminders.title')} description={t('reminders.private')}>
       {q.isLoading ? (
@@ -81,7 +78,6 @@ export function RemindersWidget() {
                 </>
               ),
             };
-            // a reminder of a chat message opens it; a note has nowhere to go
             return link ? <ListRow key={r.id} onClick={() => router.history.push(link)} {...row} /> : <ListRow key={r.id} {...row} />;
           })}
           {upcoming.slice(0, 5).map((r) => (
@@ -116,8 +112,6 @@ export function UsageWidget() {
   const d = q.data;
   const today = new Map((d?.today.perAgent ?? []).map((a) => [a.agentId, a.totals]));
   const maxDay = Math.max(0.000001, ...(d?.last7Days.perDay ?? []).map((x) => x.totals.costUsd));
-  // a flat section (D69): the totals as quiet stat rows with tabular numerals and a neutral 7-day strip,
-  // the per-agent table in the same faint well
   return (
     <ListSection title={t('usage.title')} description={d ? (d.scope === 'org' ? t('usage.org') : t('usage.mine')) : undefined}>
       {q.isLoading ? (
@@ -157,7 +151,6 @@ export function UsageWidget() {
                     title={`${x.day}: ${formatCost(x.totals.costUsd, x.totals.costPartial)}`}
                     className={cn('flex-1 rounded-xs', x.totals.costUsd > 0 ? 'bg-fg/25' : 'bg-border')}
                     style={{
-                      // a zero day is a thin neutral baseline (all-zero weeks used to look like a dashed line)
                       height: x.totals.costUsd > 0 ? `${Math.max(6, (x.totals.costUsd / maxDay) * 100)}%` : '2px',
                     }}
                   />

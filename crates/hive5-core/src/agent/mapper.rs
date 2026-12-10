@@ -1,7 +1,3 @@
-//! Claude Code `stream-json` output → normalized agent events (docs/HIVE5-CORE.md §6.3). Mirrors
-//! `plugins/claude/0.1.0/sdk-events.ts` + `limits.ts`; reads a stable subset of loosely typed
-//! messages on purpose (the CLI's message union evolves quickly).
-
 use serde_json::{Map, Value};
 
 use crate::types::{AgentEvent, ProviderLimitWindow, ProviderLimits, TokenUsage};
@@ -26,7 +22,6 @@ fn assistant_error(code: &str) -> Option<&'static str> {
     })
 }
 
-/// Outcome of a `result` message (one CLI turn).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CliResult {
     pub ok: bool,
@@ -39,10 +34,8 @@ pub struct CliResult {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Mapped {
     pub events: Vec<AgentEvent>,
-    /// Claude session id reported by `system/init` when it is new or changed
     pub claude_session: Option<String>,
     pub result: Option<CliResult>,
-    /// uuid of a user message echoed back by `--replay-user-messages`
     pub replay_ack: Option<String>,
 }
 
@@ -50,7 +43,6 @@ fn num(v: Option<&Value>) -> f64 {
     v.and_then(Value::as_f64).filter(|n| n.is_finite()).unwrap_or(0.0)
 }
 
-/// Flatten tool result content to text (`[obraz]` for images).
 pub fn tool_result_output(content: Option<&Value>) -> Value {
     match content {
         Some(Value::String(s)) => Value::String(s.clone()),
@@ -77,8 +69,6 @@ pub struct Mapper {
     error_emitted: bool,
     last_error: Option<String>,
     windows: Vec<ProviderLimitWindow>,
-    /// an interrupt was sent for the current turn: its non-success `result` is the cancel itself,
-    /// not a failure (no Error event; `agent.turn.finished {cancelled}` carries the reason)
     pub interrupting: bool,
 }
 
@@ -87,7 +77,6 @@ impl Mapper {
         Self { claude_session_id, ..Default::default() }
     }
 
-    /// Reset per-CLI-turn state (after a `result`).
     pub fn reset_turn(&mut self) {
         self.error_emitted = false;
         self.last_error = None;
@@ -118,7 +107,6 @@ impl Mapper {
             out.replay_ack = m.get("uuid").and_then(Value::as_str).map(str::to_string);
             return out;
         }
-        // subagent frames (Task tool) are summarised by their parent tool_result
         if m.get("parent_tool_use_id").is_some_and(Value::is_string) {
             return out;
         }
@@ -252,7 +240,6 @@ impl Mapper {
         }
     }
 
-    /// Merge a pushed rate limit into known windows; `None` when nothing changed.
     fn rate_limit(&mut self, info: &Map<String, Value>) -> Option<ProviderLimits> {
         let mut changed = false;
         if let Some(t) = info.get("rateLimitType").and_then(Value::as_str) {
@@ -379,7 +366,6 @@ mod tests {
         assert_eq!(limits.windows[0].id, "five_hour");
         assert_eq!(limits.windows[0].used_percent, Some(9.1));
         assert_eq!(limits.windows[1].used_percent, Some(32.0));
-        // unchanged → nothing
         let r = m.map(&json!({"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"five_hour","utilization":0.091,"resetsAt":1795693800}}));
         assert!(r.events.is_empty());
     }

@@ -2,7 +2,6 @@ import type { Id } from '@hive/contracts';
 import type { PluginKv } from '@hive/plugin-sdk';
 import type { Db } from './db.ts';
 
-/** PluginKv backed by the core `plugin_kv` table. `orgId` null = global scope. */
 export function createPluginKv(db: Db, plugin: string, orgId: Id | null): PluginKv {
   const scope = orgId ?? '';
   return {

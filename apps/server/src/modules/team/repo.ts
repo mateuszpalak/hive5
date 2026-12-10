@@ -154,7 +154,6 @@ export async function listHandoffs(db: Queryable, input: { orgId: Id; userId: Id
   ] as never[]);
 }
 
-/** Move a handoff from one of `from` to `to` (atomic; null when it was not in `from`). */
 export async function transition(
   db: Queryable,
   id: Id,

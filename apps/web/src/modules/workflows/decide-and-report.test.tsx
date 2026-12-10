@@ -3,8 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { DEFAULT_FLOW_BUDGET, type WorkflowGraph, type WorkflowLongFlowDefault } from '@hive/contracts';
 import type { RunStep, RunView } from './types';
 
-/** PLQ-561 (D57) part 5: the decision point and "Decide and report" in the workflows UI. */
-
 const mutateAsync = vi.fn(async () => ({}));
 vi.mock('./api', () => ({
   useChooseOption: () => ({ mutateAsync, isPending: false }),
@@ -28,7 +26,6 @@ const { decisionOptions, defaultNode, edgeKind, edgeLabel, graphToFlow } = await
 const { NODE_KIND_META, PALETTE } = await import('./meta');
 const { EdgeConfigPanel, NodeConfigPanel } = await import('./ConfigPanel');
 
-// the strings below are the English ones (the test setup runs in Polish)
 beforeAll(() => setLocalePreference('en'));
 afterAll(() => setLocalePreference('pl'));
 

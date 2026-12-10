@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FileItem } from './types';
 
 const get = vi.fn();
-// the type filter lives in `?kind=` (a tab, D59): a tiny router stand-in that re-renders on navigate
 const route = vi.hoisted(() => ({ search: {} as Record<string, unknown>, listeners: new Set<() => void>() }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
@@ -29,7 +28,6 @@ vi.mock('@tanstack/react-router', async () => {
         route.search = search;
         route.listeners.forEach((l) => l());
       },
-    // the message links (params) and the type tabs (NavTabs: `to` + `search`, navigate on click)
     Link: ({ children, params, search, to, ...rest }: { children: React.ReactNode; params?: { channelId: string }; search?: Record<string, string>; to: string } & Record<string, unknown>) =>
       params ? (
         <a href={`/chat/${params.channelId}?${new URLSearchParams(search).toString()}`}>{children}</a>
@@ -91,7 +89,6 @@ describe('FilesPage', () => {
     const links = screen.getAllByText('Pokaż w rozmowie').map((el) => el.closest('a')!.getAttribute('href'));
     expect(links).toContain('/chat/c2?message=m-d1&thread=t1');
     expect((screen.getByAltText('ekran.png') as HTMLImageElement).src).toBe('http://hive.test/api/chat/attachments/i1/ekran.png?thumb=1');
-    // D69: every view but Images is one grouped list; Images keeps the picture grid
     expect(screen.getByRole('list', { name: 'Pliki' }).hasAttribute('data-list-group')).toBe(true);
     fireEvent.click(screen.getByRole('tab', { name: 'Obrazy' }));
     await vi.waitFor(() => expect(screen.queryByText('raport.pdf')).toBeNull());

@@ -6,21 +6,14 @@ import { fuzzyScoreAny } from './fuzzy';
 import { libMessages } from './messages';
 import { normalizePath, recencyBoost, type RecentEntry, type RecentKind } from './recents';
 
-/**
- * Pure model of the ⌘K palette (PLAN §15.1 p.1): items from every source, fuzzy ranking with
- * Polish diacritics folding, recent items first, grouping. The React part is app/CommandPalette.
- */
-
 export type PaletteItemKind = RecentKind | 'command' | 'message';
 
 export interface PaletteItem {
-  /** unique within the palette */
   key: string;
   kind: PaletteItemKind;
   label: string;
   hint?: string;
   keywords?: string[];
-  /** group heading when listed by kind */
   group: string;
   to?: string;
   run?: (ctx: PaletteCommandContext) => void | 'keep-open' | Promise<void>;
@@ -28,7 +21,6 @@ export interface PaletteItem {
   avatar?: { name: string; src: string | null; kind: 'user' | 'agent' };
   shortcut?: string;
   unread?: number;
-  /** already ranked by the server (search hits): kept even when the label doesn't fuzzy-match */
   serverRanked?: boolean;
 }
 
@@ -39,7 +31,6 @@ export interface PaletteGroup {
 
 const GROUP_IDS = ['recent', 'unread', 'channels', 'dms', 'people', 'agents', 'tasks', 'workflows', 'docs', 'messages', 'pages', 'commands'] as const;
 
-/** group headings (translated when read) */
 export const GROUP: Readonly<Record<(typeof GROUP_IDS)[number], string>> = lazyRecord(GROUP_IDS, (g) => libMessages.t(`palette.group.${g}`));
 
 export function kindLabel(kind: PaletteItemKind): string {
@@ -47,9 +38,7 @@ export function kindLabel(kind: PaletteItemKind): string {
 }
 
 export interface RankOptions {
-  /** max items per group when searching */
   perGroup?: number;
-  /** max recent items with an empty query */
   recentLimit?: number;
 }
 
@@ -58,11 +47,6 @@ interface Scored {
   score: number;
 }
 
-/**
- * Empty query: recent items, then unread conversations, then commands and pages.
- * With a query: items matching it, grouped by kind; groups ordered by their best hit; recently
- * opened items get a boost (so the channel you use every day wins over a similar name).
- */
 export function rankPalette(query: string, items: readonly PaletteItem[], recents: readonly RecentEntry[], opts: RankOptions = {}): PaletteGroup[] {
   const perGroup = opts.perGroup ?? 6;
   const recentRank = new Map<string, number>();
@@ -140,8 +124,6 @@ function emptyQueryGroups(items: readonly PaletteItem[], recents: readonly Recen
   return groups;
 }
 
-// Unread channel navigation (Alt+↑ / Alt+↓)
-
 export interface UnreadChannelLike {
   id: Id;
   kind: string;
@@ -157,7 +139,6 @@ export interface UnreadChannelLike {
 
 export const isDirectKind = (kind: string): boolean => kind === 'dm' || kind === 'group_dm';
 
-/** Same order as the sidebar: channels (default first, then by name), then DMs (newest first). */
 export function sidebarOrder<T extends UnreadChannelLike>(list: readonly T[], projectId: Id | null = null): T[] {
   const channels = list
     .filter((c) => !isDirectKind(c.kind) && (!projectId || !c.projectId || c.projectId === projectId))
@@ -170,10 +151,6 @@ export function hasUnread(c: Pick<UnreadChannelLike, 'unread' | 'mentions'>): bo
   return c.unread > 0 || c.mentions > 0;
 }
 
-/**
- * The previous (`-1`) / next (`1`) conversation with unread messages, relative to `currentId` in
- * `ordered` (wrapping around). Without a current channel: the first (next) or last (previous).
- */
 export function adjacentUnread<T extends UnreadChannelLike>(ordered: readonly T[], currentId: Id | null, dir: 1 | -1): T | null {
   const n = ordered.length;
   if (!n) return null;
@@ -186,13 +163,11 @@ export function adjacentUnread<T extends UnreadChannelLike>(ordered: readonly T[
   return null;
 }
 
-/** `/chat/<uuid>` → channel id */
 export function channelIdFromPath(pathname: string): Id | null {
   const m = /^\/chat\/([0-9a-f-]{36})(?:\/|$)/i.exec(pathname);
   return m?.[1] ?? null;
 }
 
-/** Group items by `group`, keeping the order of first appearance (no ranking). */
 export function groupItems(items: readonly PaletteItem[]): PaletteGroup[] {
   const map = new Map<string, PaletteItem[]>();
   for (const item of items) {

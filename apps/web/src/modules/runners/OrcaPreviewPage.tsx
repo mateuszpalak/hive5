@@ -13,7 +13,6 @@ import { ExperimentOff } from './ExperimentOff';
 
 const { t } = orcaMessages;
 
-/** what the shared live view says for an Orca terminal (PLQ-545) */
 const orcaTexts = (): LiveTexts => ({
   connecting: t('live.connecting'),
   hintControl: (agent) => t('live.hintControl', { agent }),
@@ -33,18 +32,11 @@ function safeDecode(s: string): string {
 
 const backLink = 'inline-flex h-control-md items-center gap-1.5 rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent';
 
-/**
- * /orca/<device>/<session> (PLQ-544, PLQ-545): one Orca session of my own device. Live when the
- * server and the device relay it: the polled screen, "View only" first, "Take control" to type
- * (D38). Otherwise the read-only preview (`orca terminal read --screen` on the device) and the
- * person answers in Orca.
- */
 export function OrcaPreviewPage() {
   const { deviceId, sessionId: raw } = useParams({ strict: false }) as { deviceId: string; sessionId: string };
   const sessionId = raw.includes('%') ? safeDecode(raw) : raw;
   const devices = useOrcaSessions();
   const serverLive = useServerCapability('orca-live') === true;
-  // D54: Orca is an experimental feature, off by default
   const features = useFeatures();
   if (features.isLoading || devices.isLoading) return <FullPageSpinner />;
   if (!isFeatureOn(features.features, PREVIEW_FEATURE_IDS.orca)) return <OrcaOff />;
@@ -91,12 +83,10 @@ export function OrcaPreviewPage() {
   );
 }
 
-/** the experimental Orca feature is off: no session, no request to the device */
 function OrcaOff() {
   return <ExperimentOff title={t('off.title')} hint={t('off.hint')} openExperimental={t('off.open')} openDevices={t('off.devices')} />;
 }
 
-/** the terminal's screen, read on the device (every 5 s while the agent works) */
 function Screen({ device, session, deviceOld }: { device: DeviceLocalSessions; session: LocalSession; deviceOld: boolean }) {
   const screen = useQuery({
     queryKey: ['runners', 'local-sessions', 'screen', 'orca', device.deviceId, session.id],

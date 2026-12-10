@@ -1,20 +1,7 @@
 import { evaluate, toStr } from './expression.ts';
 
-/**
- * `{{variable}}` templating for workflow node configs.
- *
- *   "Prepare a plan for: {{task.title}}"
- *   "{{steps.review.result | default: 'no review'}}"
- *   "{{context.labels | join: ', '}}"
- *
- * Inside the braces any expression from expression.ts is allowed (paths, comparisons, functions),
- * followed by optional filters: default, json, upper, lower, trim, join, truncate.
- * Missing values render as an empty string and are reported in `missing`.
- */
-
 export interface RenderResult {
   text: string;
-  /** expressions that resolved to undefined/null (for step logs) */
   missing: string[];
   errors: string[];
 }
@@ -22,7 +9,6 @@ export interface RenderResult {
 const TEMPLATE_RE = /\{\{\s*([\s\S]+?)\s*\}\}/g;
 
 function splitFilters(src: string): { expr: string; filters: { name: string; arg: string | null }[] } {
-  // split on top-level `|` that is not part of `||` and not inside quotes
   const parts: string[] = [];
   let cur = '';
   let quote: string | null = null;
@@ -104,7 +90,6 @@ function evalPiece(src: string, scope: Record<string, unknown>): unknown {
   return applyFilters(evaluate(expr, scope), filters);
 }
 
-/** Render every `{{…}}` in a string. Never throws. Problems are reported in the result. */
 export function renderTemplate(template: string, scope: Record<string, unknown>): RenderResult {
   const missing: string[] = [];
   const errors: string[] = [];
@@ -124,15 +109,10 @@ export function renderTemplate(template: string, scope: Record<string, unknown>)
   return { text, missing, errors };
 }
 
-/** Shorthand returning only the text. */
 export function render(template: string, scope: Record<string, unknown>): string {
   return renderTemplate(template, scope).text;
 }
 
-/**
- * Deep-render all strings in a JSON-like value. A string that is exactly one `{{expr}}` keeps the
- * raw value type (numbers, objects, arrays) instead of being stringified.
- */
 export function renderDeep(value: unknown, scope: Record<string, unknown>, report?: { missing: string[]; errors: string[] }): unknown {
   if (typeof value === 'string') {
     const whole = /^\{\{\s*([\s\S]+?)\s*\}\}$/.exec(value);
@@ -160,7 +140,6 @@ export function renderDeep(value: unknown, scope: Record<string, unknown>, repor
   return value;
 }
 
-/** Variable paths referenced by a template (for the editor's hints). */
 export function templateVariables(template: string): string[] {
   const out = new Set<string>();
   for (const m of template.matchAll(TEMPLATE_RE)) out.add(splitFilters(m[1]!).expr);

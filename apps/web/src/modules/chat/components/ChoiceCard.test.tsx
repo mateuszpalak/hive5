@@ -53,7 +53,6 @@ function render(ui: ReactElement) {
   return rtlRender(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 }
 
-/** the card as the last message of the timeline */
 function inTimeline(choices: MessageChoices, canWrite = true) {
   return render(
     <div role="log">
@@ -80,7 +79,7 @@ describe('choice card logic', () => {
     expect(choiceLock({ ...base, answer: { userId: 'ala', keys: ['A'], answeredAt: '' } }, 'ala', true)).toBe('answered');
     const key = (k: string, mod = {}) => choiceKeyFromEvent({ key: k, metaKey: false, ctrlKey: false, altKey: false, ...mod }, base);
     expect(key('b')).toBe('B');
-    expect(key('D')).toBeNull(); // no such option
+    expect(key('D')).toBeNull();
     expect(key('a', { metaKey: true })).toBeNull();
     expect(toggleChoice(['C'], 'A')).toEqual(['A', 'C']);
     expect(toggleChoice(['A', 'C'], 'A')).toEqual(['C']);
@@ -166,7 +165,6 @@ describe('ChoiceCard', () => {
     await act(async () => fireEvent.click(screen.getByRole('radio', { name: /Tak/ })));
     expect(answerChoice).toHaveBeenCalledWith('card', { keys: ['A'] });
     cleanup();
-    // withdrawn by its asker (the run stopped): read-only, no chip
     inTimeline({ ...decision, decision: { ...decision.decision!, cancelled: true } });
     expect(screen.getByText('Pytanie zostało wycofane.')).toBeTruthy();
     expect(screen.queryByText('Czeka na decyzję')).toBeNull();

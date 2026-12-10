@@ -1,6 +1,5 @@
-#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
-#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! Terminal sessions: PTY, vt100 screen, attachments, controller semantics, exit.
+#![cfg(unix)]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
@@ -52,20 +51,17 @@ async fn terminal_lifecycle() {
     assert_eq!(s["screen"]["rows"], 10);
     assert!(s["screen"]["outputSeq"].as_u64().unwrap() > 0);
 
-    // status: working on output, idle after 2 s quiet
     let st = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(st["session"]["status"], "working");
     tokio::time::sleep(Duration::from_millis(2600)).await;
     let st = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(st["session"]["status"], "idle");
 
-    // title (OSC 2) → terminal.title event
     subscribe(&mut c, json!({"sessionIds": [sid]})).await;
     c.call("session.send", json!({"sessionId": sid, "text": "printf '\\033]2;Title\\007'", "enter": true})).await.unwrap();
     let t = wait_event(&mut c, T, |e| e["type"] == "terminal.title").await;
     assert_eq!(t["data"]["title"], "Title");
 
-    // a second client cannot type / take control without force
     let mut c2 = d.client().await;
     let e = rpc_err(c2.call("terminal.input", json!({"sessionId": sid, "data": "x"})).await);
     assert_eq!(e.reason, ErrorReason::NotController);
@@ -94,7 +90,6 @@ async fn terminal_lifecycle() {
     c2.call("terminal.input", json!({"sessionId": sid, "data": "stty size", "keys": ["Enter"]})).await.unwrap();
     output_until(&mut c2, &att2, "20 100").await;
 
-    // ^C via interrupt, then exit 0
     c2.call("terminal.input", json!({"sessionId": sid, "data": "sleep 30", "keys": ["Enter"]})).await.unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     c2.call("session.interrupt", json!({"sessionId": sid})).await.unwrap();
@@ -107,7 +102,6 @@ async fn terminal_lifecycle() {
     assert_eq!(st["data"]["lifecycle"], "exited");
     let e = rpc_err(c.call("terminal.input", json!({"sessionId": sid, "data": "x"})).await);
     assert_eq!(e.reason, ErrorReason::SessionExited);
-    // the final screen stays readable
     let s = c.call("session.read", json!({"sessionId": sid, "format": "screen"})).await.unwrap();
     assert!(s["screen"]["lines"].as_array().unwrap().iter().any(|l| l.as_str().unwrap().ends_with("after-int")), "{s}");
     assert!(d.state.join("sessions").join(&sid).join("screen.txt").exists());

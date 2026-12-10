@@ -21,15 +21,6 @@ import type { RunManager } from './runner.ts';
 
 const uuid = z.string().uuid('Invalid identifier');
 
-/**
- * F7 / F12 routes (mounted at /api/agents):
- * - `GET /limit-pauses/channel/:channelId`, `GET /runs/:runId/limit-pause`: the pause cards
- * - `POST /limit-pauses/:id/decide {action: continue | after_reset | handed_off | cancel, handoffId?}`
- * - `GET /chain-brakes/channel/:channelId`, `POST /chain-brakes/:id/decide {action: continue | stop}`
- * - `GET /chain-settings` (members: the limits in force), `PUT /chain-settings` (admins)
- * - PLQ-561 PR 7: `GET /flow-budgets/:flowId`, `POST /flow-budgets/:flowId/decide {action: continue | end}`;
- *   a `flow_budget` pause is decided through the same rules (`continue` = "Continue (+N)", `cancel` = "End")
- */
 export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager; chains: ChainBrakes; flows: FlowBudgets }): void {
   const { app, auth, db } = ctx;
   const { runs, chains, flows } = deps;
@@ -55,7 +46,6 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const user = auth.user(req);
     const pause = await getPause(db, id);
     const run = pause && pause.orgId === org.id ? await repo.getRun(db, pause.runId) : null;
-    // a pause is about limits and money, not the run's content: whoever may see the run (PLQ-607)
     if (!pause || !run || (await access.level(user.id, run)) === 'none') throw notFound(sm('pausedWorkNotFound'));
     return { pause };
   });
@@ -75,7 +65,6 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const org = auth.org(req);
     const pause = await getPause(db, id);
     if (!pause || pause.orgId !== org.id) throw notFound(sm('pausedWorkNotFound'));
-    // PLQ-561 PR 7 (D57): a flow budget stop: "Continue (+N)" or "End", the payer or an admin only
     if (pause.reason === 'flow_budget') {
       if (body.action !== 'continue' && body.action !== 'cancel') throw badRequest(sm('flowBudgetContinueOrEnd'));
       if (pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('flowBudgetPayerOrAdmin'));
@@ -84,14 +73,11 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
       const action = body.action === 'continue' ? 'continue' : 'end';
       const flow = pause.flowBudget ? await flows.get(pause.flowBudget.flowId) : null;
       if (flow?.status === 'parked') await decideFlow(flow.flowId, user, org.role, action);
-      // the flow was decided already (this run waited on the same stop): this run follows the person's click
       else if (!(await settleFlowPause(pause, flow?.status === 'ended' ? 'end' : action, user.id))) throw conflict(sm('decisionAlreadyMade'));
       return { pause: (await getPause(db, id))! };
     }
-    // the person behind the run, the payer (their limit), or an admin
     if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('decisionBelongsPersonWhoStartedAgent'));
     if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict(sm('decisionAlreadyMade'));
-    // PLQ-436: a restart pause is continued or cancelled (no limit window to wait for)
     if (pause.reason === 'restart' && (body.action === 'after_reset' || body.action === 'handed_off')) throw badRequest(sm('workInterruptedRestartOnlyContinuedCancelled'));
     let settled: LimitPause | null = null;
     switch (body.action) {
@@ -101,7 +87,6 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
         try {
           await runs.continuePaused(pause.runId, 'now', pause.reason);
         } catch (err) {
-          // back to waiting: the person picks another way (e.g. the limit is already used up)
           await settlePause(db, id, pause.status, { by: null, resumeAt: pause.resumeAt, from: ['continued'] });
           throw err;
         }
@@ -130,7 +115,6 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     return { pause: fresh };
   });
 
-  /** Continue or end one run that waits on a `flow_budget` pause (the flow's decision is already made). */
   async function settleFlowPause(pause: LimitPause, action: FlowBudgetAction, userId: Id): Promise<boolean> {
     if (action === 'continue') {
       const settled = await settlePause(db, pause.id, 'continued', { by: userId });
@@ -157,10 +141,6 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     return true;
   }
 
-  /**
-   * "Continue (+N)" / "End" of a parked flow: the payer or an admin, in an app session (never an
-   * API token or an agent, D5). Every run of the flow that waits on the stop goes on (or ends) with it.
-   */
   async function decideFlow(flowId: Id, user: { id: Id; client?: string }, role: OrgRole | null, action: FlowBudgetAction): Promise<FlowBudgetState> {
     if (user.client === 'api') throw forbidden(sm('flowBudgetAppOnly'));
     const decided = await flows.decide(flowId, { userId: user.id, role }, action);
@@ -172,7 +152,6 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
       try {
         await settleFlowPause(pause, action, user.id);
       } catch (err) {
-        // the run cannot go on (e.g. the payer's limit is used up): the flow waits again
         if (action === 'continue' && pause.runId === decided.parkedRunId) await flows.revert(flowId, decided.previous);
         throw err;
       }

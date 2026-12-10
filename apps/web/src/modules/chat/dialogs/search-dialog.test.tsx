@@ -2,8 +2,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-/** F6: search operators as chips in "Search messages". */
-
 const search = vi.fn(async (_query: Record<string, string | undefined>, _limit?: number) => [] as unknown[]);
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
@@ -56,7 +54,7 @@ function open() {
 describe('SearchDialog operators', () => {
   it('autocompletes people with arrows + Enter, turns typed operators into chips and searches with them', async () => {
     const input = open();
-    expect(screen.getByText('from:@osoba')).toBeTruthy(); // operator help on an empty field
+    expect(screen.getByText('from:@osoba')).toBeTruthy();
     fireEvent.change(input, { target: { value: 'raport from:@' } });
     const options = screen.getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Ala Kowalska'), expect.stringContaining('Recenzent')]));
@@ -73,7 +71,6 @@ describe('SearchDialog operators', () => {
     expect(input.value).toBe('raport "baza danych" ');
     await waitFor(() => expect(search).toHaveBeenLastCalledWith({ q: 'raport "baza danych"', from: 'user:u2', has: 'link' }, 50));
 
-    // nothing found: the empty state offers removing a filter
     const remove = await screen.findAllByLabelText('Usuń filtr Zawiera: link');
     expect(screen.getByText(/Filtry mogą być zbyt wąskie/)).toBeTruthy();
     fireEvent.click(remove.at(-1)!);

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-577 (D60), PLQ-635: the "Add a device" card, the inline "no device" hint and the ways to add a device, moved from the shell. */
 export const addDeviceMessages = defineMessages(
   'addDevice',
   {

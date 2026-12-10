@@ -20,7 +20,6 @@ const MAX = 300_000;
 const AGENT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const runs: RunAgentOptions[] = [];
 
-// 2×1 PNG generated with sharp in beforeAll
 let PNG: Buffer;
 
 function multipart(fields: Record<string, string>, file?: { name: string; data: Buffer; type?: string }) {
@@ -123,7 +122,6 @@ describe('upload', () => {
     const fieldsOnly = multipart({ x: '1' });
     const none = await t.app.inject({ method: 'POST', url: '/api/chat/attachments', headers: { ...t.bearer(ala.token), ...fieldsOnly.headers }, payload: fieldsOnly.payload });
     expect(none.statusCode, none.body).toBe(400);
-    // broken multipart body (boundary mismatch) is a client error, not a crash
     const broken = await t.app.inject({ method: 'POST', url: '/api/chat/attachments', headers: { ...t.bearer(ala.token), ...multipart({}).headers }, payload: fieldsOnly.payload });
     expect(broken.statusCode).toBe(400);
     const json = await api('POST', '/attachments', ala.token, { file: 'x' });
@@ -164,15 +162,12 @@ describe('posting and access', () => {
     expect(pdf.raw.headers['content-disposition']).toMatch(/^inline;/);
     expect(pdf.raw.headers['content-security-policy']).toBeUndefined();
     expect(pdf.raw.headers['x-content-type-options']).toBe('nosniff');
-    // the same upload cannot be attached twice, nor by someone else
     expect((await post(ala.token, general, 'again', [f1.id])).status).toBe(400);
     const bobs = (await upload(bob.token, { name: 'b.txt', data: Buffer.from('b') })).body.attachment;
     expect((await post(ala.token, general, 'cudzy', [bobs.id])).status).toBe(400);
-    // upload meant for another channel
     const forSecret = (await upload(ala.token, { name: 's.txt', data: Buffer.from('s') }, secret)).body.attachment;
     expect((await post(ala.token, general, 'wrong channel', [forSecret.id])).status).toBe(400);
     expect((await post(ala.token, secret, 'right channel', [forSecret.id])).status).toBe(201);
-    // empty message without files is still rejected
     expect((await post(ala.token, general, '  ', [])).status).toBe(400);
   });
 
@@ -331,7 +326,6 @@ describe('agents', () => {
     expect(run.prompt).toContain('Other attachments of this message: ekran.png.');
     expect(run.attachments?.map((a) => a.id)).toEqual([txt.id, img.id]);
     expect(run.context?.['inlinedAttachmentIds']).toEqual([txt.id]);
-    // the agents module reads the bytes through the chat service
     const read = await t.services.chat.readAttachment!(img.id);
     expect(Buffer.from(read!.data).equals(PNG)).toBe(true);
     expect(read!.attachment.channelId).toBe(dm);

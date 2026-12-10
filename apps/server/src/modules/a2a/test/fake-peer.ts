@@ -5,23 +5,9 @@ import { AgentEvent, DefaultRequestHandler, InMemoryTaskStore, JsonRpcTransportH
 import { LegacyJsonRpcTransportHandler } from '@a2a-js/sdk/compat/v0_3/server';
 import { agentMessage, partsToText, textPart } from '../mapping.ts';
 
-/**
- * In-process A2A peers for tests (no network): each exposes a `fetch` that serves the agent card
- * and the JSON-RPC endpoint.
- *
- * - `createSdkPeer`: a v1.0 agent built with @a2a-js/sdk (v0.3 accepted through the compat
- *   layer). Behaviour by message text: contains "slowly" → works until cancelled; contains
- *   "question" → asks for input (input-required), the follow-up on the same task completes;
- *   anything else → `echo: <text>` artifact.
- * - `createLegacyPeer`: a hand-written v0.3-only agent (card at `/.well-known/agent.json`,
- *   `message/send` + `tasks/get` + `tasks/cancel`, no streaming): tasks complete after a few polls.
- */
-
 export interface PeerLog {
-  /** authorization header (or api-key header) of each JSON-RPC call */
   auth: (string | null)[];
   methods: string[];
-  /** user texts received */
   texts: string[];
   cancelled: string[];
   versions: (string | null)[];
@@ -35,9 +21,7 @@ function urlOf(input: Parameters<typeof fetch>[0]): URL {
 
 export interface SdkPeerOptions {
   origin: string;
-  /** required `Authorization: Bearer <token>` (else 401) */
   token?: string;
-  /** api-key header alternative */
   apiKey?: { header: string; value: string };
   streaming?: boolean;
   name?: string;
@@ -137,7 +121,6 @@ export function createSdkPeer(opts: SdkPeerOptions) {
       const signal = init.signal;
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
-          // like a real connection: aborting the request errors the body
           const onAbort = () => controller.error(signal?.reason ?? new DOMException('aborted', 'AbortError'));
           signal?.addEventListener('abort', onAbort, { once: true });
           try {
@@ -161,7 +144,6 @@ export function createSdkPeer(opts: SdkPeerOptions) {
   return { fetch: fetchImpl, log, card, cardUrl: `${opts.origin}/.well-known/agent-card.json`, slowCount: () => slow.size };
 }
 
-/** Hand-written v0.3 peer (no SDK): card at the legacy path, polling-only. */
 export function createLegacyPeer(opts: { origin: string; pollsUntilDone?: number }) {
   const log = newLog();
   const tasks = new Map<string, { id: string; contextId: string; polls: number; text: string; state: string }>();
@@ -229,7 +211,6 @@ export function createLegacyPeer(opts: { origin: string; pollsUntilDone?: number
   return { fetch: fetchImpl, log, baseUrl: opts.origin };
 }
 
-/** `fetch` served by a Fastify app through `inject` (Hive5 talking to itself in tests). */
 export function injectFetch(app: FastifyInstance): typeof fetch {
   return async (input, init) => {
     const url = urlOf(input);
@@ -249,7 +230,6 @@ export function injectFetch(app: FastifyInstance): typeof fetch {
   };
 }
 
-/** Route requests by origin to different in-process fetches; anything else fails like a dead host. */
 export function routeFetch(routes: Record<string, typeof fetch>): typeof fetch {
   return async (input, init) => {
     const url = urlOf(input);

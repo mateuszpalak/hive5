@@ -10,14 +10,9 @@ const { t: tr } = chatAppearanceMessages;
 interface Option<T extends string> {
   value: T;
   label: ReactNode;
-  /** spoken name when the visible label is not enough (S / M / L) */
   name?: string;
 }
 
-/**
- * One choice as a row of segments. Native radios underneath, so arrow keys move the choice and the
- * group reads as one question to a screen reader.
- */
 function Segmented<T extends string>({ legend, value, options, onChange }: { legend: string; value: T; options: Option<T>[]; onChange: (v: T) => void }) {
   const name = useId();
   return (
@@ -49,13 +44,11 @@ function Segmented<T extends string>({ legend, value, options, onChange }: { leg
 
 const TEXT_GLYPH: Record<ChatTextSize, string> = { s: 'text-xs', m: 'text-sm', l: 'text-base' };
 
-/** a thumbnail of the wallpaper itself, drawn by the same CSS as the chat */
 function WallpaperSwatch({ wallpaper }: { wallpaper: ChatWallpaper }) {
   const frame = chatFrameProps({ layout: 'flat', textSize: 'm', density: 'comfortable', wallpaper });
   return <span aria-hidden {...frame} className={cn(frame.className, 'chat-wall-swatch size-5 shrink-0 rounded-md border border-border', wallpaper === 'none' && 'bg-surface')} />;
 }
 
-/** The four chat-look choices; every change is saved and applied at once. */
 export function AppearanceControls({ value, onChange }: { value: ChatAppearance; onChange: (patch: Partial<ChatAppearance>) => void }) {
   return (
     <div className="flex flex-col gap-4">

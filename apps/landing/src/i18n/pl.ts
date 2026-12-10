@@ -1,9 +1,3 @@
-/**
- * Polish translation of src/page.html (the page is written in English). build.ts prerenders it to
- * dist/pl/index.html: every element with data-i18n="<key>" gets PL[key] as its inner HTML and every
- * data-i18n-aria="<key>" gets PL[key] as its aria-label. A key missing here fails the build.
- * Wording follows the glossary in apps/web/src/lib/i18n/README.md (the plural of agent is "agenty", D45).
- */
 export const PL: Record<string, string> = {
   'nav.flow': 'Jak to działa',
   'nav.features': 'Funkcje',

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the native platform adapter (`apps/web/src/platform`). */
 export const platformMessages = defineMessages(
   'platform',
   {

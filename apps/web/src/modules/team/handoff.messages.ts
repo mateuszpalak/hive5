@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-635: "Hand off…" (PLAN §5a), moved from the shell. */
 export const handoffMessages = defineMessages(
   'handoff',
   {

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-635: the chat items and commands of the ⌘K palette, moved from the shell. */
 export const chatPaletteMessages = defineMessages(
   'chatPalette',
   {

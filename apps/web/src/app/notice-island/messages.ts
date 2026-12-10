@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the Notice Island (`apps/web/src/app/notice-island`). */
 export const noticeMessages = defineMessages(
   'notice',
   {

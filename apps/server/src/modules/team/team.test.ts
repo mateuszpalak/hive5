@@ -87,7 +87,6 @@ describe('team limits', () => {
     expect(view.members.map((m) => m.name)).toEqual(['Ala', 'Bartek', 'Celina']);
     expect(view.members.find((m) => m.name === 'Bartek')).toMatchObject({ available: 80, acceptsRequests: true, fiveHour: { usedPercent: 20 } });
     expect(view.suggestedUserId).toBe(bartek.user.id);
-    // Bartek is not in Celina's selection
     const forBartek = (await api<TeamLimitsResponse>('GET', '/api/team/limits', bartek.token)).body;
     expect(forBartek.members.map((m) => m.name)).not.toContain('Celina');
   });
@@ -111,10 +110,8 @@ describe('handoffs', () => {
     const h = created.body.handoff;
     expect(h).toMatchObject({ status: 'pending', executorName: 'Bartek', requesterName: 'Ala', agentName: 'Pomocnik', estimate: 'ok. 5 tur' });
 
-    // the executor sees it on the dashboard; the requester cannot decide
     const dash = (await api<DashboardData>('GET', '/api/dashboard', bartek.token)).body;
     expect(dash.decisions).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'handoff', ref: { handoffId: h.id }, from: 'Ala' })]));
-    // PLQ-490 (D42): the card in the viewer's language (the language the client shows)
     const card = async (locale: string) => {
       const res = await t.app.inject({ method: 'GET', url: '/api/dashboard', headers: { ...t.bearer(bartek.token), 'x-hive-locale': locale } });
       return (res.json() as DashboardData).decisions.find((d) => d.kind === 'handoff' && d.ref['handoffId'] === h.id);
@@ -136,7 +133,6 @@ describe('handoffs', () => {
       return x.status === 'done' ? x : null;
     });
     expect(done.usage).toMatchObject({ inputTokens: 10, outputTokens: 3 });
-    // the session used the executor's Claude config dir
     expect(fakeState().sessions.at(-1)!.configDir).toContain(bartek.user.id);
     expect(fakeState().sessions.at(-1)!.maxTurns).toBe(5);
 
@@ -147,10 +143,8 @@ describe('handoffs', () => {
 
   it('auto-accepts from chosen people while enough of the window is free', async () => {
     await api('PUT', '/api/team/settings', celina.token, { autoAcceptFrom: [ala.user.id], autoAcceptMinFree5h: 30, autoAcceptMaxTurns: 3 });
-    // Celina has 40% free → auto-accepted
     const res = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: celina.user.id, agentId, prompt: 'Quick', source: { kind: 'manual' }, maxTurns: 10 });
     expect(res.body.handoff).toMatchObject({ status: 'running', autoAccepted: true, maxTurns: 3 });
-    // below the threshold → waits for Celina
     await t.services.get('providers').recordLimits(celina.user.id, 'claude', limits(90));
     const waiting = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: celina.user.id, agentId, prompt: 'Later', source: { kind: 'manual' } });
     expect(waiting.body.handoff.status).toBe('pending');
@@ -217,7 +211,6 @@ describe('handoff request DM (PLQ-490)', () => {
     const [msg] = await t.db<{ body: string; metadata: unknown }[]>`
       SELECT m.body, m.metadata FROM chat_messages m WHERE m.author_kind = 'system' AND m.metadata->>'team' = 'handoff' AND m.body LIKE ${'%' + id + '%'}`;
     expect(msg).toBeDefined();
-    // the stored English body (agents, search) is the executor's version
     expect(msg!.body).toContain('[Accept or reject]');
     expect(systemMessageI18n(msg!.metadata, bartek.user.id)?.key).toBe('notice.handoffRequestAgent');
     expect(systemMessageI18n(msg!.metadata, ala.user.id)?.key).toBe('notice.handoffSentAgent');

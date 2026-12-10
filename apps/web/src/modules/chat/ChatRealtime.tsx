@@ -10,12 +10,6 @@ import { bumpActivity } from './ttl';
 import { activeChannel, activeConversation, setAgentActivity, setAgentBatching } from './store';
 import type { ChannelSummary, ChatMessage, Directory, ThreadData } from './types';
 
-/**
- * Mounted once in the authenticated shell: keeps chat caches in sync with WS events, bumps unread
- * counters, marks the visible channel read and mirrors the unread badge to the platform
- * (dock / taskbar / tab title).
- */
-/** D71: a message as the sidebar preview (the server sends the same shape in GET /channels) */
 function lastMessageOf(m: ChatMessage): ChatLastMessage {
   return { id: m.id, author: m.author, text: chatPreviewText(m.body), attachments: m.attachments.length, createdAt: m.createdAt };
 }
@@ -32,7 +26,6 @@ export function ChatRealtime() {
   }, [badge]);
   useEffect(() => () => void platform.setBadge(0), []);
 
-  // after a reconnect we may have missed events; refetch what is on screen
   const prevStatus = useRef(status);
   useEffect(() => {
     if (prevStatus.current !== 'open' && status === 'open' && prevStatus.current !== 'idle') void qc.invalidateQueries({ queryKey: chatKeys.all });
@@ -62,27 +55,21 @@ export function ChatRealtime() {
     if (m.metadata?.['streaming'] === true) return;
     const mine = m.author.kind === 'user' && m.author.id === user.id;
     if (!known(m.channelId)) {
-      // a conversation we were just added to (e.g. a new DM)
       void qc.invalidateQueries({ queryKey: channelsKey });
       return;
     }
-    // temporary channels: people and agents talking restart the countdown (system notices do not)
     patchChannel(qc, org.id, m.channelId, (c) => {
-      // D71: the sidebar preview follows the newest top-level message of people and agents
       const preview = m.author.kind !== 'system' && (!m.threadId || m.alsoSentToChannel) ? { lastMessage: lastMessageOf(m) } : {};
       const next = { ...c, lastMessageAt: m.createdAt, ...preview };
       return m.author.kind === 'system' ? next : bumpActivity(next, m.createdAt);
     });
-    // PLQ-407: tab titles (first message), unread per tab and reopened tabs of DMs
     if (m.conversationId || qc.getQueryData(chatKeys.conversations(m.channelId))) refreshTabs(m.channelId);
     if (mine) return;
-    // only the tab on screen is being read; other tabs of the same DM stay unread
     const visible = activeChannel.get() === m.channelId && activeConversation.get() === (m.conversationId ?? null) && platform.isForeground();
     if (visible) {
       scheduleRead(m.channelId, m.conversationId ?? null);
       return;
     }
-    // attribution mentions of workflows / automations (`auto`) are not mentions
     const mentionsMe = m.mentions.some((x) => x.kind === 'user' && x.id === user.id && !x.auto);
     patchChannel(qc, org.id, m.channelId, (c) => ({
       ...c,
@@ -99,23 +86,19 @@ export function ChatRealtime() {
 
   useWsEvent('chat.message.streaming', ({ channelId, messageId, text, done }) => {
     patchMessage(qc, channelId, messageId, (m) => ({ ...m, body: text, metadata: { ...m.metadata, streaming: !done } }));
-    // the preview of a streamed reply settles once, when it is done (not on every chunk)
     if (done) patchChannel(qc, org.id, channelId, (c) => (c.lastMessage?.id === messageId ? { ...c, lastMessage: { ...c.lastMessage, text: chatPreviewText(text) } } : c));
     if (done) setAgentActivity(messageId, null);
   });
 
   useWsEvent('chat.agent.activity', ({ channelId, messageId, activity, runId }) => {
     setAgentActivity(messageId, activity);
-    // idea W1: the run behind a streaming reply (its work block follows it live)
     if (runId) patchMessage(qc, channelId, messageId, (m) => (m.metadata?.['runId'] === runId ? m : { ...m, metadata: { ...m.metadata, runId } }));
   });
 
-  // idea F4: "… is waiting for the rest…" while the agent waits out a burst of messages
   useWsEvent('chat.agent.batching', (e) => setAgentBatching(e));
 
   useWsEvent('chat.message.deleted', ({ channelId, messageId, threadId }) => {
     removeMessage(qc, channelId, messageId, threadId);
-    // the preview was the deleted message: the server knows the one before it
     if (qc.getQueryData<ChannelSummary[]>(channelsKey)?.some((c) => c.id === channelId && c.lastMessage?.id === messageId)) void qc.invalidateQueries({ queryKey: channelsKey });
   });
 
@@ -127,7 +110,6 @@ export function ChatRealtime() {
   });
   useWsEvent('chat.conversation.created', ({ conversation }) => refreshTabs(conversation.channelId));
   useWsEvent('chat.conversation.updated', ({ conversation }) => refreshTabs(conversation.channelId));
-  // PLQ-638 (D88): a tab deleted for good, here or in another window
   useWsEvent('chat.conversation.deleted', ({ channelId, conversationId }) => {
     qc.removeQueries({ queryKey: chatKeys.messages(channelId, conversationId) });
     refreshTabs(channelId);
@@ -152,19 +134,16 @@ export function ChatRealtime() {
     if (subscription.userId !== user.id) return;
     qc.setQueryData<ThreadData>(chatKeys.thread(subscription.threadId), (d) => (d ? { ...d, subscription: { state: subscription.state, explicit: d.subscription?.explicit ?? false } } : d));
   });
-  // reminders are private: these events only reach the owner
   const refreshReminders = () => void qc.invalidateQueries({ queryKey: chatKeys.remindersAll(org.id) });
   useWsEvent('reminder.changed', refreshReminders);
   useWsEvent('reminder.fired', refreshReminders);
   useWsEvent('agent.created', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('agent.updated', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
-  // D71: the pinned agent tiles and DM faces show a dot while an agent works or waits
   useWsEvent('agent.status.changed', ({ agentId, status }) =>
     qc.setQueryData<Directory>(chatKeys.directory(org.id), (d) => (d ? { ...d, agents: d.agents.map((a) => (a.id === agentId ? { ...a, status } : a)) } : d)),
   );
   useWsEvent('agent.status_line.changed', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('org.member.added', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
-  // names and avatars of people come from the directory
   useWsEvent('user.profile.changed', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
 
   useEffect(() => {

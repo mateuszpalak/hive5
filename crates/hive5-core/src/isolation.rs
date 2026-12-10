@@ -1,7 +1,3 @@
-//! Spawn isolation (docs/HIVE5-CORE.md §9): allowlisted environment, cwd confinement, optional
-//! per-key uid (root daemon), optional bubblewrap (Linux) or Seatbelt (macOS) sandbox, rlimits
-//! and own process group.
-
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -13,7 +9,6 @@ use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::store;
 use crate::types::{IsolationLimits, IsolationOptions, NetworkMode, NetworkOption, SandboxMode};
 
-/// Variables passed through from the daemon's own environment.
 pub const ENV_ALLOW: &[&str] = &[
     "PATH",
     "HOME",
@@ -42,7 +37,6 @@ pub const ENV_ALLOW: &[&str] = &[
     "USERPROFILE",
 ];
 
-/// Never given to children (request env with these → `invalid_env`).
 pub const ENV_DENY: &[&str] =
     &["DATABASE_URL", "SESSION_SECRET", "GOOGLE_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "HIVE_SECRETS_FILE", "LD_PRELOAD", "LD_LIBRARY_PATH", "NODE_OPTIONS"];
 
@@ -50,8 +44,6 @@ pub fn is_denied_env(name: &str) -> bool {
     ENV_DENY.contains(&name) || name.starts_with("HIVE5_CORE_") || name.starts_with("DYLD_")
 }
 
-/// Request env names a client may not set: the denied ones plus PATH (the daemon resolves and
-/// runs programs with its own PATH; a client must never choose the binary a session executes).
 pub fn is_denied_request_env(name: &str) -> bool {
     is_denied_env(name) || name == "PATH"
 }
@@ -61,7 +53,6 @@ fn valid_env_name(name: &str) -> bool {
     matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Validate the request's `env` additions (names, sizes, deny list).
 pub fn validate_request_env(env: &BTreeMap<String, String>) -> RpcResult<()> {
     if env.len() > 100 {
         return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, "Too many environment variables (max. 100)"));
@@ -77,7 +68,6 @@ pub fn validate_request_env(env: &BTreeMap<String, String>) -> RpcResult<()> {
     Ok(())
 }
 
-/// Build a child's environment from scratch (never inherits the daemon env wholesale).
 pub fn build_env(
     cfg: &Config,
     daemon_env: &HashMap<String, String>,
@@ -108,7 +98,6 @@ pub fn build_env(
     Ok(out)
 }
 
-/// Canonicalize `path` and require it to be inside one of `roots` (symlinks resolved).
 pub fn confine(roots: &[PathBuf], path: &str) -> RpcResult<PathBuf> {
     let p = Path::new(path);
     if !p.is_absolute() {
@@ -123,9 +112,6 @@ pub fn confine(roots: &[PathBuf], path: &str) -> RpcResult<PathBuf> {
     }
 }
 
-/// `claudeConfigDir` of a run-as session (the root daemon hands it over to the session uid): it
-/// must exist, resolve inside `isolation.runAs.configRoots` or a workspace root, and never be a
-/// root itself or contain the daemon's state dir.
 pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Path, dir: &str) -> RpcResult<PathBuf> {
     let p = Path::new(dir);
     if !p.is_absolute() {
@@ -148,10 +134,6 @@ pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Pat
     }
 }
 
-/// An extra read-only path (`isolation.readablePaths`, PLQ-554): absolute and existing (resolved),
-/// never the root directory. Unlike `writablePaths` it may lie outside the workspace roots (a
-/// dataset in `/mnt`, a shared library checkout); the daemon additionally refuses one that holds
-/// its own state dir (`Daemon::check_extra_paths`).
 pub fn readable_path(path: &str) -> RpcResult<PathBuf> {
     let p = Path::new(path);
     if !p.is_absolute() {
@@ -164,15 +146,11 @@ pub fn readable_path(path: &str) -> RpcResult<PathBuf> {
     Ok(canon)
 }
 
-/// `true` when `extra` (a canonical extra path) is the daemon's state dir or holds it: such a path
-/// would show the session the runner token, the journal and other sessions' files.
 pub fn exposes_state(extra: &Path, state: &Path) -> bool {
     let state = std::fs::canonicalize(state).unwrap_or_else(|_| state.to_path_buf());
     state.starts_with(extra)
 }
 
-/// A daemon running as root never starts a process as root: every session must run as its own
-/// uid (agents need a `runAsKey`; terminals are unavailable because the PTY cannot switch uids).
 pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::SessionKind) -> RpcResult<()> {
     if !caps.root || plan.uid.is_some() {
         return Ok(());
@@ -195,24 +173,14 @@ pub fn inside_roots(roots: &[PathBuf], canon: &Path) -> bool {
     })
 }
 
-// Capabilities and plans
-
 #[derive(Debug, Clone, Default)]
 pub struct Caps {
     pub root: bool,
-    /// usable bwrap binary (probed once at startup, as the daemon user)
     pub bwrap: Option<PathBuf>,
-    /// whether bwrap also works for a run-as uid (probed on first use per uid: unprivileged user
-    /// namespaces are often unavailable to other uids, e.g. inside docker, even when root can)
     pub bwrap_as: std::sync::Arc<Mutex<HashMap<u32, bool>>>,
-    /// cgroup v2 limits per session (§9.5; probed by the daemon with its config)
     pub cgroup: crate::cgroup::Cgroups,
-    /// the seccomp filter loads into a bwrap sandbox (§9.8; probed by the daemon)
     pub seccomp: bool,
-    /// usable `sandbox-exec` (macOS Seatbelt, §9.10; probed once at startup)
     pub seatbelt: Option<PathBuf>,
-    /// why this platform's sandbox (bwrap on Linux, Seatbelt on macOS) is unavailable; None when
-    /// it works (PLQ-554: runner notices and the device's sandbox status)
     pub sandbox_reason: Option<String>,
 }
 
@@ -234,7 +202,6 @@ impl Caps {
         Self { root, bwrap: bwrap.ok(), bwrap_as: Default::default(), cgroup: Default::default(), seccomp: false, seatbelt: seatbelt.ok(), sandbox_reason }
     }
 
-    /// The bwrap binary when it works for a session running as `uid` (None = daemon user).
     pub fn bwrap_for(&self, uid: Option<u32>) -> Option<PathBuf> {
         let bin = self.bwrap.clone()?;
         let Some(uid) = uid else { return Some(bin) };
@@ -247,8 +214,6 @@ impl Caps {
     }
 }
 
-/// Executable extensions tried on Windows for a bare name (`powershell` → `powershell.exe`,
-/// `claude` → `claude.cmd`), in the order of the default `PATHEXT`.
 const WINDOWS_EXTENSIONS: &[&str] = &["com", "exe", "bat", "cmd"];
 
 fn which_in(path_var: &str, prog: &str) -> Option<PathBuf> {
@@ -265,7 +230,6 @@ fn which_in(path_var: &str, prog: &str) -> Option<PathBuf> {
     })
 }
 
-/// A program given as a path (absolute or relative) rather than a name to look up in PATH.
 fn is_path(prog: &str) -> bool {
     prog.contains('/') || (cfg!(windows) && (prog.contains('\\') || Path::new(prog).is_absolute()))
 }
@@ -376,20 +340,14 @@ pub struct Plan {
     /// `network.mode: proxy`: the session's egress allowlist (normalized; §9.7)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub egress: Option<Vec<String>>,
-    /// `network.mcpOrigins` (PLQ-560): the session's own MCP servers the proxy lets through
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mcp_origins: Vec<crate::egress::McpOrigin>,
-    /// cgroup v2 limits of the session (§9.5); None = rlimits only
     #[serde(default)]
     pub cgroup: Option<crate::cgroup::CgroupPlan>,
-    /// limits requested on Linux but no cgroup backend: a notice is emitted
     #[serde(default)]
     pub cgroup_unavailable: bool,
-    /// `sandbox-exec` of a Seatbelt session (macOS, §9.10)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seatbelt: Option<PathBuf>,
-    /// a Codex session that asked for Seatbelt keeps Codex's own Seatbelt sandbox instead
-    /// (macOS does not nest Seatbelt sandboxes, §9.10): a notice is emitted
     #[serde(default)]
     pub codex_own_sandbox: bool,
 }
@@ -409,11 +367,6 @@ impl Plan {
         }
     }
 
-    /// Codex runs every command in its own Seatbelt sandbox on macOS, and a process that is
-    /// already sandboxed cannot apply another Seatbelt profile (`sandbox_apply: Operation not
-    /// permitted`), so wrapping Codex in ours would break every command it runs. A Codex session
-    /// therefore keeps Codex's sandbox (writes confined to the workspace, network per permission
-    /// mode, reads not confined) and reports `sandbox: none`; with `required` it is refused.
     pub fn exempt_codex_from_seatbelt(&mut self, cfg: &Config, opts: Option<&IsolationOptions>) -> RpcResult<()> {
         if self.seatbelt.is_none() {
             return Ok(());
@@ -430,7 +383,6 @@ impl Plan {
     }
 }
 
-/// Parse `isolation.network.mcpOrigins` (PLQ-560); duplicates are dropped.
 fn mcp_origins(raw: &[String]) -> RpcResult<Vec<crate::egress::McpOrigin>> {
     if raw.len() > crate::egress::MAX_MCP_ORIGINS {
         return Err(RpcError::invalid_params(format!("isolation.network.mcpOrigins: at most {} entries", crate::egress::MAX_MCP_ORIGINS)));
@@ -445,9 +397,6 @@ fn mcp_origins(raw: &[String]) -> RpcResult<Vec<crate::egress::McpOrigin>> {
     Ok(out)
 }
 
-/// Every MCP origin of a plan must be the origin of one of the session's `http` / `sse` MCP
-/// servers (PLQ-560): the exception is for the session's own tools, never a general way to a
-/// private address. Sessions without MCP servers (terminals) may pin nothing.
 pub fn check_mcp_origins(plan: &Plan, servers: Option<&BTreeMap<String, serde_json::Value>>) -> RpcResult<()> {
     let urls: Vec<crate::egress::McpOrigin> = servers
         .into_iter()
@@ -463,14 +412,11 @@ pub fn check_mcp_origins(plan: &Plan, servers: Option<&BTreeMap<String, serde_js
     }
 }
 
-/// The loopback port the egress bridge listens on for the proxy inside a bwrap sandbox: 3128,
-/// unless a bridged MCP origin (PLQ-560) needs that port, then the next free one.
 pub fn sandbox_proxy_port(plan: &Plan) -> u16 {
     let taken = |p: u16| plan.mcp_origins.iter().any(|o| o.is_no_proxy_loopback() && o.port == p);
     (crate::sandbox::SANDBOX_PROXY_PORT..).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
 }
 
-/// Decide the isolation for a spawn. `uid_for_key` allocates a uid for a run-as key.
 pub fn plan(
     caps: &Caps,
     cfg: &Config,
@@ -489,8 +435,6 @@ pub fn plan(
         Some(NetworkOption::Policy(p)) => match p.mode {
             NetworkMode::Direct => {}
             NetworkMode::None => plan.network = false,
-            // the proxy variables point at the egress proxy (§9.7); under bwrap the session also
-            // loses the host network and reaches the proxy only through its unix socket (§9.8)
             NetworkMode::Proxy => {
                 let allow = crate::egress::session_allowlist(p.include_defaults.unwrap_or(true), p.allow.as_deref().unwrap_or_default())
                     .map_err(|m| RpcError::invalid_params(format!("isolation.network.allow: {m}")))?;
@@ -522,8 +466,6 @@ pub fn plan(
     let mode = o.sandbox.or(cfg.isolation.sandbox).unwrap_or_default();
     match mode {
         SandboxMode::None => {}
-        // `auto` stays bubblewrap only until Seatbelt has been checked on real Macs: `seatbelt`
-        // is asked for explicitly (the desktop default follows in PLQ-554)
         SandboxMode::Seatbelt => match &caps.seatbelt {
             Some(b) => plan.seatbelt = Some(b.clone()),
             None if required => {
@@ -548,8 +490,6 @@ pub fn plan(
         plan.readable.push(readable_path(r)?);
     }
 
-    // cgroup v2 limits (§9.5): memoryMb / maxProcesses become memory.max / pids.max instead of
-    // RLIMIT_AS / RLIMIT_NPROC (per address space / per uid, not per session)
     plan.cgroup = caps.cgroup.plan(o.limits.as_ref(), plan.uid);
     if plan.cgroup.is_some() {
         if let Some(l) = plan.limits.as_mut() {
@@ -563,13 +503,7 @@ pub fn plan(
     Ok(plan)
 }
 
-/// What a sandbox sees of the host's `/etc` (§9.4): only what programs need to resolve names,
-/// look up users, verify TLS, link and start, plus system configs of common tools. Everything
-/// else (`shadow`, `sudoers`, ssh host keys, `machine-id`, NetworkManager / WireGuard / docker
-/// configs, cron, systemd units …) stays invisible. Missing entries are skipped; a symlink stays
-/// a symlink and its target is bound too when it lies outside `/usr` (resolv.conf → /run/…).
 pub const ETC_BINDS: &[&str] = &[
-    // name resolution and the network stack
     "resolv.conf",
     "hosts",
     "host.conf",
@@ -578,24 +512,19 @@ pub const ETC_BINDS: &[&str] = &[
     "services",
     "protocols",
     "networks",
-    // users and groups (getpwuid: the home directory and user name for git, ssh, shells)
     "passwd",
     "group",
-    // TLS trust roots (Debian / Ubuntu, Fedora / RHEL, Arch) and crypto policies
     "ssl",
     "pki",
     "ca-certificates",
     "crypto-policies",
-    // the dynamic linker
     "ld.so.cache",
     "ld.so.conf",
     "ld.so.conf.d",
-    // time zone and locale
     "localtime",
     "timezone",
     "locale.alias",
     "locale.conf",
-    // OS identification (runtimes and CLIs detect the platform)
     "os-release",
     "lsb-release",
     "debian_version",
@@ -603,9 +532,7 @@ pub const ETC_BINDS: &[&str] = &[
     "redhat-release",
     "fedora-release",
     "arch-release",
-    // Debian / Ubuntu `update-alternatives` links (/usr/bin/editor, java, …)
     "alternatives",
-    // shells and terminals
     "shells",
     "profile",
     "profile.d",
@@ -621,7 +548,6 @@ pub const ETC_BINDS: &[&str] = &[
     "vimrc",
     "vim",
     "nanorc",
-    // system configs of tools agents run
     "gitconfig",
     "ssh/ssh_config",
     "ssh/ssh_config.d",
@@ -632,13 +558,9 @@ pub const ETC_BINDS: &[&str] = &[
     "mime.types",
     "magic",
     "fonts",
-    // → /proc/self/mounts
     "mtab",
 ];
 
-/// Wrap `argv` in the session's sandbox: bwrap (§9.4) or Seatbelt (§9.10); unchanged without one.
-/// `ro` are extra read-only paths, `binds` read-write ones; `env` is the session's environment
-/// (Seatbelt reads `HOME` and `TMPDIR` from it).
 pub fn sandbox_argv(
     plan: &Plan,
     cwd: &Path,
@@ -648,7 +570,6 @@ pub fn sandbox_argv(
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
 ) -> Vec<String> {
-    // `isolation.readablePaths` (PLQ-554) join the caller's read-only paths
     let ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
     let ro = ro.as_slice();
     match &plan.seatbelt {
@@ -657,10 +578,6 @@ pub fn sandbox_argv(
     }
 }
 
-/// What a Seatbelt session may touch (§9.10), mirroring the bwrap binds: the system stays
-/// readable; the home, other homes (`/Users`), external volumes (`/Volumes`) and the daemon's
-/// state dir are not, except the program's dirs (read-only) and the session's own paths
-/// (read-write: `cwd`, `binds`, `writablePaths`, the temp dirs).
 pub fn seatbelt_spec(
     plan: &Plan,
     cwd: &Path,
@@ -685,7 +602,6 @@ pub fn seatbelt_spec(
     for r in ro {
         push(&mut read_only, canonical(r));
     }
-    // the program itself (e.g. ~/.local/bin/claude) and its resolved target, as under bwrap
     if let Some(prog) = argv.first().map(Path::new) {
         if let Some(parent) = prog.parent() {
             push(&mut read_only, canonical(parent));
@@ -701,8 +617,6 @@ pub fn seatbelt_spec(
     for w in binds.iter().chain(plan.writable.iter()).chain(std::iter::once(&cwd.to_path_buf())) {
         push(&mut writable, canonical(w));
     }
-    // temp dirs: /tmp and the per-user dir behind TMPDIR (/private/var/folders/xx/yyy/T, whose
-    // parent also holds the cache dir confstr(_CS_DARWIN_USER_CACHE_DIR) points at)
     push(&mut writable, canonical(Path::new("/tmp")));
     if let Some(t) = env.get("TMPDIR").filter(|t| !t.is_empty()).map(|t| canonical(Path::new(t))) {
         let per_user = t.starts_with("/private/var/folders") && t.file_name().is_some_and(|n| n == "T");
@@ -715,7 +629,6 @@ pub fn seatbelt_spec(
     } else {
         Network::None
     };
-    // PLQ-560: the session's own MCP servers on loopback (on NO_PROXY, so connected directly)
     let mcp_ports = if matches!(network, Network::Proxy(Some(_))) {
         plan.mcp_origins.iter().filter(|o| o.is_no_proxy_loopback()).map(|o| o.port).collect()
     } else {
@@ -724,21 +637,15 @@ pub fn seatbelt_spec(
     Spec { deny_read: deny, read_only, writable, network, mcp_ports, keychain_home: if helpers.keychain { home } else { None } }
 }
 
-/// Wrap `argv` in bwrap (§9.4). `ro` are extra read-only binds, `binds` read-write ones.
-/// `helpers` adds the seccomp filter (§9.8) and, for a `proxy` session, the egress bridge: the
-/// session then has no host network (no `--share-net`, only `lo` in its own namespace) and
-/// reaches the daemon's egress proxy through the bind-mounted unix socket.
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
     use crate::sandbox::SANDBOX_EGRESS_SOCKET;
     let Some(bwrap) = &plan.bwrap else { return argv.to_vec() };
     let exe = helpers.exe.as_ref().map(|e| e.to_string_lossy().into_owned());
     let mut a: Vec<String> = Vec::new();
-    // the seccomp program reaches bwrap on an fd that `sandbox-exec` opens right before exec
     if let (Some(exe), Some(profile)) = (&exe, helpers.seccomp.filter(|_| crate::seccomp::supported())) {
         a.extend([exe.clone(), "sandbox-exec".into(), "--seccomp".into(), profile.as_str().into(), "--".into()]);
     }
     a.extend([bwrap.to_string_lossy().into(), "--die-with-parent".into(), "--unshare-all".into()]);
-    // `proxy`: the network only through the egress proxy (PLQ-551); `none` / `false`: none
     if plan.network && plan.egress.is_none() {
         a.push("--share-net".into());
     }
@@ -756,7 +663,6 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
         }
     }
     etc_binds(Path::new("/etc"), &mut a);
-    // the program itself (e.g. ~/.local/bin/claude) and its resolved target must be visible
     let mut ro_dirs: Vec<PathBuf> = ro.to_vec();
     if let Some(prog) = argv.first() {
         let p = Path::new(prog);
@@ -809,9 +715,6 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
             "--listen".into(),
             format!("127.0.0.1:{}", sandbox_proxy_port(plan)),
         ]);
-        // PLQ-560: the session's own MCP servers on the host's loopback (`http://127.0.0.1:<port>`,
-        // on NO_PROXY, so the client connects directly): the same address inside the sandbox's own
-        // loopback, tunnelled through the proxy, which lets exactly this origin through
         for o in plan.mcp_origins.iter().filter(|o| o.is_no_proxy_loopback()) {
             for listen in bridge_listen_addrs(o) {
                 a.extend(["--forward".into(), format!("{listen}={}", o.authority())]);
@@ -823,8 +726,6 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
     a
 }
 
-/// Where the egress bridge listens inside the sandbox for a loopback MCP origin: the address the
-/// client connects to (`localhost` may resolve to either loopback address).
 fn bridge_listen_addrs(o: &crate::egress::McpOrigin) -> Vec<String> {
     match o.host.as_str() {
         "::1" => vec![format!("[::1]:{}", o.port)],
@@ -833,7 +734,6 @@ fn bridge_listen_addrs(o: &crate::egress::McpOrigin) -> Vec<String> {
     }
 }
 
-/// `--ro-bind` / `--symlink` arguments for [`ETC_BINDS`] below `etc` (a parameter for tests).
 fn etc_binds(etc: &Path, a: &mut Vec<String>) {
     let dest = |p: &Path| Path::new("/etc").join(p.strip_prefix(etc).unwrap_or(p)).to_string_lossy().into_owned();
     for name in ETC_BINDS {
@@ -845,7 +745,6 @@ fn etc_binds(etc: &Path, a: &mut Vec<String>) {
         }
         let Ok(link) = std::fs::read_link(&p) else { continue };
         a.extend(["--symlink".into(), link.to_string_lossy().into_owned(), dest(&p)]);
-        // the target must exist in the sandbox as well (/usr and /proc are there already)
         if let Ok(target) = std::fs::canonicalize(&p) {
             if !target.starts_with("/usr") && !target.starts_with("/proc") {
                 let t = target.to_string_lossy().into_owned();
@@ -855,7 +754,6 @@ fn etc_binds(etc: &Path, a: &mut Vec<String>) {
     }
 }
 
-/// Apply uid switch, umask, no-new-privs and rlimits in the child before exec (unix).
 #[cfg(unix)]
 pub fn apply_pre_exec(cmd: &mut tokio::process::Command, plan: &Plan) {
     let uid = plan.uid;
@@ -908,13 +806,6 @@ fn set_limits(l: &IsolationLimits) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Give a run-as uid its directories (§9.3): each top dir gets owner `uid`, group `shared_gid`
-/// and mode 2770; everything below it that belongs to the daemon's clients (`adopt_uids`, i.e.
-/// files hive-server wrote: the user's Claude login, a fresh checkout) or already to `uid` is
-/// handed over too: owner `uid`, group `shared_gid`, group bits = owner bits, no access for
-/// others. Entries owned by anybody else (root, other sessions' uids) are left alone, symlinks
-/// are never followed and the walk works on directory fds, so a session cannot redirect the
-/// root daemon to files outside its tree.
 #[cfg(unix)]
 pub fn prepare_dirs_for_uid(dirs: &[&Path], uid: u32, shared_gid: Option<u32>, adopt_uids: &[u32]) -> std::io::Result<()> {
     use nix::fcntl::OFlag;
@@ -930,12 +821,11 @@ pub fn prepare_dirs_for_uid(dirs: &[&Path], uid: u32, shared_gid: Option<u32>, a
     Ok(())
 }
 
-/// Max directory depth handed over below a top dir (deeper trees keep their ownership).
 #[cfg(unix)]
 const HAND_OVER_MAX_DEPTH: usize = 64;
 
 #[cfg(unix)]
-#[allow(clippy::unnecessary_cast)] // st_mode is u16 on macOS
+#[allow(clippy::unnecessary_cast)]
 fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: usize, top: bool) -> std::io::Result<()> {
     use nix::fcntl::{AtFlags, OFlag};
     use nix::sys::stat::{fchmod, fstat, fstatat, Mode, SFlag};
@@ -948,7 +838,7 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
     if !owner_ok {
         return Ok(());
     }
-    let user_bits = (st.st_mode as u32 & 0o700) | 0o700; // dirs stay usable for their owner
+    let user_bits = (st.st_mode as u32 & 0o700) | 0o700;
     let want_mode = 0o2000 | user_bits | (user_bits >> 3);
     if st.st_uid != uid || st.st_gid != gid {
         fchown(fd, Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid))).map_err(std::io::Error::from)?;
@@ -981,7 +871,6 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
             // SAFETY: `raw` is a fresh descriptor we own (closed when `file` drops).
             let file = unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(raw) };
             let Ok(fst) = fstat(file.as_raw_fd()) else { continue };
-            // re-check on the opened file (the entry may have been swapped since fstatat)
             if SFlag::from_bits_truncate(fst.st_mode & SFlag::S_IFMT.bits()) != SFlag::S_IFREG || (fst.st_uid != uid && !adopt.contains(&fst.st_uid)) {
                 continue;
             }
@@ -994,19 +883,15 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
                 let _ = fchmod(file.as_raw_fd(), Mode::from_bits_truncate(want as _));
             }
         }
-        // fifos, sockets and devices are left alone
     }
     Ok(())
 }
-
-// uid allocation (uids.json)
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct UidFile {
     keys: BTreeMap<String, u32>,
 }
 
-/// Stable key → uid allocations from a range, persisted in `uids.json`.
 pub struct UidAllocator {
     path: PathBuf,
     range: [u32; 2],
@@ -1113,7 +998,6 @@ mod tests {
         let caps = Caps { root: true, bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
         caps.bwrap_as.lock().unwrap().insert(20001, true);
         let p = plan(&caps, &cfg, Some(&o), &[], true, |_| Ok(20001)).unwrap();
-        // running as a separate uid exists only on unix; elsewhere the session keeps the daemon user
         assert_eq!(p.uid, cfg!(unix).then_some(20001));
         assert_eq!(p.sandbox_name(), "bwrap");
         let argv = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default());
@@ -1134,7 +1018,6 @@ mod tests {
             ..Default::default()
         };
         let d = data.to_string_lossy().into_owned();
-        // outside the workspace roots is fine for reading
         let p = plan(&caps, &cfg, Some(&o(vec![&d])), &[], true, |_| Ok(1)).unwrap();
         assert_eq!(p.readable, vec![data.clone()]);
         let argv = sandbox_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new());
@@ -1162,7 +1045,6 @@ mod tests {
                 mcp_origins: None,
             }))
         };
-        // unchanged default: direct network, no proxy, bwrap keeps --share-net
         for o in [with(None), with(Some(NetworkOption::Enabled(true))), with(policy(NetworkMode::Direct, None, None))] {
             let p = run(o).unwrap();
             assert!(p.network);
@@ -1174,7 +1056,6 @@ mod tests {
             assert!(!p.network);
             assert!(!bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default()).contains(&"--share-net".to_string()));
         }
-        // proxy: defaults + extra entries; under bwrap no host network (PLQ-551)
         let p = run(with(policy(NetworkMode::Proxy, Some(vec!["Example.com", "*.internal.example"]), None))).unwrap();
         let allow = p.egress.clone().unwrap();
         assert!(allow.contains(&"api.anthropic.com".to_string()) || allow.contains(&"*.anthropic.com".to_string()));
@@ -1182,7 +1063,6 @@ mod tests {
         assert!(allow.contains(&"*.internal.example".to_string()));
         assert!(p.network);
         assert!(!bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default()).contains(&"--share-net".to_string()));
-        // with the helpers: seccomp in front of bwrap, the socket bound in and the bridge in front of the program
         let helpers = crate::sandbox::Helpers {
             exe: Some("/opt/hive5/hive5-core".into()),
             egress_socket: Some("/state/sessions/s_1/egress.sock".into()),
@@ -1211,8 +1091,6 @@ mod tests {
                 "/usr/bin/env"
             ])
         );
-        // PLQ-560: loopback MCP origins are bridged at the same address inside the sandbox (the
-        // proxy port moves when an origin needs 3128); other origins go through the proxy
         let mcp = |origins: Vec<&str>| {
             let mut p = with(policy(NetworkMode::Proxy, None, None));
             if let Some(NetworkOption::Policy(n)) = p.network.as_mut() {
@@ -1246,7 +1124,6 @@ mod tests {
             ])
         );
         assert_eq!(sandbox_proxy_port(&mcp(vec!["http://127.0.0.1:8787"]).unwrap()), 3128);
-        // duplicates collapse; bad origins, too many and a non-proxy mode are refused
         assert_eq!(mcp(vec!["http://127.0.0.1:8787", "HTTP://127.0.0.1:8787"]).unwrap().mcp_origins.len(), 1);
         for bad in [vec!["http://127.0.0.1:8787/mcp/run"], vec!["127.0.0.1:8787"], vec!["http://u@h.example:1"]] {
             let e = mcp(bad).unwrap_err();
@@ -1264,7 +1141,6 @@ mod tests {
             ..with(None)
         };
         assert!(run(direct_with_origins).unwrap_err().message.contains("only in network mode proxy"));
-        // the origins must belong to the session's own http MCP servers
         let p = mcp(vec!["http://127.0.0.1:8787", "https://hive.example-c.ts.net"]).unwrap();
         let mut servers = BTreeMap::new();
         servers.insert("hive".to_string(), serde_json::json!({"type": "http", "url": "http://127.0.0.1:8787/mcp/run"}));
@@ -1277,7 +1153,6 @@ mod tests {
         assert!(check_mcp_origins(&p, None).is_err(), "terminals pin nothing");
         check_mcp_origins(&run(with(None)).unwrap(), None).unwrap();
 
-        // direct sessions get the filter but neither the socket nor the bridge
         let direct = run(with(None)).unwrap();
         let a = bwrap_argv(&direct, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &helpers);
         assert!(a.contains(&"--share-net".to_string()));
@@ -1308,10 +1183,8 @@ mod tests {
         assert_eq!(p.seatbelt.as_deref(), Some(Path::new("/usr/bin/sandbox-exec")));
         assert_eq!(p.sandbox_name(), "seatbelt");
         assert!(!p.sandbox_unavailable);
-        // `auto` stays bubblewrap only (Seatbelt is asked for explicitly until checked on Macs)
         let p = plan(&mac, &cfg, Some(&o(SandboxMode::Auto, None)), &[], true, |_| Ok(1)).unwrap();
         assert_eq!((p.seatbelt.clone(), p.sandbox_name()), (None, "none"));
-        // unavailable (Linux, Windows, a Mac without sandbox-exec)
         let none = Caps::default();
         let p = plan(&none, &cfg, Some(&o(SandboxMode::Seatbelt, None)), &[], true, |_| Ok(1)).unwrap();
         assert!(p.sandbox_unavailable && p.seatbelt.is_none());
@@ -1319,7 +1192,6 @@ mod tests {
         assert_eq!(e.reason, ErrorReason::IsolationUnavailable);
         let w: IsolationOptions = serde_json::from_value(serde_json::json!({"sandbox": "seatbelt"})).unwrap();
         assert_eq!(w.sandbox, Some(SandboxMode::Seatbelt));
-        // session.json of an older daemon has no seatbelt fields
         let old: Plan = serde_json::from_value(
             serde_json::json!({"uid": null, "gid": null, "bwrap": null, "network": true, "writable": [], "limits": null, "sandboxUnavailable": false}),
         )
@@ -1338,7 +1210,6 @@ mod tests {
         let required = IsolationOptions { required: Some(true), ..o.clone() };
         let mut p = plan(&mac, &cfg, Some(&required), &[], true, |_| Ok(1)).unwrap();
         assert_eq!(p.exempt_codex_from_seatbelt(&cfg, Some(&required)).unwrap_err().reason, ErrorReason::IsolationUnavailable);
-        // nothing to do for bwrap or no sandbox
         let mut b = Plan { bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
         b.exempt_codex_from_seatbelt(&cfg, Some(&required)).unwrap();
         assert!(b.bwrap.is_some() && !b.codex_own_sandbox);
@@ -1380,20 +1251,17 @@ mod tests {
         assert!(!spec.writable.contains(&h) && !spec.read_only.contains(&h), "never the whole home");
         assert_eq!(spec.network, Network::Proxy(Some(52011)));
         assert_eq!(spec.keychain_home.as_deref(), Some(h.as_path()));
-        // proxy without a running proxy: no network; direct and none as asked; no keychain for terminals
         let closed = seatbelt_spec(&plan, &repo, &[], &[], &[], &crate::sandbox::Helpers::default(), &env);
         assert_eq!((closed.network, closed.keychain_home), (Network::Proxy(None), None));
         let direct = Plan { egress: None, ..plan.clone() };
         assert_eq!(seatbelt_spec(&direct, &repo, &[], &[], &[], &helpers, &env).network, Network::Direct);
         let off = Plan { egress: None, network: false, ..plan.clone() };
         assert_eq!(seatbelt_spec(&off, &repo, &[], &[], &[], &helpers, &env).network, Network::None);
-        // PLQ-560: loopback MCP origins on NO_PROXY become allowed ports; others go through the proxy
         let origin = |h: &str, p: u16| crate::egress::McpOrigin { host: h.into(), port: p };
         let mcp = Plan { mcp_origins: vec![origin("127.0.0.1", 8787), origin("hive.example-c.ts.net", 443), origin("localhost", 3000)], ..plan.clone() };
         assert_eq!(seatbelt_spec(&mcp, &repo, &[], &[], &[], &helpers, &env).mcp_ports, vec![8787, 3000]);
         assert!(seatbelt_spec(&mcp, &repo, &[], &[], &[], &crate::sandbox::Helpers::default(), &env).mcp_ports.is_empty(), "no proxy: nothing");
 
-        // sandbox_argv: sandbox-exec in front, the program last; bwrap plans are unchanged
         let a = sandbox_argv(&plan, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env);
         assert_eq!(a[..2], ["/usr/bin/sandbox-exec".to_string(), "-p".to_string()]);
         assert!(a.contains(&format!("-DWRITE_0={}", h.join("Library/Application Support/hive5-core/sessions/s_1").display())));
@@ -1414,7 +1282,6 @@ mod tests {
         std::fs::write(e.join("ssh/ssh_host_ed25519_key"), "private").unwrap();
         std::fs::create_dir_all(e.join("ssl/certs")).unwrap();
         std::os::unix::fs::symlink("../proc/self/mounts", e.join("mtab")).unwrap();
-        // a symlink out of /etc (systemd-resolved) keeps its target visible
         let run = tempfile::tempdir().unwrap();
         std::fs::write(run.path().join("stub-resolv.conf"), "nameserver 127.0.0.53\n").unwrap();
         std::os::unix::fs::symlink(run.path().join("stub-resolv.conf"), e.join("resolv.conf")).unwrap();
@@ -1432,7 +1299,6 @@ mod tests {
         for hidden in ["shadow", "ssh_host_ed25519_key"] {
             assert!(!a.iter().any(|x| x.contains(hidden)), "{hidden} must stay invisible: {a:?}");
         }
-        // the real argv never binds all of /etc
         let p = Plan { bwrap: Some("/usr/bin/bwrap".into()), network: true, ..Default::default() };
         let argv = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default());
         assert!(!argv.windows(3).any(|w| w[0] == "--ro-bind" && w[1] == "/etc"), "{argv:?}");
@@ -1465,14 +1331,10 @@ mod tests {
         assert_eq!(mode(&ws.join("a/b")), 0o2770);
         assert_eq!(mode(&ws.join("a/b/.credentials.json")), 0o660);
         assert_eq!(mode(&ws.join("run.sh")), 0o770);
-        // symlink targets are untouched
         assert_eq!(mode(&secret), 0o600);
         assert_eq!(mode(outside.path()) & 0o777, std::fs::metadata(outside.path()).unwrap().mode() & 0o777);
         assert_ne!(mode(outside.path()) & 0o2000, 0o2000);
-        // a top dir that is itself a symlink is refused
         assert!(prepare_dirs_for_uid(&[&ws.join("dirlink")], uid, Some(gid), &[]).is_err());
-        // files owned by somebody else (not in adopt list) are skipped: simulated with an empty
-        // adopt list and a foreign uid; nothing must change
         std::fs::set_permissions(ws.join("run.sh"), std::fs::Permissions::from_mode(0o700)).unwrap();
         prepare_dirs_for_uid(&[&ws], uid.wrapping_add(1), Some(gid), &[]).ok();
         assert_eq!(mode(&ws.join("run.sh")), 0o700);
@@ -1544,18 +1406,15 @@ mod tests {
         }
         let path_var = std::env::join_paths([bin.path()]).unwrap();
         let path_var = path_var.to_str().unwrap();
-        // a bare name is looked up in PATH (on Windows also with its executable extension)
         assert_eq!(resolve_program("tool", Some(path_var)), Some(tool.clone()));
         assert!(resolve_program("tool", None).is_none());
         assert!(resolve_program("definitely-not-a-binary-xyz", Some(path_var)).is_none());
-        // a path is checked as it is, without PATH
         assert_eq!(resolve_program(tool.to_str().unwrap(), None), Some(tool.clone()));
         assert!(resolve_program(bin.path().join("nope").to_str().unwrap(), None).is_none());
         #[cfg(unix)]
         {
             assert!(resolve_program("sh", Some("/usr/bin:/bin")).is_some());
             assert!(resolve_program("/bin/sh", None).is_some());
-            // not executable: not a program
             let plain = bin.path().join("plain");
             std::fs::write(&plain, "").unwrap();
             assert!(resolve_program("plain", Some(path_var)).is_none());

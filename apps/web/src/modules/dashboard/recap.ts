@@ -2,11 +2,6 @@ import type { DashboardActivityItem, DashboardData, DashboardDecision } from '@h
 import { MESSAGE_KINDS } from './logic';
 import { dashboardMessages } from './messages';
 
-/**
- * "Since your last visit": what changed since the person last marked the recap as seen, assembled from the
- * dashboard feed already on screen (decisions + activity): no extra request, no model call.
- */
-
 export type RecapGroupId = 'failed' | 'waiting' | 'handoffs' | 'messages' | 'done' | 'knowledge';
 export type RecapTone = 'danger' | 'warning' | 'success' | 'info';
 
@@ -16,7 +11,6 @@ export interface RecapItem {
   detail?: string;
   link: string;
   at: string;
-  /** how many events collapsed into this row (same agent, workflow or conversation) */
   count: number;
 }
 
@@ -25,9 +19,7 @@ export interface RecapGroup {
   label: string;
   tone: RecapTone;
   items: RecapItem[];
-  /** rows before the per-group limit */
   total: number;
-  /** events behind all rows (collapsed rows count each event) */
   events: number;
 }
 
@@ -48,11 +40,9 @@ export const RECAP_GROUPS: { id: RecapGroupId; readonly label: string; tone: Rec
   group('knowledge', 'info'),
 ];
 
-/** Without a mark the recap covers a day; the feed itself reaches back about a week. */
 export const RECAP_DEFAULT_HOURS = 24;
 export const RECAP_MAX_DAYS = 7;
 
-/** The moment the recap counts from: the last "Mark as seen", else the last 24 h (never older than 7 days). */
 export function recapSince(seenAt: string | undefined, now: Date = new Date()): { since: string; marked: boolean } {
   const floor = now.getTime() - RECAP_MAX_DAYS * 86_400_000;
   const seen = seenAt ? Date.parse(seenAt) : NaN;
@@ -60,7 +50,6 @@ export function recapSince(seenAt: string | undefined, now: Date = new Date()): 
   return { since: new Date(now.getTime() - RECAP_DEFAULT_HOURS * 3_600_000).toISOString(), marked: false };
 }
 
-// "Agent X: zakończył pracę" (finished work) → "Agent X" (the thing that ran, so its runs collapse into one row)
 const subject = (title: string) => title.replace(/:\s*[^:]*$/, '').trim() || title;
 
 function activityGroup(a: DashboardActivityItem): RecapGroupId | null {
@@ -77,10 +66,8 @@ function activityGroup(a: DashboardActivityItem): RecapGroupId | null {
   }
 }
 
-/** rows of one kind that are "the same thing" collapse; everything else stays one row per event */
 function activityCollapseKey(a: DashboardActivityItem, group: RecapGroupId): string {
   if ((group === 'done' || group === 'failed') && (a.kind === 'agent_finished' || a.kind === 'workflow_finished' || a.kind === 'deploy')) return `${group}:${a.kind}:${subject(a.title)}`;
-  // the same news twice (e.g. one artifact reported by two steps) is one row
   return `${group}:${a.kind}:${a.title}|${a.detail ?? ''}`;
 }
 
@@ -90,7 +77,6 @@ function decisionGroup(d: DashboardDecision): RecapGroupId {
 }
 
 function decisionCollapseKey(d: DashboardDecision): string {
-  // several new messages in one conversation are one row ("+2")
   if (MESSAGE_KINDS.includes(d.kind) && d.ref['channelId']) return `messages:${d.ref['channelId']}`;
   return d.key;
 }
@@ -108,11 +94,9 @@ export function buildRecap(data: Pick<DashboardData, 'decisions' | 'activity'>, 
     rows.set(group, g);
     const prev = g.get(collapse);
     if (!prev) g.set(collapse, { ...item, count: 1 });
-    // the newest event speaks for the row (its title and link)
     else g.set(collapse, prev.at >= item.at ? { ...prev, count: prev.count + 1 } : { ...item, count: prev.count + 1 });
   };
 
-  // a workflow that failed and then went through again since the mark is no longer news as a failure
   const latestRunOf = new Map<string, DashboardActivityItem>();
   for (const a of data.activity) {
     if (!a.key.startsWith('workflow_run:')) continue;
@@ -145,7 +129,6 @@ export function buildRecap(data: Pick<DashboardData, 'decisions' | 'activity'>, 
   return out;
 }
 
-/** all events behind the recap */
 export function recapCount(groups: RecapGroup[]): number {
   return groups.reduce((n, g) => n + g.events, 0);
 }

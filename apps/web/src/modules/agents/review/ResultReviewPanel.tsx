@@ -15,15 +15,6 @@ import { VersionModels } from './CodeReview';
 
 const { t, rich } = reviewMessages;
 
-/**
- * PLQ-429. The review of an agent's result on the run page: versions (v1, v2 …), the diff of the
- * chosen version against the base or against the previous version, and the person's decision on
- * the latest version: "Accept this version", "Revise" (feedback → the agent's next turn on the
- * caller's limit) and, only after acceptance, "Create commit and PR". PLQ-431: line comments in the
- * diff become tokens of the "Revise" composer and go to the agent with its text.
- */
-
-/** the review status in the active language (the web translation of `RESULT_REVIEW_STATUS_LABELS`) */
 export const REVIEW_STATUS_LABEL: Readonly<Record<ResultReviewStatus, string>> = lazyRecord(['pending', 'revising', 'accepted', 'merged'], (s) => t(`status.${s}`));
 
 export const REVIEW_STATUS_TONE = {
@@ -70,7 +61,6 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
   const comments = useDiffComments(scope).data ?? [];
   const drafts = comments.filter((c) => c.state === 'draft' && c.author.id === user.id);
 
-  // a new version arrives (the agent finished a "Revise" turn): show it
   useEffect(() => setSelected(review.latestVersion), [review.latestVersion]);
 
   const version = review.versions.find((v) => v.version === selected) ?? review.versions.at(-1);
@@ -80,9 +70,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
     setMode(m);
     try {
       localStorage.setItem(MODE_KEY, m);
-    } catch {
-      /* per-viewer convenience only */
-    }
+    } catch {}
   };
 
   return (
@@ -132,7 +120,6 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
         )}
       </div>
 
-      {/* PLQ-542 (D28, D52): which model wrote this version and which ones reviewed it */}
       <VersionModels version={version} />
 
       <DecisionBar review={review} version={version} drafts={drafts} composing={composing || drafts.length > 0} onCompose={setComposing} onShowLatest={() => setSelected(review.latestVersion)} />

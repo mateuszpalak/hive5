@@ -18,21 +18,13 @@ const EXPIRY_CHOICES = [
 
 export const decisionTokensKey = (orgId: string) => ['chat', 'decision-tokens', orgId] as const;
 
-/** The shell lines shown once with a new token (the token never appears again). */
 export function decisionTokenSnippet(origin: string, token: string): string {
   return [`export HIVE_URL=${origin}`, `export HIVE_TOKEN=${token}`, `hive ask "${tr('example')}" --wait`].join('\n');
 }
 
-/**
- * PLQ-432: Settings → API tokens → "Decision tokens": tokens for `hive ask` in scripts and CI. A
- * decision token can only ask questions (scope `decisions:ask`) as me, optionally in one channel;
- * it is stored hashed and shown once. A flat section with a grouped list (D69); the token is made
- * in a dialog form (D63: [Cancel] [Create token] in the footer).
- */
 export function DecisionTokensCard() {
   const { org } = useSession();
   const qc = useQueryClient();
-  // PLQ-421: a server older than PLQ-432 has no decision tokens: the card stays away
   const supported = useServerCapability('decisions') !== false;
   const tokens = useQuery({ queryKey: decisionTokensKey(org.id), queryFn: chatApi.decisionTokens, enabled: supported });
   const { data: channels } = useChannels();

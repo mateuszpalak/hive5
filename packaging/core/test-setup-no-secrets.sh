@@ -1,25 +1,4 @@
 #!/usr/bin/env bash
-# End-to-end test of the setup without copying secrets (D64, PLQ-581, post-merge check PLQ-591) in
-# throwaway containers: server.sh on a fresh "host" (Debian with systemd and Docker) installs the
-# server and the unpaired host runner; the first admin is created with the token that
-# `server.sh --print-setup-token` reads (what the desktop app runs over SSH); the admin claims the
-# host runner with one click and it is online as their own device; the admin signs that device in
-# to Claude from Hive5 (provider.login.*, a stand-in Claude CLI); a second machine runs runner.sh
-# without any token, prints a code, and the admin approves it as their own machine (ownMachine,
-# useAsMyDevice) through the API.
-#
-#   packaging/core/test-setup-no-secrets.sh <core dist dir> <server image>
-#
-# <core dist dir> is what packaging/core/release.sh wrote (LATEST + <release>/ with the musl
-# binaries); <server image> a hive5-server image built from this checkout
-# (docker build -f apps/server/Dockerfile -t hive5-server-e2e .). Nothing on this machine is
-# touched except the containers, the image and the network this script creates.
-#
-# Fakes: the Claude Code CLI is a stand-in (crates/hive5-core/tests/fake_claude.py behind a small
-# wrapper that keeps its fake credentials in the service user's home), the download mirror stands
-# in for https://hive5.run, and the API calls stand in for the clicks in the web UI.
-#
-# Environment: DOCKER (docker command, default docker)
 # shellcheck disable=SC2015 # `A && ok || die` pairs
 set -euo pipefail
 
@@ -47,7 +26,6 @@ ok() { pass=$((pass + 1)); echo "  ok - $*"; }
 die() { echo "  FAIL - $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
-# --- mirror: compose.yml, runner.sh and download/core/ as https://hive5.run serves them ----------
 mkdir -p "$work/mirror/download"
 cp "$repo/apps/landing/public/compose.yml" "$repo/apps/landing/public/runner.sh" "$work/mirror/"
 cp -R "$dist" "$work/mirror/download/core"
@@ -55,7 +33,6 @@ chmod -R a+rX "$work"
 $docker network create "$net" >/dev/null
 $docker run -d --name "$mirror" --network "$net" -v "$work/mirror:/srv:ro" python:3-alpine python3 -m http.server 8000 --directory /srv >/dev/null
 
-# --- the machines: Debian 13 with systemd (the host also with Docker) ------------------------------
 step "images"
 cp "$repo/crates/hive5-core/tests/fake_claude.py" "$work/fake_claude.py"
 cat >"$work/claude" <<'EOF'
@@ -102,7 +79,6 @@ $docker save "$image" | in_h docker load -q >/dev/null
 in_h docker tag "$image" ghcr.io/mateuszpalak/hive5-server:e2e
 ok "server image $image and pgvector loaded into the host's Docker"
 
-# api <method> <path> [bearer] [json body on stdin]: prints "<status> <body>" (from inside the host)
 cat >"$work/api.py" <<'EOF'
 import sys, urllib.request, urllib.error
 method, path = sys.argv[1], sys.argv[2]
@@ -120,19 +96,17 @@ except urllib.error.HTTPError as e:
 EOF
 $docker cp "$work/api.py" "$host:/api.py" >/dev/null
 api() { in_h python3 /api.py "$@"; }
-field() { # <a.b.c>: one value of the JSON body of "<status> <body>"
+field() {
   python3 -c $'import json,sys\nv=json.loads(sys.stdin.read().split(" ",1)[1])\nfor k in sys.argv[1].split("."):\n    v=v[int(k)] if k.isdigit() else v[k]\nprint(str(v).lower() if isinstance(v,bool) else v)' "$1"
 }
 status() { cut -d' ' -f1; }
 psql_h() { in_h sh -c "cd /opt/hive5 && docker compose exec -T hive-postgres psql -U hive -d hive -Atc \"$1\""; }
-# the online devices: "<id> <ownerId> <myDevice> <providerLogin> <name>" per line
 online_devices() {
   api GET /api/runners/devices "$admin" | python3 -c 'import json,sys
 for d in json.loads(sys.stdin.read().split(" ",1)[1])["devices"]:
     if d["online"]: print(d["id"], d["ownerId"], d.get("myDevice"), d.get("providerLogin"), d["name"])'
 }
 
-# --- 1. server.sh on a fresh host (also reachable from the second machine) ------------------------
 step "server.sh: fresh install, host runner unpaired"
 out=$(in_h env HIVE5_BASE_URL="http://$mirror:8000" sh /server.sh --tag e2e --no-pull --timeout 300 --bind 0.0.0.0 2>&1) || { echo "$out"; die "server.sh failed"; }
 echo "$out" | sed -e 's/hive_setup_[A-Za-z0-9_-]*/hive_setup_<redacted>/g' -e 's/^/    | /'
@@ -148,7 +122,6 @@ ok "--help lists --install-docker, --print-setup-token, --host-runner, --no-host
 for _ in $(seq 1 30); do grep -q 'not claimed yet' <<<"$(in_h journalctl -u hive5-runner --no-pager)" && break; sleep 1; done
 grep -q 'not claimed yet' <<<"$(in_h journalctl -u hive5-runner --no-pager)" && ok "host runner connected, not claimed yet" || { in_h journalctl -u hive5-runner --no-pager | tail -20; die "the claim helper did not reach the server"; }
 
-# --- 2. first admin with the token server.sh --print-setup-token reads ----------------------------
 step "first admin: the token read by server.sh --print-setup-token (as the desktop app does over SSH)"
 setup=$(in_h sh /server.sh --print-setup-token)
 [[ "$setup" =~ ^hive_setup_[A-Za-z0-9_-]{22,189}$ ]] && ok "--print-setup-token printed one token and nothing else" || die "--print-setup-token output is not one token"
@@ -165,7 +138,6 @@ set -e
 [[ $st == 4 ]] && ok "--print-setup-token afterwards: exit 4 (the first admin exists)" || die "--print-setup-token after setup: exit $st"
 unset setup
 
-# --- 3. claim the host runner ------------------------------------------------------------------------
 step "claim: the host runner becomes the admin's own device"
 r=$(api GET /api/runners/host "$admin")
 [[ "$(field state <<<"$r")" == unclaimed && "$(field canClaim <<<"$r")" == true ]] && ok "GET /host: unclaimed, canClaim" || die "host: $r"
@@ -182,7 +154,6 @@ read -r host_id owner my plogin _ <<<"$hostdev"
 [[ "$owner" == "$admin_id" && "$my" == True ]] && ok "the host is online as the admin's own device (myDevice)" || die "device: $hostdev"
 [[ "$plogin" == True ]] && ok "hive5-core on the host: providerLogin offered" || die "providerLogin $plogin"
 
-# --- 4. Claude login on the host runner, started from Hive5 ----------------------------------------
 step "provider login on the host runner through Hive5 (stand-in Claude CLI)"
 r=$(api POST "/api/runners/devices/$host_id/provider-login" "$admin" <<<'{"provider":"claude"}')
 [[ "$(status <<<"$r")" == 200 ]] || { in_h journalctl -u hive5-runner --no-pager | tail -20; die "provider-login start: $r"; }
@@ -205,7 +176,6 @@ done
 [[ "$logged" == true ]] && ok "the device reported the login (device.providers: loggedIn)" || die "login not reported ($logged)"
 grep -q 'FAKE-SECRET\|good-code' <<<"$(in_h sh -c 'journalctl --no-pager; cd /opt/hive5 && docker compose logs hive-server 2>&1')" && die "the code or credentials are in a log" || ok "neither the code nor the credentials in the journal or the server log"
 
-# --- 5. a second machine, paired with no secret ----------------------------------------------------
 step "second device: runner.sh without a token, approved by code as the admin's own machine"
 in_2 sh -c "HIVE5_BASE_URL=http://$mirror:8000 sh /runner.sh --server http://$host:3000 --name second-box >/pair.log 2>&1; echo \$? >/pair.exit" &
 pair_pid=$!

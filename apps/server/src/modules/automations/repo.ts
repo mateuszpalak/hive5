@@ -70,7 +70,6 @@ export interface AutomationWrite {
   ownerId: Id;
   createdBy: Id | null;
   catalogSlug: string | null;
-  /** PLQ-574: null = any online device of the owner */
   runWhere?: string | null;
 }
 
@@ -109,7 +108,6 @@ export class AutomationsRepo {
       Object.assign(set, triggerColumns(patch.trigger));
     }
     if (Object.keys(set).length === 0) return this.get(id);
-    // the scheduler is not responsible for ticks of a disabled period or of a replaced schedule
     if (patch.enabled === true) await db`UPDATE automations SET schedule_anchor = now() WHERE id = ${id} AND NOT enabled`;
     if (patch.trigger !== undefined) await db`UPDATE automations SET schedule_anchor = now() WHERE id = ${id} AND trigger IS DISTINCT FROM ${db.json(patch.trigger as never)}`;
     const [row] = await db<AutomationRow[]>`
@@ -117,14 +115,12 @@ export class AutomationsRepo {
     return row ? toAutomation(row) : null;
   }
 
-  /** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any online device of the owner) */
   async setRunWhere(id: Id, runWhere: string | null): Promise<AutomationDef | null> {
     const [row] = await this.#db<AutomationRow[]>`
       UPDATE automations SET run_where = ${runWhere} WHERE id = ${id} RETURNING ${this.#db.unsafe(AUTOMATION_COLS)}`;
     return row ? toAutomation(row) : null;
   }
 
-  /** labels of required marketplace settings that are still empty ([] = configured) */
   async setConfigMissing(id: Id, missing: string[]): Promise<void> {
     await this.#db`UPDATE automations SET config_missing = ${this.#db.json(missing as never)} WHERE id = ${id}`;
   }
@@ -146,7 +142,6 @@ export class AutomationsRepo {
     return rows.map(toAutomation);
   }
 
-  /** Enabled automations whose trigger kind/source matches; event-name wildcards are checked by the caller. */
   async listCandidates(orgId: Id, kind: 'webhook' | 'event', source: string | null): Promise<AutomationDef[]> {
     const db = this.#db;
     const rows = await db<AutomationRow[]>`
@@ -157,7 +152,6 @@ export class AutomationsRepo {
     return rows.map(toAutomation);
   }
 
-  /** Distinct event types that have at least one enabled event automation (cheap pre-filter). */
   async enabledEventTypes(): Promise<string[]> {
     const rows = await this.#db<{ triggerEvent: string }[]>`
       SELECT DISTINCT trigger_event FROM automations WHERE enabled AND trigger_kind = 'event' AND trigger_event IS NOT NULL`;
@@ -169,7 +163,6 @@ export class AutomationsRepo {
     return res.count > 0;
   }
 
-  /** Atomically claim a schedule slot. Returns false when another instance/tick already fired it. */
   async claimSlot(id: Id, slot: Date): Promise<boolean> {
     const iso = slot.toISOString();
     const res = await this.#db`
@@ -178,7 +171,6 @@ export class AutomationsRepo {
     return res.count > 0;
   }
 
-  /** Start of the not-yet-handled schedule period: max(last fired slot, anchor). */
   async scheduleAnchor(id: Id): Promise<Date | null> {
     const [row] = await this.#db<{ since: Date | null }[]>`
       SELECT greatest(last_fired_slot, schedule_anchor) AS since FROM automations WHERE id = ${id}`;
@@ -241,11 +233,6 @@ export class RunsRepo {
     return toRun(row!);
   }
 
-  /**
-   * Insert a running run unless an equivalent one (same dedupe key) is running or succeeded:
-   * atomic thanks to the partial unique index (concurrent webhook retries cannot both win).
-   * A duplicate is recorded as a finished "no_changes" run.
-   */
   async startDeduped(input: {
     automationId: Id;
     orgId: Id;
@@ -280,10 +267,6 @@ export class RunsRepo {
     return toRun(row!);
   }
 
-  /**
-   * PLQ-574 (D60, a1): park a run without a runner: `waiting` (for the owner's device, up to the
-   * hold's deadline) or `blocked`. A waiting run has not executed any action yet.
-   */
   async hold(id: Id, hold: RunnerHold, error: string | null): Promise<AutomationRunRecord> {
     const db = this.#db;
     const status = hold.state === 'waiting' ? 'waiting' : 'blocked';
@@ -294,7 +277,6 @@ export class RunsRepo {
     return toRun(row!);
   }
 
-  /** a waiting run starts now (its device came online): `running` again, the hold is cleared */
   async unhold(id: Id): Promise<AutomationRunRecord | null> {
     const db = this.#db;
     const [row] = await db<RunRow[]>`
@@ -303,7 +285,6 @@ export class RunsRepo {
     return row ? toRun(row) : null;
   }
 
-  /** the oldest run of the automation that waits for a device (a newer schedule occurrence folds into it) */
   async waitingOf(automationId: Id): Promise<AutomationRunRecord | null> {
     const [row] = await this.#db<RunRow[]>`
       SELECT ${this.#db.unsafe(RUN_COLS)} FROM automation_runs WHERE automation_id = ${automationId} AND status = 'waiting'
@@ -311,7 +292,6 @@ export class RunsRepo {
     return row ? toRun(row) : null;
   }
 
-  /** a missed schedule occurrence folded into a waiting run (`repeat_count`, the hold's `coalesced`) */
   async foldInto(id: Id): Promise<AutomationRunRecord | null> {
     const db = this.#db;
     const [row] = await db<RunRow[]>`
@@ -321,7 +301,6 @@ export class RunsRepo {
     return row ? toRun(row) : null;
   }
 
-  /** waiting runs, optionally of automations owned by `ownerId` in `orgId` (oldest first) */
   async waiting(opts: { orgId?: Id; ownerId?: Id } = {}): Promise<AutomationRunRecord[]> {
     const db = this.#db;
     const rows = await db<RunRow[]>`
@@ -359,7 +338,6 @@ export class RunsRepo {
     return row ? toRun(row) : null;
   }
 
-  /** Collapse a "no changes" run into the previous one (bump counter) instead of a new row. */
   async bumpRepeat(id: Id): Promise<AutomationRunRecord> {
     const [row] = await this.#db<RunRow[]>`
       UPDATE automation_runs SET repeat_count = repeat_count + 1, last_repeat_at = now(), finished_at = now()
@@ -371,14 +349,12 @@ export class RunsRepo {
     await this.#db`DELETE FROM automation_runs WHERE id = ${id}`;
   }
 
-  /** Runs left `running` by a crash/restart are marked failed on boot. */
   async failStale(): Promise<number> {
     const res = await this.#db`
       UPDATE automation_runs SET status = 'failed', error = 'Stopped (server restart)', finished_at = now() WHERE status = 'running'`;
     return res.count;
   }
 
-  /** Keep the history bounded per automation. */
   async prune(automationId: Id, keep = 500): Promise<void> {
     await this.#db`
       DELETE FROM automation_runs WHERE automation_id = ${automationId} AND id NOT IN (

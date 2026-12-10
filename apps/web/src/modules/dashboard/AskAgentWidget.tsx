@@ -11,13 +11,6 @@ import { dashboardMessages } from './messages';
 
 const STATUS_TEXT = lazyRecord(['sending', 'sent', 'working', 'done', 'failed'] as const satisfies readonly AskProgress['status'][], (s) => dashboardMessages.t(`ask.${s}`));
 
-/**
- * "Ask an agent": one calm composer on top of the dashboard. Sending opens the agent's DM in a new
- * conversation tab (titled by the server from the request's first line) and posts the request there as
- * me, so the run goes on my Claude limit. Then it either goes to that tab or ("Stay on the Dashboard")
- * follows the run here. The project is the app's context from the top bar (none = "All projects");
- * the composer has no project picker of its own.
- */
 export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void }) {
   const { t, rich } = dashboardMessages.useT();
   const { org, project } = useSession();
@@ -32,7 +25,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
   const [pickedId, setPickedId] = useState<Id | null>(null);
   const agent = (pickedId ? agents.find((a) => a.id === pickedId) : undefined) ?? defaultAgent(agents, settings.askAgentId?.[org.id], project?.id ?? null);
   const [text, setText] = useState('');
-  // the "/" hint is for when the cursor is elsewhere: hidden while the field has focus or text
   const [focused, setFocused] = useState(false);
   const showHint = !focused && !text;
   const stay = settings.askStay === true;
@@ -41,14 +33,10 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
   const canSend = !!text.trim() && !!agent && !busy;
   const local = useRef<HTMLTextAreaElement | null>(null);
 
-  // "/" puts the cursor in the composer (listed in the shortcuts help as `ask-agent`). The widget is mounted
-  // only on the Dashboard's Overview, so the key is free everywhere else. Not while typing (a field,
-  // contenteditable, IME composition), not with ⌘ / Ctrl / ⌥, not while a dialog, menu or the palette is open.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const box = local.current;
       if (!box || e.defaultPrevented || !isAskKey(e) || isTypingEvent(e) || isModalOpen()) return;
-      // the "/" is not typed into the composer
       e.preventDefault();
       box.focus();
       box.setSelectionRange(box.value.length, box.value.length);
@@ -73,7 +61,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
     setRuns((list) => [{ id, agentId: agent.id, agentName: agent.name, text: request, status: 'sending' as const }, ...list].slice(0, 3));
     try {
       const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [{ kind: 'agent', id: agent.id }] });
-      // a fresh tab: the request starts its own conversation instead of landing in the DM's history
       const { conversation } = await api.post<{ conversation: { id: Id } }>(`/api/chat/channels/${channel.id}/conversations`, {});
       patchRun(id, { channelId: channel.id, conversationId: conversation.id });
       const { message } = await api.post<{ message: { id: Id } }>(`/api/chat/channels/${channel.id}/messages`, {
@@ -120,7 +107,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
         <h2 id={`${ids}-label`} className="sr-only">
           {t('ask.title')}
         </h2>
-        {/* D70: the chat composer's field: one rounded box a step lighter than the plane, a faint stroke, a round send button */}
         <div className="min-h-control-field rounded-4xl border border-border bg-surface p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong focus-within:ring-[3px] focus-within:ring-ring/15 hover:border-border-strong">
           <label htmlFor={`${ids}-text`} className="sr-only">
             {t('ask.field')}
@@ -171,7 +157,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
                 {rich('ask.hint', { key: <Kbd>/</Kbd> })}
               </span>
             )}
-            {/* the switch and "Send" stay together on the right when the row wraps on a phone */}
             <span className="ml-auto inline-flex items-center gap-1.5">
               <label className="inline-flex cursor-pointer items-center gap-2 pl-1 text-xs text-muted">
                 <Switch checked={stay} onChange={(v) => onSave({ askStay: v })} label={t('ask.stay')} />

@@ -9,7 +9,6 @@ import type { AutomationsRepo } from './repo.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 import type { AutomationDef, PollerStatus, PollTrigger } from './types.ts';
 
-/** Pollers of an app plugin (`AppPlugin.pollers`, plugin-sdk v2). */
 export type AppPollerDef = AppPoller;
 
 export function pollersOf(plugin: AppPlugin | null | undefined): Record<string, AppPollerDef> {
@@ -17,7 +16,6 @@ export function pollersOf(plugin: AppPlugin | null | undefined): Record<string, 
   return p && typeof p === 'object' ? p : {};
 }
 
-/** Poller of an app that emits `event` (exact id, or the first whose events match). */
 export function pollerFor(plugin: AppPlugin | null | undefined, event: string): { id: string; def: AppPollerDef } | null {
   const pollers = pollersOf(plugin);
   if (pollers[event]) return { id: event, def: pollers[event] };
@@ -28,7 +26,6 @@ export function pollerFor(plugin: AppPlugin | null | undefined, event: string): 
 }
 
 export const DEFAULT_POLL_INTERVAL_SECONDS = 300;
-/** longest backoff after repeated failures */
 const MAX_BACKOFF_SECONDS = 3600;
 const SEEN_RETENTION_DAYS = 30;
 
@@ -37,7 +34,6 @@ export function clampInterval(seconds: number): number {
   return Math.min(Math.max(Math.round(seconds), AUTOMATION_POLL_MIN_INTERVAL_SECONDS), AUTOMATION_POLL_MAX_INTERVAL_SECONDS);
 }
 
-/** Seconds until the next poll after `failures` consecutive errors (exponential, capped). */
 export function backoffSeconds(intervalSeconds: number, failures: number): number {
   if (failures <= 0) return intervalSeconds;
   return Math.min(intervalSeconds * 2 ** Math.min(failures, 10), Math.max(MAX_BACKOFF_SECONDS, intervalSeconds));
@@ -82,7 +78,6 @@ export class PollersRepo {
     return row ?? null;
   }
 
-  /** Integration-wide poller: enable/disable and set the interval (cursor is kept). */
   async upsertIntegration(input: { orgId: Id; source: string; poller: string; enabled: boolean; intervalSeconds: number }): Promise<PollerRow> {
     const [row] = await this.#db<PollerRow[]>`
       INSERT INTO automation_pollers (org_id, scope, source, poller, enabled, interval_seconds)
@@ -97,7 +92,6 @@ export class PollersRepo {
     return row!;
   }
 
-  /** Poll trigger of an automation; a changed source/event/params resets the cursor (new baseline). */
   async upsertAutomation(input: { orgId: Id; automationId: Id; source: string; poller: string; enabled: boolean; intervalSeconds: number; params: JsonObject }): Promise<PollerRow> {
     const db = this.#db;
     const [row] = await db<PollerRow[]>`
@@ -120,10 +114,6 @@ export class PollersRepo {
     await this.#db`DELETE FROM automation_pollers WHERE automation_id = ${automationId}`;
   }
 
-  /**
-   * Claim due pollers: their next poll is pushed out by a lease, so another tick / instance does
-   * not poll them concurrently. The real next time is written when the poll finishes.
-   */
   async claimDue(limit: number, leaseSeconds = 300): Promise<PollerRow[]> {
     return this.#db<PollerRow[]>`
       UPDATE automation_pollers SET next_poll_at = now() + make_interval(secs => ${leaseSeconds})
@@ -139,11 +129,6 @@ export class PollersRepo {
     return row ?? null;
   }
 
-  /**
-   * PLQ-641 (D86): the module is off in the poller's org: no call to the app. The cursor is cleared,
-   * so the first poll after it is on again only sets a new baseline (null cursor = emit nothing):
-   * items from the time it was off are not replayed.
-   */
   async skipOff(id: Id, intervalSeconds: number): Promise<void> {
     await this.#db`UPDATE automation_pollers SET cursor = NULL, next_poll_at = now() + make_interval(secs => ${intervalSeconds}) WHERE id = ${id}`;
   }
@@ -166,14 +151,12 @@ export class PollersRepo {
   }
 }
 
-/** Integration events delivered so far (by dedupe key); one automation run per event, whatever the channel. */
 export class SeenEvents {
   readonly #db: Queryable;
   constructor(db: Queryable) {
     this.#db = db;
   }
 
-  /** Record a delivery. Returns null when new, else the channel that delivered it first. */
   async claim(orgId: Id, channel: string, key: string, via: 'webhook' | 'poll'): Promise<'webhook' | 'poll' | null> {
     const k = key.slice(0, 500);
     const [row] = await this.#db<{ via: 'webhook' | 'poll'; inserted: boolean }[]>`
@@ -185,7 +168,6 @@ export class SeenEvents {
       UNION ALL
       SELECT via, false AS inserted FROM automation_seen_events WHERE org_id = ${orgId} AND channel = ${channel} AND item_key = ${k}
       LIMIT 1`;
-    // no row at all: a concurrent delivery inserted it and is not visible to this statement yet
     if (!row) return via === 'poll' ? 'webhook' : 'poll';
     return row.inserted ? null : row.via;
   }
@@ -247,7 +229,6 @@ export function toPollerStatus(row: PollerRow | undefined, id: string, def: AppP
   };
 }
 
-/** Settings without secret fields (what templates in poll params may reference). */
 export function publicSettings(settings: JsonObject, secretKeys: readonly string[]): JsonObject {
   const secret = new Set(secretKeys);
   const out: JsonObject = {};
@@ -255,10 +236,6 @@ export function publicSettings(settings: JsonObject, secretKeys: readonly string
   return out;
 }
 
-/**
- * Replace every secret setting value (and its URL-encoded form) in a message with "***"; poll
- * errors are stored and broadcast to the whole org.
- */
 export function scrubSecrets(message: string, settings: JsonObject, secretKeys: readonly string[]): string {
   let out = message;
   for (const key of secretKeys) {
@@ -277,11 +254,6 @@ export interface PollOutcome {
   state: ReturnType<typeof toPollState> | null;
 }
 
-/**
- * Runs due pollers: integration-wide ones feed every webhook automation of the app (same event
- * names and payloads as webhook deliveries), automation-scoped ones fire one poll trigger.
- * Events already delivered by the other channel (same `dedupeKey`) are dropped.
- */
 export class PollManager {
   readonly #ctx: ModuleContext;
   readonly #repo: PollersRepo;
@@ -316,7 +288,6 @@ export class PollManager {
     return p;
   }
 
-  /** Poll everything that is due (also used by tests). */
   async tick(): Promise<PollOutcome[]> {
     const out: PollOutcome[] = [];
     try {
@@ -332,14 +303,12 @@ export class PollManager {
     return out;
   }
 
-  /** Poll one job now ("Check now"). */
   async pollNow(id: Id): Promise<PollOutcome> {
     const row = await this.#repo.claim(id);
     if (!row) return { ok: false, fired: 0, skipped: 0, error: 'Polling job not found', state: null };
     return this.#pollRow(row);
   }
 
-  /** Keep the poll job of an automation in line with its trigger. */
   async syncAutomation(automation: AutomationDef): Promise<void> {
     const trigger = automation.trigger;
     if (trigger.kind !== 'poll') {
@@ -386,7 +355,6 @@ export class PollManager {
     if (!loaded) return fail(`Integration "${row.source}" is not configured or is turned off`);
     const found = row.scope === 'integration' ? (pollersOf(loaded.plugin)[row.poller] ? { id: row.poller, def: pollersOf(loaded.plugin)[row.poller]! } : null) : pollerFor(loaded.plugin, row.poller);
     if (!found) return fail(`The installed version of the app "${row.source}" does not support polling (${row.poller}); update it in the Marketplace`);
-    // templates see only non-secret settings (a member must never read the org token through params)
     const params = (renderDeep(row.params ?? {}, { settings: publicSettings(loaded.ctx.settings as JsonObject, loaded.secretKeys) }) ?? {}) as Record<string, unknown>;
     const scrub = (message: string) => scrubSecrets(message, loaded.ctx.settings as JsonObject, loaded.secretKeys);
     if (found.def.paramsSchema) {

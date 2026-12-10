@@ -23,22 +23,12 @@ import { UserMenu } from './UserMenu';
 import { orgMenuItems } from './org-menu';
 import { shellMessages } from './messages';
 
-/**
- * The entity lists nested below a section's row (`SidebarSection.nav`), in order. Only Chat, Tasks
- * and Agents (D80: active sessions by device) register them (D59): every other section shows its
- * sub-pages and views as tabs on its screen.
- */
 export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = sidebarSections): SidebarSection[] {
-  // PLQ-639 (D86): lists of a module switched off in the org are left out
   return nav ? sections.filter((s) => s.nav === nav && isModuleOn(moduleOf(s) ?? '')) : [];
 }
 
 export const SECTION_SIDEBAR_ID = 'section-sidebar';
 
-/**
- * Org and project pickers. `bar`: compact, in the desktop top bar (always in view, whatever the
- * section and even with the sidebar hidden); `panel`: stacked, at the top of the phone drawer.
- */
 export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
   const { org, orgs, projects, project, setOrg, setProject, hasRole } = useSession();
   const [creating, setCreating] = useState(false);
@@ -65,7 +55,6 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
           )}
         />
       ) : (
-        // PLQ-632: with one organization there is nothing to pick: just its name
         <div data-testid="org-name" title={shellMessages.t('sidebar.org', { name: org.name })} className={cn('flex min-w-0 items-center', bar ? 'h-7 gap-1.5 px-1.5' : 'w-full gap-2.5 px-2 py-1.5')}>
           <OrgName name={org.name} bar={bar} />
         </div>
@@ -80,10 +69,8 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
           { label: shellMessages.t('sidebar.allProjects'), icon: project === null ? <Check /> : <FolderKanban />, onSelect: () => setProject(null) },
           ...(projects.length ? [{ type: 'separator' as const }] : []),
           ...projects.map((p) => ({ label: p.name, icon: p.id === project?.id ? <Check /> : <FolderKanban />, onSelect: () => setProject(p.id) })),
-          // D76: every member may create a project (without a repository; admins add those in Settings → Projects)
           { type: 'separator' as const },
           { label: shellMessages.t('sidebar.newProject'), icon: <Plus />, onSelect: () => setCreating(true) },
-          // PLQ-631 (D89): admins archive the current project here (restore and delete: Settings → Projects → Archived)
           ...(project && hasRole('admin') ? [{ label: shellMessages.t('sidebar.archiveProject', { name: project.name }), icon: <Archive />, onSelect: () => setArchiving(project) }] : []),
         ]}
         trigger={(p) => (
@@ -119,7 +106,6 @@ function OrgName({ name, bar }: { name: string; bar: boolean }) {
 
 const IS_MAC = detectMac();
 
-/** Opens the ⌘K palette: a discoverable entry point for people who don't know the shortcut. */
 export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
   const bar = variant === 'bar';
   return (
@@ -141,7 +127,6 @@ export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
   );
 }
 
-/** true while the element scrolls and its end is out of view; drives the "more below" fade */
 function useMoreBelow<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [more, setMore] = useState(false);
@@ -162,10 +147,8 @@ function useMoreBelow<T extends HTMLElement>() {
   return [ref, more] as const;
 }
 
-/** the list continues below the fold: fade the edge so it doesn't read as ending there */
 const fadeWhenMoreBelow = (more: boolean) => more && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-3rem),transparent)]';
 
-/** The filter switch (when a block declares filters) and the blocks of one section. */
 function SectionBlocks({ blocks }: { blocks: SidebarSection[] }) {
   const [filter] = useSidebarFilter();
   const filtered = blocks.some((b) => b.filters);
@@ -187,7 +170,6 @@ const ROW = 'flex items-center rounded-lg text-sm transition-colors duration-(--
 interface SectionRowProps {
   item: NavItem;
   active: boolean;
-  /** the section's sub-items show below the row */
   open: boolean;
   collapsed: boolean;
 }
@@ -205,11 +187,9 @@ function SectionRow({ item, active, open, collapsed, count }: SectionRowProps & 
         className={cn(
           ROW,
           collapsed ? 'relative size-control-lg shrink-0 justify-center' : 'h-control-md w-full gap-2 px-2',
-          // an open section's own row stays light: its sub-item carries the selection
           active ? (open ? 'font-medium text-sidebar-ink hover:bg-hover' : 'bg-selected font-medium text-sidebar-ink') : 'text-sidebar-fg hover:bg-hover hover:text-sidebar-ink',
         )}
       >
-        {/* the active icon is honey ink (accent-hover, >=4.5:1 on the selected row in both themes), not the bright fill */}
         <Icon className={cn('size-4 shrink-0', active ? 'text-accent-hover' : 'text-sidebar-muted')} aria-hidden />
         {collapsed ? (
           count > 0 && (
@@ -235,11 +215,6 @@ function BadgedSectionRow({ useBadge, ...props }: SectionRowProps & { useBadge: 
   return <SectionRow {...props} count={useBadge()} />;
 }
 
-/**
- * One section of the sidebar: its row (icon, label, badge) and, while it is the active section and
- * the sidebar is expanded, its entity lists nested right below it (the `sidebarSections` whose `nav`
- * is the section: only Chat, Tasks and Agents, D59, D80). The badge hook is fixed per item, so a dedicated component keeps hook order stable.
- */
 function SectionEntry({ item, active, collapsed }: { item: NavItem; active: boolean; collapsed: boolean }) {
   const blocks = active && !collapsed ? sectionBlocks(item.to) : [];
   const open = blocks.length > 0;
@@ -273,7 +248,6 @@ function ConnectionWarning({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-/** ↑/↓ (and Home/End) move between the section rows and the account button; Tab works as usual */
 function onNavKeyDown(e: KeyboardEvent<HTMLElement>) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
   const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-nav-item]'));
@@ -284,35 +258,20 @@ function onNavKeyDown(e: KeyboardEvent<HTMLElement>) {
   items[next]?.focus();
 }
 
-/**
- * The desktop sidebar (PLQ-493, D44, D59): one menu with every section by name (Chat's, Tasks' and Agents'
- * entity lists nested right below their row while active), then (pushed to the bottom) Marketplace,
- * Support and Settings, and the account menu. ⌘\ / the top-bar button collapse it to icons with
- * tooltips (remembered per user, `useSidebarCollapsed`). Sub-pages and views of a section are tabs
- * on its screen (`NavTabs`), never rows here.
- *
- * Motion: only the width moves (the motion layout token). The content keeps its full-width layout
- * while the column narrows or widens, so the edge clips the labels instead of reflowing them; the
- * icon-only layout takes over once the column has finished narrowing. A restored state renders
- * at its final width, with no animation.
- */
 export function Sidebar({ active, collapsed }: { active: NavItem | null; collapsed: boolean }) {
   const [listRef, moreBelow] = useMoreBelow<HTMLElement>();
   const rootRef = useRef<HTMLDivElement>(null);
-  // the content's layout: icon-only (`iconsOnly`) lags `collapsed` until the width transition ends
   const [iconsOnly, setIconsOnly] = useState(collapsed);
   if (!collapsed && iconsOnly) setIconsOnly(false);
   useLayoutEffect(() => {
     if (!collapsed || iconsOnly) return;
     return afterMotion(rootRef.current, () => setIconsOnly(true), false);
   }, [collapsed, iconsOnly]);
-  // keep the active row in view when the window is short enough for the list to scroll
   useLayoutEffect(() => {
     listRef.current?.querySelector('[data-nav-item][aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }, [active?.to, listRef]);
   const navItems = useNavItems();
   const entry = (item: NavItem) => <SectionEntry key={item.to} item={item} active={active?.to === item.to} collapsed={iconsOnly} />;
-  // full-width content while the column is (or is becoming) wide: clipped by the moving edge
   const fixedWidth = !iconsOnly && 'w-65 shrink-0';
   return (
     <div
@@ -333,7 +292,6 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
       >
         <div className={cn('flex min-h-full flex-col', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>
           {mainNavItems(navItems).map(entry)}
-          {/* Marketplace, Support, Settings: at the bottom while there is room, scrolled to otherwise */}
           <div className={cn('mt-auto flex w-full flex-col pt-4', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>{footerNavItems(navItems).map(entry)}</div>
         </div>
       </nav>
@@ -345,18 +303,12 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
   );
 }
 
-/**
- * Phone drawer: org/project switcher, search and the active section's sub-items, or the chat lists
- * when the section has none (the drawer is how phones reach conversations; the bottom bar has the
- * sections).
- */
 export function DrawerSidebar({ item, chat, state, className }: { item: NavItem | null; chat: NavItem | null; state?: 'open' | 'closed'; className?: string }) {
   const [listRef, moreBelow] = useMoreBelow<HTMLElement>();
   const own = sectionBlocks(item?.to);
   const [shownItem, blocks] = item && own.length ? [item, own] : chat ? [chat, sectionBlocks(chat.to)] : [null, []];
   return (
     <aside aria-label={shellMessages.t('sidebar.panel')} data-state={state} className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
-      {/* macOS phone-width window: room for the traffic lights */}
       <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher variant="panel" />
       <SearchButton variant="panel" />

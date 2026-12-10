@@ -10,7 +10,6 @@ import { reviewMessages } from './messages';
 
 const { t } = reviewMessages;
 
-/** the run page that holds the review: the latest version's run (or the revision being made) */
 export function reviewRunId(review: ResultReview): string | null {
   return review.revisionRunId ?? review.versions.at(-1)?.runId ?? null;
 }
@@ -26,10 +25,6 @@ function Summary({ review }: { review: ResultReview }) {
   );
 }
 
-/**
- * Under an agent's chat reply (slot `chat.agent-reply`): the result of the turn as one line with its
- * state and "Open review". The decision itself is taken on the run page, next to the diff.
- */
 export function ChatReviewCard({ runId }: AgentReplySlotProps) {
   const review = useRunReviewBatched(runId ?? null).data ?? null;
   if (!runId || !review) return null;
@@ -54,7 +49,6 @@ export function ChatReviewCard({ runId }: AgentReplySlotProps) {
   );
 }
 
-/** The run page's review: a summary line above the tabs and the panel itself. */
 export function useRunPageReview(runId: string, enabled = true): ResultReview | null {
   return useRunReview(runId, enabled).data ?? null;
 }
@@ -74,7 +68,6 @@ export function RunReviewSummary({ review, onOpen }: { review: ResultReview; onO
 
 export { ResultReviewPanel };
 
-/** Mounted once by the module: keeps every review on screen in sync with `agent.review.changed`. */
 export function ReviewRealtime() {
   useReviewRealtime();
   return null;

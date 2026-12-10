@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: shared strings of the agents module (lists, formatting, navigation, contract labels). */
 export const agentsMessages = defineMessages(
   'agents',
   {

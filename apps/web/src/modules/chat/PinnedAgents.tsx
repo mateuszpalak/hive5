@@ -12,20 +12,13 @@ import { chatSidebarMessages } from './sidebar.messages';
 
 const { t } = chatSidebarMessages;
 
-/** how many recent agent DMs fill the grid while nothing is pinned (two rows of three) */
 export const RECENT_AGENTS = 6;
 
 export interface AgentTile {
   agent: DirectoryAgent;
-  /** the 1:1 DM with the agent, when there is one */
   dm: ChannelSummary | null;
 }
 
-/**
- * D71: which agents the grid shows. The pinned ones, in their order; with nothing pinned the agents
- * of my most recent 1:1 DMs (newest first, at most RECENT_AGENTS), so the grid is never empty for
- * someone who talks to agents. No agents (or nobody to show): no grid.
- */
 export function agentTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id): { tiles: AgentTile[]; recent: boolean } {
   const byId = new Map(agents.map((a) => [a.id, a]));
   const dmOf = new Map<Id, ChannelSummary>();
@@ -48,7 +41,6 @@ export function agentTiles(pinned: readonly Id[], agents: readonly DirectoryAgen
   return { tiles: recent, recent: true };
 }
 
-/** "Bug Triager, working, 2 unread" */
 export function tileLabel(agent: DirectoryAgent, unread: number, mentions: number): string {
   const parts = [agent.name];
   if (agent.status === 'working' || agent.status === 'blocked') parts.push(STATUS_LABEL[agent.status].toLowerCase());
@@ -57,7 +49,6 @@ export function tileLabel(agent: DirectoryAgent, unread: number, mentions: numbe
   return parts.join(', ');
 }
 
-/** ←/→ one tile, ↑/↓ one row (three tiles), Home/End */
 function onGridKeyDown(e: KeyboardEvent<HTMLElement>) {
   const step: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 };
   if (!(e.key in step) && e.key !== 'Home' && e.key !== 'End') return;
@@ -144,12 +135,6 @@ function Tile({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean
   );
 }
 
-/**
- * D71: pinned agents as big mascot tiles at the top of the chat sidebar (a chat app). A tile opens the
- * DM with the agent (creating it the first time), shows a dot while the agent works or waits and a
- * quiet unread counter (honey for mentions). "Pin to sidebar" / "Unpin" live in the tile's "…" (and
- * right click), the DM row's "…", the agent card and the agent page.
- */
 export function PinnedAgentsSection({ dms, activeId }: { dms: readonly ChannelSummary[]; activeId: string | null }) {
   const { user } = useSession();
   const { data } = useDirectory();

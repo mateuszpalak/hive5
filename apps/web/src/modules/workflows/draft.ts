@@ -5,13 +5,7 @@ import { workflowsMessages } from './messages';
 
 const { t: tr } = workflowsMessages;
 
-/**
- * PLQ-528: the workflow draft the person is looking at. It lives only in memory (never in the
- * database, never in browser storage): "Describe workflow" puts it here and opens
- * `/workflows/draft`; the normal Save there creates the workflow and clears it.
- */
 export interface DraftSession {
-  /** the person's description (refinements send it again with the current graph) */
   description: string;
   projectId: Id | null;
   response: WorkflowDraftResponse;
@@ -36,10 +30,6 @@ export function useDraftSession(): DraftSession | null {
   return useSyncExternalStore(draftStore.subscribe, draftStore.get, draftStore.get);
 }
 
-/**
- * A refined draft keeps the positions the person sees: a node that is still there (same id) stays
- * where it is on the canvas; only new nodes take the position the server suggested.
- */
 export function keepNodePositions(next: WorkflowGraph, shown: { id: string; position: { x: number; y: number } }[]): WorkflowGraph {
   const positions = new Map(shown.map((n) => [n.id, n.position]));
   return {
@@ -51,10 +41,6 @@ export function keepNodePositions(next: WorkflowGraph, shown: { id: string; posi
   };
 }
 
-/**
- * Gate changes add up over several refinements, so a gate removed two refinements ago is still
- * listed before saving. A gate that comes back (same id in the new graph) is no longer "removed".
- */
 export function mergeGateChanges(before: WorkflowDraftGateChange[], next: WorkflowDraftGateChange[], graph: WorkflowGraph): WorkflowDraftGateChange[] {
   const present = new Set(graph.nodes.filter((n) => n.kind === 'approval').map((n) => n.id));
   const byNode = new Map<string, WorkflowDraftGateChange>();
@@ -71,14 +57,10 @@ export function mergeGateChanges(before: WorkflowDraftGateChange[], next: Workfl
   return out;
 }
 
-/** What the dialog / panel shows for a failed draft request, and what would let the person go on. */
 export interface DraftErrorView {
   message: string;
-  /** what would allow the action */
   hint: string | null;
-  /** a link to the AI accounts settings (no account connected) */
   settingsLink: boolean;
-  /** PLQ-571: a link to Settings, Devices (the draft runs on the person's own device, none is online) */
   devicesLink?: boolean;
 }
 

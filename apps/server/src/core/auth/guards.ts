@@ -20,14 +20,11 @@ export interface OrgContext {
 
 declare module 'fastify' {
   interface FastifyRequest {
-    /** set by the auth hook when a valid cookie / bearer token is present */
     user: AuthUser | null;
-    /** set by requireOrgRole() */
     org: OrgContext | null;
   }
 }
 
-/** Extract a session token: Authorization: Bearer, then cookie, then (WS only) ?token=. */
 export function extractToken(req: FastifyRequest, opts: { allowQuery?: boolean } = {}): string | null {
   const header = req.headers.authorization;
   if (header && /^Bearer\s+/i.test(header)) return header.replace(/^Bearer\s+/i, '').trim() || null;
@@ -51,41 +48,19 @@ export function toAuthUser(v: VerifiedSession): AuthUser {
   };
 }
 
-/**
- * Auth API available to modules as `ctx.auth`.
- *
- *   app.get('/things', { preHandler: ctx.auth.requireUser }, async (req) => { const user = ctx.auth.user(req) … })
- *   app.post('/things', { preHandler: ctx.auth.requireOrgRole('admin') }, async (req) => { const org = ctx.auth.org(req) … })
- */
 export interface AuthApi {
-  /** preHandler: 401 unless authenticated */
   requireUser: preHandlerAsyncHookHandler;
-  /**
-   * preHandler: resolves the current org (route param `orgId`, header `x-hive-org`, query `orgId`,
-   * else the user's first org) and requires at least `role` there. Sets `req.org`.
-   */
   requireOrgRole(role?: OrgRole): preHandlerAsyncHookHandler;
-  /** authenticated user or throws 401 */
   user(req: FastifyRequest): AuthUser;
-  /** org resolved by requireOrgRole or throws */
   org(req: FastifyRequest): OrgContext;
-  /** validate a raw token (MCP, webhooks with user tokens, WS) */
   verifyToken(token: string): Promise<AuthUser | null>;
-  /** membership role or null */
   getOrgRole(userId: Id, orgId: Id): Promise<OrgRole | null>;
-  /** throws 403 unless the user has at least `role` in the org */
   assertOrgRole(userId: Id, orgId: Id, role?: OrgRole): Promise<OrgRole>;
-  /** personal API token (e.g. for the MCP endpoint); returned once */
   createApiToken(userId: Id, name: string): Promise<{ token: string; id: Id; expiresAt: string }>;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * The org a request is about: route param `orgId`, header `x-hive-org`, query `orgId`, else the
- * user's first org. Null when there is none or the candidate is not a uuid. Membership is not
- * checked here (`requireOrgRole` does that; the module guard of PLQ-636 uses it too).
- */
 export async function resolveRequestOrgId(req: FastifyRequest, userId: Id, identity: Identity): Promise<Id | null> {
   const params = (req.params ?? {}) as Record<string, unknown>;
   const query = (req.query ?? {}) as Record<string, unknown>;

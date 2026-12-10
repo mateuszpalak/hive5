@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-527 (D50): strings of the first-run wizard, the first-admin step and password sign-in. */
 export const firstRunMessages = defineMessages(
   'firstRun',
   {

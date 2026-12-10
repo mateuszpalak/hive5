@@ -6,11 +6,6 @@ function splitHref(href: string): { path: string; tab: string } {
   return { path, tab };
 }
 
-/**
- * Is the user already looking at the notification's target? Same path (e.g. the open conversation)
- * and, in a private conversation with tabs (PLQ-407), the same tab: `?c=<id>`, none = "Main".
- * `here` is the current location: a path, optionally with its query (`/chat/abc?c=t1`).
- */
 export function isLinkOnScreen(link: string | undefined | null, here: string): boolean {
   if (!link) return false;
   const target = splitHref(link);

@@ -24,7 +24,6 @@ describe('chunkCode', () => {
     const chunks = chunkCode(src, ts(), { maxLines: 30 });
     expect(chunks.map((c) => c.symbol)).toEqual(['alpha', 'beta', 'gamma']);
     for (const c of chunks) expect(c.content.startsWith('/**')).toBe(true);
-    // line ranges are contiguous code, 1-based, inclusive
     expect(chunks[1]!.startLine).toBe(chunks[0]!.endLine + 2);
     const lines = src.split('\n');
     for (const c of chunks) expect(lines.slice(c.startLine - 1, c.endLine).join('\n')).toBe(c.content);

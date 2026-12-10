@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-562: "Network access" of an agent (form, agent page, run page) and the org permissions in Settings → Agent network. */
 export const networkMessages = defineMessages(
   'agents.network',
   {
@@ -22,7 +21,6 @@ export const networkMessages = defineMessages(
     unknownProvider: 'This AI provider has no known domains, so with "No network" its runs may not reach it.',
     loading: 'Loading the network settings…',
     unsupported: 'This server does not support network access per agent yet. Update Hive5.',
-    // the effective network (agent page, run page)
     'chip.none': 'No network',
     'chip.allowlist': 'Allowlist',
     'chip.allowlist_plus': 'Allowlist + own',
@@ -39,13 +37,11 @@ export const networkMessages = defineMessages(
     'line.inProject': 'For runs in {name}, with its changes to the list.',
     'line.inProjectOrg': 'For runs in {name}, which does not change the organization’s list.',
     'line.forced': 'Started by a schedule, a webhook or an event: automatic starts always run with the network restricted, whatever the agent’s setting.',
-    // PLQ-558: the restriction on the server without a sandbox
     'server.chip': 'Not enforced on the server',
     'server.chipRefused': 'Server runs blocked',
     'server.open': 'Runs on this server use the built-in runtime, which cannot enforce it: they get full network access. Runs on a device with a sandbox are restricted.',
     'server.refused': 'Runs on this server use the built-in runtime, which cannot enforce it, so they do not start. Run the agent on a device or start Hive5 Core on the server.',
     'server.bypass': 'Runs on this server have no sandbox: the restriction only sets the proxy for the agent, which it can go around. Runs on a device with a sandbox are restricted.',
-    // Settings → Agent network
     permsTitle: 'What agent settings may widen',
     permsHelp: 'Any agent may narrow its network. Widening it is up to you: off by default.',
     permExtra: 'Agents may have their own extra domains',

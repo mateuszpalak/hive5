@@ -30,7 +30,6 @@ export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-/** Merge counter parts: the reviews counter is shared by two modules (PRs, tasks in review). */
 export function mergeCounters(parts: Partial<DashboardCounters>[]): DashboardCounters {
   const out: DashboardCounters = { ...EMPTY_COUNTERS };
   for (const { reviews, ...rest } of parts) {
@@ -40,10 +39,6 @@ export function mergeCounters(parts: Partial<DashboardCounters>[]): DashboardCou
   return out;
 }
 
-/**
- * Run every contributor (in parallel, each with a timeout) and merge what they return. A failing
- * contributor is reported in `unavailable`; the rest of the dashboard still renders.
- */
 export async function aggregate(
   contributors: DashboardContributor[],
   query: DashboardQuery,
@@ -60,7 +55,6 @@ export async function aggregate(
     }),
   );
   const parts = results.map((r) => r.part).filter((p): p is DashboardContribution => p !== null);
-  // mention markup (`@[Ala](user:…)`) is chat-internal: the Dashboard card and the inbox show `@Ala`
   const decisions = parts.flatMap((p) => p.decisions ?? []).map((d) => (d.detail ? { ...d, detail: stripMentionMarkup(d.detail) } : d));
   const activity = parts.flatMap((p) => p.activity ?? []);
   const inProject = <T extends { projectId?: string | null | undefined }>(x: T) => !query.projectId || !x.projectId || x.projectId === query.projectId;

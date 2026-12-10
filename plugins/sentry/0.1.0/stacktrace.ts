@@ -1,5 +1,3 @@
-/** Turn a Sentry event (API JSON) into a compact, agent-friendly structure + readable stacktrace. */
-
 export interface SentryFrame {
   filename?: string | null;
   absPath?: string | null;
@@ -45,7 +43,6 @@ export interface FormattedException {
   type: string;
   value: string;
   frames: FormattedFrame[];
-  /** total frames before truncation */
   totalFrames: number;
 }
 
@@ -54,10 +51,6 @@ function frameLocation(f: SentryFrame): string {
   return `${file}${f.lineNo ? `:${f.lineNo}` : ''}${f.colNo ? `:${f.colNo}` : ''}`;
 }
 
-/**
- * Format exception entries. Frames are listed most recent call first; in-app frames are kept
- * preferentially when truncating to `maxFrames`.
- */
 export function formatExceptions(event: SentryEvent, maxFrames = 30): FormattedException[] {
   const entry = event.entries?.find((e) => e.type === 'exception');
   const values = ((entry?.data as { values?: unknown[] } | undefined)?.values ?? []) as {
@@ -68,7 +61,7 @@ export function formatExceptions(event: SentryEvent, maxFrames = 30): FormattedE
   }[];
   return values
     .slice()
-    .reverse() // Sentry lists the outermost (cause) exception first; show the raised one first
+    .reverse()
     .map((v) => {
       const frames = (v.stacktrace?.frames ?? []).slice().reverse();
       let kept = frames;

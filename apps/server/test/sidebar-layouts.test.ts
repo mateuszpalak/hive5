@@ -8,8 +8,8 @@ const C = '33333333-3333-4333-8333-333333333333';
 
 describe('sidebar layouts (idea U8)', () => {
   let t: TestApp;
-  let ala: AuthTokenResponse; // owner
-  let bartek: AuthTokenResponse; // member
+  let ala: AuthTokenResponse;
+  let bartek: AuthTokenResponse;
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -49,11 +49,9 @@ describe('sidebar layouts (idea U8)', () => {
     off();
     expect(events).toEqual([expect.objectContaining({ scope: 'channels', userId: ala.user.id })]);
 
-    // collapsing keeps the groups; scopes are separate
     await patch(ala.token, { collapsed: ['team'] });
     expect(await get(ala.token)).toMatchObject({ groups: layout.groups, collapsed: ['team'] });
     expect((await get(ala.token, 'agents')).groups).toEqual([]);
-    // nobody else sees it
     expect((await get(bartek.token)).source).toBe('none');
   });
 
@@ -78,15 +76,12 @@ describe('sidebar layouts (idea U8)', () => {
 
     const seen = await get(bartek.token);
     expect(seen).toMatchObject({ source: 'org', groups: [{ id: 'inc', name: 'Incydenty', items: [A] }] });
-    // collapsing an org group does not detach from the default
     await patch(bartek.token, { collapsed: ['inc'] });
     expect(await get(bartek.token)).toMatchObject({ source: 'org', collapsed: ['inc'] });
-    // own groups win; null goes back to the default (collapsed state kept)
     await patch(bartek.token, { groups: [{ id: 'inc', name: 'Moje', items: [B] }] });
     expect((await get(bartek.token)).source).toBe('personal');
     await patch(bartek.token, { groups: null });
     expect(await get(bartek.token)).toMatchObject({ source: 'org', groups: [{ name: 'Incydenty' }], collapsed: ['inc'] });
-    // the admin's own layout still wins for the admin
     expect((await get(ala.token)).source).toBe('personal');
 
     expect((await setDefault(ala.token, { groups: null })).statusCode).toBe(200);

@@ -1,13 +1,6 @@
 import type { DashboardDecision, Id, PlanFirstChannelSetting, RunPlan, RunPlanSource, RunPlanStatus } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable, type ServerLocale, type ServerMessage } from '../../sdk.ts';
 
-/**
- * PLQ-433 "Plan first" (D35): the plans of plan-first runs (`agent_run_plans`, migration 235)
- * and the conversations' defaults (`agent_plan_first_channels`). The run manager stores a plan
- * when the agent hands it over and parks the run; people decide it from the card in the
- * conversation, the run page or the Notice Island (routes in plan-routes.ts).
- */
-
 interface PlanRow {
   id: Id;
   runId: Id;
@@ -61,7 +54,6 @@ function planView(row: PlanRow): RunPlan {
   };
 }
 
-/** A new version of the run's plan. A still-pending one (the agent handed over twice) is replaced. */
 export async function createPlan(db: Queryable, input: { runId: Id; orgId: Id; agentId: Id; actingUserId: Id; markdown: string; source: RunPlanSource }): Promise<RunPlan> {
   await db`UPDATE agent_run_plans SET status = 'revision_requested', decided_at = now() WHERE run_id = ${input.runId} AND status = 'pending'`;
   const [row] = await db<{ id: Id }[]>`
@@ -82,7 +74,6 @@ export async function pendingPlanOf(db: Queryable, runId: Id): Promise<RunPlan |
   return row ? planView(row) : null;
 }
 
-/** every version of the run's plan, oldest first (the run page shows the history) */
 export async function listRunPlans(db: Queryable, runId: Id): Promise<RunPlan[]> {
   const rows = await db<PlanRow[]>`${SELECT(db)} WHERE p.run_id = ${runId} ORDER BY p.version`;
   return rows.map(planView);
@@ -95,7 +86,6 @@ export async function listChannelPlans(db: Queryable, orgId: Id, channelId: Id):
   return rows.map(planView);
 }
 
-/** Move a pending plan to `status`; null when it was decided meanwhile (or is not pending). */
 export async function settlePlan(db: Queryable, id: Id, status: Exclude<RunPlanStatus, 'pending'>, input: { by: Id | null; feedback?: string | null }): Promise<RunPlan | null> {
   const [row] = await db<{ id: Id }[]>`
     UPDATE agent_run_plans SET status = ${status}, decided_by = ${input.by}, decided_at = now(), feedback = ${input.feedback ?? null}
@@ -103,39 +93,29 @@ export async function settlePlan(db: Queryable, id: Id, status: Exclude<RunPlanS
   return row ? getPlan(db, row.id) : null;
 }
 
-/** back to waiting (a continuation could not start) */
 export async function reopenPlan(db: Queryable, id: Id): Promise<void> {
   await db`UPDATE agent_run_plans SET status = 'pending', decided_by = NULL, decided_at = NULL, feedback = NULL WHERE id = ${id}`;
 }
 
-/** Run ids waiting on a plan: kept alive across a restart (they have no session to lose). */
 export async function planWaitingRunIds(db: Queryable): Promise<Id[]> {
   const rows = await db<{ runId: Id }[]>`SELECT run_id FROM agent_run_plans WHERE status = 'pending'`;
   return rows.map((r) => r.runId);
 }
 
-/** where the card is: the conversation of a chat run, else the run page */
 export function planLink(p: Pick<RunPlan, 'chat' | 'runId'>): string {
   if (!p.chat) return `/agents/runs/${p.runId}`;
   return p.chat.conversationId ? `/chat/${p.chat.channelId}?c=${p.chat.conversationId}` : `/chat/${p.chat.channelId}`;
 }
 
-/** the notification's link: the card's place + `plan=<id>` (the Notice Island shows the card from it) */
 export function planNoticeLink(p: Pick<RunPlan, 'chat' | 'runId' | 'id'>): string {
   const base = planLink(p);
   return `${base}${base.includes('?') ? '&' : '?'}plan=${p.id}`;
 }
 
-/** title of the plan's Dashboard / Inbox row */
 export function planDecisionTitle(p: Pick<RunPlan, 'agentName' | 'version'>): ServerMessage {
   return p.version > 1 ? sm('card.planToApproveVersion', { agent: p.agentName, version: p.version }) : sm('card.planToApprove', { agent: p.agentName });
 }
 
-/**
- * PLQ-438: the Dashboard / Inbox (and so mod+J) list plans waiting for the person behind the run. Admins may
- * decide other people's plans too (D35), but those wait for their own person, not on the admin's
- * dashboard (the same rule as tool approvals).
- */
 export async function planDecisions(db: Queryable, orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
   const rows = await db<PlanRow[]>`
     ${SELECT(db)} WHERE p.org_id = ${orgId} AND p.status = 'pending' AND p.acting_user_id = ${userId}

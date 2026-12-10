@@ -10,7 +10,6 @@ import { workflowsMessages } from './messages';
 
 const { t: tr } = workflowsMessages;
 
-/** Seconds since `running` turned on (a long request shows that it is still working). */
 export function useElapsedSeconds(running: boolean): number {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -23,7 +22,6 @@ export function useElapsedSeconds(running: boolean): number {
   return running ? seconds : 0;
 }
 
-/** A failed draft request: the message and what would let the person go on. */
 export function DraftErrorNote({ error, onNavigate }: { error: DraftErrorView; onNavigate?: () => void }) {
   return (
     <div role="alert" className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 p-3 text-sm">
@@ -46,7 +44,6 @@ export function DraftErrorNote({ error, onNavigate }: { error: DraftErrorView; o
   );
 }
 
-/** Drafting in progress: what is happening and how long it has taken. */
 export function DraftWorking({ seconds, label }: { seconds: number; label: string }) {
   return (
     <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-border bg-surface-2 p-3 text-sm">
@@ -59,10 +56,6 @@ export function DraftWorking({ seconds, label }: { seconds: number; label: strin
   );
 }
 
-/**
- * PLQ-528: "Describe workflow": a description (and optionally a project) becomes a draft in the
- * editor. Nothing is saved here; the draft is paid from the person's own AI account (D9).
- */
 export function DescribeWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { projects, project } = useSession();
   const navigate = useNavigate();
@@ -74,7 +67,6 @@ export function DescribeWorkflowDialog({ open, onClose }: { open: boolean; onClo
   const seconds = useElapsedSeconds(pending);
   const text = description.trim();
 
-  // closing the dialog (or leaving the page) stops a request in progress
   useEffect(() => () => abort.current?.abort(), []);
 
   const cancel = () => {
@@ -177,7 +169,6 @@ export function DescribeWorkflowDialog({ open, onClose }: { open: boolean; onClo
   );
 }
 
-/** "Describe workflow" next to "New workflow": only on a server that can draft (`workflow-draft`). */
 export function DescribeWorkflowButton({ variant = 'secondary' }: { variant?: 'secondary' | 'outline' }) {
   const supported = useServerCapability('workflow-draft') === true;
   const [open, setOpen] = useState(false);

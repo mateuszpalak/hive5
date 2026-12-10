@@ -6,19 +6,11 @@ import { z } from 'zod';
 import { isItemRelativePath, type Id, type MarketplaceService } from '@hive/contracts';
 import { resolveItemFile } from '../../sdk.ts';
 
-/**
- * Agent Skills (`SKILL.md` with YAML frontmatter) are materialised into the run's workspace at
- * `.claude/skills/<slug>/`, where Claude Code discovers them (setting source "project").
- * Directories we write carry a `.hive-skill` marker so we can refresh/remove them without ever
- * touching skills that belong to the repository itself.
- */
-
 export const SKILLS_DIR = '.claude/skills';
 const MARKER = '.hive-skill';
 
 export interface SkillSource {
   slug: string;
-  /** directory with SKILL.md (+ references); null when only inline content is known */
   dir: string | null;
   entry: string;
   description: string;
@@ -45,7 +37,6 @@ function yamlString(v: string): string {
   return JSON.stringify(v.replace(/\s+/g, ' ').trim());
 }
 
-/** Make sure a SKILL.md has the `name` and `description` frontmatter Claude requires. */
 export function ensureSkillFrontmatter(markdown: string, slug: string, fallbackDescription: string): { text: string; name: string; description: string } {
   const { data, body } = parseFrontmatter(markdown);
   const heading = /^#\s+(.+)$/m.exec(body)?.[1]?.trim();
@@ -59,7 +50,6 @@ export function ensureSkillFrontmatter(markdown: string, slug: string, fallbackD
   return { text, name, description };
 }
 
-/** The manifest fields a skill uses; a field of the wrong type falls back to its default. */
 const skillManifestSchema = z.object({
   description: z.string().optional().catch(undefined),
   version: z.string().optional().catch(undefined),
@@ -71,7 +61,6 @@ const skillManifestSchema = z.object({
 
 type SkillLog = { warn(obj: object, msg: string): void };
 
-/** Read a catalog `manifest.json`: missing file = null, invalid JSON is logged and treated as missing. */
 async function readManifest(path: string, log: SkillLog | undefined): Promise<unknown> {
   let text: string;
   try {
@@ -99,7 +88,6 @@ function manifestInfo(manifest: unknown, log?: SkillLog): { entry: string; descr
   };
 }
 
-/** Highest semver version dir of `<catalogDir>/skills/<slug>/`. */
 async function catalogSkillDir(catalogDir: string, slug: string): Promise<string | null> {
   const base = join(catalogDir, 'skills', slug);
   if (!existsSync(base)) return null;
@@ -108,7 +96,6 @@ async function catalogSkillDir(catalogDir: string, slug: string): Promise<string
   return best ? join(base, best) : null;
 }
 
-/** Find skill files: the org's marketplace installation first, then the built-in catalog. */
 export async function resolveSkills(
   slugs: string[],
   opts: { orgId: Id; marketplace?: MarketplaceService | undefined; catalogDir: string; log?: SkillLog | undefined },
@@ -124,9 +111,7 @@ export async function resolveSkills(
         dir = item.dir;
         manifest = item.manifest;
       }
-    } catch {
-      /* marketplace unavailable: fall back to the catalog */
-    }
+    } catch {}
     if (!dir) {
       dir = await catalogSkillDir(opts.catalogDir, slug);
       if (dir) manifest = await readManifest(join(dir, 'manifest.json'), opts.log);
@@ -143,7 +128,6 @@ export async function resolveSkills(
   return { found, missing };
 }
 
-/** Copy skills into `<cwd>/.claude/skills/<slug>/` and remove stale Hive-managed ones. */
 export async function materializeSkills(cwd: string, sources: SkillSource[]): Promise<MaterializedSkill[]> {
   const root = join(cwd, SKILLS_DIR);
   await mkdir(root, { recursive: true });
@@ -155,11 +139,9 @@ export async function materializeSkills(cwd: string, sources: SkillSource[]): Pr
   }
   const out: MaterializedSkill[] = [];
   for (const src of sources) {
-    // resolveSkills checked the entry; this keeps the copy and the rm below inside the target
     if (!isItemRelativePath(src.entry)) continue;
     const target = join(root, src.slug);
     if (existsSync(target) && !existsSync(join(target, MARKER))) {
-      // the repository ships its own skill with this name: keep it
       const own = await readFile(join(target, 'SKILL.md'), 'utf8').catch(() => '');
       const { data } = parseFrontmatter(own);
       out.push({ name: data['name'] || src.slug, description: data['description'] || src.description });
@@ -181,15 +163,8 @@ export async function materializeSkills(cwd: string, sources: SkillSource[]): Pr
   return out;
 }
 
-/** plugin dir (inside the workspace, git-excluded via `/.hive/`) that carries the Hive5 skills to Claude Code */
 export const SKILLS_PLUGIN_DIR = '.hive/claude-plugin';
 
-/**
- * Hive-materialised skills as a local Claude Code plugin (`--plugin-dir`), for sessions that load
- * no settings sources (`--setting-sources ""`): a repository's own `.claude/` (hooks, agents,
- * commands, settings) is then never picked up, only the skills Hive5 marked. Returns the plugin
- * dir, or null when there are no Hive5 skills.
- */
 export async function prepareSkillsPlugin(cwd: string): Promise<string | null> {
   const src = join(cwd, SKILLS_DIR);
   const dir = join(cwd, SKILLS_PLUGIN_DIR);

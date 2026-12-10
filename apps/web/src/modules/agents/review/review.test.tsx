@@ -4,8 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { DiffComment, DiffLineRange, ResultDiff, ResultFileDiff, ResultReview, ResultVersion, RunWorktree } from '@hive/contracts';
 
-/** PLQ-429. The result review: diff view, version switch, accept / revise / commit. PLQ-431: line comments. */
-
 const get = vi.fn();
 const post = vi.fn();
 const del = vi.fn();
@@ -186,7 +184,6 @@ describe('ResultDiffView', () => {
     expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/pay.ts', side: 'new', start: 2, end: 2 }, 'keyboard');
 
     rerender(<ResultDiffView files={[payV1]} mode="split" selection={{ path: 'src/pay.ts', side: 'new', start: 2, end: 2 }} onSelectLines={onSelect} />);
-    // header row + two paired rows
     expect(within(screen.getByRole('region', { name: 'src/pay.ts' })).getAllByRole('row')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: /^src\/pay\.ts/ }));
     expect(screen.queryByRole('table')).toBeNull();
@@ -288,14 +285,12 @@ describe('ResultReviewPanel', () => {
     fireEvent.change(within(box).getByRole('textbox'), { target: { value: 'Usuń c' } });
     fireEvent.click(within(box).getByRole('button', { name: 'Wyślij agentowi' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/comments', { path: 'src/pay.ts', side: 'new', start: 2, end: 2, body: 'Usuń c', version: 2 }, expect.anything()));
-    // the comment is shown under its line and waits in the composer as a chip
     const card = await screen.findByTestId('line-comment');
     expect(card.textContent).toContain('w wiadomości');
     const composer = screen.getByTestId('agent-composer');
     expect(within(composer).getByRole('list', { name: 'Komentarze w wiadomości' }).textContent).toContain('pay.ts:2');
     expect(screen.queryByTestId('line-comment-box')).toBeNull();
 
-    // comment tokens alone are enough; the text goes with them
     post.mockResolvedValueOnce({ review: reviewOf({ status: 'revising', revisionRunId: 'run3' }), runId: 'run3' });
     fireEvent.change(within(composer).getByLabelText('Co agent ma poprawić w v2?'), { target: { value: 'I dopisz test' } });
     fireEvent.click(within(composer).getByRole('button', { name: 'Wyślij poprawkę' }));

@@ -10,7 +10,6 @@ import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
 
-/** /knowledge/memory: "My memory": personal facts agents acting for me know about. */
 export function MemoryPage() {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -58,7 +57,6 @@ export function MemoryPage() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={KNOWLEDGE_CONTENT}>
           <div className="max-w-3xl space-y-6">
-            {/* the new entry is a form well (D69): the fields, then "Remember" in its footer row */}
             <SettingsWell
               as="form"
               onSubmit={(e) => {
@@ -122,7 +120,6 @@ export function MemoryPage() {
   );
 }
 
-/** one memory entry: its full text (it wraps, unlike a row's second line), the time and tags; Edit / Delete on hover */
 function MemoryRow({ memory, onEdit, onDelete }: { memory: MemoryItem; onEdit: () => void; onDelete: () => void }) {
   return (
     <li className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-hover">
@@ -145,7 +142,6 @@ function MemoryRow({ memory, onEdit, onDelete }: { memory: MemoryItem; onEdit: (
   );
 }
 
-/** editing an entry is a dialog form (D63): [Cancel] [Save], Save off until something changed */
 function EditMemoryDialog({
   memory,
   saving,

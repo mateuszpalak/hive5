@@ -10,11 +10,6 @@ import { chatReminderMessages } from './messages';
 
 const { t: tr } = chatReminderMessages;
 
-/**
- * "Remind me later" (PLAN §15.1 p.2): presets (in the person's time zone) or a chosen date,
- * on a message or as a plain note; also used to snooze ("Snooze") an existing reminder.
- * Mounted once (ChatDialogs); opened with `openReminderDialog`.
- */
 export function ReminderDialog() {
   const state = useReminderDialog();
   const invalidate = useInvalidateReminders();

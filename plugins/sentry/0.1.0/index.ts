@@ -14,7 +14,6 @@ export const settingsSchema = z.object({
   org: z.string().trim().regex(SLUG_RE, 'Sentry organization slug'),
   baseUrl: z.union([z.string().trim().url(), z.literal('')]).optional().transform((v) => (v || 'https://sentry.io').replace(/\/+$/, '')),
   webhookSecret: z.string().optional().default(''),
-  /** Hive project → Sentry project slug mapping */
   projects: z.array(z.object({ projectId: z.string().min(1), sentryProject: z.string().trim().regex(SLUG_RE) })).optional().default([]),
 });
 export type SentrySettings = z.infer<typeof settingsSchema>;
@@ -25,10 +24,6 @@ export const settingsFields: SettingsField[] = [
   { key: 'webhookSecret', label: 'Integration Client Secret', type: 'secret', required: false, help: 'Used to verify the webhook signature (the Sentry-Hook-Signature header). Enable the "issue" webhook in the integration.' },
   { key: 'baseUrl', label: 'Sentry URL', type: 'url', required: false, placeholder: 'https://sentry.io', help: 'Change it for self-hosted or the EU region (https://de.sentry.io).' },
 ];
-
-// ---------------------------------------------------------------------------------------------
-// HTTP
-// ---------------------------------------------------------------------------------------------
 
 export class SentryError extends Error {
   readonly status: number;
@@ -57,14 +52,12 @@ async function api<T>(ctx: AppContext<SentrySettings>, method: string, path: str
     try {
       detail = (JSON.parse(text) as { detail?: string }).detail ?? detail;
     } catch {
-      /* not json */
     }
     throw new SentryError(res.status, `Sentry API ${res.status}: ${detail || res.statusText}`);
   }
   return (text ? JSON.parse(text) : {}) as T;
 }
 
-/** Org-scoped endpoint first, legacy `/api/0/issues/…` on 404 (older self-hosted versions). */
 async function issueApi<T>(ctx: AppContext<SentrySettings>, method: string, issueId: string, suffix: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const id = encodeURIComponent(issueId);
   try {
@@ -74,10 +67,6 @@ async function issueApi<T>(ctx: AppContext<SentrySettings>, method: string, issu
     throw err;
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Normalisation
-// ---------------------------------------------------------------------------------------------
 
 interface SentryIssue {
   id: string | number;
@@ -123,7 +112,6 @@ export function normalizeIssue(issue: SentryIssue): JsonObject {
   };
 }
 
-/** Verify `Sentry-Hook-Signature` = hex HMAC-SHA256(client secret, raw body). */
 export function verifySignature(secret: string, rawBody: string, signature: string | undefined): boolean {
   if (!secret || !signature || !/^[a-f0-9]{64}$/i.test(signature)) return false;
   const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest();
@@ -142,16 +130,10 @@ function projectFor(settings: SentrySettings, sentryProject: string | null): str
 }
 
 
-/** Keeps the zod input type of an action (the AppPlugin record erases it). */
 function action<I extends z.ZodType>(def: ActionDefinition<SentrySettings, I>): ActionDefinition<SentrySettings> {
   return def as unknown as ActionDefinition<SentrySettings>;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Plugin
-// ---------------------------------------------------------------------------------------------
-
-/** Same payload for webhook deliveries and polling (dedupeKey identical → no double automation runs). */
 export function issuePayload(settings: SentrySettings, input: { action: string; issue: SentryIssue; actor?: string | null; via: 'webhook' | 'poll' }): JsonObject {
   const normalized = normalizeIssue(input.issue);
   const sentryProject = (normalized['project'] as string | null) ?? null;
@@ -168,7 +150,6 @@ export function issuePayload(settings: SentrySettings, input: { action: string; 
   };
 }
 
-/** Visible reference appended to Sentry notes (Sentry shows note text as is). */
 export function noteMarker(idempotencyKey: string): string {
   return `hive:${shortRef(idempotencyKey)}`;
 }
@@ -179,7 +160,6 @@ const commentInput = z.object({ issueId: z.string().min(1), text: z.string().min
 
 const actionChecks: Record<string, ActionCheck<SentrySettings>> = {
   'sentry.resolve': {
-    // resolving twice is harmless: report "found" when it is resolved already, else safe to repeat
     async check(ctx, raw) {
       const input = resolveInput.parse(raw);
       const issue = await issueApi<SentryIssue>(ctx, 'GET', input.issueId, '');
@@ -211,7 +191,6 @@ const pollers: Record<string, AppPoller<SentrySettings>> = {
       const wanted = new Set(
         (Array.isArray(params['projects']) ? params['projects'].filter((p): p is string => typeof p === 'string') : ctx.settings.projects.map((p) => p.sentryProject)).map((p) => p.toLowerCase()),
       );
-      // cursor = newest firstSeen (Sentry's clock); the baseline is the newest existing issue
       let newest: string | null = since;
       const fresh: SentryIssue[] = [];
       for (const issue of Array.isArray(issues) ? issues : []) {
@@ -222,7 +201,6 @@ const pollers: Record<string, AppPoller<SentrySettings>> = {
         fresh.push(issue);
       }
       fresh.sort((a, b) => Date.parse(a.firstSeen!) - Date.parse(b.firstSeen!));
-      // first poll: only the baseline (issues that already exist are not "new")
       const events = since ? fresh.map((issue) => ({ event: 'issue.created', payload: issuePayload(ctx.settings, { action: 'created', issue, via: 'poll' }) })) : [];
       return { events, cursor: newest ?? new Date().toISOString() };
     },
@@ -332,7 +310,6 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
           const rule = (body.data?.['triggered_rule'] as string | undefined) ?? null;
           if (!event?.issue_id) return [];
           const issueId = String(event.issue_id);
-          // event_alert carries a project id, not a slug: map only through the explicit "project" tag if present
           return [
             {
               event: 'event_alert.triggered',

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the conversation view (`ChannelView.tsx`). */
 export const chatViewMessages = defineMessages(
   'chat.view',
   {

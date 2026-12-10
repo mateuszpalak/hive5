@@ -6,13 +6,11 @@ export interface GoogleIdentity {
   emailVerified: boolean;
   name: string;
   picture: string | null;
-  /** hosted domain for Google Workspace accounts */
   hd: string | null;
 }
 
 export interface GoogleOAuth {
   authorizationUrl(params: { state: string; codeChallenge: string; nonce: string; redirectUri: string }): string;
-  /** Exchange the authorization code and verify the returned id_token. */
   exchangeCode(params: { code: string; codeVerifier: string; redirectUri: string; nonce: string }): Promise<GoogleIdentity>;
 }
 

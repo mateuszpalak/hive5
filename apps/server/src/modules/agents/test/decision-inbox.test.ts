@@ -16,19 +16,12 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-561 PR 3 (D57, D15, D11): agent decisions in Inbox (one item per flow, never "Needs a
- * decision", unread again on a new decision), who sees them (DM: members only, admins included),
- * "OK, keep it" (idempotent, app session only, 409 after a change), the dashboard counter and the
- * "N decisions to review" notice when a flow ends.
- */
-
 let t: TestApp;
 let pluginsDir: string;
-let ala: AuthTokenResponse; // org owner (admin)
-let bartek: AuthTokenResponse; // member
-let cezary: AuthTokenResponse; // member
-let dorota: AuthTokenResponse; // member, outside the DM
+let ala: AuthTokenResponse;
+let bartek: AuthTokenResponse;
+let cezary: AuthTokenResponse;
+let dorota: AuthTokenResponse;
 let orgId = '';
 let agentId = '';
 
@@ -56,7 +49,6 @@ const decision = (question = 'Which library for dates?'): AgentDecisionInput => 
   reason: 'Already a dependency; tree-shakeable.',
 });
 
-/** a decide-and-report run of `who` in the given conversation (or none) */
 async function longRun(who: AuthTokenResponse, channelId: Id | null): Promise<Id> {
   const h = await agents().runAgent(agentId, {
     prompt: 'work long',
@@ -93,7 +85,6 @@ beforeAll(async () => {
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
   expect(await t.identity.getOrgRole(bartek.user.id, orgId)).toBe('member');
   agentId = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Night shift' })).body.agent.id;
-  // Inbox is a preview feature: each person switches it on
   for (const u of [ala, bartek, cezary, dorota]) expect((await api('PUT', '/api/me/features/inbox', u.token, { enabled: true })).status).toBe(200);
 });
 
@@ -121,12 +112,9 @@ describe('agent decisions in Inbox', () => {
     expect(item!.title).toContain('2');
     expect(item!.preview).toBe('Which date format? → date-fns');
     expect(item!.ref).toMatchObject({ flowId: runId, count: '2', unreviewed: '2' });
-    // also under "Agent activity", never under "Needs a decision"
     expect(await flowItem(bartek.token, runId, 'agent_activity')).not.toBeNull();
     expect(await flowItem(bartek.token, runId, 'needs_action')).toBeNull();
-    // the other DM member could have answered: they see it too
     expect(await flowItem(cezary.token, runId)).not.toBeNull();
-    // an admin outside the DM, and a member outside it: nothing, and the lists are "not found"
     for (const outsider of [ala, dorota]) {
       expect(await flowItem(outsider.token, runId)).toBeNull();
       expect((await api('GET', `/api/agents/flows/${runId}/decisions`, outsider.token)).status).toBe(404);
@@ -158,13 +146,11 @@ describe('agent decisions in Inbox', () => {
     const channel = (await api<{ channel: ChannelSummary }>('POST', '/api/chat/channels', bartek.token, { name: `dinbox-${Date.now()}`, kind: 'public' })).body.channel;
     const runId = await longRun(bartek, channel.id);
     const d = await agents().recordDecision({ runId, decision: decision() });
-    // dorota reads the channel, ala is an admin: neither is addressed nor reads the decisions
     for (const who of [dorota, ala]) {
       expect(await flowItem(who.token, runId)).toBeNull();
       expect((await api('GET', `/api/agents/runs/${runId}/decisions`, who.token)).status).toBe(404);
       expect((await api('POST', `/api/agents/decisions/${d.id}/confirm`, who.token)).status).toBe(404);
     }
-    // bartek started it: he reads and acts
     const asBartek = await api<RunDecisionsResponse>('GET', `/api/agents/runs/${runId}/decisions`, bartek.token);
     expect(asBartek.body.actionable).toEqual([d.id]);
   });
@@ -189,13 +175,11 @@ describe('"OK, keep it"', () => {
     expect(again.body.decision.status).toBe('confirmed');
     expect(changed.filter((e) => e.decision.id === d.id).map((e) => [e.previousStatus, e.decision.status])).toEqual([['decided', 'confirmed']]);
 
-    // someone changed the other one meanwhile (PR 4's "Change to…"): first click wins
     await t.db`UPDATE agent_run_decisions SET status = 'change_requested', change_key = 'B', change_at = now() WHERE id = ${other.id}`;
     const late = await api<{ error: { code: string } }>('POST', `/api/agents/decisions/${other.id}/confirm`, bartek.token);
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe('decision_already_changed');
 
-    // reviewed decisions no longer make the item unread; the counter drops to zero for this flow
     const item = (await flowItem(bartek.token, runId))!;
     expect(item.unread).toBe(false);
     expect(item.ref?.['unreviewed']).toBe('0');
@@ -222,15 +206,12 @@ describe('dashboard counter and Notice Island', () => {
     const mine = notifications.filter((n) => n.notification.link === `/agents/runs/${runId}#agent-decisions`);
     expect(mine).toHaveLength(1);
     expect(mine[0]!.users).toEqual([bartek.user.id]);
-    // kind `agent`: never a decision sound or a sticky notice
     expect(mine[0]!.notification).toMatchObject({ kind: 'agent', link: `/agents/runs/${runId}#agent-decisions` });
     expect(mine[0]!.notification.title).toContain('2');
-    // the same end reported again: no second notice
     await t.bus.emit('agent.run.finished', { runId, agentId, status: 'succeeded', result: null, error: null });
     await new Promise((r) => setTimeout(r, 100));
     expect(notifications.filter((n) => n.notification.link === `/agents/runs/${runId}#agent-decisions`)).toHaveLength(1);
 
-    // the flow budget parks a flow (PR 7): one "paused" notice per stop
     const parked = await longRun(cezary, null);
     await agents().recordDecision({ runId: parked, decision: decision() });
     const flow = { flowId: parked, orgId, status: 'parked', stop: { at: new Date().toISOString() } } as unknown as HiveEventMap['agent.flow_budget.changed']['flow'];
@@ -241,7 +222,6 @@ describe('dashboard counter and Notice Island', () => {
     expect(paused).toHaveLength(1);
     expect(paused[0]!.users).toEqual([cezary.user.id]);
 
-    // a flow whose decisions were all reviewed ends quietly
     const quiet = await longRun(bartek, null);
     const d = await agents().recordDecision({ runId: quiet, decision: decision() });
     expect((await api('POST', `/api/agents/decisions/${d.id}/confirm`, bartek.token)).status).toBe(200);

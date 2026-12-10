@@ -36,13 +36,8 @@ import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
 
-/** PLQ-613 (D67): run statuses that can take "Add instruction" (`CONTINUABLE_RUN_STATUSES`) */
 const FINISHED_RUN: readonly TaskAgentRun['status'][] = CONTINUABLE_RUN_STATUSES;
 
-/**
- * The task's details and editing: the board's own panel beside its columns (full screen on phones,
- * sliding in from the right edge; `state` 'closed' while it slides out). D61: no right sidebar.
- */
 export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }: { taskId: string; onClose: () => void; labelSuggestions: string[]; state?: PresenceState }) {
   const { data, isLoading, error } = useTaskDetail(taskId);
   const open = state === 'open';
@@ -100,7 +95,6 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   const agentRuns = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).slice().reverse();
   const conversation = task.context.conversation;
   const linearIdentifier = (task.context['linear'] as { identifier?: string } | undefined)?.identifier;
-  // PLQ-453 (D36): shown when the project has several repositories (or the task already names one)
   const repos = useTaskRepos(task.projectId);
   const board = detail.boards?.find((b) => b.id === task.boardId) ?? null;
 
@@ -149,7 +143,6 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
           <dl className="divide-y divide-border-faint rounded-xl bg-fill text-sm">
             {(detail.boards?.length ?? 0) > 1 && (
               <Prop label={t('board2')}>
-                {/* D36: another board of the project; the task keeps its number, its column maps by key or to the first one */}
                 <Select value={task.boardId} onChange={(e) => update.mutate({ boardId: e.target.value })} controlSize="sm" aria-label={t('board2')}>
                   {detail.boards!.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -201,7 +194,6 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
             <Button variant="primary" size="sm" icon={<Bot className="size-4" />} onClick={() => setAgentOpen(true)}>
               {t('assignToAnAgent')}
             </Button>
-            {/* PLAN §5a: run it on the account of a teammate with free Claude limits */}
             <HandoffButton variant="outline" target={{ kind: 'task', id: task.id, title: `#${task.number} ${task.title}` }} agentId={task.assignee?.kind === 'agent' ? task.assignee.id : null} />
             <Button variant="outline" size="sm" icon={<Workflow className="size-4" />} onClick={() => setWorkflowOpen(true)}>
               {t('runWorkflow')}
@@ -338,7 +330,6 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   );
 }
 
-/** One property of the task: a grouped row (D69) in the drawer's faint well, the label left, the control filling the rest. */
 function Prop({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid min-h-11 grid-cols-[7rem_minmax(0,1fr)] items-center gap-3 px-3 py-1.5">
@@ -427,7 +418,6 @@ function Description({ value, onSave }: { value: string; onSave: (v: string) => 
   );
 }
 
-/** the task's comment thread (exported for tests) */
 export function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[] }) {
   const { user } = useSession();
   const { add, edit, remove } = useCommentMutations(taskId);
@@ -445,7 +435,6 @@ export function Comments({ taskId, comments }: { taskId: string; comments: TaskC
   return (
     <div className="space-y-4">
       {comments.length === 0 && <p className="text-sm text-subtle">{t('noComments')}</p>}
-      {/* D70: the thread reads like chat: everyone else's bubble on the left under their face and name, mine on the right, a step stronger, without a face */}
       <ul className="space-y-3">
         {comments.map((c) => {
           const mine = c.author.kind === 'user' && c.author.id === user.id;
@@ -457,7 +446,6 @@ export function Comments({ taskId, comments }: { taskId: string; comments: TaskC
               {!mine && (external ? <Avatar name={external} size="sm" /> : <ActorAvatar actor={c.author} size="sm" />)}
               <div className={cn('flex min-w-0 flex-col', mine ? 'max-w-[85%] items-end' : 'flex-1 items-start', isEditing && 'w-full max-w-none')}>
                 <div className={cn('flex flex-wrap items-baseline gap-x-2 text-xs', mine && 'justify-end')}>
-                  {/* my own name stays for screen readers, the side already says it is mine */}
                   <span className={cn('font-semibold text-fg', mine && 'sr-only')}>{name}</span>
                   {c.metadata['source'] === 'linear' && <Badge>Linear</Badge>}
                   <span className="text-subtle">{relativeTime(c.createdAt)}</span>
@@ -493,7 +481,6 @@ export function Comments({ taskId, comments }: { taskId: string; comments: TaskC
           );
         })}
       </ul>
-      {/* D70 composer: one rounded field (radius 20, faint stroke, the surface), the action inside its bottom row */}
       <div
         ref={endRef}
         className="rounded-4xl border border-border bg-surface transition-colors duration-(--motion-normal) focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25 motion-reduce:transition-none"

@@ -16,16 +16,6 @@ import {
   type DecisionOutcome,
 } from '@hive/contracts';
 
-/**
- * `hive ask` (PLQ-432): ask a person a question from a script or CI and (with `--wait`) block until
- * they answer. Talks to `/api/chat/decisions` with a decision token (Settings → API tokens →
- * Decision tokens), read from HIVE_TOKEN; never from argv, where other users could see it.
- *
- *   HIVE_URL=https://hive.example HIVE_TOKEN=hive_dec_… hive ask "Run the migration on prod?" --wait
- *
- * Exit codes: 0 answered (or asked, without --wait), 2 timed out, 1 error / withdrawn.
- */
-
 export const EXIT = { answered: 0, timedOut: 2, error: 1 } as const satisfies Record<string, number>;
 
 const USAGE = `Usage: hive ask "Question?" [options]
@@ -64,7 +54,6 @@ const REQUEST_TIMEOUT_MS = (MAX_DECISION_POLL_SECONDS + 15) * 1000;
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Run `hive <args>`; returns the exit code. */
 export async function runCli(argv: readonly string[], io: CliIo): Promise<number> {
   try {
     const [command, ...rest] = argv;
@@ -124,7 +113,6 @@ async function ask(args: readonly string[], io: CliIo): Promise<number> {
     options,
     allowFreeText: values['free-text'] === true,
     timeoutSeconds,
-    // one key per invocation: a retried POST never asks twice
     key: values.key ?? randomUUID(),
     ...(values.to ? { to: values.to } : {}),
     ...(values.channel ? { channel: values.channel } : {}),
@@ -179,7 +167,6 @@ class DecisionClient {
     return this.#request('POST', '/api/chat/decisions', body);
   }
 
-  /** Long-poll until the decision is not pending (the server answers at the latest at its expiry). */
   async waitFor(decision: Decision): Promise<Decision> {
     let current = decision;
     while (current.status === 'pending') {
@@ -189,7 +176,6 @@ class DecisionClient {
     return current;
   }
 
-  /** One API call; network errors and 5xx / 429 are retried with backoff (POST is idempotent by its key). */
   async #request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Decision> {
     const sleep = this.#io.sleep ?? defaultSleep;
     for (let attempt = 1; ; attempt++) {

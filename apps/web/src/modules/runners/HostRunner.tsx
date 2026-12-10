@@ -20,27 +20,17 @@ const { t, rich } = hostRunnerMessages;
 export const HOST_LOGIN_COMMAND = 'sudo -iu hive5 claude';
 export const HOST_RESTART_COMMAND = 'sudo systemctl restart hive5-runner';
 
-/**
- * PLQ-580: the copy-paste command for this host. It carries no secret: it asks for the one-time
- * token on the terminal and hands it to runner.sh on stdin (`buildRunnerInstallPromptCommand`).
- */
 export function hostRunnerCommand(install: Pick<RunnerInstallCommandResponse, 'args' | 'scriptUrl'>): string {
   const { serverUrl, name } = install.args;
   return buildRunnerInstallPromptCommand({ serverUrl, ...(name ? { name } : {}) }, ['--install-deps'], install.scriptUrl);
 }
 
-/**
- * PLQ-586 (D64 c1): the default copy-paste command for this host: no secret at all. runner.sh pairs
- * by device code and prints an "Approve in Hive5" link; the admin approves it as their own device.
- */
 export function hostPairCommand(serverUrl: string): string {
   return buildRunnerPairCommand({ serverUrl }, ['--install-deps']);
 }
 
-/** the command minted on this page stays while the card is closed and opened again (one token, not one per open) */
 const installKey = (orgId: string, userId: string) => ['runners', 'host-install', orgId, userId] as const;
 
-/** `GET /api/runners/host` (PLQ-590): the runner server.sh set up on this host; null when there is none or the server has no such route */
 const hostKey = (orgId: string) => ['runners', 'host', orgId] as const;
 
 function useHostRunner() {
@@ -51,30 +41,21 @@ function useHostRunner() {
       try {
         return await api.get<HostRunnerInfo>('/api/runners/host');
       } catch {
-        return null; // an older server, or no runners module: the install paths below
+        return null;
       }
     },
     enabled: hasRole('admin'),
     retry: false,
-    // the runner asks every 10 s; after the claim it pairs within one poll
     refetchInterval: (q) => (q.state.data?.state === 'connecting' ? 3_000 : q.state.data?.state === 'unclaimed' ? 10_000 : false),
   });
 }
 
-/** the claim view replaces the install paths: the first admin sees an unclaimed host runner, or their claim is in progress */
 export function showsHostClaim(info: HostRunnerInfo | null | undefined, userId: string): boolean {
   if (!info) return false;
   if (info.state === 'unclaimed') return info.online && info.canClaim;
   return (info.state === 'connecting' || info.state === 'claimed') && info.claimedBy === userId;
 }
 
-/**
- * D60 (h3), PLQ-577, PLQ-580, PLQ-584, PLQ-590: register this server's host as the signed-in
- * admin's own runner. When the server installer already set up a runner on this host (PLQ-590,
- * D64 2b) and it waits unclaimed, the server's first admin sees "Run my agents on this host"
- * instead of the install paths: one click, and it pairs as their own device. "Install another way"
- * leads to the paths below.
- */
 export function HostRunnerSteps(props: HostRunnerSlotProps & { desktop?: boolean }) {
   const { user, hasRole } = useSession();
   const host = useHostRunner();
@@ -92,10 +73,6 @@ export function HostRunnerSteps(props: HostRunnerSlotProps & { desktop?: boolean
   return <HostRunnerInstall {...props} note={othersHost ? t('claim.otherAdmin') : null} />;
 }
 
-/**
- * PLQ-590: Settings → Devices offers the waiting host runner too (the Dashboard card is gone once
- * the admin has any device, e.g. the desktop app that paired itself). Nothing while there is none.
- */
 export function HostClaimCard() {
   const { user } = useSession();
   const host = useHostRunner();
@@ -110,7 +87,6 @@ export function HostClaimCard() {
   );
 }
 
-/** PLQ-590: the host runner the installer set up, waiting for the first admin (or claimed by them) */
 function ClaimHost({ info, className, onOther }: { info: HostRunnerInfo; className?: string | undefined; onOther?: () => void }) {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -192,22 +168,6 @@ function ClaimHost({ info, className, onOther }: { info: HostRunnerInfo; classNa
   );
 }
 
-/**
- * D60 (h3), PLQ-577, PLQ-580, PLQ-584: register this server's host as the signed-in admin's own
- * runner. The same one-time pairing token and state machine as "Add server (VPS)"
- * (`addVpsReducer`): the token pairs the host as the admin's device (`useAsMyDevice`), no code to
- * confirm. Then the provider login as the runner user, until the device reports it
- * (`device.providers`, D60).
- *
- * Desktop (PLQ-584, D64 b1): the SSH install of "Add server (VPS)" (`useSshInstall`), with the host
- * filled in from the server address. The person confirms the host key; the token goes over ssh's
- * stdin to `runner.sh --token-stdin --install-deps` and is never shown. Browser, or when SSH or
- * passwordless sudo is not there (D64 e1: no sudo passwords): the copy-paste command.
- *
- * PLQ-586 (D64 c1): the copy-paste command carries no secret by default: runner.sh pairs by device
- * code and the admin approves it here (`PairByCodeSteps`) as their own device. The one-time token
- * command (PLQ-580) stays on request ("Use a one-time token instead") and after an SSH problem.
- */
 function HostRunnerInstall({ className, sshHost, desktop = platform.vps.available, note }: HostRunnerSlotProps & { desktop?: boolean; note: string | null }) {
   const { org, user } = useSession();
   const qc = useQueryClient();
@@ -219,19 +179,14 @@ function HostRunnerInstall({ className, sshHost, desktop = platform.vps.availabl
   const [state, dispatch] = useReducer(addVpsReducer, undefined, (): AddVpsState => {
     if (desktop) return { kind: 'pick' };
     const cached = cachedCommand();
-    // PLQ-586: no token until the person asks for one (the command without a secret comes first)
     return cached ? { kind: 'command', install: cached, reason: null } : { kind: 'pick' };
   });
-  /** the command without a secret is on screen (browser default, or chosen on the desktop) */
   const [byCode, setByCode] = useState(() => !desktop && cachedCommand() === null);
   const [codeDevice, setCodeDevice] = useState<Device | null>(null);
-  // PLQ-588: the host the VPS wizard installed the server on, else a guess from the server address
   const [host, setHost] = useState(() => sshHost || sshHostFromServerUrl(platform.serverUrl() || window.location.origin));
   const [touched, setTouched] = useState(false);
   const hostOk = vpsHostSchema.safeParse(host.trim()).success;
 
-  // the one-time token (same server call as "Add server (VPS)"); a command still unused is shown
-  // again, one for SSH is never kept (it goes to the installer only)
   const cancelInstall = useSshInstall(state, dispatch, {
     installDeps: true,
     mint: async (ssh) => {
@@ -248,14 +203,12 @@ function HostRunnerInstall({ className, sshHost, desktop = platform.vps.availabl
   const tokens = usePairingTokens(install !== null);
   const token = install ? tokens.data?.find((x) => x.id === install.pairingToken.id) : null;
   const device = install ? pairedDevice(token, devices.data) : null;
-  // the token names its device before the device list may have heard of it
   const missingDevice = Boolean(token?.deviceId && !device);
   const refetchDevices = devices.refetch;
   useEffect(() => {
     if (missingDevice) void refetchDevices();
   }, [missingDevice, token?.deviceId, refetchDevices]);
 
-  // an expiry passes without the server saying anything: look again once it is due
   const [now, setNow] = useState(() => Date.now());
   const expiresAt = install ? Date.parse(install.pairingToken.expiresAt) : null;
   useEffect(() => {
@@ -290,7 +243,6 @@ function HostRunnerInstall({ className, sshHost, desktop = platform.vps.availabl
 
   let body: React.ReactNode;
   if (codeDevice) {
-    // the live row (online state, `providerLogin`) once the device list has it
     body = <Connected device={devices.data?.find((d) => d.id === codeDevice.id) ?? codeDevice} />;
   } else if (install && device?.online) {
     body = <Connected device={device} />;
@@ -437,7 +389,6 @@ function HostRunnerInstall({ className, sshHost, desktop = platform.vps.availabl
                   variant="primary"
                   icon={<RefreshCw className="size-4" />}
                   onClick={() => {
-                    // this one cannot pair any more: never show it again
                     qc.removeQueries({ queryKey: installKey(org.id, user.id), exact: true });
                     dispatch({ type: 'wantCommand' });
                   }}
@@ -477,11 +428,6 @@ function HostRunnerInstall({ className, sshHost, desktop = platform.vps.availabl
   );
 }
 
-/**
- * the host is online: the provider login as the runner user, until the device reports it. A host
- * whose hive5-core drives the login from Hive5 (PLQ-589) gets the button; the terminal command
- * stays as the fallback.
- */
 function Connected({ device }: { device: Pick<Device, 'id' | 'name' | 'os' | 'online' | 'providerLogin'> }) {
   const { id: deviceId, name, os } = device;
   const { user } = useSession();
@@ -489,7 +435,6 @@ function Connected({ device }: { device: Pick<Device, 'id' | 'name' | 'os' | 'on
     queryKey: ['runners', 'host-login', user.id, deviceId] as const,
     queryFn: async () => (await api.get<{ status: ProviderAccountStatus }>('/api/agents/providers/claude/status')).status,
     retry: false,
-    // the device reports on connect and every 15 minutes (or on a restart); look often until it says yes
     refetchInterval: (q) => (q.state.data?.devices?.find((d) => d.deviceId === deviceId)?.loggedIn === true ? false : 5_000),
   });
   const login = status.data?.devices?.find((d) => d.deviceId === deviceId);

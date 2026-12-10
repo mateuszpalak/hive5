@@ -1,24 +1,3 @@
-//! Provider login on this device, driven by the owner from Hive5 (docs/HIVE5-CORE.md §10.10,
-//! PLQ-589, D64 f1 step 4a, D60): the server keeps no provider login, so a device the person cannot
-//! reach with a terminal (a VPS, the server's own host) signs in here, as the daemon user:
-//!
-//! 1. `provider.login.start`: `claude auth login --claudeai` runs in a pseudo terminal (its "paste
-//!    code" prompt reads only from a TTY), with `BROWSER` pointing at a script that only records the
-//!    URL (no browser opens on the device: the person is elsewhere). Once the CLI shows its prompt,
-//!    the manual sign-in URL goes to the server (`provider.login.url`) and from there to the
-//!    owner's browser.
-//! 2. The owner signs in on claude.ai and pastes the code shown there into Hive5;
-//!    `provider.login.complete` types it into the PTY.
-//! 3. The CLI exchanges the code and saves its credentials where it always does (the daemon user's
-//!    Claude config). They never leave the device; only `provider.login.done {ok}` does, followed
-//!    by the usual `device.providers` report (§10.9).
-//!
-//! Bounds: one login at a time per daemon (a new start replaces the old one), 30 s to show the URL,
-//! 10 minutes in all, 90 s for the CLI to confirm after the code was typed, 64 KiB of output kept
-//! for an error message. The URL and the code are never logged; an error message never carries a
-//! line with a URL in it (the OAuth URL holds its state). Ported from the server-side login of the
-//! Claude plugin (`plugins/claude/0.1.0/login.ts`, disabled on the server by D60).
-
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,41 +13,24 @@ use crate::daemon::Daemon;
 use crate::isolation;
 use crate::util::{iso, truncate_chars, uuid};
 
-/// The only argv the login runs (after the resolved `claude` binary).
 pub const LOGIN_ARGS: [&str; 3] = ["auth", "login", "--claudeai"];
-/// How long a started login stays valid.
 pub const LOGIN_TTL: Duration = Duration::from_secs(10 * 60);
-/// How long the CLI may take to show the URL and its paste prompt.
 pub const URL_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long the CLI may take to confirm the login after the code was typed.
 pub const EXIT_TIMEOUT: Duration = Duration::from_secs(90);
-/// Output kept from the CLI (for the URL and an error message).
 const MAX_OUTPUT: usize = 64 * 1024;
-/// Longest code accepted (the claude.ai code with its state is far shorter).
 pub const MAX_CODE_CHARS: usize = 2048;
-/// Wide enough that the CLI never wraps the URL.
 const PTY_COLS: u16 = 500;
 
-/// Why a login did not finish (`provider.login.done.code`, `packages/contracts/src/runners.ts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Code {
-    /// a malformed request or code
     Invalid,
-    /// a provider this device cannot sign in to
     Unsupported,
-    /// no `claude` binary, or a root daemon (it has no login of its own)
     Unavailable,
-    /// the CLI gave no sign-in URL
     NoLink,
-    /// no login with this id is waiting (expired, cancelled, replaced)
     NotWaiting,
-    /// the 10 minutes passed
     Expired,
-    /// the CLI refused the code (or did not confirm it in time)
     Refused,
-    /// the owner (or a newer start) cancelled it
     Cancelled,
-    /// anything else
     Failed,
 }
 
@@ -100,19 +62,14 @@ impl LoginError {
     }
 }
 
-/// `provider.login.done` for a login that did not finish.
 pub fn done_error(login_id: &str, e: &LoginError) -> Value {
     json!({"t": "provider.login.done", "loginId": login_id, "ok": false, "code": e.code.as_str(), "error": truncate_chars(&e.message, 500)})
 }
 
-/// A login id from the server: 1 to 100 characters of `[A-Za-z0-9_-]`.
 pub fn valid_login_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-// parsing (pure, unit tested)
-
-/// Terminal output as plain text: OSC / CSI / other escape sequences removed, `\r` as a newline.
 pub fn strip_terminal_codes(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut it = raw.chars().peekable();
@@ -123,7 +80,6 @@ pub fn strip_terminal_codes(raw: &str) -> String {
         }
         match it.peek().copied() {
             Some(']') => {
-                // OSC … BEL | ESC \ (a hyperlink's target: the text repeats it)
                 it.next();
                 while let Some(x) = it.next() {
                     if x == '\u{7}' {
@@ -153,8 +109,6 @@ pub fn strip_terminal_codes(raw: &str) -> String {
     out
 }
 
-/// An https URL usable in the owner's browser: no credentials, not the CLI's localhost callback
-/// (that one only works on the device itself).
 fn usable_url(candidate: &str) -> Option<String> {
     let url = reqwest::Url::parse(candidate).ok()?;
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.host_str().is_none() {
@@ -170,7 +124,6 @@ fn usable_url(candidate: &str) -> Option<String> {
     (!local_callback).then(|| url.to_string())
 }
 
-/// The manual sign-in URL, once the CLI shows its paste prompt (`None` before that).
 pub fn parse_login_prompt(raw: &str) -> Option<String> {
     let text = strip_terminal_codes(raw);
     let lower = text.to_lowercase();
@@ -180,13 +133,10 @@ pub fn parse_login_prompt(raw: &str) -> Option<String> {
     text.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>')).filter(|w| w.starts_with("https://")).find_map(usable_url)
 }
 
-/// First usable URL the CLI handed to `$BROWSER` (fallback when it printed none).
 pub fn first_browser_url(recorded: &str) -> Option<String> {
     recorded.lines().find_map(|l| usable_url(l.trim()))
 }
 
-/// What the owner pasted: the code shown by claude.ai (`code#state`), whitespace removed; a pasted
-/// callback URL (`…?code=X&state=Y`) becomes `X#Y`.
 pub fn normalize_code(input: &str) -> Result<String, LoginError> {
     let mut value = input.trim().to_string();
     let lower = value.to_ascii_lowercase();
@@ -208,7 +158,6 @@ pub fn normalize_code(input: &str) -> Result<String, LoginError> {
     Ok(value)
 }
 
-/// Why the CLI failed, from its output: never a line with a URL in it, at most 300 characters.
 pub fn failure(raw: &str) -> LoginError {
     let text = strip_terminal_codes(raw);
     let lower = text.to_lowercase();
@@ -234,15 +183,12 @@ pub fn failure(raw: &str) -> LoginError {
     }
 }
 
-// the running login
-
 struct Pending {
     id: String,
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     pid: Option<u32>,
     output: Arc<Mutex<Vec<u8>>>,
-    /// `None` while the CLI runs; then its exit code (`None` inside: killed or unknown)
     exit: watch::Receiver<Option<Option<u32>>>,
     dir: PathBuf,
     expires: Instant,
@@ -250,7 +196,6 @@ struct Pending {
     submitted: AtomicBool,
     submitted_at: Mutex<Option<Instant>>,
     cancel: Notify,
-    /// the owner (or a newer start, or the end of the connection) stopped it
     cancelled: AtomicBool,
 }
 
@@ -272,7 +217,6 @@ impl Pending {
     fn kill(&self) {
         #[cfg(unix)]
         if let Some(pid) = self.pid {
-            // the CLI is a session leader in its PTY: its whole process group goes
             if let Ok(pid) = i32::try_from(pid) {
                 let _ = nix::sys::signal::killpg(nix::unistd::Pid::from_raw(pid), nix::sys::signal::Signal::SIGKILL);
             }
@@ -281,20 +225,17 @@ impl Pending {
     }
 }
 
-/// The logins of one daemon: at most one at a time.
 #[derive(Default)]
 pub struct Logins {
     current: Mutex<Option<Arc<Pending>>>,
 }
 
-/// What `start` gives back: the URL for the owner's browser and when the login expires.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Started {
     pub url: String,
     pub expires_at: String,
 }
 
-/// How the login ended, reported once (`provider.login.done`).
 pub type Outcome = Result<(), LoginError>;
 
 impl Logins {
@@ -311,14 +252,10 @@ impl Logins {
         }
     }
 
-    /// Whether a login with this id is waiting for its code.
     pub fn is_waiting(&self, id: &str) -> bool {
         self.current().is_some_and(|p| p.id == id && !p.exited() && !p.submitted.load(Ordering::SeqCst))
     }
 
-    /// Start a login (a running one is cancelled first). `on_done` is called exactly once when it
-    /// ends after the URL was handed out (success, failure, expiry, cancel); a start that fails
-    /// returns the error instead.
     pub async fn start<F>(self: &Arc<Self>, d: &Arc<Daemon>, login_id: &str, provider: &str, on_done: F) -> Result<Started, LoginError>
     where
         F: FnOnce(Outcome) + Send + 'static,
@@ -331,7 +268,6 @@ impl Logins {
         }
         #[cfg(unix)]
         if nix::unistd::geteuid().is_root() {
-            // a root daemon serves other uids (§9.3) and has no provider login of its own
             return Err(LoginError::new(Code::Unavailable, "Hive5 Core runs as root on this device: sign in as the user that runs the agents"));
         }
         if let Some(old) = self.current.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
@@ -376,7 +312,6 @@ impl Logins {
         Ok(started)
     }
 
-    /// Type the owner's code into the CLI; the outcome follows through `on_done` of `start`.
     pub fn complete(&self, login_id: &str, raw_code: &str) -> Result<(), LoginError> {
         let p = self
             .current()
@@ -394,12 +329,10 @@ impl Logins {
         w.write_all(format!("{code}\r").as_bytes())
             .and_then(|()| w.flush())
             .map_err(|e| LoginError::new(Code::Failed, format!("Cannot type the code into the Claude CLI: {e}")))?;
-        // wake the watcher: the deadline is now the confirmation timeout
         p.cancel.notify_waiters();
         Ok(())
     }
 
-    /// Stop a login (it ends with `cancelled`); false when no login with this id runs.
     pub fn cancel(&self, login_id: &str) -> bool {
         match self.take_if(login_id) {
             Some(p) => {
@@ -410,7 +343,6 @@ impl Logins {
         }
     }
 
-    /// Stop whatever runs (the server connection went away: nobody can finish it).
     pub fn cancel_all(&self) {
         if let Some(p) = self.current.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             p.stop();
@@ -425,7 +357,6 @@ fn spawn(d: &Arc<Daemon>, bin: &Path, dir: &Path, login_id: &str) -> Result<Pend
     let mut fixed: Vec<(&str, String)> = vec![("DISABLE_AUTOUPDATER", "1".into()), ("TERM", "xterm-256color".into()), ("COLUMNS", PTY_COLS.to_string())];
     #[cfg(unix)]
     {
-        // no browser opens on the device: the script only records what the CLI wanted to open
         let script = dir.join("browser.sh");
         let page = dir.join("page");
         let quoted = format!("'{}'", page.to_string_lossy().replace('\'', "'\\''"));
@@ -452,7 +383,6 @@ fn spawn(d: &Arc<Daemon>, bin: &Path, dir: &Path, login_id: &str) -> Result<Pend
     let writer = pair.master.take_writer().map_err(|e| fail("Cannot write to the Claude CLI", &e))?;
     let output = Arc::new(Mutex::new(Vec::new()));
     let out2 = output.clone();
-    // the master end must outlive the reads (dropping it hangs up the CLI)
     let master = pair.master;
     std::thread::Builder::new()
         .name("hive-login-read".into())
@@ -508,7 +438,6 @@ async fn wait_for_url(p: &Pending) -> Option<String> {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    // give the reader a moment for the last bytes of a CLI that just exited
     tokio::time::sleep(Duration::from_millis(100)).await;
     if let Some(url) = parse_login_prompt(&p.output_text()) {
         return Some(url);
@@ -520,18 +449,15 @@ async fn wait_for_url(p: &Pending) -> Option<String> {
     first_browser_url(&recorded)
 }
 
-/// Wait for the end of a started login: the CLI's exit, the deadline or a cancel.
 async fn watch_login(p: &Pending) -> Outcome {
     let mut exit = p.exit.clone();
     loop {
         let exited = *exit.borrow();
         if let Some(code) = exited {
-            // let the reader catch the last lines for an error message
             tokio::time::sleep(Duration::from_millis(150)).await;
             return finish(p, code);
         }
         let submitted_at = *p.submitted_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        // after the code was typed the CLI gets its confirmation time, even near the end of the 10 minutes
         let deadline = submitted_at.map_or(p.expires, |at| at + EXIT_TIMEOUT);
         tokio::select! {
             r = exit.changed() => {
@@ -550,7 +476,7 @@ async fn watch_login(p: &Pending) -> Outcome {
             }
             () = p.cancel.notified() => {
                 if p.submitted.load(Ordering::SeqCst) && submitted_at.is_none() {
-                    continue; // the code was just typed: wait for the confirmation instead
+                    continue;
                 }
                 if !p.exited() {
                     p.kill();

@@ -1,5 +1,3 @@
-//! Minimal blocking-style JSON-RPC client over the daemon socket (CLI commands, tests).
-
 use std::collections::VecDeque;
 use std::path::Path;
 
@@ -34,7 +32,6 @@ pub struct Client {
 }
 
 impl Client {
-    /// Connect and perform `server.hello`.
     pub async fn connect(socket: &Path, client_name: &str) -> Result<Self, ClientError> {
         let (r, w) = crate::transport::connect(socket).await.map_err(|e| ClientError::Unreachable(socket.display().to_string(), e.to_string()))?;
         let mut c =
@@ -82,7 +79,6 @@ impl Client {
         }
     }
 
-    /// Next notification (`{method, params}`), waiting for it.
     pub async fn next_notification(&mut self) -> Result<Value, ClientError> {
         if let Some(n) = self.notifications.pop_front() {
             return Ok(n);

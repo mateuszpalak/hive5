@@ -13,13 +13,6 @@ import { rulesMessages } from './rules.messages';
 
 const { t } = rulesMessages;
 
-/**
- * Agents learn from people. The agent-side UI:
- *  - proposals of the agent to change its own instructions (diff, accept / edit / reject),
- *  - ratings of its replies for the owner (👍 / 👎, reasons, comments),
- *  - "Simple / Technical" reply style of the signed-in person (Settings → profile).
- */
-
 const learningKeys = {
   proposals: (agentId: Id) => ['agents', 'proposals', agentId] as const,
   proposal: (id: Id) => ['agents', 'proposal', id] as const,
@@ -55,7 +48,6 @@ function useDecideProposal(p: Pick<AgentInstructionProposal, 'id' | 'agentId'>, 
   });
 }
 
-/** keeps proposals and ratings fresh (owner + admins get the events) */
 export function LearningRealtime() {
   const qc = useQueryClient();
   useWsEvent('agent.proposal.changed', ({ agentId, proposalId }) => {
@@ -69,7 +61,6 @@ export function LearningRealtime() {
   return null;
 }
 
-/** an instructions proposal: a quiet card (faint stroke, radius 12, 13 px, no shadow; D70) */
 export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal: AgentInstructionProposal; highlighted?: boolean; onDecided?: () => void }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
   const [draft, setDraft] = useState(p.proposedInstructions);
@@ -206,7 +197,6 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
   );
 }
 
-/** the agent page, main column: open proposals (owner and admins) */
 export function AgentProposals({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {
   const proposals = useAgentProposals(agent.id, canManage);
   const wanted = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['proposal'] as string | undefined });
@@ -220,7 +210,6 @@ export function AgentProposals({ agent, canManage }: { agent: AgentDetails; canM
   );
 }
 
-/** Skrzynka → details of an `instructions_proposal` decision (slot `dashboard.decision`) */
 export function ProposalDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
   const id = decision.kind === 'instructions_proposal' ? decision.ref['proposalId'] : undefined;
   const q = useQuery({
@@ -255,7 +244,6 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
         <ListEmpty className="py-6">{t('learn.noRatings')}</ListEmpty>
       ) : (
         <>
-          {/* quiet stat rows (tabular numerals), the reasons as chips */}
           <p className="flex min-h-10 items-center gap-4 rounded-xl bg-fill px-4 py-2 text-sm tabular-nums">
             <span className="inline-flex items-center gap-1.5">
               <ThumbsUp className="size-4 text-success" aria-hidden />
@@ -314,7 +302,6 @@ export function useReplyStyle(): [AgentReplyStyle | null, (s: AgentReplyStyle | 
   const { settings, updateSettings } = useSession();
   const style = agentReplyStyleOf(settings);
   const set = (s: AgentReplyStyle | null) =>
-    // null removes the key (the server strips nulls) = back to the agent's own style
     void updateSettings({ agentReplyStyle: s } as Record<string, unknown>).catch((err: unknown) =>
       toast.error(t('style.saveFailed'), { description: err instanceof Error ? err.message : String(err) }),
     );
@@ -326,7 +313,6 @@ const styleOptions = (): { id: AgentReplyStyle | null; label: string; hint: stri
   ...AGENT_REPLY_STYLES.map((s) => ({ id: s, label: t(`style.${s}`), hint: t(`style.${s}Hint`) })),
 ];
 
-/** Settings → Overview and profile: how agents answer me (a flat section, D69) */
 export function ReplyStyleSettingsCard() {
   const [style, setStyle] = useReplyStyle();
   const options = useMemo(() => styleOptions(), []);

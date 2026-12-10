@@ -16,20 +16,13 @@ import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat, FakeTasks } from './test-fakes.ts';
 import type { WorkflowRunView } from './types.ts';
 
-/**
- * PLQ-561 part 6 (D57): revision runs of a workflow from a decision point.
- * Real Postgres, fake agents and chat (no provider, no network).
- */
-
 let t: TestApp;
-let ala: { token: string; id: Id }; // org owner (admin), starts the original runs
-let bob: { token: string; id: Id }; // member, clicks "Change to…"
+let ala: { token: string; id: Id };
+let bob: { token: string; id: Id };
 let orgId: Id;
 const agents = new FakeAgents();
 const chat = new FakeChat();
-/** what the `chooser` agent answers at a decision point */
 const pick = { choice: 'B', reason: 'B is safer', impact: 'reversible' };
-/** a writer that hangs keeps the original run running */
 let hangWriter = false;
 
 const n = (id: string, kind: WorkflowNodeKind, config: WorkflowNode['config'] = {}, label = id): WorkflowNode => ({ id, kind, label, position: { x: 0, y: 0 }, config });
@@ -106,7 +99,6 @@ beforeEach(() => {
   agents.budgetAllowed = true;
 });
 
-/** start → work (chooser, artifact "plan") → pick (decision) → A: after → end, B: other → end2 */
 const pickGraph = (): WorkflowGraph => ({
   nodes: [
     n('start', 'start'),
@@ -135,39 +127,32 @@ describe('revision run from a decision point', () => {
     expect(res.stoppedRunIds).toEqual([]);
     const revision = await waitFor(res.run.id, settled);
     expect(revision.status).toBe('succeeded');
-    // the record: started by the person who clicked (D9: the starter pays), linked both ways, same flow
     expect(revision.startedBy).toEqual({ kind: 'user', id: bob.id });
     expect(revision.revisionOf).toEqual({ runId: original.id, nodeId: 'pick', key: 'A', previousKey: 'B', decisionId: null, requestedBy: bob.id, comment: 'Try the simple path' });
     expect(revision.flowId).toBe(original.id);
     expect((await getRun(original.id)).revisions).toEqual([{ id: revision.id, nodeId: 'pick', status: 'succeeded', startedAt: revision.startedAt }]);
     expect((await getRun(original.id)).status).toBe('succeeded');
 
-    // steps before the node are copies (no new agent run), with their results
     for (const nodeId of ['start', 'work']) {
       expect(step(revision, nodeId).status).toBe('succeeded');
       expect(step(revision, nodeId).meta).toMatchObject({ copiedFrom: { runId: original.id, stepId: step(original, nodeId).id } });
       expect(step(revision, nodeId).output).toEqual(step(original, nodeId).output);
     }
     expect(agents.callsFor('chooser').length).toBe(workCalls);
-    // artifacts by reference: the same knowledge document and content
     const revArtifacts = (await api<{ artifacts: { name: string; docId: Id | null; body: string | null; runId: Id }[] }>('GET', `/api/workflows/runs/${revision.id}`, bob.token)).body.artifacts;
     expect(revArtifacts.map((a) => ({ name: a.name, docId: a.docId, body: a.body }))).toEqual(originalArtifacts.map((a) => ({ name: a.name, docId: a.docId, body: a.body })));
 
-    // the decision node takes the changed option; execution goes on along that edge only
     expect(step(revision, 'pick').output).toMatchObject({ choice: 'A', edgeId: 'pick->after', decidedBy: 'person', decidedById: bob.id, previousChoice: 'B', revisionOf: original.id });
     expect(step(revision, 'after').status).toBe('succeeded');
     expect(step(revision, 'other').status).toBe('skipped');
     expect(revision.edgeStates).toMatchObject({ 'start->work': 'taken', 'work->pick': 'taken', 'pick->after': 'taken', 'pick->other': 'skipped' });
 
-    // the new agent run: on bob's account, new idempotency key (the revision's run id), the same flow
     const [afterCall] = callsOf(revision.id);
     expect(afterCall!.options.actingUserId).toBe(bob.id);
     expect(afterCall!.options.idempotencyKey).toBe(`${revision.id}:after:1`);
     expect(afterCall!.options.longFlow).toMatchObject({ enabledBy: bob.id, via: 'app', flowId: original.id, settings: { planFirstAtStart: false } });
-    // budget counting: the revision's agent step asks the budget of the original's flow
     expect(agents.budgetChecks.filter((c) => c.workflowRunId === revision.id).map((c) => c.flowId)).toEqual([original.id]);
 
-    // idempotency of the click: the same request id returns the same run, nothing new starts
     const again = await revise(original.id, { key: 'A', requestId });
     expect(again.replayed).toBe(true);
     expect(again.run.id).toBe(revision.id);
@@ -208,11 +193,9 @@ describe('revision run from a decision point', () => {
     const stopped = await getRun(original.id);
     expect(stopped.status).toBe('cancelled');
     expect(stopped.error).toContain('revision from "Pick a way"');
-    // the original's running agent run was cancelled
     expect(agents.cancelled).toContain(step(original, 'other').meta['agentRunId']);
     const revision = await waitFor(res.run.id, (r) => step(r, 'after').status === 'running');
 
-    // a running revision is part of the same flow: another revision has to stop it as well
     const again = await revise(original.id, { key: 'A' }).catch((err: unknown) => err);
     expect((again as HttpError).code).toBe('workflow_run_running');
     expect((again as HttpError).details).toMatchObject({ runIds: [revision.id] });
@@ -225,7 +208,6 @@ describe('revision run from a decision point', () => {
   });
 
   it('an action that already had its effect waits in needs_review; "Retry" runs it again with the revision key', async () => {
-    // start → pick (chooser) → A: a1 / B: b1 → send (join any, posts to chat) → end
     const graph: WorkflowGraph = {
       nodes: [
         n('start', 'start'),
@@ -250,16 +232,14 @@ describe('revision run from a decision point', () => {
     expect(review.status).toBe('needs_review');
     expect(review.review?.reason).toContain(`already ran the action hive.post_message in run ${original.id.slice(0, 8)}`);
     expect(review.output).toMatchObject({ repeatOf: { runId: original.id, stepId: step(original, 'send').id } });
-    expect(sent()).toHaveLength(1); // not sent again on its own
+    expect(sent()).toHaveLength(1);
 
-    // the person decides "Retry": it runs again with the revision's own key
     await t.services.workflows.reviewStep({ runId: waiting.id, nodeId: 'send', decision: 'retry', actingUserId: bob.id });
     const done = await waitFor(waiting.id, (r) => r.status === 'succeeded' || r.status === 'failed');
     expect(done.status).toBe('succeeded');
     expect(sent()).toHaveLength(2);
     expect(sent()[1]!.metadata).toMatchObject({ workflowRunId: waiting.id, idempotencyKey: `${waiting.id}:send:1` });
 
-    // "Mark as done" keeps the earlier effect: a revision of the revision goes back to B
     const res2 = await revise(done.id, { key: 'B' });
     const waiting2 = await waitFor(res2.run.id, settled);
     expect(step(waiting2, 'send').status).toBe('needs_review');
@@ -267,12 +247,10 @@ describe('revision run from a decision point', () => {
     await t.services.workflows.reviewStep({ runId: waiting2.id, nodeId: 'send', decision: 'accept', actingUserId: bob.id });
     expect((await waitFor(waiting2.id, (r) => r.status === 'succeeded')).status).toBe('succeeded');
     expect(sent()).toHaveLength(2);
-    // one flow for the whole chain
     expect(waiting2.flowId).toBe(original.id);
   });
 
   it('gates before the node stay decided; gates the revision reaches wait for people again (D7)', async () => {
-    // start → gate0 → pick (chooser) → A: gateA → end / B: other → end2
     const graph: WorkflowGraph = {
       nodes: [
         n('start', 'start'),
@@ -298,13 +276,11 @@ describe('revision run from a decision point', () => {
     const detail = (await api<{ approvals: { nodeId: string; status: string }[] }>('GET', `/api/workflows/runs/${revision.id}`, bob.token)).body.approvals;
     expect(detail).toEqual(expect.arrayContaining([expect.objectContaining({ nodeId: 'gate0', status: 'approved' }), expect.objectContaining({ nodeId: 'gateA', status: 'pending' })]));
     expect(step(revision, 'gateA').status).toBe('blocked');
-    // the revision's starter (bob) is its approver now; a person decides
     await t.services.workflows.approveGate({ runId: revision.id, nodeId: 'gateA', decision: 'approve', actingUserId: bob.id });
     expect((await waitFor(revision.id, (r) => r.status === 'succeeded')).status).toBe('succeeded');
   });
 
   it('an open gate of the original is not inherited: the stopped run cancels it, the revision opens its own', async () => {
-    // start → pick (chooser) → B: gateB (waits) / A: after; revision back to B opens gateB again
     const graph: WorkflowGraph = {
       nodes: [
         n('start', 'start'),
@@ -326,7 +302,6 @@ describe('revision run from a decision point', () => {
     const rev = await waitFor(first.run.id, settled);
     expect(rev.status).toBe('succeeded');
     expect(step(rev, 'gateB').status).toBe('skipped');
-    // back to B in a revision of the revision: its own gate, waiting for a person
     const second = await waitFor((await revise(rev.id, { key: 'B' })).run.id, settled);
     expect(second.status).toBe('blocked');
     const approvals = (await api<{ approvals: { nodeId: string; status: string; runId: Id }[] }>('GET', `/api/workflows/runs/${second.id}`, bob.token)).body.approvals;

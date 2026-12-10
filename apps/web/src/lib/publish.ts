@@ -1,11 +1,5 @@
 import { api } from './api';
 
-/**
- * Publish a definition created in its own module (agent, workflow, automation …) to the org
- * marketplace: first time → new org item (0.1.0 → published), later → a new version (bump) with
- * the current content. Used by the "Publish in the organization marketplace" actions.
- */
-
 export type PublishKind = 'agent' | 'skill' | 'workflow' | 'automation' | 'guideline';
 export type VersionBump = 'patch' | 'minor' | 'major';
 
@@ -17,7 +11,6 @@ export interface PublishPayload {
   icon?: string | null;
   category?: string;
   tags?: string[];
-  /** main content: AGENT.md, workflow.json, automation.json, SKILL.md body, GUIDELINE.md */
   content: string;
   agent?: { role: string; persona?: string; model?: string; provider?: string; permissions?: 'read_only' | 'ask_first' | 'full'; skills?: string[]; apps?: string[]; avatar?: string | null };
 }

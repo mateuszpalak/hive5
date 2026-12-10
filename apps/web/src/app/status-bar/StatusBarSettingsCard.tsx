@@ -4,7 +4,6 @@ import { useSession } from '../session';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
 
-/** Settings → App → "Status bar": the bar itself and each of its items. */
 export function StatusBarSettingsCard() {
   const { settings, updateSettings } = useSession();
   const { t } = statusBarMessages.useT();
@@ -17,7 +16,6 @@ export function StatusBarSettingsCard() {
       <ListGroup aria-label={t('card.title')}>
         <SettingRow title={t('card.show')} control={<Switch checked={visible} onChange={(v) => save(withVisible(prefs, v))} label={t('card.show')} />} />
         {list.map((it) => (
-          // the items are sub-options of "Show the status bar": indented under it
           <SettingRow
             key={it.id}
             className="pl-8"

@@ -12,7 +12,6 @@ const { t } = canvasMessages;
 
 type View = 'diff' | 'preview';
 
-/** Revision history: list, diff with the previous revision, preview and restore. */
 export function HistoryView({ channelId, canvas, canWrite, compact }: { channelId: Id; canvas: CanvasDocument; canWrite: boolean; compact?: boolean }) {
   const revisions = useRevisions(channelId);
   const [selected, setSelected] = useState<number | null>(null);
@@ -59,14 +58,12 @@ export function HistoryView({ channelId, canvas, canWrite, compact }: { channelI
 
   return (
     <div className={cn('flex min-h-0 flex-1 gap-4', compact ? 'flex-col' : 'flex-col md:flex-row md:items-start')}>
-      {/* docs/DESIGN.md "Grouped lists": the versions are one grouped list, the selected one `bg-selected` */}
       <ListGroup aria-label={t('history.versions')} className={cn('shrink-0 overflow-y-auto scrollbar-thin', compact ? 'max-h-52' : 'max-h-64 md:max-h-[70vh] md:w-72')}>
         {list.map((r) => (
           <RevisionRow key={r.revision} r={r} active={r.revision === current.revision} isCurrent={r.revision === canvas.revision} author={actor(r.author)} onClick={() => setSelected(r.revision)} />
         ))}
       </ListGroup>
       <section className="@container min-w-0 flex-1 space-y-3">
-        {/* one row of compact controls (docs/DESIGN.md "Forms", editors): the version and its chips, the view, Restore rightmost */}
         <div className="flex min-h-control-md flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold">{t('history.version', { revision: current.revision })}</h3>
           {current.revision === canvas.revision && <Badge tone="success">{t('history.current')}</Badge>}

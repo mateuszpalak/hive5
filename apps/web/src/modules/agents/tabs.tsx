@@ -8,11 +8,6 @@ const { t } = agentsMessages;
 
 type AgentsTab = 'overview' | 'decided';
 
-/**
- * The Agents screen's tabs (D59): the overview (every agent, approvals waiting for me: counted on
- * the tab) and Hive5's own decisions (/agents/decided). Agents are no longer listed in the sidebar:
- * the overview lists them all.
- */
 export function AgentsTabs({ value, width }: { value: AgentsTab; width?: PageWidth }) {
   const { data: approvals } = useApprovals();
   return (
@@ -28,7 +23,6 @@ export function AgentsTabs({ value, width }: { value: AgentsTab; width?: PageWid
   );
 }
 
-/** The Agents sidebar badge: agents waiting for you (an approval, or blocked). */
 export function useAgentsWaiting(): number {
   const { data: agents } = useAgents();
   const { data: approvals } = useApprovals();

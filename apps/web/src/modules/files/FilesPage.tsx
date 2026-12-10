@@ -68,13 +68,11 @@ function KindIcon({ a, className }: { a: Attachment; className?: string }) {
   return <Icon className={className} aria-hidden />;
 }
 
-/** /files: every file shared in conversations the user can read (search, type filter, preview). */
 export function FilesPage() {
   const { t } = filesMessages.useT();
   const { org } = useSession();
   const qc = useQueryClient();
   const [text, setText] = useState('');
-  // the type filter is in the URL (`?kind=`): the screen's tabs set it (D59)
   const search = useSearch({ strict: false }) as { kind?: FilesTab };
   const tab: FilesTab = search.kind ?? 'all';
   const [preview, setPreview] = useState<FileItem | null>(null);
@@ -96,7 +94,6 @@ export function FilesPage() {
       item.author.kind === 'user' ? (users.get(item.author.id) ?? t('author.user')) : item.author.kind === 'agent' ? (agents.get(item.author.id) ?? t('author.agent')) : t('author.system');
   }, [directory.data, t]);
 
-  // new / deleted messages change the list
   const refresh = () => void qc.invalidateQueries({ queryKey: ['files', 'list', org.id] });
   useWsEvent('chat.message.created', ({ message }) => message.attachments.length > 0 && refresh());
   useWsEvent('chat.message.deleted', () => refresh());
@@ -125,12 +122,10 @@ export function FilesPage() {
             q || tab !== 'all' ? (
               <ListEmpty>{t('noResultsHint')}</ListEmpty>
             ) : (
-              // the very first visit, nothing shared yet: a brand moment (D68 / D69)
               <EmptyState icon={<Paperclip />} title={t('empty')} description={t('emptyHint')} />
             )
           ) : (
             <>
-              {/* D69: images are a picture grid (the thumbnails are the point); every other view is a grouped list */}
               {tab === 'image' ? (
                 <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3" aria-label={t('list.label')}>
                   {items.map((item) => (
@@ -198,11 +193,9 @@ function FileTile({ item, author, onPreview }: { item: FileItem; author: string;
   );
 }
 
-/** the "Show in the conversation" link of a tile or a row: a ghost control, 28 px (40 on touch) */
 const CONVERSATION_LINK =
   'inline-flex h-control-md items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
-/** D69: one file as a row of the grouped list; the row opens the preview (images) or the original */
 function FileRow({ item, author, onPreview }: { item: FileItem; author: string; onPreview: () => void }) {
   const { t } = filesMessages.useT();
   const a = item.attachment;

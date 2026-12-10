@@ -22,13 +22,11 @@ export interface SessionDeps {
   query: QueryFn;
 }
 
-/** Convert a provider-neutral tool result into an MCP CallToolResult. */
 export function toCallToolResult(result: ToolResult): { content: { type: 'text'; text: string }[]; isError?: boolean } {
   const text = typeof result.content === 'string' ? result.content : JSON.stringify(result.content, null, 2);
   return { content: [{ type: 'text', text }], ...(result.isError ? { isError: true } : {}) };
 }
 
-/** Wrap a Hive ToolDefinition as an in-process SDK MCP tool. Non-object schemas are wrapped in `{ input }`. */
 export function toSdkTool(def: ToolDefinition, context: () => ToolCallContext): SdkMcpToolDefinition {
   const isObject = def.inputSchema instanceof z.ZodObject;
   const shape = isObject ? (def.inputSchema as z.ZodObject).shape : { input: def.inputSchema };
@@ -59,18 +57,9 @@ function toSdkMcp(spec: McpServerSpec): McpServerConfig {
     : { type: 'stdio', command: spec.command, ...(spec.args ? { args: spec.args } : {}), ...(spec.env ? { env: spec.env } : {}) };
 }
 
-/** marker file the server writes into every skill it materialised (apps/server agents/skills.ts) */
 export const HIVE_SKILL_MARKER = '.hive-skill';
-/** plugin dir (inside the workspace, git-excluded) that carries the Hive skills to Claude Code */
 export const SKILLS_PLUGIN_DIR = '.hive/claude-plugin';
 
-/**
- * Repository settings are never loaded (`settingSources: []`): a repo's `.claude/settings.json`
- * could add hooks (shell commands), allow rules or env. Skills Hive materialised into
- * `.claude/skills/` are handed over as a local plugin instead - only those with the Hive marker,
- * so a repository's own hooks/agents/commands next to them are not picked up either.
- * Returns the plugin dir, or null when there are no Hive skills.
- */
 export async function prepareSkillsPlugin(cwd: string): Promise<string | null> {
   const src = join(cwd, '.claude', 'skills');
   const dir = join(cwd, SKILLS_PLUGIN_DIR);
@@ -84,21 +73,18 @@ export async function prepareSkillsPlugin(cwd: string): Promise<string | null> {
   return dir;
 }
 
-/** PLQ-433: the plan-mode workflow Claude follows in a Hive5 plan-first run (replaces the CLI's default body). */
 export const HIVE_PLAN_MODE_INSTRUCTIONS = [
   'You work in the Hive5 "Plan first" mode: you only read and analyse, you change nothing.',
   'Do not write the plan to a file. When the plan is ready, call ExitPlanMode and pass the full plan in markdown in the `plan` argument (goal, steps, files, risks, how you will check the result).',
   'A person approves the plan in Hive5; after calling ExitPlanMode end the turn with one short sentence.',
 ].join('\n');
 
-/** the plan text of an `ExitPlanMode` call (`{ plan }`), or null */
 export function exitPlanModeText(input: unknown): string | null {
   if (!input || typeof input !== 'object') return null;
   const plan = (input as { plan?: unknown }).plan;
   return typeof plan === 'string' && plan.trim() ? plan : null;
 }
 
-/** Build the SDK options for one turn (exported for tests). */
 export function buildQueryOptions(
   ctx: ProviderUserContext,
   options: ProviderSessionOptions,
@@ -107,7 +93,6 @@ export function buildQueryOptions(
 ): Options {
   const readOnlyTools = new Set(options.tools.filter((t) => t.readOnly).map((t) => mcpToolName(HIVE_MCP_SERVER, t.name)));
   const guard = new SandboxGuard(options.sandbox ?? { allowedRoots: [options.cwd], deniedPaths: [] });
-  // PLQ-433: a planning session is read-only whatever mode the host passed
   const planning = options.planMode === true && typeof options.submitPlan === 'function';
   const mode = planning ? 'read_only' : options.permissionMode;
   const canUseTool: CanUseTool = async (toolName, input, { signal }) => {
@@ -154,11 +139,9 @@ export function buildQueryOptions(
     ...(options.model ? { model: options.model } : {}),
     systemPrompt: { type: 'preset', preset: 'claude_code', append: options.systemPrompt },
     mcpServers,
-    // PLQ-433: Claude's plan mode while planning (Hive5 still decides every tool call in canUseTool)
     permissionMode: planning ? 'plan' : 'default',
     ...(planning ? { planModeInstructions: HIVE_PLAN_MODE_INSTRUCTIONS } : {}),
     canUseTool,
-    // runs before permission rules (incl. allow rules from a repository's .claude/settings.json)
     hooks: {
       PreToolUse: [
         {
@@ -172,7 +155,6 @@ export function buildQueryOptions(
           ],
         },
       ],
-      // Hive5 guard hooks (PLAN §15.1 p.4): TODO continuation, reply guard, re-injection after compaction
       ...(extra.guards ? extra.guards.hooks() : {}),
     },
     disallowedTools: planning ? [...PLANNING_INTERACTIVE_BUILTINS, ...WRITE_BUILTINS] : mode === 'read_only' ? [...INTERACTIVE_BUILTINS, ...WRITE_BUILTINS] : [...INTERACTIVE_BUILTINS],
@@ -182,14 +164,12 @@ export function buildQueryOptions(
     abortController: extra.abortController,
     includePartialMessages: true,
     pathToClaudeCodeExecutable: deps.bin,
-    // no filesystem settings at all: repository hooks / allow rules / env never apply
     settingSources: [],
     ...(extra.skillsPlugin ? { plugins: [{ type: 'local' as const, path: extra.skillsPlugin, skipMcpDiscovery: true }], skills: 'all' as const } : {}),
     stderr: (data: string) => ctx.log.debug({ stderr: data.slice(0, 2000) }, 'claude stderr'),
   };
 }
 
-/** A conversation with Claude; each `run()` is one turn, resumed from the previous session id. */
 export class ClaudeSession implements ProviderSession {
   readonly #ctx: ProviderUserContext;
   readonly #options: ProviderSessionOptions;
@@ -197,9 +177,7 @@ export class ClaudeSession implements ProviderSession {
   #id: string | null;
   #current: { query: Query; abort: AbortController } | null = null;
   #closed = false;
-  /** guard hooks of the session (null: the server sent no guards) */
   readonly #guards: GuardController | null;
-  /** guard events raised by hook callbacks, yielded with the next message */
   readonly #pending: GuardEvent[] = [];
 
   constructor(ctx: ProviderUserContext, options: ProviderSessionOptions, deps: SessionDeps) {
@@ -211,7 +189,6 @@ export class ClaudeSession implements ProviderSession {
     this.#guards = spec ? new GuardController(spec, (e) => this.#pending.push(e)) : null;
   }
 
-  /** guard events raised since the last call (as run events) */
   #drainGuards(): AgentRunEvent[] {
     return this.#pending.splice(0, this.#pending.length) as unknown as AgentRunEvent[];
   }
@@ -268,7 +245,6 @@ export class ClaudeSession implements ProviderSession {
       try {
         this.#current?.query.close();
       } catch {
-        /* already closed */
       }
       this.#current = null;
     }
@@ -282,7 +258,6 @@ export class ClaudeSession implements ProviderSession {
     try {
       await cur.query.interrupt();
     } catch {
-      /* fall through to abort */
     }
     cur.abort.abort();
   }

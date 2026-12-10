@@ -3,7 +3,6 @@ import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 
-/** ms to hold before a high-risk action fires */
 export const HOLD_MS = 1200;
 
 function prefersReducedMotion(): boolean {
@@ -13,9 +12,7 @@ function prefersReducedMotion(): boolean {
 export interface HoldButtonProps {
   onConfirm: () => void;
   children: ReactNode;
-  /** idle hint for assistive tech and the tooltip, e.g. "Hold to approve" */
   hint?: string;
-  /** label of the second step under reduced motion (no hold animation) */
   confirmLabel?: string;
   durationMs?: number;
   variant?: ButtonVariant;
@@ -25,12 +22,6 @@ export interface HoldButtonProps {
   className?: string;
 }
 
-/**
- * Press-and-hold confirmation for a high-risk action. The pointer, Space or Enter must stay down
- * for `durationMs`; a ring fills meanwhile and letting go early cancels. Under
- * prefers-reduced-motion there is no animation: the first activation arms a confirm step and the
- * second one confirms (also the path for switch / screen-reader users who cannot hold).
- */
 export function HoldButton({
   onConfirm,
   children,
@@ -60,7 +51,6 @@ export function HoldButton({
   }, []);
   useEffect(() => stop, [stop]);
 
-  // the armed confirm step (reduced motion) falls back after a few seconds
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 5000);
@@ -100,7 +90,6 @@ export function HoldButton({
     stop();
     setHolding(false);
     setProgress(0);
-    // a short press: tell the person what this button wants
     if (wasHolding && !fired.current) setNudge(true);
   };
 

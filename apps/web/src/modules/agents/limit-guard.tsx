@@ -13,14 +13,6 @@ import { flowBudgetKeys, FlowBudgetPauseCard, NoticeFlowBudget } from './flow-bu
 
 const { t } = guardMessages;
 
-/**
- * F7: the pause card ("Paused at 95% of the limit") and F12: the chain brake card ("Agents
- * have been talking to each other for N steps"). Both wait for a person: a neutral card with the amber
- * `waiting` chip (docs/DESIGN.md), shown under the agent's reply in the conversation, on the run
- * page and as decisions on the Dashboard. Settings: Settings → Agents → "Chain brake" (admins, PLQ-601);
- * the channel's options show its brake read-only (`ChannelChainBrakeRow`).
- */
-
 export const limitKeys = {
   channelPauses: (channelId: Id) => ['agents', 'limit-pauses', channelId] as const,
   channelPausesAll: ['agents', 'limit-pauses'] as const,
@@ -31,7 +23,6 @@ export const limitKeys = {
   chainSettings: (orgId: Id) => ['agents', 'chain-settings', orgId] as const,
 };
 
-// PLQ-421: on a server without `limit-pause` / `chain-brake` there is nothing to fetch (no 404 per message)
 export function useChannelLimitPauses(channelId: Id) {
   const supported = useServerCapability('limit-pause') !== false;
   return useQuery({
@@ -73,12 +64,10 @@ function useInvalidateLimitCards() {
   };
 }
 
-/** Keeps the cards fresh from WS events (mounted once in the agents module background). */
 export function LimitGuardRealtime() {
   const invalidate = useInvalidateLimitCards();
   useWsEvent('agent.limit_pause.changed', invalidate);
   useWsEvent('agent.chain_brake.changed', invalidate);
-  // PLQ-561 PR 7: a decide-and-report flow parked at its budget, or the stop was decided
   useWsEvent('agent.flow_budget.changed', invalidate);
   return null;
 }
@@ -121,7 +110,6 @@ const PAUSE_OUTCOME: Partial<Record<LimitPause['status'], { icon: typeof CircleC
   },
 };
 
-/** PLQ-436: the same outcomes of a run a restart interrupted */
 const RESTART_OUTCOME: Partial<Record<LimitPause['status'], { icon: typeof CircleCheck; text: string }>> = {
   continued: {
     icon: Play,
@@ -137,13 +125,11 @@ const RESTART_OUTCOME: Partial<Record<LimitPause['status'], { icon: typeof Circl
   },
 };
 
-/** the person behind the run, the payer, or an admin (same rule as the server) */
 export function useCanDecidePause(pause: Pick<LimitPause, 'actingUserId' | 'payerId'>): boolean {
   const { user, hasRole } = useSession();
   return pause.actingUserId === user.id || pause.payerId === user.id || hasRole('admin');
 }
 
-/** a clock that ticks once a minute (the reset countdown) */
 function useMinute(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -153,7 +139,6 @@ function useMinute(): number {
   return now;
 }
 
-/** "4% left · resets today 17:30 (in 2 h 10 min)" */
 export function pauseLimitLine(pause: Pick<LimitPause, 'usedPercent' | 'resetsAt' | 'windowLabel'>, now = Date.now()): string {
   const left = Math.max(0, 100 - pause.usedPercent);
   const at = formatRenewsAt(pause.resetsAt, now);
@@ -165,7 +150,6 @@ export function pauseLimitLine(pause: Pick<LimitPause, 'usedPercent' | 'resetsAt
 }
 
 export function LimitPauseCard(props: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
-  // PLQ-561 PR 7 (D57): a decide-and-report flow reached its budget: "Continue (+N)" / "End"
   return props.pause.reason === 'flow_budget' ? <FlowBudgetPauseCard {...props} /> : <WindowPauseCard {...props} />;
 }
 
@@ -270,7 +254,6 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
   );
 }
 
-/** PLQ-436: "Interrupted by a restart": the run waits for "Continue" instead of resuming by itself */
 function RestartPause({
   pause,
   inChat,
@@ -329,10 +312,8 @@ function useDecideBrake() {
   });
 }
 
-/** how many steps of the chain are listed before "and N earlier" */
 const CHAIN_VISIBLE = 6;
 
-/** the provider whose window the brake reports (PLQ-440) */
 function chainProviderLabel(provider: string): string {
   if (!provider || provider === 'claude') return 'Claude';
   if (provider === 'codex') return 'Codex';
@@ -349,7 +330,6 @@ export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' 
   return parts.join(' · ');
 }
 
-/** the newest pending brake of each chain gets the full card; older branches of it point there */
 export function latestPendingBrakes(brakes: readonly ChainBrake[]): Set<Id> {
   const newest = new Map<string, ChainBrake>();
   for (const b of brakes) {
@@ -367,7 +347,6 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
   const [all, setAll] = useState(false);
   const canDecide = brake.payerId === user.id || hasRole('admin');
 
-  // another branch of the same chain waits too: one decision (on the newest card) covers both
   if (brake.status === 'pending' && superseded) {
     return (
       <p className="flex items-center gap-1.5 text-xs text-muted">
@@ -477,7 +456,6 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
   );
 }
 
-/** pauses of the run behind this reply; brakes this reply triggered (it mentioned other agents) */
 export function limitCardsFor(
   m: Pick<ChatMessageSlotProps, 'messageId' | 'author' | 'metadata'>,
   pauses: readonly LimitPause[],
@@ -491,7 +469,6 @@ export function limitCardsFor(
   };
 }
 
-/** Slot `chat.message.after`: F7 pause cards and F12 chain brake cards under the agent's reply. */
 export function ChatLimitCards(props: ChatMessageSlotProps) {
   if (props.author.kind !== 'agent') return null;
   return <ChatLimitCardsFor {...props} />;
@@ -515,9 +492,7 @@ function ChatLimitCardsFor(props: ChatMessageSlotProps) {
   );
 }
 
-/** `limitPause=<id>` / `chainBrake=<id>` / `flowBudget=<flowId>` (PLQ-561 PR 7) in the link of a decision notification */
 export function limitNoticeRef(notice: Pick<NoticeSlotProps['notice'], 'kind' | 'link'>): { kind: 'pause' | 'brake' | 'flow'; id: string } | null {
-  // chat links come in as `decision`, run-page links as `approval` (notice-island/store.ts)
   if ((notice.kind !== 'approval' && notice.kind !== 'decision') || !notice.link) return null;
   const pause = /[?&]limitPause=([0-9a-f-]{36})/i.exec(notice.link);
   if (pause) return { kind: 'pause', id: pause[1]! };
@@ -556,7 +531,6 @@ function NoticeBrake({ id, onResolved }: { id: Id; onResolved: () => void }) {
   );
 }
 
-/** Run page: the pause of a waiting run. */
 export function RunLimitPause({ runId, blocked, className }: { runId: Id; blocked: boolean; className?: string }) {
   const q = useRunLimitPause(runId, blocked);
   if (!blocked || !q.data || (q.data.status !== 'pending' && q.data.status !== 'scheduled')) return null;
@@ -610,16 +584,13 @@ const fromForm = (f: { runs: string; percent: string }): AgentChainLimits | null
   return maxRuns !== null && maxFiveHourPercent !== null ? { maxRuns, maxFiveHourPercent } : null;
 };
 
-/** The Settings tab of the chain brake (PLQ-601: split from "Agent autonomy"). */
 export const CHAIN_BRAKE_TAB = 'agents-chain-brake';
 const CHAIN_BRAKE_SETTINGS = { to: '/settings', search: { tab: CHAIN_BRAKE_TAB } as never };
 
-/** Settings → Autonomy: the org default level (PLQ-430: Ask / Auto; no org-wide Full). */
 export function AgentAutonomyPanel() {
   return (
     <div className="space-y-6">
       <OrgAutonomyCard />
-      {/* PLQ-601: old links to this tab (`?tab=agents-autonomy`) still land here; the brake has its own tab */}
       <p className="max-w-prose text-sm text-muted">
         {t('settings.brakeMoved')}{' '}
         <Link {...CHAIN_BRAKE_SETTINGS} className="font-medium text-link hover:text-link-hover hover:underline">
@@ -630,7 +601,6 @@ export function AgentAutonomyPanel() {
   );
 }
 
-/** Settings → Chain brake: the org limits, the channel exceptions and the note on the limit pause. */
 export function ChainBrakePanel() {
   const brake = useServerCapability('chain-brake') !== false;
   return brake ? (
@@ -684,7 +654,6 @@ function ChainBrakeForm() {
   return (
     <div className="space-y-8">
       <ListSection title={t('settings.brake')} description={t('settings.brakeHelp')}>
-        {/* the form sits in the faint well, its actions in the well's footer row (DESIGN.md "Settings sections") */}
         <SettingsWell
           actionsStart={settings.orgIsDefault ? t('settings.defaults', { runs: DEFAULT_AGENT_CHAIN_LIMITS.maxRuns, percent: DEFAULT_AGENT_CHAIN_LIMITS.maxFiveHourPercent }) : t('settings.sameChain')}
           actions={
@@ -726,7 +695,6 @@ function ChainBrakeForm() {
 
       <p className="max-w-prose text-sm text-muted">{t('settings.pauseNote', { percent: LIMIT_PAUSE_PERCENT })}</p>
 
-      {/* D63: the new exception is a dialog form, [Cancel] [Add an exception] in the footer */}
       <Dialog
         open={adding}
         onClose={closeAdd}

@@ -36,12 +36,9 @@ describe('sandbox of a server run (PLQ-556, D53)', () => {
   it('uses what the run recorded, then the runtime, then the server state', () => {
     expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'bwrap' }, 'none')).toBe('bwrap');
     expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'none' }, 'bwrap')).toBe('none');
-    // the in-process Agent SDK never has an OS sandbox
     expect(serverRunSandbox({ runner: 'server', runtime: 'sdk', sandbox: null }, 'bwrap')).toBe('none');
-    // not started yet / recorded before PLQ-556: the server's current state
     expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: null }, 'none')).toBe('none');
     expect(serverRunSandbox({ runner: 'server', runtime: null }, undefined)).toBeUndefined();
-    // device runs: nothing to say here (PLQ-554 covers desktop runners)
     expect(serverRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: null }, 'none')).toBeUndefined();
   });
 });
@@ -56,7 +53,6 @@ describe('sandbox of a run (PLQ-554, D53)', () => {
     expect(deviceRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: 'seatbelt' })).toBe('seatbelt');
     expect(deviceRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: 'bwrap' })).toBe('bwrap');
     expect(deviceRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: 'none' })).toBe('none');
-    // a device before PLQ-554 or a run that has not started: unknown
     expect(deviceRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: null })).toBeUndefined();
     expect(deviceRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'bwrap' })).toBeUndefined();
   });

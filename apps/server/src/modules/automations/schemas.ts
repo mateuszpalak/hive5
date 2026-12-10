@@ -6,7 +6,6 @@ import { validateSchedule } from './schedule.ts';
 import type { AutomationActionDef, AutomationInput, AutomationTriggerDef } from './types.ts';
 
 const uuid = z.string().uuid();
-/** a uuid or a template like "{{projectId}}" (or empty) */
 const idOrTemplate = z
   .string()
   .max(200)
@@ -84,7 +83,6 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
     }),
     z.object({
       kind: z.literal('event'),
-      // only the documented internal events (exact names, no wildcards); see engine TRIGGERABLE_EVENTS
       event: z
         .string()
         .trim()
@@ -94,7 +92,7 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
   ])
   .superRefine((t, ctx) => {
     if (t.kind !== 'schedule') return;
-    if (t.preset && t.preset.type !== 'cron') return; // compiled from the preset
+    if (t.preset && t.preset.type !== 'cron') return;
     const err = validateSchedule({ kind: 'schedule', cron: t.cron, ...(t.timezone ? { timezone: t.timezone } : {}) });
     if (err) ctx.addIssue({ code: 'custom', path: ['cron'], message: err });
   });
@@ -117,7 +115,6 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
       postToChannelId: idOrTemplate.optional(),
       wait: z.boolean().optional(),
       noChangesMarker: z.string().max(100).optional(),
-      /** ignored since D65 (accepted so older definitions and catalog items still parse) */
       runner: z
         .string()
         .trim()
@@ -166,7 +163,6 @@ export const automationInputSchema: z.ZodType<AutomationInput> = z.object({
   ownerId: uuid.optional(),
   dedupeKey: z.string().max(500).optional(),
   catalogSlug: z.string().max(64).nullable().optional(),
-  /** PLQ-574 (D60, b2): one device of the owner, or null / 'my-device' = any online device of the owner */
   runWhere: runWhereSchema.optional(),
 });
 
@@ -179,7 +175,6 @@ export const automationPatchSchema = z.object({
   actions: z.array(actionSchema).min(1).max(10).superRefine(uniqueIds).optional(),
   ownerId: uuid.optional(),
   dedupeKey: z.string().max(500).optional(),
-  /** PLQ-574 (D60, b2): one device of the owner, or null / 'my-device' = any online device of the owner */
   runWhere: runWhereSchema.optional(),
 });
 export type AutomationPatch = z.infer<typeof automationPatchSchema>;

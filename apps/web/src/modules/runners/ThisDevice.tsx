@@ -18,10 +18,6 @@ const copy = (text: string) =>
     .then(() => toast.success(t('copied')))
     .catch(() => toast.error(t('copyFailed')));
 
-/**
- * Settings → Devices → "This device" (desktop app only): one-click pairing, sharing the
- * device as a runner, local Claude Code login, repository → local path mapping, background mode.
- */
 export function ThisDeviceCard({ devices }: { devices: Device[] }) {
   const local = useLocalCore();
   const qc = useQueryClient();
@@ -59,7 +55,6 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
         </Button>
       }
     >
-      {/* a flat section (D69): the device's settings in the faint well, nested lists on the surface */}
       <div className="space-y-4 rounded-xl bg-fill p-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Cpu className="size-4 text-muted" />
@@ -180,18 +175,12 @@ function PairedSettings({ device, shareDevice, keepRunning, onUnpair }: { device
   );
 }
 
-/** Hive5 Core's default and the choices offered (Core accepts 1…64; a larger stored value stays listed) */
 export const DEFAULT_MAX_RUNS = 2;
 export function maxRunsChoices(current: number): number[] {
   const base = Array.from({ length: 10 }, (_, i) => i + 1);
   return base.includes(current) ? base : [...base, current].sort((a, b) => a - b);
 }
 
-/**
- * D81: how many agent runs this computer takes at once (`runner.configure {maxConcurrentRuns}`,
- * stored in Hive5 Core's runner.json). One more is refused by the device as busy. Saving reconnects
- * the runner like a changed path; runs that are going keep going.
- */
 export function MaxRunsSetting({ current, enabled }: { current: number; enabled: boolean }) {
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -222,11 +211,6 @@ export function MaxRunsSetting({ current, enabled }: { current: number; enabled:
   );
 }
 
-/**
- * Local paths of the projects' repositories (PLQ-455, D36): one path per repository
- * (`runner.configure {repos}`); a project without repositories, an older server or an older Hive5
- * Core keep one path per project (`projects`), which is also the primary repository's fallback.
- */
 function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; enabled: boolean }) {
   const list = useProjects();
   const repos = useDeviceRepos();
@@ -326,7 +310,6 @@ function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; enabled: b
   );
 }
 
-/** Local Claude Code login (`claude auth status`); "Log in to Claude" runs `claude auth login` here (PLQ-587) */
 export function LocalClaude() {
   const status = useLocalClaude();
   const login = useClaudeLogin();
@@ -407,7 +390,6 @@ export function LocalClaude() {
   );
 }
 
-/** a terminal command with a copy button (the fallback when the app cannot do it itself) */
 function CommandLine({ command }: { command: string }) {
   return (
     <div className="flex items-center gap-2">
@@ -421,7 +403,6 @@ function CommandLine({ command }: { command: string }) {
 
 type PairStep = { kind: 'starting' } | { kind: 'confirm'; pairing: PairingStartResponse } | { kind: 'activating' } | { kind: 'error'; message: string };
 
-/** One-click pairing of this desktop: the app asks, the user confirms the code, the token goes to the keychain. */
 export function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { user } = useSession();
   const [step, setStep] = useState<PairStep>({ kind: 'starting' });
@@ -462,7 +443,6 @@ export function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void;
         else setStep({ kind: 'error', message: (err as Error).message });
       }
     })();
-    // runs once per dialog
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -518,7 +498,6 @@ export function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void;
 
 const SESSION_DOT: Record<LocalCoreSession['status'], 'working' | 'blocked' | 'done' | 'idle'> = { working: 'working', blocked: 'blocked', done: 'done', idle: 'idle', error: 'blocked' };
 
-/** Sessions of the local daemon (Hive5 runs on this device and local agents/terminals). */
 function LocalSessions() {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -627,7 +606,6 @@ function LocalSessions() {
 
 const LazyTerminal = lazy(() => import('./TerminalView').then((m) => ({ default: m.TerminalView })));
 
-/** Transcript (markdown) of an agent session kept by the local daemon. */
 function TranscriptDialog({ session, onClose }: { session: LocalCoreSession; onClose: () => void }) {
   const text = useQuery({ queryKey: [...runnerKeys.local, 'transcript', session.id], queryFn: () => platform.core.readTranscript(session.id) });
   return (
@@ -639,7 +617,6 @@ function TranscriptDialog({ session, onClose }: { session: LocalCoreSession; onC
   );
 }
 
-/** A terminal in one of the mapped project repositories (the daemon allows only those). */
 function NewTerminalDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (s: LocalCoreSession) => void }) {
   const runner = useLocalRunner(true);
   const projects = useProjects();

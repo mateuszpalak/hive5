@@ -12,7 +12,6 @@ const { t, rich } = marketplaceMessages;
 
 type Value = string | number | boolean | null;
 
-/** Values to send: only changed fields; secrets only when typed (null = clear). */
 export function settingsPatch(fields: SettingsFieldView[], initial: Record<string, unknown>, draft: Record<string, Value | undefined>): Record<string, Value> {
   const out: Record<string, Value> = {};
   for (const f of fields) {
@@ -28,7 +27,6 @@ export function settingsPatch(fields: SettingsFieldView[], initial: Record<strin
   return out;
 }
 
-/** Chat channels (not DMs) for `channel` settings. */
 function useChannelOptions(enabled: boolean) {
   return useQuery({
     queryKey: ['marketplace', 'channel-options'],
@@ -38,7 +36,6 @@ function useChannelOptions(enabled: boolean) {
   });
 }
 
-/** Settings of an installed provider or automation. App settings live in Settings → Integrations (PLQ-599). */
 export function SettingsForm({ kind, slug }: { kind: CatalogKind; slug: string }) {
   const { projects } = useSession();
   const q = useInstallationSettings(kind, slug, true);

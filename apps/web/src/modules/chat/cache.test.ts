@@ -30,7 +30,6 @@ describe('upsertInList', () => {
     const real = msg('real', '2026-01-01T00:00:03Z', { metadata: { clientId: 'k' } });
     const out = upsertInList(list, real);
     expect(out.map((m) => m.id)).toEqual(['a', 'real']);
-    // the WS echo of the same message is idempotent
     expect(upsertInList(out, real).map((m) => m.id)).toEqual(['a', 'real']);
   });
 });

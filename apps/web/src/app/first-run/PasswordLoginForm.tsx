@@ -5,7 +5,6 @@ import { passwordLoginErrorText } from './errors';
 import { firstRunMessages } from './messages';
 import { SecretInput } from './SecretInput';
 
-/** PLQ-527 (D50): sign in with e-mail + password (shown when `/auth/config` says `password: true`). */
 export function PasswordLoginForm({ onDone }: { onDone: () => Promise<void> | void }) {
   const { t } = firstRunMessages.useT();
   const [email, setEmail] = useState('');

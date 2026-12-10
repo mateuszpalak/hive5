@@ -17,19 +17,6 @@ import {
 import type { ModuleContext } from '../../sdk.ts';
 import { defaultGit, type GitRunner } from './workspace.ts';
 
-/**
- * Git plumbing of result reviews (PLQ-429). Nothing here touches the agent's branch, index or
- * files: a snapshot is the worktree written into a temporary index (`git add -A` honours
- * .gitignore and info/exclude) and turned into a commit that only a hidden ref points to.
- * Paths hidden with `skip-worktree` (the neutralised Claude settings) keep their HEAD content.
- * Diffs run with `--no-ext-diff --no-textconv` so repository config cannot run programs.
- *
- * PLQ-572 (D60 i1): a device run's worktree stays on the device. Its key on the server is
- * `device:<deviceId>:<path>` (`deviceWorkspace` in contracts); every method below sends such a
- * worktree's operation to the device (`review.git`, Hive5 Core does the same plumbing there) and
- * checks the answer. Callers do not need to know where the worktree is.
- */
-
 const IDENTITY = { GIT_AUTHOR_NAME: 'Hive5', GIT_AUTHOR_EMAIL: 'hive5@localhost', GIT_COMMITTER_NAME: 'Hive5', GIT_COMMITTER_EMAIL: 'hive5@localhost' } as const;
 const SAFE_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M'] as const;
 const SHA_RE = /^[0-9a-f]{40,64}$/;
@@ -39,13 +26,11 @@ export const MAX_FILE_PATCH_BYTES = 256 * 1024;
 export const MAX_TOTAL_PATCH_BYTES = 2 * 1024 * 1024;
 
 export interface WorktreeSnapshot {
-  /** HEAD of the worktree when the snapshot was taken */
   head: string;
   tree: string;
 }
 
 export class ReviewGitError extends Error {
-  /** `device-unavailable`: the worktree is on a device that is offline or too old (PLQ-572) */
   readonly code: 'not-a-repository' | 'missing-commit' | 'git-failed' | 'device-unavailable';
   constructor(code: ReviewGitError['code'], message: string) {
     super(message);
@@ -55,10 +40,8 @@ export class ReviewGitError extends Error {
 
 export const resultRef = (reviewId: string, name: string): string => `refs/hive/results/${reviewId}/${name}`;
 
-/** PLQ-572: sends a review's git operation to the device a worktree is on (the runners service) */
 export type DeviceReviewer = <T extends DeviceReviewOp>(deviceId: string, request: T & { cwd: string }) => Promise<DeviceReviewResult<T['op']>>;
 
-/** The device side of result reviews through the runners service (PLQ-572). */
 export function deviceReviewer(ctx: Pick<ModuleContext, 'services'>): DeviceReviewer {
   return async (deviceId, request) => {
     const runners: RunnersService | undefined = ctx.services.optional('runners');
@@ -74,7 +57,6 @@ export function deviceReviewer(ctx: Pick<ModuleContext, 'services'>): DeviceRevi
   };
 }
 
-/** `ReviewGit` that reaches device worktrees through the runners service. */
 export function reviewGitFor(ctx: Pick<ModuleContext, 'services'>): ReviewGit {
   return new ReviewGit(defaultGit, deviceReviewer(ctx));
 }
@@ -88,7 +70,6 @@ export class ReviewGit {
     this.#device = device;
   }
 
-  /** a device worktree (`device:<id>:<path>`) and the call that reaches it */
   #onDevice(cwd: string): { ask: <T extends DeviceReviewOp>(op: T) => Promise<DeviceReviewResult<T['op']>> } | null {
     const where = parseDeviceWorkspace(cwd);
     if (!where) return null;
@@ -97,7 +78,6 @@ export class ReviewGit {
     return { ask: (op) => device(where.deviceId, { ...op, cwd: where.cwd }) };
   }
 
-  /** a device worktree counts as a repository: the device checks it on every operation */
   isRepository(cwd: string): boolean {
     if (parseDeviceWorkspace(cwd)) return this.#device !== null;
     return existsSync(join(cwd, '.git'));
@@ -132,7 +112,6 @@ export class ReviewGit {
       .map((line) => line.slice(2));
   }
 
-  /** A commit of `tree` on top of `parent`, pinned by `ref` (kept out of every branch). */
   async commit(cwd: string, input: { tree: string; parent: string; message: string; ref: string }): Promise<string> {
     const dev = this.#onDevice(cwd);
     if (dev) return (await dev.ask({ op: 'commit', ...input })).sha;
@@ -220,11 +199,6 @@ export class ReviewGit {
     return { files: out, truncated: truncated || out.length < files.length };
   }
 
-  /**
-   * PLQ-572: the patches of a device diff, asked for in pages (one answer carries at most
-   * `DEVICE_REVIEW_LIMITS.pageBytes`); the device must answer the paths in the order asked.
-   * Returns the lookup `diff` uses per file (`null` = too large).
-   */
   #devicePatches(cwd: string, from: string, to: string, files: ResultFileChange[]): (paths: string[]) => Promise<string | null> {
     const dev = this.#onDevice(cwd)!;
     const wanted = files.filter((f) => !f.binary);
@@ -243,7 +217,6 @@ export class ReviewGit {
     };
   }
 
-  /** PLQ-431: the hunks of one path between two tree-ishes (commits or trees); `null` when it is too large. */
   async pathHunks(cwd: string, from: string, to: string, path: string): Promise<DiffHunk[] | null> {
     const dev = this.#onDevice(cwd);
     if (dev) {
@@ -255,10 +228,6 @@ export class ReviewGit {
     return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
   }
 
-  /**
-   * Make `tree` the next commit of the worktree's branch (the accepted version): the branch moves,
-   * the index follows, the files on disk are already that tree.
-   */
   async commitToBranch(cwd: string, input: { tree: string; message: string }): Promise<{ sha: string; branch: string }> {
     const dev = this.#onDevice(cwd);
     if (dev) return dev.ask({ op: 'commitToBranch', ...input });
@@ -272,7 +241,6 @@ export class ReviewGit {
     return { sha, branch };
   }
 
-  /** on a device: the person's own git credentials there; `env` (the org's GitHub token) never leaves the server */
   async push(cwd: string, branch: string, env: Record<string, string> = {}): Promise<void> {
     const dev = this.#onDevice(cwd);
     if (dev) return void (await dev.ask({ op: 'push', branch }));
@@ -310,7 +278,6 @@ function parseNameStatus(raw: string): Map<string, { change: ResultFileChangeKin
   return out;
 }
 
-/** `--numstat -z`: "<add>\t<del>\t<path>\0" or, for renames, "<add>\t<del>\t\0<old>\0<new>\0". */
 function parseNumstat(raw: string): Map<string, { additions: number; deletions: number; binary: boolean }> {
   const parts = raw.split('\0');
   const out = new Map<string, { additions: number; deletions: number; binary: boolean }>();
@@ -340,7 +307,6 @@ function mergeFileLists(
 
 const HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
-/** Hunks of one file's unified patch (the header lines before the first `@@` are skipped). */
 export function parseHunks(patch: string): DiffHunk[] {
   const hunks: DiffHunk[] = [];
   let current: DiffHunk | null = null;

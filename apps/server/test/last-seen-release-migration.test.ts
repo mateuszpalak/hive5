@@ -5,8 +5,6 @@ import { createDb, type Db } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/** D77: migration 034 marks people who signed in before "What's new" existed as having seen 0.1.0. */
-
 describe('last seen release migration (034 core)', () => {
   let url: string;
   let db: Db;
@@ -44,7 +42,6 @@ describe('last seen release migration (034 core)', () => {
     expect(await read(alreadySeen)).toEqual({ lastSeenRelease: '0.2.0' });
     expect(await read(neverSignedIn)).toBeUndefined();
 
-    // idempotent: a second run changes nothing
     const before = await db`SELECT user_id, settings, updated_at FROM user_settings ORDER BY user_id`;
     await db.unsafe(target!.sql);
     expect(await db`SELECT user_id, settings, updated_at FROM user_settings ORDER BY user_id`).toEqual(before);

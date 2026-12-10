@@ -10,7 +10,6 @@ vi.mock('@/shell', async () => ({
   api: { get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, projects: [{ id: 'p1', name: 'Shop' }] }),
   useServerCapability: () => true,
-  // the real row links to Settings through the router; here only its title, tab and summary matter
   ProjectOverrideRow: ({ title, tab, state, children }: { title: string; tab: string; state: string; children?: React.ReactNode }) => (
     <section aria-label={title} data-tab={tab}>
       {state === 'ready' ? children : state}

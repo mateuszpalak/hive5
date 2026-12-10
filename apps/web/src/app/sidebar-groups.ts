@@ -8,13 +8,6 @@ import { toast } from '@/ui';
 import { useSession } from './session';
 import { shellMessages } from './messages';
 
-/**
- * Idea U8: channel categories (Chat) and agent groups (Agents). Pure helpers over the group list
- * plus `useSidebarGroups(scope)`: the person's layout from the server, saved optimistically and kept in
- * sync across devices (`sidebar.layout.changed`).
- */
-
-/** pseudo-group of everything not in a group ("Channels" / "Other agents"); its collapsed state is stored like any group's */
 export const REST_GROUP = '__rest';
 
 export interface Arranged<T> {
@@ -22,7 +15,6 @@ export interface Arranged<T> {
   rest: T[];
 }
 
-/** Splits `items` into the groups (in each group's order) and the rest (in the given order). */
 export function arrangeGroups<T>(items: readonly T[], groups: readonly SidebarGroup[], idOf: (item: T) => string): Arranged<T> {
   const byId = new Map(items.map((it) => [idOf(it), it]));
   const placed = new Set<string>();
@@ -61,7 +53,6 @@ export function deleteGroup(groups: readonly SidebarGroup[], id: string): Sideba
   return groups.filter((g) => g.id !== id);
 }
 
-/** Moves a group to `index` (clamped). */
 export function moveGroup(groups: readonly SidebarGroup[], id: string, index: number): SidebarGroup[] {
   const from = groups.findIndex((g) => g.id === id);
   if (from < 0) return [...groups];
@@ -72,10 +63,6 @@ export function moveGroup(groups: readonly SidebarGroup[], id: string, index: nu
 
 export type ItemPlace = { before: string } | { after: string } | 'start' | 'end';
 
-/**
- * Puts an item into a group (`null` = out of every group) at `place`; a neighbour that is not in the
- * target group falls back to the end.
- */
 export function moveItem(groups: readonly SidebarGroup[], itemId: string, to: string | null, place: ItemPlace = 'end'): SidebarGroup[] {
   return groups.map((g) => {
     const items = g.items.filter((id) => id !== itemId);
@@ -91,7 +78,6 @@ export function moveItem(groups: readonly SidebarGroup[], itemId: string, to: st
   });
 }
 
-/** Moves an item one step up / down inside its group (no-op at the edges or outside groups). */
 export function nudgeItem(groups: readonly SidebarGroup[], itemId: string, delta: -1 | 1): SidebarGroup[] {
   return groups.map((g) => {
     const i = g.items.indexOf(itemId);
@@ -112,11 +98,8 @@ export interface SidebarGroupsApi {
   groups: SidebarGroup[];
   isCollapsed(id: string): boolean;
   setCollapsed(id: string, collapsed: boolean): void;
-  /** saves the person's own groups (the first edit copies the org default) */
   setGroups(next: SidebarGroup[] | ((current: SidebarGroup[]) => SidebarGroup[])): void;
-  /** drops the own groups: back to the org default */
   resetToDefault(): void;
-  /** admins: publish the current groups as the org default (`null` removes it) */
   publishDefault(groups: SidebarGroup[] | null): Promise<void>;
   canPublish: boolean;
 }
@@ -125,7 +108,6 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
   const { org, hasRole } = useSession();
   const qc = useQueryClient();
   const key = sidebarLayoutKey(org.id, scope);
-  // PLQ-421: a server without `sidebar-groups` → the plain sidebar, no failing request
   const supported = useServerCapability('sidebar-groups') !== false;
   const query = useQuery({
     queryKey: key,
@@ -133,7 +115,6 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
     enabled: supported,
     staleTime: 60_000,
   });
-  // another device / tab, or an admin publishing the org default
   useWsEvent('sidebar.layout.changed', (p) => {
     if (p.orgId === org.id && p.scope === scope) void qc.invalidateQueries({ queryKey: key });
   });
@@ -180,7 +161,6 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
       },
       canPublish: hasRole('admin'),
     };
-    // `save.mutate` is stable; the rest is derived from `layout`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, current, hasRole, scope, qc]);
 }

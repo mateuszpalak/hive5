@@ -20,7 +20,6 @@ export interface MessageListProps {
   actions: MessageActions;
   canWrite: boolean;
   canModerate: boolean;
-  /** "New" divider position */
   lastReadAt?: string | null;
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -29,19 +28,16 @@ export interface MessageListProps {
   header?: ReactNode;
   empty?: ReactNode;
   inThread?: boolean;
-  /** changes when the conversation changes (resets scroll) */
   resetKey: string;
 }
 
 const NEAR_BOTTOM_PX = 120;
-/** room left above a long reply that stops the follow (the sticky day label sits there) */
 const READ_FROM_TOP_PX = 44;
 
 function offsetIn(el: HTMLElement, node: Element): number {
   return node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
 }
 
-/** Scrollable message list: sticks to the bottom, loads older pages at the top, keeps the scroll anchor. */
 export function MessageList(props: MessageListProps) {
   const { messages, lookup, directory, actions, canWrite, canModerate, lastReadAt, hasMore, loadingMore, onLoadMore, highlightId, header, empty, inThread, resetKey } = props;
   const { user } = useSession();
@@ -53,21 +49,14 @@ export function MessageList(props: MessageListProps) {
   const prevFirstId = useRef<string | null>(null);
   const prevLastId = useRef<string | null>(null);
   const [showJump, setShowJump] = useState(false);
-  // U3: messages that arrived below while I read higher up
   const [unseen, setUnseen] = useState<Id[]>([]);
-  // agent reply that arrived while I followed the bottom: once it is taller than the view, the
-  // follow stops at its beginning so it reads from the top instead of yanking to its end
   const followReply = useRef<Id | null>(null);
-  // a smooth jump to the bottom is under way (its scroll events must not bring the button back)
   const jumping = useRef(0);
-  // the "New" divider is fixed when the conversation opens (messages arriving later are not "new")
   const anchor = useRef<{ key: string; id: string | null } | null>(null);
   if (anchor.current?.key !== resetKey) anchor.current = { key: resetKey, id: firstUnreadId(messages, user.id, lastReadAt) };
   const unreadFromId = anchor.current.id;
 
-  // PLQ-625: each day is its own block, so its sticky label stays inside it and the next day's label pushes it away
   const days = useMemo(() => groupByDay(buildRows(messages, { unreadFromId })), [messages, unreadFromId]);
-  // replies also sent to the channel: what their thread is about, unless the thread is right above
   const threadNotes = useMemo(() => {
     const notes = new Map<Id, string | null>();
     if (inThread) return notes;
@@ -91,7 +80,6 @@ export function MessageList(props: MessageListProps) {
     setUnseen([]);
   }, [resetKey]);
 
-  /** keep to the bottom unless the reply being followed would scroll past its own beginning */
   const follow = (el: HTMLDivElement) => {
     const id = followReply.current;
     const node = id ? el.querySelector(`[data-message-id="${CSS.escape(id)}"]`) : null;
@@ -114,7 +102,6 @@ export function MessageList(props: MessageListProps) {
     const first = messages[0]?.id ?? null;
     const last = messages.at(-1)?.id ?? null;
     if (prevFirstId.current && first !== prevFirstId.current && last === prevLastId.current) {
-      // older messages were prepended → keep the visual anchor
       el.scrollTop += el.scrollHeight - prevHeight.current;
     } else if (atBottom.current) {
       const lastMsg = messages.at(-1);
@@ -140,7 +127,6 @@ export function MessageList(props: MessageListProps) {
     prevLastId.current = last;
   }, [messages, user.id]);
 
-  // follow streaming text growth when at the bottom
   useEffect(() => {
     const el = scroller.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -154,7 +140,6 @@ export function MessageList(props: MessageListProps) {
     return () => ro.disconnect();
   }, []);
 
-  // scroll a highlighted message into view
   useEffect(() => {
     if (!highlightId) return;
     const node = scroller.current?.querySelector(`[data-message-id="${CSS.escape(highlightId)}"]`);
@@ -162,7 +147,6 @@ export function MessageList(props: MessageListProps) {
     if (node && el) {
       atBottom.current = false;
       followReply.current = null;
-      // a long message opened from a link starts at its beginning
       if ((node as HTMLElement).offsetHeight > el.clientHeight * 0.8) el.scrollTop = offsetIn(el, node) - READ_FROM_TOP_PX;
       else node.scrollIntoView({ block: 'center' });
       setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight >= NEAR_BOTTOM_PX);

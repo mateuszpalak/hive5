@@ -5,7 +5,6 @@ import { HttpError } from '../../sdk.ts';
 import type { CanvasServiceImpl } from './service.ts';
 import type { CanvasAgentToolsInput } from './types.ts';
 
-/** `canvas_append` (CANVAS_MCP_TOOLS.append). */
 export const CANVAS_APPEND_TOOL = CANVAS_MCP_TOOLS.append;
 
 const ok = (value: unknown): ToolResult => ({ content: JSON.parse(JSON.stringify(value ?? null)) as never });
@@ -17,11 +16,6 @@ function summary(c: CanvasDocument) {
   return { channelId: c.channelId, title: c.title, revision: c.revision, updatedAt: c.updatedAt, updatedBy: c.updatedBy };
 }
 
-/**
- * Agent tools of the channel canvas. The run acts for `actingUserId`: reads need their read access
- * to the channel, writes their write access (archived channels are read-only). Writes are recorded
- * as the agent.
- */
 export function buildCanvasTools(service: CanvasServiceImpl, input: CanvasAgentToolsInput): ToolDefinition[] {
   const agent: Actor = { kind: 'agent', id: input.agentId };
 

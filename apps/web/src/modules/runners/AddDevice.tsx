@@ -9,7 +9,6 @@ import { addDeviceMessages } from './add-device.messages';
 
 const { t } = addDeviceMessages;
 
-/** PLQ-577 (D60): where the desktop app is downloaded (the landing page's download section). */
 export const DESKTOP_DOWNLOAD_URL = 'https://hive5.run/#get';
 
 const hiddenKey = (orgId: string, userId: string) => `hive5.addDeviceHidden.${orgId}.${userId}`;
@@ -24,26 +23,17 @@ function readHidden(key: string): boolean {
 function writeHidden(key: string): void {
   try {
     window.localStorage.setItem(key, '1');
-  } catch {
-    // private mode / blocked storage: the card simply shows again
-  }
+  } catch {}
 }
 
-/** the SSH host stored with the first-run offer (`hostRunnerOffer` from '@/shell'), if any */
 function offeredSshHost(): string | undefined {
   return hostRunnerOffer()?.sshHost;
 }
 
-/** Own devices that are not revoked (c1: only these run the person's agents). */
 export function ownDevices(devices: readonly Device[], userId: string): Device[] {
   return devices.filter((d) => d.ownerId === userId && !d.revokedAt);
 }
 
-/**
- * The signed-in person's own devices (D60, c1). `null` while loading or when the server has no
- * runners module (then nothing about devices is shown). Shares the device list's cache prefix, so
- * pairing or revoking a device refreshes it.
- */
 export function useMyDevices(): Device[] | null {
   const { org, user } = useSession();
   const q = useQuery({
@@ -52,7 +42,7 @@ export function useMyDevices(): Device[] | null {
       try {
         return (await api.get<DevicesResponse>('/api/runners/devices')).devices;
       } catch {
-        return null; // runners module not installed
+        return null;
       }
     },
     staleTime: 30_000,
@@ -60,7 +50,6 @@ export function useMyDevices(): Device[] | null {
   return q.data ? ownDevices(q.data, user.id) : null;
 }
 
-/** The two ways to add a device: the desktop app (or this computer, in the app) and "Add server (VPS)". */
 export function AddDeviceActions({ size = 'sm' }: { size?: 'sm' | 'md' }) {
   const navigate = useNavigate();
   const desktop = platform.kind === 'desktop';
@@ -83,10 +72,6 @@ export function AddDeviceActions({ size = 'sm' }: { size?: 'sm' | 'md' }) {
   );
 }
 
-/**
- * D60 (a1), PLQ-577: inline under a run that cannot start because the person has no device
- * ("no_device"): one line and the two ways to add one. Renders nothing when the person has a device.
- */
 export function NoDeviceHint({ className }: { className?: string }) {
   const mine = useMyDevices();
   if (!mine || mine.length > 0) return null;
@@ -111,11 +96,6 @@ function Option({ icon, title, help, action }: { icon: ReactNode; title: string;
   );
 }
 
-/**
- * D60 (a1, h3), PLQ-577: "Add a device" for a person without any device of their own (the
- * dashboard). The desktop app, "Add server (VPS)" and, for admins, this server's host as their
- * runner (open right after the first admin was created). Hidden per person once dismissed.
- */
 export function AddDeviceCard({ className }: { className?: string }) {
   const { org, user, hasRole } = useSession();
   const mine = useMyDevices();
@@ -126,12 +106,10 @@ export function AddDeviceCard({ className }: { className?: string }) {
   const [hidden, setHidden] = useState(() => readHidden(hiddenKey(org.id, user.id)));
   const [hostOpen, setHostOpen] = useState(fresh && admin);
   const hasDevice = Boolean(mine && mine.length > 0);
-  // PLQ-580: the host steps stay on screen after the host connects (the provider login comes next)
   const [keepHost, setKeepHost] = useState(false);
   useEffect(() => {
     if (admin && hostOpen && mine && !hasDevice) setKeepHost(true);
   }, [admin, hostOpen, mine, hasDevice]);
-  // the offer is shown once: a device was added, or the person saw it
   useEffect(() => {
     if (fresh && hasDevice) clearHostRunnerOffer();
   }, [fresh, hasDevice]);
@@ -158,7 +136,6 @@ export function AddDeviceCard({ className }: { className?: string }) {
     setHidden(true);
   };
   return (
-    // docs/DESIGN.md: the quiet card (D70): the faint stroke, no fill; the ways to add a device are faint wells (`bg-fill`)
     <section className="card-quiet mb-4 sm:mb-5" data-testid="add-device-card">
       <div className={cn('space-y-4 p-4', className)}>
         <div className="flex items-start gap-3">

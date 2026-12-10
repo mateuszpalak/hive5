@@ -56,7 +56,7 @@ describe('github plugin', () => {
   it('resolves the repository from input, project mapping and default', () => {
     expect(resolveRepo(settings, { repo: 'x/y' })).toBe('x/y');
     expect(resolveRepo(settings, { projectId: 'proj-1' })).toBe('acme/web');
-    expect(resolveRepo(settings, { projectId: 'other' })).toBe('acme/web'); // single mapping
+    expect(resolveRepo(settings, { projectId: 'other' })).toBe('acme/web');
     const many = settingsSchema.parse({
       token: 't',
       repos: [

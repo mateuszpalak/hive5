@@ -16,14 +16,12 @@ export interface PlanStep {
   version: string;
   action: PlanAction;
   fromVersion: string | null;
-  /** null for the item the user asked for */
   requiredBy: { kind: CatalogKind; slug: string } | null;
   entry: CatalogVersion;
 }
 
 export type ResolveErrorCode = 'missing' | 'conflict' | 'unavailable';
 
-/** PLQ-490: the reason as a message key (`ref`) for the reader's language; `message` is its English text. */
 export class ResolveError extends Error {
   override name = 'ResolveError';
   readonly code: ResolveErrorCode;
@@ -35,7 +33,6 @@ export class ResolveError extends Error {
   }
 }
 
-/** `app` references may point to a provider (e.g. claude). */
 export function resolveRefKind(index: CatalogIndex, kind: CatalogKind, slug: string): CatalogKind {
   if (kind === 'app' && !index.has('app', slug) && index.has('provider', slug)) return 'provider';
   return kind;
@@ -45,13 +42,6 @@ export function isInstallable(v: CatalogVersion): boolean {
   return !(v.manifest.kind === 'provider' && v.manifest.provider.status === 'coming_soon');
 }
 
-/**
- * Plan installing (or updating) `root` together with its dependencies, dependencies first.
- * - already installed dependencies that satisfy the range are kept (`keep`);
- * - an installed dependency that is too old is updated to the highest satisfying version;
- * - a dependency would never be downgraded implicitly (→ `conflict`);
- * - dependency cycles are tolerated (each item appears once).
- */
 export function planInstall(index: CatalogIndex, installed: ReadonlyMap<string, InstalledRef>, root: { kind: CatalogKind; slug: string; version?: string }): PlanStep[] {
   const steps: PlanStep[] = [];
   const planned = new Map<string, PlanStep>();
@@ -83,7 +73,6 @@ export function planInstall(index: CatalogIndex, installed: ReadonlyMap<string, 
     } else if (current && semver.satisfies(current.version, range)) {
       chosen = versions.find((v) => v.version === current.version) ?? null;
       if (!chosen) {
-        // installed version vanished from the catalog: keep it, nothing to recurse into
         const step: PlanStep = { kind, slug, version: current.version, action: 'keep', fromVersion: current.version, requiredBy, entry: versions[0]! };
         planned.set(key, step);
         steps.push(step);
@@ -123,7 +112,6 @@ export interface InstalledWithDeps {
   explicit: boolean;
 }
 
-/** Installed items that depend on (kind, slug). */
 export function dependentsOf(index: CatalogIndex, installed: readonly InstalledWithDeps[], target: { kind: CatalogKind; slug: string }): InstalledWithDeps[] {
   return installed.filter((i) => {
     if (i.kind === target.kind && i.slug === target.slug) return false;
@@ -133,10 +121,6 @@ export function dependentsOf(index: CatalogIndex, installed: readonly InstalledW
   });
 }
 
-/**
- * Implicitly installed items (explicit = false) that nothing installed depends on any more:
- * removed after an uninstall ("autoremove"). Iterates until stable.
- */
 export function orphans(index: CatalogIndex, installed: readonly InstalledWithDeps[]): InstalledWithDeps[] {
   let remaining = [...installed];
   const removed: InstalledWithDeps[] = [];
@@ -148,7 +132,6 @@ export function orphans(index: CatalogIndex, installed: readonly InstalledWithDe
   }
 }
 
-/** Changelog entries newer than `installed` (newest first), from the latest version's manifest. */
 export function changelogSince(latest: CatalogVersion, installed: string | null): { version: string; date?: string; notes: string }[] {
   return latest.manifest.changelog
     .filter((c) => !installed || semver.gt(c.version, installed))

@@ -10,11 +10,6 @@ import { formatUserCode } from './pairing';
 
 const { t } = pairCodeMessages;
 
-/**
- * The device that showed up since `devices` was first loaded and belongs to `userId`: a machine
- * paired while the steps below were on screen (approved here, in another tab or on another
- * computer). `approvedId` wins: the device the approval in this view returned.
- */
 export function useNewOwnDevice(devices: readonly Device[] | undefined, userId: string, approvedId: string | null): Device | null {
   const known = useRef<Set<string> | null>(null);
   if (known.current === null && devices) known.current = new Set(devices.map((d) => d.id));
@@ -25,13 +20,6 @@ export function useNewOwnDevice(devices: readonly Device[] | undefined, userId: 
   return list.find((d) => d.ownerId === userId && !d.revokedAt && !seen.has(d.id)) ?? null;
 }
 
-/**
- * PLQ-586 (D64 c1): pair a machine with a command that carries **no secret**. runner.sh (or
- * `hive5-core pair`) asks the server for a device code and prints an "Approve in Hive5" link and the
- * code; the signed-in person approves it (`ApprovePairingDialog`: name, system, address, retyped
- * code) and the device is theirs. Used by "Add server (VPS)" in the browser and by the host card.
- * `onOnline` fires once the new device is online.
- */
 export function PairByCodeSteps({ command, onOnline }: { command: string; onOnline: (device: Device) => void }) {
   const { user } = useSession();
   const devices = useDevices();
@@ -40,7 +28,6 @@ export function PairByCodeSteps({ command, onOnline }: { command: string; onOnli
   const [checking, setChecking] = useState<string | null>(null);
   const device = useNewOwnDevice(devices.data, user.id, approvedId);
 
-  // the approval may happen in another tab: look again until the device is online
   const refetch = devices.refetch;
   const online = device?.online === true;
   useEffect(() => {
@@ -100,9 +87,7 @@ export function PairByCodeSteps({ command, onOnline }: { command: string; onOnli
       {checking && (
         <ApprovePairingDialog
           code={checking}
-          // typed by the person from the machine's screen: no retyping
           requireRetype={false}
-          // the person started this flow and ran the command on their own machine
           ownMachine
           onClose={() => setChecking(null)}
           onApproved={(d) => {

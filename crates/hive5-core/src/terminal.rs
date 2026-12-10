@@ -1,7 +1,3 @@
-//! Terminal sessions (docs/HIVE5-CORE.md §7): a PTY (`portable-pty`), a `vt100` screen model,
-//! coalesced live output to attachments, attention status from output activity and periodic
-//! screen snapshots.
-
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -32,7 +28,6 @@ const FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 const QUIET_AFTER: Duration = Duration::from_secs(2);
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(5);
 
-/// Captures OSC window titles (vt100 reports them through callbacks).
 #[derive(Default)]
 struct TitleCb {
     title: String,
@@ -65,7 +60,6 @@ pub struct Terminal {
     kill_reason: Mutex<Option<String>>,
 }
 
-/// argv of a terminal: the requested command, else the user's shell.
 pub fn resolve_command(spec: &TerminalSessionSpec, env: &HashMap<String, String>) -> Vec<String> {
     if let Some(c) = spec.command.as_ref().filter(|c| !c.is_empty()) {
         return c.clone();
@@ -108,7 +102,6 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
     drop(pair.slave);
     let pid = child.process_id();
     if let (Some(procs), Some(pid)) = (cg.procs.as_deref(), pid) {
-        // portable-pty has no pre-exec hook: the shell joins its cgroup right after the spawn
         if let Err(e) = crate::cgroup::Cgroups::join_pid(procs, pid) {
             tracing::warn!(session = %s.id, error = %e, "terminal could not join its cgroup");
         }
@@ -209,7 +202,6 @@ async fn pump(
             }
         }
         if let Some(status) = exit_status.clone() {
-            // drain what the reader still has (EOF follows the exit shortly)
             let deadline = Instant::now() + Duration::from_millis(500);
             while !reader_done {
                 match tokio::time::timeout_at(deadline, chunks.recv()).await {
@@ -227,7 +219,6 @@ async fn pump(
 }
 
 impl Terminal {
-    /// Append output; true when the pending buffer should be flushed now.
     fn push_output(&self, bytes: &[u8]) -> bool {
         let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
         vt.pending.extend_from_slice(bytes);
@@ -235,7 +226,6 @@ impl Terminal {
         vt.pending.len() >= FLUSH_BYTES
     }
 
-    /// Feed pending bytes to the screen model and stream them to attachments (one outputSeq).
     fn flush(&self) {
         let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
         if vt.pending.is_empty() {
@@ -251,7 +241,6 @@ impl Terminal {
             let line =
                 ConnHandle::notification_line("terminal.output", json!({"attachmentId": aid, "sessionId": self.s.id, "outputSeq": seq, "dataBase64": b64}));
             if !conn.send_capped(line, OUTBOUND_CAP) {
-                // too slow: detach; the client re-attaches and gets a fresh snapshot
                 self.s.remove_attachment(&aid);
                 conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(&aid);
                 conn.notify("session.detached", json!({"attachmentId": aid, "sessionId": self.s.id, "reason": DetachReason::Slow}));
@@ -350,7 +339,6 @@ impl Terminal {
         Ok(())
     }
 
-    /// TERM (or KILL) the process group, KILL after 5 s; resolves when the process exited.
     pub async fn kill(&self, signal: &str, reason: &str) {
         if self.is_exited() {
             return;
@@ -397,8 +385,6 @@ impl Terminal {
         }
     }
 
-    /// Flush pending output, take a snapshot and register the attachment atomically (no output
-    /// is lost or duplicated between the snapshot and the live stream).
     pub fn attach_snapshot(&self, register: impl FnOnce()) -> CoreScreen {
         self.flush();
         let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
@@ -423,7 +409,6 @@ fn signal_pty_group(pid: u32, sig: &str) {
     let _ = (pid, sig);
 }
 
-/// Visible rows (trailing spaces trimmed), preceded by up to `scrollback` history lines.
 fn screen_lines(parser: &mut Parser, scrollback: usize) -> Vec<String> {
     let (rows, cols) = parser.screen().size();
     let mut out = Vec::new();
@@ -443,7 +428,6 @@ fn screen_lines(parser: &mut Parser, scrollback: usize) -> Vec<String> {
     out
 }
 
-/// Screen of an exited terminal (from `screen.txt`).
 pub fn saved_screen(dir: &Path, ti: &CoreTerminalInfo) -> CoreScreen {
     let text = std::fs::read_to_string(dir.join("screen.txt")).unwrap_or_default();
     CoreScreen {
@@ -456,7 +440,6 @@ pub fn saved_screen(dir: &Path, ti: &CoreTerminalInfo) -> CoreScreen {
     }
 }
 
-/// Named keys of `terminal.input {keys}`.
 pub fn key_bytes(name: &str) -> Option<&'static [u8]> {
     Some(match name {
         "Enter" => b"\r",
@@ -521,7 +504,6 @@ mod tests {
         env.insert("SHELL".to_string(), "/bin/bash".to_string());
         let spec = TerminalSessionSpec { command: Some(vec!["htop".into()]), ..Default::default() };
         assert_eq!(resolve_command(&spec, &env), vec!["htop"]);
-        // the default shell: $SHELL (else /bin/sh) on unix, PowerShell on Windows whatever $SHELL says
         let (with_shell, without) = if cfg!(windows) { ("powershell", "powershell") } else { ("/bin/bash", "/bin/sh") };
         assert_eq!(resolve_command(&TerminalSessionSpec::default(), &env), vec![with_shell]);
         assert_eq!(resolve_command(&TerminalSessionSpec::default(), &HashMap::new()), vec![without]);

@@ -3,18 +3,8 @@ import type { AppContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';
 
-/**
- * Tools of the integrations (app plugins: github, linear, sentry …) assigned to an agent.
- *
- * The marketplace module owns installations and their encrypted settings, so we prefer its
- * `getAppTools({ orgId, slug })` (decrypted settings, enabled check). Both it and
- * `getInstalledItem` are looked up at call time; without the marketplace module the app plugin
- * is loaded directly with empty settings (useful for apps that need no configuration).
- */
-
 export interface AppToolsResult {
   tools: ToolDefinition[];
-  /** apps assigned to the agent but not installed / failing to load (shown in the transcript) */
   unavailable: { slug: string; reason: string }[];
 }
 
@@ -45,8 +35,6 @@ export async function loadAppTools(ctx: ModuleContext, input: { orgId: Id; apps:
           unavailable.push({ slug, reason: 'the app is not installed or is turned off' });
           continue;
         }
-        // automations' integration loader merges the project ↔ repo / Sentry project mapping into the
-        // app settings; fall back to the marketplace's plain installation settings
         const automations = ctx.services.optional('automations');
         const mapped = automations ? await automations.appTools(input.orgId, [slug]).catch(() => []) : [];
         const list = mapped.length > 0 ? mapped : await marketplace.getAppTools({ orgId: input.orgId, slug });

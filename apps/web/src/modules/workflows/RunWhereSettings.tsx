@@ -8,10 +8,6 @@ import { workflowsMessages } from './messages';
 
 const { t: tr } = workflowsMessages;
 
-/**
- * PLQ-574 (D60, b2): the workflow's "Where to run" for automatic starts. Minimal: one select of
- * the author's devices (the polished settings come with PLQ-577).
- */
 export function RunWhereDialog({
   open,
   onClose,

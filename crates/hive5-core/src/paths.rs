@@ -1,10 +1,6 @@
-//! State directory and socket locations (docs/HIVE5-CORE.md §2.3). Same rules as the TypeScript
-//! `defaultSocketPath()` / `defaultStateDir()`.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// Environment snapshot used to resolve paths (testable without touching the process env).
 #[derive(Debug, Clone, Default)]
 pub struct PathEnv {
     pub vars: HashMap<String, String>,
@@ -38,13 +34,10 @@ pub fn default_state_dir(env: &PathEnv) -> PathBuf {
     base.join("hive5-core")
 }
 
-/// Socket path. `state_overridden` = the state dir was given explicitly (`--state-dir`), which,
-/// like `HIVE5_CORE_STATE_DIR`, makes the socket default to `<state>/run/hive5-core.sock`.
 pub fn default_socket(env: &PathEnv, state_dir: &Path, state_overridden: bool) -> PathBuf {
     if let Some(s) = env.get("HIVE5_CORE_SOCKET") {
         return PathBuf::from(s);
     }
-    // Windows: a per-user named pipe, same name as `defaultSocketPath()` (TS) and the desktop app
     if cfg!(windows) && !state_overridden && env.get("HIVE5_CORE_STATE_DIR").is_none() {
         let user = env.get("USERNAME").unwrap_or("user");
         return PathBuf::from(format!(r"\\.\pipe\hive5-core-{user}"));
@@ -57,7 +50,6 @@ pub fn default_socket(env: &PathEnv, state_dir: &Path, state_overridden: bool) -
     state_dir.join("run/hive5-core.sock")
 }
 
-/// Resolved locations of one daemon instance.
 #[derive(Debug, Clone)]
 pub struct Paths {
     pub state: PathBuf,
@@ -109,7 +101,6 @@ impl Paths {
     pub fn downloads(&self) -> PathBuf {
         self.state.join("downloads")
     }
-    /// git worktrees of device runs that share a project with another active run
     pub fn worktrees(&self) -> PathBuf {
         self.state.join("worktrees")
     }
@@ -119,8 +110,6 @@ impl Paths {
     pub fn homes(&self) -> PathBuf {
         self.state.join("homes")
     }
-    /// Root of the per-session exchange dirs of run-as sessions (mcp.json, prompt file, permission
-    /// socket): traversable for session uids, unlike `sessions/` which stays daemon-only.
     pub fn session_runs(&self) -> PathBuf {
         self.state.join("srun")
     }
@@ -130,13 +119,11 @@ impl Paths {
     pub fn uids_json(&self) -> PathBuf {
         self.state.join("uids.json")
     }
-    /// Short socket dir used when a per-session socket path would be too long for `sun_path`.
     pub fn short_sockets(&self) -> PathBuf {
         self.state.join("run/p")
     }
 }
 
-/// Max usable `sun_path` length (bytes, without the trailing NUL).
 pub const MAX_SOCKET_PATH: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
 
 pub fn check_socket_path(path: &Path) -> Result<(), String> {

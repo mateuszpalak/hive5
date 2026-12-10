@@ -33,16 +33,9 @@ export const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode
   section('mcp', '/knowledge/mcp', <Plug />),
 ];
 
-/**
- * The Knowledge section's one width (D69): the header and the tabs keep it on every tab, so the title
- * never jumps. Since D78 it is the centered `wide` column every list page uses (Agents, Workflows,
- * Automations); the narrower tabs left-align their column inside it (`KNOWLEDGE_CONTENT` + a max width).
- */
 export const KNOWLEDGE_WIDTH: PageWidth = 'wide';
-/** the frame of a narrower tab's content: the section's width and padding; put a `max-w-*` column inside */
 export const KNOWLEDGE_CONTENT = 'mx-auto w-full max-w-6xl p-4 sm:p-6';
 
-/** Header + the section's tabs (Documents, Code, My memory, Project rules, MCP; D59), shared by every knowledge page. */
 export function KnowledgeHeader({ section, title, description, actions }: { section: Section; title?: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   const items: NavTabItem<Section>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: s.to }));
   return (
@@ -101,7 +94,6 @@ export function TagList({ tags, onClick }: { tags: string[]; onClick?: (tag: str
   );
 }
 
-/** Search snippet with **highlights**. */
 export function Highlight({ text, className }: { text: string; className?: string }) {
   return (
     <span className={className}>
@@ -118,7 +110,6 @@ export function Highlight({ text, className }: { text: string; className?: strin
   );
 }
 
-/** Chips input for tags (Enter / comma adds, Backspace removes the last one). */
 export function TagsInput({ value, onChange, id }: { value: string[]; onChange: (tags: string[]) => void; id?: string }) {
   const [draft, setDraft] = useState('');
   const commit = () => {
@@ -157,7 +148,6 @@ export function TagsInput({ value, onChange, id }: { value: string[]; onChange: 
   );
 }
 
-/** Dialog to find a document (used for linking). */
 export function DocPickerDialog({
   open,
   onClose,
@@ -217,10 +207,6 @@ export function DocPickerDialog({
   );
 }
 
-/**
- * Intercept clicks on in-app links inside rendered markdown (e.g. /knowledge/doc/<id>) so they
- * use the router instead of a full page load (important in the desktop/mobile shell).
- */
 export function useInternalLinkHandler(): (e: MouseEvent<HTMLElement>) => void {
   const navigate = useNavigate();
   return (e) => {
@@ -232,7 +218,6 @@ export function useInternalLinkHandler(): (e: MouseEvent<HTMLElement>) => void {
   };
 }
 
-/** Current search params as strings. */
 export function useSearchParams(): Record<string, string | undefined> {
   const search = useRouterState({ select: (s): Record<string, unknown> => s.location.search });
   return useMemo(() => {
@@ -242,7 +227,6 @@ export function useSearchParams(): Record<string, string | undefined> {
   }, [search]);
 }
 
-/** Related docs (links / backlinks) as a small grouped list (D69); the whole row opens the doc. */
 export function DocMiniList({ docs, empty, onOpen, label }: { docs: DocSummary[]; empty: string; onOpen: (id: string) => void; label?: string }) {
   if (docs.length === 0) return <p className="text-sm text-muted">{empty}</p>;
   return (
@@ -255,14 +239,12 @@ export function DocMiniList({ docs, empty, onOpen, label }: { docs: DocSummary[]
   );
 }
 
-/** a small sentence-case heading above a block (like a `ListGroup` label) */
 export function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
   return <h2 className={cn('pb-2 text-xs font-medium text-muted', className)}>{children}</h2>;
 }
 
 export { ListSection } from '@/ui';
 
-/** Autosizing textarea ref helper. */
 export function useAutosize(value: string) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {

@@ -32,16 +32,6 @@ import type { RunPayer, RunPayerRule } from './payer.ts';
 import type { Handoff, HandoffSource, HandoffStatus, TeamLimitsResponse, TeamMemberLimits, TeamSettings } from './team.ts';
 import { conforms, droppable, idSchema, isoDateSchema, knownKindArray, tolerantEnum, unvalidatedObject } from './wire-schema.ts';
 
-/**
- * PLQ-422. Response schemas of the high-value endpoints. `@hive/contracts` is the single source:
- * the web client parses with these (`api.get(path, schema)`), the server builds the same types
- * (`satisfies`), and `conforms<T>()` ties each schema to its interface at compile time.
- *
- * Tolerance (see wire-schema.ts): loose objects; unknown enum values fall back to the value in the
- * comment next to the field: always the one that offers the fewest actions.
- */
-
-/** a value list that names every member of `U` (`exhaustive<U>()([...] as const)` fails tsc when one is missing) */
 function exhaustive<U extends string>() {
   return <const L extends readonly [U, ...U[]]>(list: L & ([Exclude<U, L[number]>] extends [never] ? unknown : { missing: Exclude<U, L[number]> })): L => list;
 }
@@ -71,12 +61,10 @@ export const orgWithRoleSchema = conforms<OrgWithRole>()(
     name: z.string().max(500),
     slug: z.string().max(200),
     createdAt: isoDateSchema,
-    /** unknown role → member (the least privilege) */
     role: tolerantEnum(['member', 'admin', 'owner'], 'member'),
   }),
 );
 
-/** GET /api/me */
 export const meResponseSchema = conforms<MeResponse>()(
   z.looseObject({
     user: userSchema,
@@ -85,12 +73,10 @@ export const meResponseSchema = conforms<MeResponse>()(
   }),
 );
 
-/** GET /auth/config */
 export const authConfigResponseSchema = conforms<AuthConfigResponse>()(
   z.looseObject({
     google: z.boolean(),
     devLogin: z.boolean(),
-    /** PLQ-523: absent on older servers */
     password: z.boolean().default(false),
     version: z.string().max(80),
   }),
@@ -116,7 +102,6 @@ const attachmentSchema = conforms<Attachment>()(
   }),
 );
 
-/** unknown author kind → system (rendered as a system note, never as a person) */
 export const actorSchema = z
   .looseObject({ kind: z.string().max(40), id: idSchema.optional() })
   .transform((a): Actor => ((a.kind === 'user' || a.kind === 'agent') && a.id ? { kind: a.kind, id: a.id } : { kind: 'system' }));
@@ -141,14 +126,12 @@ const messageShape = {
 
 export const messageSchema = conforms<Message>()(z.looseObject(messageShape));
 
-/** A message as /api/chat returns it (plus the time of the last thread reply). */
 export type ChatMessageView = Message & { lastReplyAt?: string | null };
 
 export const chatMessageSchema = conforms<ChatMessageView>()(z.looseObject({ ...messageShape, lastReplyAt: nullableDate.optional() }));
 
 export type ChatChannelMemberRole = 'owner' | 'member';
 
-/** Channel as /api/chat returns it (sidebar, browse, header). */
 export interface ChatChannelView extends Channel {
   isDefault: boolean;
   isMember: boolean;
@@ -158,13 +141,9 @@ export interface ChatChannelView extends Channel {
   mentions: number;
   lastMessageAt: string | null;
   memberCount: number;
-  /** all members, only for dm / group_dm (used to render the conversation name) */
   members?: Mention[];
-  /** v3 (PLAN §15.1 p.6): my effective notification level (explicit or the default for the kind) */
   notificationLevel?: 'all' | 'mentions' | 'none';
-  /** v3: true when the level was chosen by me (false = default for the kind) */
   notificationLevelExplicit?: boolean;
-  /** D71: the newest top-level message (sidebar preview); only in GET /channels, null when there is none */
   lastMessage?: ChatLastMessage | null;
 }
 
@@ -173,7 +152,6 @@ export const chatChannelSchema = conforms<ChatChannelView>()(
     id: idSchema,
     orgId: idSchema,
     projectId: nullableId,
-    /** unknown kind → private (shown to members only, never as a public channel) */
     kind: tolerantEnum(['public', 'private', 'dm', 'group_dm'], 'private'),
     name: z.string().max(500),
     topic: z.string().max(4000),
@@ -184,12 +162,10 @@ export const chatChannelSchema = conforms<ChatChannelView>()(
     ttlDays: z.number().nullable().optional(),
     expiresAt: nullableDate.optional(),
     lastActivityAt: nullableDate.optional(),
-    /** unknown reason → manual */
     archiveReason: tolerantEnum(['manual', 'ttl'], 'manual').nullable().optional(),
     templateSlug: z.string().max(200).nullable().optional(),
     isDefault: z.boolean(),
     isMember: z.boolean(),
-    /** unknown role → member */
     myRole: tolerantEnum(['owner', 'member'], 'member').nullable(),
     lastReadAt: nullableDate,
     unread: z.number().int().nonnegative(),
@@ -197,10 +173,8 @@ export const chatChannelSchema = conforms<ChatChannelView>()(
     lastMessageAt: nullableDate,
     memberCount: z.number().int().nonnegative(),
     members: z.array(mentionSchema).optional(),
-    /** unknown level → mentions (the default for channels) */
     notificationLevel: tolerantEnum(['all', 'mentions', 'none'], 'mentions').optional(),
     notificationLevelExplicit: z.boolean().optional(),
-    /** a preview the client cannot read is dropped (the row shows without it), never a failed list */
     lastMessage: droppable(
       z
         .looseObject({
@@ -215,13 +189,11 @@ export const chatChannelSchema = conforms<ChatChannelView>()(
   }),
 );
 
-/** GET /api/chat/channels, GET /api/chat/channels/browse */
 export interface ChatChannelsResponse {
   channels: ChatChannelView[];
 }
 export const chatChannelsResponseSchema = conforms<ChatChannelsResponse>()(z.looseObject({ channels: z.array(chatChannelSchema) }));
 
-/** GET /api/chat/channels/:id/messages */
 export interface ChatMessagesPage {
   messages: ChatMessageView[];
   hasMore: boolean;
@@ -232,7 +204,6 @@ const statusLineSchema = conforms<AgentStatusLine>()(
   z.looseObject({ emoji: z.string().max(64).nullable(), text: z.string().max(1000), expiresAt: nullableDate, setAt: isoDateSchema, runId: nullableId }),
 );
 
-/** PLQ-562: an unknown mode → `none` (the narrowest: the UI does not claim more access than there is) */
 const networkModeSchema = tolerantEnum(AGENT_NETWORK_MODES, 'none');
 const agentNetworkWireSchema = conforms<AgentNetworkSetting>()(z.object({ mode: networkModeSchema, extraDomains: z.array(z.string().max(260)).max(200) }));
 const runNetworkWireSchema = conforms<AgentRunNetwork>()(
@@ -241,9 +212,7 @@ const runNetworkWireSchema = conforms<AgentRunNetwork>()(
     access: networkModeSchema,
     restricted: z.boolean(),
     entries: z.number().int().nonnegative(),
-    /** an unknown reason → the generic one (the UI still says the run got less) */
     downgraded: tolerantEnum(['extra_domains_not_permitted', 'full_access_not_permitted'], 'extra_domains_not_permitted').nullable(),
-    /** PLQ-577 (D60, b1): restricted because the run started unattended */
     forced: z.boolean().optional(),
   }),
 );
@@ -263,14 +232,11 @@ export const agentDetailsSchema = conforms<AgentDetails>()(
     provider: z.string().max(200),
     skills: z.array(z.string().max(200)),
     apps: z.array(z.string().max(200)),
-    /** unknown mode → read_only (the narrowest) */
     permissions: tolerantEnum(['read_only', 'ask_first', 'full'], 'read_only'),
     knowledgeScope: unvalidatedObject<KnowledgeScopeRef>(),
     authorId: nullableId,
     version: z.string().max(80),
-    /** unknown source → custom */
     source: tolerantEnum(['marketplace', 'custom'], 'custom'),
-    /** unknown status → idle */
     status: tolerantEnum(['working', 'blocked', 'done', 'idle'], 'idle'),
     createdAt: isoDateSchema,
     updatedAt: isoDateSchema,
@@ -289,20 +255,16 @@ export const agentDetailsSchema = conforms<AgentDetails>()(
     guards: droppable(unvalidatedObject<AgentGuardSettings>()),
     usage30d: droppable(unvalidatedObject<UsageTotals>().nullable()),
     planFirst: z.boolean().optional(),
-    /** PLQ-540: an unknown reviewer shape is dropped (the agent's own model) */
     reviewModels: droppable(reviewerSpecsSchema.nullable()),
-    /** PLQ-562: a malformed setting is dropped (shown as the default, `allowlist`) */
     network: droppable(agentNetworkWireSchema),
   }),
 );
 
-/** GET /api/agents */
 export interface AgentsResponse {
   agents: AgentDetails[];
 }
 export const agentsResponseSchema = conforms<AgentsResponse>()(z.looseObject({ agents: z.array(agentDetailsSchema) }));
 
-/** POST /api/agents, PATCH /api/agents/:id */
 export interface AgentResponse {
   agent: AgentDetails;
 }
@@ -321,7 +283,6 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     orgId: idSchema,
     actingUserId: idSchema,
     executorUserId: nullableId.optional(),
-    /** unknown status → running (not finished: nothing claims success or failure) */
     status: tolerantEnum(RUN_STATUSES, 'running'),
     prompt: z.string(),
     context: unvalidatedObject<AgentRunContext>(),
@@ -331,53 +292,40 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     startedAt: isoDateSchema,
     finishedAt: nullableDate,
     provenance: droppable(unvalidatedObject<RunProvenance>().nullable()),
-    /** a payer with an unknown rule is dropped: the UI hides "on the limit of" rather than mislabel it (D9) */
     payer: droppable(payerSchema),
     provider: z.string().max(200),
     model: z.string().max(200).nullable(),
     runner: z.string().max(200),
     cwd: z.string().max(4000).nullable(),
-    /** D80: absent on older servers */
     branch: z.string().max(255).nullable().optional(),
     repoName: z.string().max(500).nullable().optional(),
     eventCount: z.number().int().nonnegative(),
-    /** unknown runtime → null (not shown) */
     runtime: tolerantEnum(['sdk', 'core', 'device'], null).nullable().optional(),
-    /** unknown sandbox → null (the run page then does not claim a sandbox) */
     sandbox: tolerantEnum(['none', 'bwrap', 'seatbelt'], null).nullable().optional(),
-    /** PLQ-562: a malformed record is dropped (no network chip) */
     network: droppable(runNetworkWireSchema.nullable()),
-    /** unknown phase → planning (the narrowest: the UI does not claim the plan was approved) */
     planPhase: tolerantEnum(['planning', 'approved'], 'planning').nullable().optional(),
-    /** D60 (PLQ-573): until when a waiting run waits for a device */
     runnerWaitUntil: nullableDate.optional(),
-    /** PLQ-609: the run's project (null = no project; absent on older servers) */
     projectId: nullableId.optional(),
-    /** PLQ-607: unknown view → status (the narrowest: the UI claims the least) */
     privateView: tolerantEnum(['usage', 'status'], 'status').optional(),
   }),
 );
 
-/** GET /api/agents/:id/runs, GET /api/agents/runs */
 export interface AgentRunsResponse {
   runs: AgentRunDetails[];
 }
 export const agentRunsResponseSchema = conforms<AgentRunsResponse>()(z.looseObject({ runs: z.array(agentRunDetailsSchema) }));
 
-/** GET /api/agents/:id (the agent and its 10 latest runs the viewer may see) */
 export interface AgentDetailResponse {
   agent: AgentDetails;
   runs: AgentRunDetails[];
 }
 export const agentDetailResponseSchema = conforms<AgentDetailResponse>()(z.looseObject({ agent: agentDetailsSchema, runs: z.array(agentRunDetailsSchema) }));
 
-/** POST /api/agents/:id/runs */
 export interface AgentRunResponse {
   run: AgentRunDetails;
 }
 export const agentRunResponseSchema = conforms<AgentRunResponse>()(z.looseObject({ run: agentRunDetailsSchema }));
 
-/** every `AgentRunEvent` type (adding one to the union without this list fails tsc) */
 export const AGENT_RUN_EVENT_TYPES = exhaustive<AgentRunEvent['type']>()([
   'status',
   'text_delta',
@@ -413,13 +361,11 @@ export const agentApprovalSchema = conforms<AgentApproval>()(
     agentId: idSchema,
     orgId: idSchema,
     actingUserId: idSchema,
-    /** unknown kind → request */
     kind: tolerantEnum(['tool', 'request'], 'request'),
     title: z.string(),
     detail: z.string(),
     tool: z.string().max(500).nullable(),
     input: z.unknown(),
-    /** unknown status → cancelled (no decision buttons for a state this client does not understand) */
     status: tolerantEnum(['pending', 'approved', 'rejected', 'cancelled'], 'cancelled'),
     decidedBy: nullableId,
     comment: z.string().nullable(),
@@ -427,32 +373,24 @@ export const agentApprovalSchema = conforms<AgentApproval>()(
     decidedAt: nullableDate,
     risk: droppable(unvalidatedObject<ApprovalRisk>()),
     chat: droppable(approvalChatRefSchema),
-    /** PLQ-428: decided by a permission rule */
     ruleId: nullableId.optional(),
-    /** PLQ-430: decided by an autonomy level */
     autonomyLevel: z.enum(['auto', 'full']).nullable().optional(),
-    /** PLQ-434: the stop rule the call hit */
     stopRule: droppable(unvalidatedObject<StopRuleRef>()),
   }),
 );
 
-/** GET /api/agents/approvals, GET /api/agents/approvals/channel/:id */
 export interface AgentApprovalsResponse {
   approvals: AgentApproval[];
 }
 export const agentApprovalsResponseSchema = conforms<AgentApprovalsResponse>()(z.looseObject({ approvals: z.array(agentApprovalSchema) }));
 
-/** GET /api/agents/runs/:id */
 export interface AgentRunDetailResponse {
   run: AgentRunDetails;
   agent: AgentDetails | null;
-  /** events of types this client does not know are skipped */
   events: PersistedRunEvent[];
   approvals: AgentApproval[];
   live: boolean;
-  /** v3 (PLAN §15.1 p.3b): owner-only capabilities this run did not get (absent from older servers) */
   restrictions?: string[];
-  /** PLQ-431: the run works in a git worktree on the server: its live changes can be shown */
   worktree?: boolean;
 }
 export const agentRunDetailResponseSchema = conforms<AgentRunDetailResponse>()(
@@ -469,7 +407,6 @@ export const agentRunDetailResponseSchema = conforms<AgentRunDetailResponse>()(
 
 export const teamSettingsSchema = conforms<TeamSettings>()(
   z.looseObject({
-    /** unknown visibility → nobody (shares the least) */
     visibility: tolerantEnum(['nobody', 'selected', 'org'], 'nobody'),
     selectedUserIds: z.array(idSchema),
     acceptsRequests: z.boolean(),
@@ -480,7 +417,6 @@ export const teamSettingsSchema = conforms<TeamSettings>()(
   }),
 );
 
-/** GET / PUT /api/team/settings */
 export interface TeamSettingsResponse {
   settings: TeamSettings;
 }
@@ -506,7 +442,6 @@ const teamMemberLimitsSchema = conforms<TeamMemberLimits>()(
   }),
 );
 
-/** GET /api/team/limits */
 export const teamLimitsResponseSchema = conforms<TeamLimitsResponse>()(z.looseObject({ members: z.array(teamMemberLimitsSchema), suggestedUserId: nullableId }));
 
 export const HANDOFF_STATUSES = exhaustive<HandoffStatus>()(['pending', 'accepted', 'running', 'done', 'failed', 'rejected', 'cancelled', 'expired']);
@@ -527,7 +462,6 @@ export const handoffSchema = conforms<Handoff>()(
     maxTurns: z.number().nullable(),
     maxMinutes: z.number().nullable(),
     runnerTarget: z.string().max(200).nullable(),
-    /** unknown status → expired (terminal: no accept / reject / cancel offered) */
     status: tolerantEnum(HANDOFF_STATUSES, 'expired'),
     autoAccepted: z.boolean(),
     comment: z.string().nullable(),
@@ -540,13 +474,11 @@ export const handoffSchema = conforms<Handoff>()(
   }),
 );
 
-/** GET /api/team/handoffs */
 export interface HandoffsResponse {
   handoffs: Handoff[];
 }
 export const handoffsResponseSchema = conforms<HandoffsResponse>()(z.looseObject({ handoffs: z.array(handoffSchema) }));
 
-/** GET /api/team/handoffs/:id and the handoff mutations */
 export interface HandoffResponse {
   handoff: Handoff;
 }

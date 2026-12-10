@@ -5,13 +5,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { redactRun, runAccessLevelWith, type RunAccessDeps, type RunAccessTarget } from '../access.ts';
 
-/**
- * PLQ-607 (D66 a2, b1, c1, d1): the content of a run is for its participants
- * (the person who started it, the executor, the members of the DM it ran in); admins and the
- * agent's owner see status, error, usage and cost; readers of the channel and org members (for
- * task / workflow / automation runs) see that it ran; nobody else sees anything.
- */
-
 const ME = '11111111-1111-4111-8111-111111111111';
 const EXEC = '22222222-2222-4222-8222-222222222222';
 const OTHER = '33333333-3333-4333-8333-333333333333';
@@ -84,7 +77,6 @@ describe('run access level (pure)', () => {
 
 let t: TestApp;
 let pluginsDir: string;
-/** ala: org owner (admin) · bartek: starts the runs · cezary: reads the channel · dorota: owns the agent · eryk: another member */
 let ala: AuthTokenResponse;
 let bartek: AuthTokenResponse;
 let cezary: AuthTokenResponse;
@@ -168,10 +160,8 @@ describe('a channel run (b1, d1)', () => {
     expect(reader.body.run.context).not.toHaveProperty('runTitle');
     expect(reader.body.events).toEqual([]);
     for (const token of [ala.token, dorota.token]) expect((await detail(token)).body.run).toMatchObject({ privateView: 'usage', prompt: '', result: null });
-    // eryk reads the public channel too (it is public): a reader like cezary
     expect((await detail(eryk.token)).body.run.privateView).toBe('status');
 
-    // usage and cost: the participant, admins and the agent's owner (unchanged), not a reader
     expect((await api('GET', `/api/agents/runs/${runId}/usage`, bartek.token)).status).toBe(200);
     expect((await api('GET', `/api/agents/runs/${runId}/usage`, ala.token)).status).toBe(200);
     expect((await api('GET', `/api/agents/runs/${runId}/usage`, dorota.token)).status).toBe(200);
@@ -193,13 +183,10 @@ describe('a channel run (b1, d1)', () => {
       expect((await api('GET', url, bartek.token)).status, `${url} for the participant`).toBe(200);
       for (const who of [cezary, ala, dorota]) expect((await api('GET', url, who.token)).status, `${url} for ${who.user.name}`).toBe(404);
     }
-    // the live stream: the participant only
     expect(await t.bus.authorizeTopic(bartek.user.id, `agent.run:${runId}`)).toBe(true);
     for (const who of [cezary, ala, dorota]) expect(await t.bus.authorizeTopic(who.user.id, `agent.run:${runId}`)).toBe(false);
-    // other modules ask the same rule (automation trigger "agent finished", A2A)
     expect(await agents().canReadRun(bartek.user.id, runId)).toBe(true);
     expect(await agents().canReadRun(ala.user.id, runId)).toBe(false);
-    // the limit pause is about money, not content: whoever sees the run may look at it
     expect((await api('GET', `/api/agents/runs/${runId}/limit-pause`, ala.token)).status).toBe(200);
   });
 
@@ -211,7 +198,6 @@ describe('a channel run (b1, d1)', () => {
     expect(await row(cezary.token)).toMatchObject({ privateView: 'status', prompt: '' });
     expect(await row(ala.token)).toMatchObject({ privateView: 'usage', prompt: '' });
     expect(await row(dorota.token)).toMatchObject({ privateView: 'usage', prompt: '' });
-    // eryk cannot read the private channel and has no other right to the run
     expect(await row(eryk.token)).toBeUndefined();
     expect((await api('GET', `/api/agents/runs/${runId}`, eryk.token)).status).toBe(404);
     const all = (await api<{ runs: AgentRunDetails[] }>('GET', '/api/agents/runs', cezary.token)).body.runs.find((r) => r.id === runId);

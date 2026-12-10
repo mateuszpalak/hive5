@@ -92,7 +92,7 @@ describe('board ordering', () => {
     expect(serverIndex(full, 'x', 'b', 'c')).toBe(2);
     expect(serverIndex(full, 'x', null, 'a')).toBe(0);
     expect(serverIndex(full, 'x', 'd', null)).toBe(4);
-    expect(serverIndex(full, 'b', 'c', 'd')).toBe(2); // moving item excluded
+    expect(serverIndex(full, 'b', 'c', 'd')).toBe(2);
     expect(serverIndex(full, 'x', null, null)).toBe(4);
   });
 
@@ -161,7 +161,6 @@ describe('boards (D36)', () => {
     expect(inView({ board: b('a') }, { boardId: 'a' })).toBe(true);
     expect(inView({ board: b('a') }, { boardId: 'c' })).toBe(false);
     expect(inView({ board: null }, { boardId: 'c' })).toBe(true);
-    // older server without boards: one board
     expect(inView({}, { boardId: 'c' })).toBe(true);
   });
 

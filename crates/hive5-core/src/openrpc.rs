@@ -1,7 +1,3 @@
-//! OpenRPC 1.3 document of the Hive5 Core protocol (served by `rpc.discover`, printed by
-//! `hive5-core schema`, committed as `schema/hive5-core.openrpc.json`). Mirrors
-//! `packages/hive5-core-client/src/protocol.ts`.
-
 use serde_json::{json, Map, Value};
 
 use crate::error::ErrorReason;
@@ -172,7 +168,6 @@ fn schemas() -> Value {
                             ("mode", enum_of(&["direct", "proxy", "none"])),
                             ("allow", json!({"type": "array", "items": {"type": "string"}})),
                             ("includeDefaults", s("boolean")),
-                            // PLQ-560 (capability egress-mcp): origins of the session's own MCP servers
                             ("mcpOrigins", json!({"type": "array", "items": {"type": "string"}, "maxItems": 8})),
                         ],
                         &["mode"],
@@ -393,7 +388,6 @@ fn schemas() -> Value {
             &["session", "messages", "truncated"],
         ),
         "DaemonInfo": daemon_info,
-        // PLQ-572 (§10.8): the answer to review.git; which fields are set depends on `op`
         "ReviewGitResult": obj(
             &[
                 ("head", s("string")),
@@ -424,7 +418,6 @@ fn schemas() -> Value {
     })
 }
 
-/// `error.data.reason` values (closed list of `ErrorReason`; clients treat others as `unknown`).
 fn error_reason() -> Value {
     let reasons: Vec<&str> = ErrorReason::ALL.iter().map(|r| r.as_str()).collect();
     enum_of(&reasons)
@@ -784,7 +777,6 @@ pub fn document() -> Value {
     })
 }
 
-/// Pretty JSON as committed in `schema/hive5-core.openrpc.json`.
 #[expect(clippy::expect_used, reason = "a serde_json::Value always serializes")]
 pub fn pretty() -> String {
     let mut s = serde_json::to_string_pretty(&document()).expect("serializable");

@@ -3,12 +3,6 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useParams } from '@tanstack/react-router';
 import type { DeviceLocalSessions, LocalSession } from '@hive/contracts';
 
-/**
- * PLQ-630: a herdr / Orca / Rex session in the Agents sidebar opens its own page (with fixture
- * sessions: no herdr, Orca or Rex runs here), and that page belongs to the Agents section, not the
- * Dashboard (the sidebar used to jump to the Dashboard and the page offered "Back to Dashboard").
- */
-
 const DEVICE = '11111111-1111-4111-8111-111111111111';
 
 const session = (source: LocalSession['source'], id: string, patch: Partial<LocalSession> = {}): LocalSession => ({
@@ -28,7 +22,6 @@ const session = (source: LocalSession['source'], id: string, patch: Partial<Loca
 const list = (sessions: LocalSession[]): DeviceLocalSessions[] => [{ deviceId: DEVICE, deviceName: 'MacBook', online: true, available: true, error: null, sessions, updatedAt: null }];
 
 const fixtures = {
-  // herdr ids carry ':' and an hc terminal address may carry '/' (both must survive the link)
   herdr: list([session('herdr', 'herdr:default:w1-p2', { title: 'herdr fix' }), session('herdr', 'herdr:hc:term/7', { title: 'herdr hc' })]),
   orca: list([session('orca', 'orca:local:h42', { title: 'orca review', workspace: 'local' })]),
   rex: list([session('rex', 'rex:local:b9', { title: 'rex docs', workspace: 'local' })]),
@@ -52,13 +45,11 @@ vi.mock('./rex', async (orig) => ({ ...(await orig<object>()), useRexSessions: (
 
 const { DeviceSessionsSlot } = await import('./DeviceSessionsSlot');
 
-/** what the matched page shows: its route and params (a stand-in for the real lazy page) */
 function Page({ route }: { route: string }) {
   const params = useParams({ strict: false });
   return <output data-testid="page">{JSON.stringify({ route, params })}</output>;
 }
 
-/** the session routes of the runners module (`module.tsx`), plus `/` and the dashboard */
 const SESSION_PATHS = ['/herdr/$deviceId/$sessionId', '/orca/$deviceId/$sessionId', '/rex/$deviceId/$sessionId'] as const;
 
 function renderAt(path: string) {

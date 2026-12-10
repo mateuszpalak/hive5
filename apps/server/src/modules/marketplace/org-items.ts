@@ -44,7 +44,6 @@ const agentFields = z.object({
   avatar: z.string().max(16).nullable().default(null),
 });
 
-/** channel-template spec edited in the UI; the starting canvas is the item's `content` (CANVAS.md) */
 const channelTemplateFields = channelTemplateSpecSchema.omit({ canvas: true }).extend({
   canvasTitle: z.string().trim().max(200).default(''),
 });
@@ -55,7 +54,6 @@ const editable = {
   category: z.string().trim().max(60).default('general'),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   icon: z.string().max(16).nullable().default(null),
-  /** main content (SKILL.md body without frontmatter, GUIDELINE.md, workflow.json, automation.json, AGENT.md) */
   content: z.string().max(200_000),
   dependencies: deps.optional(),
   agent: agentFields.optional(),
@@ -111,7 +109,6 @@ interface BuildInput {
 
 const uniq = (xs: string[]) => [...new Set(xs)];
 
-/** Build manifest + files of an org item version and validate both. Throws 400 with a Polish message. */
 export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: CatalogManifest; raw: JsonObject; files: Record<string, string>; sha256: string }> {
   const entry = ENTRY[input.kind];
   const files: Record<string, string> = {};
@@ -120,7 +117,6 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
   switch (input.kind) {
     case 'skill': {
       if (!input.description.trim()) throw badRequest(sm('skillNeedsDescriptionAgentUsesDecide'));
-      // users edit the body; pasted frontmatter is accepted (extra keys such as allowed-tools are kept)
       const doc = parseFrontmatterDoc(input.content);
       files[entry] = buildSkillMd(input.slug, input.description, doc.body, doc.frontmatter);
       kindSection['skill'] = { entry };
@@ -202,7 +198,6 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
   return { manifest: parsed.data, raw, files, sha256: hashFiles(files) };
 }
 
-/** editable channel-template fields of a stored manifest */
 function templateFieldsFromManifest(raw: unknown): z.infer<typeof channelTemplateFields> {
   const spec = channelTemplateSpecSchema.parse(raw ?? {});
   const { canvas, ...rest } = spec;
@@ -369,7 +364,6 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       return toEditable(updated!);
     },
 
-    /** "Publish to the organization marketplace": the draft becomes an immutable version. */
     async publish(orgId: Id, actor: Actor, id: Id, notes: string): Promise<OrgItemEditable> {
       const row = await getRow(orgId, id);
       assertCanEdit(row, actor);
@@ -393,7 +387,6 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       return toEditable(published);
     },
 
-    /** Start a new draft version from the latest published one. Returns the existing draft when there is one. */
     async newVersion(orgId: Id, actor: Actor, kind: OrgItemKind, slug: string, bump: 'patch' | 'minor' | 'major'): Promise<OrgItemEditable> {
       const [draft] = await db<OrgItemRow[]>`
         SELECT * FROM marketplace_org_items WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug} AND status = 'draft'`;
@@ -417,7 +410,6 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       await db`DELETE FROM marketplace_org_items WHERE id = ${id}`;
     },
 
-    /** Delete an org item with all its versions (only when it is not installed). */
     async deleteItem(orgId: Id, actor: Actor, kind: OrgItemKind, slug: string): Promise<void> {
       const rows = await db<OrgItemRow[]>`SELECT * FROM marketplace_org_items WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug}`;
       if (rows.length === 0) throw notFound(sm('organizationItemNotFound'));

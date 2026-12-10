@@ -17,22 +17,6 @@ import {
 } from '@hive/contracts';
 import { z } from 'zod';
 
-/**
- * Gate rules card (PLAN §15.1 p.12) and agent safeguards on gates (p.3a): pure evaluation.
- *
- * Rules come from three levels: organization and project defaults (admins, Settings → Gate
- * rules) and the approval node itself (workflow). Levels only ADD requirements: the strictest
- * minimum wins, role/person/check/artifact lists are unions, independent review is on when any
- * level asks for it. A requirement's `source` is the most general level that imposes it (that is
- * where it has to be changed).
- *
- * THE AGENT RULE: an agent's decision is recorded as an opinion attributed to the agent's owner;
- * it never counts toward any human requirement and therefore never passes a gate on its own.
- * With independent review, people who did the work (run initiator, task assignee: for an agent
- * initiator/assignee: its owner) cannot satisfy the review either.
- */
-
-/** Requirement kinds of a card (`criteria` = one item of the acceptance-criteria checklist). */
 export type GateCardRequirementKind = GateRequirementKind;
 export type GateCardRequirement = GateRequirement;
 
@@ -40,7 +24,6 @@ export interface GateCard {
   requirements: GateCardRequirement[];
   satisfied: boolean;
   evaluatedAt: IsoDate;
-  /** humans whose approval counts (after excluding authors under independent review) */
   countedApproverIds: Id[];
 }
 
@@ -57,11 +40,9 @@ export interface ChecklistItem {
   checkedAt: IsoDate | null;
 }
 
-/** Decision of an agent on a gate: shown on the card, never counted. */
 export interface AgentOpinion {
   agentId: Id;
   agentName: string;
-  /** the agent's owner: the approval is attributed to them */
   ownerId: Id | null;
   decision: 'approve' | 'reject';
   comment: string | null;
@@ -79,13 +60,11 @@ export type GateAuthorReason = 'starter' | 'assignee';
 export interface GateAuthor {
   userId: Id;
   reason: GateAuthorReason;
-  /** the work was done through this agent (agent started the run / is the assignee) */
   viaAgentName?: string;
 }
 
 export type CiCheckState = 'success' | 'failure' | 'pending';
 export interface CiStatus {
-  /** GitHub integration configured for the org */
   configured: boolean;
   repo: string | null;
   ref: string | null;
@@ -97,31 +76,18 @@ export interface GateEvalInput {
   approverIds: Id[];
   mode: 'any' | 'all';
   minApprovals: number | null;
-  /** artifacts required by the node (workflow level) */
   requiredArtifacts: string[];
   levels: GateRuleLevels;
   checklist: ChecklistItem[];
   decisions: GateDecision[];
   agentOpinions: AgentOpinion[];
   authors: GateAuthor[];
-  /** org role of every member (non-members are absent) */
   roles: ReadonlyMap<Id, OrgRole>;
   names: ReadonlyMap<Id, string>;
   artifacts: ReadonlySet<string>;
-  /** null = no CI requirement or not evaluated yet */
   ci: CiStatus | null;
-  /** the run has a commit / PR to check (org/project-level CI rules only apply then) */
   hasCiTarget: boolean;
-  /**
-   * PLQ-457 (D36): the repository the gate checks (the CI target's, else the task's). A
-   * `check@repo` rule applies only to that repository; unknown (null / absent) = every rule applies.
-   */
   ciRepo?: GateCiRepo | null;
-  /**
-   * Lowercased slugs and GitHub owner/names of the org's repositories. When given, a check whose
-   * part after `@` names none of them is a plain check name (`node@20` from before PLQ-457 stays
-   * the check "node@20" and is never dropped).
-   */
   knownCiRepos?: readonly string[] | null;
   now?: IsoDate;
 }
@@ -141,7 +107,6 @@ export const gateRuleSetSchema = z
 
 const uniq = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
 
-/** Normalise a stored / submitted rule set (drops empty lists, trims, dedupes). */
 export function cleanRuleSet(raw: unknown): GateRuleSet {
   const pre: Record<string, unknown> = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>) } : {};
   for (const k of ['requiredChecks', 'requiredArtifacts'] as const) {
@@ -162,11 +127,6 @@ export function cleanRuleSet(raw: unknown): GateRuleSet {
 
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\n,]/) : []).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
 
-/**
- * Workflow-level rules from an approval node's (rendered) config:
- * `requiredRoles`, `requiredUsers` (user ids), `requiredChecks`, `independentReview`.
- * Approvers / mode / minApprovals / requiredArtifacts stay node fields (the "approvers" requirement).
- */
 export function workflowRulesFromConfig(config: Record<string, unknown>): GateRuleSet {
   const roles = strList(config['requiredRoles']).filter((r): r is OrgRole => (ORG_ROLE_VALUES as readonly string[]).includes(r));
   const users = strList(config['requiredUsers'] ?? config['requiredUserIds']).filter((u) => /^[0-9a-f-]{36}$/i.test(u));
@@ -195,12 +155,10 @@ export interface EffectiveRules {
   independentReview: GateRequirementSource | null;
 }
 
-/** Merge the levels (see the module comment). `nodeArtifacts` = the node's requiredArtifacts. */
 export function mergeRuleLevels(levels: GateRuleLevels, nodeArtifacts: readonly string[] = []): EffectiveRules {
   const sets: [GateRequirementSource, GateRuleSet | null][] = SOURCE_ORDER.map((s) => [s, levels[s]]);
   let minApprovals: Sourced<number> | null = null;
   for (const [source, set] of sets) {
-    // workflow-level minimum is part of the node's approvers requirement
     if (source === 'workflow' || !set?.minApprovals) continue;
     if (!minApprovals || set.minApprovals > minApprovals.value) minApprovals = { value: set.minApprovals, source };
   }
@@ -223,10 +181,6 @@ export function mergeRuleLevels(levels: GateRuleLevels, nodeArtifacts: readonly 
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.+?)\s*$/;
 
-/**
- * Acceptance criteria written as a list ("- Tests pass", "1. …", "- [ ] …") become a
- * checklist the approvers tick. Free text stays plain text (no checklist requirement).
- */
 export function parseCriteriaChecklist(criteria: string): ChecklistItem[] {
   const items: ChecklistItem[] = [];
   for (const line of criteria.split(/\r?\n/)) {
@@ -237,7 +191,6 @@ export function parseCriteriaChecklist(criteria: string): ChecklistItem[] {
   return items;
 }
 
-/** "1 approval", "2 approvals" */
 export function approvalsWord(n: number): string {
   return n === 1 ? 'approval' : 'approvals';
 }
@@ -247,7 +200,6 @@ const AUTHOR_REASON: Record<GateAuthorReason, string> = { starter: 'started the 
 
 const isAdminRole = (r: OrgRole | undefined) => r === 'admin' || r === 'owner';
 
-/** People who may record a decision on the gate (admins may always override). */
 export function gateDeciders(input: Pick<GateEvalInput, 'approverIds' | 'levels' | 'roles'>): Set<Id> {
   const rules = mergeRuleLevels(input.levels);
   const out = new Set<Id>(input.approverIds);
@@ -258,7 +210,6 @@ export function gateDeciders(input: Pick<GateEvalInput, 'approverIds' | 'levels'
   return out;
 }
 
-/** Ids of the work's authors that independent review excludes (empty when it is off). */
 export function excludedAuthors(input: Pick<GateEvalInput, 'levels' | 'authors'>): Set<Id> {
   return mergeRuleLevels(input.levels).independentReview ? new Set(input.authors.map((a) => a.userId)) : new Set();
 }
@@ -284,7 +235,6 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     reqs.push(detail ? { ...rest, detail } : rest);
   };
 
-  // 1. agents never replace a human (always enforced; shown for transparency)
   {
     const agents = agentApprovals.map((o) => `${o.agentName}${o.ownerId ? ` (on behalf of: ${name(o.ownerId)})` : ''}`);
     const onlyAgents = agentApprovals.length > 0 && counted.length === 0;
@@ -300,7 +250,6 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 2. the node's approvers (mode / minApprovals); an admin who is not an approver may override
   {
     const needed = approversNeeded(input);
     const approverSet = new Set(input.approverIds);
@@ -326,7 +275,6 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 3. minimum number of human approvals (org / project defaults)
   if (rules.minApprovals) {
     const n = rules.minApprovals.value;
     push({
@@ -339,7 +287,6 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 4. required roles
   for (const r of rules.roles) {
     const by = counted.find((id) => {
       const role = input.roles.get(id);
@@ -361,7 +308,6 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 5. required people
   for (const u of rules.users) {
     const isAuthor = authorIds.has(u.value);
     const member = input.roles.has(u.value);
@@ -381,7 +327,6 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 6. independent review
   if (rules.independentReview) {
     const who = authors.map((a) => `${name(a.userId)} (${a.viaAgentName ? `through the agent ${a.viaAgentName}` : AUTHOR_REASON[a.reason]})`);
     const ownAgents = agentApprovals.filter((o) => o.ownerId && authorIds.has(o.ownerId)).map((o) => o.agentName);
@@ -400,7 +345,6 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 7. criteria checklist
   for (const item of input.checklist) {
     push({
       id: `criteria:${item.id}`,
@@ -412,7 +356,6 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 8. artifacts
   for (const a of rules.artifacts) {
     push({
       id: `artifact:${a.value}`,
@@ -424,12 +367,8 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 9. CI checks. An org / project check with no trusted commit or PR to check stays pending:
-  // leaving out the target must not remove an admin-imposed requirement, unless an admin's
-  // approval waives it.
   const adminWaiver = counted.find((id) => isAdminRole(input.roles.get(id)));
   for (const c of rules.checks) {
-    // PLQ-457: `build@payments` is required only on gates that check the payments repository
     const parsed = parseCiCheckRef(c.value);
     const ref = parsed.repo && input.knownCiRepos && !input.knownCiRepos.includes(parsed.repo.toLowerCase()) ? { name: c.value.trim(), repo: null } : parsed;
     if (!ciCheckApplies(ref, input.ciRepo)) continue;
@@ -467,17 +406,14 @@ function ciState(ci: CiStatus | null, check: string): { state: GateRequirementSt
   return { state: 'pending', detail: `In progress (${where})` };
 }
 
-/** Labels of what the gate still waits for (log lines, notifications). */
 export function waitingFor(card: GateCard): string[] {
   return card.requirements.filter((r) => r.state !== 'met').map((r) => r.label);
 }
 
-/** Short summary for lists ("3 of 5 requirements met"). */
 export function cardSummary(card: Pick<GateCard, 'requirements'>): { met: number; total: number } {
   return { met: card.requirements.filter((r) => r.state === 'met').length, total: card.requirements.length };
 }
 
-/** Whether the card has CI requirements (the engine re-checks such gates periodically). */
 export function hasCiRequirements(card: Pick<GateCard, 'requirements'> | null | undefined): boolean {
   return !!card?.requirements.some((r) => r.kind === 'ci_check');
 }

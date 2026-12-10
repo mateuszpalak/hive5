@@ -5,14 +5,12 @@ import { canvasMessages } from './messages';
 
 const { t } = canvasMessages;
 
-/** Line diff of two texts; unchanged stretches are collapsed. */
 export function DiffView({ before, after, className, emptyLabel = t('diff.none') }: { before: string; after: string; className?: string; emptyLabel?: string }) {
   const rows = useMemo(() => lineDiff(before, after), [before, after]);
   const counts = diffCounts(rows);
   const shown = useMemo(() => collapseRows(rows), [rows]);
   if (counts.added === 0 && counts.removed === 0) return <p className={cn('text-sm text-muted', className)}>{emptyLabel}</p>;
   return (
-    // docs/DESIGN.md: flat chrome, the lines in the faint well; the insert / delete colours are content
     <div className={cn('space-y-1.5', className)}>
       <p className="text-xs text-muted tabular-nums">
         <span className="text-success">+{counts.added}</span> <span className="text-danger">−{counts.removed}</span> {t('diff.lines', { count: counts.added + counts.removed })}

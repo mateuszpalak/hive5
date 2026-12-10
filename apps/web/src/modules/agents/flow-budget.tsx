@@ -8,15 +8,6 @@ import { flowBudgetMessages } from './flow-budget.messages';
 
 const { t } = flowBudgetMessages;
 
-/**
- * PLQ-561 PR 7 (D57): "The flow reached its budget". A decide-and-report flow stops when it
- * reaches a limit of its budget (unreviewed agent decisions, runs, share of the payer's 5-hour
- * window, duration): a chat / task run waits on a `flow_budget` pause (this card under the reply,
- * on the run page and in the Notice Island), a workflow waits before its next agent step. Like the
- * 95 % pause (D19): a neutral card with the amber `waiting` chip; only the payer or an admin
- * decides "Continue (+N)" or "End".
- */
-
 export const flowBudgetKeys = {
   one: (flowId: Id) => ['agents', 'flow-budget', flowId] as const,
   all: ['agents', 'flow-budget'] as const,
@@ -28,7 +19,6 @@ function providerLabel(provider: string | null): string {
   return provider;
 }
 
-/** "3 agent decisions nobody has reviewed (budget 3)" */
 export function flowHitLine(hit: FlowBudgetHit): string {
   switch (hit.limit) {
     case 'decisions':
@@ -42,7 +32,6 @@ export function flowHitLine(hit: FlowBudgetHit): string {
   }
 }
 
-/** "Continue (+10)", "Continue (+25%)", "Continue (+6 h)": N of the first limit reached; null when only "End" is left */
 export function flowContinueLabel(stop: Pick<FlowBudgetStop, 'hits' | 'grant'>): string | null {
   const first = stop.hits[0];
   if (!first || stop.grant <= 0) return null;
@@ -83,7 +72,6 @@ function FlowStop({
   onDecide: (action: FlowBudgetAction) => void;
 }) {
   const { user, hasRole } = useSession();
-  // the payer or an admin (same rule as the server)
   const canDecide = payerId === user.id || hasRole('admin');
   const continueLabel = flowContinueLabel(stop);
   return (
@@ -133,7 +121,6 @@ function FlowStop({
   );
 }
 
-/** A chat / task run that waits on a `flow_budget` pause (decided like the pause: `continue` / `cancel`). */
 export function FlowBudgetPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
   const invalidate = useInvalidateFlowCards();
   const decide = useMutation({
@@ -178,7 +165,6 @@ export function FlowBudgetPauseCard({ pause, inChat = false, onDecided }: { paus
   );
 }
 
-/** A workflow that waits before its next agent step (decided on the flow). */
 export function FlowBudgetCard({ flow, inChat = false, onDecided }: { flow: FlowBudgetState; inChat?: boolean; onDecided?: () => void }) {
   const invalidate = useInvalidateFlowCards();
   const decide = useMutation({
@@ -209,12 +195,10 @@ export function FlowBudgetCard({ flow, inChat = false, onDecided }: { flow: Flow
   );
 }
 
-/** Notice Island: `flowBudget=<flowId>` in the link of a workflow's budget notification */
 export function NoticeFlowBudget({ flowId, onResolved }: { flowId: Id; onResolved: () => void }) {
   const q = useQuery({ queryKey: flowBudgetKeys.one(flowId), queryFn: async () => (await api.get<{ flow: FlowBudgetState }>(`/api/agents/flow-budgets/${flowId}`)).flow });
   if (!q.data) return null;
   if (q.data.status !== 'parked') return <p className="text-sm text-muted">{t('notWaiting')}</p>;
-  // a run that waits is decided on its pause card (the notice of that run links there)
   return (
     <div data-notice-replaces-body>
       <FlowBudgetCard flow={q.data} inChat onDecided={onResolved} />

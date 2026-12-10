@@ -81,7 +81,6 @@ describe('Settings > Agent network (PLQ-555)', () => {
     wrap(<AgentNetworkPanel />);
     await screen.findByText('Shop');
     expect(screen.getByRole('list', { name: 'Project overrides' }).hasAttribute('data-list-group')).toBe(true);
-    // D63: the override is edited in a dialog form
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByRole('dialog', { name: 'Shop' })).toBeTruthy();
     const remove = screen.getByLabelText('Narrow: entries this project may not reach');
@@ -90,7 +89,6 @@ describe('Settings > Agent network (PLQ-555)', () => {
     fireEvent.change(remove, { target: { value: 'nothing.example' } });
     fireEvent.submit(remove.closest('form')!);
     expect(await screen.findByText('Not on the organization’s list: nothing.example')).toBeTruthy();
-    // the defaults (35) without github.com, plus the project's own entry
     expect(screen.getByText('What this project’s runs may reach')).toBeTruthy();
     expect(screen.getByText('35 entries')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!);

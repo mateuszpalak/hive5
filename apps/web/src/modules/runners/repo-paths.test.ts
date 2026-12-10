@@ -16,7 +16,6 @@ describe('device paths per repository (PLQ-455)', () => {
     const [primary, payments] = groups[1]!.rows;
     expect(primary).toMatchObject({ primary: true, path: '', fallback: '/old', detail: 'r1' });
     expect(payments).toMatchObject({ primary: false, path: '/payments', fallback: null, detail: 'acme/payments' });
-    // a project without repositories keeps its project row
     expect(groups[0]!.rows[0]).toMatchObject({ kind: 'project', id: 'p1', detail: 'acme/sklep' });
   });
 

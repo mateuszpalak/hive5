@@ -5,10 +5,6 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { automationsInternals } from './index.ts';
 import type { AutomationDef, AutomationRunRecord, IntegrationSummary } from './types.ts';
 
-// PLQ-641 (D86): automations turned off in an org: no trigger starts a run there (event, webhook,
-// poll, schedule), webhook deliveries answer 404 `module_off`, and turning it on again replays
-// nothing from the time it was off.
-
 let t: TestApp;
 let owner: { token: string; id: Id };
 let orgId: Id;
@@ -137,7 +133,6 @@ describe('automations turned off in an org (PLQ-641, D86)', () => {
     });
     pulls = [pr(1, '2026-11-20T10:00:00Z')];
     expect((await api('PUT', '/api/automations/integrations/github/polling', { enabled: true, intervalSeconds: 120 })).status).toBe(200);
-    // baseline while on
     const baseline = await api<{ results: { ok: boolean; fired: number }[] }>('POST', '/api/automations/integrations/github/poll');
     expect(baseline.body.results).toEqual([expect.objectContaining({ ok: true, fired: 0 })]);
   });
@@ -158,11 +153,9 @@ describe('automations turned off in an org (PLQ-641, D86)', () => {
     const hook = await deliverWebhook(pr(2, '2026-11-21T10:00:00Z'));
     expect(hook.statusCode).toBe(404);
     expect(hook.json<{ error: { code: string } }>().error.code).toBe('module_off');
-    // a direct trigger (e.g. the marketplace alias /webhooks/<app>/<orgId>) is dropped too
     expect(await t.services.automations.emitTrigger({ orgId, kind: 'webhook', source: 'github', event: 'pull_request.opened', payload: { pr: { number: 9 } } })).toEqual({ runIds: [] });
     expect(await runsOf(onWebhook.id)).toHaveLength(0);
 
-    // polling: no call to the app; the cursor is cleared so nothing is replayed later
     pulls = [pr(3, '2026-11-22T10:00:00Z'), pr(1, '2026-11-20T10:00:00Z')];
     await makeDue();
     const before = fetches;
@@ -172,9 +165,7 @@ describe('automations turned off in an org (PLQ-641, D86)', () => {
     expect(poller!.cursor).toBeNull();
     expect(new Date(poller!.nextPollAt).getTime()).toBeGreaterThan(Date.now());
 
-    // a scheduler tick is claimed and dropped
     expect(await internals().engine.fireSchedule(daily.id, new Date('2026-11-23T09:00:00Z'))).toBeNull();
-    // missed ticks (server down while off) are claimed, never run, even with catch-up "all"
     await t.db`UPDATE automations SET schedule_anchor = ${'2026-11-20T09:00:00Z'}, last_fired_slot = NULL WHERE id = ${daily.id}`;
     expect(await internals().engine.catchUp(daily.id, new Date('2026-11-23T10:00:00Z'))).toEqual({ missed: 3, runIds: [] });
     expect(await runsOf(daily.id)).toHaveLength(0);
@@ -183,11 +174,9 @@ describe('automations turned off in an org (PLQ-641, D86)', () => {
 
   it('on again: no backlog replay, new triggers run', async () => {
     await setModule(true);
-    // the schedule resumes from now: the ticks from the time it was off are not caught up
     expect((await internals().engine.catchUp(daily.id, new Date('2026-11-23T10:00:00Z'))).missed).toBe(0);
     expect(await runsOf(daily.id)).toHaveLength(0);
 
-    // the first poll only sets a new baseline: PR 3 (opened while off) is not delivered
     await makeDue();
     const first = await internals().polls.tick();
     expect(first.filter((o) => o.state?.scope === 'integration')).toEqual([expect.objectContaining({ ok: true, fired: 0 })]);

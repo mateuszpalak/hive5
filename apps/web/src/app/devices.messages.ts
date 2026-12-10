@@ -1,9 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/**
- * PLQ-577 (D60): the "waiting for a device" notice (a1) used by the run page, chat, workflow steps
- * and automations. The "Add a device" card and hint belong to the runners module (PLQ-635).
- */
 export const deviceSetupMessages = defineMessages(
   'deviceSetup',
   {

@@ -11,276 +11,87 @@ export const commands = {
 	secureGet: (key: SecureKey, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("secure_get", { key }, options)),
 	secureSet: (key: SecureKey, value: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("secure_set", { key, value }, options)),
 	secureDelete: (key: SecureKey, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("secure_delete", { key }, options)),
-	/**
-	 *  Start a one-shot HTTP listener on 127.0.0.1 for the Google login redirect; returns its port.
-	 *  The callback URL is emitted to the webview as the `auth-callback` event.
-	 */
 	startAuthListener: (options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("start_auth_listener", undefined, options)),
-	/**
-	 *  Open a link outside the app (system browser / mail client): `https:`, `mailto:`, and plain
-	 *  `http:` only for loopback or the configured server (see `webview_guard::external_open_allowed`).
-	 */
 	openExternal: (url: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { url }, options)),
-	/**
-	 *  Check that an address is a Hive5 server (`GET /auth/config`) before the UI saves it; the
-	 *  webview's CSP only reaches the server it is already configured for.
-	 */
 	probeServer: (url: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("probe_server", { url }, options)),
-	/**  Unread counter → tray tooltip/title (the dock/taskbar badge is set from JS). */
 	setUnread: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_unread", { count }, options)),
-	/**
-	 *  The app language the web app resolved (`UserSettings.locale`, 'system' already resolved):
-	 *  rebuilds the tray menu, the unread tooltip and the macOS app menu in it (`i18n.rs`, PLQ-485).
-	 *  Sent when the web app loads and whenever the language changes; English until then.
-	 */
 	setLocale: (locale: AppLocale, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_locale", { locale }, options)),
-	/**
-	 *  The web side has painted the startup splash (or, without a splash, the app): show the main
-	 *  window, which was kept hidden / invisible until its first frame was ready (`startup.rs`,
-	 *  PLQ-469). Idempotent: later calls only log.
-	 */
 	appWindowReveal: (source: RevealSource, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_window_reveal", { source }, options)),
-	/**  Daemon availability, connection, version and the app's core settings. */
 	coreInfo: (options?: InvokeOptions) => typedError<CoreInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_info", undefined, options)),
-	/**  Connect to (or start) the local daemon. */
 	coreStart: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_start", undefined, options)),
-	/**  Stop the local daemon (`drain` = let running agent turns finish; default on). */
 	coreStop: (drain: boolean | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_stop", { drain }, options)),
-	/**  "Keep running in the background after closing the app". */
 	coreSetKeepRunning: (keep: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_set_keep_running", { keep }, options)),
-	/**  Runner mode state of the local daemon (`runner.status`). */
 	coreRunnerStatus: (options?: InvokeOptions) => typedError<CoreRunnerInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_runner_status", undefined, options)),
-	/**  Start/refresh the device runner; a new device token is stored in the OS keychain first. */
 	coreRunnerConfigure: (input: RunnerConfigureInput_Deserialize, options?: InvokeOptions) => typedError<CoreRunnerInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_runner_configure", { input }, options)),
-	/**  Stop sharing this device (`forget` also removes the device token from the keychain). */
 	coreRunnerDisable: (forget: boolean | null, options?: InvokeOptions) => typedError<CoreRunnerInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_runner_disable", { forget }, options)),
-	/**  Is a device token stored in the keychain? */
 	coreRunnerPaired: (options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("core_runner_paired", undefined, options)),
-	/**  herdr integration on this computer: the herdr found, counts, last error (`herdr.status`). */
 	coreHerdrStatus: (options?: InvokeOptions) => typedError<LocalHerdrStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_herdr_status", undefined, options)),
-	/**  Local herdr opt-in, used when the server cannot store the device setting (`herdr.configure`). */
 	coreHerdrConfigure: (settings: DeviceHerdrSettings, options?: InvokeOptions) => typedError<LocalHerdrStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_herdr_configure", { settings }, options)),
-	/**  Sessions of the local daemon (`session.list`; exited ones only with `includeExited`). */
 	coreSessionList: (includeExited: boolean | null, options?: InvokeOptions) => typedError<LocalCoreSession_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("core_session_list", { includeExited }, options)),
-	/**  Transcript (markdown) of an agent session, or the screen of a terminal (`session.read`). */
 	coreSessionTranscript: (sessionId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("core_session_transcript", { sessionId }, options)),
-	/**
-	 *  A person's answer to a tool approval of a local session (`session.approve`, decided by the
-	 *  desktop user).
-	 */
 	coreSessionApprove: (sessionId: string, requestId: string, decision: ApprovalDecision, options?: InvokeOptions) => typedError<LocalCoreSession_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_session_approve", { sessionId, requestId, decision }, options)),
-	/**
-	 *  Live attachment (`session.attach`): `observe` only watches, `control` may type; `force` takes
-	 *  control over from whoever has it (they get `core://detached`).
-	 */
 	coreSessionAttach: (sessionId: string, mode: AttachMode, force: boolean, options?: InvokeOptions) => typedError<CoreAttachment_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_session_attach", { sessionId, mode, force }, options)),
-	/**  End an attachment (`session.detach`). */
 	coreSessionDetach: (attachmentId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_session_detach", { attachmentId }, options)),
-	/**  New terminal (default shell) in a mapped local project directory (`session.start`). */
 	coreTerminalStart: (input: TerminalStartInput_Deserialize, options?: InvokeOptions) => typedError<LocalCoreSession_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_terminal_start", { input }, options)),
-	/**  Keystrokes for a terminal (`terminal.input`; only the controller may type). */
 	coreTerminalInput: (sessionId: string, data: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_terminal_input", { sessionId, data }, options)),
-	/**  Resize a terminal's PTY (`terminal.resize`). */
 	coreTerminalResize: (sessionId: string, cols: number, rows: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("core_terminal_resize", { sessionId, cols, rows }, options)),
-	/**  Local Claude Code login of this computer (`claude auth status --json`). */
 	claudeStatus: (options?: InvokeOptions) => typedError<LocalClaudeStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("claude_status", undefined, options)),
-	/**
-	 *  "Log in to Claude" on this computer (PLQ-587): runs the fixed argv `claude auth login` of the
-	 *  local Claude Code CLI (found like `claude_status`), which opens the system browser. Resolves
-	 *  when the CLI exits (5 minutes at most) with the fresh `claude auth status`, after asking a
-	 *  running Hive5 Core to report the login to the server (`providers.report`). The webview passes
-	 *  no argument: this is not a shell channel.
-	 */
 	claudeLogin: (options?: InvokeOptions) => typedError<LocalClaudeStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("claude_login", undefined, options)),
-	/**  Stop a running `claude_login`; false when none runs. */
 	claudeLoginCancel: (options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("claude_login_cancel", undefined, options)),
-	/**  Folder picker (project → local repository). Returns null when cancelled. */
 	pickFolder: (title: string | null, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("pick_folder", { title }, options)),
-	/**  Check that a path is a local git repository (project mapping). */
 	checkRepoPath: (path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("check_repo_path", { path }, options)),
-	/**  CPU, RAM and battery of this computer for the status bar (polled while the window is visible). */
 	hostMetrics: (options?: InvokeOptions) => typedError<HostMetrics_Serialize, CommandError_Serialize>(__TAURI_INVOKE("host_metrics", undefined, options)),
-	/**  Name and OS of this computer (prefills the device name when pairing). */
 	deviceInfo: (options?: InvokeOptions) => typedError<LocalDeviceInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("device_info", undefined, options)),
-	/**  State of the Hive5 server this app runs on this computer through Docker (`local_server.rs`). */
 	localServerStatus: (options?: InvokeOptions) => typedError<LocalServerStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("local_server_status", undefined, options)),
-	/**
-	 *  Start the local server: compose file and (first time) `.env` with fresh secrets and a free
-	 *  port, `docker compose pull` / `up -d`, then wait for its healthcheck. Returns the status after
-	 *  that (`running`, or `starting` / `unhealthy` when the healthcheck did not pass in time; a
-	 *  missing or stopped Docker is a status too).
-	 */
 	localServerStart: (options?: InvokeOptions) => typedError<LocalServerStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("local_server_start", undefined, options)),
-	/**  Stop the local server's containers (`docker compose stop`); its data is kept. */
 	localServerStop: (options?: InvokeOptions) => typedError<LocalServerStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("local_server_stop", undefined, options)),
-	/**
-	 *  The local server's one-time setup token, only while it has no users yet (`GET /api/setup`
-	 *  says `needsSetup`); null otherwise. For the first-run wizard (PLQ-527); never logged.
-	 */
 	localServerSetupToken: (options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("local_server_setup_token", undefined, options)),
-	/**
-	 *  The local Tailscale client's view of the tailnet (`tailscale status --json`). A missing CLI is
-	 *  `installed: false`, a stopped daemon `running: false`: neither is an error.
-	 */
 	tailscaleStatus: (options?: InvokeOptions) => typedError<TailscaleStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("tailscale_status", undefined, options)),
-	/**
-	 *  Scan the host keys of `host` (`[user@]host[:port]`), say whether one is trusted (the app's
-	 *  known_hosts, or the user's `~/.ssh/known_hosts`) and, for a trusted host, whether key login works.
-	 */
 	vpsProbe: (host: string, options?: InvokeOptions) => typedError<VpsProbe, CommandError_Serialize>(__TAURI_INVOKE("vps_probe", { host }, options)),
-	/**
-	 *  Trust the host key with the `fingerprint` (`SHA256:...`) the user confirmed: the keys are
-	 *  scanned again and only the matching one is written to the app's known_hosts.
-	 */
 	vpsTrustHost: (host: string, fingerprint: string, options?: InvokeOptions) => typedError<VpsHostKey, CommandError_Serialize>(__TAURI_INVOKE("vps_trust_host", { host, fingerprint }, options)),
-	/**
-	 *  Install the Hive5 runner on `host` over ssh with the server's install `args`. Progress goes to
-	 *  the `vps://install` event (tagged with `install_id`); `vps_install_cancel` stops it. Resolves
-	 *  when the installer finished; failures are `CommandError::Vps` with a closed `code`.
-	 */
 	vpsInstallRunner: (host: string, installId: string, args: VpsInstallArgs_Deserialize, options?: InvokeOptions) => typedError<VpsInstallResult, CommandError_Serialize>(__TAURI_INVOKE("vps_install_runner", { host, installId, args }, options)),
-	/**  Cancel the running install `install_id` (kills the local ssh); false when it is not running. */
 	vpsInstallCancel: (installId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("vps_install_cancel", { installId }, options)),
-	/**
-	 *  Read the one-time setup token of the Hive5 server on `host` over ssh (PLQ-585): its host key
-	 *  must be trusted already (`vps_probe` / `vps_trust_host`). Runs the fixed `server.sh
-	 *  --print-setup-token` (the copy bundled with the app, sent on stdin), optionally `--dir` an install
-	 *  directory. Resolves with the token only while the server still needs its first admin; the token
-	 *  is for the first-admin form only (never shown, copied or logged). Failures are
-	 *  `CommandError::Vps` (`alreadySetUp`, `noHive5Server`, `severalServers`, `sudoPasswordRequired`, ...).
-	 */
 	vpsReadSetupToken: (host: string, dir: string | null, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("vps_read_setup_token", { host, dir }, options)),
-	/**
-	 *  Install the Hive5 server on `host` over ssh (PLQ-588, D64): its host key must be trusted
-	 *  already (`vps_probe` / `vps_trust_host`). Runs the bundled `server.sh` with the bundled
-	 *  `compose.yml` (sent over ssh, nothing downloaded from hive5.run) and publishes the server at
-	 *  `args.publicUrl`, or on the tailnet with `tailscale serve` when there is none. Progress goes to
-	 *  the `vps://install` event like a runner install (`vps_install_cancel` stops it). Resolves with
-	 *  the address the app connects to; the setup token stays on the host (read it with
-	 *  `vps_read_setup_token`). Failures are `CommandError::Vps` (`sudoPasswordRequired`,
-	 *  `dockerMissing`, `tailscaleHttpsDisabled`, ...).
-	 */
 	vpsInstallServer: (host: string, installId: string, args: VpsServerInstallArgs_Deserialize, options?: InvokeOptions) => typedError<VpsServerInstallResult, CommandError_Serialize>(__TAURI_INVOKE("vps_install_server", { host, installId, args }, options)),
-	/**
-	 *  Check for an app update through the configured Hive5 server (or the build-time endpoint).
-	 *  Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
-	 */
 	appUpdateCheck: (serverUrl: string, channel: UpdateChannel | null, options?: InvokeOptions) => typedError<AppUpdateInfo | null, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", { serverUrl, channel }, options)),
-	/**  Download and install the update found by the last `app_update_check` (signature-verified). */
 	appUpdateInstall: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_update_install", undefined, options)),
 };
 
 /* Types */
-/**  The app language the web app resolved (`'system'` is already resolved on the web side). */
 export type AppLocale = "en" | "pl";
 
-/**  An app update found by `app_update_check`. */
 export type AppUpdateInfo = {
 	version: string,
 	notes: string,
 };
 
-/**  Answer to a tool approval of a local session. */
 export type ApprovalDecision = "allow" | "deny";
 
-/**  `observe` only watches, `control` may type (one controller at a time). */
 export type AttachMode = "observe" | "control";
 
 export type CommandError = CommandError_Serialize | CommandError_Deserialize;
 
-export type CommandError_Deserialize = 
-/**
- *  Hive5 Core is not installed, not running, the connection dropped, or this platform has
- *  no local daemon (mobile).
- */
-{ kind: "CoreUnavailable"; message: string } | 
-/**
- *  The daemon answered with a JSON-RPC error. `reason` is its stable `data.reason`
- *  (docs/HIVE5-CORE.md §3), e.g. `session_not_found`, `not_controller`.
- */
-{ kind: "Core"; code: number; reason?: string | null; message: string } | 
-/**  The daemon answered, but not in the shape this app version expects. */
-{ kind: "Protocol"; message: string } | 
-/**  An argument failed validation in Rust (bad URL, path outside a repository, too long…). */
-{ kind: "InvalidArgument"; message: string } | 
-/**  The webview asked for something it may not have (keychain key, URL scheme…). */
-{ kind: "NotAllowed"; message: string } | 
-/**  No answer in time (daemon call, server probe). */
-{ kind: "Timeout"; message: string } | 
-/**  Local I/O: files, keychain, sockets, dialogs, spawning processes. */
-{ kind: "Io"; message: string } | 
-/**  Reaching a Hive5 server over the network failed (first-run probe). */
-{ kind: "Network"; message: string } | 
-/**  Checking for, downloading or installing an app update failed. */
-{ kind: "Update"; message: string } | 
-/**  The feature does not exist on this platform (mobile). */
-{ kind: "Unsupported"; message: string } | 
-/**
- *  Probing a VPS, trusting its host key, installing the runner or reading a server's setup
- *  token over SSH failed (PLQ-533, `vps.rs`; PLQ-585, `setup_token_ssh.rs`). `code` is a closed
- *  set the UI branches on; `message` is English detail with the pairing token, the Tailscale
- *  auth key and any setup token masked.
- */
-{ kind: "Vps"; code: VpsErrorCode; message: string };
+export type CommandError_Deserialize = { kind: "CoreUnavailable"; message: string } | { kind: "Core"; code: number; reason?: string | null; message: string } | { kind: "Protocol"; message: string } | { kind: "InvalidArgument"; message: string } | { kind: "NotAllowed"; message: string } | { kind: "Timeout"; message: string } | { kind: "Io"; message: string } | { kind: "Network"; message: string } | { kind: "Update"; message: string } | { kind: "Unsupported"; message: string } | { kind: "Vps"; code: VpsErrorCode; message: string };
 
-export type CommandError_Serialize = 
-/**
- *  Hive5 Core is not installed, not running, the connection dropped, or this platform has
- *  no local daemon (mobile).
- */
-{ kind: "CoreUnavailable"; message: string } | 
-/**
- *  The daemon answered with a JSON-RPC error. `reason` is its stable `data.reason`
- *  (docs/HIVE5-CORE.md §3), e.g. `session_not_found`, `not_controller`.
- */
-{ kind: "Core"; code: number; reason: string | null; message: string } | 
-/**  The daemon answered, but not in the shape this app version expects. */
-{ kind: "Protocol"; message: string } | 
-/**  An argument failed validation in Rust (bad URL, path outside a repository, too long…). */
-{ kind: "InvalidArgument"; message: string } | 
-/**  The webview asked for something it may not have (keychain key, URL scheme…). */
-{ kind: "NotAllowed"; message: string } | 
-/**  No answer in time (daemon call, server probe). */
-{ kind: "Timeout"; message: string } | 
-/**  Local I/O: files, keychain, sockets, dialogs, spawning processes. */
-{ kind: "Io"; message: string } | 
-/**  Reaching a Hive5 server over the network failed (first-run probe). */
-{ kind: "Network"; message: string } | 
-/**  Checking for, downloading or installing an app update failed. */
-{ kind: "Update"; message: string } | 
-/**  The feature does not exist on this platform (mobile). */
-{ kind: "Unsupported"; message: string } | 
-/**
- *  Probing a VPS, trusting its host key, installing the runner or reading a server's setup
- *  token over SSH failed (PLQ-533, `vps.rs`; PLQ-585, `setup_token_ssh.rs`). `code` is a closed
- *  set the UI branches on; `message` is English detail with the pairing token, the Tailscale
- *  auth key and any setup token masked.
- */
-{ kind: "Vps"; code: VpsErrorCode; message: string };
+export type CommandError_Serialize = { kind: "CoreUnavailable"; message: string } | { kind: "Core"; code: number; reason: string | null; message: string } | { kind: "Protocol"; message: string } | { kind: "InvalidArgument"; message: string } | { kind: "NotAllowed"; message: string } | { kind: "Timeout"; message: string } | { kind: "Io"; message: string } | { kind: "Network"; message: string } | { kind: "Update"; message: string } | { kind: "Unsupported"; message: string } | { kind: "Vps"; code: VpsErrorCode; message: string };
 
-/**  `session.attach` reply. */
 export type CoreAttachment = CoreAttachment_Serialize | CoreAttachment_Deserialize;
 
-/**  `session.attach` reply. */
 export type CoreAttachment_Deserialize = {
 	attachmentId: string,
 	session: LocalCoreSession_Deserialize,
 	screen?: CoreScreen_Deserialize | null,
 };
 
-/**  `session.attach` reply. */
 export type CoreAttachment_Serialize = {
 	attachmentId: string,
 	session: LocalCoreSession_Serialize,
 	screen: CoreScreen_Serialize | null,
 };
 
-/**  Daemon availability, connection, version and the app's core settings. */
 export type CoreInfo = CoreInfo_Serialize | CoreInfo_Deserialize;
 
-/**  Daemon availability, connection, version and the app's core settings. */
 export type CoreInfo_Deserialize = {
-	/**  a hive5-core binary is available (bundled sidecar or on PATH) */
 	installed: boolean,
 	connected: boolean,
 	socket: string,
@@ -292,9 +103,7 @@ export type CoreInfo_Deserialize = {
 	settings: CoreSettings_Deserialize,
 };
 
-/**  Daemon availability, connection, version and the app's core settings. */
 export type CoreInfo_Serialize = {
-	/**  a hive5-core binary is available (bundled sidecar or on PATH) */
 	installed: boolean,
 	connected: boolean,
 	socket: string,
@@ -306,10 +115,8 @@ export type CoreInfo_Serialize = {
 	settings: CoreSettings_Serialize,
 };
 
-/**  A tool approval a local session waits for. */
 export type CorePendingApproval = CorePendingApproval_Serialize | CorePendingApproval_Deserialize;
 
-/**  A tool approval a local session waits for. */
 export type CorePendingApproval_Deserialize = {
 	requestId: string,
 	tool: string,
@@ -318,7 +125,6 @@ export type CorePendingApproval_Deserialize = {
 	createdAt: string,
 };
 
-/**  A tool approval a local session waits for. */
 export type CorePendingApproval_Serialize = {
 	requestId: string,
 	tool: string,
@@ -327,10 +133,8 @@ export type CorePendingApproval_Serialize = {
 	createdAt: string,
 };
 
-/**  `CoreRunnerInfo` in `@hive/contracts`. */
 export type CoreRunnerInfo = CoreRunnerInfo_Serialize | CoreRunnerInfo_Deserialize;
 
-/**  `CoreRunnerInfo` in `@hive/contracts`. */
 export type CoreRunnerInfo_Deserialize = {
 	state: CoreRunnerState,
 	server?: string | null,
@@ -338,15 +142,11 @@ export type CoreRunnerInfo_Deserialize = {
 	lastError?: string | null,
 	connectedAt?: string | null,
 	activeRuns: number,
-	/**  project id → local repository path (runner config; the primary repository's fallback since PLQ-455) */
 	projects?: { [key in string]: string },
-	/**  project repository id → local repository path (runner config, PLQ-455) */
 	repos?: { [key in string]: string },
-	/**  how many runs the device takes at once (absent from an older daemon) */
 	maxConcurrentRuns?: number | null,
 };
 
-/**  `CoreRunnerInfo` in `@hive/contracts`. */
 export type CoreRunnerInfo_Serialize = {
 	state: CoreRunnerState,
 	server: string | null,
@@ -354,18 +154,13 @@ export type CoreRunnerInfo_Serialize = {
 	lastError: string | null,
 	connectedAt: string | null,
 	activeRuns: number,
-	/**  project id → local repository path (runner config; the primary repository's fallback since PLQ-455) */
 	projects: { [key in string]: string },
-	/**  project repository id → local repository path (runner config, PLQ-455) */
 	repos: { [key in string]: string },
-	/**  how many runs the device takes at once (absent from an older daemon) */
 	maxConcurrentRuns: number | null,
 };
 
-/**  `CoreRunnerState` in `@hive/contracts`. */
 export type CoreRunnerState = "disabled" | "connecting" | "online" | "offline" | "unauthorized" | "revoked";
 
-/**  Text screen of a terminal session (vt100 state). */
 export type CoreScreen = CoreScreen_Serialize | CoreScreen_Deserialize;
 
 export type CoreScreenCursor = {
@@ -374,7 +169,6 @@ export type CoreScreenCursor = {
 	visible: boolean,
 };
 
-/**  Text screen of a terminal session (vt100 state). */
 export type CoreScreen_Deserialize = {
 	cols: number,
 	rows: number,
@@ -383,7 +177,6 @@ export type CoreScreen_Deserialize = {
 	title?: string | null,
 };
 
-/**  Text screen of a terminal session (vt100 state). */
 export type CoreScreen_Serialize = {
 	cols: number,
 	rows: number,
@@ -394,29 +187,21 @@ export type CoreScreen_Serialize = {
 
 export type CoreSessionKind = "agent" | "terminal";
 
-/**  `CoreSessionLifecycle` in `@hive/contracts`. */
 export type CoreSessionLifecycle = "starting" | "running" | "suspended" | "exited";
 
-/**  `CoreSessionStatus` in `@hive/contracts`. */
 export type CoreSessionStatus = "working" | "blocked" | "done" | "idle" | "error";
 
 export type CoreSettings = CoreSettings_Serialize | CoreSettings_Deserialize;
 
 export type CoreSettings_Deserialize = {
-	/**  "Keep running in the background after closing the app" (default on) */
 	keepRunning?: boolean,
-	/**  "Share this device": start the runner with the stored device token */
 	shareDevice?: boolean,
-	/**  Hive5 server the device token belongs to */
 	server?: string | null,
 };
 
 export type CoreSettings_Serialize = {
-	/**  "Keep running in the background after closing the app" (default on) */
 	keepRunning: boolean,
-	/**  "Share this device": start the runner with the stored device token */
 	shareDevice: boolean,
-	/**  Hive5 server the device token belongs to */
 	server: string | null,
 };
 
@@ -436,61 +221,39 @@ export type CoreTerminalInfo_Serialize = {
 	exitCode: number | null,
 };
 
-/**
- *  herdr integration on a device (`DeviceHerdrSettings` in `@hive/contracts`). Also part of the
- *  daemon's `herdr.status` reply, so unknown fields are ignored rather than rejected.
- */
 export type DeviceHerdrSettings = {
-	/**  show Hive5 sessions in herdr ("Show sessions in herdr") */
 	export: boolean,
-	/**  show herdr sessions in Hive5 ("Show sessions from herdr") */
 	import: boolean,
 };
 
-/**  `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI. */
 export type HerdrFlavor = "core" | "legacy";
 
 export type HostBattery = {
-	/**  0..=100 */
 	percent: number,
-	/**  on external power (charging, full or held at a limit) */
 	plugged: boolean,
 	charging: boolean,
 };
 
-/**  Load of this computer for the status bar. */
 export type HostMetrics = HostMetrics_Serialize | HostMetrics_Deserialize;
 
-/**  Load of this computer for the status bar. */
 export type HostMetrics_Deserialize = {
-	/**  average over all cores, 0..=100 */
 	cpuPercent: number | null,
 	cpuCount: number,
-	/**  bytes in use (total minus what the OS can hand out right away) */
 	memoryUsed: number | null,
-	/**  bytes */
 	memoryTotal: number | null,
-	/**  null on desktops without a battery (and on Windows for now) */
 	battery?: HostBattery | null,
 };
 
-/**  Load of this computer for the status bar. */
 export type HostMetrics_Serialize = {
-	/**  average over all cores, 0..=100 */
 	cpuPercent: number | null,
 	cpuCount: number,
-	/**  bytes in use (total minus what the OS can hand out right away) */
 	memoryUsed: number | null,
-	/**  bytes */
 	memoryTotal: number | null,
-	/**  null on desktops without a battery (and on Windows for now) */
 	battery: HostBattery | null,
 };
 
-/**  `claude auth status --json` of this computer. */
 export type LocalClaudeStatus = LocalClaudeStatus_Serialize | LocalClaudeStatus_Deserialize;
 
-/**  `claude auth status --json` of this computer. */
 export type LocalClaudeStatus_Deserialize = {
 	installed: boolean,
 	path?: string | null,
@@ -503,7 +266,6 @@ export type LocalClaudeStatus_Deserialize = {
 	error?: string | null,
 };
 
-/**  `claude auth status --json` of this computer. */
 export type LocalClaudeStatus_Serialize = {
 	installed: boolean,
 	path: string | null,
@@ -516,10 +278,8 @@ export type LocalClaudeStatus_Serialize = {
 	error: string | null,
 };
 
-/**  A session of the local daemon (subset of `CoreSession`). */
 export type LocalCoreSession = LocalCoreSession_Serialize | LocalCoreSession_Deserialize;
 
-/**  A session of the local daemon (subset of `CoreSession`). */
 export type LocalCoreSession_Deserialize = {
 	id: string,
 	kind: CoreSessionKind,
@@ -532,11 +292,9 @@ export type LocalCoreSession_Deserialize = {
 	createdAt: string,
 	updatedAt: string,
 	pendingApprovals?: CorePendingApproval_Deserialize[],
-	/**  terminal sessions only */
 	terminal?: CoreTerminalInfo_Deserialize | null,
 };
 
-/**  A session of the local daemon (subset of `CoreSession`). */
 export type LocalCoreSession_Serialize = {
 	id: string,
 	kind: CoreSessionKind,
@@ -549,31 +307,25 @@ export type LocalCoreSession_Serialize = {
 	createdAt: string,
 	updatedAt: string,
 	pendingApprovals: CorePendingApproval_Serialize[],
-	/**  terminal sessions only */
 	terminal: CoreTerminalInfo_Serialize | null,
 };
 
-/**  Name and OS of this computer (prefills the device name when pairing). */
 export type LocalDeviceInfo = LocalDeviceInfo_Serialize | LocalDeviceInfo_Deserialize;
 
-/**  Name and OS of this computer (prefills the device name when pairing). */
 export type LocalDeviceInfo_Deserialize = {
 	hostname?: string | null,
 	os: string,
 	arch: string,
 };
 
-/**  Name and OS of this computer (prefills the device name when pairing). */
 export type LocalDeviceInfo_Serialize = {
 	hostname: string | null,
 	os: string,
 	arch: string,
 };
 
-/**  One herdr socket the local daemon found. */
 export type LocalHerdrProbe = LocalHerdrProbe_Serialize | LocalHerdrProbe_Deserialize;
 
-/**  One herdr socket the local daemon found. */
 export type LocalHerdrProbe_Deserialize = {
 	name: string,
 	flavor: HerdrFlavor,
@@ -583,7 +335,6 @@ export type LocalHerdrProbe_Deserialize = {
 	error?: string | null,
 };
 
-/**  One herdr socket the local daemon found. */
 export type LocalHerdrProbe_Serialize = {
 	name: string,
 	flavor: HerdrFlavor,
@@ -593,14 +344,11 @@ export type LocalHerdrProbe_Serialize = {
 	error: string | null,
 };
 
-/**  `herdr.status` of the local daemon (docs/HIVE5-CORE.md §17). */
 export type LocalHerdrStatus = LocalHerdrStatus_Serialize | LocalHerdrStatus_Deserialize;
 
-/**  `herdr.status` of the local daemon (docs/HIVE5-CORE.md §17). */
 export type LocalHerdrStatus_Deserialize = {
 	settings: DeviceHerdrSettings,
 	available: boolean,
-	/**  null on hive5-core builds older than herdr core support (the UI asks to update) */
 	probes?: LocalHerdrProbe_Deserialize[] | null,
 	exportTarget?: string | null,
 	searched?: string[],
@@ -609,11 +357,9 @@ export type LocalHerdrStatus_Deserialize = {
 	lastError?: string | null,
 };
 
-/**  `herdr.status` of the local daemon (docs/HIVE5-CORE.md §17). */
 export type LocalHerdrStatus_Serialize = {
 	settings: DeviceHerdrSettings,
 	available: boolean,
-	/**  null on hive5-core builds older than herdr core support (the UI asks to update) */
 	probes: LocalHerdrProbe_Serialize[] | null,
 	exportTarget: string | null,
 	searched: string[],
@@ -622,94 +368,20 @@ export type LocalHerdrStatus_Serialize = {
 	lastError: string | null,
 };
 
-/**
- *  State of the Hive5 server this app runs on this computer through Docker (`local_server_status`).
- *  A closed set: the first-run wizard (PLQ-527) branches on `state`.
- */
 export type LocalServerStatus = LocalServerStatus_Serialize | LocalServerStatus_Deserialize;
 
-/**
- *  State of the Hive5 server this app runs on this computer through Docker (`local_server_status`).
- *  A closed set: the first-run wizard (PLQ-527) branches on `state`.
- */
-export type LocalServerStatus_Deserialize = 
-/**  No `docker` (or `podman`) CLI found on this computer. */
-{ state: "dockerMissing" } | 
-/**  The CLI exists but has no `compose` subcommand (the compose plugin is missing). */
-{ state: "composeMissing" } | 
-/**
- *  The CLI cannot reach its engine: Docker Desktop / OrbStack / Colima not started, or no
- *  permission to use the socket. `detail` is the CLI's last error line (no secrets).
- */
-{ state: "dockerNotRunning"; detail?: string | null } | 
-/**  This app has never started a local server here (no `.env` yet). */
-{ state: "notSetUp" } | 
-/**  Set up, but the containers are stopped (data is kept). */
-{ state: "stopped"; port: number } | 
-/**
- *  `local_server_start` is running (pulling the image, creating containers) or the server's
- *  healthcheck has not passed yet.
- */
-{ state: "starting"; url: string; port: number } | 
-/**  The server answers its healthcheck. */
-{ state: "running"; url: string; port: number } | 
-/**
- *  The containers exist but the server is not healthy (failing healthcheck, exited,
- *  restarting).
- */
-{ state: "unhealthy"; url: string; port: number; detail?: string | null } | 
-/**  The state could not be determined (unexpected `docker compose` output, I/O error). */
-{ state: "error"; message: string };
+export type LocalServerStatus_Deserialize = { state: "dockerMissing" } | { state: "composeMissing" } | { state: "dockerNotRunning"; detail?: string | null } | { state: "notSetUp" } | { state: "stopped"; port: number } | { state: "starting"; url: string; port: number } | { state: "running"; url: string; port: number } | { state: "unhealthy"; url: string; port: number; detail?: string | null } | { state: "error"; message: string };
 
-/**
- *  State of the Hive5 server this app runs on this computer through Docker (`local_server_status`).
- *  A closed set: the first-run wizard (PLQ-527) branches on `state`.
- */
-export type LocalServerStatus_Serialize = 
-/**  No `docker` (or `podman`) CLI found on this computer. */
-{ state: "dockerMissing" } | 
-/**  The CLI exists but has no `compose` subcommand (the compose plugin is missing). */
-{ state: "composeMissing" } | 
-/**
- *  The CLI cannot reach its engine: Docker Desktop / OrbStack / Colima not started, or no
- *  permission to use the socket. `detail` is the CLI's last error line (no secrets).
- */
-{ state: "dockerNotRunning"; detail: string | null } | 
-/**  This app has never started a local server here (no `.env` yet). */
-{ state: "notSetUp" } | 
-/**  Set up, but the containers are stopped (data is kept). */
-{ state: "stopped"; port: number } | 
-/**
- *  `local_server_start` is running (pulling the image, creating containers) or the server's
- *  healthcheck has not passed yet.
- */
-{ state: "starting"; url: string; port: number } | 
-/**  The server answers its healthcheck. */
-{ state: "running"; url: string; port: number } | 
-/**
- *  The containers exist but the server is not healthy (failing healthcheck, exited,
- *  restarting).
- */
-{ state: "unhealthy"; url: string; port: number; detail: string | null } | 
-/**  The state could not be determined (unexpected `docker compose` output, I/O error). */
-{ state: "error"; message: string };
+export type LocalServerStatus_Serialize = { state: "dockerMissing" } | { state: "composeMissing" } | { state: "dockerNotRunning"; detail: string | null } | { state: "notSetUp" } | { state: "stopped"; port: number } | { state: "starting"; url: string; port: number } | { state: "running"; url: string; port: number } | { state: "unhealthy"; url: string; port: number; detail: string | null } | { state: "error"; message: string };
 
-/**  Who asks for the reveal (logged). */
-export type RevealSource = 
-/**  the startup splash painted its first frame */
-"splash" | 
-/**  the app painted (no splash on this load) */
-"app";
+export type RevealSource = "splash" | "app";
 
 export type RunnerConfigureInput = RunnerConfigureInput_Serialize | RunnerConfigureInput_Deserialize;
 
 export type RunnerConfigureInput_Deserialize = {
 	server: string,
-	/**  a token from a pairing that just finished (stored in the OS keychain); omitted = the stored one */
 	deviceToken?: string | null,
-	/**  project id → local repository path (null removes the mapping) */
 	projects?: { [key in string]: string | null } | null,
-	/**  project repository id → local repository path (null removes the mapping; PLQ-455) */
 	repos?: { [key in string]: string | null } | null,
 	enable?: boolean | null,
 	maxConcurrentRuns?: number | null,
@@ -717,106 +389,58 @@ export type RunnerConfigureInput_Deserialize = {
 
 export type RunnerConfigureInput_Serialize = {
 	server: string,
-	/**  a token from a pairing that just finished (stored in the OS keychain); omitted = the stored one */
 	deviceToken?: string | null,
-	/**  project id → local repository path (null removes the mapping) */
 	projects?: { [key in string]: string | null } | null,
-	/**  project repository id → local repository path (null removes the mapping; PLQ-455) */
 	repos?: { [key in string]: string | null } | null,
 	enable?: boolean | null,
 	maxConcurrentRuns?: number | null,
 };
 
-/**
- *  Keychain entries the web UI may read and write. Everything else (e.g. `runner.deviceToken`,
- *  which only the Rust side hands to hive5-core) cannot even be named by the webview.
- */
 export type SecureKey = "session.token";
 
-/**  One machine of the local tailnet (`tailscale status --json`, `Self` or a `Peer` entry). */
 export type TailscalePeer = TailscalePeer_Serialize | TailscalePeer_Deserialize;
 
-/**  One machine of the local tailnet (`tailscale status --json`, `Self` or a `Peer` entry). */
 export type TailscalePeer_Deserialize = {
-	/**  `HostName` (the machine's own host name) */
 	name: string,
-	/**  MagicDNS name without the trailing dot (`vps.example-a.ts.net`); null without MagicDNS */
 	dnsName?: string | null,
-	/**  tailnet addresses (`100.x.y.z`, `fd7a:115c:a1e0::...`) */
 	ips: string[],
-	/**  `linux`, `macOS`, `windows`, ... as Tailscale reports it */
 	os: string,
 	online: boolean,
-	/**  ACL tags (`tag:server`) */
 	tags: string[],
 };
 
-/**  One machine of the local tailnet (`tailscale status --json`, `Self` or a `Peer` entry). */
 export type TailscalePeer_Serialize = {
-	/**  `HostName` (the machine's own host name) */
 	name: string,
-	/**  MagicDNS name without the trailing dot (`vps.example-a.ts.net`); null without MagicDNS */
 	dnsName: string | null,
-	/**  tailnet addresses (`100.x.y.z`, `fd7a:115c:a1e0::...`) */
 	ips: string[],
-	/**  `linux`, `macOS`, `windows`, ... as Tailscale reports it */
 	os: string,
 	online: boolean,
-	/**  ACL tags (`tag:server`) */
 	tags: string[],
 };
 
-/**
- *  Tailscale on this computer (`tailscale_status`). Needs no Tailscale account or API key: it reads
- *  the local client.
- */
 export type TailscaleStatus = TailscaleStatus_Serialize | TailscaleStatus_Deserialize;
 
-/**
- *  Tailscale on this computer (`tailscale_status`). Needs no Tailscale account or API key: it reads
- *  the local client.
- */
 export type TailscaleStatus_Deserialize = {
-	/**  a `tailscale` CLI was found (PATH, the macOS app, the usual install locations) */
 	installed: boolean,
-	/**  `BackendState` is `Running`: connected to the tailnet */
 	running: boolean,
-	/**  logged in (`Running`, `Starting`, `Stopped` after `tailscale down`, `NeedsMachineAuth`) */
 	loggedIn: boolean,
-	/**  the daemon's `BackendState` (`Running`, `NeedsLogin`, `Stopped`, ...); null when it did not answer */
 	backendState?: string | null,
-	/**  tailnet name (`CurrentTailnet.Name`) */
 	tailnet?: string | null,
 	magicDnsSuffix?: string | null,
-	/**  this computer */
 	selfNode?: TailscalePeer_Deserialize | null,
-	/**  the other machines, online first, then by name */
 	peers: TailscalePeer_Deserialize[],
-	/**  why the status is incomplete (daemon not running, unexpected output); never an error */
 	detail?: string | null,
 };
 
-/**
- *  Tailscale on this computer (`tailscale_status`). Needs no Tailscale account or API key: it reads
- *  the local client.
- */
 export type TailscaleStatus_Serialize = {
-	/**  a `tailscale` CLI was found (PATH, the macOS app, the usual install locations) */
 	installed: boolean,
-	/**  `BackendState` is `Running`: connected to the tailnet */
 	running: boolean,
-	/**  logged in (`Running`, `Starting`, `Stopped` after `tailscale down`, `NeedsMachineAuth`) */
 	loggedIn: boolean,
-	/**  the daemon's `BackendState` (`Running`, `NeedsLogin`, `Stopped`, ...); null when it did not answer */
 	backendState: string | null,
-	/**  tailnet name (`CurrentTailnet.Name`) */
 	tailnet: string | null,
 	magicDnsSuffix: string | null,
-	/**  this computer */
 	selfNode: TailscalePeer_Serialize | null,
-	/**  the other machines, online first, then by name */
 	peers: TailscalePeer_Serialize[],
-	/**  why the status is incomplete (daemon not running, unexpected output); never an error */
 	detail: string | null,
 };
 
@@ -836,234 +460,65 @@ export type TerminalStartInput_Serialize = {
 	name?: string | null,
 };
 
-/**  "Update channel" chosen in Settings → App (PLQ-436); a closed enum. */
 export type UpdateChannel = "stable" | "preview";
 
-/**
- *  Why a VPS command failed (`CommandError::Vps`). A closed set: the web UI maps each code to its
- *  own text and, for `sudoPasswordRequired`, falls back to the copy-paste install command.
- */
-export type VpsErrorCode = 
-/**  No `ssh` client on this computer. */
-"sshMissing" | 
-/**  No `ssh-keyscan` (part of OpenSSH) on this computer. */
-"keyscanMissing" | 
-/**  The host is not `[user@]host[:port]` with a hostname, IPv4, `[IPv6]` or MagicDNS name. */
-"invalidHost" | 
-/**  The install arguments failed validation (server URL, pairing token, name, auth key). */
-"invalidArgs" | 
-/**  The host did not answer (DNS, refused, timeout) or offered no host key. */
-"hostUnreachable" | 
-/**  The host key is not trusted yet: confirm its fingerprint first (`vps_trust_host`). */
-"hostKeyUnknown" | 
-/**
- *  The host now offers a different key than the trusted one, or the fingerprint the user
- *  confirmed is not among the keys the host offers.
- */
-"hostKeyMismatch" | 
-/**  Key login was refused (no key in the agent / `~/.ssh` accepted). Passwords are never used. */
-"authFailed" | 
-/**  `sudo -n` needs a password on the VPS: use the copy-paste command instead. */
-"sudoPasswordRequired" | 
-/**  The VPS user is not root and has no `sudo`. */
-"sudoMissing" | 
-/**  The VPS has no `curl`. */
-"curlMissing" | 
-/**
- *  The VPS could not download the runner installer (`runner.sh`) or `hive5-core` from
- *  hive5.run: not published there (yet), or not reachable from the VPS (PLQ-584). Nothing was
- *  installed and the pairing token was not used.
- */
-"installerUnavailable" | 
-/**  The server rejected the one-time pairing token (invalid, expired, used): mint a new one. */
-"pairingTokenRejected" | 
-/**
- *  runner.sh could not join the tailnet with the one-time auth key (exit 5: expired or used
- *  key, Tailscale missing or `tailscaled` not running).
- */
-"tailscaleJoinFailed" | 
-/**  Another runner install is already running in this app. */
-"alreadyRunning" | 
-/**  The user cancelled the install. */
-"cancelled" | 
-/**  The command did not finish in time. */
-"timeout" | 
-/**  ssh failed for another reason (see `message`). */
-"sshFailed" | 
-/**  The installer on the VPS failed (see `message`: its last lines, secrets masked). */
-"installFailed" | 
-/**
- *  Reading the setup token over SSH (PLQ-585): no running Hive5 server on that host (in that
- *  directory, when one was given).
- */
-"noHive5Server" | 
-/**  Reading the setup token: the server already has its first admin, so there is no token to read. */
-"alreadySetUp" | 
-/**  Reading the setup token: neither the server's settings nor its log have one. */
-"setupTokenNotFound" | 
-/**  Reading the setup token: several Hive5 servers run on that host; name the install directory. */
-"severalServers" | 
-/**  Reading the setup token: the Hive5 server is stopped or not answering yet. */
-"serverNotReady" | 
-/**
- *  Installing the server over SSH (PLQ-588): Docker or its compose plugin is missing and
- *  "Install Docker" was not ticked (`server.sh --install-docker` runs only when asked, D64 d1).
- */
-"dockerMissing" | 
-/**
- *  Installing the server with a tailnet address: Tailscale is not installed, not running or
- *  not logged in on the host.
- */
-"tailscaleUnavailable" | 
-/**
- *  Installing the server with a tailnet address: the tailnet has no HTTPS certificates
- *  (enable HTTPS in the Tailscale admin console, DNS page).
- */
-"tailscaleHttpsDisabled" | 
-/**
- *  Installing the server with a tailnet address: `tailscale serve` on the host already
- *  publishes something else; the app does not replace it.
- */
-"tailscaleServeBusy" | 
-/**  Installing the server with a tailnet address: `tailscale serve` failed (see `message`). */
-"tailscaleServeFailed";
+export type VpsErrorCode = "sshMissing" | "keyscanMissing" | "invalidHost" | "invalidArgs" | "hostUnreachable" | "hostKeyUnknown" | "hostKeyMismatch" | "authFailed" | "sudoPasswordRequired" | "sudoMissing" | "curlMissing" | "installerUnavailable" | "pairingTokenRejected" | "tailscaleJoinFailed" | "alreadyRunning" | "cancelled" | "timeout" | "sshFailed" | "installFailed" | "noHive5Server" | "alreadySetUp" | "setupTokenNotFound" | "severalServers" | "serverNotReady" | "dockerMissing" | "tailscaleUnavailable" | "tailscaleHttpsDisabled" | "tailscaleServeBusy" | "tailscaleServeFailed";
 
-/**  One host key the VPS offers (`ssh-keyscan`). */
 export type VpsHostKey = {
-	/**  `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ssh-rsa` */
 	keyType: string,
-	/**  `SHA256:<base64>` as `ssh-keygen -l` and ssh's first-connection prompt show it */
 	fingerprint: string,
 };
 
-/**
- *  Arguments of the runner installer from the server: `RunnerInstallArgs` of
- *  `packages/contracts/src/runner-install.ts` (PLQ-532), which the web app checks with
- *  `runnerInstallArgsSchema` before calling, plus the app's own `installDeps`. Validated again in Rust before anything reaches a
- *  shell (`vps::InstallPlan`).
- */
 export type VpsInstallArgs = VpsInstallArgs_Serialize | VpsInstallArgs_Deserialize;
 
-/**
- *  Arguments of the runner installer from the server: `RunnerInstallArgs` of
- *  `packages/contracts/src/runner-install.ts` (PLQ-532), which the web app checks with
- *  `runnerInstallArgsSchema` before calling, plus the app's own `installDeps`. Validated again in Rust before anything reaches a
- *  shell (`vps::InstallPlan`).
- */
 export type VpsInstallArgs_Deserialize = {
-	/**  the Hive5 server the runner pairs with: `https://...`, or `http://` on a private network */
 	serverUrl: string,
-	/**  one-time runner pairing token `hive_rpt_...` (D48); sent over ssh's stdin, never in an argv */
 	pairingToken: string,
-	/**  device name (letters, digits, spaces, `. _ -`) */
 	name?: string | null,
-	/**  Tailscale auth key `tskey-auth-...`: join the tailnet first; sent over stdin like the token */
 	tailscaleAuthKey?: string | null,
-	/**
-	 *  pass `--install-deps` to runner.sh: install missing git, bubblewrap and the Claude Code CLI
-	 *  (PLQ-584, "this host as a runner"); not part of the server's `RunnerInstallArgs`
-	 */
 	installDeps?: boolean | null,
 };
 
-/**
- *  Arguments of the runner installer from the server: `RunnerInstallArgs` of
- *  `packages/contracts/src/runner-install.ts` (PLQ-532), which the web app checks with
- *  `runnerInstallArgsSchema` before calling, plus the app's own `installDeps`. Validated again in Rust before anything reaches a
- *  shell (`vps::InstallPlan`).
- */
 export type VpsInstallArgs_Serialize = {
-	/**  the Hive5 server the runner pairs with: `https://...`, or `http://` on a private network */
 	serverUrl: string,
-	/**  one-time runner pairing token `hive_rpt_...` (D48); sent over ssh's stdin, never in an argv */
 	pairingToken: string,
-	/**  device name (letters, digits, spaces, `. _ -`) */
 	name?: string | null,
-	/**  Tailscale auth key `tskey-auth-...`: join the tailnet first; sent over stdin like the token */
 	tailscaleAuthKey?: string | null,
-	/**
-	 *  pass `--install-deps` to runner.sh: install missing git, bubblewrap and the Claude Code CLI
-	 *  (PLQ-584, "this host as a runner"); not part of the server's `RunnerInstallArgs`
-	 */
 	installDeps?: boolean | null,
 };
 
-/**  A finished runner install (`vps_install_runner`); failures are `CommandError::Vps`. */
 export type VpsInstallResult = {
 	installId: string,
-	/**  the last lines of the installer's output (token and auth key masked) */
 	tail: string[],
 };
 
-/**  Whether key login works (`ssh -o BatchMode=yes ... true`); only checked for a trusted host. */
-export type VpsLoginCheck = 
-/**  the host key is not trusted yet: nothing was sent to the host beyond the key scan */
-{ state: "notChecked" } | 
-/**  logged in with a key and ran `true` */
-{ state: "ok" } | 
-/**  login failed; `code` says why (`authFailed`, `hostKeyMismatch`, `hostUnreachable`, ...) */
-{ state: "failed"; code: VpsErrorCode; message: string };
+export type VpsLoginCheck = { state: "notChecked" } | { state: "ok" } | { state: "failed"; code: VpsErrorCode; message: string };
 
-/**  What `vps_probe` learned about a host. */
 export type VpsProbe = {
-	/**  the host as validated (`user@host:port`, the parts that were given) */
 	target: string,
-	/**  the known_hosts pattern of the host (`host`, or `[host]:port` for another port than 22) */
 	hostPattern: string,
-	/**  the keys the host offers now */
 	keys: VpsHostKey[],
-	/**  one of these keys is in the app's known_hosts */
 	trusted: boolean,
-	/**  one of these keys is in the user's `~/.ssh/known_hosts` (ssh trusts it too) */
 	trustedByUserFile: boolean,
-	/**  the app's known_hosts has keys for this host, but none of the ones it offers now */
 	keyChanged: boolean,
 	login: VpsLoginCheck,
 };
 
-/**
- *  What "Set up on your own server (VPS)" installs over SSH (PLQ-588, D64): `server.sh` on the
- *  host, and how this computer reaches the new server. Validated again in Rust before anything
- *  reaches a shell (`server_ssh::ServerPlan`).
- */
 export type VpsServerInstallArgs = VpsServerInstallArgs_Serialize | VpsServerInstallArgs_Deserialize;
 
-/**
- *  What "Set up on your own server (VPS)" installs over SSH (PLQ-588, D64): `server.sh` on the
- *  host, and how this computer reaches the new server. Validated again in Rust before anything
- *  reaches a shell (`server_ssh::ServerPlan`).
- */
 export type VpsServerInstallArgs_Deserialize = {
-	/**
-	 *  the server's own `https://` address (a reverse proxy the person runs in front of
-	 *  127.0.0.1:3000); null: publish it on the tailnet with `tailscale serve` (HTTPS)
-	 */
 	publicUrl?: string | null,
-	/**  pass `--install-docker` to server.sh (only when the person ticked it, D64 d1) */
 	installDocker?: boolean | null,
 };
 
-/**
- *  What "Set up on your own server (VPS)" installs over SSH (PLQ-588, D64): `server.sh` on the
- *  host, and how this computer reaches the new server. Validated again in Rust before anything
- *  reaches a shell (`server_ssh::ServerPlan`).
- */
 export type VpsServerInstallArgs_Serialize = {
-	/**
-	 *  the server's own `https://` address (a reverse proxy the person runs in front of
-	 *  127.0.0.1:3000); null: publish it on the tailnet with `tailscale serve` (HTTPS)
-	 */
 	publicUrl?: string | null,
-	/**  pass `--install-docker` to server.sh (only when the person ticked it, D64 d1) */
 	installDocker?: boolean | null,
 };
 
-/**  A finished server install (`vps_install_server`); failures are `CommandError::Vps`. */
 export type VpsServerInstallResult = {
 	installId: string,
-	/**  the address the app connects to: the public URL given, or `https://<host>.<tailnet>.ts.net` */
 	serverUrl: string,
-	/**  the last lines of the installer's output (any setup token masked) */
 	tail: string[],
 };
 

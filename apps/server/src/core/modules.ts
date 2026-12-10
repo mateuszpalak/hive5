@@ -17,44 +17,28 @@ import type { Identity } from './identity.ts';
 import { moduleGuard, type ModulesServiceImpl } from './org-modules.ts';
 import type { ProjectDeleteHandler, ProjectDeletion } from './project-deletion.ts';
 
-/** Everything a backend module gets in `register(ctx)`. */
 export interface ModuleContext {
-  /** module directory name, e.g. "chat" */
   name: string;
-  /** Fastify instance scoped to the prefix /api/<name>; register your routes here */
   app: FastifyInstance;
-  /** root Fastify instance, only for routes that must live outside /api/<name> (e.g. /mcp, /webhooks/<app>) */
   rootApp: FastifyInstance;
   db: Db;
   bus: EventBus;
   services: ServiceRegistry;
   auth: AuthApi;
   presence: PresenceApi;
-  /** users / orgs / projects lookups */
   identity: Identity;
   config: HiveConfig;
   plugins: PluginRegistry;
   log: Logger;
-  /** writable per-module dir: <HIVE_DATA_DIR>/<name> (created) */
   dataDir: string;
   audit: AuditFn;
-  /** run after all modules have registered (start schedulers, workers, warm caches) */
   onReady(fn: () => void | Promise<void>): void;
-  /** run on shutdown (stop schedulers, abort runs); called in reverse registration order */
   onClose(fn: () => void | Promise<void>): void;
-  /**
-   * PLQ-631 (D89): remove or unlink this module's own data of a project an admin deletes for good
-   * (only archived projects). Runs inside the delete's transaction; see `ProjectDeleteHandler`.
-   */
   onProjectDelete(fn: ProjectDeleteHandler): void;
 }
 
 export interface HiveModule {
   register(ctx: ModuleContext): void | Promise<void>;
-  /**
-   * PLQ-636 (D86): `id` (the directory name), `optional` (an org admin or owner may switch it off)
-   * and `requires` (hard dependencies). A module without one is treated as core.
-   */
   manifest?: ModuleManifestInput;
 }
 
@@ -66,7 +50,6 @@ export interface LoadedModules {
   close(): Promise<void>;
 }
 
-/** Discover `<modulesDir>/<name>/index.ts` exporting `register(ctx)` and register each under /api/<name>. */
 export async function loadModules(opts: {
   modulesDir: string;
   base: ModuleContextBase;
@@ -86,7 +69,6 @@ export async function loadModules(opts: {
     .filter((n) => !opts.only || opts.only.includes(n))
     .sort();
 
-  // import everything first: the manifests are known before any module registers (D86)
   const loaded: { name: string; mod: Partial<HiveModule>; manifest: ModuleManifest }[] = [];
   for (const name of dirs) {
     const mod = (await import(pathToFileURL(join(opts.modulesDir, name, 'index.ts')).href)) as Partial<HiveModule>;
@@ -109,7 +91,6 @@ export async function loadModules(opts: {
     const log = opts.log.child({ module: name });
     await opts.base.rootApp.register(
       async (scoped) => {
-        // D86: an optional module's routes answer 404 `module_off` for an org where it is off
         if (manifest.optional && opts.modules) scoped.addHook('onRequest', moduleGuard(name, { identity: opts.base.identity, modules: opts.modules }));
         const ctx: ModuleContext = {
           ...opts.base,
@@ -152,7 +133,6 @@ export async function loadModules(opts: {
   };
 }
 
-/** The validated manifest of a module; `id` must equal the directory name. No manifest = core. */
 export function readManifest(dirName: string, raw: unknown): ModuleManifest {
   if (raw === undefined) return { id: dirName, optional: false, requires: [] };
   const manifest = moduleManifestSchema.parse(raw);

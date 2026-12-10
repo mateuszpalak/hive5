@@ -30,17 +30,14 @@ export function ShortcutKeys({ keys, className }: { keys: string; className?: st
   );
 }
 
-/** in-app navigation for paths that may carry a query string (`/chat/<id>?message=…`) */
 export function useNavigateTo(): (to: string) => void {
   const router = useRouter();
   return useCallback((to: string) => router.history.push(to), [router]);
 }
 
-/** Mounted once by the shell; opens on ⌘K / ⇧⌘K (see GlobalShortcuts) or `openCommandPalette()`. */
 export function CommandPaletteHost() {
   const [mode, setMode] = useState<PaletteMode | null>(null);
   useEffect(() => onOpenCommandPalette((m) => setMode((cur) => (cur === m ? null : m))), []);
-  // the palette stays mounted (inert, in its last mode) while it animates out
   const [lastMode, setLastMode] = useState<PaletteMode>('search');
   if (mode && mode !== lastMode) setLastMode(mode);
   const presence = usePresence(mode !== null);
@@ -66,9 +63,7 @@ export function CommandPalette({
   onClose,
 }: {
   mode: PaletteMode;
-  /** the element `usePresence` watches for the exit animation (the palette renders in a portal) */
   presenceRef?: Ref<HTMLDivElement>;
-  /** 'closed' while it animates out (inert) */
   state?: PresenceState;
   onModeChange: (m: PaletteMode) => void;
   onClose: () => void;
@@ -79,10 +74,8 @@ export function CommandPalette({
   const [recents, setRecents] = useState<RecentEntry[]>(() => loadRecents(org.id));
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  // PLQ-635: the chat module's conversations and directory (through '@/shell'), for the search chips
   const channels = useChatChannels();
   const directory = useChatDirectory(mode === 'search');
-  // search mode: message operators (from:@ala has:link …) become chips in the input
   const chipCtx = useMemo<ChipContext>(() => ({ me: user.id, directory: directory.data, channels: channels.data }), [user.id, directory.data, channels.data]);
   const chips = useSearchChips(chipCtx);
   const query = mode === 'search' ? chips.text : peopleQuery;
@@ -97,8 +90,6 @@ export function CommandPalette({
     inputRef.current?.focus();
   }, [mode, clearChips]);
 
-  // restore focus to where it was as soon as the palette closes (not after its exit animation);
-  // the opener is read on the first render, before the input's autoFocus moves focus
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const open = state === 'open';
   useEffect(() => {
@@ -111,7 +102,6 @@ export function CommandPalette({
     };
   }, [open, opener]);
 
-  // the shell's command about the palette itself; the chat module adds the ones about the open conversation
   const contextCommands = useMemo<PaletteItem[]>(
     () => [
       {
@@ -137,7 +127,6 @@ export function CommandPalette({
   const groups = useMemo(() => {
     if (mode === 'search') {
       const filters = filterItems.length ? [{ heading: shellMessages.t('palette.filters'), items: filterItems }] : [];
-      // typing an operator value (from:@al): its suggestions first; a bare word that could start one: last
       const filtersFirst = chips.suggestions[0]?.type === 'chip';
       const ranked = filtered
         ? [{ heading: `${GROUP.messages} · ${chips.chips.map(chipAriaLabel).join(', ')}`, items: search.items.filter((i) => i.kind === 'message') }].filter((g) => g.items.length)
@@ -159,7 +148,6 @@ export function CommandPalette({
     if (item.run) {
       try {
         const pending = item.run(ctx);
-        // an action that waits for the server (opening a DM) shows the spinner and blocks a second pick
         if (pending instanceof Promise) setBusy(true);
         const result = await pending;
         if (result !== 'keep-open' && item.kind === 'command') onClose();
@@ -304,7 +292,6 @@ function PaletteRow({ item, value, showKind, onSelect }: { item: PaletteItem; va
   );
 }
 
-/** An operator autocomplete entry as a palette row (picking it keeps the palette open). */
 function suggestionItem(sg: ChipSuggestion, pick: () => void): PaletteItem {
   const base = { key: `filter:${sg.key}`, kind: 'command' as const, label: sg.label, group: shellMessages.t('palette.filters'), run: () => (pick(), 'keep-open' as const) };
   if (sg.type === 'operator') return { ...base, hint: sg.hint, icon: SlidersHorizontal };

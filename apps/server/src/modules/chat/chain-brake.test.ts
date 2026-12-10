@@ -4,8 +4,6 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { chainIdOf } from './agent-runner.ts';
 import type { ChannelSummary } from './types.ts';
 
-/** F12: the chat asks the agents module before agent-triggered runs, and restarts them on "Continue". */
-
 let t: TestApp;
 let ala: { token: string; id: string };
 let orgId: string;
@@ -19,7 +17,6 @@ const checks: {
   agentIds: string[];
   payerId: string;
 }[] = [];
-/** how many agent-triggered runs the fake brake allows */
 let allowance = 2;
 
 function agentRow(id: string, slug: string, name: string): Agent {
@@ -67,7 +64,6 @@ function handle(agentId: string, text: string): AgentRunHandle {
   };
 }
 
-/** a run that streams some text and then waits (paused near the limit) */
 let pausedRunId = '';
 let endPaused: (r: AgentRunResult) => void = () => {};
 function pausedHandle(agentId: string): AgentRunHandle {
@@ -77,7 +73,6 @@ function pausedHandle(agentId: string): AgentRunHandle {
     runId,
     agentId,
     events: (async function* () {})(),
-    // the text streams once the chat listens (never lost to a slow start)
     onEvent: (l) => {
       setTimeout(() => l({ type: 'text_delta', text: 'I reviewed half of the modules' }), 5);
       return () => {};
@@ -101,7 +96,6 @@ const api = async <T = any>(method: string, url: string, token: string, payload?
 };
 
 async function settle(): Promise<void> {
-  // the chain runs through several bus hops (reply → handleMessage → runTurn …)
   for (let i = 0; i < 20; i++) {
     await t.bus.idle();
     await new Promise((r) => setTimeout(r, 20));
@@ -118,7 +112,6 @@ beforeAll(async () => {
     getAgent: async (id) => agents.find((x) => x.id === id) ?? null,
     listAgents: async () => agents,
     getAgentBySlug: async (_o, slug) => agents.find((x) => x.slug === slug) ?? null,
-    // Ping and Pong keep calling each other
     runAgent: async (agentId, options) => {
       if (String(options.prompt).includes('long work')) return pausedHandle(agentId);
       runs.push({ agentId, options });
@@ -218,7 +211,6 @@ describe('agent ↔ agent chain brake in the chat', () => {
     ).body.channel;
     const human = (await api<{ message: Message }>('POST', `/channels/${ch.id}/messages`, ala.token, { body: '@ping zacznij' })).body.message;
     await settle();
-    // the human-triggered run + 2 agent-triggered runs, then the brake
     expect(runs.map((r) => r.agentId)).toEqual([PING, PONG, PING]);
     expect(runs.every((r) => r.options.context?.['chainId'] === human.id)).toBe(true);
     const last = checks.at(-1)!;
@@ -228,7 +220,6 @@ describe('agent ↔ agent chain brake in the chat', () => {
       agentIds: [PONG],
     });
 
-    // the braked reply carries the chain; "Continue (+N)" restarts exactly the waiting run
     const trigger = (await api<{ messages: Message[] }>('GET', `/channels/${ch.id}/messages`, ala.token)).body.messages.find((m) => m.id === last.triggerMessageId)!;
     expect(trigger.metadata['chainId']).toBe(human.id);
     allowance = 3;

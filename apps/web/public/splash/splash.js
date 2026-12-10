@@ -1,18 +1,3 @@
-// Startup splash (PLQ-481): the gold Hive5 pentagon assembles from honeycomb cells while two plush bees
-// fly in and high-five over it, the wordmark settles under it, then the scene idles calmly until the
-// app is ready and fades out. About 1.6 s of motion; dusk or daylight plate by the theme the <head>
-// script has already applied.
-// Desktop (Tauri) only, once per launch; `?splash=1` forces it in a browser. The decision is made by
-// the inline script in index.html's <head> (it sets <html data-splash> before the first paint), so the
-// very first frame is already the meadow.
-// Window order (PLQ-469, apps/desktop/src-tauri/src/startup.rs): the Tauri window is built hidden
-// (macOS: on screen at alpha 0, so WebKit renders this page without showing it). Once the meadow has
-// been painted, this script asks Rust to reveal the window (`app_window_reveal`), so its first visible
-// frame is the splash, never the bare window, a blank webview or the app underneath. The animation
-// starts after the reveal. Without a splash the app reveals the window itself (src/lib/boot.ts).
-// The app signals readiness with a `hive:app-ready` event (src/main.tsx); the splash leaves once both
-// the short minimum display time and the app are done.
-// Motion runs on WAAPI / CSS (compositor), so the app bundle parsing underneath does not stutter it.
 (function () {
   var root = document.getElementById('hive-splash');
   if (!root) return;
@@ -32,11 +17,11 @@
   var appReady = false,
     animDone = false,
     leaving = false;
-  var MOTION_MS = 1600; // the whole authored moment
-  var MIN_MS = 1250; // shortest stay after the reveal: the high five has landed, the word is in
+  var MOTION_MS = 1600;
+  var MIN_MS = 1250;
   var SAFETY_MS = 9000;
   var OUT_MS = 480;
-  var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'; // weighted, decelerating
+  var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
   var buzz = null;
 
   function leave() {
@@ -63,25 +48,20 @@
   });
   setTimeout(leave, SAFETY_MS);
 
-  // ---- art: sizes of the layers in public/splash (px of the webp files) ----
-  var PENT = { w: 520, h: 508 }; // pentagon.webp, cropped to the emblem
-  // bees face right; `paw` is the raised paw, `wing` the box of wings.svg (left, top, width), in fractions of the image
+  var PENT = { w: 520, h: 508 };
   var BEES = [
     { src: root.dataset.beeA, w: 280, h: 249, paw: [0.9, 0.33], wing: [0.155, -0.083, 0.75] },
     { src: root.dataset.beeB, w: 280, h: 261, paw: [0.89, 0.37], wing: [0.165, -0.048, 0.75], flip: true },
   ];
 
-  // ---- layout ----
   var W = window.innerWidth,
     H = window.innerHeight;
-  // pentagon width: a third of a short window, most of a narrow one (the bees need room beside it)
   var P = Math.round(Math.max(120, Math.min(250, W * 0.44, H * 0.3)));
   var PH = (P * PENT.h) / PENT.w;
   var cx = W / 2;
   var pTop = Math.round(H * 0.47 - PH / 2);
   var beeW = Math.round(P * 0.56);
 
-  // pollen / fireflies drifting in the plate
   for (var d = 0; d < 7; d++) {
     var s = 3 + Math.random() * 4;
     var mote = el('div', 'mote');
@@ -92,7 +72,6 @@
   var stage = el('div', 'stage');
   root.appendChild(stage);
 
-  // the emblem: a glow, the finished pentagon, and the honeycomb cells it is built from
   var hive = el('div', 'hive');
   hive.style.cssText = 'width:' + P + 'px;height:' + PH + 'px;left:' + (cx - P / 2) + 'px;top:' + pTop + 'px';
   var glow = el('div', 'glow');
@@ -102,13 +81,11 @@
   hive.appendChild(whole);
   stage.appendChild(hive);
 
-  // wordmark under the emblem
   var word = wordmark();
   var wordW = Math.round(P * 0.92);
   word.style.cssText = 'width:' + wordW + 'px;left:' + (cx - wordW / 2) + 'px;top:' + Math.round(pTop + PH + P * 0.16) + 'px';
   stage.appendChild(word);
 
-  // the bees: .bee carries the flight, .bob the idle hover, .flip the mirror
   var beeEls = BEES.map(function (b, i) {
     var bh = (beeW * b.h) / b.w;
     var outer = el('div', 'bee');
@@ -130,10 +107,8 @@
     return { el: outer, h: bh, b: b };
   });
 
-  // where the bees are: the paws meet over the pentagon's tip, then each settles beside the emblem
   var contact = { x: cx, y: pTop - P * 0.24 };
   function at(bee, px, py) {
-    // top-left of a bee whose raised paw sits on (px, py); a mirrored bee's paw is on its left
     var fx = bee.b.flip ? 1 - bee.b.paw[0] : bee.b.paw[0];
     return [px - fx * beeW, py - bee.b.paw[1] * bee.h];
   }
@@ -155,9 +130,6 @@
     bee.el.style.transform = 'translate(' + xy[0] + 'px,' + xy[1] + 'px) rotate(' + (rot || 0) + 'deg)';
   }
 
-  // reveal the (hidden / invisible) desktop window only once the meadow is decoded, in the DOM and
-  // painted, so its first visible frame is the splash, not the bare window, a blank webview or
-  // the app underneath
   var bgSrc = dark ? root.dataset.bgDark : root.dataset.bgLight;
   var bgReady = new Promise(function (resolve) {
     var probe = new Image();
@@ -179,13 +151,11 @@
     return new Promise(function (resolve) {
       afterNextPaint(function () {
         mark('hive:splash-painted');
-        // capped: a stuck IPC must not hold the animation back
         capped(revealWindow(), 300).then(resolve);
       });
     });
   });
 
-  // the finished scene, no movement (reduced motion, or a webview without WAAPI)
   function still() {
     root.classList.add('run', 'still');
     beeEls.forEach(function (bee, i) {
@@ -195,7 +165,6 @@
   }
 
   if (reduce) {
-    // it is what the first visible frame shows
     still();
     revealed.then(function () {
       setTimeout(function () {
@@ -206,15 +175,12 @@
     return;
   }
 
-  // before the start: plate only; the emblem, bees and word wait out of sight
   hive.classList.add('building');
   beeEls.forEach(function (bee, i) {
     place(bee, plan[i].start);
   });
   var cells = honeycomb();
 
-  // start once the artwork is decoded (capped, so a slow disk never stalls startup) and the window is
-  // on screen, so the assembly is not played to an invisible window
   var imgs = Array.prototype.slice.call(root.querySelectorAll('img'));
   var decoded = imgs.map(function (i) {
     return i.decode ? i.decode().catch(function () {}) : null;
@@ -239,7 +205,6 @@
     }
     root.classList.add('run');
 
-    // 0–1000 ms: the cells fly in from around the emblem, centre first, and lock into a pentagon
     cells.forEach(function (c) {
       c.el.animate(
         [
@@ -250,7 +215,6 @@
         { duration: 560, delay: c.delay, easing: EASE, fill: 'both' },
       );
     });
-    // 960 ms: the seams vanish into the whole felt piece, which gives a soft squash and glows
     whole.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 960, easing: EASE, fill: 'both' }).onfinish = function () {
       hive.classList.remove('building');
       cells.forEach(function (c) {
@@ -270,7 +234,6 @@
       { duration: 640, delay: 900, easing: EASE, fill: 'both' },
     );
 
-    // 0–1600 ms: the bees swoop in, meet paw to paw at 1000 ms, bounce apart and settle beside the emblem
     beeEls.forEach(function (bee, i) {
       var p = plan[i],
         lean = p.side * -1;
@@ -292,7 +255,6 @@
     });
     burst(contact.x, contact.y, 1000);
 
-    // 900–1500 ms: the wordmark rises into place
     word.animate(
       [
         { opacity: 0, transform: 'translateY(10px)', clipPath: 'inset(0 100% 0 0)' },
@@ -307,7 +269,6 @@
     }
   }
 
-  // the high five: a ring and a handful of honey sparks from the paws
   function burst(x, y, delay) {
     var ring = el('div', 'ring');
     ring.style.left = x + 'px';
@@ -343,12 +304,9 @@
     }
   }
 
-  // honeycomb cells cut from the finished pentagon (each shows its own patch of the same image), so the
-  // emblem the cells build is pixel for pixel the one that replaces them
   function honeycomb() {
-    var r = P / 9.5; // cell circumradius
+    var r = P / 9.5;
     var cw = Math.sqrt(3) * r;
-    // regular pentagon, point up, in the emblem box (slightly grown so the rim is covered)
     var poly = [
       [0.5, -0.03],
       [1.03, 0.375],
@@ -364,7 +322,6 @@
       for (var x = row % 2 ? cw / 2 : 0; x < P + cw; x += cw) {
         if (!touches(x, y, r * 0.85, poly)) continue;
         var c = el('div', 'cell');
-        // 3% oversize: neighbours overlap a hair, so no seams show while they sit side by side
         var w = cw * 1.03,
           h = 2 * r * 1.03;
         var left = x - w / 2,
@@ -405,7 +362,6 @@
     return hit;
   }
 
-  // the buzz follows the bees on screen for as long as they fly
   function follow(t0) {
     requestAnimationFrame(function tick(now) {
       if (leaving) return;
@@ -436,10 +392,6 @@
     return wrap;
   }
 
-  // ---- bee buzz: procedural WebAudio, one voice per bee, panned and Doppler-shifted by its flight ----
-  // Desktop webviews let it start on its own (WKWebView: wry turns off the user-action requirement;
-  // WebView2: --autoplay-policy=no-user-gesture-required). If the context stays suspended anyway,
-  // nothing is scheduled and the splash is simply silent.
   function beeBuzz(n) {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
@@ -511,7 +463,6 @@
           out.connect(pan);
           pan.connect(master);
         } else out.connect(master);
-        // wing tone: two slightly detuned saws through a body resonance
         var body = ctx.createBiquadFilter();
         body.type = 'bandpass';
         body.frequency.value = f0 * 3.2;
@@ -530,7 +481,6 @@
         a.connect(mix);
         b.connect(mix);
         mix.connect(body);
-        // airy hiss of the wings
         var hiss = ctx.createBufferSource();
         hiss.buffer = noise;
         hiss.loop = true;
@@ -543,7 +493,6 @@
         hiss.connect(hf);
         hf.connect(hg);
         hg.connect(flutter);
-        // wobble of pitch and loudness, like a bee correcting its course
         var lfo = ctx.createOscillator();
         lfo.frequency.value = 6 + Math.random() * 5;
         var lfoAmp = ctx.createGain();
@@ -562,7 +511,6 @@
       }
 
       return {
-        // x, y: position as a fraction of the screen
         move: function (i, x, y, s, now) {
           var v = voices[i];
           if (!v || stopped) return;
@@ -574,7 +522,6 @@
           v.out.gain.setTargetAtTime(Math.min(1, gain), t, 0.04);
           if (v.pan) v.pan.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, dx * 1.7)), t, 0.04);
           if (v.last !== null && now > v.last) {
-            // closing in on the listener raises the pitch, flying away lowers it
             var radial = (dist - v.dist) / ((now - v.last) / 1000);
             var ratio = Math.max(0.86, Math.min(1.16, 1 - radial * 0.12));
             v.a.frequency.setTargetAtTime(v.f0 * ratio, t, 0.06);
@@ -599,7 +546,7 @@
         },
       };
     } catch (e) {
-      return null; // e.g. no audio device: the splash stays silent
+      return null;
     }
   }
 
@@ -616,8 +563,6 @@
     return i;
   }
 
-  // a frame has been painted: two animation frames (the first runs before that frame is drawn).
-  // Capped like src/lib/boot.ts: a hidden window (Windows / Linux) may never run animation frames.
   function afterNextPaint(fn) {
     var done = false;
     function run() {
@@ -631,7 +576,6 @@
     setTimeout(run, 300);
   }
 
-  // Rust shows the window (src-tauri/src/startup.rs; idempotent). Resolves when the call returns.
   function revealWindow() {
     var tauri = window.__TAURI_INTERNALS__;
     if (!tauri || !tauri.invoke) return Promise.resolve();
@@ -647,7 +591,6 @@
     }
   }
 
-  // startup timeline in the Web Inspector (Timelines / performance.getEntriesByType('mark'))
   function mark(name) {
     try {
       performance.mark(name);

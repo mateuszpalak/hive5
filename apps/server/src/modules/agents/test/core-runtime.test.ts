@@ -13,12 +13,6 @@ import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLAN §4b / docs/HIVE5-CORE.md §11: server runs executed by the hive5-core daemon (FakeCore on a
- * unix socket): session spec (isolation, clean env, run MCP), events, approvals, steer, the run
- * MCP endpoint, and re-attaching after a hive-server restart.
- */
-
 let base: string;
 let pluginsDir: string;
 let catalogDir: string;
@@ -56,11 +50,6 @@ const runOf = async (runId: string, a = app) =>
   (await api<{ run: AgentRunDetails & { runtime?: string }; events: PersistedRunEvent[]; approvals: AgentApproval[] }>('GET', `/api/agents/runs/${runId}`, undefined, a)).body;
 const startParams = () => core.calls.filter((c) => c.method === 'session.start').map((c) => c.params as SessionStartParams & { kind: 'agent' });
 
-/**
- * PLQ-531: assert the status of the run's core session; on failure the message says what the
- * daemon and the server saw at that moment. The daemon state is captured synchronously before any
- * await; nothing extra is computed or awaited when the assertion passes.
- */
 async function expectCoreSessionStatus(runId: string, expected: CoreSessionStatus) {
   const session = core.sessions().find((s) => s.labels['hive.runId'] === runId);
   if (session?.status === expected) return session;
@@ -146,7 +135,6 @@ beforeAll(async () => {
     HIVE_CATALOG_DIR: catalogDir,
     LOG_LEVEL: 'silent',
     HIVE_AGENT_RUNTIME: 'core',
-    // D60 (PLQ-573): server runs need the transitional server mode
     HIVE_LEGACY_SERVER_RUNTIME: '1',
     HIVE5_CORE_SOCKET: socketPath,
   });
@@ -174,7 +162,6 @@ afterAll(async () => {
 
 describe('hive5-core server runtime', () => {
   it('reports the runtime', async () => {
-    // PLQ-556 (D53): the fake daemon has no bubblewrap, so server runs get no sandbox
     expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime')).body).toEqual({ server: 'core', sandbox: 'none', serverAgents: true });
   });
 
@@ -192,7 +179,6 @@ describe('hive5-core server runtime', () => {
     const agent = await createAgent();
     const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Do it' });
     expect(started.status).toBe(201);
-    // the runtime is decided before the row is returned
     expect(started.body.run.runtime).toBe('core');
     const runId = started.body.run.id;
     const done = await waitFor(async () => {
@@ -201,10 +187,8 @@ describe('hive5-core server runtime', () => {
     });
     expect(done.run.result).toBe('Done!');
     expect(done.run.runtime).toBe('core');
-    // PLQ-556: the run records the sandbox its session actually got
     expect(done.run.sandbox).toBe('none');
     expect(done.run.usage).toMatchObject({ inputTokens: 5, outputTokens: 2 });
-    // limits pushed by the core session become the acting user's latest limits
     const latest = await waitFor(async () => (await app.services.get('providers').latestLimits([user.user.id], 'claude')).get(user.user.id) ?? null);
     expect(latest.windows).toEqual([expect.objectContaining({ id: 'five_hour', usedPercent: 42 })]);
     const types = done.events.map((e) => e.type);
@@ -220,9 +204,7 @@ describe('hive5-core server runtime', () => {
     expect(params.isolation).toMatchObject({ runAsKey: `user:${user.user.id}`, sandbox: 'auto' });
     expect(params.agent.permissionMode).toBe('ask_first');
     expect(params.agent.claudeConfigDir).toBe(join(config.dataDir, 'users', user.user.id, 'claude'));
-    // PLQ-436: an interrupted turn waits for "Continue" instead of resuming by itself
     expect(params.agent.recoveryPrompt).toBeUndefined();
-    // no settings files (repository hooks / permission rules never load)
     expect(params.agent.settingSources).toEqual([]);
     expect(params.agent.systemPrompt).toContain('Core');
     expect(params.agent.allowedTools).toContain('mcp__hive__search_knowledge');
@@ -230,10 +212,8 @@ describe('hive5-core server runtime', () => {
     const hive = params.agent.mcpServers?.['hive'];
     expect(hive).toMatchObject({ type: 'http', url: `http://127.0.0.1:${config.port}/mcp/run` });
     expect((hive as { headers: Record<string, string> }).headers['Authorization']).toMatch(/^Bearer hive_run_/);
-    // no server secrets in the session env
     expect(Object.keys(params.env ?? {})).not.toEqual(expect.arrayContaining(['DATABASE_URL']));
     expect(JSON.stringify(params)).not.toContain(config.sessionSecret);
-    // the session is closed after the run (transcript kept)
     await waitFor(() => core.calls.some((c) => c.method === 'session.kill' && (c.params as { sessionId: string }).sessionId === core.sessions().find((s) => s.labels['hive.runId'] === runId)?.id));
   });
 
@@ -285,7 +265,6 @@ describe('hive5-core server runtime', () => {
     const call = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'recall', arguments: { query: 'x' } } });
     expect(call.status).toBe(200);
     expect(JSON.stringify(call.body)).toContain('is not available');
-    // PLQ-432: a tool that waits for a person answers as an SSE stream (keepalive comments while it waits)
     const waiting = app.app.inject({
       method: 'POST',
       url: '/mcp/run',
@@ -340,7 +319,6 @@ describe('hive5-core server runtime', () => {
     await waitFor(() => core.sessions().find((s) => s.labels['hive.runId'] === runId && s.agent?.turnInProgress));
     expect((await api('POST', `/api/agents/runs/${runId}/steer`, { text: 'use TypeScript' })).status).toBe(200);
     await waitFor(async () => (await runOf(runId)).events.some((e) => e.type === 'message' && JSON.stringify(e.data).includes('Correction: use TypeScript')));
-    // the correction itself is in the run history and the audit log
     const steered = (await runOf(runId)).events.find((e) => e.type === 'user_message');
     expect(steered?.data).toMatchObject({ type: 'user_message', text: 'use TypeScript', mode: 'steer', authorId: user.user.id });
     const [audit] = await app.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${runId} AND action = 'agent.run.steered'`;
@@ -371,7 +349,6 @@ describe('hive5-core server runtime', () => {
     });
     const eventsBefore = before.events.length;
 
-    // hive-server goes down; the session keeps waiting for the approval in the daemon
     await app.close();
     app = await startApp();
     const after = await runOf(runId);
@@ -382,7 +359,6 @@ describe('hive5-core server runtime', () => {
     await waitFor(() => approvalAsked);
     await waitFor(async () => (await runOf(runId)).run.status === 'running');
 
-    // events produced while hive-server is down are replayed after the next restart
     await app.close();
     const direct = await Hive5CoreClient.connect({ socketPath, clientName: 'test', clientVersion: '0' });
     const session = core.sessions().find((s) => s.labels['hive.runId'] === runId)!;
@@ -398,7 +374,6 @@ describe('hive5-core server runtime', () => {
     expect(done.run.result).toBe('end (continue)');
     const messages = done.events.filter((e) => e.type === 'message').map((e) => (e.data as { text: string }).text);
     expect(messages).toEqual(['decision: allow', 'after restart: continue']);
-    // no duplicates from replay
     expect(new Set(done.events.map((e) => e.seq)).size).toBe(done.events.length);
     expect(done.events.length).toBeGreaterThan(eventsBefore);
   });

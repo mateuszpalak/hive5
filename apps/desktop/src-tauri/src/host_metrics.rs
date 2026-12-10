@@ -1,7 +1,3 @@
-//! Load of this computer for the status bar (CPU, RAM, battery). The web UI polls `host_metrics`
-//! every few seconds while the window is visible; one `System` is kept between calls so the CPU
-//! usage is measured over the interval between two polls.
-
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -10,11 +6,9 @@ use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System, MINIMUM_CP
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::{HostBattery as Battery, HostMetrics};
 
-/// the battery changes slowly and reading it may spawn a process (`pmset`): cache it
 const BATTERY_TTL: Duration = Duration::from_secs(30);
 
 struct State {
-    /// `None` when sysinfo could not initialise on this machine: `read` then reports an error
     sys: Option<System>,
     measured_at: Instant,
     battery: Option<(Instant, Option<Battery>)>,
@@ -37,7 +31,6 @@ fn snapshot() -> CommandResult<HostMetrics> {
     if st.sys.is_none() {
         return Err(CommandError::io("system metrics are not available on this machine".to_owned()));
     }
-    // the first reading needs two samples some time apart
     let since = st.measured_at.elapsed();
     if since < MINIMUM_CPU_UPDATE_INTERVAL {
         std::thread::sleep(MINIMUM_CPU_UPDATE_INTERVAL - since);
@@ -69,7 +62,6 @@ fn snapshot() -> CommandResult<HostMetrics> {
     })
 }
 
-/// CPU, RAM and battery of this computer (the first call takes ~0.2 s to get a CPU sample).
 pub async fn read() -> CommandResult<HostMetrics> {
     tauri::async_runtime::spawn_blocking(snapshot).await.map_err(|e| CommandError::io(e.to_string()))?
 }
@@ -108,11 +100,6 @@ fn battery_from(percent: u8, status: &str) -> Battery {
     Battery { percent: percent.min(100), plugged: charging || status == "full" || status == "not charging", charging }
 }
 
-/// `pmset -g batt`:
-/// ```text
-/// Now drawing from 'AC Power'
-///  -InternalBattery-0 (id=23265379)<TAB>84%; charging; 0:42 remaining present: true
-/// ```
 #[cfg(any(target_os = "macos", test))]
 fn parse_pmset(out: &str) -> Option<Battery> {
     let plugged = out.lines().next().is_some_and(|l| l.contains("AC Power"));

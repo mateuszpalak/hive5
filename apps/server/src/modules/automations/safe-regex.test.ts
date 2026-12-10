@@ -35,16 +35,14 @@ describe('RegexSandbox', () => {
   });
 
   it('times out on catastrophic backtracking without blocking the event loop for long', () => {
-    // polynomial blow-up passes the static check (no groups); the time budget protects the server
     const evil = new RegexSandbox({ budgetMs: 150 });
     let timedOut = '';
     evil.onTimeout = (p) => (timedOut = p);
-    expect(evil.test('^x', 'x')).toBe(true); // warm up the worker
+    expect(evil.test('^x', 'x')).toBe(true);
     const started = Date.now();
     expect(evil.test('.*.*.*.*.*.*.*.*x', 'a'.repeat(5000))).toBe(false);
     expect(Date.now() - started).toBeLessThan(1000);
     expect(timedOut).toBe('.*.*.*.*.*.*.*.*x');
-    // a fresh worker is started for the next test
     expect(evil.test('^ok', 'ok')).toBe(true);
     evil.close();
   });

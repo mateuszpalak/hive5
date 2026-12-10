@@ -44,18 +44,11 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   plan: <ClipboardList />,
 };
 
-/** W3: amber marks only what waits for this person; everything else is a neutral surface */
 const WARN_TEXT = 'text-waiting-ink';
 
-// D69 / D70: rows of a quiet card, the hover overlay, a neutral 32 px icon tile (`card-quiet-icon`)
 const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors duration-(--motion-exit) hover:bg-hover motion-reduce:transition-none';
 const ICON = 'card-quiet-icon';
 
-/**
- * The heart of the page. The hero holds only what needs the viewer's decision (gates, reviews,
- * workflow tasks, tool approvals for agents, handoffs) plus failed workflow runs with their next
- * step. Mentions and DMs are worth reading, not deciding: they sit below in a quiet "To read".
- */
 export function DecisionsWidget({ decisions, activity, onOpenInbox }: { decisions: DashboardDecision[]; activity: DashboardActivityItem[]; onOpenInbox?: () => void }) {
   const { decide, read } = splitDecisions(decisions);
   const failed = failedRuns(activity);
@@ -88,7 +81,6 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
   }
   const failNote = t('decisions.failNote', { count: f });
   return (
-    // the quiet card (D70): no shadow, no tinted tile; how many wait is a chip (amber only for "waits for you", D15)
     <section aria-labelledby="dash-decisions" className="card-quiet overflow-hidden">
       <div className="flex items-start gap-3 px-4 py-3">
         <div className="min-w-0 flex-1">
@@ -145,11 +137,9 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   const urgent = URGENT_KINDS.includes(d.kind);
   const actions = decisionActions(d);
   const gateLink = gateDecisionLink(d);
-  // choice and plan cards are answered in full by their module's card (`dashboard.decision`), unfolded under the row
   const inline = inlineDecisionLabel(d.kind);
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  // agent tool approvals: the same risk chips and hold-to-confirm as the chat card (idea F2)
   const risk = d.kind === 'tool_approval' ? riskFromRef(d.ref) : null;
   return (
     <li className={ROW}>
@@ -224,7 +214,6 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   );
 }
 
-/** A failed run with its next step: connect the missing Claude account, or run it again. */
 function FailedRunRow({ r }: { r: FailedRun }) {
   const { t } = dashboardMessages.useT();
   const qc = useQueryClient();
@@ -269,14 +258,12 @@ function FailedRunRow({ r }: { r: FailedRun }) {
   );
 }
 
-/** Mentions and DMs: a quiet list, worth reading, not a decision. */
 function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbox: (() => void) | undefined }) {
   const { t } = dashboardMessages.useT();
   const router = useRouter();
   const shown = items.slice(0, 4);
   const rest = items.length - shown.length;
   return (
-    // a grouped list (D69): worth reading, not a decision
     <section aria-labelledby="dash-read" className="space-y-2">
       <div className="flex min-h-control-sm items-baseline gap-2">
         <h2 id="dash-read" className="text-sm font-semibold">

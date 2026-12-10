@@ -1,8 +1,6 @@
 import type { SERVER_MESSAGES_EN } from './server-messages.en.ts';
 import type { ServerTranslation } from './server-messages.ts';
 
-/* PLQ-485 (D42): Polish translation of server messages. Keys without a dot are API errors (see server-messages.ts). */
-
 export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = {
   noOrganization: 'Brak organizacji',
   notMemberOrganization: 'Nie należysz do tej organizacji',
@@ -122,7 +120,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   decideAndReportAgent: 'Agent nie może włączyć trybu „Decyduj i raportuj”; włącza go osoba, która uruchamia przebieg',
   decideAndReportPayerOrAdmin: 'Tryb „Decyduj i raportuj” włącza osoba, której limit płaci za przebieg, lub administrator',
   decideAndReportBudgetRequired: 'Tryb „Decyduj i raportuj” wymaga budżetu flow (decyzje, przebiegi, udział w oknie, czas)',
-  // PLQ-561 part 8: "Zatwierdź i dokończ" wywołania narzędzia odmówionego, gdy nikt nie odpowiedział
   toolRefusalNotFound: 'Nie znaleziono odmówionego wywołania narzędzia',
   approveAndFinishApiToken: '„Zatwierdź i dokończ” klika osoba w aplikacji Hive5; token API (skrypt, MCP, agent) nie może tego zrobić',
   approveAndFinishNotAllowed: '„Zatwierdź i dokończ” należy do osoby, którą agent pytał, lub administratora',
@@ -153,7 +150,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   agentDecisionAppOnly: 'Decyzję agenta zostawia lub zmienia osoba w aplikacji Hive5; token API (skrypt, MCP, agent) nie może tego zrobić',
   agentDecisionNotYours: 'Decyzję agenta zostawia lub zmienia osoba, której ją zgłoszono, członek jej rozmowy lub administrator',
   agentDecisionAlreadyChanged: 'Ktoś już zmienił tę decyzję',
-  // PLQ-576 (D60): loginy dostawców są na urządzeniach osoby, nie na serwerze
   serverLoginDisabled:
     'Logowanie na serwerze jest wyłączone: agenty działają na Twoich urządzeniach, na loginie {provider} tego urządzenia. Zaloguj się tam (w terminalu: claude) i sparuj urządzenie w Ustawienia → Urządzenia.',
   unknownProvider: 'Nieznany dostawca',
@@ -776,7 +772,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   'seed.column.inProgress': 'W toku',
   'seed.column.inReview': 'W przeglądzie',
   'seed.column.done': 'Gotowe',
-  // ---- PLQ-490 ---
   catalogItemNotFound: 'Nie znaleziono elementu: {itemKind} „{slug}”',
   catalogItemNotInstalled: 'Nie zainstalowano: {itemKind} „{slug}”',
   catalogItemUsedBy: 'Nie można odinstalować; korzystają z tego: {items}',

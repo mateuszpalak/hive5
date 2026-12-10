@@ -1,7 +1,3 @@
-//! The proxy server of one session: HTTP `CONNECT`, plain-HTTP forwarding (absolute-form
-//! requests) and SOCKS5 `CONNECT` on the same listener, told apart by the first byte (SOCKS5
-//! starts with `0x05`, an HTTP request line with a letter).
-
 use std::collections::HashSet;
 use std::future::Future;
 use std::io;
@@ -20,17 +16,14 @@ use super::{forbidden_address, mcp_origin_may_reach, normalize_host, Allowlist, 
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// Name resolution of the proxy (tests inject a fixed table; no network).
 pub trait Resolver: Send + Sync {
     fn resolve<'a>(&'a self, host: &'a str, port: u16) -> BoxFuture<'a, io::Result<Vec<SocketAddr>>>;
 }
 
-/// Outgoing connections of the proxy (tests redirect them to a local upstream).
 pub trait Dialer: Send + Sync {
     fn dial(&self, addr: SocketAddr) -> BoxFuture<'_, io::Result<TcpStream>>;
 }
 
-/// The system resolver (`getaddrinfo` on a blocking thread).
 pub struct SystemResolver;
 
 impl Resolver for SystemResolver {
@@ -39,7 +32,6 @@ impl Resolver for SystemResolver {
     }
 }
 
-/// Plain TCP connect to the checked address.
 pub struct DirectDialer;
 
 impl Dialer for DirectDialer {
@@ -48,30 +40,19 @@ impl Dialer for DirectDialer {
     }
 }
 
-/// Longest request head (HTTP request line + headers) the proxy reads.
 const MAX_HEAD: usize = 64 * 1024;
-/// Time a client has to send its request (HTTP head or SOCKS5 handshake).
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
-/// Name resolution and each connect attempt.
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-/// Lingering close after an error answer: how long and how much client input is drained.
 const LINGER_TIMEOUT: Duration = Duration::from_secs(2);
 const LINGER_MAX_BYTES: usize = 256 * 1024;
-/// Concurrent connections per session proxy (more are closed at once).
 const MAX_CONNECTIONS: usize = 256;
-/// Distinct refusals reported per session (every one is still logged by the daemon).
 const MAX_REPORTS: usize = 64;
-/// `NO_PROXY` of a proxied session: only loopback, which inside a network-less sandbox (PLQ-551)
-/// is the sandbox's own.
 pub const NO_PROXY: &str = "localhost,127.0.0.1,::1";
 
-/// Why a connection was refused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BlockReason {
-    /// the host is not on the allowlist (IP literals never are)
     NotAllowed,
-    /// the host resolved to a forbidden address (category from [`super::forbidden_address`])
     ForbiddenAddress(&'static str),
 }
 
@@ -84,8 +65,6 @@ impl BlockReason {
     }
 }
 
-/// A refused connection. Carries the host and port only: never the path, query, headers or
-/// credentials of the request.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Blocked {
     pub host: String,
@@ -94,7 +73,6 @@ pub struct Blocked {
 }
 
 impl Blocked {
-    /// The text of the `agent.event` the daemon emits.
     pub fn message(&self) -> String {
         format!("Network: blocked a connection to {} ({}).", host_port(&self.host, self.port), self.reason.describe())
     }
@@ -108,7 +86,6 @@ fn host_port(host: &str, port: u16) -> String {
     }
 }
 
-/// Called once per distinct refusal (up to [`MAX_REPORTS`] per session).
 pub type OnBlock = Arc<dyn Fn(&Blocked) + Send + Sync>;
 
 #[derive(Debug)]
@@ -118,11 +95,8 @@ enum Denied {
     Unreachable,
 }
 
-/// What the proxy lets through and how it reaches the network.
 pub struct ProxyPolicy {
     allow: Allowlist,
-    /// the session's own MCP servers (PLQ-560): exact `host:port`, allowed without an allowlist
-    /// entry and also on loopback, private and CGNAT addresses ([`mcp_origin_may_reach`])
     mcp_origins: Vec<McpOrigin>,
     resolver: Arc<dyn Resolver>,
     dialer: Arc<dyn Dialer>,
@@ -137,20 +111,17 @@ impl ProxyPolicy {
         Self { allow, mcp_origins: Vec::new(), resolver, dialer }
     }
 
-    /// Pin the session's MCP origins (PLQ-560, `isolation.network.mcpOrigins`).
     pub fn with_mcp_origins(mut self, origins: Vec<McpOrigin>) -> Self {
         self.mcp_origins = origins;
         self
     }
 
-    /// Check `host:port`, resolve it once, check every address and connect to a checked one.
     async fn open(&self, raw_host: &str, port: u16) -> Result<TcpStream, Denied> {
         let host = normalize_host(raw_host).ok_or(Denied::Invalid)?;
         if port == 0 {
             return Err(Denied::Invalid);
         }
         let blocked = |reason| Denied::Blocked(Blocked { host: host.clone(), port, reason });
-        // exactly the host and port of one of the session's own MCP servers (PLQ-560)
         let pinned = self.mcp_origins.iter().any(|o| o.host == host && o.port == port);
         if !pinned && (host.parse::<IpAddr>().is_ok() || !self.allow.matches(&host)) {
             return Err(blocked(BlockReason::NotAllowed));
@@ -159,7 +130,6 @@ impl ProxyPolicy {
             Ok(Ok(a)) if !a.is_empty() => a,
             _ => return Err(Denied::Unreachable),
         };
-        // one forbidden answer refuses the host: a name that points inside is never "mostly public"
         if let Some(kind) = addrs.iter().filter(|a| !(pinned && mcp_origin_may_reach(a.ip()))).find_map(|a| forbidden_address(a.ip())) {
             return Err(blocked(BlockReason::ForbiddenAddress(kind)));
         }
@@ -193,8 +163,6 @@ impl Shared {
     }
 }
 
-/// A running proxy. Dropping it stops the listeners and removes the unix socket; tunnels that
-/// are already open run until either side closes.
 pub struct EgressProxy {
     tcp: Option<SocketAddr>,
     socket: Option<PathBuf>,
@@ -202,9 +170,6 @@ pub struct EgressProxy {
 }
 
 impl EgressProxy {
-    /// Start the proxy: on a unix socket at `socket` (owner = the daemon; with `Some(uid)` the
-    /// uid's group may connect) and, with `tcp`, on an ephemeral loopback port. Needs a tokio
-    /// runtime. `label` names the session in logs.
     pub fn start(policy: ProxyPolicy, tcp: bool, socket: Option<(&Path, Option<u32>)>, label: &str, on_block: OnBlock) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             policy,
@@ -264,14 +229,11 @@ impl EgressProxy {
         self.socket.as_deref()
     }
 
-    /// The proxy variables of a session using this proxy (empty without a TCP listener).
     pub fn env(&self) -> Vec<(&'static str, String)> {
         self.tcp.map(proxy_env).unwrap_or_default()
     }
 }
 
-/// The proxy variables of a session whose proxy listens on `addr` (the daemon's loopback
-/// listener, or the egress bridge inside a network-less sandbox).
 pub fn proxy_env(addr: SocketAddr) -> Vec<(&'static str, String)> {
     let http = format!("http://{addr}");
     let socks = format!("socks5h://{addr}");
@@ -330,7 +292,6 @@ fn find_head_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|w| w == b"\r\n\r\n")
 }
 
-/// Read up to the end of the request head; returns (head without the blank line, bytes after it).
 async fn read_head<S: AsyncRead + Unpin>(s: &mut S, mut buf: Vec<u8>) -> io::Result<(Vec<u8>, Vec<u8>)> {
     loop {
         if let Some(i) = find_head_end(&buf) {
@@ -350,10 +311,6 @@ async fn read_head<S: AsyncRead + Unpin>(s: &mut S, mut buf: Vec<u8>) -> io::Res
     }
 }
 
-/// Write an error answer and close politely: shut down our write half, then read and discard
-/// what the client still sends (bounded in time and bytes) before the socket is dropped. Closing
-/// with unread input makes some stacks (Windows always, Linux too) send a RST, and the client
-/// may then lose the answer.
 async fn reject<S>(s: &mut S, answer: &[u8]) -> io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -379,7 +336,6 @@ fn reply(status: &str, body: &str) -> Vec<u8> {
     format!("HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).into_bytes()
 }
 
-/// `host:port` / `[v6]:port` / `host` (port optional).
 fn split_authority(auth: &str) -> Option<(&str, Option<u16>)> {
     if let Some(rest) = auth.strip_prefix('[') {
         let (host, after) = rest.split_once(']')?;
@@ -395,7 +351,6 @@ fn split_authority(auth: &str) -> Option<(&str, Option<u16>)> {
     }
 }
 
-/// Split an absolute-form `http://` target into (authority without userinfo, origin-form path).
 fn absolute_http(target: &str) -> Option<(&str, String)> {
     let scheme = target.get(..7)?;
     if !scheme.eq_ignore_ascii_case("http://") {
@@ -474,7 +429,6 @@ where
                 out.push_str("\r\n");
             }
         }
-        // one request per connection: the next request may go to another host
         out.push_str("Connection: close\r\n\r\n");
         up.write_all(out.as_bytes()).await?;
     }
@@ -487,12 +441,6 @@ where
     forward_one_response(s, up).await
 }
 
-/// Plain HTTP: one request per client connection. The request went upstream with `Connection:
-/// close`, but a server may still answer `keep-alive` (Node's SSE responses do, PLQ-560), and the
-/// client would then send its next request, in proxy form, on this connection straight to the
-/// upstream, which rejects it. So the response head is rewritten to `Connection: close` as well.
-/// Informational answers (`100 Continue`) pass unchanged; `101 Switching Protocols` and everything
-/// after a final head is copied as it is.
 async fn forward_one_response<S>(s: S, up: TcpStream) -> io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -530,9 +478,6 @@ where
     Ok(())
 }
 
-/// A response head (without the blank line) as the client gets it, with the blank line, and
-/// whether another head follows (`1xx` other than `101`). Final heads lose their `Connection`,
-/// `Keep-Alive` and `Proxy-Connection` headers and get `Connection: close`.
 fn response_head(head: &[u8]) -> (Vec<u8>, bool) {
     let status = head.split(|b| *b == b' ').nth(1).unwrap_or_default();
     let informational = status.len() == 3 && status[0] == b'1';
@@ -567,7 +512,6 @@ fn socks_reply(code: u8) -> [u8; 10] {
     [0x05, code, 0x00, 0x01, 0, 0, 0, 0, 0, 0]
 }
 
-/// The SOCKS5 greeting and request after the version byte: (host, port) or a reply code.
 async fn socks_request<S>(s: &mut S) -> io::Result<Result<(String, u16), u8>>
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -645,7 +589,6 @@ mod tests {
 
     use super::*;
 
-    /// A fixed name table (no DNS).
     struct FakeResolver(HashMap<String, Vec<IpAddr>>);
 
     impl Resolver for FakeResolver {
@@ -655,7 +598,6 @@ mod tests {
         }
     }
 
-    /// Connects every (checked, public) address to the local upstream and records it.
     struct ToUpstream {
         upstream: SocketAddr,
         dialed: Mutex<Vec<SocketAddr>>,
@@ -668,7 +610,6 @@ mod tests {
         }
     }
 
-    /// Local upstream: answers every request with the request head it received (as the body).
     async fn upstream() -> SocketAddr {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap();
@@ -736,7 +677,6 @@ mod tests {
         let mut buf = vec![0u8; 39];
         s.read_exact(&mut buf).await.unwrap();
         assert_eq!(&buf, b"HTTP/1.1 200 Connection Established\r\n\r\n");
-        // the tunnel is transparent: speak HTTP to the upstream through it
         s.write_all(b"GET /through HTTP/1.1\r\nHost: example.com\r\n\r\n").await.unwrap();
         let mut out = Vec::new();
         s.read_to_end(&mut out).await.unwrap();
@@ -754,7 +694,6 @@ mod tests {
             assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{r}");
             assert!(r.contains("evil.example:443 blocked (not on the network allowlist)"));
         }
-        // the apex of a wildcard is not covered
         let r = roundtrip(addr, b"CONNECT github.com:443 HTTP/1.1\r\n\r\n").await;
         assert!(r.starts_with("HTTP/1.1 403"));
         assert!(f.dialer.dialed.lock().unwrap().is_empty(), "nothing was dialed");
@@ -783,7 +722,6 @@ mod tests {
 
     #[tokio::test]
     async fn allowed_names_that_resolve_inside_are_refused_after_resolution() {
-        // DNS rebinding: an allowed name answering with a loopback / metadata / mapped address
         let f = fixture(
             &["*.example.com"],
             &[
@@ -817,12 +755,10 @@ mod tests {
 
     #[tokio::test]
     async fn the_sessions_mcp_origins_pass_on_loopback_lan_and_tailnet_and_nothing_else_does() {
-        // PLQ-560: exactly host:port of the session's own MCP servers, also on private addresses
         let origin = |h: &str, p: u16| McpOrigin { host: h.into(), port: p };
         let f = fixture_with(
             &["example.com"],
             &[
-                // the system resolver answers IP literals with themselves
                 ("127.0.0.1", "127.0.0.1"),
                 ("100.101.102.103", "100.101.102.103"),
                 ("192.168.1.20", "192.168.1.20"),
@@ -853,11 +789,9 @@ mod tests {
             assert!(r.starts_with("HTTP/1.1 200 Connection Established"), "{req}: {r}");
             assert_eq!(*f.dialer.dialed.lock().unwrap(), vec![dialed.parse::<SocketAddr>().unwrap()], "{req}");
         }
-        // plain HTTP to a pinned IP literal (a server on a tailnet address without TLS)
         let r = roundtrip(addr, b"POST http://100.101.102.103:8080/mcp/run HTTP/1.1\r\nHost: 100.101.102.103:8080\r\nContent-Length: 0\r\n\r\n").await;
         assert!(r.starts_with("HTTP/1.1 200 OK") && r.contains("POST /mcp/run HTTP/1.1"), "{r}");
         f.dialer.dialed.lock().unwrap().clear();
-        // another port of the same host, another loopback port, a metadata origin: refused
         for (req, why) in [
             ("CONNECT 127.0.0.1:5432 HTTP/1.1\r\n\r\n", "not on the network allowlist"),
             ("CONNECT localhost:22 HTTP/1.1\r\n\r\n", "not on the network allowlist"),
@@ -888,7 +822,6 @@ mod tests {
         assert!(!r.to_ascii_lowercase().contains("proxy-"), "{r}");
         assert!(!r.contains("secret"));
         assert_eq!(*f.dialer.dialed.lock().unwrap(), vec![SocketAddr::new(PUBLIC.parse().unwrap(), 80)]);
-        // https:// in absolute form is not forwarded (clients use CONNECT for TLS)
         let r = roundtrip(addr, b"GET https://example.com/ HTTP/1.1\r\n\r\n").await;
         assert!(r.starts_with("HTTP/1.1 400"), "{r}");
     }
@@ -909,7 +842,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_keep_alive_answer_to_plain_http_is_turned_into_connection_close() {
-        // an upstream that answers keep-alive (as Node's SSE responses do) and keeps the socket open
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let up = l.local_addr().unwrap();
         tokio::spawn(async move {
@@ -917,7 +849,6 @@ mod tests {
             let mut buf = vec![0u8; 4096];
             let _ = s.read(&mut buf).await;
             s.write_all(b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nconnection: keep-alive\r\ncontent-length: 2\r\n\r\nok").await.unwrap();
-            // keeps reading: a second request would land here
             while s.read(&mut buf).await.unwrap_or(0) > 0 {}
         });
         let dialer = Arc::new(ToUpstream { upstream: up, dialed: Mutex::new(vec![]) });
@@ -935,7 +866,6 @@ mod tests {
             n += r;
         }
         assert_eq!(String::from_utf8_lossy(&got[..n]), "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\ncontent-length: 2\r\nConnection: close\r\n\r\nok");
-        // the client closes as told; the proxy ends both sides
         c.shutdown().await.unwrap();
         let mut rest = Vec::new();
         tokio::time::timeout(Duration::from_secs(5), c.read_to_end(&mut rest)).await.unwrap().unwrap();
@@ -950,11 +880,8 @@ mod tests {
         assert!(roundtrip(addr, b"CONNECT bad host:1 HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 400"));
         assert!(roundtrip(addr, b"CONNECT a..b:1 HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 400"));
         assert!(roundtrip(addr, b"GET / HTTP/2\r\n\r\n").await.starts_with("HTTP/1.1 505"));
-        // unknown name on the allowlist: 502, nothing reported
         assert!(roundtrip(addr, b"CONNECT example.com:443 HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 502"));
         let mut huge = b"GET http://example.com/ HTTP/1.1\r\n".to_vec();
-        // well past the limit: the proxy stops reading with input still pending and must not
-        // reset the connection before the client got the answer (lingering close)
         huge.extend(std::iter::repeat_n(b'a', MAX_HEAD + 64 * 1024));
         assert!(roundtrip(addr, &huge).await.starts_with("HTTP/1.1 431"));
         assert!(f.blocked.lock().unwrap().is_empty());
@@ -993,9 +920,7 @@ mod tests {
 
         assert_eq!(socks_connect(addr, &socks_domain("other.example", 443)).await.1, SOCKS_NOT_ALLOWED);
         assert_eq!(socks_connect(addr, &socks_domain("in.example.org", 443)).await.1, SOCKS_NOT_ALLOWED);
-        // socks5:// (client-side resolution) sends an IP: refused, use socks5h://
         assert_eq!(socks_connect(addr, &[0x05, 0x01, 0x00, 0x01, 93, 184, 215, 14, 0x01, 0xbb]).await.1, SOCKS_NOT_ALLOWED);
-        // BIND / UDP ASSOCIATE are not supported
         let mut bind = socks_domain("example.com", 80);
         bind[1] = 0x02;
         assert_eq!(socks_connect(addr, &bind).await.1, SOCKS_COMMAND_NOT_SUPPORTED);

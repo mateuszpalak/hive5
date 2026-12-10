@@ -4,8 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Device } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 
-/** PLQ-554 (D53): the device sandbox in Settings → Devices: state, chips, the owner's settings. */
-
 const h = vi.hoisted(() => ({ patch: vi.fn(), success: vi.fn(), capability: true as boolean | null }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
@@ -56,10 +54,8 @@ describe('device sandbox state', () => {
     });
     expect(deviceSandboxState({ ...base, os: 'windows', sandboxStatus: { kind: 'none', reason: 'x' } }).state).toBe('windows');
     expect(deviceSandboxState({ ...base, os: 'Windows 11', online: false, sandboxStatus: null }).state).toBe('windows');
-    // online without a report: a runner before PLQ-554 (no sandbox there)
     expect(deviceSandboxState({ ...base, sandboxStatus: null }).state).toBe('old_runner');
     expect(deviceSandboxState({ ...base, online: false, sandboxStatus: null }).state).toBe('on');
-    // a server before PLQ-554 does not send settings: the default (on)
     expect(deviceSandboxState({ ...base, sandbox: undefined }).state).toBe('seatbelt');
   });
 

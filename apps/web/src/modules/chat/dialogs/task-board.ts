@@ -6,10 +6,6 @@ export interface TaskBoardOption {
   isDefault: boolean;
 }
 
-/**
- * PLQ-459 (D36): the board "Create a task from the conversation" starts with: the last board the
- * person opened in that project (never "All boards"), else the project's default board.
- */
 export function defaultTaskBoard(input: { boards: TaskBoardOption[]; lastBoard: Id | 'all' | undefined }): Id | null {
   const { boards, lastBoard } = input;
   if (boards.length === 0) return null;
@@ -17,7 +13,6 @@ export function defaultTaskBoard(input: { boards: TaskBoardOption[]; lastBoard: 
   return (boards.find((b) => b.isDefault) ?? boards[0]!).id;
 }
 
-/** The project the dialog starts with: the channel's, else the current one. */
 export function defaultTaskProject(input: { channelProjectId: Id | null | undefined; currentProjectId: Id | null | undefined; projectIds: Id[] }): Id {
   const known = (id: Id | null | undefined): id is Id => Boolean(id) && input.projectIds.includes(id!);
   if (known(input.channelProjectId)) return input.channelProjectId;

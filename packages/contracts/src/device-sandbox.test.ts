@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { agentRunSandbox } from './modules.ts';
 import { deviceSandboxSettingsSchema, isSensitiveSandboxPath, runnerClientMessageSchema, runnerJobSandbox, sandboxPathProblem, updateDeviceBodySchema } from './runners.ts';
 
-/** PLQ-554 (D53): device sandbox settings on the wire. */
 describe('device sandbox settings', () => {
   it('accepts absolute and home paths, normalized', () => {
     const s = deviceSandboxSettingsSchema.parse({
@@ -25,7 +24,6 @@ describe('device sandbox settings', () => {
     }
     expect(sandboxPathProblem('~')).toBe('home');
     expect(sandboxPathProblem('/')).toBe('root');
-    // the same path twice with the same access, or too many
     expect(
       deviceSandboxSettingsSchema.safeParse({
         enabled: true,
@@ -42,7 +40,6 @@ describe('device sandbox settings', () => {
   it('flags paths that hold keys', () => {
     expect(isSensitiveSandboxPath('~/.ssh')).toBe(true);
     expect(isSensitiveSandboxPath('~/.aws/credentials')).toBe(true);
-    // a parent of a key folder exposes it too
     expect(isSensitiveSandboxPath('~/.config')).toBe(true);
     expect(isSensitiveSandboxPath('~/datasets')).toBe(false);
   });

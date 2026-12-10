@@ -1,24 +1,3 @@
-//! Result reviews on the device (PLQ-572, D60 option i1; D28, D52, D57).
-//!
-//! The same git plumbing as the server's `apps/server/src/modules/agents/review-git.ts`, run in a
-//! repository on this device: a snapshot is the worktree written into a temporary index
-//! (`git add -A` honours .gitignore and info/exclude) and turned into a commit that only a hidden
-//! ref (`refs/hive/runs|results|decisions/…`) points to. The branch, the index and the files are
-//! never touched, except by `commitToBranch` (the accepted version) and `push` after a person
-//! accepted the result on the server.
-//!
-//! The server asks for each operation (`review.git` on `/ws/runner`, the daemon method of the same
-//! name, docs/HIVE5-CORE.md §10.8); the code never leaves the device except as the bounded diff a
-//! review shows (at most [`MAX_DIFF_FILES`] files, [`MAX_FILE_PATCH_BYTES`] per file, and
-//! [`MAX_PAGE_BYTES`] of serialized patch text per answer).
-//!
-//! Repository configuration is the agent's to write (it works in the repository), so nothing here
-//! runs a program the repository names: no hooks (`core.hooksPath=/dev/null`), no fsmonitor, no
-//! external diff or textconv, no commit signing, and the clean / process filters the repository's
-//! own config defines are switched off for the snapshot. Filters from the person's global config
-//! (git-lfs) stay. `push` uses the repository's remote and the person's credentials, as their own
-//! `git push` would.
-
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -27,12 +6,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
 
-/// files a diff lists at most (the server's limit, `MAX_DIFF_FILES` in review-git.ts)
 pub const MAX_DIFF_FILES: usize = 300;
-/// a file's patch above this is `tooLarge` (no hunks)
 pub const MAX_FILE_PATCH_BYTES: usize = 256 * 1024;
-/// serialized patch text in one `patches` answer (the server's websocket takes 1 MiB a message);
-/// the server asks again for the rest, up to its 2 MB total
 pub const MAX_PAGE_BYTES: usize = 640 * 1024;
 const MAX_MESSAGE_BYTES: usize = 4000;
 const MAX_PATH_BYTES: usize = 4096;
@@ -43,7 +18,6 @@ const MAX_ERROR_CHARS: usize = 300;
 
 const IDENTITY: [(&str, &str); 4] =
     [("GIT_AUTHOR_NAME", "Hive5"), ("GIT_AUTHOR_EMAIL", "hive5@localhost"), ("GIT_COMMITTER_NAME", "Hive5"), ("GIT_COMMITTER_EMAIL", "hive5@localhost")];
-/// config that keeps the repository's own programs out of every call
 const HARDEN: [&str; 8] = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "-c", "core.quotePath=false"];
 const SAFE_DIFF: [&str; 5] = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M"];
 
@@ -137,7 +111,6 @@ pub struct ReviewGitResult {
     pub url: Option<String>,
 }
 
-/// The run's start snapshot (`run.snapshot`): the commit `refs/hive/runs/<runId>` points to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartSnapshot {
     pub commit: String,
@@ -149,7 +122,6 @@ pub fn is_sha(s: &str) -> bool {
     (40..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// `refs/hive/runs|results|decisions/<id>[/<name>]`: the only refs a request may write.
 pub fn is_hidden_ref(r: &str) -> bool {
     let Some(rest) = r.strip_prefix("refs/hive/") else { return false };
     let mut parts = rest.split('/');
@@ -197,7 +169,6 @@ fn check_path(p: &str) -> Result<(), String> {
 }
 
 fn clean_error(s: &str) -> String {
-    // never hand credentials of a remote URL back (`https://user:token@host`)
     let mut out = String::new();
     let mut rest = s.trim();
     while let Some(i) = rest.find("://") {
@@ -212,9 +183,6 @@ fn clean_error(s: &str) -> String {
     crate::util::truncate_chars(&out, MAX_ERROR_CHARS)
 }
 
-/// A repository on this device, with the overrides every git call there gets: the clean /
-/// process filters its own config names are switched off (`GIT_CONFIG_COUNT`, so they cover every
-/// command that may read the worktree: add, write-tree, reset …).
 pub struct Repo {
     cwd: PathBuf,
     env: Vec<(String, String)>,
@@ -237,8 +205,6 @@ impl Repo {
         Ok(repo)
     }
 
-    /// `git -C <cwd> <hardening> <args>`; stdout trimmed. `cap` bounds what is read: a longer
-    /// output gives `Ok(None)` (the process is killed).
     async fn capped(&self, args: &[&str], env: &[(&str, &str)], cap: usize, timeout: Duration) -> Result<Option<String>, String> {
         let mut cmd = tokio::process::Command::new("git");
         cmd.arg("-C").arg(&self.cwd).args(HARDEN).args(args);
@@ -301,7 +267,6 @@ impl Repo {
         self.run(&["rev-parse", "--verify", "HEAD^{commit}"], &[]).await.map_err(|_| "The repository has no commits".to_string())
     }
 
-    /// The worktree as a tree: `(head, tree)`.
     pub async fn snapshot(&self) -> Result<(String, String), String> {
         let head = self.head().await?;
         let index = std::env::temp_dir().join(format!("hive-review-{}.index", crate::util::uuid()));
@@ -369,7 +334,6 @@ impl Repo {
             }
             args.push(&p.path);
             let raw = self.capped(&args, &[], MAX_FILE_PATCH_BYTES, GIT_TIMEOUT).await.unwrap_or(Some(String::new()));
-            // what the answer carries: JSON escaping can grow a patch, so it is measured serialized
             let patch = raw.filter(|s| s.len() <= MAX_FILE_PATCH_BYTES).filter(|s| serde_json::to_string(s).map_or(0, |j| j.len()) <= 2 * MAX_FILE_PATCH_BYTES);
             let size = patch.as_ref().map_or(0, |s| serde_json::to_string(s).map_or(0, |j| j.len())) + p.path.len() + 32;
             if !out.is_empty() && used + size > MAX_PAGE_BYTES {
@@ -386,13 +350,10 @@ pub fn is_repository(cwd: &Path) -> bool {
     cwd.join(".git").exists()
 }
 
-/// The worktree of the repository at `cwd` as a tree: `(head, tree)`.
 pub async fn snapshot(cwd: &Path) -> Result<(String, String), String> {
     Repo::open(cwd).await?.snapshot().await
 }
 
-/// The snapshot before a device run's first turn, kept on `refs/hive/runs/<runId>` (a run
-/// continued after a pause keeps the one from before its first turn).
 pub async fn start_snapshot(cwd: &Path, run_id: &str) -> Result<StartSnapshot, String> {
     let r = format!("refs/hive/runs/{run_id}");
     check_ref(&r)?;
@@ -408,13 +369,6 @@ pub async fn start_snapshot(cwd: &Path, run_id: &str) -> Result<StartSnapshot, S
     Ok(StartSnapshot { commit, head, branch: repo.branch().await })
 }
 
-/// PLQ-611: before a parallel run's temporary worktree (§10.3) is removed, what it holds is kept
-/// on `refs/hive/runs/<runId>`: the worktree written into a temporary index (uncommitted and
-/// untracked files, .gitignore honoured) committed on the worktree's HEAD, so commits the agent made
-/// on the detached HEAD stay reachable too. Nothing is written when nothing would be lost (the
-/// worktree equals its HEAD and a branch, tag or remote-tracking ref already contains that HEAD):
-/// `Ok(None)`. A parallel run has no start snapshot, so the ref is free; an existing one is
-/// replaced. Refs live in the shared repository, so the ref outlives the worktree.
 pub async fn keep_worktree_state(cwd: &Path, run_id: &str) -> Result<Option<String>, String> {
     let r = format!("refs/hive/runs/{run_id}");
     check_ref(&r)?;
@@ -432,7 +386,6 @@ pub async fn keep_worktree_state(cwd: &Path, run_id: &str) -> Result<Option<Stri
     repo.commit_on_ref(&tree, &head, &message, &r).await.map(Some)
 }
 
-/// Run one request in the repository at `cwd` (the caller checked that the server may name it).
 pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String> {
     let repo = Repo::open(cwd).await?;
     let mut out = ReviewGitResult::default();
@@ -497,7 +450,6 @@ pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String
             out.branch = Some(branch);
         }
         ReviewOp::Push { branch } => {
-            // only the branch the accepted version was committed to: the checked-out one
             if repo.branch().await.as_deref() != Some(branch.as_str()) {
                 return Err("Only the checked-out branch can be pushed".into());
             }
@@ -540,7 +492,6 @@ fn parse_name_status(raw: &str) -> Vec<(String, ReviewFileChangeKind, Option<Str
     out
 }
 
-/// `--numstat -z`: "<add>\t<del>\t<path>\0" or, for renames, "<add>\t<del>\t\0<old>\0<new>\0".
 fn parse_numstat(raw: &str) -> std::collections::HashMap<String, (u64, u64, bool)> {
     let parts: Vec<&str> = raw.split('\0').collect();
     let mut out = std::collections::HashMap::new();
@@ -566,7 +517,6 @@ fn parse_numstat(raw: &str) -> std::collections::HashMap<String, (u64, u64, bool
     out
 }
 
-/// Canonical form of a mapped repository path (for comparing what the server names).
 pub fn canonical(p: &str) -> Option<PathBuf> {
     let path = Path::new(p);
     if !path.is_absolute() {
@@ -645,7 +595,6 @@ mod tests {
         let start = start_snapshot(p, "run-1").await.unwrap();
         assert_eq!(start.head, before);
         assert_eq!(start.branch.as_deref(), Some("main"));
-        // a second start (a run continued after a pause) keeps the first snapshot
         std::fs::write(p.join("README.md"), "changed before resume\n").unwrap();
         assert_eq!(start_snapshot(p, "run-1").await.unwrap().commit, start.commit);
 
@@ -662,7 +611,6 @@ mod tests {
         .unwrap()
         .sha
         .unwrap();
-        // the agent's branch and index are untouched
         assert_eq!(sh(p, &["rev-parse", "HEAD"]), before);
         assert!(sh(p, &["status", "--porcelain"]).contains("src/new.ts"));
         assert_eq!(execute(p, ReviewOp::Tree { commit: v1.clone() }).await.unwrap().tree.unwrap(), tree);
@@ -681,7 +629,6 @@ mod tests {
         assert_eq!(patches.len(), 3);
         assert!(patches[2].patch.as_deref().unwrap().contains("+export const b = 3;"));
 
-        // refs the server may not write
         let refused = execute(p, ReviewOp::UpdateRef { r#ref: "refs/heads/main".into(), sha: v1.clone() }).await.unwrap_err();
         assert!(refused.contains("refs/hive"));
         execute(p, ReviewOp::DeleteRef { r#ref: "refs/hive/runs/run-1".into() }).await.unwrap();
@@ -739,11 +686,9 @@ mod tests {
         let wt = wts.path().join("run-7");
         sh(p, &["worktree", "add", "-q", "--detach", &wt.to_string_lossy(), "HEAD"]);
 
-        // an untouched worktree on a commit the branch contains: nothing to keep
         assert_eq!(keep_worktree_state(&wt, "run-7").await.unwrap(), None);
         assert!(sh(p, &["for-each-ref", "refs/hive/runs"]).is_empty());
 
-        // a commit on the detached HEAD, an uncommitted change, an untracked file and an ignored one
         std::fs::write(wt.join("README.md"), "committed in the worktree\n").unwrap();
         sh(&wt, &["commit", "-q", "-am", "agent commit"]);
         let agent_commit = sh(&wt, &["rev-parse", "HEAD"]);
@@ -753,7 +698,6 @@ mod tests {
         std::fs::write(wt.join("debug.log"), "noise\n").unwrap();
         let sha = keep_worktree_state(&wt, "run-7").await.unwrap().expect("changes are kept");
 
-        // the worktree is gone; the shared repository still has everything on the ref
         sh(p, &["worktree", "remove", "--force", &wt.to_string_lossy()]);
         assert!(!wt.exists());
         assert_eq!(sh(p, &["rev-parse", "refs/hive/runs/run-7"]), sha);
@@ -762,11 +706,9 @@ mod tests {
         assert_eq!(sh(p, &["show", "refs/hive/runs/run-7:src/new.ts"]), "export const fresh = true;");
         assert_eq!(sh(p, &["show", "refs/hive/runs/run-7:README.md"]), "committed in the worktree");
         assert!(!sh(p, &["ls-tree", "-r", "--name-only", "refs/hive/runs/run-7"]).contains("debug.log"));
-        // the person's branch, index and files are untouched
         assert_eq!(sh(p, &["rev-parse", "HEAD"]), base);
         assert!(sh(p, &["status", "--porcelain"]).is_empty());
 
-        // a worktree whose only change is a commit no branch contains is kept too
         let wt2 = wts.path().join("run-8");
         sh(p, &["worktree", "add", "-q", "--detach", &wt2.to_string_lossy(), "HEAD"]);
         std::fs::write(wt2.join("README.md"), "only a commit\n").unwrap();

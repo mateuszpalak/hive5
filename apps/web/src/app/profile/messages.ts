@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of profiles and the profile card (`apps/web/src/app/profile`). */
 export const profileMessages = defineMessages(
   'profile',
   {

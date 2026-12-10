@@ -8,8 +8,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails } from '../types.ts';
 
-/** PLQ-458 (D36): file "Always allow" rules belong to one repository of the project. */
-
 const git = (args: string[], cwd: string) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
 
@@ -71,7 +69,6 @@ const repo = (slug: string) => repos.find((r) => r.slug === slug)!;
 const edit = (path: string): Call => ({ tool: 'Edit', input: { file_path: `{cwd}/${path}` } });
 const bash = (command: string): Call => ({ tool: 'Bash', input: { command } });
 
-/** a run that asks once, then the rule picked from the proposals is saved */
 async function createRule(call: Call, body: Record<string, unknown>, pick: (o: Extract<PermissionRuleOptions, { eligible: true }>) => string, scope: 'agent' | 'project' = 'agent') {
   const runId = await start([call], body);
   const approval = await asked(runId);
@@ -83,7 +80,6 @@ async function createRule(call: Call, body: Record<string, unknown>, pick: (o: E
   return { rule: res.body.rule, options: opts.body.options };
 }
 
-/** runs the calls; every call that asks is rejected. Result: which calls went through */
 async function runRejecting(calls: Call[], body: Record<string, unknown>): Promise<boolean[]> {
   const runId = await start(calls, body);
   const done = handleOf(runId).done;
@@ -138,9 +134,7 @@ describe('file rules per repository (PLQ-458)', { timeout: 60_000 }, () => {
     const [runRow] = await t.db<{ repoId: string | null }[]>`SELECT repo_id FROM agent_runs WHERE id = (SELECT run_id FROM agent_approvals WHERE id = ${rule.sourceApprovalId})`;
     expect(runRow?.repoId).toBe(repo('web').id);
 
-    // the same repository: allowed without asking
     expect(await runRejecting([edit('src/b.ts')], { repoId: repo('web').id })).toEqual([true]);
-    // another repository of the same project: asks (and is rejected here)
     expect(await runRejecting([edit('src/b.ts')], { repoId: repo('payments').id })).toEqual([false]);
 
     const audit = await t.db<{ data: { repoId?: string } }[]>`SELECT data FROM audit_log WHERE action = 'agent.permission_rule.created' AND target = ${rule.id}`;
@@ -175,7 +169,6 @@ describe('file rules per repository (PLQ-458)', { timeout: 60_000 }, () => {
     expect((await api('DELETE', `/api/projects/${projectId}/repos/${repo('payments').id}`)).status).toBeLessThan(300);
     const after = await t.db<{ id: string }[]>`SELECT id FROM agent_permission_rules WHERE id = ${before[0]!.id}`;
     expect(after).toHaveLength(0);
-    // the command rule (per project) is still there
     const left = await api<{ rules: AgentPermissionRule[] }>('GET', `/api/agents/permission-rules?projectId=${projectId}`);
     expect(left.body.rules.some((r) => r.kind === 'bash_prefix')).toBe(true);
   });

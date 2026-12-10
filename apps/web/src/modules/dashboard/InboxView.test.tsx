@@ -8,7 +8,6 @@ const post = vi.fn();
 const put = vi.fn();
 const push = vi.fn();
 const PROJECT = { id: 'p1', name: 'Płatności' };
-// the app's project context (top bar); null = all projects
 let currentProject: typeof PROJECT | null = null;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
@@ -99,7 +98,6 @@ describe('InboxView', () => {
     const first = await row('Pozycja thread:c1:m1');
     expect(screen.getByRole('tab', { name: /Wymaga decyzji/ }).textContent).toContain('1');
     fireEvent.click(first);
-    // opening an unread item marks it read
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/dashboard/inbox/state', { items: [{ id: 'thread:c1:m1', conversationId: 'thread:c1:m1' }], read: true }));
     expect(await screen.findByText('Plan wdrożenia')).toBeTruthy();
     const box = (await screen.findByLabelText('Odpowiedz w wątku')) as HTMLTextAreaElement;
@@ -120,8 +118,6 @@ describe('InboxView', () => {
   });
 
   it('survives a scrollIntoView that returns a Promise (Chromium) when switching tabs', async () => {
-    // Chromium returns a Promise from scrollIntoView; an effect with an expression body would hand it
-    // to React as the cleanup and crash with "destroy is not a function" on unmount / re-run.
     const orig = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = (() => Promise.resolve()) as unknown as typeof orig;
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -150,7 +146,6 @@ describe('InboxView', () => {
     expect(screen.getByRole('heading', { name: 'Zatwierdź wdrożenie' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Zatwierdź' })).toBeNull();
     expect(post).not.toHaveBeenCalledWith('/api/workflows/runs/r1/approvals/g', expect.anything());
-    // k goes back, j forward again; e marks the selected item as done
     act(() => {
       fireEvent.keyDown(window, { key: 'k' });
     });

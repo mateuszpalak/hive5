@@ -150,7 +150,6 @@ describe('herdr live view helpers (PLQ-470)', () => {
   });
 
   it('scales the font so the whole width fits', () => {
-    // 200 columns on a 370 px phone: 370 / (200 × 0.6) ≈ 3.08 → the floor of 4 px
     expect(fitFontSize(370, 200)).toBe(4);
     expect(fitFontSize(370, 80)).toBe(7.7);
     expect(fitFontSize(2000, 80)).toBe(13);

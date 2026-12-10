@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the app shell (`apps/web/src/app`: gate, login, navigation, sidebars, dialogs). */
 export const shellMessages = defineMessages(
   'shell',
   {

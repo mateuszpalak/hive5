@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the agent page and its profile cards (memory, usage), AI accounts and the prose diff. */
 export const profileMessages = defineMessages(
   'agents.profile',
   {
@@ -187,7 +186,6 @@ export const profileMessages = defineMessages(
     'accounts.none': 'No AI providers installed',
     'accounts.noneAdmin': 'Install a provider in the Marketplace, then connect your account here: agents work on it and its limits.',
     'accounts.noneMember': 'An organization admin has not installed any provider yet. You can browse the available ones in the Marketplace.',
-    // PLQ-576 (D60): logins live on the person's devices; server logins are deprecated
     'accounts.devicesTitle': 'Your devices',
     'accounts.devicesHelp': 'Agents run on your own devices, on the {provider} login of that device. Hive5 keeps no login on the server.',
     'accounts.noDevice': 'You have no device yet. Add one: agents run there, on its own {provider} login.',
@@ -425,7 +423,6 @@ export const profileMessages = defineMessages(
     'accounts.none': 'Brak zainstalowanych dostawców AI',
     'accounts.noneAdmin': 'Zainstaluj dostawcę w Marketplace, a potem połącz tutaj swoje konto: agenty będą działać na nim i jego limitach.',
     'accounts.noneMember': 'Administrator organizacji nie zainstalował jeszcze żadnego dostawcy. Możesz przejrzeć dostępnych w Marketplace.',
-    // PLQ-576 (D60): loginy są na urządzeniach osoby; loginy na serwerze są przestarzałe
     'accounts.devicesTitle': 'Twoje urządzenia',
     'accounts.devicesHelp': 'Agenty działają na Twoich urządzeniach, na loginie {provider} danego urządzenia. Hive5 nie trzyma loginu na serwerze.',
     'accounts.noDevice': 'Nie masz jeszcze urządzenia. Dodaj je: agenty działają tam, na jego własnym loginie {provider}.',

@@ -6,8 +6,6 @@ import { NO_RUNNER_MARK, type ContinueRunPreview } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 import type { AgentRunDetails } from './types';
 
-/** PLQ-613 (D67, PLQ-605 e1): "Add an instruction" after a run ends. */
-
 const post = vi.fn();
 const get = vi.fn();
 const navigate = vi.fn();
@@ -108,7 +106,6 @@ describe('run page: Add an instruction', () => {
     expect(screen.getByText(`Same session (until ${windowEndLabel(end.toISOString())}): the agent picks up where it stopped, in the same folder.`)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'End' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/release', {}));
-    // the form stays: "Add instruction" still works (then in a new session with context)
     expect(screen.getByLabelText('Instruction for the agent')).toBeTruthy();
   });
 

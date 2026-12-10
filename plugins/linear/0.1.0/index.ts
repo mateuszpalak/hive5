@@ -11,7 +11,6 @@ import { issueFromWebhook, parseLinearWebhook, verifyLinearSignature } from './w
 const STATES_TTL_MS = 10 * 60_000;
 
 export default defineAppPlugin<LinearSettings>((host) => {
-  /** team id/key → workflow states (cached; states rarely change). */
   const statesCache = new Map<string, { at: number; states: LinearState[] }>();
 
   async function teamStates(client: LinearClient, team: string): Promise<LinearState[]> {
@@ -102,8 +101,6 @@ export default defineAppPlugin<LinearSettings>((host) => {
       },
     },
 
-    // Periodic pull into the task board is scheduled by the Hive tasks module through `taskSync`
-    // (it owns the task tables), so the plugin declares no generic sync jobs.
     syncJobs: [],
 
     taskSync,

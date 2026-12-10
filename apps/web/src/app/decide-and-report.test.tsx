@@ -5,12 +5,9 @@ import { DEFAULT_FLOW_BUDGET, longFlowSettingsSchema } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 import { checkDecideAndReport, decideAndReportDraft, DecideAndReportFields, planAnswer, type PlanContext } from './DecideAndReport';
 
-/** PLQ-600 (PLQ-596 e1, D57): the one "Decide and report" form of the agent start and the workflows. */
-
 const free: PlanContext = { locked: false, unsupported: false };
 let last: ReturnType<typeof checkDecideAndReport> = { errors: {} };
 
-/** the form's wiring: draft state, the check, the fields */
 function Harness({ plan, disabled }: { plan?: PlanContext; disabled?: boolean }) {
   const [draft, setDraft] = useState(() => decideAndReportDraft());
   last = checkDecideAndReport(draft, plan);
@@ -43,7 +40,6 @@ describe('the shared "Decide and report" form', () => {
       resumeAfterReset: false,
     });
     expect(checkDecideAndReport({ ...decideAndReportDraft(), on: true }).settings).toEqual(DEFAULTS);
-    // saved settings come back as they were (a workflow default)
     const saved = { ...DEFAULTS, budget: { ...DEFAULTS.budget, maxRuns: 7 }, planFirstAtStart: false, toolApprovalPolicy: 'refuse_after_15m', resumeAfterReset: true } as const;
     expect(decideAndReportDraft(saved).on).toBe(true);
     expect(checkDecideAndReport(decideAndReportDraft(saved)).settings).toEqual(saved);
@@ -67,7 +63,6 @@ describe('the shared "Decide and report" form', () => {
     fireEvent.click(screen.getByLabelText(/Resume after the limit renews/));
     expect(screen.getByText('Stop rules always wait for a person.')).toBeTruthy();
     expect(last.settings).toEqual({ ...DEFAULTS, toolApprovalPolicy: 'refuse_after_15m', planFirstAtStart: false, resumeAfterReset: true });
-    // what the server parses (`longFlow` of an agent or a workflow start, the workflow default)
     expect(longFlowSettingsSchema.parse(last.settings)).toEqual(last.settings);
   });
 

@@ -4,8 +4,6 @@ import { availableTeams, closeNewAgent, openNewAgent, teamTemplate, TEAM_TEMPLAT
 import { stashFullFormDraft, takeFullFormDraft, validateNewAgentSearch } from './new-agent';
 import { defaultValues } from './AgentForm';
 
-/** U6: the new agent's setup checklist ticks itself from the agent's real settings. */
-
 const agent = (over: Partial<Parameters<typeof setupSteps>[0]> = {}) => ({
   name: 'Ula',
   instructions: '',
@@ -72,7 +70,6 @@ describe('team templates and the dialog request', () => {
   it('one store opens the dialog from any entry point', () => {
     openNewAgent({ team: 'product' });
     closeNewAgent();
-    // no throw, idempotent close
     closeNewAgent();
   });
 

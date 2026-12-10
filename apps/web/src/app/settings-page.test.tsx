@@ -12,7 +12,6 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => (opts: { search: Record<string, unknown> }) => {
     nav.search = opts.search;
   },
-  // NavTabs: a link that "navigates" by setting the search
   Link: ({ children, search, to, ...rest }: { children: React.ReactNode; search?: Record<string, unknown>; to: string } & Record<string, unknown>) => (
     <a {...rest} href={to} data-search={JSON.stringify(search)} onClick={() => (nav.search = search ?? {})}>
       {children}
@@ -145,12 +144,11 @@ describe('settings page', () => {
     renderPage();
     const chip = screen.getByText(/Właściciel · Acme/);
     expect(chip.getAttribute('data-tone')).toBe('neutral');
-    expect(chip.querySelector('svg')).toBeTruthy(); // the role icon
-    // a flat section (D69): the heading, then the form in the faint well; the chip sits in the section
+    expect(chip.querySelector('svg')).toBeTruthy();
     const section = screen.getByRole('heading', { name: 'Twój profil' }).closest('section')!;
     expect(section.contains(chip)).toBe(true);
     expect(section.querySelector('form')?.className).toContain('bg-fill');
-    expect(screen.getAllByText(/Właściciel · Acme/)).toHaveLength(1); // no separate role card any more
+    expect(screen.getAllByText(/Właściciel · Acme/)).toHaveLength(1);
     expect(screen.getByText('ja@acme.example')).toBeTruthy();
   });
 
@@ -158,7 +156,6 @@ describe('settings page', () => {
     const { rerender } = renderPage();
     expect(screen.queryByRole('radiogroup', { name: 'Motyw' })).toBeNull();
     const link = screen.getAllByRole('button').find((el) => !el.closest('nav') && el.textContent?.includes('Wygląd'))!;
-    // a grouped-list row (D69): the meta sits next to the row's stretched button, in the same row
     expect(link.closest('li')!.textContent).toContain('Motyw: systemowy');
     fireEvent.click(link);
     expect(nav.search).toEqual({ tab: 'appearance' });
@@ -181,7 +178,6 @@ describe('API tokens (D63, D69)', () => {
     renderPage();
     const empty = await screen.findByText('Brak tokenów.');
     expect(empty.closest('[data-list-empty]')).toBeTruthy();
-    // no inline form any more: the only way in is the button in the empty state
     expect(screen.queryByPlaceholderText('Nazwa, np. Laptop, Claude Code')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz token' }));
     const dialog = screen.getByRole('dialog', { name: 'Utwórz token API' });
@@ -225,7 +221,7 @@ describe('language picker (PLQ-478)', () => {
     nav.search = { tab: 'appearance' };
     renderPage();
     const group = screen.getByRole('radiogroup', { name: 'Język' });
-    expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe('English'); // absent = English
+    expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe('English');
     fireEvent.click(within(group).getByRole('radio', { name: 'Polski' }));
     expect(session.updateSettings).toHaveBeenCalledWith({ locale: 'pl' });
     fireEvent.click(within(group).getByRole('radio', { name: 'Systemowy' }));

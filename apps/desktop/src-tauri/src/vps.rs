@@ -1,48 +1,3 @@
-//! Install the Hive5 runner on a VPS over the system `ssh` (PLQ-533, part of "Add VPS", PLQ-507).
-//!
-//! Flow: `vps_probe` scans the host keys (`ssh-keyscan`) and shows their SHA256 fingerprints; the
-//! user compares one with the VPS and confirms it; `vps_trust_host` stores exactly that key in the
-//! app's own known_hosts; `vps_probe` again checks that key login works; `vps_install_runner` runs
-//! the installer and streams its output.
-//!
-//! Security rules (AGENTS.md §6, D27):
-//!
-//! - **No local shell.** `ssh`, `ssh-keyscan` and `ssh-keygen` run with a direct argv, never
-//!   `sh -c`. The host is validated strictly ([`Target::parse`]): `[user@]host[:port]` with a
-//!   hostname, IPv4, `[IPv6]` or MagicDNS name; nothing that starts with `-`, no whitespace or
-//!   shell metacharacters. ssh gets `--` before the host on top of that.
-//! - **Host keys.** Always `StrictHostKeyChecking=yes`. `UserKnownHostsFile` is the app's file
-//!   (`<app data>/ssh/known_hosts`) plus the user's `~/.ssh/known_hosts`, so a host the user already
-//!   trusts works too, and ssh never writes to either (`UpdateHostKeys=no`). The app writes only the
-//!   keyscan line whose fingerprint the user confirmed. Host names in the app's file are **not
-//!   hashed**: the app reads the file back to tell "trusted" from "key changed", and the hosts are
-//!   the ones the user typed into the app anyway. The file is mode 0600 in a 0700 directory.
-//! - **No passwords.** `BatchMode=yes`, `PasswordAuthentication=no`,
-//!   `KbdInteractiveAuthentication=no`: login uses ssh-agent / `~/.ssh` keys / `~/.ssh/config` /
-//!   Tailscale SSH. Root only through `sudo -n`; when sudo wants a password the install stops with
-//!   `sudoPasswordRequired` and the UI shows the copy-paste command instead.
-//! - **Secrets over stdin.** The remote command is built only from validated values, each in POSIX
-//!   single quotes ([`shell_quote`]). The pairing token and the Tailscale auth key never appear in
-//!   an argv (local or remote): they are the first two lines on ssh's stdin, read by the remote
-//!   script and piped into `runner.sh --token-stdin [--tailscale-auth-key-stdin]` (the flags of
-//!   `runnerInstallStdinFlags` in `packages/contracts/src/runner-install.ts`); runner.sh itself
-//!   joins the tailnet before pairing (PLQ-532). Because `runner.sh` then reads the secrets from
-//!   stdin, the script downloads `runner.sh` to a private temp dir instead of `curl ... | sh`
-//!   (whose stdin is the script itself).
-//! - Output lines streamed to the webview are bounded and have the token, the auth key and any
-//!   `hive_rpt_...` / `tskey-...` value masked. Cancel and the overall timeout kill the local process
-//!   group (ssh and a `ProxyCommand`); the remote installer is safe to run again.
-//!
-//! - **Installer not published.** When the VPS cannot download `runner.sh` (or runner.sh cannot
-//!   download `hive5-core`) from hive5.run, the install stops with `installerUnavailable` before
-//!   the pairing token is used (PLQ-584; publishing is PLQ-579). The app does not upload a
-//!   `runner.sh` of its own: it ships no Linux `hive5-core`, so runner.sh would fail on the next
-//!   download anyway.
-//!
-//! The remote side runs `sh -c '<script>'` through the user's login shell, which must accept POSIX
-//! single quotes (sh, bash, zsh, dash, fish). A host that is only an alias in `~/.ssh/config`
-//! cannot be scanned (ssh-keyscan does not read the config): use its real name or address.
-
 use std::ffi::OsString;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
@@ -58,9 +13,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use crate::error::{CommandError, CommandResult, VpsErrorCode};
 use crate::ipc::{VpsHostKey, VpsInstallArgs, VpsInstallResult, VpsLoginCheck, VpsProbe};
 
-/// the installer every install runs (PLQ-506); `runner.sh` itself downloads `hive5-core`
 pub const RUNNER_URL: &str = "https://hive5.run/runner.sh";
-/// Tauri event with [`InstallEvent`]s
 pub const INSTALL_EVENT: &str = "vps://install";
 
 const KEYSCAN_TIMEOUT: Duration = Duration::from_secs(20);
@@ -69,30 +22,21 @@ const KEYGEN_TIMEOUT: Duration = Duration::from_secs(10);
 pub const INSTALL_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const CONNECT_TIMEOUT_SECS: u32 = 15;
 const MAX_CAPTURE: u64 = 256 * 1024;
-/// one streamed line at most (characters)
 const MAX_LINE: usize = 2000;
-/// streamed lines per install at most; the rest is read and dropped
 const MAX_LINES: usize = 5000;
-/// lines kept for the result / error message
 const TAIL_LINES: usize = 20;
-/// exit codes of the remote script (before runner.sh runs)
 pub(crate) const EXIT_SUDO_PASSWORD: i32 = 90;
 const EXIT_CURL_MISSING: i32 = 92;
 pub(crate) const EXIT_SUDO_MISSING: i32 = 93;
-/// runner.sh could not be downloaded (PLQ-584: hive5.run does not serve it yet, or is unreachable)
 const EXIT_INSTALLER_UNAVAILABLE: i32 = 94;
-/// runner.sh: the server rejected the pairing token
 const EXIT_TOKEN_REJECTED: i32 = 4;
-/// runner.sh: joining the tailnet failed (PLQ-532)
 const EXIT_TAILSCALE_FAILED: i32 = 5;
-/// prefix of the remote script's own status lines (`hive5-desktop: step:download`)
 pub(crate) const MARKER: &str = "hive5-desktop: ";
 
 pub(crate) fn vps_err(code: VpsErrorCode, message: impl Into<String>) -> CommandError {
     CommandError::vps(code, message)
 }
 
-/// `name` (with `.exe` on Windows) in PATH plus the usual install locations, then `extra`.
 pub fn find_bin(name: &str, extra: &[PathBuf]) -> Option<PathBuf> {
     let exts: &[&str] = if cfg!(windows) { &[".exe", ""] } else { &[""] };
     let mut dirs = crate::local_server::search_dirs();
@@ -124,7 +68,6 @@ fn command(bin: &Path, args: &[OsString]) -> tokio::process::Command {
     if let Ok(path) = std::env::join_paths(crate::local_server::search_dirs()) {
         cmd.env("PATH", path);
     }
-    // a GUI app has no terminal; make sure ssh never tries a password prompt helper either
     cmd.env_remove("SSH_ASKPASS").env_remove("SSH_ASKPASS_REQUIRE").env_remove("DISPLAY");
     #[cfg(unix)]
     cmd.process_group(0);
@@ -136,7 +79,6 @@ fn command(bin: &Path, args: &[OsString]) -> tokio::process::Command {
     cmd
 }
 
-/// Kill `child` and everything in its process group (ssh plus a `ProxyCommand`).
 async fn kill_tree(child: &mut tokio::process::Child) {
     if let Some(pid) = child.id() {
         #[cfg(unix)]
@@ -147,7 +89,6 @@ async fn kill_tree(child: &mut tokio::process::Child) {
     let _ = child.kill().await;
 }
 
-/// Run with a direct argv (no shell), optional stdin, `timeout`, output bounded to `max` bytes.
 pub async fn run_capture(bin: &Path, args: &[OsString], stdin: Option<Vec<u8>>, timeout: Duration, max: u64) -> CommandResult<Output> {
     let mut cmd = command(bin, args);
     cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() });
@@ -173,9 +114,6 @@ pub async fn run_capture(bin: &Path, args: &[OsString], stdin: Option<Vec<u8>>, 
     }
 }
 
-/// Mask every secret (8+ characters) and any `hive_rpt_...` / `tskey-...` / `hive_setup_...` /
-/// `hive_host_...` value in `text` (the host secret is never printed by server.sh or runner.sh; masked
-/// anyway, PLQ-591).
 pub fn redact(text: &str, secrets: &[&str]) -> String {
     let mut out = text.to_string();
     for s in secrets.iter().filter(|s| s.len() >= 8) {
@@ -199,7 +137,6 @@ pub fn redact(text: &str, secrets: &[&str]) -> String {
     out
 }
 
-/// At most `max` characters of `line` (marked when cut).
 fn bound_line(line: &str) -> String {
     let line = line.trim_end_matches(['\r', '\n']);
     if line.chars().count() <= MAX_LINE {
@@ -210,18 +147,15 @@ fn bound_line(line: &str) -> String {
     cut
 }
 
-/// The last `n` non-empty lines of `text`, secrets masked; None when there are none.
 pub fn tail_lines(text: &str, secrets: &[&str], n: usize) -> Option<String> {
     let lines: Vec<String> = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| bound_line(&redact(l, secrets))).collect();
     let tail = lines[lines.len().saturating_sub(n)..].join("\n");
     (!tail.is_empty()).then_some(tail)
 }
 
-/// A validated SSH destination.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
     pub user: Option<String>,
-    /// hostname, IPv4 or IPv6 (without brackets)
     pub host: String,
     pub port: u16,
     ipv6: bool,
@@ -238,14 +172,11 @@ fn valid_user(u: &str) -> bool {
         && u.chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// RFC 1123 host name (letters, digits, hyphens; dot-separated labels), also single-label MagicDNS names.
 fn valid_hostname(h: &str) -> bool {
     !h.is_empty()
         && h.len() <= 253
-        && h.split('.').all(|l| {
-            (1..=63).contains(&l.len()) && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !l.starts_with('-') && !l.ends_with('-')
-        })
-        // all-numeric names that are not IPv4 (`1.2.3`) are refused
+        && h.split('.')
+            .all(|l| (1..=63).contains(&l.len()) && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !l.starts_with('-') && !l.ends_with('-'))
         && !h.split('.').all(|l| l.chars().all(|c| c.is_ascii_digit()))
 }
 
@@ -307,7 +238,6 @@ impl Target {
         Ok(Self { user, host, port: port.unwrap_or(22), ipv6, port_given: port.is_some() })
     }
 
-    /// `host`, or `[host]:port` for another port than 22 (how ssh writes known_hosts)
     pub fn known_hosts_pattern(&self) -> String {
         if self.port == 22 {
             self.host.clone()
@@ -316,7 +246,6 @@ impl Target {
         }
     }
 
-    /// back to `[user@]host[:port]`
     pub fn display(&self) -> String {
         let host = if self.ipv6 { format!("[{}]", self.host) } else { self.host.clone() };
         let user = self.user.as_ref().map(|u| format!("{u}@")).unwrap_or_default();
@@ -328,7 +257,6 @@ impl Target {
     }
 }
 
-/// A host key line (`<pattern> <type> <base64>`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostKey {
     pub key_type: String,
@@ -346,10 +274,8 @@ fn valid_key_type(t: &str) -> bool {
     (3..=64).contains(&t.len()) && t.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '@'))
 }
 
-/// `SHA256:<base64 without padding>` of the key blob; None when `b64` is not a key of `key_type`.
 pub fn fingerprint(key_type: &str, b64: &str) -> Option<String> {
     let blob = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
-    // the blob starts with the key type as an SSH string (u32 length + bytes)
     let len = u32::from_be_bytes(blob.get(..4)?.try_into().ok()?) as usize;
     if blob.get(4..4 + len)? != key_type.as_bytes() {
         return None;
@@ -358,8 +284,6 @@ pub fn fingerprint(key_type: &str, b64: &str) -> Option<String> {
     Some(format!("SHA256:{}", base64::engine::general_purpose::STANDARD_NO_PAD.encode(digest)))
 }
 
-/// Host key lines of `text` for `pattern` (ssh-keyscan output or a known_hosts file). Comments,
-/// markers (`@revoked`), hashed and other hosts' lines and broken keys are skipped.
 pub fn parse_host_keys(text: &str, pattern: &str) -> Vec<HostKey> {
     let mut keys: Vec<HostKey> = Vec::new();
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('@')) {
@@ -378,13 +302,10 @@ pub fn parse_host_keys(text: &str, pattern: &str) -> Vec<HostKey> {
     keys
 }
 
-/// What ssh-keygen / ssh print: `SHA256:` and 43 base64 characters.
 pub fn valid_fingerprint(f: &str) -> bool {
     f.strip_prefix("SHA256:").is_some_and(|b| b.len() == 43 && b.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/'))
 }
 
-/// The app's known_hosts text with `key` trusted for `pattern`: an older key of the same type for
-/// that host is replaced, everything else is kept.
 pub fn known_hosts_with(existing: &str, pattern: &str, key: &HostKey) -> String {
     let mut out = String::new();
     for line in existing.lines() {
@@ -399,7 +320,6 @@ pub fn known_hosts_with(existing: &str, pattern: &str, key: &HostKey) -> String 
     out
 }
 
-/// `<app data>/ssh/known_hosts`
 pub fn known_hosts_path(app: &tauri::AppHandle) -> CommandResult<PathBuf> {
     use tauri::Manager;
     Ok(app.path().app_data_dir().map_err(|e| CommandError::io(e.to_string()))?.join("ssh").join("known_hosts"))
@@ -413,7 +333,6 @@ fn read_known_hosts(path: &Path) -> CommandResult<String> {
     }
 }
 
-/// Replace the file atomically (temp file + rename), mode 0600 in a 0700 directory.
 fn write_private(path: &Path, text: &str) -> CommandResult<()> {
     use std::io::Write;
     let dir = path.parent().ok_or_else(|| CommandError::io("known_hosts has no directory"))?;
@@ -453,14 +372,12 @@ async fn keyscan(target: &Target) -> CommandResult<Vec<HostKey>> {
     Ok(keys)
 }
 
-/// Keys the user's `~/.ssh/known_hosts` has for `pattern` (hashed entries too, via `ssh-keygen -F`).
 async fn user_file_keys(pattern: &str) -> Vec<HostKey> {
     let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else { return Vec::new() };
     let file = PathBuf::from(home).join(".ssh").join("known_hosts");
     let Some(bin) = find_bin("ssh-keygen", &[]).filter(|_| file.is_file()) else { return Vec::new() };
     let args: Vec<OsString> = vec!["-F".into(), pattern.into(), "-f".into(), file.into()];
     let Ok(out) = run_capture(&bin, &args, None, KEYGEN_TIMEOUT, MAX_CAPTURE).await else { return Vec::new() };
-    // hashed lines print the hash as host: compare the keys only
     let any_host: String = out
         .stdout
         .lines()
@@ -474,13 +391,11 @@ pub(crate) fn ssh_bin() -> CommandResult<PathBuf> {
     find_bin("ssh", &[]).ok_or_else(|| vps_err(VpsErrorCode::SshMissing, "ssh (OpenSSH client) was not found on this computer"))
 }
 
-/// `UserKnownHostsFile` value: the app's file (quoted: paths may contain spaces) and the user's default.
 fn known_hosts_option(app_file: &Path) -> CommandResult<String> {
     let path = app_file.to_string_lossy();
     if path.contains(['"', '\'', '\n', '\r']) {
         return Err(CommandError::io("the app data directory has quotes in its path; ssh cannot be pointed at it"));
     }
-    // Windows OpenSSH takes forward slashes; backslashes would be escape characters here
     let path = if cfg!(windows) { path.replace('\\', "/") } else { path.into_owned() };
     Ok(format!("UserKnownHostsFile=\"{path}\" ~/.ssh/known_hosts"))
 }
@@ -572,7 +487,6 @@ async fn check_login(target: &Target, app_known_hosts: &Path) -> VpsLoginCheck {
 }
 
 /// Scan the host keys, compare them with the app's and the user's known_hosts and, for a trusted
-/// host, check that key login works.
 pub async fn probe(host: &str, app_known_hosts: &Path) -> CommandResult<VpsProbe> {
     let target = Target::parse(host)?;
     let pattern = target.known_hosts_pattern();
@@ -594,8 +508,6 @@ pub async fn probe(host: &str, app_known_hosts: &Path) -> CommandResult<VpsProbe
     })
 }
 
-/// Store the host key whose fingerprint the user confirmed. The keys are scanned again here: the
-/// webview only names a fingerprint, never a key line.
 pub async fn trust_host(host: &str, confirmed: &str, app_known_hosts: &Path) -> CommandResult<VpsHostKey> {
     let target = Target::parse(host)?;
     if !valid_fingerprint(confirmed) {
@@ -612,14 +524,12 @@ pub async fn trust_host(host: &str, confirmed: &str, app_known_hosts: &Path) -> 
     Ok(key.public())
 }
 
-/// The validated install arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallPlan {
     pub server_url: String,
     pub pairing_token: String,
     pub name: Option<String>,
     pub tailscale_auth_key: Option<String>,
-    /// `--install-deps` (PLQ-584: "this host as a runner" installs git, bubblewrap and Claude Code)
     pub install_deps: bool,
 }
 
@@ -627,11 +537,6 @@ fn invalid_args(why: &str) -> CommandError {
     vps_err(VpsErrorCode::InvalidArgs, why)
 }
 
-/// A private-network host: a tailnet address or MagicDNS name (WireGuard encrypts it), a
-/// private / loopback address, a single-label name (`http://hive:3560`) or a local-only domain.
-/// The contract (`RUNNER_SERVER_URL_RE`) and runner.sh allow `http://` "on a private network";
-/// the desktop refuses plain http to a public host so the pairing token never crosses the
-/// internet unencrypted.
 fn is_private_host(host: &url::Host<&str>) -> bool {
     match host {
         url::Host::Ipv4(ip) => {
@@ -643,8 +548,6 @@ fn is_private_host(host: &url::Host<&str>) -> bool {
     }
 }
 
-/// `https://...`, or `http://` to a private-network host; no credentials, query or fragment;
-/// characters runner.sh accepts. Returned without a trailing slash.
 pub fn validate_server_url(raw: &str) -> CommandResult<String> {
     if raw.len() > 300 || raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(invalid_args("the server URL is too long or has whitespace"));
@@ -676,8 +579,6 @@ pub fn valid_auth_key(k: &str) -> bool {
     k.strip_prefix("tskey-auth-").is_some_and(|r| (8..=200).contains(&r.len()) && r.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
 }
 
-/// `RUNNER_DEVICE_NAME_RE` of the contract (after trimming): 1-80 of letters, digits, spaces and
-/// `. _ -`, not starting with a space.
 fn valid_device_name(n: &str) -> bool {
     (1..=80).contains(&n.len()) && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ' ' | '-')) && !n.starts_with(' ')
 }
@@ -707,14 +608,10 @@ impl InstallPlan {
         s
     }
 
-    /// What goes to ssh's stdin: the token, then the auth key (or an empty line).
     pub fn stdin(&self) -> Vec<u8> {
         format!("{}\n{}\n", self.pairing_token, self.tailscale_auth_key.as_deref().unwrap_or("")).into_bytes()
     }
 
-    /// The POSIX sh script run on the VPS. Values are single-quoted; secrets come from stdin and
-    /// go on to runner.sh's stdin (the token line, then the auth key line, as
-    /// `runnerInstallStdin` of the contract), with the flags of `runnerInstallStdinFlags`.
     pub fn remote_script(&self) -> String {
         let mut runner_args = format!("--server {}", shell_quote(&self.server_url));
         if let Some(n) = &self.name {
@@ -724,8 +621,6 @@ impl InstallPlan {
         if self.install_deps {
             runner_args.push_str(" --install-deps");
         }
-        // runner.sh joins the tailnet first (exit 5 when that fails); its "joined" line moves the
-        // progress on to `runner` (`runner_line_step`)
         let (step, secrets) = if self.tailscale_auth_key.is_some() {
             runner_args.push_str(" --tailscale-auth-key-stdin");
             ("tailscale", format!("printf '%s{nl}%s{nl}' \"$t\" \"$k\"", nl = NEWLINE_ESCAPE))
@@ -765,22 +660,17 @@ say step:done
         )
     }
 
-    /// The remote command ssh sends: the script under `sh -c`, whatever the login shell.
     pub fn remote_command(&self) -> String {
         format!("sh -c {}", shell_quote(&self.remote_script()))
     }
 }
 
-/// `\n` inside printf's format: the only backslash in the script (fish's single quotes keep it
-/// as is, like POSIX sh).
 pub(crate) const NEWLINE_ESCAPE: &str = "\\n";
 
-/// POSIX single quotes: `'` + text with every `'` as `'\''` + `'`.
 pub fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// Phase of the remote install (the script's `hive5-desktop: step:<name>` lines).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InstallStep {
@@ -789,9 +679,7 @@ pub enum InstallStep {
     Download,
     Tailscale,
     Runner,
-    /// the server install over SSH (PLQ-588, `server_ssh.rs`): `server.sh` runs
     Server,
-    /// the server install: `tailscale serve` publishes it on the tailnet over HTTPS
     Publish,
     Done,
 }
@@ -803,7 +691,6 @@ pub enum Stream {
     Stderr,
 }
 
-/// What the webview hears on [`INSTALL_EVENT`] (zod schema in apps/web/src/platform/vps.ts).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum InstallEvent {
@@ -811,14 +698,10 @@ pub enum InstallEvent {
     Line { install_id: String, stream: Stream, text: String },
 }
 
-/// runner.sh's own error when it cannot download `hive5-core` from hive5.run (`could not read
-/// .../download/core/LATEST`, `download failed: ...`): before pairing, so the token is unused.
 fn runner_line_unavailable(line: &str) -> bool {
     (line.starts_with("hive5: could not read ") && line.contains("/download/core/")) || line.starts_with("hive5: download failed: ")
 }
 
-/// runner.sh's own line after the tailnet step (`Hive5: joined the tailnet ...`, or the machine
-/// was in a tailnet already): the install goes on with the runner itself.
 fn runner_line_step(line: &str) -> Option<InstallStep> {
     (line.starts_with("Hive5: joined the tailnet") || line.starts_with("Hive5: this machine is in a tailnet already")).then_some(InstallStep::Runner)
 }
@@ -837,7 +720,6 @@ fn parse_marker(line: &str) -> Option<Result<InstallStep, VpsErrorCode>> {
         "error:sudoMissing" => Err(VpsErrorCode::SudoMissing),
         "error:curlMissing" => Err(VpsErrorCode::CurlMissing),
         "error:installerUnavailable" => Err(VpsErrorCode::InstallerUnavailable),
-        // the server install over SSH (PLQ-588, `server_ssh.rs`)
         "error:dockerMissing" => Err(VpsErrorCode::DockerMissing),
         "error:tailscaleUnavailable" => Err(VpsErrorCode::TailscaleUnavailable),
         "error:tailscaleHttpsDisabled" => Err(VpsErrorCode::TailscaleHttpsDisabled),
@@ -847,7 +729,6 @@ fn parse_marker(line: &str) -> Option<Result<InstallStep, VpsErrorCode>> {
     })
 }
 
-/// The error for a finished install that did not exit 0.
 pub fn install_failure(code: Option<i32>, marker: Option<VpsErrorCode>, stderr_tail: &str, all_tail: &str) -> CommandError {
     let lower = stderr_tail.to_ascii_lowercase();
     let detail = if all_tail.is_empty() { "no output".to_string() } else { all_tail.to_string() };
@@ -868,7 +749,6 @@ pub fn install_failure(code: Option<i32>, marker: Option<VpsErrorCode>, stderr_t
     }
 }
 
-/// One install at a time; `cancel` reaches the running one by its id.
 #[derive(Default)]
 pub struct VpsManager {
     current: std::sync::Mutex<Option<(String, Arc<tokio::sync::Notify>)>>,
@@ -895,7 +775,6 @@ impl VpsManager {
         Ok((Running(self), notify))
     }
 
-    /// Cancel the install `id`; false when it is not running.
     pub fn cancel(&self, id: &str) -> bool {
         match self.current.lock() {
             Ok(c) => match c.as_ref() {
@@ -914,7 +793,6 @@ pub fn valid_install_id(id: &str) -> bool {
     (1..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// Read `reader` as lines (each bounded to [`MAX_LINE`]) into `tx`.
 async fn pump_lines<R: AsyncRead + Unpin>(mut reader: R, stream: Stream, tx: tokio::sync::mpsc::UnboundedSender<(Stream, String)>) {
     let mut pending: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 8192];
@@ -928,7 +806,6 @@ async fn pump_lines<R: AsyncRead + Unpin>(mut reader: R, stream: Stream, tx: tok
             let line: Vec<u8> = pending.drain(..=i).collect();
             let _ = tx.send((stream, String::from_utf8_lossy(&line).into_owned()));
         }
-        // a line without a newline: send what fits, keep reading
         if pending.len() > MAX_LINE * 4 {
             let _ = tx.send((stream, String::from_utf8_lossy(&pending).into_owned()));
             pending.clear();
@@ -939,10 +816,7 @@ async fn pump_lines<R: AsyncRead + Unpin>(mut reader: R, stream: Stream, tx: tok
     }
 }
 
-/// Run `bin args` (ssh in the app; `sh` in tests) feeding `stdin`, stream its output as
-/// [`InstallEvent`]s, stop on `cancel` or after `timeout`. runner.sh's own lines (the tailnet step,
-/// "could not download hive5-core") count as markers: this is a runner install.
-#[allow(clippy::too_many_arguments)] // one call site plus tests; a struct would only rename them
+#[allow(clippy::too_many_arguments)]
 pub async fn run_install(
     bin: &Path,
     args: &[OsString],
@@ -956,10 +830,6 @@ pub async fn run_install(
     run_install_with(bin, args, stdin, secrets, install_id, cancel, timeout, true, emit).await
 }
 
-/// [`run_install`] with `runner_lines` choosing whether runner.sh's own lines are markers. The
-/// server install (PLQ-588) passes false: server.sh runs runner.sh for the host runner (PLQ-590)
-/// and only warns when that fails, so a runner.sh download error there must not turn a server
-/// that installed fine into "installer unavailable" (PLQ-591).
 #[allow(clippy::too_many_arguments)]
 pub async fn run_install_with(
     bin: &Path,
@@ -979,7 +849,6 @@ pub async fn run_install_with(
     if let Some(mut pipe) = child.stdin.take() {
         tokio::spawn(async move {
             let _ = pipe.write_all(&stdin).await;
-            // dropping the pipe closes stdin: the remote `read`s see the end
         });
     }
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -1054,7 +923,6 @@ pub async fn run_install_with(
     match end {
         End::Cancelled | End::TimedOut => {
             kill_tree(&mut child).await;
-            // what was already read still reaches the UI
             while let Ok((stream, text)) = rx.try_recv() {
                 handle(stream, text);
             }
@@ -1074,7 +942,6 @@ pub async fn run_install_with(
     }
 }
 
-/// Install the runner on `host` with the server's `args`.
 pub async fn install_runner(
     mgr: &VpsManager,
     host: &str,
@@ -1179,8 +1046,6 @@ mod tests {
         assert_eq!(shell_quote("$(id) `id` \"x\" ; |"), "'$(id) `id` \"x\" ; |'");
     }
 
-    /// The quoted script survives a real `sh -c` round trip, and the values reach runner.sh as
-    /// single arguments.
     #[cfg(unix)]
     #[test]
     fn quoted_text_round_trips_through_sh() {
@@ -1250,7 +1115,6 @@ mod tests {
             a.tailscale_auth_key = Some(key.into());
             assert!(InstallPlan::from_args(a).is_err(), "{key}");
         }
-        // unknown fields from the webview are refused
         assert!(serde_json::from_value::<VpsInstallArgs>(serde_json::json!({"serverUrl": "https://h", "pairingToken": TOKEN, "command": "id"})).is_err());
     }
 
@@ -1264,7 +1128,6 @@ mod tests {
         assert!(!cmd.contains(TOKEN) && !cmd.contains(AUTH_KEY), "secrets go over stdin");
         assert!(cmd.starts_with("sh -c '"));
         let script = plan.remote_script();
-        // the flags of runnerInstallStdinFlags (packages/contracts/src/runner-install.ts)
         assert!(script.contains("--server 'https://hive.example.com' --name 'vps 1' --token-stdin --tailscale-auth-key-stdin\n"), "{script}");
         assert!(script.contains("printf '%s\\n%s\\n' \"$t\" \"$k\" | $S sh \"$d/runner.sh\""), "{script}");
         assert!(script.contains("curl -fsSL --proto '=https' --tlsv1.2 'https://hive5.run/runner.sh'"));
@@ -1281,12 +1144,10 @@ mod tests {
         assert_eq!(plain.stdin(), format!("{TOKEN}\n\n").into_bytes());
         assert!(!plain_script.contains("--install-deps"), "{plain_script}");
         assert!(plain_script.contains("-o \"$d/runner.sh\" || { say error:installerUnavailable; exit 94; }\n"), "{plain_script}");
-        // PLQ-584: "this host as a runner" asks runner.sh to install git, bubblewrap and Claude Code
         let mut a = args("https://hive.example.com", TOKEN);
         a.install_deps = Some(true);
         let deps = InstallPlan::from_args(a).unwrap().remote_script();
         assert!(deps.contains("| $S sh \"$d/runner.sh\" --server 'https://hive.example.com' --token-stdin --install-deps\n"), "{deps}");
-        // the webview sends it as installDeps
         let wire: VpsInstallArgs =
             serde_json::from_value(serde_json::json!({"serverUrl": "https://h.example.com", "pairingToken": TOKEN, "installDeps": true})).unwrap();
         assert_eq!(wire.install_deps, Some(true));
@@ -1308,7 +1169,6 @@ mod tests {
 
     #[test]
     fn fingerprints_and_key_lines() {
-        // the same key's fingerprint as `ssh-keygen -lf` prints it
         let fp = fingerprint("ssh-ed25519", ED25519).unwrap();
         assert!(valid_fingerprint(&fp), "{fp}");
         assert_eq!(fingerprint("ssh-rsa", ED25519), None, "type must match the blob");
@@ -1326,7 +1186,6 @@ mod tests {
         assert!(!valid_fingerprint(&format!("{fp}x")));
     }
 
-    /// Compare with OpenSSH itself when it is installed.
     #[cfg(unix)]
     #[test]
     fn fingerprint_matches_ssh_keygen() {
@@ -1426,8 +1285,6 @@ mod tests {
         assert!(mgr.begin("b").is_ok());
     }
 
-    /// The streaming loop with `sh` standing in for ssh: the script reads the secrets from stdin
-    /// like the remote one does.
     #[cfg(unix)]
     mod streaming {
         use super::*;
@@ -1488,7 +1345,6 @@ mod tests {
             let (r, _) = run_sh(&format!("echo 'failed with {TOKEN}' >&2; exit 3"), Duration::from_secs(20), None).await;
             let Err(CommandError::Vps { code: VpsErrorCode::InstallFailed, message }) = r else { panic!("{r:?}") };
             assert!(message.contains("code 3") && !message.contains(TOKEN), "{message}");
-            // PLQ-584: runner.sh could not be downloaded, or it could not download hive5-core
             let (r, _) = run_sh("printf 'hive5-desktop: error:installerUnavailable\\n'; exit 94", Duration::from_secs(20), None).await;
             assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::InstallerUnavailable, .. })), "{r:?}");
             let (r, _) = run_sh("echo 'hive5: could not read https://hive5.run/download/core/LATEST' >&2; exit 1", Duration::from_secs(20), None).await;
@@ -1542,9 +1398,6 @@ mod tests {
             assert!(all.iter().all(|l| l.chars().count() <= MAX_LINE + 6));
         }
 
-        /// The real remote command, run by a local `sh` the way sshd runs it (`$SHELL -c <cmd>`),
-        /// with fake `curl`, `sudo` and `tailscale` first in PATH: the secrets reach runner.sh and
-        /// `tailscale up` over stdin, the other values arrive as single arguments.
         #[tokio::test]
         async fn remote_script_runs_with_fake_tools() {
             let dir = std::env::temp_dir().join(format!("hive-vps-remote-{}-{}", std::process::id(), crate::local_server::random_hex(4).unwrap()));
@@ -1556,8 +1409,6 @@ mod tests {
                 std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
                 std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
             };
-            // curl -fsSL --proto =https --tlsv1.2 URL -o FILE: a runner.sh that reads stdin like the
-            // real one (the token line, then the auth key line) and reports what it got
             write(
                 "curl",
                 r#"[ "${FAKE_CURL:-ok}" = 404 ] && { echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22; }
@@ -1607,11 +1458,9 @@ echo "fetched $url""#,
                     (r, ev)
                 }
             };
-            // root needs no sudo: the fake sudo is only used when the test runs as a normal user
             let (r, ev) = run("ok", "ok").await;
             let all = lines(&ev);
             assert!(r.is_ok(), "{r:?} {all:?}");
-            // the flags of runnerInstallStdinFlags; runner.sh joins the tailnet itself
             assert!(
                 all.contains(
                     &"runner args: [--server] [https://hive.example.com/base] [--name] [vps 1] [--token-stdin] [--tailscale-auth-key-stdin]".to_string()
@@ -1637,7 +1486,6 @@ echo "fetched $url""#,
                 let (r, _) = run("deny", "ok").await;
                 assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::SudoPasswordRequired, .. })), "{r:?}");
             }
-            // PLQ-584: hive5.run answers 404 for runner.sh: a clear error, runner.sh never ran
             let (r, ev) = run("ok", "404").await;
             assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::InstallerUnavailable, .. })), "{r:?}");
             assert!(!lines(&ev).iter().any(|l| l.contains("runner got the token")), "{:?}", lines(&ev));
@@ -1645,8 +1493,6 @@ echo "fetched $url""#,
         }
     }
 
-    /// Read only, against a real host: `HIVE_VPS_IT_HOST=user@host cargo test real_probe -- --ignored --nocapture`.
-    /// Uses a throwaway known_hosts in the temp dir; installs nothing.
     #[tokio::test]
     #[ignore = "needs a reachable SSH host"]
     async fn real_probe_trust_login() {
@@ -1664,9 +1510,6 @@ echo "fetched $url""#,
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The whole flow through the real `ssh` against a **throwaway sshd whose session PATH starts
-    /// with fake `curl` / `sudo`** (never a real server: this runs the installer):
-    /// `HIVE_VPS_IT_FAKE_REMOTE=user@127.0.0.1:port cargo test real_install -- --ignored --nocapture`
     #[tokio::test]
     #[ignore = "needs a throwaway sshd with fake curl and sudo"]
     async fn real_install_against_a_fake_remote() {
@@ -1695,12 +1538,6 @@ echo "fetched $url""#,
         assert!(ok.tail.iter().all(|l| !l.contains(TOKEN)));
     }
 
-    /// PLQ-584: the real installer path ("this host as a runner": `--install-deps`) through the
-    /// real `ssh`, `sudo -n` and `curl` of a **throwaway** container (key login, passwordless
-    /// sudo), with a fake pairing token:
-    /// `HIVE_VPS_IT_REAL_REMOTE=user@127.0.0.1:port cargo test real_install_from_hive5_run -- --ignored --nocapture`.
-    /// While hive5.run does not serve runner.sh or hive5-core (PLQ-579) it must end in
-    /// `installerUnavailable`; once it does, the fake token is rejected (`pairingTokenRejected`).
     #[tokio::test]
     #[ignore = "needs a throwaway sshd with curl, sudo and internet"]
     async fn real_install_from_hive5_run() {

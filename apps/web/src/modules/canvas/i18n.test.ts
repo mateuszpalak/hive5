@@ -4,7 +4,6 @@ import { setLocalePreference } from '@/lib/i18n';
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')) }));
 const { formatSize, pluralConflicts, timeAgo } = await import('./format');
 
-// PLQ-478: the channel document follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('canvas in English', () => {

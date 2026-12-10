@@ -9,10 +9,6 @@ const { t } = canvasMessages;
 
 export type ConflictChoice = 'mine' | 'theirs' | 'merge';
 
-/**
- * Save conflict: someone saved a newer revision while you were editing. Choose to keep your
- * version (overwrite), take theirs (drop your edits) or merge both by hand.
- */
 export function ConflictDialog({
   open,
   current,

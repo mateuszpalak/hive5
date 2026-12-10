@@ -1,8 +1,5 @@
-#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
+#![cfg(unix)]
 #![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
-//! Codex agent sessions end to end (PLQ-427, docs/HIVE5-CORE.md §6.7): daemon binary + a scripted
-//! fake `codex app-server` (tests/fake_codex.py): text, usage, rate limits, approvals through
-//! `session.approve`, interrupt, crash, resume fallback.
 
 mod common;
 
@@ -52,7 +49,6 @@ async fn codex_turn_streams_text_usage_and_limits() {
     let got = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(got["session"]["agent"]["provider"], "codex");
 
-    // app-server spawned with Hive5's safety overrides, a clean env, the thread with the policy
     let inv = d.fake_invocations();
     let argv: Vec<String> = serde_json::from_value(inv[0]["argv"].clone()).unwrap();
     assert_eq!(&argv[..3], &["app-server", "--listen", "stdio://"]);
@@ -68,7 +64,6 @@ async fn codex_turn_streams_text_usage_and_limits() {
     let turn = recv.iter().find(|m| m["method"] == "turn/start").unwrap();
     assert_eq!(turn["params"]["sandboxPolicy"]["networkAccess"], false);
 
-    // the next turn reuses the process and the thread
     c.call("session.send", json!({"sessionId": sid, "text": "second"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "Codex: second");
@@ -98,7 +93,6 @@ async fn codex_command_waits_for_a_human_approval() {
         .unwrap();
     assert_eq!(answer["result"]["decision"], "decline");
 
-    // allowed → accept
     c.call("session.send", json!({"sessionId": sid, "text": "approve again"})).await.unwrap();
     let req = wait_event(&mut c, T, |e| is(e, "approval.requested", &sid)).await;
     c.call("session.approve", json!({"sessionId": sid, "requestId": req["data"]["approval"]["requestId"], "decision": "allow"})).await.unwrap();
@@ -139,7 +133,6 @@ async fn codex_interrupt_failure_and_crash() {
     let err = fin["data"]["error"].as_str().unwrap();
     assert!(err.contains("The Codex process exited unexpectedly (code 3)") && err.contains("fake codex crashed"), "{err}");
 
-    // the next message respawns app-server and resumes the thread
     c.call("session.send", json!({"sessionId": sid, "text": "after the crash"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "Codex: after the crash");
@@ -160,6 +153,5 @@ async fn codex_resume_of_a_missing_thread_starts_a_new_one_and_bad_providers_are
     let e = c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"provider": "gemini", "prompt": "x"}})).await.unwrap_err();
     let msg = format!("{e:?}");
     assert!(msg.contains("InvalidProvider"), "{msg}");
-    // the server routes Codex agents to the daemon only when it announces the provider
     assert!(c.hello["features"].as_array().unwrap().iter().any(|f| f == "codex"), "{}", c.hello);
 }

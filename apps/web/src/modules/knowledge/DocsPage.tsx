@@ -14,7 +14,6 @@ import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
 
-/** /knowledge: tree by scope / project / type, list and hybrid (keywords + meaning) search. */
 export function DocsPage() {
   const params = useSearchParams();
   const filters = useMemo(() => parseFilters(params), [params]);
@@ -24,7 +23,6 @@ export function DocsPage() {
 
   const setFilters = (next: DocFilters, replace = false) => void navigate({ to: '/knowledge', search: clean(next) as never, replace });
 
-  // debounce the search box into the URL
   useEffect(() => {
     if ((filters.q ?? '') === query) return;
     const h = setTimeout(() => setFilters({ ...filters, q: query.trim() ? query : undefined }, true), 250);
@@ -70,7 +68,6 @@ export function DocsPage() {
         below={<ActiveFilters filters={filters} onChange={setFilters} />}
       />
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1">
-        {/* wide screens: the tree (scope / project / type / tags) is a pane of the screen (D59); narrower ones open it from "Filters" */}
         <aside aria-label={t('filterDocuments')} className="hidden w-64 shrink-0 overflow-y-auto border-r border-border-faint px-2 py-3 lg:block">
           {tree$}
         </aside>
@@ -148,7 +145,6 @@ function DocList({ docs, loading, filtered, onClear, onTag }: { docs: DocSummary
     );
   }
   if (!docs || docs.length === 0) {
-    // the first document of the org: a brand moment (D68 / D69)
     return (
       <EmptyState
         icon={<Library />}
@@ -207,7 +203,6 @@ export function SearchResults({ result, loading }: { result: SearchResponse | un
   );
 }
 
-/** Below document hits: the best matches in indexed code, or a note that code is not searched. */
 function CodeTeaser({ q, mode }: { q: string; mode: DocFilters['mode'] }) {
   const overview = useCodeIndex();
   const indexed = overview.data?.repos.some((r) => r.enabled && r.files > 0) ?? false;

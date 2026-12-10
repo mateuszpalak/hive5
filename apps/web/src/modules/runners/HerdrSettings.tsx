@@ -9,17 +9,12 @@ const { t } = herdrMessages;
 
 const OFF: DeviceHerdrSettings = { export: false, import: false };
 
-/** `~/…` instead of the home folder: the path stays readable in one line */
 function shortPath(p: string): string {
   return p.replace(/^\/(Users|home)\/[^/]+\//, '~/');
 }
 
 export type HerdrDiagnosis = { tone: 'ok' | 'warn' | 'muted'; text: string };
 
-/**
- * One line about herdr on this computer, from the local daemon's `herdr.status`: which herdr was
- * found (herdr core of the Herdr app or the herdr TUI), where, its version, and what went wrong.
- */
 export function herdrDiagnosis(s: LocalHerdrStatus | undefined, failed: boolean): HerdrDiagnosis | null {
   if (failed) return { tone: 'warn', text: t('diag.coreOld') };
   if (!s || (!s.settings.export && !s.settings.import)) return null;
@@ -38,20 +33,10 @@ export function herdrDiagnosis(s: LocalHerdrStatus | undefined, failed: boolean)
   return { tone: 'warn', text: where ? t('diag.notFoundWhere', { where }) : t('diag.notFound') };
 }
 
-/**
- * Does the server store herdr opt-ins? The `herdr` capability decides (PLQ-421); a server that does
- * not report capabilities (older than contract revision 1) is judged by the device payload: one
- * without herdr support (older than migration 803) leaves `device.herdr` out.
- */
 export function serverStoresHerdr(capability: boolean | null, device: Pick<Device, 'herdr'>): boolean {
   return capability ?? device.herdr !== undefined;
 }
 
-/**
- * herdr (terminal workspace for coding agents) on a device, both directions opt-in. Stored on the
- * server (device setting); on a server without the `herdr` capability this computer's switches go
- * to its local Hive5 Core instead and the panel says the server needs an update.
- */
 export function HerdrToggles({ device, here }: { device: Device; here: boolean }) {
   const setHerdr = useSetHerdr();
   const qc = useQueryClient();

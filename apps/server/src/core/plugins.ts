@@ -18,19 +18,14 @@ export interface PluginVersionInfo {
 
 export type LoadedPlugin = { kind: 'provider'; info: PluginVersionInfo; instance: ProviderPlugin } | { kind: 'app'; info: PluginVersionInfo; instance: AppPlugin };
 
-/**
- * Code plugins live in `plugins/<slug>/<version>/` (manifest.json + entry, default index.ts).
- * Every version directory is a different module URL, so loading a new version and switching the
- * active pointer hot-swaps a plugin without restarting the server. Previous instances are disposed.
- */
 export class PluginRegistry {
   readonly #dir: string;
   readonly #dataDir: string;
   readonly #baseUrl: string;
   readonly #log: Logger;
   #available = new Map<string, PluginVersionInfo[]>();
-  readonly #loaded = new Map<string, LoadedPlugin>(); // key slug@version
-  readonly #active = new Map<string, string>(); // slug -> version
+  readonly #loaded = new Map<string, LoadedPlugin>();
+  readonly #active = new Map<string, string>();
   readonly #loading = new Map<string, Promise<LoadedPlugin>>();
 
   constructor(opts: { pluginsDir: string; dataDir: string; baseUrl: string; log: Logger }) {
@@ -44,7 +39,6 @@ export class PluginRegistry {
     return this.#dir;
   }
 
-  /** Rescan plugins/ for slugs and versions. Invalid manifests are logged and skipped. */
   async scan(): Promise<PluginVersionInfo[]> {
     const found = new Map<string, PluginVersionInfo[]>();
     if (existsSync(this.#dir)) {
@@ -82,12 +76,10 @@ export class PluginRegistry {
     return [...this.#available.values()].flat();
   }
 
-  /** Active version of a plugin: explicitly activated, else the highest available. */
   activeVersion(slug: string): string | null {
     return this.#active.get(slug) ?? this.#available.get(slug)?.[0]?.version ?? null;
   }
 
-  /** Load (once) a specific version. */
   async load(slug: string, version?: string): Promise<LoadedPlugin> {
     if (!this.#available.has(slug)) await this.scan();
     const ver = version ?? this.activeVersion(slug);
@@ -134,7 +126,6 @@ export class PluginRegistry {
     return loaded;
   }
 
-  /** Switch the active version (after install/update) and dispose other loaded versions. */
   async activate(slug: string, version: string): Promise<LoadedPlugin> {
     await this.scan();
     const loaded = await this.load(slug, version);
@@ -148,7 +139,6 @@ export class PluginRegistry {
     return loaded;
   }
 
-  /** Unload all versions of a plugin (after uninstall). */
   async deactivate(slug: string): Promise<void> {
     this.#active.delete(slug);
     for (const [key, p] of this.#loaded) {

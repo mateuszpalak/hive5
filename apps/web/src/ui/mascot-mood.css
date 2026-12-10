@@ -1,16 +1,3 @@
-/*
- * W2. The living mascot (Avatar `mood`). Overlays on the raster plush bee: eyelids over the eyes, a
- * small organza wing behind the body, and slow body poses. Only the avatar in focus gets a mood; lists
- * show a status dot. Every loop here stops under prefers-reduced-motion (the "waiting" cue stays, still).
- *
- *   idle      breathes, blinks every few seconds
- *   thinking  a slow head tilt, as if looking around
- *   working   wings busy, a light bob (tools running)
- *   typing    eyes narrowed in focus, wings busy (text streaming)
- *   waiting   leans in a little, a honey hand cue nudges twice now and then (waits for a person)
- *   done      one happy bounce, then rests
- */
-
 .mascot-pose {
   transform-origin: 50% 88%;
   will-change: auto;
@@ -40,7 +27,6 @@
   transform-origin: 50% 100%;
 }
 
-/* ---- idle: breathe + blink ---- */
 @keyframes mascot-breathe {
   0%,
   100% {
@@ -69,7 +55,6 @@
   animation-delay: var(--mascot-phase, 0s);
 }
 
-/* ---- thinking: look around ---- */
 @keyframes mascot-ponder {
   0%,
   100% {
@@ -89,7 +74,6 @@
   animation: mascot-ponder 4.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
-/* ---- working / typing: busy wings, a light bob; typing narrows the eyes ---- */
 @keyframes mascot-flutter {
   from {
     transform: rotate(-16deg) scaleY(0.92);
@@ -132,7 +116,6 @@
   animation-delay: var(--mascot-phase, 0s);
 }
 
-/* ---- waiting for a person: lean in, a honey cue nudges ---- */
 @keyframes mascot-lean {
   0%,
   100% {
@@ -168,7 +151,6 @@
   animation: mascot-nudge 3.6s ease-out infinite;
 }
 
-/* ---- done: one happy bounce ---- */
 @keyframes mascot-hop {
   0% {
     transform: translateY(0) scale(1, 1);

@@ -1,13 +1,8 @@
 import { CHOICE_KEYS, choicesExpired, messageChoices, type ChoiceKey, type Id, type Message, type MessageChoices } from '@hive/contracts';
 import { chatMessages } from './messages';
 
-/** Why a choice card does not take answers from this person (null = it does). */
 export type ChoiceLock = 'answered' | 'cancelled' | 'expired' | 'not_addressed' | 'no_write' | null;
 
-/**
- * The card of a message: an agent's `ask_choices`, or a decision request (PLQ-432; also asked by a
- * person's script, so its author may be a user; the server sets both `decisionId` and the card).
- */
 export function cardChoices(m: Pick<Message, 'author' | 'metadata'>): MessageChoices | null {
   const choices = messageChoices(m.metadata);
   if (!choices) return null;
@@ -24,7 +19,6 @@ export function choiceLock(choices: MessageChoices, me: Id, canWrite: boolean, n
   return null;
 }
 
-/** The option key a plain letter press stands for (a–f, no modifiers), when the card has it. */
 export function choiceKeyFromEvent(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>, choices: Pick<MessageChoices, 'options'>): ChoiceKey | null {
   if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return null;
   const key = e.key.toUpperCase() as ChoiceKey;
@@ -32,16 +26,11 @@ export function choiceKeyFromEvent(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'c
   return choices.options.some((o) => o.key === key) ? key : null;
 }
 
-/** Toggle a key in a multi-select, keeping A–F order. */
 export function toggleChoice(picked: readonly ChoiceKey[], key: ChoiceKey): ChoiceKey[] {
   const next = picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key];
   return next.sort((a, b) => CHOICE_KEYS.indexOf(a) - CHOICE_KEYS.indexOf(b));
 }
 
-/**
- * Global letter shortcut: only for the open card that is the last message of the main timeline,
- * and never while the person types (composer, inputs) or a dialog / menu is open.
- */
 export function isLastInTimeline(row: Element | null): boolean {
   const log = row?.closest('[role="log"]');
   if (!row || !log) return false;
@@ -49,7 +38,6 @@ export function isLastInTimeline(row: Element | null): boolean {
   return rows[rows.length - 1] === row;
 }
 
-/** "in 40 min" / "in 3 h" / "in 2 days": time left on a card with an expiry. */
 export function expiresInLabel(expiresAt: string, now: Date = new Date()): string {
   const min = Math.max(1, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / 60_000));
   const { t } = chatMessages;

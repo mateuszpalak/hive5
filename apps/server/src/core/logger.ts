@@ -2,7 +2,6 @@ import pino from 'pino';
 
 export type Logger = pino.Logger;
 
-/** Remove credentials from URLs before logging (WS clients pass ?token=). */
 export function redactUrl(url: string): string {
   return url.replace(/([?&](?:token|code|state)=)[^&#]*/gi, '$1[redacted]');
 }

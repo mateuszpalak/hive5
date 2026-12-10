@@ -52,7 +52,6 @@ describe('canvas REST', () => {
     const second = await api<{ canvas: CanvasDocument }>('PUT', canvasUrl(channelId), ala.token, { body: '# Incident\n\nDescription\n\n## Timeline\n', expectedRevision: 1 });
     expect(second.body.canvas).toMatchObject({ revision: 2, title: 'Incident 42' });
 
-    // same content → no new revision
     const same = await api<{ canvas: CanvasDocument }>('PUT', canvasUrl(channelId), ala.token, { body: '# Incident\n\nDescription\n\n## Timeline', expectedRevision: 2 });
     expect(same.body.canvas.revision).toBe(2);
 
@@ -105,7 +104,6 @@ describe('canvas REST', () => {
 
     const arch = await api('POST', '/api/chat/channels', ala.token, { name: 'stary', kind: 'public' });
     const archId = arch.body.channel.id as string;
-    // archived directly: the archive flow itself belongs to the chat module
     await t.db`UPDATE chat_channels SET archived_at = now() WHERE id = ${archId}`;
     const read = await api<{ canWrite: boolean }>('GET', canvasUrl(archId), ala.token);
     expect(read.status).toBe(200);
@@ -156,7 +154,6 @@ describe('canvas REST', () => {
   });
 
   it('follows the module switch, not the preview flag (PLQ-640, D86)', async () => {
-    // the org-level preview flag no longer gates the server
     expect((await api('PUT', `/api/orgs/${orgId}/features/channel-canvas`, ala.token, { enabled: false })).status).toBe(200);
     expect((await api('GET', canvasUrl(channelId), ala.token)).status).toBe(200);
     await api('PUT', `/api/orgs/${orgId}/features/channel-canvas`, ala.token, { enabled: null });
@@ -179,7 +176,6 @@ describe('canvas REST', () => {
     expect(refused).toMatchObject({ isError: true });
     expect(String(refused.content)).toContain('turned off');
 
-    // on again: the document is still there
     expect((await api('PUT', `/api/orgs/${orgId}/modules/canvas`, ala.token, { enabled: true })).status).toBe(200);
     const after = await api<{ canvas: CanvasDocument }>('GET', canvasUrl(channelId), ala.token);
     expect(after.status).toBe(200);
@@ -253,11 +249,9 @@ describe('canvas agent tools', () => {
       const def = restricted(channel)['canvas_get']!;
       return def.handler(def.inputSchema.parse(input), { orgId, actingUserId: ala.id });
     };
-    // another (private) channel the acting user could read → refused
     const other = await run(channelId, { channelId: privateId });
     expect(other).toMatchObject({ isError: true });
     expect(String(other.content)).toContain('only to the document of its own conversation');
-    // the run's own channel, even private → fine; public channels → fine
     expect((await run(privateId, {})).isError).toBeFalsy();
     expect((await run(privateId, { channelId })).isError).toBeFalsy();
   });

@@ -12,25 +12,10 @@ import {
   type ServerMessage,
 } from '@hive/contracts';
 
-/**
- * PLAN §15.1 p.13: readable agent activity. Run events (tool calls, results, approvals, errors,
- * guard interventions) are mapped to rows "action · object · outcome":
- *
- *   Edited  src/pay.ts            +12 −3
- *   Ran tests  npm test           2 errors
- *   Read  src/a.ts               (consecutive reads / searches are folded by the UI)
- *
- * A row is identified by the tool_use id (or `<runId>:<seq>`), so the live view updates it in place
- * when the result arrives. The mapping is deterministic: replaying the persisted events yields the
- * same rows (GET /runs/:id/activity), live events go out as `agent.activity.row`.
- */
-
-/** Guard hook intervention (PLAN p.4): emitted by the provider plugin / run manager. */
 export interface GuardRunEvent {
   type: 'guard';
   guard: AgentGuardKind;
   message: string;
-  /** objection number within the prompt (todo / reply guards) */
   count?: number;
 }
 
@@ -40,10 +25,8 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
 const camel = (key: string): string => key.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
-/** field of a tool input; persisted events come back from the database with camelCased keys */
 const f = (rec: Rec, key: string): unknown => (key in rec ? rec[key] : rec[camel(key)]);
 
-/** Three plural forms (one, few, many) with the Polish rule: 1 plik · 2 pliki · 5 plików. English passes the same word as few and many. */
 export function plural(count: number, one: string, few: string, many: string): string {
   const abs = Math.abs(count);
   if (abs === 1) return one;
@@ -55,7 +38,6 @@ export function plural(count: number, one: string, few: string, many: string): s
 
 export const countOf = (count: number, one: string, few: string, many: string): string => `${count} ${plural(count, one, few, many)}`;
 
-/** `mcp__hive__post_message` → { server: 'hive', name: 'post_message' } */
 export function splitTool(name: string): { server: string | null; name: string } {
   const m = /^mcp__(.+?)__(.+)$/.exec(name);
   return m ? { server: m[1]!, name: m[2]! } : { server: null, name };
@@ -82,7 +64,6 @@ function outputText(output: unknown): string {
   }
 }
 
-/** lines added / removed between two texts */
 export function lineDiff(before: string, after: string): { added: number; removed: number } {
   let added = 0;
   let removed = 0;
@@ -103,7 +84,6 @@ export function isTestCommand(command: string): boolean {
   return TEST_COMMAND.test(command);
 }
 
-/** failed / passed counts from common test runner summaries (vitest, jest, pytest, cargo, go) */
 export function testCounts(output: string): { failed: number | null; passed: number | null } {
   const last = (re: RegExp): number | null => {
     let found: number | null = null;
@@ -121,14 +101,9 @@ const GUARD_LABELS: Record<AgentGuardKind, ServerMessage> = {
   compact_reinject: sm('activity.guard.compact_reinject'),
 };
 
-/**
- * PLQ-490 (D42): words the server writes into a row (not a path, command or agent text) go out as
- * a message key next to the English text, so every reader sees them in their language.
- */
 const said = (m: ServerMessage): { text: string; i18n: ServerMessage } => ({ text: renderServerMessage('en', m), i18n: m });
 const outcomeOf = (m: ServerMessage): Pick<AgentActivityRow, 'outcome' | 'outcomeI18n'> => ({ outcome: renderServerMessage('en', m), outcomeI18n: m });
 
-/** Set the outcome of a row: text the server did not write (tool output) drops an earlier key. */
 function setOutcome(row: AgentActivityRow, outcome: string | ServerMessage): void {
   if (typeof outcome === 'string') {
     row.outcome = outcome;
@@ -157,7 +132,6 @@ export class ActivityTracker {
     this.#cwd = opts.cwd ?? null;
   }
 
-  /** the run's workspace (paths are shown relative to it) */
   setCwd(cwd: string | null): void {
     this.#cwd = cwd;
   }
@@ -188,7 +162,6 @@ export class ActivityTracker {
     };
   }
 
-  /** Feed one event; returns the rows it created or changed (to broadcast). */
   push(seq: number, event: ActivityEvent, at: IsoDate = new Date().toISOString()): AgentActivityRow[] {
     switch (event.type) {
       case 'tool_use':
@@ -196,8 +169,6 @@ export class ActivityTracker {
       case 'tool_result':
         return this.#toolResult(seq, event, at);
       case 'approval_request': {
-        // the request is about the tool call waiting for it (the latest one still running): the
-        // row goes right before that tool's row, so the run reads "asked → ran"
         const tool = [...this.#pending.values()].at(-1)?.row ?? null;
         const row = this.#row(seq, at, 'asked', clip(approvalObject(event.title), 160), {
           status: 'blocked',
@@ -215,9 +186,7 @@ export class ActivityTracker {
         return [row];
       }
       case 'approval_auto': {
-        // PLQ-428: allowed by a permission rule: a settled row right before the tool it is about
         const tool = [...this.#pending.values()].at(-1)?.row ?? null;
-        // PLQ-430: or by the run's autonomy level ("Decided automatically: autonomy level Auto")
         const via = event.via === 'autonomy' && event.level ? { autonomy: event.level } : event.ruleId ? { ruleId: event.ruleId } : {};
         const object = event.via === 'autonomy' && event.source ? `${event.rule} (${event.source})` : event.rule;
         const row = this.#row(seq, at, 'allowed', clip(object, 160), {
@@ -233,7 +202,6 @@ export class ActivityTracker {
       }
       case 'status': {
         if (event.status !== 'running' || this.#approvals.size === 0) return [];
-        // the run continues: pending approvals were decided
         return this.#settleApprovals(seq, at);
       }
       case 'error': {
@@ -268,7 +236,6 @@ export class ActivityTracker {
           changed.push(this.#put(row));
         }
         this.#pending.clear();
-        // the last assistant message of a successful run is the reply
         if (this.#lastMessage && event.status === 'succeeded') {
           const last = this.#rows.get(this.#lastMessage);
           if (last && last.verb === 'thought') changed.push(this.#put({ ...last, verb: 'replied' }));
@@ -294,8 +261,6 @@ export class ActivityTracker {
     const input = isRec(ev.input) ? ev.input : {};
     const { server, name } = splitTool(ev.name);
     const path = s(f(input, 'file_path')) || s(f(input, 'notebook_path')) || s(f(input, 'path'));
-    // F7: a run continued after a pause (or a resumed session) may reuse a tool id; a step that is
-    // already done keeps its row, the new call gets its own (steps before and after the pause both count)
     const id = this.#rows.has(ev.id) && !this.#pending.has(ev.id) ? `${ev.id}~${seq}` : ev.id;
     const base = { id, status: 'running' as AgentActivityStatus, finishedAt: null, rawRef: { fromSeq: seq, toSeq: null, toolUseId: ev.id } };
     let verb: AgentActivityVerb = 'called';
@@ -305,13 +270,11 @@ export class ActivityTracker {
     let outcome: string | null = null;
     let outcomeI18n: ServerMessage | undefined;
     let detail: AgentActivityRow['detail'];
-    /** an object the server words (PLQ-490) */
     const named = (m: ServerMessage): string => {
       const { text, i18n } = said(m);
       objectI18n = i18n;
       return text;
     };
-    /** an outcome the server words */
     const told = (m: ServerMessage): string => {
       const { text, i18n } = said(m);
       outcomeI18n = i18n;
@@ -504,7 +467,6 @@ export class ActivityTracker {
     const out = outputText(ev.output);
     const { server, name } = splitTool(p.tool);
     const row: AgentActivityRow = { ...p.row, status: ev.isError ? 'error' : 'ok', finishedAt: at, rawRef: { ...p.row.rawRef, toSeq: seq } };
-    // failed reads / searches are never folded away
     if (ev.isError) row.collapsedKind = null;
 
     if (!server && (name === 'Glob' || name === 'Grep' || name === 'WebSearch')) {
@@ -549,10 +511,6 @@ export class ActivityTracker {
   }
 }
 
-/**
- * Object of a permission row: "Run command: echo smoke" → 'run command "echo smoke"'
- * (shown after the "asked for permission" verb).
- */
 export function approvalObject(title: string): string {
   const t = title.trim();
   const lc = (x: string) => (x.length > 1 && x[1] === x[1]!.toLowerCase() ? x[0]!.toLowerCase() + x.slice(1) : x);
@@ -562,7 +520,6 @@ export function approvalObject(title: string): string {
   return `${lc(m[1]!.trim())} "${what}"`;
 }
 
-/** Rows of a whole run from its persisted events. */
 export function activityFromEvents(runId: Id, events: readonly { seq: number; data: ActivityEvent; createdAt?: IsoDate }[], opts: { cwd?: string | null } = {}): AgentActivityRow[] {
   const t = new ActivityTracker(runId, opts);
   for (const e of events) t.push(e.seq, e.data, e.createdAt ?? new Date(0).toISOString());

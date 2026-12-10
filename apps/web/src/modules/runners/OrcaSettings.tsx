@@ -6,12 +6,6 @@ import { orcaMessages } from './orca.messages';
 
 const { t } = orcaMessages;
 
-/**
- * PLQ-544, PLQ-545 (D54): Orca on a device, opt-in, owner only, both switches off by default:
- * "Show sessions in Orca" (export: Hive5 sessions as Orca terminals) and "Show sessions from Orca"
- * (import). Stored on the server, which tells the device; a server without the `orca-import`
- * capability cannot store either, one without `orca-export` cannot store the export.
- */
 export function OrcaToggle({ device }: { device: Device }) {
   const save = useSetOrcaIntegration();
   const serverSupports = useServerCapability('orca-import') === true;

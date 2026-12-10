@@ -6,10 +6,6 @@ import { hasErrors, normalizeGraph, validateGraph } from '../src/modules/workflo
 import { fromCatalogFile, type CatalogAutomationFile } from '../src/modules/automations/catalog-bridge.ts';
 import { automationInputSchema } from '../src/modules/automations/schemas.ts';
 
-/**
- * Cross-module contract: what the marketplace accepts in catalog/ must be exactly what the
- * workflows engine and the automations module run.
- */
 const CATALOG = resolve(import.meta.dirname, '../../../catalog');
 
 function files(kind: string, file: string): { slug: string; version: string; raw: unknown }[] {
@@ -38,7 +34,6 @@ describe('catalog workflow.json ↔ workflows engine', () => {
     const file = workflowFileSchema.parse(w.raw);
     const viaMarketplace = toWorkflowGraph(file);
     const viaEngine = normalizeGraph(w.raw);
-    // the engine's normalizer and the marketplace converter must agree node by node
     expect(viaEngine.nodes.map((n) => [n.id, n.kind, n.label])).toEqual(viaMarketplace.nodes.map((n) => [n.id, n.kind, n.label]));
     expect(viaEngine.edges.map((e) => [e.source, e.target, e.condition ?? ''])).toEqual(viaMarketplace.edges.map((e) => [e.source, e.target, e.condition ?? '']));
     const issues = validateGraph(normalizeGraph(viaMarketplace));
@@ -58,7 +53,6 @@ describe('catalog automation.json ↔ automations module', () => {
     );
     const { input, missing } = fromCatalogFile(file, settings, { name: a.slug, description: '', slug: a.slug });
     expect(missing).toEqual([]);
-    // every catalog action kind is understood (none silently dropped)
     expect(input.actions.length).toBe(file.actions.length);
     expect(automationInputSchema.safeParse(input).success).toBe(true);
   });

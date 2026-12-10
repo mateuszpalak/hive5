@@ -38,7 +38,7 @@ const A1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 describe('reminders', () => {
   it('resolves presets in local time', () => {
-    const wed = new Date(2026, 10, 25, 14, 30); // Wednesday
+    const wed = new Date(2026, 10, 25, 14, 30);
     expect(reminderPresetTime('20m', wed)!.getTime() - wed.getTime()).toBe(20 * 60_000);
     expect(reminderPresetTime('3h', wed)!.getHours()).toBe(17);
     const tomorrow = reminderPresetTime('tomorrow', wed)!;
@@ -109,7 +109,7 @@ describe('agent safeguards', () => {
 
   it('applies the invocation policy', () => {
     const base = { ownerId: U1, callerIsChannelMember: true };
-    expect(canInvokeAgent({ ...base, callerId: U2 })).toBe(true); // default: channel members
+    expect(canInvokeAgent({ ...base, callerId: U2 })).toBe(true);
     expect(canInvokeAgent({ ...base, callerId: U2, callerIsChannelMember: false })).toBe(false);
     expect(canInvokeAgent({ ...base, callerId: U2, policy: { mode: 'owner', allowlist: [] } })).toBe(false);
     expect(canInvokeAgent({ ...base, callerId: U1, policy: { mode: 'owner', allowlist: [] } })).toBe(true);
@@ -153,7 +153,6 @@ describe('gate rules', () => {
     expect(countedHumanApprovers(approvals)).toEqual([U2]);
     expect(attributedApprover(approvals[0]!)).toBe(U1);
     expect(agentApprovals(approvals)).toHaveLength(1);
-    // the author's own approval is not an independent review
     expect(countedHumanApprovers([...approvals, { actor: { kind: 'user', id: U1 }, decision: 'approve', at: at(5) }], { authorUserIds: [U1] })).toEqual([U2]);
     expect(isGateCardSatisfied([{ state: 'met' }, { state: 'pending' }])).toBe(false);
     expect(isGateCardSatisfied([{ state: 'met' }])).toBe(true);

@@ -7,7 +7,6 @@ import { automationsMessages } from './messages';
 
 const { t } = automationsMessages;
 
-/** "Webhook / Odpytywanie" status chip of an integration (header of the card). */
 export function DeliveryBadge({ delivery }: { delivery: IntegrationDelivery | undefined }) {
   if (!delivery) return null;
   return (
@@ -17,10 +16,6 @@ export function DeliveryBadge({ delivery }: { delivery: IntegrationDelivery | un
   );
 }
 
-/**
- * How events reach Hive5: the webhook (needs a public URL) and/or polling (Hive5 asks the app
- * periodically; works on a private network, e.g. Tailscale). Admin controls for polling.
- */
 export function DeliveryPanel({ integration: i, canEdit }: { integration: IntegrationSummary; canEdit: boolean }) {
   const setPolling = useSetPolling();
   const pollNow = usePollIntegrationNow();

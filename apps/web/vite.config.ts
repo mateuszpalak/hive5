@@ -6,11 +6,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 const SERVER = process.env['HIVE_DEV_SERVER'] ?? 'http://127.0.0.1:3560';
 
-// Tauri dev: TAURI_DEV_HOST is set when developing on a mobile device.
 const host = process.env['TAURI_DEV_HOST'];
 
-// D77: one app version for the desktop app and the web bundle; the desktop package is the source
-// (the release gate ties the tag to it), the web code reads it as `__APP_VERSION__`
 const APP_VERSION = (JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 export default defineConfig({
@@ -29,7 +26,6 @@ export default defineConfig({
       '/auth': { target: SERVER, changeOrigin: false },
       '/mcp': { target: SERVER, changeOrigin: false },
       '/webhooks': { target: SERVER, changeOrigin: false },
-      // A2A endpoints and agent cards (apps/server/src/modules/a2a)
       '/a2a': { target: SERVER, changeOrigin: false },
       '/ws': { target: SERVER, ws: true, changeOrigin: false },
     },

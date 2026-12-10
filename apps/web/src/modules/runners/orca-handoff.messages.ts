@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-546 (D54): "Open in Orca" on a task and the Orca result comment (`apps/web/src/modules/runners`). */
 export const orcaHandoffMessages = defineMessages(
   'runners.orcaHandoff',
   {

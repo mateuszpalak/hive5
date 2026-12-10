@@ -103,7 +103,6 @@ describe('DecisionsWidget', () => {
     const hero = screen.getByRole('region', { name: /Wymaga Twojej decyzji/ });
     expect(within(hero).getByText('Planista: plan do akceptacji')).toBeTruthy();
     expect(within(hero).getByText('Plan do akceptacji')).toBeTruthy();
-    // no blind approval from the row: the plan is read first
     expect(within(hero).queryByRole('button', { name: 'Zatwierdź' })).toBeNull();
     expect(slot).not.toHaveBeenCalled();
     const toggle = within(hero).getByRole('button', { name: 'Przejrzyj plan' });

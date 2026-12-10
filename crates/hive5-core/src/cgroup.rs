@@ -1,17 +1,3 @@
-//! Per-session CPU, memory and pids limits through cgroups v2 (docs/HIVE5-CORE.md §9.5, PLQ-552).
-//!
-//! Two backends, probed once at startup (Linux only):
-//! - **delegated**: the daemon runs in a cgroup it may manage (a systemd unit with `Delegate=yes`).
-//!   It moves itself into the leaf `<base>/daemon`, enables the `cpu`, `memory` and `pids`
-//!   controllers for its subtree and gives every session the child cgroup `<base>/hive5-<id>`;
-//!   processes join it before `exec` (written to `cgroup.procs` in the forked child).
-//! - **systemd_scope**: a daemon in a desktop / user session wraps every session process in
-//!   `systemd-run --user --scope` with `MemoryMax`, `CPUQuota` and `TasksMax`.
-//!
-//! Otherwise (not Linux, no cgroup v2, no delegation, no user manager, run-as sessions without
-//! delegation, or `mode: off`) sessions keep the rlimits of `isolation.rs` and report
-//! `isolation.cgroup: "none"`.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,35 +9,23 @@ use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::types::{CgroupKind, IsolationLimits};
 
 pub const CGROUP_ROOT: &str = "/sys/fs/cgroup";
-/// Environment override of `isolation.cgroup.mode` (the runner unit sets `delegated`).
 pub const ENV_MODE: &str = "HIVE5_CORE_CGROUP";
-/// The leaf the daemon moves itself into (cgroup v2: no processes in an inner cgroup).
 pub const DAEMON_LEAF: &str = "daemon";
-/// Prefix of a session cgroup / scope unit.
 pub const SESSION_PREFIX: &str = "hive5-";
-/// The controllers the limits use.
 pub const CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
-/// `cpu.max` period (µs): 100 % of one CPU = a quota of 100 000 µs.
 pub const CPU_PERIOD_US: u64 = 100_000;
-/// Defaults when neither the config nor the request sets a limit.
 pub const DEFAULT_MEMORY_PERCENT: u64 = 75;
 pub const DEFAULT_CPU_PERCENT_PER_CPU: u64 = 80;
 pub const DEFAULT_MAX_PROCESSES: u64 = 4096;
-/// What `systemd-run --user` needs to find the user manager; removed again before the session
-/// program starts (unless the session env already had it).
 pub const BUS_ENV: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
 const MIB: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum CgroupMode {
-    /// delegated subtree when systemd marked it (`trusted.delegate` / `user.delegate`), else
-    /// `systemd-run --user --scope`, else none
     #[default]
     Auto,
-    /// treat the daemon's own cgroup as delegated (the unit has `Delegate=yes`); falls back like auto
     Delegated,
-    /// only `systemd-run --user --scope`
     Systemd,
     Off,
 }
@@ -68,20 +42,15 @@ impl CgroupMode {
     }
 }
 
-/// `config.json` → `isolation.cgroup`. A limit left out gets its default; `0` = no limit.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CgroupConfig {
     pub mode: CgroupMode,
-    /// `memory.max` per session (default 75 % of the machine's memory)
     pub memory_mb: Option<u64>,
-    /// `cpu.max` per session in percent of one CPU (default 80 % of all CPUs)
     pub cpu_percent: Option<u64>,
-    /// `pids.max` per session (default 4096)
     pub max_processes: Option<u64>,
 }
 
-/// The machine's size, for the defaults.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Host {
     pub memory_bytes: u64,
@@ -111,7 +80,6 @@ fn physical_memory() -> u64 {
     0
 }
 
-/// Effective limits of one session (`None` = no limit for that resource).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CgroupLimits {
@@ -120,7 +88,6 @@ pub struct CgroupLimits {
     pub max_processes: Option<u64>,
 }
 
-/// What a spawn gets: the backend and the limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CgroupPlan {
@@ -128,8 +95,6 @@ pub struct CgroupPlan {
     pub limits: CgroupLimits,
 }
 
-/// Request limits win over the config, the config over the defaults; `0` = no limit. Limits of
-/// controllers that are not available are dropped.
 pub fn effective_limits(cfg: &CgroupConfig, req: Option<&IsolationLimits>, host: Host, controllers: &[String]) -> CgroupLimits {
     let has = |c: &str| controllers.iter().any(|x| x == c);
     let pick = |r: Option<u64>, c: Option<u64>, default: Option<u64>| match r.or(c) {
@@ -152,12 +117,10 @@ pub fn effective_limits(cfg: &CgroupConfig, req: Option<&IsolationLimits>, host:
     }
 }
 
-/// `memory.max` value.
 pub fn memory_max(limits: &CgroupLimits) -> String {
     limits.memory_bytes.map(|b| b.to_string()).unwrap_or_else(|| "max".into())
 }
 
-/// `cpu.max` value (`<quota> <period>`).
 pub fn cpu_max(limits: &CgroupLimits) -> String {
     match limits.cpu_percent {
         Some(p) => format!("{} {CPU_PERIOD_US}", (p.saturating_mul(CPU_PERIOD_US) / 100).max(1000)),
@@ -165,12 +128,10 @@ pub fn cpu_max(limits: &CgroupLimits) -> String {
     }
 }
 
-/// `pids.max` value.
 pub fn pids_max(limits: &CgroupLimits) -> String {
     limits.max_processes.map(|n| n.to_string()).unwrap_or_else(|| "max".into())
 }
 
-/// `systemd-run` properties of the limits.
 pub fn scope_properties(limits: &CgroupLimits) -> Vec<String> {
     let mut p = Vec::new();
     if let Some(b) = limits.memory_bytes {
@@ -185,22 +146,18 @@ pub fn scope_properties(limits: &CgroupLimits) -> Vec<String> {
     p
 }
 
-/// A session id is used as a path component and in a unit name: only `[A-Za-z0-9_-]`.
 pub fn valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// `<base>/hive5-<session id>`.
 pub fn session_cgroup(base: &Path, session_id: &str) -> PathBuf {
     base.join(format!("{SESSION_PREFIX}{session_id}"))
 }
 
-/// The path of the unified (v2) hierarchy in `/proc/self/cgroup` (`0::/system.slice/x.service`).
 pub fn parse_proc_cgroup(text: &str) -> Option<String> {
     text.lines().find_map(|l| l.strip_prefix("0::")).map(|p| p.trim().to_string()).filter(|p| p.starts_with('/'))
 }
 
-/// `systemd-run --user --scope … -- [env -u …] argv`.
 pub fn scope_argv(systemd_run: &Path, env_bin: &Path, unit: &str, limits: &CgroupLimits, strip: &[&str], argv: &[String]) -> Vec<String> {
     let mut a: Vec<String> = vec![
         systemd_run.to_string_lossy().into_owned(),
@@ -236,12 +193,10 @@ pub enum Backend {
         systemd_run: PathBuf,
         systemctl: Option<PathBuf>,
         env_bin: PathBuf,
-        /// `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS` of the daemon
         bus_env: Vec<(String, String)>,
     },
 }
 
-/// What a spawn needs: maybe a wrapped argv, extra env and the `cgroup.procs` file to join.
 #[derive(Debug, Clone, Default)]
 pub struct Prepared {
     pub argv: Vec<String>,
@@ -249,13 +204,10 @@ pub struct Prepared {
     pub procs: Option<PathBuf>,
 }
 
-/// The probed cgroup support (part of `Caps`).
 #[derive(Debug, Clone, Default)]
 pub struct Cgroups {
     pub backend: Backend,
-    /// controllers usable for session limits (subset of [`CONTROLLERS`])
     pub controllers: Vec<String>,
-    /// why cgroup limits are unavailable (None when a backend works)
     pub reason: Option<String>,
     pub host: Host,
     pub config: CgroupConfig,
@@ -272,13 +224,10 @@ impl Cgroups {
         }
     }
 
-    /// Whether a missing cgroup is worth a notice in the session (Linux, not switched off).
     pub fn expected(&self) -> bool {
         cfg!(target_os = "linux") && self.config.mode != CgroupMode::Off
     }
 
-    /// The cgroup plan of a spawn (`uid` = run-as uid: only the delegated backend can place a
-    /// process of another uid, `systemd-run --user` runs as the session's own user manager).
     pub fn plan(&self, req: Option<&IsolationLimits>, uid: Option<u32>) -> Option<CgroupPlan> {
         match &self.backend {
             Backend::Unavailable => None,
@@ -287,8 +236,6 @@ impl Cgroups {
         }
     }
 
-    /// Prepare a spawn of `argv` for `session_id`: create / update the session cgroup (delegated)
-    /// or wrap the argv in a scope (systemd). `child_env` is the session's environment.
     pub fn prepare(&self, plan: Option<&CgroupPlan>, session_id: &str, argv: Vec<String>, child_env: &BTreeMap<String, String>) -> RpcResult<Prepared> {
         let Some(plan) = plan else { return Ok(Prepared { argv, ..Default::default() }) };
         if !valid_session_id(session_id) {
@@ -312,7 +259,6 @@ impl Cgroups {
         }
     }
 
-    /// The session ended: kill what is left in its cgroup / scopes and remove them (background).
     pub fn release(&self, session_id: &str) {
         if !valid_session_id(session_id) {
             return;
@@ -345,13 +291,11 @@ impl Cgroups {
         }
     }
 
-    /// Terminals (portable-pty has no pre-exec hook) join after the spawn.
     pub fn join_pid(procs: &Path, pid: u32) -> std::io::Result<()> {
         std::fs::write(procs, pid.to_string())
     }
 }
 
-/// Create (or update) a session cgroup with its limits.
 pub fn write_session_limits(dir: &Path, limits: &CgroupLimits, controllers: &[String]) -> std::io::Result<()> {
     match std::fs::create_dir(dir) {
         Ok(()) => {}
@@ -371,7 +315,6 @@ pub fn write_session_limits(dir: &Path, limits: &CgroupLimits, controllers: &[St
     Ok(())
 }
 
-/// Kill every process in `dir` and remove it (retries while the kernel reaps them).
 fn remove_cgroup(dir: &Path) {
     let kill_file = dir.join("cgroup.kill");
     for attempt in 0..80 {
@@ -400,8 +343,6 @@ fn kill_listed(procs: &Path) {
 #[cfg(not(unix))]
 fn kill_listed(_procs: &Path) {}
 
-/// Join the cgroup in the forked child, before the uid switch and `exec` (only async-signal-safe
-/// calls: open, write, close). Register it before `isolation::apply_pre_exec`.
 #[cfg(unix)]
 pub fn join_pre_exec(cmd: &mut tokio::process::Command, procs: Option<&Path>) {
     use std::os::unix::ffi::OsStrExt;
@@ -414,7 +355,6 @@ pub fn join_pre_exec(cmd: &mut tokio::process::Command, procs: Option<&Path>) {
             if fd < 0 {
                 return Err(std::io::Error::last_os_error());
             }
-            // "0" = the writing process itself
             let n = libc::write(fd, b"0".as_ptr().cast(), 1);
             let err = std::io::Error::last_os_error();
             libc::close(fd);
@@ -426,10 +366,6 @@ pub fn join_pre_exec(cmd: &mut tokio::process::Command, procs: Option<&Path>) {
     }
 }
 
-// Probing (startup)
-
-/// Probe the cgroup support once at startup. With a delegated subtree this moves the daemon into
-/// `<base>/daemon` and enables the controllers for the subtree.
 pub fn probe(cfg: &CgroupConfig, daemon_env: &std::collections::HashMap<String, String>) -> Cgroups {
     let mut config = cfg.clone();
     if let Some(m) = daemon_env.get(ENV_MODE).and_then(|v| CgroupMode::parse(v)) {
@@ -502,8 +438,6 @@ fn own_cgroup() -> Option<String> {
     parse_proc_cgroup(&std::fs::read_to_string("/proc/self/cgroup").ok()?)
 }
 
-/// systemd marks a delegated cgroup with the `trusted.delegate` (and, newer, `user.delegate`)
-/// extended attribute.
 #[cfg(target_os = "linux")]
 fn is_delegated(dir: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
@@ -522,8 +456,6 @@ fn usable(list: &str) -> Vec<String> {
     list.split_whitespace().filter(|c| CONTROLLERS.contains(c)).map(str::to_string).collect()
 }
 
-/// Move every process of `base` into `<base>/daemon`, enable the controllers for the subtree,
-/// check them on a throwaway child and remove stale (empty) session cgroups.
 #[cfg(target_os = "linux")]
 fn setup_delegated(base: &Path) -> Result<Vec<String>, String> {
     let leaf = base.join(DAEMON_LEAF);
@@ -535,7 +467,6 @@ fn setup_delegated(base: &Path) -> Result<Vec<String>, String> {
     let procs = std::fs::read_to_string(base.join("cgroup.procs")).map_err(|e| format!("read cgroup.procs: {e}"))?;
     for pid in procs.lines().map(str::trim).filter(|l| !l.is_empty()) {
         if let Err(e) = std::fs::write(leaf.join("cgroup.procs"), pid) {
-            // a process that exited meanwhile is fine
             if e.raw_os_error() != Some(libc::ESRCH) {
                 return Err(format!("move pid {pid} into {}: {e}", leaf.display()));
             }
@@ -545,7 +476,6 @@ fn setup_delegated(base: &Path) -> Result<Vec<String>, String> {
     for c in &available {
         let _ = std::fs::write(base.join("cgroup.subtree_control"), format!("+{c}"));
     }
-    // what a session cgroup really gets
     let probe = base.join(format!("{SESSION_PREFIX}probe-{}", std::process::id()));
     let _ = std::fs::remove_dir(&probe);
     std::fs::create_dir(&probe).map_err(|e| format!("mkdir {}: {e}", probe.display()))?;
@@ -554,7 +484,6 @@ fn setup_delegated(base: &Path) -> Result<Vec<String>, String> {
     if controllers.is_empty() {
         return Err("none of the cpu, memory and pids controllers is delegated".into());
     }
-    // sessions of an earlier run (empty ones; a unit restart starts with a fresh cgroup anyway)
     if let Ok(entries) = std::fs::read_dir(base) {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -566,7 +495,6 @@ fn setup_delegated(base: &Path) -> Result<Vec<String>, String> {
     Ok(controllers)
 }
 
-/// `systemd-run --user --scope` works and which controllers a scope gets.
 #[cfg(target_os = "linux")]
 fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backend, Vec<String>), String> {
     if nix::unistd::geteuid().is_root() {
@@ -591,7 +519,6 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
     let rel = parse_proc_cgroup(&out).ok_or("systemd-run --user --scope does not report a cgroup")?;
     let parent = Path::new(CGROUP_ROOT).join(rel.trim_start_matches('/'));
     let parent = parent.parent().unwrap_or(Path::new(CGROUP_ROOT));
-    // what the slice may hand to its children (systemd enables a controller there on demand)
     let controllers = usable(&std::fs::read_to_string(parent.join("cgroup.controllers")).unwrap_or_default());
     if controllers.is_empty() {
         return Err("the user manager does not delegate the cpu, memory or pids controller".into());
@@ -600,10 +527,6 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
     Ok((Backend::SystemdScope { systemd_run, systemctl, env_bin, bus_env }, controllers))
 }
 
-/// The variables `systemd-run --user` needs to reach the user manager: the daemon's own
-/// `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`, else the standard bus socket
-/// `/run/user/<uid>/bus` when it exists (a daemon started without a login environment, e.g. from
-/// a service manager or `su`, still has a user manager when the user is logged in or lingering).
 pub fn user_bus_env(env: &std::collections::HashMap<String, String>, uid: u32, exists: impl Fn(&Path) -> bool) -> Option<Vec<(String, String)>> {
     let from_env: Vec<(String, String)> = BUS_ENV.iter().filter_map(|k| env.get(*k).filter(|v| !v.is_empty()).map(|v| (k.to_string(), v.clone()))).collect();
     if !from_env.is_empty() {
@@ -618,7 +541,6 @@ pub fn user_bus_env(env: &std::collections::HashMap<String, String>, uid: u32, e
     })
 }
 
-/// stdout of a successful run, or None (failed, or still running after `timeout`: killed).
 #[cfg(target_os = "linux")]
 fn run_with_timeout(mut cmd: std::process::Command, timeout: Duration) -> Option<String> {
     use std::io::Read;
@@ -687,7 +609,6 @@ mod tests {
         assert_eq!(pids_max(&l), "64");
         let none = CgroupLimits::default();
         assert_eq!((memory_max(&none), cpu_max(&none), pids_max(&none)), ("max".into(), "max 100000".into(), "max".into()));
-        // tiny quotas are raised to the kernel's 1 ms minimum
         assert_eq!(cpu_max(&CgroupLimits { cpu_percent: Some(0), ..none }), "1000 100000");
     }
 
@@ -748,7 +669,6 @@ mod tests {
             env_bin: "/usr/bin/env".into(),
             bus_env: vec![("XDG_RUNTIME_DIR".into(), "/run/user/1000".into()), ("DBUS_SESSION_BUS_ADDRESS".into(), "unix:path=/x".into())],
         };
-        // run-as sessions cannot use the user manager of the daemon
         assert_eq!(c.plan(None, Some(20000)), None);
         let plan = c.plan(None, None).unwrap();
         assert_eq!(plan.kind, CgroupKind::SystemdScope);
@@ -760,7 +680,6 @@ mod tests {
         assert!(p.argv.iter().any(|a| a.starts_with("--unit=hive5-s_1-") && a.ends_with(".scope")));
         assert!(c.prepare(Some(&plan), "../etc", vec!["claude".into()], &env).is_err());
 
-        // delegated: a session cgroup with the limits, in a fake hierarchy
         let dir = tempfile::tempdir().unwrap();
         c.backend = Backend::Delegated { base: dir.path().to_path_buf() };
         let plan =
@@ -773,7 +692,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(cg.join("memory.max")).unwrap(), (256 * MIB).to_string());
         assert_eq!(std::fs::read_to_string(cg.join("cpu.max")).unwrap(), "50000 100000");
         assert_eq!(std::fs::read_to_string(cg.join("pids.max")).unwrap(), "32");
-        // a respawn rewrites the limits of the existing cgroup
         c.prepare(Some(&CgroupPlan { kind: CgroupKind::Delegated, limits: CgroupLimits::default() }), "s_2", vec![], &BTreeMap::new()).unwrap();
         assert_eq!(std::fs::read_to_string(cg.join("memory.max")).unwrap(), "max");
     }

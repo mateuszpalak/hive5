@@ -4,7 +4,6 @@ import type { Json, JsonObject, MarketplaceService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { AutomationDef, IntegrationSummary } from './types.ts';
 
-/** In-memory stand-in for the marketplace module's app installations. */
 function fakeMarketplace() {
   const installs = new Map<string, { enabled: boolean; version: string; settings: JsonObject }>();
   const calls = { install: 0, patches: [] as Record<string, Json | undefined>[] };
@@ -52,7 +51,6 @@ let token: string;
 let orgId: string;
 let projectId: string;
 const mp = fakeMarketplace();
-/** tasks created by automations (fake tasks service, provided once) */
 const createdTasks: string[] = [];
 
 beforeAll(async () => {
@@ -86,7 +84,6 @@ describe('integrations through the marketplace', () => {
     const [row] = await t.db<{ settings: JsonObject; secrets: string | null }[]>`SELECT settings, secrets FROM automation_integrations WHERE org_id = ${orgId} AND slug = 'github'`;
     expect(row).toEqual({ settings: { repos: [{ projectId, repo: 'acme/web' }] }, secrets: null });
 
-    // clearing a secret goes through the marketplace patch as ''
     await t.app.inject({ method: 'PUT', url: '/api/automations/integrations/github', headers: headers(), payload: { enabled: false, settings: { webhookSecret: '' } } });
     expect(mp.calls.patches.at(-1)).toEqual({ webhookSecret: '' });
     const after = (await t.app.inject({ method: 'GET', url: '/api/automations/integrations/github', headers: headers() })).json<{ integration: IntegrationSummary }>().integration;
@@ -107,7 +104,6 @@ describe('integrations through the marketplace', () => {
       const getPr = tools.find((x) => x.name === 'github_get_pr')!;
       const res = await getPr.handler({ number: 3 }, { orgId, actingUserId: 'u', projectId });
       expect(res.content).toMatchObject({ repo: 'acme/web', number: 3 });
-      // errors become tool results instead of exceptions
       fetchMock.mockImplementationOnce(async () => new Response('{"message":"Bad credentials"}', { status: 401, headers: { 'content-type': 'application/json' } }));
       const failed = await getPr.handler({ number: 3 }, { orgId, actingUserId: 'u', projectId });
       expect(failed).toMatchObject({ isError: true });
@@ -165,7 +161,6 @@ describe('integrations through the marketplace', () => {
     ]) {
       expect((await t.app.inject({ method: 'POST', url: `/api/projects/${orders}/repos`, headers: headers(), payload })).statusCode).toBe(201);
     }
-    // the fake tasks service from the previous test records into `createdTasks`
     createdTasks.length = 0;
     const created = createdTasks;
     const payload = JSON.stringify({
@@ -253,10 +248,8 @@ describe('integrations through the marketplace', () => {
 
   it('lists only installed apps; disconnected and unavailable ones stay listed', async () => {
     const list = async () => (await t.app.inject({ method: 'GET', url: '/api/automations/integrations', headers: headers() })).json<{ integrations: IntegrationSummary[] }>().integrations;
-    // github is installed (disconnected above); sentry / linear plugins exist but were never installed
     expect((await list()).map((i) => [i.slug, i.available, i.enabled])).toEqual([['github', true, false]]);
 
-    // an installed app whose plugin is gone from this server keeps its card, marked unavailable
     mp.installs.set(`${orgId}:jira`, { enabled: true, version: '1.0.0', settings: {} });
     try {
       expect((await list()).map((i) => [i.slug, i.available, i.enabled])).toEqual([

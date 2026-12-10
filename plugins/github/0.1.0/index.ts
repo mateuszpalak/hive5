@@ -14,7 +14,6 @@ export const settingsSchema = z.object({
   webhookSecret: z.string().optional().default(''),
   apiUrl: z.union([z.string().trim().url(), z.literal('')]).optional().transform((v) => v || 'https://api.github.com'),
   defaultRepo: z.union([repoSchema, z.literal('')]).optional().default(''),
-  /** Hive project → repository mapping */
   repos: z.array(z.object({ projectId: z.string().min(1), repo: repoSchema })).optional().default([]),
 });
 export type GitHubSettings = z.infer<typeof settingsSchema>;
@@ -25,10 +24,6 @@ export const settingsFields: SettingsField[] = [
   { key: 'defaultRepo', label: 'Default repository', type: 'string', required: false, placeholder: 'owner/repo', help: 'Used when the project has no repository assigned.' },
   { key: 'apiUrl', label: 'API URL', type: 'url', required: false, placeholder: 'https://api.github.com', help: 'Change it only for GitHub Enterprise Server.' },
 ];
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------------------------
 
 export function resolveRepo(settings: GitHubSettings, input: { repo?: string | undefined; projectId?: string | undefined }): string {
   if (input.repo) {
@@ -48,7 +43,6 @@ function projectForRepo(settings: GitHubSettings, repo: string): string | null {
   return settings.repos.find((r) => r.repo.toLowerCase() === repo.toLowerCase())?.projectId ?? null;
 }
 
-/** Verify `X-Hub-Signature-256: sha256=<hex>` (HMAC-SHA256 of the raw body). */
 export function verifySignature(secret: string, rawBody: string, header: string | undefined): boolean {
   if (!secret || !header || !header.startsWith('sha256=')) return false;
   const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest();
@@ -155,13 +149,11 @@ const createPrInput = z.object({
   idempotencyKey: idempotencyKeyInput,
 });
 
-/** Did a workflow action with this idempotency key already happen? (crash recovery) */
 const actionChecks: Record<string, ActionCheck<GitHubSettings>> = {
   'github.comment': {
     async check(ctx, raw, key) {
       const input = commentInput.parse(raw);
       const repo = resolveRepo(ctx.settings, input);
-      // newest comments are on the last pages: GitHub lists issue comments oldest first
       const { items, truncated } = await client(ctx).paginate<{ id: number; html_url: string; body?: string | null }>(`/repos/${repo}/issues/${input.number}/comments`, 20);
       const found = items.find((c) => hasMarker(c.body, key));
       if (found) return { status: 'found', output: { repo, commentId: found.id, url: found.html_url } };
@@ -185,7 +177,6 @@ const actionChecks: Record<string, ActionCheck<GitHubSettings>> = {
   },
 };
 
-/** Pull requests without a public webhook URL: list recently updated PRs of the mapped repositories. */
 const pollers: Record<string, AppPoller<GitHubSettings>> = {
   pull_requests: {
     description: 'New, closed and updated (push) pull requests',
@@ -199,7 +190,6 @@ const pollers: Record<string, AppPoller<GitHubSettings>> = {
       const heads: Record<string, string> = { ...(previous?.heads ?? {}) };
       const groups: { at: number; events: { event: string; payload: JsonObject }[] }[] = [];
       const seenAt: { id: string; at: number }[] = [];
-      // cursor = newest updated_at seen (GitHub's clock), not our clock
       let newest: string | null = previous?.since ?? null;
       for (const repo of repos) {
         let pulls: GhPull[];
@@ -214,7 +204,7 @@ const pollers: Record<string, AppPoller<GitHubSettings>> = {
           if (pull.updated_at) seenAt.push({ id: `${id}@${pull.updated_at}`, at: Date.parse(pull.updated_at) });
           if (previous) {
             if (!pull.updated_at || Date.parse(pull.updated_at) < Date.parse(previous.since)) continue;
-            if (previous.edge.includes(`${id}@${pull.updated_at}`)) continue; // handled by the previous poll
+            if (previous.edge.includes(`${id}@${pull.updated_at}`)) continue;
             const actions = pullEvents(pull, previous.since, previous.heads[id]);
             if (actions.length) {
               groups.push({
@@ -228,9 +218,7 @@ const pollers: Record<string, AppPoller<GitHubSettings>> = {
           if (pull.updated_at && (!newest || Date.parse(pull.updated_at) > Date.parse(newest))) newest = pull.updated_at;
         }
       }
-      // first poll only records the baseline (existing PRs are not "new")
       const kept = Object.entries(heads).slice(-MAX_TRACKED_HEADS);
-      // oldest first, so automations see events in the order they happened
       const events = groups.sort((a, b) => a.at - b.at).flatMap((g) => g.events);
       const since = newest ?? new Date().toISOString();
       const edge = [...new Set([...seenAt.filter((s) => s.at === Date.parse(since)).map((s) => s.id), ...(previous && previous.since === since ? previous.edge : [])])];
@@ -239,19 +227,10 @@ const pollers: Record<string, AppPoller<GitHubSettings>> = {
   },
 };
 
-/** Keeps the zod input type of an action (the AppPlugin record erases it). */
 function action<I extends z.ZodType>(def: ActionDefinition<GitHubSettings, I>): ActionDefinition<GitHubSettings> {
   return def as unknown as ActionDefinition<GitHubSettings>;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Plugin
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Automation payload of a pull request event - identical for webhook deliveries and polling, so
- * templates work with both and `dedupeKey` lets Hive drop an event seen through the other channel.
- */
 export function pullRequestPayload(
   settings: GitHubSettings,
   input: { repo: string; action: string; pull: GhPull; sender?: string | null; deliveryId?: string | null; via: 'webhook' | 'poll' },
@@ -263,7 +242,6 @@ export function pullRequestPayload(
     repo,
     ...(projectId ? { projectId } : {}),
     pr: summarizePull(pull),
-    // subset in GitHub's own shape, for templates written against the raw webhook payload
     pull_request: {
       number: pull.number,
       title: pull.title,
@@ -285,10 +263,6 @@ export function pullRequestPayload(
   };
 }
 
-/**
- * Polling cursor: newest `updated_at` seen, the PRs already handled at exactly that second
- * (GitHub timestamps have second precision) and head SHAs of open PRs (to detect pushes).
- */
 interface PullCursor {
   since: string;
   edge: string[];
@@ -312,7 +286,6 @@ export function parsePullCursor(cursor: string | null): PullCursor | null {
   }
 }
 
-/** Which event(s) a pull request changed since the last poll implies. */
 export function pullEvents(pull: GhPull, since: string, previousHead: string | undefined): string[] {
   const t = Date.parse(since);
   const after = (v: string | null | undefined) => !!v && Date.parse(v) >= t;
@@ -440,7 +413,7 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
         const user = await gh.get<{ login: string }>('/user');
         who = `as ${user.login}`;
       } catch {
-        await gh.get('/rate_limit'); // installation tokens cannot read /user
+        await gh.get('/rate_limit');
         who = 'with an app token';
       }
       const repos = [...new Set([ctx.settings.defaultRepo, ...ctx.settings.repos.map((r) => r.repo)].filter(Boolean))];

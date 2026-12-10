@@ -31,7 +31,6 @@ export const EMPTY_TAILSCALE_FORM: TailscaleForm = { kind: 'oauth', clientId: ''
 
 export type TailscaleFormErrors = Partial<Record<'clientId' | 'clientSecret' | 'apiKey' | 'tailnet', true>>;
 
-/** field errors (the same patterns the server checks, `packages/contracts/src/tailscale.ts`) */
 export function tailscaleFormErrors(form: TailscaleForm): TailscaleFormErrors {
   const e: TailscaleFormErrors = {};
   const tailnet = form.tailnet.trim() || TAILSCALE_DEFAULT_TAILNET;
@@ -43,7 +42,6 @@ export function tailscaleFormErrors(form: TailscaleForm): TailscaleFormErrors {
   return e;
 }
 
-/** `PUT /api/runners/tailscale` body; only the secret of the chosen kind goes along */
 export function tailscaleConnectBody(form: TailscaleForm): TailscaleConnectBody {
   const tailnet = form.tailnet.trim() || TAILSCALE_DEFAULT_TAILNET;
   return form.kind === 'oauth'
@@ -51,12 +49,6 @@ export function tailscaleConnectBody(form: TailscaleForm): TailscaleConnectBody 
     : { kind: 'api_key', apiKey: form.apiKey.trim(), tailnet, authKeys: form.authKeys };
 }
 
-/**
- * Settings → Integrations → Tailscale (PLQ-534, D51; org admins only). Status, connect with an OAuth
- * client (preferred) or an API key, disconnect. Secrets are write-only: the server never returns
- * them and the form forgets them after saving. PLQ-637 (D86): until an admin installs Tailscale from
- * the Marketplace the panel only says so and links there.
- */
 export function TailscalePanel() {
   const { hasRole } = useSession();
   const navigate = useNavigate();
@@ -69,7 +61,6 @@ export function TailscalePanel() {
   const s = status.data;
 
   let content: React.ReactNode;
-  // every state is the faint well; a form's actions are the well's footer row (DESIGN.md "Settings sections")
   if (supported === false)
     content = (
       <SettingsWell>
@@ -204,7 +195,6 @@ export function TailscaleConnectForm({ onDone, onCancel, initialTailnet, initial
     if (Object.keys(errors).length > 0) return;
     connect.mutate(tailscaleConnectBody(form), {
       onSuccess: () => {
-        // write-only: the secrets leave the page once saved
         setForm((f) => ({ ...f, clientSecret: '', apiKey: '' }));
         toast.success(t('ts.saved'));
         onDone();

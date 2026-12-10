@@ -2,11 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LOCALE_HEADER, type DashboardData, type InboxResponse, type Task, type TaskBoard } from '@hive/contracts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
-/**
- * PLQ-490 (D42): Dashboard and Inbox cards are written per request in the viewer's language (the
- * language the client shows, else the saved one), messages about catalog items name the item kind in
- * the reader's language, and a new project's board does not race its creator's language.
- */
 describe('cards in the viewer language (PLQ-490)', () => {
   let t: TestApp;
   let ala: { token: string; id: string };
@@ -38,14 +33,11 @@ describe('cards in the viewer language (PLQ-490)', () => {
     const done = (d: DashboardData) => d.activity.find((a) => a.key === `task_done:${created.body.task.id}`)?.title;
     const number = created.body.task.number;
 
-    // the language the client shows wins (a "System" person whose browser is Polish)
     expect(done((await inject<DashboardData>('GET', '/api/dashboard', ala.token, undefined, 'pl')).body)).toBe(`Zadanie #${number} ukończone`);
     expect(done((await inject<DashboardData>('GET', '/api/dashboard', ala.token, undefined, 'en')).body)).toBe(`Task #${number} done`);
-    // without it: the saved language (English for 'en', Polish for 'pl')
     expect(done((await inject<DashboardData>('GET', '/api/dashboard', ala.token)).body)).toBe(`Task #${number} done`);
     await setLocale(jan.token, 'pl');
     expect(done((await inject<DashboardData>('GET', '/api/dashboard', jan.token)).body)).toBe(`Zadanie #${number} ukończone`);
-    // an unknown value is ignored
     expect(done((await inject<DashboardData>('GET', '/api/dashboard', jan.token, undefined, 'de')).body)).toBe(`Zadanie #${number} ukończone`);
   });
 
@@ -68,7 +60,6 @@ describe('cards in the viewer language (PLQ-490)', () => {
 
   it('seeds a new project board in the creator language even when the boards are read before the seeding is done', async () => {
     await setLocale(jan.token, 'pl');
-    // a slow language lookup makes the seeding on `project.created` still run while the boards are read
     const localeOf = t.identity.localeOf.bind(t.identity);
     t.identity.localeOf = async (userId) => {
       await new Promise((r) => setTimeout(r, 300));

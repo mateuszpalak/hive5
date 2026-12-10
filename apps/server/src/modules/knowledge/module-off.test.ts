@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 
-/** PLQ-640 (D86): the knowledge module switched off in an org keeps its data and refuses its actions. */
-
 let t: TestApp;
 let ala: { token: string; id: string };
 let orgId: string;
@@ -34,7 +32,6 @@ describe('knowledge module off', () => {
       expect(refused.status).toBe(404);
       expect(refused.body.error).toMatchObject({ code: 'module_off', details: { module: 'knowledge' } });
       expect((await api('GET', `/api/knowledge/docs/${saved.body.doc.id}`)).status).toBe(404);
-      // the document is kept
       expect((await t.db`SELECT 1 FROM knowledge_docs WHERE id = ${saved.body.doc.id}`).length).toBe(1);
     } finally {
       await api('PUT', `/api/orgs/${orgId}/modules/knowledge`, { enabled: true });

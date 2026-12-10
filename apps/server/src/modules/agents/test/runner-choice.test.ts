@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { payerBlockReason, type AgentRunContext, type RunProvenance } from '@hive/contracts';
 import { isUnattendedStart, markStartMode, runnerBlockedError, runnerChoice, runQueue } from '../runner-choice.ts';
 
-/** PLQ-573 (D60): the agents module's inputs to `resolveRunRunner`. */
-
 const own = new Set(['mine']);
 const base = { option: null, context: null, agent: null, ownDeviceIds: own, serverMode: true, unattended: false };
 
@@ -12,9 +10,7 @@ describe('runnerChoice', () => {
     expect(runnerChoice({ ...base, option: 'device:x', agent: 'server' })).toBe('device:x');
     expect(runnerChoice({ ...base, option: 'server' })).toBe('server');
     expect(runnerChoice({ ...base, option: 'server', serverMode: false })).toBeNull();
-    // unattended starts keep `server`: refused, never moved to a device without the b1 check
     expect(runnerChoice({ ...base, option: 'server', serverMode: false, unattended: true })).toBe('server');
-    // ... and use only the device workflows / automations chose (PLQ-574), not stored settings
     expect(runnerChoice({ ...base, option: null, agent: 'device:mine', context: 'server', unattended: true })).toBeNull();
   });
 
@@ -45,7 +41,6 @@ describe('start mode, queue and blocked text', () => {
       [p('workflow'), true],
       [p('workflow', true), false],
       [p('user', true), false],
-      // a person's start carried over from another run (a handoff of someone else's agent) is attended
       [p('user'), false],
       [undefined, false],
     ] as const) {
@@ -53,7 +48,6 @@ describe('start mode, queue and blocked text', () => {
       markStartMode(c, { handedOff: false });
       expect(isUnattendedStart(c)).toBe(unattended);
     }
-    // a handed-off run: the executor accepted it
     const handed = ctx(p('webhook'));
     markStartMode(handed, { handedOff: true });
     expect(isUnattendedStart(handed)).toBe(false);

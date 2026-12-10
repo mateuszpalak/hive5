@@ -3,8 +3,6 @@ import { mergeReviews, type ReviewerResult, type ReviewFinding } from './code-re
 import { lastJsonBlock, rankFindings, reviewLineOfRun, reviewViewOfRun, reviewViewOfStepOutput, severityCounts } from './code-review-view.ts';
 import type { ReviewerChoice } from './code-review.ts';
 
-/** PLQ-542 (D52): one view of a code review for the UI, from a workflow step or one agent run. */
-
 const f = (over: Partial<ReviewFinding>): ReviewFinding => ({ severity: 'minor', file: 'src/a.ts', lineStart: 10, lineEnd: 10, title: 'x', body: '', suggestion: null, ...over });
 const reviewer = (index: number, provider: string, model: string, findings: ReviewFinding[]): ReviewerResult => ({ index, provider, model, status: 'succeeded', findings });
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Record<string, unknown>;

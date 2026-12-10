@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the chat section sidebar (`Sidebar.tsx`). */
 export const chatSidebarMessages = defineMessages(
   'chat.sidebar',
   {

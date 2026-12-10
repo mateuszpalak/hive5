@@ -86,13 +86,11 @@ describe('documents', () => {
   it('searches full-text with accent folding, prefixes and fuzzy titles', async () => {
     const s1 = await call<{ hits: { doc: KnowledgeDoc; snippet: string }[] }>(owner.token, 'GET', '/search?q=kolejka');
     expect(s1.body.hits.map((h) => h.doc.id)).toContain(adr.id);
-    // unaccent: "uzywamy" matches "Używamy"
     const s2 = await call<{ hits: { doc: KnowledgeDoc; snippet: string }[] }>(owner.token, 'GET', '/search?q=uzywamy');
     expect(s2.body.hits[0]?.doc.id).toBe(adr.id);
     expect(s2.body.hits[0]?.snippet).toContain('**Używamy**');
     const s3 = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=postg');
     expect(s3.body.hits[0]?.doc.id).toBe(adr.id);
-    // typo in title (trigram)
     const s4 = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=architektra');
     expect(s4.body.hits[0]?.doc.id).toBe(adr.id);
     const s5 = await call<{ hits: unknown[] }>(owner.token, 'GET', '/search?q=kolejka&types=prd,note');
@@ -105,7 +103,6 @@ describe('documents', () => {
     expect(ok.body.doc.version).toBe(2);
     const stale = await call<{ error: { code: string } }>(bob.token, 'PATCH', `/docs/${adr.id}`, { title: 'X', expectedVersion: 1 });
     expect(stale.status).toBe(409);
-    // no-op save does not create a version
     const noop = await call<{ doc: KnowledgeDoc }>(owner.token, 'PATCH', `/docs/${adr.id}`, { title: adr.title });
     expect(noop.body.doc.version).toBe(2);
 
@@ -125,7 +122,7 @@ describe('documents', () => {
       body: `See the decision [ADR](/knowledge/doc/${adr.id}) and [[00000000-0000-4000-8000-000000000000]].`,
     });
     expect(prd.status).toBe(201);
-    expect(prd.body.doc.links).toEqual([adr.id]); // unknown id dropped
+    expect(prd.body.doc.links).toEqual([adr.id]);
     const detail = await call<{ backlinks: { id: string; title: string }[]; canEdit: boolean; canDelete: boolean; authorName: string }>(owner.token, 'GET', `/docs/${adr.id}`);
     expect(detail.body.backlinks.map((b) => b.id)).toEqual([prd.body.doc.id]);
     expect(detail.body).toMatchObject({ canEdit: true, canDelete: true });
@@ -204,7 +201,6 @@ describe('agents through the service', () => {
 });
 
 describe('memories', () => {
-  /** fake agents service: agent id -> owner (PLQ-414 / PLQ-610 tests) */
   const agentOwners = new Map<string, string>();
   beforeAll(() => {
     t.services.provide('agents', {
@@ -224,7 +220,6 @@ describe('memories', () => {
     expect(found.body.memories.map((m) => m.id)).toEqual([created.body.memory.id]);
     const updated = await call<{ memory: MemoryItem }>(owner.token, 'PATCH', `/memories/${created.body.memory.id}`, { content: 'I prefer replies in Polish.' });
     expect(updated.body.memory.content).toBe('I prefer replies in Polish.');
-    // bob sees none and cannot delete
     expect((await call<{ memories: MemoryItem[] }>(bob.token, 'GET', '/memories')).body.memories).toHaveLength(0);
     expect((await call(bob.token, 'DELETE', `/memories/${created.body.memory.id}`)).status).toBe(404);
     expect((await call(owner.token, 'DELETE', `/memories/${created.body.memory.id}`)).status).toBe(200);
@@ -233,22 +228,18 @@ describe('memories', () => {
     await t.services.knowledge.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'I run the tests with npm test' });
     const recalled = await t.services.knowledge.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'tests' });
     expect(recalled).toHaveLength(1);
-    // members may inspect agent memory but not edit it; admins may
     expect((await call<{ memories: MemoryItem[] }>(bob.token, 'GET', `/memories?agentId=${agentId}`)).body.memories).toHaveLength(1);
     expect((await call(bob.token, 'POST', `/memories?agentId=${agentId}`, { content: 'x' })).status).toBe(403);
     expect((await call(owner.token, 'POST', `/memories?agentId=${agentId}`, { content: 'Notatka admina' })).status).toBe(201);
   });
 
   it('PLQ-414: agent memories from before the change stay owner-only until the owner shares them', async () => {
-    // an agent owned by Bob (a member, not an admin); Ala is an admin
     const agentId = crypto.randomUUID();
     agentOwners.set(agentId, bob.id);
-    // a memory written before the migration: the column default marks it owner-only
     const [old] = await t.db<{ id: string; visibility: string }[]>`
       INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content) VALUES (${orgId}, 'agent', ${agentId}, 'Bob private note from before the change')
       RETURNING id, visibility`;
     expect(old!.visibility).toBe('owner');
-    // new agent memories are shared with the team; a person's memory is never "team"
     const fresh = await t.services.knowledge.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Shared team conclusion' });
     expect(fresh.visibility).toBe('team');
     expect((await t.services.knowledge.remember({ orgId, owner: { kind: 'user', id: bob.id }, content: 'moje' })).visibility).toBe('owner');
@@ -258,7 +249,6 @@ describe('memories', () => {
     expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true })).map((m) => m.content)).toEqual(['Shared team conclusion']);
     expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'private', sharedOnly: true })).length).toBe(0);
 
-    // REST: the owner sees everything and may share; everyone else (admins included) sees the shared ones
     type List = { memories: MemoryItem[]; canShare?: boolean };
     const byOwner = (await call<List>(bob.token, 'GET', `/memories?agentId=${agentId}`)).body;
     expect(byOwner.canShare).toBe(true);
@@ -266,11 +256,9 @@ describe('memories', () => {
     const byAdmin = (await call<List>(owner.token, 'GET', `/memories?agentId=${agentId}`)).body;
     expect(byAdmin.canShare).toBe(false);
     expect(byAdmin.memories.map((m) => m.id)).toEqual([fresh.id]);
-    // the admin can neither share, edit nor delete the owner-only memory
     expect((await call(owner.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { visibility: 'team' })).status).toBe(403);
     expect((await call(owner.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { content: 'zmiana' })).status).toBe(404);
     expect((await call(owner.token, 'DELETE', `/memories/${old!.id}?agentId=${agentId}`)).status).toBe(404);
-    // "Share with the team"
     const shared = await call<{ memory: MemoryItem }>(bob.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { visibility: 'team' });
     expect(shared.status).toBe(200);
     expect(shared.body.memory.visibility).toBe('team');
@@ -289,14 +277,12 @@ describe('memories', () => {
     await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'deploy note without a project' });
     await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'deploy note for this project', projectId: project.id });
     const order = (r: MemoryItem[]) => r.map((m) => m.content);
-    // newest first without a project; the current project first (then no project, then others) with one
     expect(order(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId } }))).toEqual(['deploy note for this project', 'deploy note without a project', 'deploy note for another project']);
     expect(order(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, projectId: otherProject }))).toEqual([
       'deploy note for another project',
       'deploy note without a project',
       'deploy note for this project',
     ]);
-    // no filter: every project's memories still come back, also for a query
     expect(order(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'deploy', projectId: otherProject }))[0]).toBe('deploy note for another project');
     expect(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'deploy', projectId: otherProject })).toHaveLength(3);
   });
@@ -304,44 +290,36 @@ describe('memories', () => {
   it('PLQ-610: an agent memory from a private conversation waits for the person who asked', async () => {
     const kb = t.services.knowledge;
     const agentId = crypto.randomUUID();
-    // the agent is Ala's; Bob talked to it in a DM
     agentOwners.set(agentId, owner.id);
     const pending = await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Bob is moving to the Berlin office', pendingFor: bob.id, sourceRunId: crypto.randomUUID() });
     expect(pending.visibility).toBe('pending');
     expect(pending.pendingFor).toBe(bob.id);
-    // a person's own memory is never pending
     expect((await kb.remember({ orgId, owner: { kind: 'user', id: bob.id }, content: 'moje', pendingFor: bob.id })).visibility).toBe('owner');
 
-    // no run recalls it: not the owner's, not the team's
     expect(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId } })).toHaveLength(0);
     expect(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true, query: 'Berlin' })).toHaveLength(0);
     expect(await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, pendingFor: owner.id })).toHaveLength(0);
 
     type List = { memories: MemoryItem[]; canShare?: boolean };
-    // only Bob sees it in the list; the agent's owner (an admin) does not
     expect((await call<List>(bob.token, 'GET', `/memories?agentId=${agentId}`)).body.memories.map((m) => m.id)).toEqual([pending.id]);
     expect((await call<List>(owner.token, 'GET', `/memories?agentId=${agentId}`)).body.memories).toHaveLength(0);
-    // the agent's owner can neither change, delete, share nor decide it
     expect((await call(owner.token, 'PATCH', `/memories/${pending.id}?agentId=${agentId}`, { visibility: 'team' })).status).toBe(404);
     expect((await call(owner.token, 'DELETE', `/memories/${pending.id}?agentId=${agentId}`)).status).toBe(404);
     expect((await call(owner.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'team' })).status).toBe(404);
     expect((await call(bob.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'maybe' })).status).toBe(400);
 
-    // "Save for the team"
     const saved = await call<{ memory: MemoryItem }>(bob.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'team' });
     expect(saved.status).toBe(200);
     expect(saved.body.memory).toMatchObject({ visibility: 'team', pendingFor: null, owner: { kind: 'agent', id: agentId } });
     expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true })).map((m) => m.id)).toEqual([pending.id]);
     expect((await call(bob.token, 'POST', `/memories/${pending.id}/resolve`, { choice: 'discard' })).status).toBe(404);
 
-    // "Keep personal": it moves into Bob's own memory
     const second = await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Bob prefers calls after 10', pendingFor: bob.id });
     const kept = await call<{ memory: MemoryItem }>(bob.token, 'POST', `/memories/${second.id}/resolve`, { choice: 'personal' });
     expect(kept.body.memory).toMatchObject({ visibility: 'owner', pendingFor: null, owner: { kind: 'user', id: bob.id } });
     expect((await kb.recall({ orgId, owner: { kind: 'user', id: bob.id }, query: 'calls' })).map((m) => m.id)).toEqual([second.id]);
     expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'calls' })).length).toBe(0);
 
-    // "Discard"
     const third = await kb.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'something to drop', pendingFor: bob.id });
     const dropped = await call<{ memory: MemoryItem | null }>(bob.token, 'POST', `/memories/${third.id}/resolve`, { choice: 'discard' });
     expect(dropped.body.memory).toBeNull();
@@ -370,14 +348,12 @@ describe('guidelines', () => {
     expect(g.text).toContain('# Guidelines of the project "Sklep"');
     expect(g.text).toContain('Commity po polsku.');
 
-    // marketplace doc is read-only and searchable
     const mp = g.docs[0]!;
     const detail = await call<{ source: string; canEdit: boolean; canDelete: boolean }>(owner.token, 'GET', `/docs/${mp.id}`);
     expect(detail.body).toMatchObject({ source: 'marketplace', canEdit: false, canDelete: false });
     expect((await call(owner.token, 'PATCH', `/docs/${mp.id}`, { body: 'zmiana' })).status).toBe(403);
     expect((await call<{ hits: unknown[] }>(owner.token, 'GET', '/search?q=strict')).body.hits).toHaveLength(1);
 
-    // project can switch off an org guideline (admin only)
     expect((await call(bob.token, 'PUT', `/projects/${project.id}/rules/disabled`, { ids: [mp.id] })).status).toBe(403);
     const off = await call<{ disabled: string[] }>(owner.token, 'PUT', `/projects/${project.id}/rules/disabled`, { ids: [mp.id] });
     expect(off.body.disabled).toEqual([mp.id]);
@@ -388,7 +364,6 @@ describe('guidelines', () => {
     expect(rules.body.canManage).toBe(true);
     expect((await call<{ canManage: boolean }>(bob.token, 'GET', `/projects/${project.id}/rules`)).body.canManage).toBe(false);
 
-    // org-level text (no project) still includes it
     expect((await t.services.knowledge.guidelinesFor(null, orgId)).text).toContain('strict mode');
   });
 

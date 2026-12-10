@@ -3,8 +3,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 
-/** PLAN §15.1 p.11: canvas_get / canvas_set / canvas_append on the external MCP server. */
-
 let t: TestApp;
 let baseUrl: string;
 let alaToken: string;
@@ -83,11 +81,8 @@ describe('MCP canvas tools', () => {
       const fresh = await connect(alaToken);
       const listed = await names(fresh);
       for (const gone of ['canvas_get', 'canvas_set', 'canvas_append', 'search_knowledge', 'read_doc', 'search_code', 'read_code', 'write_doc']) expect(listed).not.toContain(gone);
-      // memory, guidelines, projects and tasks are not the knowledge base: they stay
       expect(listed).toEqual(expect.arrayContaining(['remember', 'recall', 'get_guidelines', 'list_projects']));
       await fresh.close();
-      // a client that listed the tools before the switch is refused when it calls them (the
-      // server is stateless: the tool is no longer there)
       for (const [name, args] of [
         ['canvas_get', { channelId: publicId }],
         ['search_knowledge', { query: 'x' }],

@@ -25,18 +25,8 @@ import type { Identity } from './identity.ts';
 import type { Logger } from './logger.ts';
 import { writeAudit } from './audit.ts';
 
-/**
- * PLAN §15.1 p.7. Preview features: descriptors from `preview-features.json` (repo root), per-org
- * server flags (`org_feature_flags`, admin) and per-user toggles (`UserSettings.previewFeatures`).
- *
- *   GET    /api/features[?platform=web|desktop|mobile]   effective state for the signed-in person
- *   PUT    /api/me/features/:featureId                   { enabled: boolean | null } own toggle
- *   PUT    /api/orgs/:orgId/features/:featureId          { enabled: boolean | null } org flag (admin)
- */
-
 export const PREVIEW_FEATURES_FILE = join(REPO_ROOT, 'preview-features.json');
 
-/** Read and validate the descriptor file; a missing file means no preview features. */
 export function loadPreviewFeatures(path = PREVIEW_FEATURES_FILE, log?: Logger): PreviewFeatureDescriptor[] {
   if (!existsSync(path)) {
     log?.warn({ path }, 'preview-features.json not found; no preview features');
@@ -111,7 +101,6 @@ export async function registerFeatureRoutes(
     const next: Record<string, boolean> = { ...current };
     if (enabled === null) delete next[featureId];
     else next[featureId] = enabled;
-    // settings are shallow-merged: replace the whole map
     const settings = await identity.updateSettings(user.id, { previewFeatures: next });
     await bus.emit('user.settings.changed', { userId: user.id, settings }, { audience: { users: [user.id] } });
     return { features: await service.states(auth.org(req).id, user.id) };

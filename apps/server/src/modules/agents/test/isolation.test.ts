@@ -9,8 +9,6 @@ import { loadConfig } from '../../../core/config.ts';
 import { coreSocketPath } from '../core-bridge.ts';
 import { safeClaudeSettings, WorkspaceManager } from '../workspace.ts';
 
-/** Isolation of agent sessions (PLAN §4b): private checkouts, neutralized repo settings, clean env. */
-
 let root: string;
 let repo: string;
 const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).trim();
@@ -47,7 +45,6 @@ describe('per-user workspaces for isolated sessions', () => {
     const project = { id: 'dddddddd-dddd-dddd-dddd-dddddddddddd', settings: { repoUrl: `file://${repo}`, defaultBranch: 'main' } };
     const info = await ws.forTask({ task, project, owner: userA });
     expect(info).toMatchObject({ kind: 'worktree', branch: 'hive/task-7', cwd: join(root, 'data', 'workspaces', 'users', userA, task.id) });
-    // a real repository, not a worktree: .git is a directory and has no alternates into data/repos
     expect(existsSync(join(info.cwd, '.git', 'HEAD'))).toBe(true);
     expect(existsSync(join(info.cwd, '.git', 'objects', 'info', 'alternates'))).toBe(false);
     expect(git(['remote', 'get-url', 'origin'], info.cwd)).toBe(`file://${repo}`);
@@ -55,14 +52,12 @@ describe('per-user workspaces for isolated sessions', () => {
     expect(await readFile(join(info.cwd, 'README.md'), 'utf8')).toBe('hello');
     expect((await ws.forTask({ task, project, owner: userA })).cwd).toBe(info.cwd);
 
-    // repository Claude Code settings are neutralized and hidden from git
     const changed = await ws.neutralizeClaudeSettings(info.cwd);
     expect(changed).toEqual(['.claude/settings.json']);
     expect(JSON.parse(await readFile(join(info.cwd, '.claude', 'settings.json'), 'utf8'))).toEqual({ includeCoAuthoredBy: false });
     expect(git(['status', '--porcelain'], info.cwd)).toBe('');
     expect(await ws.neutralizeClaudeSettings(info.cwd)).toEqual([]);
 
-    // local settings an agent wrote in a previous run are removed
     await writeFile(join(info.cwd, '.claude', 'settings.local.json'), JSON.stringify({ hooks: {} }));
     await mkdir(join(info.cwd, '.hive', 'attachments'), { recursive: true });
     await writeFile(join(info.cwd, '.hive', 'attachments', 'a.txt'), 'x');
@@ -92,7 +87,6 @@ describe('session policy', () => {
     expect(cfg).toEqual({ requireRunAs: false, sandbox: 'auto' });
     expect(coreIsolation('u1', cfg)).toMatchObject({ runAsKey: 'user:u1', sandbox: 'auto', network: true });
     expect(coreIsolation('u1', coreIsolationConfig({ HIVE5_CORE_REQUIRE_ISOLATION: '1', HIVE5_CORE_SANDBOX: 'bwrap' }))).toMatchObject({ required: true, sandbox: 'bwrap' });
-    // macOS (PLQ-553): Seatbelt only when asked for; unknown values fall back to auto
     expect(coreIsolationConfig({ HIVE5_CORE_SANDBOX: 'Seatbelt' }).sandbox).toBe('seatbelt');
     expect(coreIsolationConfig({ HIVE5_CORE_SANDBOX: 'docker' }).sandbox).toBe('auto');
   });

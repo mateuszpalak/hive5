@@ -19,17 +19,11 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { openPauseOf, pausedRunIds } from '../limit-pause.ts';
 import { recoverRestartedRuns } from '../repo.ts';
 
-/**
- * PLQ-561 PR 7 (D57): the flow budget. A decide-and-report run parks at a reached limit (a
- * `flow_budget` pause), a workflow asks before each agent step (`checkFlowBudget`); the payer or an
- * admin decides "Continue (+N)" or "End", in an app session.
- */
-
 let t: TestApp;
 let pluginsDir: string;
-let ala: AuthTokenResponse; // org owner (admin)
-let bartek: AuthTokenResponse; // member
-let cezary: AuthTokenResponse; // member
+let ala: AuthTokenResponse;
+let bartek: AuthTokenResponse;
+let cezary: AuthTokenResponse;
 let orgId = '';
 let agentId: Id;
 
@@ -124,20 +118,17 @@ describe('a decide-and-report run parks at its flow budget', () => {
     expect(pause).toMatchObject({ reason: 'flow_budget', status: 'pending', payerId: ala.user.id });
     expect(pause.flowBudget).toMatchObject({ flowId: run.id, stop: { hits: [{ limit: 'decisions', used: 2, allowed: 2 }], grant: 10 } });
     expect((await runOf(run.id)).status).toBe('blocked');
-    // the flow waits on this run; the payer hears about it (decision sound: `approval`) and sees a decision
     const flow = (await api<{ flow: FlowBudgetState }>('GET', `/api/agents/flow-budgets/${run.id}`, ala.token)).body.flow;
     expect(flow).toMatchObject({ status: 'parked', runId: run.id, pauseId: pause.id, usage: { unreviewedDecisions: 2, runs: 1 } });
     await waitFor(async () => notices.some((n) => n.kind === 'approval' && n.link?.includes(`limitPause=${pause.id}`)));
     const sessions = fakeState().sessions.length;
 
-    // after_reset / hand off do not apply to a budget stop
     expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'after_reset' })).status).toBe(400);
     const res = await api<{ pause: LimitPause }>('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'continue' });
     expect(res.status).toBe(200);
     expect(res.body.pause.status).toBe('continued');
     const after = (await agents().getFlowBudget(run.id))!;
     expect(after).toMatchObject({ status: 'active', budget: { maxUnreviewedDecisions: 12 }, decidedBy: ala.user.id });
-    // the same session goes on to the end (the decisions are still unreviewed, but below 12)
     await waitFor(async () => (await runOf(run.id)).status === 'succeeded');
     expect(fakeState().sessions.length).toBe(sessions + 1);
   });
@@ -156,7 +147,6 @@ describe('a decide-and-report run parks at its flow budget', () => {
   });
 
   it('only the payer or an admin decides, in the app (not the person behind the run, not an API token)', async () => {
-    // Bartek starts and pays; Cezary is another member; Ala is an admin
     const run = (await startRun(bartek.token, budget({ maxUnreviewedDecisions: 1 }))).body.run;
     await agents().recordDecision({ runId: run.id, decision: decision(1) });
     const pause = await waitPause(run.id);
@@ -168,7 +158,6 @@ describe('a decide-and-report run parks at its flow budget', () => {
     expect(viaToken.body.error.key).toBe('flowBudgetAppOnly');
     expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, token.token, { action: 'continue' })).status).toBe(403);
     expect((await agents().getFlowBudget(run.id))!.status).toBe('parked');
-    // an admin who does not pay may decide (D19)
     const res = await api<{ pause: LimitPause }>('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'cancel' });
     expect(res.status).toBe(200);
     expect((await agents().getFlowBudget(run.id))!).toMatchObject({ status: 'ended', decidedBy: ala.user.id });
@@ -178,7 +167,6 @@ describe('a decide-and-report run parks at its flow budget', () => {
     const run = (await startRun(ala.token, budget({ maxUnreviewedDecisions: 1 }))).body.run;
     await agents().recordDecision({ runId: run.id, decision: decision(1) });
     const pause = await waitPause(run.id);
-    // what the module does at boot: open pauses are kept, the rest of the interrupted runs park
     const kept = await pausedRunIds(t.db);
     expect(kept).toContain(run.id);
     const out = await recoverRestartedRuns(t.db, kept);
@@ -196,7 +184,6 @@ describe('a decide-and-report run parks at its flow budget', () => {
     type Dash = { decisions: { kind: string; ref: Record<string, string> }[] };
     const mine = (await api<Dash>('GET', '/api/dashboard', ala.token)).body.decisions;
     expect(mine.find((d) => d.ref['flowId'] === run.id)).toMatchObject({ kind: 'flow_budget', ref: { pauseId: pause.id, runId: run.id, grant: '10', limit: 'decisions' } });
-    // not listed twice as a 95 % pause; nobody else (not the payer) gets it
     expect(mine.some((d) => d.kind === 'limit_pause' && d.ref['pauseId'] === pause.id)).toBe(false);
     expect((await api<Dash>('GET', '/api/dashboard', bartek.token)).body.decisions.some((d) => d.kind === 'flow_budget')).toBe(false);
     await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'cancel' });
@@ -216,7 +203,6 @@ describe('a decide-and-report run parks at its flow budget', () => {
 });
 
 describe('a workflow asks before each agent step (checkFlowBudget)', () => {
-  /** an agent run that joins the flow (as a workflow step would) */
   async function stepRun(flowId: Id, b: FlowBudget, agent = agentId): Promise<Id> {
     const request: LongFlowRequest = {
       settings: { mode: 'decide_and_report', budget: b, toolApprovalPolicy: 'wait', planFirstAtStart: false, resumeAfterReset: false },
@@ -240,7 +226,6 @@ describe('a workflow asks before each agent step (checkFlowBudget)', () => {
     await stepRun(flowId, b);
     const third = await check(flowId, b);
     expect(third).toMatchObject({ allowed: false, flow: { status: 'parked', workflowRunId: flowId, stop: { hits: [{ limit: 'runs', used: 3, allowed: 2 }] } } });
-    // parked: every further ask waits too
     expect((await check(flowId, b)).allowed).toBe(false);
     await waitFor(async () => notices.some((n) => n.kind === 'approval' && n.link === `/workflows/runs/${flowId}?flowBudget=${flowId}`));
     const res = await api<{ flow: FlowBudgetState }>('POST', `/api/agents/flow-budgets/${flowId}/decide`, ala.token, { action: 'continue' });
@@ -255,18 +240,16 @@ describe('a workflow asks before each agent step (checkFlowBudget)', () => {
     const b = budget({ maxWindowSharePercent: 60 });
     await setLimits(ala.user.id, 50, 3_600_000);
     await setLimits(ala.user.id, 90, 3_600_000, 'codex');
-    expect((await check(flowId, b, ['claude'])).allowed).toBe(true); // baseline: 50 %
+    expect((await check(flowId, b, ['claude'])).allowed).toBe(true);
     await setLimits(ala.user.id, 80, 3_600_000);
     const same = await check(flowId, b, ['claude']);
     expect(same).toMatchObject({ allowed: true, flow: { usage: { windowShares: { claude: 30 } } } });
-    // the window resets: 30 % of the first (up to its last reading) + 35 % of the second = 65 % ≥ 60 %
     await setLimits(ala.user.id, 35, 6 * 3_600_000);
     const over = await check(flowId, b, ['claude']);
     expect(over).toMatchObject({ allowed: false, flow: { status: 'parked', stop: { hits: [{ limit: 'window', provider: 'claude', used: 65, allowed: 60 }], grant: 25 } } });
 
-    // another flow on Codex: its own baseline; Claude's use does not count there
     const codexFlow = crypto.randomUUID();
-    expect((await check(codexFlow, b, ['codex'])).allowed).toBe(true); // baseline 90 %
+    expect((await check(codexFlow, b, ['codex'])).allowed).toBe(true);
     await setLimits(ala.user.id, 99, 3_600_000);
     const codex = await check(codexFlow, b, ['codex']);
     expect(codex).toMatchObject({ allowed: true, flow: { usage: { windowShares: { codex: 0 } } } });
@@ -281,7 +264,6 @@ describe('a workflow asks before each agent step (checkFlowBudget)', () => {
     expect((await check(flowId, b)).allowed).toBe(true);
     await t.db`UPDATE agent_flow_budgets SET started_at = now() - interval '3 hours' WHERE flow_id = ${flowId}`;
     expect(await check(flowId, b)).toMatchObject({ allowed: false, flow: { stop: { hits: [{ limit: 'duration', used: 3, allowed: 2 }], grant: 7 } } });
-    // Continue: max(2, 3) + 6 = 9 h
     expect((await api<{ flow: FlowBudgetState }>('POST', `/api/agents/flow-budgets/${flowId}/decide`, ala.token, { action: 'continue' })).body.flow.budget.maxDurationHours).toBe(9);
 
     const week = crypto.randomUUID();
@@ -305,7 +287,6 @@ describe('a workflow asks before each agent step (checkFlowBudget)', () => {
     expect((await check(flowId, b)).allowed).toBe(true);
     const d2 = await agents().recordDecision({ runId: r2, decision: decision(2) });
     expect(await check(flowId, b)).toMatchObject({ allowed: false, flow: { stop: { hits: [{ limit: 'decisions', used: 2 }] } } });
-    // a reviewed decision no longer counts: "Continue" then only reactivates the flow
     await t.db`UPDATE agent_run_decisions SET status = 'confirmed' WHERE id = ${d2.id}`;
     expect((await api<{ flow: FlowBudgetState }>('POST', `/api/agents/flow-budgets/${flowId}/decide`, ala.token, { action: 'continue' })).body.flow).toMatchObject({
       status: 'active',

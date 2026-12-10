@@ -9,13 +9,6 @@ import { setEmbeddingBackendFactory } from '../semantic/config.ts';
 import { createFakeBackend } from '../semantic/fake-embedder.ts';
 import { MCP_TOOLS } from '../mcp.ts';
 
-/**
- * Code index end to end: a local git repository connected to a project (repoUrl file://…, which
- * becomes the project's primary repository), on by default for the primary repository (PLQ-454,
- * D36), sync through the shallow mirror, full-text + semantic search, incremental re-index, read
- * access, permissions, a second repository (opt-in, `repo` filter) and switching off.
- */
-
 let t: TestApp;
 let repo: string;
 let ala: { token: string; id: string };
@@ -77,7 +70,6 @@ beforeAll(async () => {
       '',
     ].join('\n'),
   );
-  // uses of searchDetailed rank below its declaration
   write('src/caller.ts', "import { searchDetailed } from './service';\n\nexport const run = () => [searchDetailed('a'), searchDetailed('b'), searchDetailed('c')];\n");
   write('src/auth.ts', '// authenticate the user with a password\nexport function check(p: string) {\n  return p.length > 8;\n}\n');
   write('docs/README.md', '# Hive\n\nDeploy with docker compose.\n');
@@ -100,7 +92,6 @@ beforeAll(async () => {
   const repos = await call<{ repos: { id: string; primary: boolean }[] }>(ala.token, 'GET', `/projects/${projectId}/repos`, undefined, '/api');
   repoId = repos.body.repos.find((r) => r.primary)!.id;
 
-  // a second repository for the same project (added after the project, not primary)
   repo2 = mkdtempSync(join(tmpdir(), 'hive-code2-'));
   const git2 = (...args: string[]) =>
     execFileSync('git', args, { cwd: repo2, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
@@ -141,7 +132,7 @@ describe('code index', () => {
     const r = await waitFor((x) => x.status === 'ready', 'first sync');
     expect(r.branch).toBe('main');
     expect(r.indexedCommit).toBe(git('rev-parse', 'HEAD'));
-    expect(r.files).toBe(4); // service.ts, caller.ts, auth.ts, README.md
+    expect(r.files).toBe(4);
     expect(r.skipped).toMatchObject({ vendored: 2, unsupported: 1, binary: 1 });
     expect(r.chunks).toBeGreaterThanOrEqual(3);
   });
@@ -164,7 +155,7 @@ describe('code index', () => {
     expect((await search('detailed search', '&mode=fulltext')).body.hits[0]?.path).toBe('src/service.ts');
     expect((await search('queue worker', '&mode=fulltext')).body.hits[0]?.path).toBe('src/service.ts');
     expect((await search('docker compose', '&mode=fulltext')).body.hits[0]?.path).toBe('docs/README.md');
-    expect((await search('hidden', '&mode=fulltext')).body.hits).toEqual([]); // node_modules is never indexed
+    expect((await search('hidden', '&mode=fulltext')).body.hits).toEqual([]);
     expect((await search('searchDetailed', '&mode=fulltext&language=markdown')).body.hits).toEqual([]);
     expect((await search('check', '&mode=fulltext&path=src/')).body.hits.map((h) => h.path)).toContain('src/auth.ts');
   });
@@ -205,7 +196,6 @@ describe('code index', () => {
     expect(r.files).toBe(3);
     expect((await search('searchDetailed', '&mode=fulltext')).body.hits.map((h) => h.path)).toEqual(['src/caller.ts']);
     expect((await search('verifyPasskey', '&mode=fulltext')).body.hits[0]?.path).toBe('src/auth.ts');
-    // unchanged file: same chunk (and vector) kept
     expect((await search('docker compose', '&mode=fulltext')).body.hits[0]!.id).toBe(before);
   });
 
@@ -231,12 +221,10 @@ describe('code index', () => {
       write('src/late.ts', 'export const lateArrival = 1;\n');
       git('add', '-A');
       git('commit', '-q', '-m', 'late');
-      // due on the schedule and asked for by hand: neither syncs while the module is off
       await t.db`UPDATE knowledge_code_repos SET last_synced_at = NULL WHERE repo_id = ${repoId}`;
       code.requestSync(repoId);
       await code.drainSync();
       expect(await indexed()).toBe(before);
-      // the routes are off too; the index itself is kept
       expect((await call(ala.token, 'GET', '/code')).status).toBe(404);
       expect((await t.db`SELECT 1 FROM knowledge_code_chunks WHERE repo_id = ${repoId} LIMIT 1`).length).toBe(1);
     } finally {
@@ -263,7 +251,6 @@ describe('code index', () => {
 
     expect((await call(ala.token, 'PUT', `/code/repos/${id}`, { enabled: true })).status).toBe(200);
     await waitFor((x) => x.status === 'ready', 'second repository sync', id);
-    // the first repository keeps its index
     expect((await repoInfo()).status).toBe('ready');
 
     const all = await search('searchDetailed', '&mode=fulltext');
@@ -274,7 +261,6 @@ describe('code index', () => {
     expect((await search('chargeCard', '&mode=fulltext&repo=payments')).body.hits[0]?.repoId).toBe(id);
     expect((await search('chargeCard', '&repo=nope')).status).toBe(404);
 
-    // read: by repository slug, by id; with only the project, a file of a non-primary repository is found too
     expect((await call(ala.token, 'GET', `/code/file?projectId=${projectId}&repo=payments&path=lib/payments.ts`)).status).toBe(200);
     expect((await call(ala.token, 'GET', `/code/file?repoId=${id}&path=src/caller.ts`)).status).toBe(404);
     expect((await call<{ file: { repoId: string } }>(ala.token, 'GET', `/code/file?projectId=${projectId}&path=lib/payments.ts`)).body.file.repoId).toBe(id);
@@ -291,7 +277,6 @@ describe('code index', () => {
     });
     expect(viaService?.content).toBe('export function chargeCard(amount: number) {');
 
-    // deleting the repository removes its index
     expect((await call(ala.token, 'DELETE', `/projects/${projectId}/repos/${id}`, undefined, '/api')).status).toBe(200);
     expect(await repoInfo(id)).toBeUndefined();
     expect((await search('chargeCard', '&mode=fulltext')).body.hits).toEqual([]);

@@ -7,15 +7,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails } from '../types.ts';
 import { writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-629: the owner's team had @code-reviewer and @code-reviewer-2, @product-discovery and
- * @product-discovery-2 without asking for copies. The "New agent" dialog made agents from catalog
- * templates without installing the marketplace package (source `custom`, no `source_slug`), so the
- * catalog still showed the template as not installed; the onboarding "Hire your first agents" step
- * then offered it and installing it went through `installFromManifest`, which matched only
- * `source = 'marketplace'` agents and gave the new one the next free slug (`-2`).
- */
-
 let t: TestApp;
 let owner: AuthTokenResponse;
 let orgId: string;
@@ -35,7 +26,6 @@ const slugsLike = async (prefix: string) =>
     .filter((s) => s === prefix || s.startsWith(`${prefix}-`))
     .sort();
 
-/** What the marketplace does when someone installs a catalog agent (the onboarding step, the Marketplace page). */
 async function installFromMarketplace(slug: string) {
   const installation = { id: crypto.randomUUID(), orgId, kind: 'agent' as const, slug, version: '1.0.0', enabled: true, settings: {}, installedBy: owner.user.id, installedAt: '', updatedAt: '' };
   await t.bus.emit('marketplace.installed', { installation });
@@ -82,16 +72,13 @@ afterAll(async () => {
 
 describe('PLQ-629: no second copy of a catalog agent by accident', () => {
   it('installing a catalog agent the dialog already made reuses it instead of adding "-2"', async () => {
-    // the dialog before PLQ-629: a plain POST with the template's values (no template, no source_slug)
     const made = await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Product Discovery', role: 'My own wording' });
     expect(made.status).toBe(201);
     expect(made.body.agent).toMatchObject({ slug: 'product-discovery', source: 'custom', sourceSlug: null });
 
-    // then the onboarding offers the template again and installs it
     await installFromMarketplace('product-discovery');
 
     expect(await slugsLike('product-discovery')).toEqual(['product-discovery']);
-    // the team's own agent keeps its settings
     const [agent] = (await listAgents()).filter((a) => a.slug === 'product-discovery');
     expect(agent).toMatchObject({ id: made.body.agent.id, source: 'custom', role: 'My own wording' });
   });
@@ -101,18 +88,15 @@ describe('PLQ-629: no second copy of a catalog agent by accident', () => {
     expect(first.status).toBe(201);
     expect(first.body.agent).toMatchObject({ slug: 'code-reviewer', source: 'custom', sourceSlug: 'code-reviewer' });
 
-    // the same template again (a stale list, a second click, the team template opened once more)
     const again = await api<{ error: { code: string; message: string; details: { agentId: string; slug: string } } }>('POST', '/api/agents', { name: 'Code Reviewer', template: 'code-reviewer' });
     expect(again.status).toBe(409);
     expect(again.body.error).toMatchObject({ code: 'conflict', details: { agentId: first.body.agent.id, slug: 'code-reviewer' } });
     expect(again.body.error.message).toContain('@code-reviewer');
     expect(await slugsLike('code-reviewer')).toEqual(['code-reviewer']);
 
-    // installing the package afterwards does not copy it either
     await installFromMarketplace('code-reviewer');
     expect(await slugsLike('code-reviewer')).toEqual(['code-reviewer']);
 
-    // "Create another copy" is the explicit way to a second one
     const copy = await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Code Reviewer', template: 'code-reviewer', copy: true });
     expect(copy.status).toBe(201);
     expect(copy.body.agent).toMatchObject({ slug: 'code-reviewer-2', sourceSlug: 'code-reviewer' });

@@ -4,23 +4,11 @@ import type { ModuleContext } from '../../sdk.ts';
 import { HttpError, sm } from '../../sdk.ts';
 import type { CanvasServiceImpl } from './service.ts';
 
-/**
- * REST under /api/canvas (member of the org; channel read / write access as in chat):
- *   GET  /channels/:channelId                       { canvas, canWrite }
- *   PUT  /channels/:channelId                       { body, title?, expectedRevision } → { canvas } | 409 canvas_conflict
- *   POST /channels/:channelId/append                { text, section? } → { canvas }
- *   GET  /channels/:channelId/revisions             ?before&limit → { revisions }
- *   GET  /channels/:channelId/revisions/:revision   { revision }
- *   POST /channels/:channelId/restore               { revision, expectedRevision } → { canvas } | 409
- *   POST /channels/:channelId/publish               { scope?, title? } → { canvas, doc }
- */
 export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): void {
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
   const params = z.object({ channelId: z.string().uuid() });
 
-  // PLQ-640 (D86): while the canvas module is off in the org, the module guard answers 404
-  // `module_off` before these handlers run; the check here covers a switch between the two
   const context = async (req: Parameters<typeof auth.user>[0]) => {
     const user = auth.user(req);
     const org = auth.org(req);

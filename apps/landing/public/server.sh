@@ -1,65 +1,66 @@
 #!/bin/sh
-# Hive5 server installer for a Linux VPS with Docker (https://hive5.run/server.sh), PLQ-525.
-#
-# Sets up the self-hosted stack from docs/SELF-HOSTING.md: downloads compose.yml, writes a .env
-# with random secrets and a one-time setup token, starts the containers, waits until the server is
-# healthy and prints the server address and, while there is no admin yet, a setup link for the
-# Hive5 app (the one-time token rides in the link's #fragment, which browsers never send).
-#
-#   curl -fsSL https://hive5.run/server.sh | sudo sh
-#   curl -fsSL https://hive5.run/server.sh | sudo sh -s -- --url https://hive.example.com
-#
-# Options:
-#   --dir DIR        install directory (default /opt/hive5); holds compose.yml and .env
-#   --url URL        public address of the server (https://... of your proxy), HIVE_PUBLIC_URL
-#   --port PORT      host port of the server (default 3000), HIVE_PORT
-#   --bind ADDR      host address the port is published on (default 127.0.0.1 = this machine only;
-#                    0.0.0.0 = every interface, plain HTTP: only behind a firewall), HIVE_BIND
-#   --tag TAG        image tag: latest (default) or a release version such as 0.1.0, HIVE_IMAGE_TAG
-#   --no-pull        do not pull images (use the ones already on this machine)
-#   --timeout SEC    how long to wait for the server to become healthy (default 300)
-#   --install-docker when Docker or its compose plugin is missing, install them from the Linux
-#                    distribution's packages (apt, dnf or pacman) first; needs root
-#   --no-host-runner do not set up the runner on this host (see below)
-#   --host-runner    set up the host runner on an existing install too (a new host secret)
-#   --compose-file FILE  use this Hive5 compose file instead of downloading compose.yml (the
-#                    desktop app sends the one it was built with over SSH, PLQ-588)
-#
-# Host runner (PLQ-590, D64): on a new install (as root) the installer also installs the Hive5
-# runner on this host, outside Docker (https://hive5.run/runner.sh: user hive5, a hardened systemd
-# unit, sandboxed sessions, never root), unpaired. Its host secret is generated here, kept only in
-# the runner's state (0600) and never printed; the server's .env gets only its SHA-256. The runner
-# waits until the server's first admin clicks "Run my agents on this host" in Hive5, then it is
-# that admin's own device. Until then it has no device and gets no runs; the admin can also remove
-# it there.
-#
-# Setup token of a server that is already installed (PLQ-585, used by the desktop app over SSH):
-#   sh server.sh --print-setup-token [--dir DIR]
-#   prints only the one-time setup token on stdout, and only while the server still waits for its
-#   first admin. It finds the running Hive5 server container (any docker compose install: this
-#   installer's /opt/hive5 or a repository checkout); --dir picks one when there are several.
-#   Exit codes: 0 printed, 2 usage, 3 no Hive5 server here, 4 the first admin already exists,
-#   5 no setup token found, 6 several servers (pass --dir), 7 the server is not running or not
-#   answering, 1 other errors.
-#
-# Environment:
-#   HIVE5_BASE_URL   where to download compose.yml from (default https://hive5.run), for testing
-#
-# Needs Docker with the compose plugin (installed only when you pass --install-docker), and root or
-# a user in the docker group. Safe to run again: an existing .env and the data volumes are kept (--url, --port, --bind
-# and --tag passed again change only those keys), compose.yml is updated and the images are pulled
-# and restarted, so a re-run is also the upgrade. The Postgres password and the session secret are
-# never printed; the setup token is printed only while the server still waits for its first admin.
-# Exit codes: 0 ok, 1 error, 2 usage.
-# Nothing runs until the whole script has been downloaded: all work happens in main(), called on
-# the last line.
+
+print_help() {
+  cat <<'HELP'
+Hive5 server installer for a Linux VPS with Docker (https://hive5.run/server.sh), PLQ-525.
+
+Sets up the self-hosted stack from docs/SELF-HOSTING.md: downloads compose.yml, writes a .env
+with random secrets and a one-time setup token, starts the containers, waits until the server is
+healthy and prints the server address and, while there is no admin yet, a setup link for the
+Hive5 app (the one-time token rides in the link's #fragment, which browsers never send).
+
+  curl -fsSL https://hive5.run/server.sh | sudo sh
+  curl -fsSL https://hive5.run/server.sh | sudo sh -s -- --url https://hive.example.com
+
+Options:
+  --dir DIR        install directory (default /opt/hive5); holds compose.yml and .env
+  --url URL        public address of the server (https://... of your proxy), HIVE_PUBLIC_URL
+  --port PORT      host port of the server (default 3000), HIVE_PORT
+  --bind ADDR      host address the port is published on (default 127.0.0.1 = this machine only;
+                   0.0.0.0 = every interface, plain HTTP: only behind a firewall), HIVE_BIND
+  --tag TAG        image tag: latest (default) or a release version such as 0.1.0, HIVE_IMAGE_TAG
+  --no-pull        do not pull images (use the ones already on this machine)
+  --timeout SEC    how long to wait for the server to become healthy (default 300)
+  --install-docker when Docker or its compose plugin is missing, install them from the Linux
+                   distribution's packages (apt, dnf or pacman) first; needs root
+  --no-host-runner do not set up the runner on this host (see below)
+  --host-runner    set up the host runner on an existing install too (a new host secret)
+  --compose-file FILE  use this Hive5 compose file instead of downloading compose.yml (the
+                   desktop app sends the one it was built with over SSH, PLQ-588)
+
+Host runner (PLQ-590, D64): on a new install (as root) the installer also installs the Hive5
+runner on this host, outside Docker (https://hive5.run/runner.sh: user hive5, a hardened systemd
+unit, sandboxed sessions, never root), unpaired. Its host secret is generated here, kept only in
+the runner's state (0600) and never printed; the server's .env gets only its SHA-256. The runner
+waits until the server's first admin clicks "Run my agents on this host" in Hive5, then it is
+that admin's own device. Until then it has no device and gets no runs; the admin can also remove
+it there.
+
+Setup token of a server that is already installed (PLQ-585, used by the desktop app over SSH):
+  sh server.sh --print-setup-token [--dir DIR]
+  prints only the one-time setup token on stdout, and only while the server still waits for its
+  first admin. It finds the running Hive5 server container (any docker compose install: this
+  installer's /opt/hive5 or a repository checkout); --dir picks one when there are several.
+  Exit codes: 0 printed, 2 usage, 3 no Hive5 server here, 4 the first admin already exists,
+  5 no setup token found, 6 several servers (pass --dir), 7 the server is not running or not
+  answering, 1 other errors.
+
+Environment:
+  HIVE5_BASE_URL   where to download compose.yml from (default https://hive5.run), for testing
+
+Needs Docker with the compose plugin (installed only when you pass --install-docker), and root or
+a user in the docker group. Safe to run again: an existing .env and the data volumes are kept (--url, --port, --bind
+and --tag passed again change only those keys), compose.yml is updated and the images are pulled
+and restarted, so a re-run is also the upgrade. The Postgres password and the session secret are
+never printed; the setup token is printed only while the server still waits for its first admin.
+Exit codes: 0 ok, 1 error, 2 usage.
+Nothing runs until the whole script has been downloaded: all work happens in main(), called on
+the last line.
+HELP
+}
 
 set -eu
 
-# --print-setup-token (PLQ-585): the setup token of the Hive5 server running on this machine, read
-# the way the server itself gets it: HIVE_SETUP_TOKEN in the container's environment, else in its
-# secrets file (the mounted .env, HIVE_SECRETS_FILE), else the last one the server logged (it makes
-# a new one on every start when none is configured). Nothing but the token goes to stdout.
 print_setup_token() {
   pst_dir=''
   pst_err() { printf 'hive5: %s\n' "$2" >&2; exit "$1"; }
@@ -84,8 +85,6 @@ print_setup_token() {
   command -v docker >/dev/null 2>&1 || pst_err 3 "Docker is not installed, so no Hive5 server runs here"
   docker info >/dev/null 2>&1 || pst_err 1 "cannot reach the Docker daemon as $(id -un) (run with sudo, or as a user in the docker group)"
 
-  # every running hive-server of a docker compose project (server.sh and the repository's compose
-  # file both name the service hive-server); with --dir only the project in that directory
   if [ -n "$pst_dir" ]; then
     pst_ids=$(docker ps -q --filter label=com.docker.compose.service=hive-server --filter "label=com.docker.compose.project.working_dir=$pst_dir")
   else
@@ -109,7 +108,6 @@ print_setup_token() {
   fi
   pst_id=$pst_ids
 
-  # only while the server has no users yet (asked inside the container, on its own port)
   pst_needs=$(docker exec "$pst_id" node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3560)+'/api/setup').then(r=>r.json()).then(j=>console.log(j.needsSetup===true?'yes':'no')).catch(()=>console.log('unknown'))" 2>/dev/null || true)
   case $pst_needs in
     yes) ;;
@@ -158,7 +156,6 @@ main() {
     exit 2
   }
 
-  # --- options --------------------------------------------------------------------------------
   dir=/opt/hive5
   url=''
   port=''
@@ -189,7 +186,7 @@ main() {
       --host-runner) host_runner=1; shift ;;
       --compose-file) [ $# -ge 2 ] || usage "--compose-file needs a file"; compose_src=$2; shift 2 ;;
       --compose-file=*) compose_src=${1#*=}; shift ;;
-      -h | --help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" 2>/dev/null || say "See https://hive5.run/server.sh"; exit 0 ;;
+      -h | --help) print_help; exit 0 ;;
       *) usage "unknown option $1" ;;
     esac
   done
@@ -206,7 +203,6 @@ main() {
       https://?* | http://?*) ;;
       *) usage "--url expects http(s)://host (got '$url')" ;;
     esac
-    # the value goes into .env verbatim: nothing that compose would interpolate or split
     case $url in
       *[!A-Za-z0-9:/._~%+@-]*) usage "--url contains characters that do not belong in an address" ;;
     esac
@@ -231,7 +227,6 @@ main() {
     '' | *[!0-9]*) usage "--timeout expects seconds (got '$timeout')" ;;
   esac
 
-  # --- Docker ---------------------------------------------------------------------------------
   docker_help() {
     say ""
     say "Install Docker Engine with the compose plugin first:"
@@ -240,7 +235,6 @@ main() {
     say "then run this installer again, or run it with --install-docker to install Docker from your"
     say "Linux distribution's packages."
   }
-  # --install-docker (PLQ-583, D64): only on request, only from the distribution's own packages
   install_docker_packages() {
     if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
       say "Docker and the compose plugin are already installed"
@@ -250,8 +244,6 @@ main() {
     if command -v apt-get >/dev/null 2>&1; then
       say "Installing Docker from the distribution's packages (apt-get)..."
       DEBIAN_FRONTEND=noninteractive apt-get update -q || fail "apt-get update failed; see the output above"
-      # Compose v2 as a docker plugin: docker-compose-v2 (Ubuntu) or docker-compose 2.x (Debian 13+);
-      # checked before installing anything, so a release without one is not left half done
       compose_pkg=''
       if ! docker compose version >/dev/null 2>&1; then
         if apt-cache show docker-compose-v2 >/dev/null 2>&1; then
@@ -321,7 +313,6 @@ main() {
   elif [ -z "$compose_src" ]; then
     fail "this installer needs curl or wget"
   fi
-  # --compose-file (PLQ-588): a compose file that came with the installer instead of a download
   get_compose() {
     if [ -n "$compose_src" ]; then
       if [ ! -f "$compose_src" ] || [ ! -r "$compose_src" ]; then fail "--compose-file $compose_src is not a readable file"; fi
@@ -331,7 +322,6 @@ main() {
     fetch "$base_url/compose.yml" "$1" || fail "could not download $base_url/compose.yml"
   }
 
-  # --- install directory and compose.yml -------------------------------------------------------
   if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then
     fail "cannot write to $dir: run this installer with sudo, or choose another directory with --dir"
   fi
@@ -356,7 +346,6 @@ main() {
   fi
   chmod 644 "$compose_file"
 
-  # --- .env ------------------------------------------------------------------------------------
   random_hex() {
     if [ -r /dev/urandom ]; then
       od -An -N "$1" -tx1 /dev/urandom | tr -d ' \n'
@@ -366,9 +355,7 @@ main() {
       fail "no source of random bytes (/dev/urandom or openssl)"
     fi
   }
-  # the value of KEY in .env (the last one wins, as in compose); never sources the file
   env_get() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
-  # replace KEY=... in .env or append it; secrets and every other line stay as they are
   env_set() {
     (
       umask 077
@@ -390,8 +377,6 @@ main() {
     [ -n "$port" ] && env_set HIVE_PORT "$port"
     [ -n "$bind" ] && env_set HIVE_BIND "$bind"
     [ -n "$tag" ] && env_set HIVE_IMAGE_TAG "$tag"
-    # a .env written by hand may lack the setup token; without one the server makes a new one on
-    # every restart, so give it a stable one (it only matters while there is no admin yet)
     [ -n "$(env_get HIVE_SETUP_TOKEN)" ] || env_set HIVE_SETUP_TOKEN "hive_setup_$(random_hex 32)"
   else
     pg_password=$(random_hex 24)
@@ -431,12 +416,6 @@ EOF
   bind=${bind:-127.0.0.1}
   url=$(env_get HIVE_PUBLIC_URL)
 
-  # --- host runner (PLQ-590, D64 2b) ------------------------------------------------------------
-  # A new install also gets a runner on this host, unpaired, which the first admin claims with one
-  # click. The host secret is generated here, piped to runner.sh (stdin, never an argv), kept only
-  # in the runner's state (0600) and never printed; .env gets only its SHA-256. A failure here is
-  # a warning: the server works without it, and "Run agents on this server's host" in Hive5 offers
-  # the other ways. Before `compose up`, so the server starts with the hash.
   setup_host_runner() {
     if [ "$host_runner" = 0 ]; then return 0; fi
     if [ "$host_runner" = auto ] && [ "$fresh_env" = 0 ]; then return 0; fi
@@ -479,7 +458,6 @@ EOF
   host_runner_ready=0
   setup_host_runner
 
-  # --- start -----------------------------------------------------------------------------------
   dc() { docker compose -f "$compose_file" "$@"; }
   if [ "$pull" = 1 ]; then
     say "Pulling the images (this can take a few minutes the first time)..."
@@ -505,14 +483,8 @@ EOF
     waited=$((waited + 5))
   done
 
-  # asked inside the container, so it works whatever address the port is published on
   needs_setup=$(dc exec -T hive-server node -e "fetch('http://127.0.0.1:3560/api/setup').then(r=>r.json()).then(j=>console.log(j.needsSetup===true?'yes':'no')).catch(()=>console.log('unknown'))" 2>/dev/null || true)
 
-  # --- setup link (PLQ-583, D64) ----------------------------------------------------------------
-  # The one-time setup token goes into the #fragment of the link: browsers and the desktop app
-  # never send a fragment to the server or a proxy, and the app removes it from the address bar
-  # and history as soon as it has read it. The token is only ever passed to shell builtins
-  # (printf), never in the argv of another program. The bare token stays as a fallback line.
   url_encode() {
     printf '%s' "$1" | sed -e 's/%/%25/g' -e 's/+/%2B/g' -e 's/:/%3A/g' -e 's#/#%2F#g' -e 's/@/%40/g' -e 's/~/%7E/g'
   }
@@ -536,7 +508,6 @@ EOF
     say "  Keep the links private: whoever opens one first can create the admin account."
   }
 
-  # --- summary ---------------------------------------------------------------------------------
   case $bind in
     0.0.0.0 | ::) local_url="http://<this-server-address>:$port" ;;
     *:*) local_url="http://[$bind]:$port" ;;

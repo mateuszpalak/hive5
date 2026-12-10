@@ -1,20 +1,3 @@
-//! Live view of, and typing into, imported herdr sessions (PLQ-470, docs/HIVE5-CORE.md §17.8, D38).
-//!
-//! - **herdr core** (`hc`, the Herdr app): a framed connection (`hello {framed: true}`, then
-//!   `[channel u32 LE][kind u8][len u32 LE][payload]`, channel 0 = JSON-RPC) and
-//!   `terminal.attach`: the stream the Herdr app and `hc attach` use themselves: a first paint,
-//!   then the live bytes; keys go back as DATA on the stream's channel, RESIZE / CREDIT / CLOSE
-//!   frames control it. An `observe` attachment never types or resizes.
-//! - **herdr TUI** (≤ 0.9): it has no byte stream for a pane, so the visible screen is polled
-//!   (`pane.read {source: visible, format: ansi}` every 250 ms, repainted only when it changed)
-//!   and typing goes through `pane.send_text` (raw bytes into the pane's PTY). The pane keeps the
-//!   size herdr's layout gives it.
-//!
-//! Hive5 never types on its own: input comes only from a client that attached in `control` mode
-//! (a person in the web UI, through the owner's server and the runner, or a local same-user RPC
-//! client). Input is size- and rate-limited per attachment. Nothing herdr sends is interpreted:
-//! bytes go to the viewer as they are.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,23 +11,17 @@ use crate::error::{ErrorReason, RpcError};
 use crate::herdr::{Flavor, HerdrApi, HerdrEnv, HerdrHub, ResolveError, SocketApi};
 use crate::session::DetachReason;
 
-/// live attachments per daemon (every viewer of every imported session)
 pub const MAX_LIVE: usize = 8;
-/// one `herdr.input` / `local.input` (a paste included)
 pub const MAX_INPUT_BYTES: usize = 16 * 1024;
 const INPUT_WINDOW: Duration = Duration::from_secs(1);
 const INPUT_CALLS_PER_WINDOW: u32 = 200;
 const INPUT_BYTES_PER_WINDOW: usize = 64 * 1024;
-/// herdr TUI: how often the visible screen is read
 pub const POLL_EVERY: Duration = Duration::from_millis(250);
-/// hc: scrollback shown before the live screen
 const HC_HISTORY: u64 = 500;
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_FRAME: usize = 16 << 20;
-/// herdr TUI: reads that may fail in a row before the view gives up (≈ 5 s)
 const MAX_READ_FAILURES: u32 = 20;
 
-/// hc frame kinds (`herdr-core/src/wire.rs`)
 mod kind {
     pub const DATA: u8 = 0;
     pub const CREDIT: u8 = 1;
@@ -61,15 +38,11 @@ pub enum LiveMode {
     Control,
 }
 
-/// What a viewer asks for (`herdr.attach` / `local.attach`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LiveRequest {
     pub mode: LiveMode,
-    /// the viewer's size (hc `control`: becomes the terminal's size unless `keep_size`)
     pub cols: u16,
     pub rows: u16,
-    /// `control` without resizing: the pane keeps the size it has (a phone that scales the view
-    /// to fit instead, D38)
     pub keep_size: bool,
 }
 
@@ -94,14 +67,10 @@ pub struct LiveAttach {
     pub resizable: bool,
 }
 
-/// What a live attachment produces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveEvent {
-    /// bytes for the viewer's terminal emulator (a first paint, then live output)
     Output(Vec<u8>),
-    /// the pane changed size (hc tells observers)
     Resized { cols: u16, rows: u16 },
-    /// the attachment is over (the pane finished, herdr went away, the import was switched off)
     Ended(DetachReason),
 }
 
@@ -117,12 +86,10 @@ struct Entry {
     mode: LiveMode,
     resizable: bool,
     tx: mpsc::UnboundedSender<Cmd>,
-    /// the viewer's side, to end it from here (import switched off)
     out: mpsc::UnboundedSender<LiveEvent>,
     limiter: Limiter,
 }
 
-/// At most N calls and M bytes of input per second and attachment.
 #[derive(Debug)]
 struct Limiter {
     start: Instant,
@@ -148,8 +115,6 @@ impl Limiter {
     }
 }
 
-/// Every live attachment of the daemon. `owner` is the RPC connection id, or `runner` for the
-/// attachments the Hive5 server asked for.
 #[derive(Default)]
 pub struct LiveHub {
     entries: Mutex<HashMap<String, Entry>>,
@@ -176,12 +141,6 @@ impl LiveHub {
         self.lock().len()
     }
 
-    /// Open a live attachment to an imported session. Events arrive on the returned receiver
-    /// until `Ended` (or until the attachment is detached / its owner goes away).
-    ///
-    /// hc `control`: the terminal takes the viewer's size (hc's active-viewer rule) and gets the
-    /// size it had before back when the view ends (detached, its owner gone, the import
-    /// switched off, D38). With `keep_size` it keeps its size and the view never resizes it.
     pub async fn attach(
         self: &Arc<Self>,
         herdr: &HerdrHub,
@@ -203,7 +162,6 @@ impl LiveHub {
         let unavailable = |e: String| RpcError::invalid_state(ErrorReason::HerdrUnavailable, e);
         let info = match ep.flavor {
             Flavor::Core => {
-                // the size before a controlling viewer changes it (restored when the view ends)
                 let before = if mode == LiveMode::Control { hc::size_of(&SocketApi::for_endpoint(&ep), &pane).await } else { None };
                 let keep = keep_size && before.is_some();
                 let (c, r) = match (keep, before) {
@@ -231,7 +189,6 @@ impl LiveHub {
             }
             Flavor::Legacy => {
                 let api = SocketApi::for_endpoint(&ep);
-                // fail now (not in the poll loop) when the pane cannot be read at all
                 let first = legacy::read_visible(&api, &pane).await.map_err(unavailable)?;
                 let info = LiveAttach {
                     attachment_id: id.clone(),
@@ -261,9 +218,6 @@ impl LiveHub {
         Ok((info, out_rx))
     }
 
-    /// Open a live attachment backed by a polled screen of another tool (Rex, PLQ-547): the
-    /// caller checked the session id; `backend` gets the person's commands and the viewer's side.
-    /// The pane keeps its size (`resizable: false`), like the herdr TUI.
     pub(crate) fn attach_polled<F, Fut>(
         self: &Arc<Self>,
         session_id: &str,
@@ -290,7 +244,6 @@ impl LiveHub {
             rows: None,
             resizable: false,
         };
-        // registered before the backend runs, so an attachment that ends at once is forgotten
         self.lock().insert(
             id.clone(),
             Entry {
@@ -307,7 +260,6 @@ impl LiveHub {
         Ok((info, out_rx))
     }
 
-    /// Run a backend; when it ends on its own, forget the attachment and say why.
     fn spawn(
         self: &Arc<Self>,
         id: String,
@@ -317,7 +269,6 @@ impl LiveHub {
         let hub = Arc::clone(self);
         tokio::spawn(async move {
             let reason = backend.await;
-            // a detach removed the entry already; an attachment that ended by itself goes now
             let known = hub.lock().remove(&id).is_some();
             if let (Some(r), true) = (reason, known) {
                 let _ = out.send(LiveEvent::Ended(r));
@@ -331,7 +282,6 @@ impl LiveHub {
         f(e)
     }
 
-    /// Keys a person typed (only on a `control` attachment).
     pub fn input(&self, owner: &str, id: &str, data: Vec<u8>) -> Result<(), RpcError> {
         if data.is_empty() {
             return Ok(());
@@ -350,7 +300,6 @@ impl LiveHub {
         })
     }
 
-    /// The viewer's size (hc `control` only; ignored where herdr keeps the size).
     pub fn resize(&self, owner: &str, id: &str, cols: u16, rows: u16) -> Result<bool, RpcError> {
         self.with_entry(owner, id, |e| {
             if e.mode != LiveMode::Control || !e.resizable {
@@ -361,7 +310,6 @@ impl LiveHub {
         })
     }
 
-    /// End an attachment (no `Ended` event follows).
     pub fn detach(&self, owner: &str, id: &str) -> Result<(), RpcError> {
         let mut map = self.lock();
         if !map.get(id).is_some_and(|e| e.owner == owner) {
@@ -373,7 +321,6 @@ impl LiveHub {
         Ok(())
     }
 
-    /// The owner went away (RPC connection closed, runner disconnected).
     pub fn close_owner(&self, owner: &str) {
         let mut map = self.lock();
         let ids: Vec<String> = map.iter().filter(|(_, e)| e.owner == owner).map(|(k, _)| k.clone()).collect();
@@ -384,7 +331,6 @@ impl LiveHub {
         }
     }
 
-    /// The import was switched off: every attachment ends (`removed`).
     pub fn close_all(&self) -> usize {
         let mut map = self.lock();
         let n = map.len();
@@ -395,8 +341,6 @@ impl LiveHub {
         n
     }
 
-    /// One tool's import was switched off: its attachments end (`removed`); `prefix` is the
-    /// tool's session id prefix (`rex:`).
     pub fn close_source(&self, prefix: &str) -> usize {
         let mut map = self.lock();
         let ids: Vec<String> = map.iter().filter(|(_, e)| e.session_id.starts_with(prefix)).map(|(k, _)| k.clone()).collect();
@@ -409,16 +353,13 @@ impl LiveHub {
         ids.len()
     }
 
-    /// The session id an attachment shows (for notifications).
     pub fn session_of(&self, id: &str) -> Option<String> {
         self.lock().get(id).map(|e| e.session_id.clone())
     }
 }
 
-/// Bytes that repaint a terminal with one full screen of text lines (herdr TUI `pane.read`).
 pub fn paint(text: &str) -> Vec<u8> {
     let mut out = String::with_capacity(text.len() + 64);
-    // hide the cursor (its position is unknown), home, then every line cleared to its end
     out.push_str("\x1b[?25l\x1b[H");
     let lines: Vec<&str> = text.trim_end_matches('\n').split('\n').collect();
     for (i, line) in lines.iter().enumerate() {
@@ -448,7 +389,6 @@ pub(crate) mod hc {
         out
     }
 
-    /// One frame; `Ok(None)` at a clean end of stream.
     pub async fn read_frame(r: &mut (impl AsyncRead + Unpin)) -> std::io::Result<Option<(u32, u8, Vec<u8>)>> {
         let mut h = [0u8; 9];
         match r.read_exact(&mut h).await {
@@ -469,20 +409,16 @@ pub(crate) mod hc {
     type Reader = BufReader<Box<dyn AsyncRead + Send + Unpin>>;
     type Writer = Box<dyn AsyncWrite + Send + Unpin>;
 
-    /// An attached stream, after the handshake.
     pub struct Stream {
         reader: Reader,
         writer: Writer,
         channel: u32,
         pub cols: u16,
         pub rows: u16,
-        /// frames that came before the attach reply (kept in order)
         early: Vec<(u32, u8, Vec<u8>)>,
-        /// the terminal's size before this (controlling) viewer: sent back when the view ends
         pub restore: Option<(u16, u16)>,
     }
 
-    /// The terminal's size now (`terminal.get`), best effort.
     pub async fn size_of<A: HerdrApi>(api: &A, terminal: &str) -> Option<(u16, u16)> {
         let t = api.call("terminal.get", json!({"terminal": terminal})).await.ok()?;
         let t = t.get("terminal").filter(|v| v.is_object()).unwrap_or(&t);
@@ -508,7 +444,6 @@ pub(crate) mod hc {
         Err("the herdr integration works on macOS and Linux".into())
     }
 
-    /// `hello {framed: true}` (a JSON line), then `terminal.attach` on channel 0.
     pub async fn handshake(
         r: Box<dyn AsyncRead + Send + Unpin>,
         mut w: Writer,
@@ -577,11 +512,9 @@ pub(crate) mod hc {
         }
     }
 
-    /// Pump the stream until it ends (`Some(reason)`) or we close it (`None`).
     pub async fn run(stream: Stream, mut cmds: mpsc::UnboundedReceiver<Cmd>, out: mpsc::UnboundedSender<LiveEvent>) -> Option<DetachReason> {
         let Stream { mut reader, mut writer, channel, early, restore, .. } = stream;
         let (ftx, mut frx) = mpsc::channel::<Option<(u32, u8, Vec<u8>)>>(64);
-        // reading is not cancel-safe: it gets its own task
         let read_task = tokio::spawn(async move {
             loop {
                 match read_frame(&mut reader).await {
@@ -612,7 +545,6 @@ pub(crate) mod hc {
                             Some(Cmd::Input(b)) => (kind::DATA, b),
                             Some(Cmd::Resize(c, r)) => (kind::RESIZE, resize_payload(c, r)),
                             Some(Cmd::Close) | None => {
-                                // give the terminal its size back before leaving (D38)
                                 if let Some((c, r)) = restore {
                                     let _ = writer.write_all(&encode(channel, kind::RESIZE, &resize_payload(c, r))).await;
                                 }
@@ -630,7 +562,7 @@ pub(crate) mod hc {
             };
             let Some((ch, k, payload)) = frame else { continue };
             if ch != channel {
-                continue; // JSON-RPC replies / notifications on channel 0
+                continue;
             }
             match k {
                 kind::DATA => {
@@ -638,7 +570,6 @@ pub(crate) mod hc {
                     if out.send(LiveEvent::Output(payload)).is_err() {
                         break None;
                     }
-                    // consumed: the core may send more (window of 256 KiB)
                     if writer.write_all(&encode(channel, kind::CREDIT, &n.to_le_bytes())).await.is_err() {
                         break Some(DetachReason::Lost);
                     }
@@ -660,7 +591,6 @@ pub(crate) mod hc {
 pub(crate) mod legacy {
     use super::*;
 
-    /// `(revision, ansi text)` of the pane's visible screen
     pub async fn read_visible<A: HerdrApi>(api: &A, pane: &str) -> Result<(u64, String), String> {
         let r = api.call("pane.read", json!({"pane_id": pane, "source": "visible", "format": "ansi", "strip_ansi": false})).await?;
         let read = r.get("read").unwrap_or(&r);
@@ -702,7 +632,6 @@ pub(crate) mod legacy {
                             }
                             tracing::debug!(error = %e, "herdr pane.send_text");
                         }
-                        // show the echo without waiting for the next tick
                         tick.reset_immediately();
                     }
                     Some(Cmd::Resize(..)) => {}
@@ -766,7 +695,6 @@ mod tests {
         assert_eq!(got, (7, kind::DATA, b"hi".to_vec()));
     }
 
-    /// A fake hc on the other end of a pipe: the handshake, a first paint, input echoed back.
     type Seen = Arc<StdMutex<Vec<(u8, Vec<u8>)>>>;
 
     async fn fake_hc(server: tokio::io::DuplexStream, seen: Seen) {
@@ -827,7 +755,6 @@ mod tests {
         assert_eq!(task.await.unwrap(), Some(DetachReason::Exited));
         fake.await.unwrap();
         let seen = seen.lock().unwrap();
-        // every DATA we consumed was acknowledged with CREDIT (2 bytes, then 3)
         assert!(seen.contains(&(kind::CREDIT, 2u32.to_le_bytes().to_vec())));
         assert!(seen.contains(&(kind::CREDIT, 3u32.to_le_bytes().to_vec())));
         assert!(seen.contains(&(kind::DATA, b"ls\r".to_vec())));
@@ -891,7 +818,6 @@ mod tests {
         fake.await.unwrap();
     }
 
-    /// herdr TUI fake: a pane whose visible text changes when text is sent to it.
     struct FakeTui {
         screen: StdMutex<(u64, String)>,
         sent: StdMutex<Vec<String>>,
@@ -934,7 +860,6 @@ mod tests {
         assert_eq!(out_rx.recv().await, Some(LiveEvent::Output(paint("> "))));
         cmd_tx.send(Cmd::Input(b"yes\r".to_vec())).unwrap();
         assert_eq!(out_rx.recv().await, Some(LiveEvent::Output(paint("> yes\r"))));
-        // nothing changed: no repaint
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(out_rx.try_recv().is_err());
         cmd_tx.send(Cmd::Close).unwrap();

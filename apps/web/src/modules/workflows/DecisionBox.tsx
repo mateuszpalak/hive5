@@ -9,7 +9,6 @@ import type { RunDetail, RunStep } from './types';
 
 const { t: tr } = workflowsMessages;
 
-/** PLQ-561 (D57): a decision point's step output, read for the run page (agent output is data). */
 export interface DecisionStepView {
   question: string;
   options: { key: string; label: string }[];
@@ -18,7 +17,6 @@ export interface DecisionStepView {
   recommendation: { key: string; reason: string; irreversible: boolean } | null;
   choice: { key: string; by: 'agent' | 'person'; name: string | null; reason: string | null; comment: string | null } | null;
   agentName: string | null;
-  /** PLQ-561 part 6: a revision run took another option here (the original run's choice) */
   previousChoice: string | null;
 }
 
@@ -78,7 +76,6 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
     }
   };
   return (
-    // the quiet card (D70): pending and decided differ by chips and text, never by a fill
     <section className="card-quiet space-y-3 p-3" data-testid="decision-box">
       <div className="flex flex-wrap items-center gap-2">
         <span className="card-quiet-icon" aria-hidden>

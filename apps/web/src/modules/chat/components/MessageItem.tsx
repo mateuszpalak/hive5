@@ -35,7 +35,6 @@ export interface MessageActions {
   onCreateTask: (m: ChatMessage) => void;
   onSaveKnowledge: (m: ChatMessage) => void;
   onCopyLink: (m: ChatMessage) => void;
-  /** v3: "Remind me later" */
   onRemind?: (m: ChatMessage) => void;
   onCancelAgent: (m: ChatMessage) => void;
   onRetry?: (m: ChatMessage) => void;
@@ -50,11 +49,8 @@ export interface MessageItemProps {
   canWrite: boolean;
   canModerate: boolean;
   highlighted?: boolean;
-  /** inside the thread panel (no "reply" summary) */
   inThread?: boolean;
-  /** reply also sent to the channel: the start of its thread when that is not right above */
   threadRootPreview?: string | null;
-  /** W5: a sample in the appearance preview: no actions, no module cards, no requests */
   preview?: boolean;
 }
 
@@ -94,11 +90,6 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
   );
 }
 
-/**
- * `withTool: false`: the work block under the reply already shows the current step (idea W1).
- * D70: a shimmering status word ("Working…" before the first word, "Drafting…" while the text
- * streams), with the agent's small bee when the row has no avatar of its own (`avatar`).
- */
 function StreamingIndicator({
   messageId,
   withTool = true,
@@ -120,7 +111,6 @@ function StreamingIndicator({
 }) {
   const tool = useAgentActivity(messageId);
   const activity = withTool ? tool : null;
-  // PLQ-433: a plan-first run waits for its plan to be approved (plan card under the reply)
   if (planWaiting) {
     return (
       <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
@@ -129,7 +119,6 @@ function StreamingIndicator({
       </span>
     );
   }
-  // F7: the run stopped at 95 % of the payer's limit and waits for a decision (card under the reply)
   if (paused) {
     return (
       <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
@@ -146,7 +135,6 @@ function StreamingIndicator({
   );
 }
 
-/** PLQ-414: whose Claude limit an agent message used (the payer, or the executor of a handoff answer) */
 export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id | null {
   if (m.author.kind !== 'agent') return null;
   const md = m.metadata ?? {};
@@ -157,7 +145,6 @@ export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id 
   return null;
 }
 
-/** D9: whose limit paid for the reply, shown only when it is someone else's (PLQ-626: "on your limit" was noise). */
 function PayerLabel({ payerId, lookup }: { payerId: Id; lookup: NameLookup }) {
   return (
     <span className="min-w-0 truncate text-xs text-subtle" title={tr('message.payerTitle')}>
@@ -166,11 +153,6 @@ function PayerLabel({ payerId, lookup }: { payerId: Id; lookup: NameLookup }) {
   );
 }
 
-/**
- * PLQ-414: the agent did not run: the caller has no Claude account, no limit left or (D60) no device
- * that could run it. There is no
- * fallback to another account: the caller may hand the turn to someone with free limits.
- */
 function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id | null; lookup: NameLookup; me: Id }) {
   const reason = m.metadata?.['payerBlocked'];
   const runId = m.metadata?.['runId'];
@@ -179,8 +161,6 @@ function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id 
   const handoff = mine ? (
     <HandoffButton size="sm" variant="outline" target={{ kind: 'run', id: runId, title: tr('message.handoffTitle', { name: lookup.actorName(m.author) }) }} agentId={m.author.id ?? null} />
   ) : null;
-  // PLQ-577 (D60, a1): agents run only on the devices of the person who pays; the same "no device"
-  // notice as the run page, workflow steps and automations
   if (reason === 'no_runner')
     return (
       <DeviceWaitNotice state="blocked" compact noDevice={mine} actions={handoff} className="mt-1.5 max-w-2xl" data-testid="chat-no-device">
@@ -214,15 +194,11 @@ export const MessageItem = memo(function MessageItem({
   const { user } = useSession();
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState(false);
-  // touch screens: reactions and actions in a sheet instead of the hover toolbar
   const [sheet, setSheet] = useState(false);
   const mine = m.author.kind === 'user' && m.author.id === user.id;
   const streaming = m.metadata?.['streaming'] === true;
-  // F7: the run behind this reply is paused at 95 % of the payer's limit
   const limitPaused = streaming && m.metadata?.['limitPaused'] === true;
-  // PLQ-436: … or a restart interrupted it
   const restartPaused = limitPaused && m.metadata?.['pauseReason'] === 'restart';
-  // PLQ-433: a plan-first run waits for its plan to be approved (the card is under the reply)
   const planWaiting = streaming && !limitPaused && m.metadata?.['planWaiting'] === true;
   const system = m.author.kind === 'system';
   const name = lookup.actorName(m.author);
@@ -230,8 +206,6 @@ export const MessageItem = memo(function MessageItem({
   const payerId = messagePayerId(m);
   const guest = isGuestReply(m);
   const steer = steerMark(m);
-  // private 👍 / 👎 on agent replies (AgentFeedback.tsx); never a public 👎 count
-  // PLQ-421: no 👍/👎 on a server that cannot store them
   const feedbackSupported = useServerCapability('agent-learning') !== false;
   const rateable = !preview && feedbackSupported && isRateableAgentReply(m);
   const rating = useMyRating(m.channelId, m.id, rateable);
@@ -252,12 +226,10 @@ export const MessageItem = memo(function MessageItem({
   const react = (emoji: string) => (rateable && emoji === '👎' ? rateDown() : actions.onReact(m, emoji));
   const reactions = rateable ? m.reactions.filter((r) => r.emoji !== '👎') : m.reactions;
   const runId = typeof m.metadata?.['runId'] === 'string' ? (m.metadata['runId'] as Id) : null;
-  // an agent's question with lettered options (hive tool `ask_choices`) or a decision request; the body is its text fallback
   const choices = cardChoices(m);
   const hasActions = !m.deletedAt && m.author.kind !== 'system' && !editing && !m.pending && !preview;
   const longPress = useLongPress(() => setSheet(true), hasActions);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
-  // where the hover toolbar floats around the bubble (tools-placement.ts), measured as it is revealed
   const toolsRef = useRef<HTMLDivElement>(null);
   const [toolsAt, setToolsAt] = useState<{ placement: ToolsPlacement; offset: number }>({ placement: 'beside', offset: 6 });
   const placeTools = () => {
@@ -265,11 +237,9 @@ export const MessageItem = memo(function MessageItem({
     const next = el?.parentElement?.getAttribute('data-chat-part') === 'bubble' ? measureToolsPlacement(el) : null;
     if (next) setToolsAt((prev) => (prev.placement === next.placement && prev.offset === next.offset ? prev : next));
   };
-  // a highlighted message (a permalink) shows its toolbar without a hover
   useLayoutEffect(() => {
     if (highlighted) placeTools();
   }, [highlighted]);
-  // D70: the reply being written is the agent in focus, so its bee moves (DESIGN.md "The living mascot")
   const mood = m.author.kind === 'agent' && streaming ? (limitPaused || planWaiting ? 'waiting' : m.body ? 'typing' : 'working') : undefined;
 
   if (m.deletedAt) {
@@ -314,12 +284,10 @@ export const MessageItem = memo(function MessageItem({
     ...(mine && !m.pending ? { edit: () => setEditing(true) } : {}),
     ...((mine || canModerate) && !m.pending ? { delete: () => actions.onDelete(m) } : {}),
   };
-  // the hover toolbar has its own "Reply in thread"; the touch sheet has no toolbar, so it holds everything
   const menu = messageMenuItems(menuActions, 'menu');
   const sheetItems = messageMenuItems(menuActions, 'sheet');
   const myReactions = reactions.filter((r) => r.userIds.includes(user.id)).map((r) => r.emoji);
 
-  // hover / focus on mouse devices; touch screens use the long-press sheet instead
   const tools =
     !editing && !m.pending && !preview ? (
       <div
@@ -328,11 +296,7 @@ export const MessageItem = memo(function MessageItem({
         data-placement={toolsAt.placement}
         style={{ '--chat-tools-offset': `${toolsAt.offset}px` } as CSSProperties}
         className={cn(
-          // D70: a small floating toolbar; on a bubble it floats beside it, away from the name, or over its far
-          // corner (data-placement, appearance.css), so it never covers the name, the time or the text; between
-          // wide neighbours it sits inside its own bubble. The classes below are the flat layout's corner toolbar.
           'absolute -top-[1.375rem] -right-2 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-surface p-0.5 shadow-lifted transition-opacity duration-150',
-          // touch screens have no hover: the toolbar would sit on the text, so they use the sheet below
           'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden',
           (picker || highlighted || improve) && 'opacity-100',
         )}
@@ -374,7 +338,6 @@ export const MessageItem = memo(function MessageItem({
         />
       </div>
     ) : null;
-  // the actions sit on the bubble; a message without one (a choice card, files only, a reply still starting) carries them on its content
   const toolsOnBubble = !choices && !!m.body;
 
   return (
@@ -390,7 +353,6 @@ export const MessageItem = memo(function MessageItem({
       onFocus={placeTools}
       className={cn(
         'group relative px-4 transition-colors hover:bg-hover md:px-5',
-        // a long press opens the actions sheet, not the text selection callout (the sheet has "Copy text")
         hasActions && 'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
         sheet && 'bg-hover',
         compact ? 'py-0.5' : 'pt-2 pb-0.5',
@@ -529,7 +491,6 @@ export const MessageItem = memo(function MessageItem({
                     title={who}
                     onClick={() => actions.onReact(m, r.emoji)}
                     className={cn(
-                      // 24 px pills; on touch screens an invisible 40 px hit area around each
                       'relative inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors',
                       'pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-2 pointer-coarse:after:content-[""]',
                       reacted ? 'border-accent/60 bg-accent-soft text-fg dark:bg-accent/15' : 'border-border-faint bg-hover text-muted hover:border-border hover:text-fg',
@@ -547,7 +508,6 @@ export const MessageItem = memo(function MessageItem({
       </div>
 
       {hasActions && (
-        // screen readers and keyboards on touch screens: shown only while focused, so it never covers the text
         <div className="absolute top-1 right-3 hidden pointer-coarse:block">
           <div className="sr-only focus-within:not-sr-only">
             <Button variant="outline" size="icon-sm" className="bg-surface shadow-sm" aria-haspopup="dialog" aria-expanded={sheet} aria-label={tr('message.actions')} onClick={() => setSheet(true)}>
@@ -587,7 +547,6 @@ export const MessageItem = memo(function MessageItem({
   );
 });
 
-/** Cards other modules put under a message (agent approvals, workflow gates; `chat.message.after`). */
 function MessageCards({ m }: { m: ChatMessage }) {
   return (
     <ModuleSlot

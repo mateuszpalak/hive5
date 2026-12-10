@@ -10,14 +10,6 @@ import { rulesMessages } from './rules.messages';
 
 const { t } = rulesMessages;
 
-/**
- * PLQ-433 "Plan first" (D35): the plan card. A plan-first agent works read-only until a person
- * approves its plan; the card waits for that person (amber `waiting` chip on a neutral card,
- * docs/DESIGN.md) under the agent's reply in the conversation, on the run page and in the
- * Notice Island. "Approve plan" continues the same run with the agent's normal permissions,
- * "Revise plan" sends feedback back (still read-only), "Reject" ends the run.
- */
-
 export const planKeys = {
   all: ['agents', 'plans'] as const,
   channel: (channelId: Id) => ['agents', 'plans', 'channel', channelId] as const,
@@ -26,7 +18,6 @@ export const planKeys = {
   channelSetting: (channelId: Id) => ['agents', 'plan-first', 'channel', channelId] as const,
 };
 
-// PLQ-421: on a server without `plan-first` there is nothing to fetch
 export const usePlanFirstSupported = () => useServerCapability('plan-first') !== false;
 
 export function useChannelPlans(channelId: Id) {
@@ -54,7 +45,6 @@ function useInvalidatePlans() {
   return () => void qc.invalidateQueries({ queryKey: planKeys.all });
 }
 
-/** Keeps the cards fresh from WS events (mounted once in the agents module background). */
 export function PlanRealtime() {
   const invalidate = useInvalidatePlans();
   const qc = useQueryClient();
@@ -76,7 +66,6 @@ function useDecidePlan() {
   });
 }
 
-/** the person behind the run, or an admin (same rule as the server) */
 export function useCanDecidePlan(plan: Pick<RunPlan, 'actingUserId'>): boolean {
   const { user, hasRole } = useSession();
   return plan.actingUserId === user.id || hasRole('admin');
@@ -84,7 +73,6 @@ export function useCanDecidePlan(plan: Pick<RunPlan, 'actingUserId'>): boolean {
 
 const DONE: Readonly<Record<RunPlanAction, string>> = lazyRecord(['approve', 'revise', 'reject'], (a) => t(`plan.done.${a}`));
 
-/** One line for a decided version: what happened, who, when. */
 export function planOutcome(plan: Pick<RunPlan, 'status' | 'version' | 'decidedBy' | 'feedback'>, viewerId?: Id): string {
   const who = plan.decidedBy ? (plan.decidedBy.id === viewerId ? t('you') : plan.decidedBy.name) : null;
   const by = who ? ` · ${who}` : '';
@@ -124,10 +112,6 @@ function PlanOutcomeLine({ plan, showPlan = true }: { plan: RunPlan; showPlan?: 
   );
 }
 
-/**
- * The plan card: pending → the plan and the three decisions; decided → one outcome line (the plan
- * stays readable under it).
- */
 export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { plan: RunPlan; inChat?: boolean; bare?: boolean; onDecided?: () => void }) {
   const decide = useDecidePlan();
   const canDecide = useCanDecidePlan(plan);
@@ -250,12 +234,10 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
   );
 }
 
-/** the versions of a run's plan, oldest first */
 export function plansOfRun(plans: readonly RunPlan[], runId: Id): RunPlan[] {
   return plans.filter((p) => p.runId === runId).sort((a, b) => a.version - b.version);
 }
 
-/** Slot `chat.message.after`: the plan of the run behind this reply (earlier versions as one line each). */
 export function ChatPlanCards(props: ChatMessageSlotProps) {
   const runId = props.metadata['runId'];
   if (props.author.kind !== 'agent' || typeof runId !== 'string') return null;
@@ -275,9 +257,7 @@ function ChatPlanCardsFor({ channelId, runId }: { channelId: Id; runId: Id }) {
   );
 }
 
-/** `plan=<id>` in the link of a decision notification */
 export function planNoticeRef(notice: Pick<NoticeSlotProps['notice'], 'kind' | 'link'>): Id | null {
-  // chat links come in as `decision`, run-page links as `approval` (notice-island/store.ts)
   if ((notice.kind !== 'approval' && notice.kind !== 'decision') || !notice.link) return null;
   return /[?&]plan=([0-9a-f-]{36})/i.exec(notice.link)?.[1] ?? null;
 }
@@ -298,10 +278,6 @@ function NoticePlan({ id, onResolved }: { id: Id; onResolved: () => void }) {
   );
 }
 
-/**
- * PLQ-438: a plan waiting for me on the Dashboard and in the Inbox: the same card, decided in place
- * (approve / revise / reject), so mod+J reaches it too.
- */
 export function PlanDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
   const id = decision.kind === 'plan' ? (decision.ref['planId'] ?? null) : null;
   const q = useQuery({
@@ -315,7 +291,6 @@ export function PlanDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
   return <PlanCard plan={q.data} onDecided={onDecided} />;
 }
 
-/** Run page: the waiting plan, and the record of every version (who decided, when). */
 export function RunPlans({ runId, planFirst, className }: { runId: Id; planFirst: boolean; className?: string }) {
   const q = useRunPlans(runId, planFirst);
   const plans = q.data ?? [];
@@ -329,12 +304,10 @@ export function RunPlans({ runId, planFirst, className }: { runId: Id; planFirst
   );
 }
 
-/** Can this provider plan first? (Codex cannot; the option is disabled with this reason.) */
 export function providerPlanSupport(providers: readonly Pick<ProviderInfo, 'id' | 'name' | 'available' | 'planMode'>[] | undefined, providerId: string): PlanFirstSupport {
   return planFirstSupport(providers?.find((p) => p.id === providerId) ?? { id: providerId });
 }
 
-/** "Plan first" row for the agent form and the run dialog. */
 export function PlanFirstSwitch({
   checked,
   onChange,
@@ -370,10 +343,6 @@ export function useChannelPlanFirst(channelId: Id, enabled: boolean) {
   });
 }
 
-/**
- * Slot `channel.options` (D82): the channel's default "Always plan first", in its settings dialog;
- * "Plan" in the composer asks for one message. Anyone who may write here changes it (PLQ-433).
- */
 export function ChannelPlanFirstOption({ channelId, canWrite, archived }: ChannelSlotProps) {
   const supported = usePlanFirstSupported();
   const qc = useQueryClient();

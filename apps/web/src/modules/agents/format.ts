@@ -55,7 +55,6 @@ const RUN_TONES: Record<RunStatus, BadgeTone> = {
   cancelled: 'neutral',
 };
 
-/** label (active language) and tone of a run status */
 export const RUN_STATUS = Object.fromEntries(
   (Object.keys(RUN_TONES) as RunStatus[]).map((s) => [
     s,
@@ -68,7 +67,6 @@ export const RUN_STATUS = Object.fromEntries(
   ]),
 ) as Readonly<Record<RunStatus, { readonly label: string; readonly tone: BadgeTone }>>;
 
-/** label and description of a permission mode (the web translation of `AGENT_PERMISSION_LABELS`) */
 export const PERMISSIONS = Object.fromEntries(
   (Object.keys(AGENT_PERMISSION_LABELS) as AgentPermissionMode[]).map((m) => [
     m,
@@ -83,27 +81,22 @@ export const PERMISSIONS = Object.fromEntries(
   ]),
 ) as Readonly<Record<AgentPermissionMode, { readonly label: string; readonly description: string }>>;
 
-/** web translations of contract labels (`AGENT_INVOCATION_MODE_LABELS`, `RUN_TRIGGER_LABELS`, …) */
 export const INVOCATION_MODE_LABEL: Readonly<Record<AgentInvocationMode, string>> = lazyRecord(AGENT_INVOCATION_MODES, (m) => t(`invocation.${m}`));
 export const RUN_TRIGGER_LABEL: Readonly<Record<RunTriggerKind, string>> = lazyRecord(RUN_TRIGGER_KINDS, (k) => t(`trigger.${k}`));
 export const ACTIVITY_VERB_LABEL: Readonly<Record<AgentActivityVerb, string>> = lazyRecord(Object.keys(AGENT_ACTIVITY_VERB_LABELS) as AgentActivityVerb[], (v) => t(`verb.${v}`));
 
-/** PLQ-490 (D42): the verb of an activity row, "Decided automatically" for a call an autonomy level allowed (PLQ-430) */
 export function activityVerbText(row: Pick<AgentActivityRow, 'verb' | 'detail'>): string {
   return row.verb === 'allowed' && row.detail?.autonomy ? t('verb.allowedAuto') : ACTIVITY_VERB_LABEL[row.verb];
 }
 
-/** the object of an activity row in the active language (paths, commands and agent text stay as they are) */
 export function activityObject(row: Pick<AgentActivityRow, 'object' | 'objectI18n'>): string | null {
   return row.object === null ? null : serverText(row.objectI18n, row.object);
 }
 
-/** the outcome of an activity row in the active language */
 export function activityOutcome(row: Pick<AgentActivityRow, 'outcome' | 'outcomeI18n'>): string | null {
   return row.outcome === null ? null : serverText(row.outcomeI18n, row.outcome);
 }
 
-/** the name of a tool family in a work summary ("Files", "Terminal"); MCP servers keep their own name */
 export function workToolLabel(tool: Pick<AgentWorkTool, 'key' | 'label'>): string {
   const family = tool.key === 'tool:skill' ? 'skill' : tool.key.startsWith('tool:') ? null : tool.key;
   return family ? serverMessageText(`activity.tool.${family}`, undefined, tool.label) : tool.label;
@@ -125,16 +118,10 @@ export function formatUsage(u: TokenUsage | null): string {
   return parts.join(' · ');
 }
 
-/** Short preview of a tool input / output for the transcript. */
-/** PLQ-607: what a viewer who is not a participant of a run is told about it */
 export function privateRunLabel(view: RunPrivateView): string {
   return view === 'usage' ? t('run.privateUsage') : t('run.privateStatus');
 }
 
-/**
- * List title of a run: its `context.runTitle` (e.g. "Mention in #channel: …"), else the prompt;
- * "Private: …" for a run the viewer sees without its content (PLQ-607).
- */
 export function runTitle(run: { prompt: string; context?: { runTitle?: unknown } | null; privateView?: RunPrivateView | undefined }, max = 140): string {
   if (run.privateView) return privateRunLabel(run.privateView);
   const title = run.context?.runTitle;
@@ -159,7 +146,6 @@ export function pretty(value: unknown): string {
 
 export const AVATAR_SUGGESTIONS = ['🤖', '🧠', '🔍', '🛠️', '🧪', '📋', '🐞', '🚀', '🦉', '🐝', '✍️', '📊'];
 
-/** "$0.042" / "$1.25" (USD, decimal separator of the active language); `partial` = some turns had no cost data */
 export function formatCost(usd: number, partial = false): string {
   const digits = usd > 0 && usd < 0.1 ? 3 : 2;
   const text = `$${formatNumber(usd, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
@@ -179,7 +165,6 @@ export interface UsageTotalsLike {
 export const totalTokens = (t: Pick<UsageTotalsLike, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>): number =>
   t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens;
 
-/** "0.4 s" · "12 s" · "3 min 5 s" · "1 h 2 min" */
 export function shortDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return '';
   if (ms < 10_000) return t('duration.s', { s: formatNumber(Math.max(ms, 100) / 1000, { maximumFractionDigits: 1 }) });
@@ -195,12 +180,10 @@ export function spanMs(startIso: string, endIso: string | null, now = Date.now()
   return (endIso ? Date.parse(endIso) : now) - Date.parse(startIso);
 }
 
-/** "14:02:07" */
 export function clockTime(iso: string): string {
   return formatTime(iso, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-/** "3 turns · 12.3k tokens · $0.042" (Polish: "3 tury · 12,3 tys. tokenów · $0,042") */
 export function formatTotals(u: UsageTotalsLike): string {
   if (!u.turns) return t('noUsage');
   const parts = [t('turns', { count: u.turns }), t('tokens', { tokens: formatTokens(totalTokens(u)) })];

@@ -22,7 +22,6 @@ export function PriorityIcon({ priority, className }: { priority: TaskPriority; 
   return <Icon aria-label={t('priority2', { value: PRIORITY_LABEL[priority] })} className={cn('size-4 shrink-0', PRIORITY_TONE[priority], className)} />;
 }
 
-/** Linear logomark-ish glyph (simple, theme aware). */
 export function LinearGlyph({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className={cn('size-3.5', className)} fill="currentColor">
@@ -41,10 +40,6 @@ export function SourceBadge({ kind, className }: { kind: TaskSourceKind; classNa
   );
 }
 
-/**
- * A small meta chip on a card or a property (labels, due date, board): 20 px, the faint stroke,
- * 11 px muted text, a 12 px icon. Static metadata, so not a pill (docs/DESIGN.md "Three control heights").
- */
 export function MetaChip({ children, className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
   return (
     <span
@@ -72,7 +67,6 @@ export function LabelChip({ label, onRemove }: { label: string; onRemove?: () =>
   );
 }
 
-/** Lookup of users/agents by actor, backed by the assignees query. */
 export function useActorLookup() {
   const { data } = useAssignees();
   const map = useMemo(() => {

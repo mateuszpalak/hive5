@@ -9,10 +9,8 @@ import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoP
 import './onboarding.css';
 import { dashboardMessages } from './messages';
 
-/** the "Product team" of "New agent" (agents module, PLQ-635: read through '@/shell'); null without it */
 const productTeam = () => agentTeamTemplate('product');
 
-/** What the bee says at each step. */
 const says = (step: OnboardingStepId | 'done') => dashboardMessages.t(`onboarding.says.${step}`);
 
 function useOnboardingFacts() {
@@ -36,11 +34,6 @@ function useOnboardingFacts() {
   };
 }
 
-/**
- * U7: the "First steps" bar at the top of the Dashboard. D76: it stays after the full-screen setup as
- * the short list of what is left (every step ticks itself from real state, so what the setup did is
- * already ticked) and can run the setup again.
- */
 export function OnboardingBar() {
   const { t } = dashboardMessages.useT();
   const { org, user, settings, updateSettings } = useSession();
@@ -50,7 +43,6 @@ export function OnboardingBar() {
   const doneCount = steps.filter((s) => s.done).length;
   const visible = !loading && shouldShowOnboarding({ state, userCreatedAt: user.createdAt, complete: current === null });
   const hop = useHopOnProgress(doneCount, visible);
-  // "Write to an agent" goes to an agent I created in the dialog, else the first one in the team
   const target = agents.find((a) => settings.agentSetup?.[a.id]) ?? agents[0] ?? null;
   if (!visible) return null;
 
@@ -60,7 +52,6 @@ export function OnboardingBar() {
   };
 
   return (
-    // the quiet card (D70), like the agent setup checklist: the faint stroke, no fill, no shadow; a step's state is its check icon
     <section aria-label={t('onboarding.label')} className="card-quiet relative mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 pr-12 pl-3 sm:flex-nowrap sm:gap-x-4 sm:pl-4">
         <img key={hop} src={DEFAULT_MASCOT} alt="" draggable={false} className={cn('size-10 shrink-0 object-contain select-none sm:size-12', hop > 0 && 'onboarding-hop')} />
@@ -75,7 +66,6 @@ export function OnboardingBar() {
         </div>
         <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-13">
           {current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>{t('onboarding.close')}</Button>}
-          {/* D76: the full-screen setup once more (the app shows it as soon as the setting is saved) */}
           <Button variant="ghost" onClick={() => void updateSettings(reopenOnboardingFlowPatch()).catch((err: unknown) => toast.error((err as Error).message))}>
             {t('onboarding.rerun')}
           </Button>
@@ -93,7 +83,6 @@ export function OnboardingBar() {
   );
 }
 
-/** The bee hops once each time a step ticks (not on first render; still under reduced motion). */
 function useHopOnProgress(done: number, visible: boolean): number {
   const prev = useRef<number | null>(null);
   const [hop, setHop] = useState(0);
@@ -110,7 +99,6 @@ function useGo() {
   return (to: string) => router.history.push(to);
 }
 
-/** Open (or create) my DM with an agent and go there. */
 function useOpenDm() {
   const go = useGo();
   return async (agentId: Id) => {

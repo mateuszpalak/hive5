@@ -2,17 +2,6 @@ import semver from 'semver';
 import { z } from 'zod';
 import { CHANNEL_TEMPLATE_KIND, MARKETPLACE_KINDS, channelTemplateSpecSchema, itemPathSchema } from '@hive/contracts';
 
-/**
- * Marketplace manifest (`manifest.json`) for every item kind.
- *
- * Layout on disk (immutable versions):
- *   catalog/<kind>s/<slug>/<version>/manifest.json   (+ SKILL.md / agent.md / workflow.json …)
- *   plugins/<slug>/<version>/manifest.json + index.ts   (code plugins: provider, app)
- *
- * `sha256` is the content hash of every file in the version dir except manifest.json
- * (see `hashPluginDir` in `@hive/plugin-sdk/node`).
- */
-
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 export const slugSchema = z.string().regex(SLUG_RE, 'slug: lowercase letters, digits and hyphens');
@@ -21,7 +10,6 @@ export const semverSchema = z.string().refine((v) => semver.valid(v) !== null &&
 
 export const semverRangeSchema = z.string().refine((v) => semver.validRange(v) !== null, 'invalid semver range');
 
-/** "slug" or "slug@^1.2.0" */
 export const dependencyRefSchema = z.string().refine((v) => {
   const [slug, range, ...rest] = v.split('@');
   if (rest.length > 0 || !slug || !SLUG_RE.test(slug)) return false;
@@ -36,10 +24,6 @@ export const changelogEntrySchema = z.object({
   notes: z.string(),
 });
 
-/**
- * Declarative settings field rendered as a form in the UI (apps/providers/automations).
- * `project` / `channel` are pickers of the org's projects / chat channels (value = id).
- */
 export const settingsFieldSchema = z.object({
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/),
   label: z.string(),
@@ -83,7 +67,6 @@ export const agentManifestSchema = z.object({
   agent: z.object({
     role: z.string(),
     persona: z.string().default(''),
-    /** inline instructions or a file in the version dir (e.g. "AGENT.md") */
     instructions: z.string().optional(),
     instructionsFile: itemPathSchema.optional(),
     model: z.string().default('sonnet'),
@@ -106,18 +89,10 @@ export const appManifestSchema = z.object({
   kind: z.literal('app'),
   app: z.object({
     entry: itemPathSchema.default('index.ts'),
-    /**
-     * PLQ-637 (D86): an integration built into the Hive5 server (e.g. `tailscale`): a listing in
-     * `catalog/apps/` without plugin code. Installing it turns the server's integration on for the
-     * org; the owning server module checks the installation.
-     */
     builtin: z.boolean().default(false),
     settings: z.array(settingsFieldSchema).default([]),
-    /** webhook events the app can emit, e.g. "pull_request.opened" */
     webhooks: z.array(z.string()).default([]),
-    /** tool names exposed to agents */
     tools: z.array(z.string()).default([]),
-    /** workflow action names, e.g. "github.comment" */
     actions: z.array(z.string()).default([]),
   }),
 });
@@ -140,7 +115,6 @@ export const guidelineManifestSchema = z.object({
   guideline: z
     .object({
       entry: itemPathSchema.default('GUIDELINE.md'),
-      /** languages / areas, e.g. ["typescript"] */
       appliesTo: z.array(z.string()).default([]),
     })
     .default({ entry: 'GUIDELINE.md', appliesTo: [] }),
@@ -154,15 +128,10 @@ export const providerManifestSchema = z.object({
     models: z.array(z.object({ id: z.string(), label: z.string() })).default([]),
     login: z.enum(['cli_code', 'device_code', 'api_key', 'oauth', 'none']).default('cli_code'),
     status: z.enum(['stable', 'experimental', 'coming_soon']).default('stable'),
-    /** PLQ-433: sessions can plan first (`ProviderSessionOptions.planMode`, `submitPlan`) */
     planMode: z.boolean().default(false),
   }),
 });
 
-/**
- * v3 (PLAN §15.1 p.10): channel template in catalog/channel-templates/<slug>/<version>/manifest.json
- * (+ CANVAS.md when `channelTemplate.canvas.entry` is set).
- */
 export const channelTemplateManifestSchema = z.object({
   ...baseManifest,
   kind: z.literal(CHANNEL_TEMPLATE_KIND),
@@ -192,7 +161,6 @@ export type ProviderManifest = z.infer<typeof providerManifestSchema>;
 export type ChannelTemplateManifest = z.infer<typeof channelTemplateManifestSchema>;
 export type ManifestOf<K extends Manifest['kind']> = Extract<Manifest, { kind: K }>;
 
-// Compile-time check that every marketplace kind has a manifest schema.
 type _AllKindsCovered = (typeof MARKETPLACE_KINDS)[number] extends Manifest['kind'] ? true : never;
 const _allKindsCovered: _AllKindsCovered = true;
 void _allKindsCovered;
@@ -205,18 +173,15 @@ export function safeParseManifest(input: unknown) {
   return manifestSchema.safeParse(input);
 }
 
-/** Parse "slug@^1.0.0" → { slug, range } (range defaults to "*"). */
 export function parseDependencyRef(ref: string): { slug: string; range: string } {
   const [slug = '', range = '*'] = ref.split('@');
   return { slug, range };
 }
 
-/** Pick the highest version satisfying the range (or null). */
 export function resolveVersion(versions: string[], range = '*'): string | null {
   return semver.maxSatisfying(versions, range);
 }
 
-/** True when `candidate` is a newer version than `installed`. */
 export function isUpdate(installed: string, candidate: string): boolean {
   return semver.gt(candidate, installed);
 }

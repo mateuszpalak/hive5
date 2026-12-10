@@ -294,7 +294,6 @@ describe('draft helpers', () => {
     expect(first).toEqual([{ nodeId: 'gate', label: 'Approve merge', change: 'changed', fields: ['approvers'] }]);
     const second = mergeGateChanges(first, [{ nodeId: 'gate', label: 'Approve merge', change: 'removed', fields: [] }], noGate);
     expect(second).toEqual([{ nodeId: 'gate', label: 'Approve merge', change: 'removed', fields: ['approvers'] }]);
-    // the gate is back in a later draft: still listed, as changed
     expect(mergeGateChanges(second, [], graph)[0]!.change).toBe('changed');
   });
 });

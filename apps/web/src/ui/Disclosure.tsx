@@ -17,19 +17,13 @@ function readStored(key: string | undefined, fallback: boolean): boolean {
 
 export interface DisclosureProps {
   title: ReactNode;
-  /** a short state next to the title (a chip, a count), visible while collapsed */
   trailing?: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
-  /** remember open / closed on this device under this key */
   storageKey?: string;
   className?: string;
 }
 
-/**
- * A titled section that folds (the option groups of a conversation's details dialog). The whole heading row is the
- * toggle; `trailing` keeps the section's state readable while it is folded.
- */
 export function Disclosure({ title, trailing, children, defaultOpen = false, storageKey, className }: DisclosureProps) {
   const [open, setOpen] = useState(() => readStored(storageKey, defaultOpen));
   const id = useId();
@@ -39,9 +33,7 @@ export function Disclosure({ title, trailing, children, defaultOpen = false, sto
     if (!storageKey) return;
     try {
       localStorage.setItem(KEY + storageKey, next ? '1' : '0');
-    } catch {
-      /* storage unavailable (private mode) */
-    }
+    } catch {}
   };
   return (
     <section className={cn('min-w-0', className)} data-open={open || undefined}>

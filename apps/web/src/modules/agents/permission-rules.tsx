@@ -10,12 +10,6 @@ import { rulesMessages } from './rules.messages';
 
 const { t } = rulesMessages;
 
-/**
- * PLQ-428 "Always allow…": approve a tool call and keep a permission rule for later calls of
- * the same narrow shape, plus the "Permission rules" lists (agent page, Settings). The server proposes
- * the rules (narrowest first) and checks the choice again; high-risk calls get no proposals.
- */
-
 export const ruleKeys = {
   options: (approvalId: Id) => ['agents', 'rule-options', approvalId] as const,
   list: (orgId: Id, agentId?: Id) => ['agents', 'permission-rules', orgId, agentId ?? 'all'] as const,
@@ -69,7 +63,6 @@ export function useRevokeRule() {
   });
 }
 
-/** Whether the card offers "Always allow…" at all (tool calls below high risk, on servers that know rules). */
 export function useCanAlwaysAllow(approval: Pick<AgentApproval, 'kind' | 'tool'>, highRisk: boolean): boolean {
   const supported = useServerCapability('permission-rules') !== false;
   return supported && approval.kind === 'tool' && Boolean(approval.tool) && !highRisk;
@@ -77,10 +70,6 @@ export function useCanAlwaysAllow(approval: Pick<AgentApproval, 'kind' | 'tool'>
 
 const scopeLabel = (s: PermissionRuleScope) => ({ title: t(`perm.scope.${s}`), hint: t(`perm.scope.${s}Hint`) });
 
-/**
- * The "Always allow…" step of an approval card: pick exactly what is allowed from the
- * server's proposals (narrowest first, preselected) and for whom, then approve and save the rule.
- */
 export function AlwaysAllowPanel({ approval, onCancel, onDone }: { approval: AgentApproval; onCancel: () => void; onDone?: () => void }) {
   const options = useRuleOptions(approval.id, true);
   const approve = useApproveWithRule();
@@ -191,10 +180,6 @@ export function AlwaysAllowPanel({ approval, onCancel, onDone }: { approval: Age
   );
 }
 
-/**
- * PLQ-458 (D36): where a file rule applies. Null for other kinds and for servers before PLQ-458
- * (no `repoId` on the rule).
- */
 export function repoScopeText(rule: Pick<AgentPermissionRule, 'kind' | 'repoId' | 'repoName' | 'projectId'>): string | null {
   if (!isRepoScopedRuleKind(rule.kind) || rule.repoId === undefined || !rule.projectId) return null;
   if (rule.repoId === null) return t('perm.noRepoBadge');
@@ -206,7 +191,6 @@ function scopeText(rule: AgentPermissionRule): string {
   return rule.agentId ? `${rule.agentName ?? t('perm.thisAgent')} · ${where}` : t('perm.allAgents', { where });
 }
 
-/** One rule: what it allows, for whom, who created it and when, how often it was used; revoke. */
 export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRule; showAgent: boolean }) {
   const revoke = useRevokeRule();
   const repoText = repoScopeText(rule);
@@ -241,7 +225,6 @@ export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRu
   );
 }
 
-/** the rules as a grouped list (D69), the same on the agent page and in Settings; `compact` keeps a short empty well (the profile column) */
 function RulesBody({ query, showAgent, empty, compact = false }: { query: ReturnType<typeof usePermissionRules>; showAgent: boolean; empty: string; compact?: boolean }) {
   if (query.isLoading) return <Spinner />;
   const message = (text: string) => <ListEmpty className={compact ? 'py-6' : undefined}>{text}</ListEmpty>;
@@ -257,7 +240,6 @@ function RulesBody({ query, showAgent, empty, compact = false }: { query: Return
   );
 }
 
-/** "Permission rules" on the agent page, a flat section like Settings (D69): this agent's rules and the project-wide ones that cover it. */
 export function AgentPermissionRulesCard({ agentId }: { agentId: Id }) {
   const supported = useServerCapability('permission-rules') !== false;
   const query = usePermissionRules(agentId);
@@ -269,10 +251,8 @@ export function AgentPermissionRulesCard({ agentId }: { agentId: Id }) {
   );
 }
 
-/** a value of the repository filter: every rule, one repository's file rules, file rules without a repository */
 type RepoFilter = 'all' | 'none' | `repo:${string}`;
 
-/** PLQ-458: the repositories the listed file rules belong to (for the Settings filter), sorted by project and name */
 export function ruleRepoOptions(rules: readonly AgentPermissionRule[]): { value: RepoFilter; label: string }[] {
   const repos = new Map<string, string>();
   let none = false;
@@ -286,13 +266,11 @@ export function ruleRepoOptions(rules: readonly AgentPermissionRule[]): { value:
   return out;
 }
 
-/** PLQ-458: rules shown for a repository filter (a repository: its file rules only) */
 export function filterRulesByRepo(rules: readonly AgentPermissionRule[], filter: RepoFilter): AgentPermissionRule[] {
   if (filter === 'all') return [...rules];
   return rules.filter((r) => isRepoScopedRuleKind(r.kind) && r.repoId !== undefined && (filter === 'none' ? r.repoId === null : `repo:${r.repoId ?? ''}` === filter));
 }
 
-/** Settings › Permission rules: every rule I may see (admins: all of the organisation), a flat section (D69). */
 export function PermissionRulesPanel() {
   const supported = useServerCapability('permission-rules') !== false;
   const { hasRole } = useSession();

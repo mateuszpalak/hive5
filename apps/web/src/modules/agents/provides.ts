@@ -3,12 +3,6 @@ import { useAgents, useProviderStatus } from './api';
 import { ServerSandboxWarning, useServerAgents } from './ServerSandbox';
 import { openNewAgent, teamTemplate } from './team-templates';
 
-/**
- * PLQ-635 (PLQ-624): what the agents module provides to the shell and other modules
- * (`WebModule.provides`) and the onboarding facts it reads. The Dashboard's "First steps" bar and the
- * runners module's device choice use these through '@/shell' instead of importing this module.
- */
-
 function useAgentList() {
   const q = useAgents();
   return { data: q.data, isLoading: q.isLoading };
@@ -33,7 +27,6 @@ export const agentsProvides: Partial<ModuleProvides> = {
   agentTeamTemplate,
 };
 
-/** Read a list, or null when the server does not answer (no access, or an older server). */
 async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
   try {
     return await read();
@@ -42,10 +35,6 @@ async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
   }
 }
 
-/**
- * D76: my Claude account, connected or not. Without Claude installed in the org only an admin gets
- * the step (they can install it there); for a member it is left out (null).
- */
 async function claudeConnected({ admin }: OnboardingFactContext): Promise<boolean | null> {
   const providers = await orNull(() => api.get<{ providers: { id: string; available: boolean; installed?: boolean }[] }>('/api/agents/providers'));
   const claude = providers?.providers.find((p) => p.id === 'claude' && p.available);

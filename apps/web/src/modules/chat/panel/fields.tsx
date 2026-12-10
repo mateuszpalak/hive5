@@ -9,21 +9,7 @@ import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
 
-/** One member of a conversation: opens their profile dialog (PLQ-463, D61); managers can remove them. */
-export function MemberRow({
-  m,
-  canRemove,
-  onRemove,
-  isMe,
-  onOpenProfile,
-}: {
-  m: ChannelMemberInfo;
-  canRemove: boolean;
-  onRemove: () => void;
-  isMe: boolean;
-  /** after a plain click opened the profile */
-  onOpenProfile?: () => void;
-}) {
+export function MemberRow({ m, canRemove, onRemove, isMe, onOpenProfile }: { m: ChannelMemberInfo; canRemove: boolean; onRemove: () => void; isMe: boolean; onOpenProfile?: () => void }) {
   const presence = usePresence(m.kind === 'user' ? m.id : null);
   const { data: directory } = useDirectory();
   const status = m.kind === 'agent' ? agentStatus(directory?.agents.find((a) => a.id === m.id)) : personStatus(directory?.users.find((u) => u.id === m.id));
@@ -62,7 +48,6 @@ export function MemberRow({
   );
 }
 
-/** what kind of conversation this is, in one sentence */
 export function kindSentence(channel: ChannelSummary): string {
   const parts = [channel.kind === 'public' ? tr('kind.public') : channel.kind === 'private' ? tr('kind.private') : channel.kind === 'dm' ? tr('kind.dm') : tr('kind.group')];
   if (channel.isDefault) parts.push(tr('kind.default'));

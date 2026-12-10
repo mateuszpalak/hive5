@@ -23,7 +23,6 @@ afterEach(() => {
 
 const node = (id: string, kind: WorkflowNode['kind'], x: number, y: number, label = id): WorkflowNode => ({ id, kind, label, position: { x, y }, config: {} });
 
-/** gate with an approve path down and a reject loop back up, plus a condition with two close targets */
 const graph: WorkflowGraph = {
   nodes: [
     node('start', 'start', 30, 0),

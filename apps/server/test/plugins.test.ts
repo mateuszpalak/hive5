@@ -51,7 +51,7 @@ describe('PluginRegistry', () => {
   it('loads a provider and hot-swaps to a new version without restart', async () => {
     const v1 = await registry.getProvider('fake');
     expect(v1.name).toBe('Fake 1.0.0');
-    expect(await registry.getProvider('fake')).toBe(v1); // cached
+    expect(await registry.getProvider('fake')).toBe(v1);
 
     await writeProvider(root, '1.1.0', 'v2');
     await registry.activate('fake', '1.1.0');

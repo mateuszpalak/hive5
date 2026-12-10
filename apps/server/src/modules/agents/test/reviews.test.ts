@@ -20,8 +20,6 @@ import { parseHunks, ReviewGit } from '../review-git.ts';
 import { isReviewStarter, pullRequestUrl, revisionContext, revisionPrompt } from '../reviews.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 
-/** PLQ-429: versions of an agent's result in a task worktree, accept / revise / commit. */
-
 let t: TestApp;
 let owner: AuthTokenResponse;
 let member: AuthTokenResponse;
@@ -67,10 +65,6 @@ function newTask(n: number): Task {
   return task;
 }
 
-/**
- * PLQ-607: a run's content (its result review, diffs and line comments) is for its participants
- * only. The owner and the reviewer work in one group DM, so both read the owner's task runs (D11).
- */
 const chatChannels = new Map<string, { kind: string; members: string[] }>();
 let chatProvided = false;
 function fakeChannel(kind: string, members: string[]): string {
@@ -138,7 +132,6 @@ describe('result review: versions, accept gate, revise, commit', () => {
     const task = newTask(7);
     const dm = groupDmOfOwnerAndReviewer();
 
-    // a turn without file changes makes no version
     const idle = await runOnTask(agent, task, 'hi', owner, dm);
     expect((await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${idle}/review`, owner.token)).body.review).toBeNull();
 
@@ -153,7 +146,6 @@ describe('result review: versions, accept gate, revise, commit', () => {
       ['src/pay.ts', 'modified'],
     ]);
 
-    // the agent's branch, index and files are untouched: versions live on hidden refs
     const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${run1}`)[0]!.cwd;
     expect(git(['status', '--porcelain'], cwd)).toContain('src/new.ts');
     expect(git(['rev-parse', 'hive/task-7'], repo)).toBe(git(['rev-parse', 'main'], repo));
@@ -168,11 +160,9 @@ describe('result review: versions, accept gate, revise, commit', () => {
       { kind: 'add', oldNo: null, newNo: 2, text: 'export const b = 3;' },
     ]);
 
-    // merging requires acceptance of the latest version
     const early = await api<{ code: string }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 });
     expect(early.status).toBe(409);
 
-    // "Revise" by another person: their run (the caller pays), the same worktree, feedback in the prompt
     const revise = await api<{ review: ResultReview; runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, member.token, {
       version: 1,
       feedback: `Restore b = 2 and add c.\n${write('src/pay.ts', 'export const a = 1;\nexport const b = 2;\nexport const c = 4;\n')}`,
@@ -181,11 +171,9 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(revise.body.review.status).toBe('revising');
     const revisionRun = await t.services.agents.getRun(revise.body.runId);
     expect(revisionRun).toMatchObject({ actingUserId: member.user.id, context: { taskId: task.id, review: { reviewId: review.id, version: 1 }, resumeRunId: run1 } });
-    // a second decision while the agent revises is refused
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(409);
     await finish(revise.body.runId);
     expect(fakeState().prompts.at(-1)).toContain('A revision of version v1');
-    // another account: the provider session of v1 (the owner's) is not resumed
     expect(fakeState().sessions.at(-1)!.resumeSessionId).toBeUndefined();
 
     const second = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, owner.token)).body.review;
@@ -197,17 +185,14 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(second.versions[1]).toMatchObject({ runId: revise.body.runId, feedbackBy: { id: member.user.id, name: 'Jan Reviewer' } });
     expect(second.versions[1]!.feedback).toContain('Restore b = 2');
 
-    // vN vs vN-1
     const delta = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${review.id}/diff?version=2&against=1`, owner.token);
     expect(delta.body.diff).toMatchObject({ from: 1, to: 2 });
     expect(delta.body.diff.files.map((f) => f.path)).toEqual(['src/pay.ts']);
 
-    // chat cards ask for many replies at once
     const batch = await api<{ runs: { runId: string; reviewId: string }[]; reviews: ResultReview[] }>('GET', `/api/agents/reviews/by-runs?ids=${run1},${revise.body.runId},${idle}`, owner.token);
     expect(batch.body.runs.map((r) => r.runId).sort()).toEqual([run1, revise.body.runId].sort());
     expect(batch.body.reviews.map((r) => r.id)).toEqual([review.id]);
 
-    // a decision on an older version is refused; a personal API token never decides
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(409);
     const apiToken = await t.auth.createApiToken(owner.user.id, 'script');
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, apiToken.token, { version: 2 })).status).toBe(403);
@@ -218,12 +203,10 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(accepted.body.review).toMatchObject({ status: 'accepted', acceptedVersion: 2, acceptedBy: { id: owner.user.id, name: 'Ola Owner' } });
     expect(accepted.body.review.acceptedAt).toBeTruthy();
     expect(accepted.body.review.versions[1]).toMatchObject({ status: 'accepted', decidedBy: { id: owner.user.id } });
-    // PLQ-422: what the server sends is what the web client's schemas accept
     expect(reviewResponseSchema.safeParse(accepted.body).success).toBe(true);
     expect(reviewDiffResponseSchema.safeParse(delta.body).success).toBe(true);
     expect(reviewsByRunsResponseSchema.safeParse(batch.body).success).toBe(true);
 
-    // files changed after acceptance: the commit is refused
     await writeFile(join(cwd, 'README.md'), 'changed by hand\n');
     expect((await api('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 })).status).toBe(409);
     await writeFile(join(cwd, 'README.md'), 'hello\n');
@@ -236,7 +219,6 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(git(['status', '--porcelain'], cwd)).toBe('');
     expect(await readFile(join(cwd, 'src', 'pay.ts'), 'utf8')).toContain('export const c = 4;');
 
-    // the next turn on the worktree opens a new review on top of the committed result
     const run3 = await runOnTask(agent, task, write('src/new.ts', 'export const x = 1;\n'));
     const next = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run3}/review`, owner.token)).body.review;
     expect(next.id).not.toBe(review.id);
@@ -255,7 +237,6 @@ describe('result review: versions, accept gate, revise, commit', () => {
     await finish(revise.body.runId);
     expect(fakeState().sessions.at(-1)!.resumeSessionId).toMatch(/^fake-session-/);
     const after = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, owner.token)).body.review;
-    // "Revise" withdrew the acceptance; nothing changed, so v1 waits for a person again
     expect(after).toMatchObject({ status: 'pending', latestVersion: 1, acceptedVersion: null, revisionRunId: null });
     expect(after.versions[0]).toMatchObject({ status: 'pending', decidedBy: null });
   });
@@ -306,7 +287,6 @@ describe("PLQ-618: accepting and committing stay with the run's starter and exec
     expect(refused.status).toBe(403);
     expect(refused.body.error?.message).toBe(refusal);
 
-    // line comments and "Revise" stay open to the member (D67 f1: "Add an instruction" with an open review)
     const comment = await api('POST', `/api/agents/reviews/${asMember.id}/comments`, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 2, end: 2, body: 'Why 5?' });
     expect(comment.status).toBe(201);
     const revise = await api<{ runId: string }>('POST', `/api/agents/reviews/${asMember.id}/revise`, member.token, {
@@ -315,7 +295,6 @@ describe("PLQ-618: accepting and committing stay with the run's starter and exec
     });
     expect(revise.status).toBe(201);
     await finish(revise.body.runId);
-    // the member's "Revise" turn made v2, but it does not make them a starter
     const v2 = await review(run1, member.token);
     expect(v2).toMatchObject({ latestVersion: 2, canAccept: false });
     expect((await decide('accept', v2.id, member.token, 2)).status).toBe(403);
@@ -372,7 +351,6 @@ describe('review git plumbing', () => {
       expect(snap.head).toBe(head);
       const sha = await rg.commit(dir, { tree: snap.tree, parent: head, message: 'snap', ref: 'refs/hive/test' });
       expect((await rg.files(dir, head, sha)).map((f) => f.path)).toEqual(['a.txt', 'new.txt']);
-      // the real index is untouched
       expect(git(['diff', '--cached', '--name-only'], dir)).toBe('');
       expect(
         git(['status', '--porcelain', '--untracked-files=all'], dir)
@@ -392,7 +370,6 @@ describe('review git plumbing', () => {
     const before = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${writer}/review`, owner.token)).body.review;
     expect(before.versions[0]).toMatchObject({ author: { provider: 'claude', model: 'sonnet' }, reviewers: [] });
 
-    // a code review run of the same task (a reviewer chosen for the run, D52); the fake provider echoes the prompt
     const block = JSON.stringify({
       verdict: 'request_changes',
       findings: [
@@ -407,16 +384,13 @@ describe('review git plumbing', () => {
       reviewer: { kind: 'model', provider: 'claude', model: 'sonnet' },
     });
     await finish(handle.runId);
-    // an ordinary run of the same task is no review
     await runOnTask(agent, task, 'just a question');
 
     const after = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${before.id}`, owner.token)).body.review;
     expect(after.latestVersion).toBe(1);
     expect(after.versions[0]!.reviewers).toEqual([{ runId: handle.runId, provider: 'claude', model: 'sonnet', workflowRunId: null, status: 'succeeded' }]);
-    // the wire schema accepts the new fields
     expect(reviewResponseSchema.safeParse({ review: after }).success).toBe(true);
 
-    // the chat card reads the batched work summary: only the review run carries a review line
     const summaries = await api<{ summaries: (AgentRunWorkSummary & { runId: string })[] }>('GET', `/api/agents/runs/summaries?ids=${handle.runId},${writer}`, owner.token);
     expect(summaries.body.summaries.find((x) => x.runId === handle.runId)!.review).toMatchObject({
       provider: 'claude',

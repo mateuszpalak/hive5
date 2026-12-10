@@ -1,5 +1,3 @@
-/** Minimal GitHub REST client (fetch-based, injectable for tests). */
-
 export class GitHubError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -48,7 +46,6 @@ export class GitHubClient {
         const parsed = JSON.parse(text) as { message?: string; errors?: { message?: string }[] };
         message = [parsed.message, ...(parsed.errors ?? []).map((e) => e.message)].filter(Boolean).join('; ') || message;
       } catch {
-        /* not json */
       }
       throw new GitHubError(res.status, `GitHub API ${res.status}: ${message || res.statusText}`);
     }
@@ -68,7 +65,6 @@ export class GitHubClient {
     return (await this.request<string>('GET', path, { accept })).data;
   }
 
-  /** GET every page of a list endpoint (per_page=100), up to `maxPages`. */
   async paginate<T>(path: string, maxPages = 30): Promise<{ items: T[]; truncated: boolean }> {
     const items: T[] = [];
     for (let page = 1; page <= maxPages; page++) {

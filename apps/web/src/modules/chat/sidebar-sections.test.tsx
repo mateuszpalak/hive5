@@ -130,7 +130,6 @@ describe('chat sidebar sections', () => {
       expect(screen.getByRole('tree', { name: 'Kanały' })).toBeTruthy();
       const heads = screen.getAllByRole('treeitem').filter((el) => el.getAttribute('aria-level') === '1');
       expect(heads.map((h) => h.getAttribute('aria-label'))).toEqual(['Projekty', 'Incydenty', 'Kanały']);
-      // the category's own order; unknown ids ignored
       const proj = within(heads[0]!)
         .getAllByRole('treeitem')
         .map((r) => r.getAttribute('aria-label'));
@@ -155,7 +154,6 @@ describe('chat sidebar sections', () => {
       const head = screen.getByRole('treeitem', { name: 'Projekty, 2 nieprzeczytane kanały' });
       expect(head.getAttribute('aria-expanded')).toBe('false');
       expect(screen.queryByText('gamma')).toBeNull();
-      // unread channels stay pinned in "Unread"
       expect(screen.getByText('alfa')).toBeTruthy();
     });
 

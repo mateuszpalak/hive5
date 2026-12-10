@@ -195,7 +195,6 @@ describe('a step without a device (PLQ-577, D60 a1)', () => {
   it('marks a blocked step with a runner hold as waiting for a device, not for a person', () => {
     expect(deviceHoldOf({ status: 'blocked', output: { runnerHold: hold } })).toEqual({ deviceHold: 'waiting' });
     expect(deviceHoldOf({ status: 'blocked', output: { runnerHold: { state: 'blocked', reason: 'no_device' } } })).toEqual({ deviceHold: 'blocked' });
-    // a blocked step waiting for a person (an approval, a payer's limit) keeps the amber hand
     expect(deviceHoldOf({ status: 'blocked', output: { payerBlocked: 'limit' } })).toEqual({});
     expect(deviceHoldOf({ status: 'running', output: { runnerHold: hold } })).toEqual({});
     expect(stepStatusMeta('blocked', 'waiting').tone).toBe('info');

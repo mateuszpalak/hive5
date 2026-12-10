@@ -113,7 +113,6 @@ describe("What's new (D77)", () => {
     render(<WhatsNewPage version="0.1.0" />);
     expect(screen.getByRole('heading', { level: 2, name: 'Spokojniejszy Hive5' })).toBeTruthy();
     expect(screen.getByText('Twoja wersja')).toBeTruthy();
-    // the newest release has its smaller changes open
     expect(screen.getByText(/Strona agenta podąża za projektem/)).toBeTruthy();
   });
 

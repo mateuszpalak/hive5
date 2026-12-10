@@ -29,17 +29,6 @@ import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
 
-/**
- * Idea U8 on Agents → Overview (D59): every agent in the person's groups, under an automatic
- * "Working now" group, with the ungrouped ones last. The layout is the saved per-person one
- * (`useSidebarGroups('agents')`, `/api/sidebar-layouts/agents`), collapsed groups included.
- *
- * Cards are dragged between groups and reordered with the mouse or a finger (@dnd-kit); from the
- * keyboard the card menu (⋯, right click, Shift+F10) moves a card to another group and Alt+arrows
- * move it inside its group. Group headings: Enter / Space folds, F2 renames, Alt+↑/↓ reorders.
- */
-
-/** the automatic group on top: agents running right now (they leave their own group while they work) */
 export const WORKING_GROUP = '__working';
 
 const ITEM = 'i:';
@@ -53,7 +42,6 @@ interface DragData {
   kind: Kind;
   itemId?: string;
   collapsed?: boolean;
-  /** no cards rendered (collapsed or empty): the heading is the drop target */
   empty?: boolean;
 }
 
@@ -100,7 +88,6 @@ interface Block {
   waiting: number;
 }
 
-/** Splits the agents into the blocks shown top to bottom: Working now, the person's groups, the rest. */
 export function agentBlocks(
   agents: readonly AgentDetails[],
   groups: readonly SidebarGroup[],
@@ -128,11 +115,8 @@ export interface AgentGroupsProps {
   agents: AgentDetails[];
   pending: ReadonlyMap<string, number>;
   query: string;
-  /** set: the toolbar shows the search field (the page owns the text) */
   onQueryChange?: (query: string) => void;
-  /** shown above the groups in the scrolling list (the approvals waiting for me) */
   lead?: ReactNode;
-  /** shown instead of the groups when the search matches nothing */
   noMatch?: ReactNode;
 }
 
@@ -140,7 +124,6 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
   const navigate = useNavigate();
   const sg = useSidebarGroups('agents');
   const actions = useGroupActions(sg, GROUP_COPY);
-  // D71: "Pin to sidebar" puts the agent's mascot tile at the top of the chat sidebar
   const pins = usePinnedAgents();
   const { groups } = sg;
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
@@ -157,14 +140,12 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
   const nameOf = (id: string) => byId.get(id)?.name ?? '';
   const groupName = (id: string) => containers.get(id)?.name ?? '';
 
-  // a dragged group only lands among the other groups; a card anywhere but the automatic group
   const collision: CollisionDetection = (args) => {
     const data = args.active.data.current as DragData | undefined;
     const droppableContainers = args.droppableContainers.filter((c) => {
       const d = c.data.current as DragData | undefined;
       if (!d) return false;
       if (data?.type === 'group') return d.type === 'group' && d.kind === 'custom';
-      // an open group with cards is covered by its cards; its (tall) box would swallow the drop
       if (d.type === 'group' && !d.empty) return false;
       return d.kind !== 'auto';
     });
@@ -186,7 +167,6 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
       const cur = prev ?? base();
       const from = containerOf(d.itemId!, cur);
       const to = o.groupId;
-      // a collapsed group only lights up; its cards are not rendered
       if (!from || from === to || (o.type === 'group' && o.collapsed) || !(to in cur)) return cur;
       const target = cur[to]!.filter((id) => id !== d.itemId);
       const overIndex = o.type === 'item' ? target.indexOf(o.itemId!) : target.length;
@@ -232,7 +212,6 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
     sg.setGroups(moveItem(groups, itemId, target, place));
   };
 
-  // screen readers hear names, not internal ids
   const announcements: Announcements = {
     onDragStart: ({ active: a }) => {
       const d = a.data.current as DragData;
@@ -302,7 +281,6 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                 <div className="space-y-5" data-dragging={active ? active.type : undefined}>
                   <SortableContext items={groups.map((g) => GROUP + g.id)} strategy={verticalListSortingStrategy}>
                     {blocks.map((b) => {
-                      // with groups, an empty "Other agents" only matters as a drop target while dragging
                       if (b.kind === 'rest' && b.members.length === 0 && groups.length > 0 && !active) return null;
                       const ids = order(b.id);
                       const items = ids.map((id) => byId.get(id)).filter((a): a is AgentDetails => !!a);
@@ -326,8 +304,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                               : {})}
                         >
                           {b.collapsed
-                            ? // folding away (Collapse keeps it mounted while it moves): still cards, not drop targets
-                              b.members.map((agent) => (
+                            ? b.members.map((agent) => (
                                 <li key={agent.id} className="min-w-0">
                                   <AgentCard agent={agent} pending={pending.get(agent.id) ?? 0} />
                                 </li>
@@ -542,7 +519,6 @@ function SortableAgentCard({ agent, groupId, kind, pending, onOpen, menu, onMove
   );
 }
 
-/** One agent on the overview: the whole card opens it; ⋯ (or Shift+F10) has "Move to a group". */
 export function AgentCard({
   agent,
   pending = 0,
@@ -556,7 +532,6 @@ export function AgentCard({
   onOpen?: () => void;
   menu?: MenuItem[];
   onMove?: (delta: -1 | 1) => void;
-  /** the drag instructions for screen readers */
   describedBy?: string;
 }) {
   const menuButton = useRef<HTMLButtonElement | null>(null);

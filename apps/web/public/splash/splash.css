@@ -1,6 +1,3 @@
-/* Startup splash (PLQ-481): the Hive5 pentagon builds itself from honeycomb cells while two plush bees
- * high-five over it. Markup in index.html, logic in splash.js. Visible only under <html data-splash>,
- * which index.html sets before the first paint; the dusk plate under .dark, the day plate otherwise. */
 #hive-splash {
   display: none;
 }
@@ -11,7 +8,6 @@
   z-index: 2147483000;
   overflow: hidden;
   cursor: pointer;
-  /* a 24×16 copy of the plate paints the very first frame, before the plate is decoded */
   background: #e9dcc0
     url('data:image/webp;base64,UklGRqwAAABXRUJQVlA4IKAAAACwBACdASoYABAAPrVInkmnJCKhMAgA4BaJbACdMoR3JoADqUR7d4GfCdggeYykAP7zqlDnpdtbMBkoROYs7Y/0WOj4eEYteqFJpKNIsArhQPMVSBk42B/hMpTEx0XjDlqGMKTmAu9bTKxoXNGeJFeIt+NKSnh2SeNZOUZC64UNOheaLkHXEAiP3d6LnaGIavVT30xF6WVv0WYlNZFrwoAA')
     50% 50% / cover no-repeat;
@@ -45,7 +41,6 @@
 :root.dark #hive-splash .bg {
   background-image: url('dusk.webp');
 }
-/* the camera eases in once and then holds still */
 #hive-splash.run .bg {
   animation: hs-push 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -55,7 +50,6 @@
   }
 }
 
-/* the stage drifts forward a touch as it fades, so leaving reads as stepping into the app */
 #hive-splash .stage {
   position: absolute;
   inset: 0;
@@ -65,7 +59,6 @@
   transform: scale(1.04);
 }
 
-/* pollen in the day, fireflies at dusk */
 #hive-splash .mote {
   position: absolute;
   border-radius: 50%;

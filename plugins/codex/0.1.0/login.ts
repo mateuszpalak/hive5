@@ -20,16 +20,9 @@ interface PendingLogin {
   timer: NodeJS.Timeout;
 }
 
-/** how long a device code is valid (Codex: 15 min) */
 const LOGIN_TTL_MS = 15 * 60_000;
-/** `complete` waits this long for the browser confirmation before telling the user to finish it */
 const COMPLETE_WAIT_MS = 20_000;
 
-/**
- * ChatGPT sign-in with a device code (`account/login/start {type: chatgptDeviceCode}`): the user
- * opens the verification page, signs in and types the code Hive5 shows. Codex stores the login
- * in the user's CODEX_HOME when it completes. Nothing is ever entered on the user's behalf.
- */
 export class CodexLoginManager {
   readonly #bin: () => string;
   readonly #log: PluginLogger;
@@ -93,7 +86,6 @@ export class CodexLoginManager {
     };
   }
 
-  /** wait for the browser confirmation of the pending login (`code` is not used by device codes) */
   async complete(userId: string, loginId: string): Promise<void> {
     const p = this.#pending.get(userId);
     if (!p || p.loginId !== loginId) throw new LoginError('no_login', 'The login has expired or was not started: start again.');

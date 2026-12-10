@@ -50,7 +50,7 @@ describe('autocomplete', () => {
     ];
     expect(filterCandidates(all, 'luk').map((c) => c.id)).toEqual(['1', '2']);
     expect(filterCandidates(all, 'rev').map((c) => c.id)).toEqual(['3']);
-    expect(filterCandidates(all, '').map((c) => c.id)).toEqual(['2', '1', '3']); // people first, by name
+    expect(filterCandidates(all, '').map((c) => c.id)).toEqual(['2', '1', '3']);
   });
 });
 

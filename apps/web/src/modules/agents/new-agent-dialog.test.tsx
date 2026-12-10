@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 
-/** U6 + U7: "New agent" in two steps in a dialog; a team template creates several agents the same way. */
-
 const catalog = [
   ['product-discovery', 'Product Discovery', 'Rozpoznaje problem'],
   ['tech-planner', 'Tech Planner', 'Planuje'],
@@ -45,7 +43,6 @@ const detail = (slug: string, name: string, role: string) => ({
   orgItemId: null,
 });
 
-/** agents already in the team (GET /api/agents) */
 let teamAgents: { id: string; slug: string; name: string; sourceSlug: string | null; source: string; avatar: null; status: string }[] = [];
 const teamAgent = (id: string, slug: string, name: string, sourceSlug: string | null, source = 'custom') => ({ id, slug, name, sourceSlug, source, avatar: null, status: 'idle' });
 
@@ -182,7 +179,6 @@ describe('NewAgentDialog', () => {
     expect(Object.keys(patch.agentSetup)).toEqual(['old', 'a1', 'a2', 'a3', 'a4']);
   });
 
-  // PLQ-629: the owner got @code-reviewer-2 and @product-discovery-2 without asking for copies
   it('team template: members the team already has (from the dialog or the marketplace) start unticked; one click creates once', async () => {
     teamAgents = [
       teamAgent('x1', 'code-reviewer', 'Code Reviewer', null),

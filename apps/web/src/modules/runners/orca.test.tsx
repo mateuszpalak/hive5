@@ -3,8 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Device, DeviceLocalSessions } from '@hive/contracts';
 
-/** PLQ-544, PLQ-545 (D54): Orca sessions in the runners module: gate, notices, live view or read-only preview, the device switches. */
-
 const h = vi.hoisted(() => {
   const state = { orca: false, capability: true as boolean | null, live: true as boolean | null };
   const features = () => [{ id: 'orca', name: 'Orca integration', description: '', platforms: ['web', 'desktop'], default: false, orgEnabled: true, userEnabled: state.orca, enabled: state.orca }];
@@ -29,7 +27,6 @@ vi.mock('@/ui', async () => ({
   ...(await vi.importActual<object>('@/ui')),
   toast: { success: (...a: unknown[]) => h.success(...a), error: vi.fn() },
 }));
-// the live terminal itself (xterm.js) is the herdr view's, tested there
 vi.mock('./HerdrLiveView', () => ({
   HerdrLiveView: (p: { texts?: { connecting: string }; session: { id: string } }) => <div data-testid="live-view" data-connecting={p.texts?.connecting} data-session={p.session.id} />,
 }));
@@ -135,7 +132,6 @@ describe('OrcaPreviewPage', () => {
     expect(screen.getByText('tylko podgląd')).toBeTruthy();
     expect(screen.getByText(/Odpowiedz agentowi w Orca/)).toBeTruthy();
     expect(screen.getByText(/poza rozliczeniem Hive5/)).toBeTruthy();
-    // read-only: no way to type or take control; the device is too old for the live view
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(/Przejmij sterowanie/)).toBeNull();
     expect(screen.queryByTestId('live-view')).toBeNull();

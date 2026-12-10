@@ -11,7 +11,6 @@ import { teamMessages } from './messages';
 
 const when = (iso: string | null | undefined) => (iso ? formatDateParts(iso, { dateStyle: 'short', timeStyle: 'short' }) : '–');
 
-/** "Team limits" (PLAN §5a): limits people share with me, requests to me and my requests. */
 export function TeamPage() {
   const { t, rich } = teamMessages.useT();
   const limits = useTeamLimits();
@@ -107,7 +106,6 @@ export function TeamPage() {
   );
 }
 
-/** A list section of the page (D69): a heading with its muted line, then a grouped list. */
 function Section({ title, description, children }: { title: ReactNode; description: ReactNode; children: ReactNode }) {
   return (
     <section className="space-y-3">
@@ -120,7 +118,6 @@ function Section({ title, description, children }: { title: ReactNode; descripti
   );
 }
 
-/** One person: who they are and whether they take requests, then every usage window as a bar (`LimitMeter`). */
 export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; suggested: boolean; onAsk: () => void }) {
   const { t } = teamMessages.useT();
   const windows = memberWindows(m);
@@ -207,7 +204,6 @@ function HandoffRow({ h, incoming, onOpen }: { h: Handoff; incoming?: boolean; o
   );
 }
 
-/** Details of a request; the executor accepts (where to run, turn cap) or rejects it. */
 function HandoffDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { t } = teamMessages.useT();
   const { user } = useSession();

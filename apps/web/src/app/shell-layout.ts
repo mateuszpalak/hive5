@@ -2,11 +2,6 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { NavItem } from '@/module-api';
 import { useSession } from './session';
 
-/**
- * Desktop shell layout state: is the sidebar collapsed to icons?
- * Remembered per user on this device. NOTE: no import of './modules' here: '@/shell' re-exports it.
- */
-
 const KEY = 'hive.sidebar.collapsed';
 const cache = new Map<string, boolean>();
 const listeners = new Set<() => void>();
@@ -17,9 +12,7 @@ function read(userId: string): boolean {
   let value = false;
   try {
     value = localStorage.getItem(`${KEY}.${userId}`) === '1';
-  } catch {
-    /* storage unavailable (private mode) */
-  }
+  } catch {}
   cache.set(userId, value);
   return value;
 }
@@ -29,9 +22,7 @@ export function setSidebarCollapsed(userId: string, collapsed: boolean): void {
   try {
     if (collapsed) localStorage.setItem(`${KEY}.${userId}`, '1');
     else localStorage.removeItem(`${KEY}.${userId}`);
-  } catch {
-    /* storage unavailable (private mode) */
-  }
+  } catch {}
   listeners.forEach((l) => l());
 }
 
@@ -46,7 +37,6 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** `[collapsed, toggle]`: is the sidebar collapsed to icons (⌘\ / the top-bar button)? */
 export function useSidebarCollapsed(): [boolean, () => void] {
   const { user } = useSession();
   const collapsed = useSyncExternalStore(
@@ -58,14 +48,12 @@ export function useSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-/** test helper */
 export function resetSidebarCollapsedCache(): void {
   cache.clear();
 }
 
 const within = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
-/** The section a path belongs to: the item whose `to` / `match` prefix is the longest match. */
 export function activeNavItem<T extends Pick<NavItem, 'to' | 'match'>>(pathname: string, items: readonly T[]): T | null {
   let best: T | null = null;
   let bestLength = -1;

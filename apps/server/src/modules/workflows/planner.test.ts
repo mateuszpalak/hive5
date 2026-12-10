@@ -16,7 +16,6 @@ const linear: WorkflowGraph = {
   edges: [e('start', 'a'), e('a', 'end')],
 };
 
-// start → cond → (true) yes → join ; (false) no → join ; join → end
 const branching: WorkflowGraph = {
   nodes: [
     n('start', 'start'),
@@ -29,7 +28,6 @@ const branching: WorkflowGraph = {
   edges: [e('start', 'cond'), e('cond', 'yes', 'true'), e('cond', 'no', 'false'), e('yes', 'join'), e('no', 'join'), e('join', 'end')],
 };
 
-// start → work → gate ─approve→ end ; gate ─reject→ work (loop)
 const loop: WorkflowGraph = {
   nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'x', instruction: 'i' }), n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }), n('end', 'end')],
   edges: [e('start', 'work'), e('work', 'gate'), e('gate', 'end'), e('gate', 'work', 'reject')],
@@ -126,7 +124,6 @@ describe('planner', () => {
     expect(p.start).toEqual(['yes']);
     expect(p.skip).toEqual(['no']);
     expect(p.edgeUpdates).toEqual({ 'no->join': 'skipped' });
-    // join waits for yes
     const edges2 = { ...edges, ...p.edgeUpdates };
     expect(nodeReadiness(idx, 'join', edges2)).toBe('wait');
     expect(nodeReadiness(idx, 'join', { ...edges2, 'yes->join': 'taken' })).toBe('ready');

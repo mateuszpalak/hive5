@@ -3,8 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AgentDetails } from './types';
 
-/** U6: the setup checklist in a new agent's DM and on its page. */
-
 const updateSettings = vi.fn(async () => undefined);
 const patch = vi.fn(async (_url: string, body: Record<string, unknown>) => ({ agent: { ...agent, ...body } }));
 let settings: Record<string, unknown> = {};

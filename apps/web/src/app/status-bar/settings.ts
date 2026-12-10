@@ -1,7 +1,3 @@
-/**
- * Status bar preferences: `UserSettings.statusBar` (PATCH /api/me/settings, follows the person to
- * every device). Absent = everything on.
- */
 import type { UserSettings } from '@hive/contracts';
 import { statusBarMessages } from './messages';
 
@@ -11,11 +7,9 @@ export interface StatusBarItemDef {
   id: StatusBarItemId;
   label: string;
   hint: string;
-  /** only in the desktop app (reads this computer) */
   desktopOnly?: boolean;
 }
 
-/** in the order they appear on the bar */
 const item = (id: StatusBarItemId, desktopOnly?: true): StatusBarItemDef => ({
   id,
   get label() {
@@ -30,9 +24,7 @@ const item = (id: StatusBarItemId, desktopOnly?: true): StatusBarItemDef => ({
 export const STATUS_BAR_ITEMS: StatusBarItemDef[] = [item('limits'), item('agents'), item('host', true), item('connection')];
 
 export interface StatusBarSettings {
-  /** the whole bar is hidden */
   hidden?: boolean;
-  /** item id → shown (absent = shown) */
   items?: Partial<Record<StatusBarItemId, boolean>>;
 }
 
@@ -59,7 +51,6 @@ export function withVisible(s: StatusBarSettings, visible: boolean): StatusBarSe
   return { ...s, hidden: !visible };
 }
 
-/** items that can show on this platform (computer load needs the desktop app) */
 export function availableItems(desktop: boolean): StatusBarItemDef[] {
   return STATUS_BAR_ITEMS.filter((i) => desktop || !i.desktopOnly);
 }

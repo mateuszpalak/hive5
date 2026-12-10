@@ -5,7 +5,6 @@ vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n'
 const { HANDOFF_STATUS } = await import('./api');
 const { memberLimitState, memberWindows } = await import('./limits');
 
-// PLQ-478: the team module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('team in English', () => {

@@ -6,7 +6,6 @@ export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'dan
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm';
 
 const variants: Record<ButtonVariant, string> = {
-  // matte felt honey with a stitched seam (btn-felt in styles.css); sinks in on press instead of glowing
   primary: 'btn-felt',
   secondary: 'bg-surface-2 text-fg ring-1 ring-inset ring-border hover:bg-surface-3',
   outline: 'border border-border-strong bg-surface text-fg hover:bg-surface-2',
@@ -14,10 +13,6 @@ const variants: Record<ButtonVariant, string> = {
   danger: 'bg-danger-solid text-white shadow-sm hover:brightness-110',
 };
 
-/**
- * W4 / D68: three control heights (styles.css `--control-sm|md|lg` = 24 / 28 / 32 px with a mouse,
- * 40 / 40 / 48 on touch screens, so every tap target stays ≥ 40 px); `lg` is for the screen's main action.
- */
 const sizes: Record<ButtonSize, string> = {
   sm: 'h-control-sm px-2 text-sm gap-1 rounded-md pointer-coarse:px-3',
   md: 'h-control-md px-3 text-sm gap-1.5 rounded-lg',

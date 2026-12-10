@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** D80: the Agents section of the sidebar (active sessions by device, with their worktree). */
 export const sessionsMessages = defineMessages(
   'agents.sessions',
   {

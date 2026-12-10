@@ -1,16 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { PaletteCommand } from '@/module-api';
 
-/**
- * Runtime registry of ⌘K palette commands (PLAN §15.1 p.1).
- *
- * Static commands come from modules (`NavItem.commands`, `WebModule.paletteCommands`). This
- * registry is for commands that only make sense while some screen is mounted, e.g. a channel view
- * offering "Mark channel as read":
- *
- *   usePaletteCommands('chat.channel', channel ? [{ id: 'chat.mark-read', label: '…', run }] : []);
- */
-
 const sources = new Map<string, readonly PaletteCommand[]>();
 const listeners = new Set<() => void>();
 let snapshot: readonly PaletteCommand[] = [];
@@ -20,7 +10,6 @@ function rebuild(): void {
   listeners.forEach((l) => l());
 }
 
-/** Register (or replace) the commands of `source`; returns unregister. */
 export function registerPaletteCommands(source: string, commands: readonly PaletteCommand[]): () => void {
   sources.set(source, commands);
   rebuild();
@@ -40,15 +29,10 @@ export function onPaletteCommandsChange(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** All runtime-registered commands (re-renders when they change). */
 export function useRegisteredPaletteCommands(): readonly PaletteCommand[] {
   return useSyncExternalStore(onPaletteCommandsChange, registeredPaletteCommands, registeredPaletteCommands);
 }
 
-/**
- * Offer `commands` in the palette while the calling component is mounted. Re-registers only when
- * the command ids/labels change; `run` always calls the latest closure.
- */
 export function usePaletteCommands(source: string, commands: readonly PaletteCommand[]): void {
   const latest = useRef(commands);
   latest.current = commands;
@@ -62,13 +46,10 @@ export function usePaletteCommands(source: string, commands: readonly PaletteCom
   }, [source, signature]);
 }
 
-// Opening the palette from anywhere (buttons, modules)
-
 export type PaletteMode = 'search' | 'new-message';
 
 const openListeners = new Set<(mode: PaletteMode) => void>();
 
-/** Open the ⌘K palette (`new-message`: pick a person or agent to write to). */
 export function openCommandPalette(mode: PaletteMode = 'search'): void {
   openListeners.forEach((l) => l(mode));
 }

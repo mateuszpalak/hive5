@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** D77: strings of the "What's new" dialog, the /whats-new page and its entry points. */
 export const whatsNewMessages = defineMessages(
   'whatsNew',
   {

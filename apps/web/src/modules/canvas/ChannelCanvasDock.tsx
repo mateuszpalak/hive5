@@ -11,12 +11,6 @@ import { canvasMessages } from './messages';
 
 const { t } = canvasMessages;
 
-/**
- * Header button of the channel view: opens / closes the canvas side panel. Renders nothing when
- * the preview feature "Channel document" is off. Mount next to the other header buttons:
- *
- *   <ChannelCanvasButton channelId={channel.id} />
- */
 export function ChannelCanvasButton({ channelId, className }: { channelId: Id; className?: string }) {
   const enabled = useFeature(PREVIEW_FEATURE_IDS.canvas);
   const open = useCanvasPanelOpen(channelId);
@@ -39,12 +33,6 @@ export function ChannelCanvasButton({ channelId, className }: { channelId: Id; c
   );
 }
 
-/**
- * Side panel with the canvas, shown while the header button is on (full screen on phones).
- * Mount as the last child of the channel view's flex row:
- *
- *   <ChannelCanvasDock channelId={channel.id} channelName={channel.name} />
- */
 export function ChannelCanvasDock({ channelId, channelName }: { channelId: Id; channelName?: string }) {
   const enabled = useFeature(PREVIEW_FEATURE_IDS.canvas);
   const open = useCanvasPanelOpen(channelId);
@@ -65,13 +53,11 @@ export function ChannelCanvasDock({ channelId, channelName }: { channelId: Id; c
   );
 }
 
-/** /canvas/$channelId: the canvas as a full page. */
 export function CanvasPage() {
   const { channelId } = useParams({ strict: false }) as { channelId: string };
   const enabled = useFeature(PREVIEW_FEATURE_IDS.canvas);
   const state = useFeatureState(PREVIEW_FEATURE_IDS.canvas);
   const orgOff = state ? !state.orgEnabled : false;
-  // the page replaces the side panel
   useEffect(() => {
     if (canvasPanel.isOpen(channelId)) canvasPanel.set(null);
   }, [channelId]);

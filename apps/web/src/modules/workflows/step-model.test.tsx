@@ -4,8 +4,6 @@ import type { JsonObject, ProviderInfo } from '@hive/contracts';
 import type { HiveFlowNode } from './graph-utils';
 import type { Catalog } from './types';
 
-/** PLQ-539: the provider and model pickers of an agent step (no free-text model any more). */
-
 const providers = [
   {
     id: 'claude',

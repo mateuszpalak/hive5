@@ -5,7 +5,6 @@ import type { TaskActivity } from './types';
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')) }));
 const { activityText, PRIORITY_LABEL, relativeTime } = await import('./format');
 
-// PLQ-478: the tasks module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 const activity = (kind: string, data: Record<string, unknown>) => ({ kind, data }) as unknown as TaskActivity;

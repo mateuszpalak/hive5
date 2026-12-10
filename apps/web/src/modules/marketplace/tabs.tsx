@@ -13,11 +13,9 @@ export interface MarketplaceTabDef {
   id: MarketplaceTab;
   label: string;
   icon: ReactNode;
-  /** installed items with an update */
   count?: number;
 }
 
-/** The catalog's categories (All, one per kind, Installed, Mine): the tabs of the Marketplace screen (D59). */
 export function useMarketplaceTabs(): MarketplaceTabDef[] {
   const installations = useInstallations();
   const updates = installations.data?.filter((i) => i.updateAvailable).length ?? 0;

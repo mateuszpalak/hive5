@@ -1,10 +1,6 @@
-//! Small helpers shared by all modules: timestamps, ids, JSON shortcuts.
-
 use serde_json::{Map, Value};
 use time::OffsetDateTime;
 
-/// ISO-8601 UTC timestamp with millisecond precision (`2026-01-02T03:04:05.678Z`), the same
-/// format JavaScript's `Date.prototype.toISOString` produces.
 pub fn now_iso() -> String {
     iso(OffsetDateTime::now_utc())
 }
@@ -14,7 +10,6 @@ pub fn iso(t: OffsetDateTime) -> String {
     format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", t.year(), u8::from(t.month()), t.day(), t.hour(), t.minute(), t.second(), t.millisecond())
 }
 
-/// Epoch seconds → ISO timestamp.
 pub fn iso_from_epoch_secs(secs: f64) -> Option<String> {
     if !secs.is_finite() || secs <= 0.0 {
         return None;
@@ -23,7 +18,6 @@ pub fn iso_from_epoch_secs(secs: f64) -> Option<String> {
     OffsetDateTime::from_unix_timestamp_nanos(nanos).ok().map(iso)
 }
 
-/// Parse an ISO-8601 timestamp (RFC 3339).
 pub fn parse_iso(s: &str) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()
 }
@@ -32,7 +26,6 @@ pub fn now_unix_ms() -> i64 {
     (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64
 }
 
-/// Short random id with a prefix (`a_1b2c3d4e`).
 pub fn short_id(prefix: &str) -> String {
     let u = uuid::Uuid::new_v4().simple().to_string();
     format!("{prefix}{}", &u[..12])
@@ -50,7 +43,6 @@ pub fn str_field<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
 
-/// Truncate a string to at most `max` characters (not bytes), never splitting a char.
 pub fn truncate_chars(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
@@ -58,7 +50,6 @@ pub fn truncate_chars(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
-/// Keep the last `max` bytes of a byte buffer (stderr ring), cutting at a UTF-8 boundary.
 pub fn tail_utf8(bytes: &[u8], max: usize) -> String {
     let start = bytes.len().saturating_sub(max);
     let mut s = String::from_utf8_lossy(&bytes[start..]).into_owned();

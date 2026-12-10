@@ -10,11 +10,6 @@ import { knowledgeMessages } from './messages';
 
 const { t: tr } = knowledgeMessages;
 
-/**
- * PLQ-634: rules from the marketplace for one project. The marketplace installs for the whole org;
- * for a project the rule's text is added as a project rule (a copy, editable, not updated by the
- * marketplace). Rules the org already has are marked: they are switched on or off per project below.
- */
 export function MarketplaceRulesDialog({
   open,
   onClose,

@@ -18,7 +18,6 @@ import {
   type Message,
 } from './index';
 
-// every catalog of the app: `messages.ts` / `*.messages.ts` anywhere under src (modules included)
 import.meta.glob(['../../**/messages.ts', '../../**/*.messages.ts'], { eager: true });
 
 const placeholders = (m: Message | undefined): string[] => {

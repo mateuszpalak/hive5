@@ -1,10 +1,5 @@
 import { diffArrays, diffLines } from 'diff';
 
-/**
- * Text helpers of the channel canvas: line diff for the revision history and a three-way line
- * merge for "Merge manually" after a save conflict. Pure (unit tested in canvas.test.ts).
- */
-
 export type DiffRow = { kind: 'same' | 'add' | 'del'; text: string };
 
 const splitLines = (text: string): string[] => {
@@ -14,7 +9,6 @@ const splitLines = (text: string): string[] => {
   return lines;
 };
 
-/** Line diff `before` → `after` as rows (deletions before additions). */
 export function lineDiff(before: string, after: string): DiffRow[] {
   const rows: DiffRow[] = [];
   for (const change of diffLines(before.replace(/\r\n?/g, '\n'), after.replace(/\r\n?/g, '\n'))) {
@@ -34,10 +28,6 @@ export function diffCounts(rows: DiffRow[]): { added: number; removed: number } 
   return { added, removed };
 }
 
-/**
- * Collapse long unchanged stretches to `context` lines around changes; a collapsed stretch is
- * returned as `{ kind: 'gap', count }`.
- */
 export function collapseRows(rows: DiffRow[], context = 3): (DiffRow | { kind: 'gap'; count: number })[] {
   const keep = new Array<boolean>(rows.length).fill(false);
   rows.forEach((r, i) => {
@@ -58,7 +48,6 @@ export function collapseRows(rows: DiffRow[], context = 3): (DiffRow | { kind: '
 }
 
 interface Edit {
-  /** replaced base lines [start, end) */
   start: number;
   end: number;
   lines: string[];
@@ -100,14 +89,9 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, 
 
 export interface MergeResult {
   text: string;
-  /** number of conflicting regions (marked with <<<<<<< / ======= / >>>>>>>) */
   conflicts: number;
 }
 
-/**
- * Three-way line merge: changes made only on one side are taken, identical changes once,
- * overlapping different changes become a conflict block with both versions.
- */
 export function threeWayMerge(base: string, mine: string, theirs: string, labels: { mine: string; theirs: string }): MergeResult {
   const b = splitLines(base);
   const tagged = [...editsOf(b, splitLines(mine)).map((e) => ({ ...e, side: 'mine' as const })), ...editsOf(b, splitLines(theirs)).map((e) => ({ ...e, side: 'theirs' as const }))].sort(
@@ -118,7 +102,6 @@ export function threeWayMerge(base: string, mine: string, theirs: string, labels
   let pos = 0;
   let i = 0;
   while (i < tagged.length) {
-    // a cluster of edits that overlap or touch (adjacent changes of both sides conflict, as in git)
     const first = tagged[i]!;
     let start = first.start;
     let end = first.end;
@@ -149,7 +132,6 @@ export function threeWayMerge(base: string, mine: string, theirs: string, labels
   return { text: out.length ? `${out.join('\n')}\n` : '', conflicts };
 }
 
-/** Does the text still contain conflict markers of `threeWayMerge`? */
 export function hasConflictMarkers(text: string): boolean {
   return /^<<<<<<< .*$[\s\S]*?^=======$[\s\S]*?^>>>>>>> .*$/m.test(text);
 }

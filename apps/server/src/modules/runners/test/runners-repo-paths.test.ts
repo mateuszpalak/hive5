@@ -23,12 +23,6 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-455 (D36): device runs get the routed repository (`RunnerJob.repo`). The device maps it to a
- * local path; the server never sends a non-primary repository to a device that only knows the
- * per-project path, and a run with only a project of several repositories does not pick one.
- */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;

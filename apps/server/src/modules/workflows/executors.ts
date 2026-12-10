@@ -35,7 +35,6 @@ import { multiReviewStep } from './multi-review.ts';
 import { parseCriteriaChecklist } from './gate-rules.ts';
 import { extraDeciders, loadRuleLevels, memberMaps, resolveCiTarget, resolveCiTargetRepo } from './gates.ts';
 
-/** Everything an executor gets for one step attempt. */
 export interface ExecContext {
   ctx: ModuleContext;
   run: RunRow;
@@ -43,24 +42,15 @@ export interface ExecContext {
   idx: GraphIndex;
   node: WorkflowNode;
   step: StepRow;
-  /** node config with {{variables}} rendered */
   input: JsonObject;
-  /** run scope (context, steps, artifacts, task …) */
   scope: Record<string, unknown>;
   signal: AbortSignal;
-  /**
-   * Idempotency key of this step's side effect (`<runId>:<nodeId>:<attempt>`). An attempt that
-   * re-runs an interrupted step inherits the key of the interrupted attempt.
-   */
   idempotencyKey: string;
-  /** the key was inherited: the effect may already exist: check before acting */
   recovered: boolean;
   log(line: string): void;
   setMeta(meta: JsonObject): Promise<void>;
-  /** register a cancel hook (called when the run is cancelled / step interrupted) */
   onCancel(fn: () => void | Promise<void>): void;
   saveArtifact(input: { name: string; title: string; body: string; docType?: KnowledgeDocType }): Promise<WorkflowArtifact>;
-  /** v3: (re)evaluate and store the rules card of a gate opened by this step */
   refreshGate?(approvalId: Id): Promise<void>;
 }
 
@@ -105,7 +95,6 @@ export interface ArtifactSpec {
   docType: KnowledgeDocType;
 }
 
-/** `artifact: "name" | true | { name | key, title?, type? }` (catalog workflows use `key` + knowledge `type`). */
 export function artifactSpec(input: JsonObject, node: WorkflowNode): ArtifactSpec | null {
   const a = input['artifact'];
   if (!a) return null;
@@ -120,19 +109,13 @@ export function artifactSpec(input: JsonObject, node: WorkflowNode): ArtifactSpe
   return null;
 }
 
-/**
- * Agents end their answer with a ```json block (skill convention); its fields become step output
- * fields (`nodes.review.output.verdict`). Returns null when there is no parseable trailing object.
- */
 export function extractJsonBlock(text: string): JsonObject | null {
   const blocks = [...text.matchAll(/```(?:json|JSON)?\s*\n([\s\S]*?)```/g)];
   for (let i = blocks.length - 1; i >= 0; i--) {
     try {
       const v = JSON.parse(blocks[i]![1]!.trim()) as unknown;
       if (v && typeof v === 'object' && !Array.isArray(v)) return v as JsonObject;
-    } catch {
-      // not JSON: try the previous block
-    }
+    } catch {}
   }
   const trimmed = text.trim();
   const brace = trimmed.lastIndexOf('\n{');
@@ -147,8 +130,6 @@ export function extractJsonBlock(text: string): JsonObject | null {
   return null;
 }
 
-// start / end / condition
-
 export const startExecutor: Executor = async (ec) => ({ status: 'succeeded', output: { context: ec.run.context } });
 
 export const endExecutor: Executor = async (ec) => {
@@ -158,7 +139,6 @@ export const endExecutor: Executor = async (ec) => {
 };
 
 export const conditionExecutor: Executor = async (ec) => {
-  // evaluated against the raw config (not the rendered one) so `{{x}}` inside the expression is parsed as a path
   const expr = s(ec.node.config['expression']);
   if (!expr) return { status: 'failed', error: 'Missing condition expression' };
   try {
@@ -190,7 +170,6 @@ export function describeEvent(ev: AgentRunEvent): string | null {
   }
 }
 
-/** Latest rejection comment in the run (fed back to agents re-running after a rejected gate). */
 function lastRejection(scope: Record<string, unknown>): string | null {
   const r = scope['lastRejection'];
   if (r && typeof r === 'object' && typeof (r as Record<string, unknown>)['comment'] === 'string') return (r as Record<string, string>)['comment'] || null;
@@ -214,11 +193,6 @@ export function buildAgentPrompt(ec: Pick<ExecContext, 'input' | 'scope' | 'step
   return parts.join('\n\n');
 }
 
-/**
- * Agent step handled by a remote A2A agent (`config.remoteAgentId` or `config.remoteAgent: <slug>`):
- * the rendered instruction goes to the peer as the run's principal; `completed` → step output,
- * `input-required` → "Review manually" (the peer needs more information), anything else → failed.
- */
 async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string }): Promise<StepOutcome> {
   const a2a = ec.ctx.services.optional('a2a');
   if (!a2a) return { status: 'failed', error: 'The A2A module is unavailable; the remote agent cannot be called' };
@@ -227,7 +201,6 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
   if (!remote.enabled) return { status: 'failed', error: `Remote agent ${remote.name} is turned off` };
   const actingUserId = ec.run.actingUserId;
   if (!actingUserId) {
-    // PLQ-414: an event / schedule start pays from the workflow author, never from the org owner
     return { status: 'failed', error: 'No person whose limit the agent can use: the workflow author is no longer a member of the organization. Run the workflow by hand or change the author.' };
   }
   ec.log(`Sending the task to the remote agent ${remote.name} (A2A)`);
@@ -266,37 +239,14 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
   return { status: 'failed', error: task.error ?? `Remote agent ${remote.name} ended the task with the state ${task.state}`, output: base };
 }
 
-/**
- * Provenance of an agent step (PLAN §15.1 p.3b): kind `workflow`, source = the run. The step acts
- * with the owner's authority only when the run itself does: a run started by a webhook, an
- * event or a third person never does. Where such a step runs is `stepRunner` (D60).
- */
 export function agentStepAuthority(run: Pick<RunRow, 'id' | 'provenance'>): RunProvenance {
   return { kind: 'workflow', sourceId: run.id, onBehalfOfOwner: provenanceHasOwnerAuthority(run.provenance) };
 }
 
-/** started by an event, a schedule, a webhook or without the owner's authority (D60, b1) */
 export function isUnattendedRun(run: Pick<RunRow, 'provenance' | 'startedByKind'>): boolean {
   return isUnattendedProvenance(run.provenance) || run.startedByKind === 'system';
 }
 
-/**
- * PLQ-574 (D60, b2 with b1): where an agent step runs.
- *
- * - a handed-off step: the executor's choice (they accepted it, so it is attended);
- * - a run started by hand with the owner's authority: no choice, so the payer's preferred device
- *   decides (D60 d1). D65: a step no longer names a device; a stored `runner` of an older
- *   definition is ignored (it may name the author's device, which another starter cannot use, c1);
- * - an unattended run (event, schedule, webhook, or no owner authority): the workflow's "Where to
- *   run" on the author's (payer's) devices through `resolveRunRunner` (start `unattended`, queue
- *   `workflow`): a device with a working sandbox and the network restriction, never the
- *   organization server (the transitional server mode has neither, so it never takes such a run).
- *   No such device online: a hold (`waiting` up to 24 h, or `blocked`). Still no owner authority
- *   (D5): only the place changes.
- *
- * A step that waited before (a device came online, `runnerDeadline` in its meta) keeps the first
- * deadline, so waking up does not restart the 24 h.
- */
 export async function stepRunner(
   ec: Pick<ExecContext, 'ctx' | 'run' | 'step' | 'input'>,
   handedOff: { runnerTarget?: string } | null,
@@ -313,19 +263,12 @@ export async function stepRunner(
   if (placed.kind === 'run') return { ok: true, runnerTarget: placed.runnerTarget, unattended: true };
   const hold = placed.hold;
   if (hold.state !== 'waiting') return { ok: false, hold };
-  // a1: the wait keeps the deadline of the first attempt; past it, the step is blocked
   const first = typeof ec.step.meta['runnerDeadline'] === 'string' ? ec.step.meta['runnerDeadline'] : null;
   const coalesced = typeof ec.step.meta['runnerCoalesced'] === 'number' ? ec.step.meta['runnerCoalesced'] : 0;
   if (first && new Date(first).getTime() <= Date.now()) return { ok: false, hold: { state: 'blocked', reason: 'timeout', deviceId: hold.deviceId } };
   return { ok: false, hold: { ...hold, ...(first ? { deadline: new Date(first).toISOString() } : {}), ...(coalesced ? { coalesced } : {}) } };
 }
 
-/**
- * PLQ-574 (D60, a1): park an agent step without a runner. The step is `blocked` with
- * `runnerHold` (meta and output: the run page shows it with "Hand off…"); a device of the payer
- * coming online starts it again (`WorkflowEngine.resumeRunnerHolds`), the sweep turns a passed
- * deadline into `blocked` (`timeout`). A blocked hold tells the payer on the Notice Island.
- */
 export async function parkForRunner(ec: Pick<ExecContext, 'ctx' | 'run' | 'node' | 'workflowName' | 'log'>, hold: RunnerHold): Promise<StepOutcome> {
   const payerId = ec.run.actingUserId;
   ec.log(describeRunnerHold(hold));
@@ -334,7 +277,6 @@ export async function parkForRunner(ec: Pick<ExecContext, 'ctx' | 'run' | 'node'
   return { status: 'blocked', output: info, meta: info };
 }
 
-/** The payer's Notice Island entry for a step that cannot run on any of their devices (a1). */
 export async function notifyRunnerBlocked(ctx: ModuleContext, input: { runId: Id; payerId: Id; title: string; hold: RunnerHold }): Promise<void> {
   if (input.hold.state !== 'blocked') return;
   try {
@@ -344,7 +286,6 @@ export async function notifyRunnerBlocked(ctx: ModuleContext, input: { runId: Id
       {
         notification: {
           id: crypto.randomUUID(),
-          // waiting for a person (hand off, add a device): the Notice Island keeps it until handled
           kind: 'approval',
           title: renderServerMessage(locale, sm('notify.workflowNoRunner', { title: input.title.slice(0, 200) })),
           body: renderServerMessage(locale, sm(`runnerHold.${input.hold.reason}`)),
@@ -359,12 +300,10 @@ export async function notifyRunnerBlocked(ctx: ModuleContext, input: { runId: Id
   }
 }
 
-/** The stored hold of a step (meta), or null. */
 export function stepRunnerHold(step: Pick<StepRow, 'meta'>): RunnerHold | null {
   return parseRunnerHold(step.meta['runnerHold']);
 }
 
-/** `context.stepExecutors[nodeId]` set by an accepted handoff (WorkflowsService.handoffStep) */
 export function stepExecutor(context: JsonObject, nodeId: string): { executorUserId: Id; runnerTarget?: string; maxTurns?: number } | null {
   const all = context['stepExecutors'];
   if (!all || typeof all !== 'object' || Array.isArray(all)) return null;
@@ -379,10 +318,6 @@ export function stepExecutor(context: JsonObject, nodeId: string): { executorUse
   };
 }
 
-/**
- * PLQ-540 / PLQ-541 (D52): the step's reviewers. `reviewers` absent = the agent's setting
- * (undefined), `[]` = no reviewer rule (null), otherwise 1 to 3 specs.
- */
 export function stepReviewers(input: JsonObject): { ok: true; specs: ReviewerSpec[] | null | undefined } | { ok: false; error: string } {
   const raw = input['reviewers'];
   if (raw === undefined || raw === null) return { ok: true, specs: undefined };
@@ -392,11 +327,6 @@ export function stepReviewers(input: JsonObject): { ok: true; specs: ReviewerSpe
   return parsed.success ? { ok: true, specs: parsed.data } : { ok: false, error: `The step reviewers are not valid (at most ${MAX_REVIEWERS})` };
 }
 
-/**
- * PLQ-540 (D52): who wrote the code a review step looks at: the step named in `authorStep`, else
- * every earlier finished agent step that worked in the task worktree and is not a review step
- * itself. Each contributes the provider / model its run used (PLQ-539 step output).
- */
 export function stepAuthors(ec: Pick<ExecContext, 'input' | 'scope' | 'idx' | 'node'>): AuthorModel[] {
   const steps = (ec.scope['steps'] ?? {}) as Record<string, Record<string, unknown> | undefined>;
   const of = (nodeId: string): AuthorModel | null => {
@@ -420,15 +350,6 @@ export function stepAuthors(ec: Pick<ExecContext, 'input' | 'scope' | 'idx' | 'n
   return out;
 }
 
-/**
- * PLQ-561 (D57): the "Decide and report" request for an agent run of this step, from the workflow
- * run's mode (`request` undefined: `ask`). `flowId` is the workflow run, so its decisions form one flow.
- * `planStop`: this run may take the flow's one "plan first" stop (claimed once per workflow run).
- * A step handed off to another person asks: that person did not switch the mode on and now pays.
- * PLQ-561 PR 7: before the agent run(s) start, the flow budget is checked (`checkFlowBudget`, the
- * step counts as `startingRuns` runs); a reached limit parks the step (`blocked`, `meta.flowBudgetParked`)
- * until the payer or an admin decides (`agent.flow_budget.decided`).
- */
 export async function stepLongFlow(
   ec: Pick<ExecContext, 'ctx' | 'run' | 'log'>,
   opts: { planStop: boolean; executorUserId?: Id | null; startingRuns?: number; providers?: string[] },
@@ -458,7 +379,6 @@ export async function stepLongFlow(
     }
   }
   const planStop = opts.planStop && longFlow.settings.planFirstAtStart ? await store.claimPlanStop(ec.ctx.db, ec.run.id) : false;
-  // PLQ-561 part 6: a revision run counts in the flow of the run it revises
   return { ok: true, request: stepLongFlowRequest(flowIdOf(ec.run), longFlow, planStop) };
 }
 
@@ -478,18 +398,15 @@ export const agentExecutor: Executor = async (ec) => {
   const prompt = buildAgentPrompt(ec);
   const reviewerRule = stepReviewers(ec.input);
   if (!reviewerRule.ok) return { status: 'failed', error: reviewerRule.error };
-  // the step's reviewers, else the agent's setting; several → one run per reviewer (PLQ-541)
   const reviewers = reviewerRule.specs === undefined ? (agent.reviewModels ?? []) : (reviewerRule.specs ?? []);
   const singleReviewer: ReviewerSpec | null | undefined = reviewerRule.specs === undefined ? undefined : (reviewerRule.specs?.[0] ?? null);
   const authorModels = reviewers.length ? stepAuthors(ec) : [];
-  // runner per step (PLAN §4a), or the executor of an accepted handoff (PLAN §5a)
   const handedOff = stepExecutor(ec.run.context, ec.node.id);
   const authority = agentStepAuthority(ec.run);
   if (handedOff) ec.log('Another person runs the step (handoff)');
   if (!authority.onBehalfOfOwner) {
     ec.log(`Run started without the owner permissions (${describeProvenance(ec.run.provenance)}); the agent runs with the least permissions`);
   }
-  // PLQ-574 (D60): an unattended start runs on the author's device chosen in "Where to run"
   const placed = await stepRunner(ec, handedOff);
   if (!placed.ok) return parkForRunner(ec, placed.hold);
   const runnerTarget = placed.runnerTarget;
@@ -516,8 +433,6 @@ export const agentExecutor: Executor = async (ec) => {
       await sleep(Math.min(2000 * attempt, 10_000), ec.signal);
     }
     ec.log(`Starting the agent ${agent.name}`);
-    // retries inside one step attempt are new agent runs; a recovered attempt re-attaches to the
-    // agent run of the interrupted one (same key) when the agents module still has it running
     const agentKey = attempt === 0 ? ec.idempotencyKey : `${ec.idempotencyKey}#${attempt + 1}`;
     const handle = await agents.runAgent(agent.id, {
       prompt,
@@ -533,7 +448,6 @@ export const agentExecutor: Executor = async (ec) => {
         ...(authorModels.length ? { authorModels } : {}),
         ...(s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? { workspace: s(ec.input['workspace']) as 'none' | 'task_worktree' } : {}),
       },
-      // PLQ-539: the step may run the agent on another provider / model (checked by the agents module)
       ...(s(ec.input['provider']) ? { provider: s(ec.input['provider']) } : {}),
       ...(s(ec.input['model']) ? { model: s(ec.input['model']) } : {}),
       ...(singleReviewer !== undefined ? { reviewer: singleReviewer } : {}),
@@ -567,8 +481,6 @@ export const agentExecutor: Executor = async (ec) => {
     if (res.status === 'succeeded') {
       const result = res.result ?? '';
       const fields = extractJsonBlock(result) ?? {};
-      // PLQ-539: which provider and model produced the step's result (e.g. the author of a change
-      // that a later review step compares against); the run's own fields win over the agent's JSON
       const output: JsonObject = {
         ...fields,
         result,
@@ -577,7 +489,6 @@ export const agentExecutor: Executor = async (ec) => {
         agentName: agent.name,
         provider: handle.provider ?? agent.provider,
         model: handle.provider !== undefined ? (handle.model ?? null) : agent.model,
-        // PLQ-540: how the reviewer model was chosen (steps with a reviewer rule)
         ...(handle.reviewer ? { reviewer: handle.reviewer as unknown as JsonObject } : {}),
       };
       const spec = artifactSpec(ec.input, ec.node);
@@ -589,8 +500,6 @@ export const agentExecutor: Executor = async (ec) => {
     }
     lastError = res.error ?? `The agent finished with the status ${res.status}`;
     if (res.status === 'cancelled') break;
-    // PLQ-414: the payer has no account / no limit left: no fallback, no retries on the same
-    // account: the step waits for "Hand off…" (WorkflowsService.handoffStep resumes it)
     const blocked = res.status === 'failed' ? payerBlockReason(res.error) : null;
     if (blocked) {
       const payerId = handedOff?.executorUserId ?? actingUserId;
@@ -604,19 +513,12 @@ export const agentExecutor: Executor = async (ec) => {
   return { status: 'failed', error: lastError };
 };
 
-// decision (PLQ-561, D57): an advisory decision point, never a gate
-
 export interface DecisionRecommendation {
   key: ChoiceKey;
   reason: string;
   impact: AgentDecisionImpact;
 }
 
-/**
- * The agent's pick from the trailing JSON block of its answer (`{ "choice": "A", "reason": "…",
- * "impact": "reversible" }`). Null when it names no option or gives no reason. Agent output is
- * data: only a known option key (or an option's exact label) is accepted.
- */
 export function parseRecommendation(text: string, options: DecisionOption[]): DecisionRecommendation | null {
   const block = extractJsonBlock(text);
   if (!block) return null;
@@ -652,7 +554,6 @@ export function buildDecisionPrompt(input: { workflowName: string; nodeLabel: st
   return lines.join('\n');
 }
 
-/** The agent that recommends: the node's agent, else the agent of the step that led here. */
 async function decisionAgent(ec: ExecContext, agents: { getAgent(id: Id): Promise<Agent | null>; getAgentBySlug(orgId: Id, slug: string): Promise<Agent | null> }): Promise<Agent | null> {
   const id = s(ec.input['agentId']);
   const slug = s(ec.input['agentSlug']);
@@ -685,10 +586,8 @@ export const decisionExecutor: Executor = async (ec) => {
   const actingUserId = ec.run.actingUserId;
   if (!actingUserId) return waitForPerson('No person whose account the agent could use: waiting for a person to choose');
   const authority = agentStepAuthority(ec.run);
-  // PLQ-574 (D60): an unattended start asks the agent on the author's device; without one a person chooses
   const placed = await stepRunner(ec, null);
   if (!placed.ok) return waitForPerson(`${describeRunnerHold(placed.hold)}: waiting for a person to choose`, { runnerHold: placed.hold as unknown as JsonObject });
-  // the pick is not work: it never takes the flow's "plan first" stop
   const mode = decides ? await stepLongFlow(ec, { planStop: false, providers: [agent.provider] }) : ({ ok: true, request: undefined } as const);
   if (!mode.ok) return mode.outcome;
   const longFlow = mode.request;
@@ -727,7 +626,6 @@ export const decisionExecutor: Executor = async (ec) => {
   const chosen = options.find((o) => o.key === rec.key)!;
   const withRec: JsonObject = { ...agentInfo, recommendation: { key: rec.key, label: chosen.label, reason: rec.reason, impact: rec.impact } };
   if (!decides) return waitForPerson(`The agent recommends ${chosen.key}. ${chosen.label}: waiting for a person to choose`, withRec);
-  // D57: an irreversible choice is never decided by the agent; its estimate only makes things stricter
   if (rec.impact === 'irreversible') return waitForPerson('The agent marked the choice as irreversible, so a person decides', withRec);
   if (!longFlow) return waitForPerson('"Decide and report" is off for this step: waiting for a person to choose', withRec);
   if (!agents.recordDecision) return waitForPerson('The agents module cannot record decisions: waiting for a person to choose', withRec);
@@ -756,27 +654,18 @@ export const decisionExecutor: Executor = async (ec) => {
   }
 };
 
-// action (app plugins + built-in hive.* actions)
-
-/** Runs an action of an installed app (marketplace decrypts the settings and loads the plugin). */
 async function runAppAction(ec: ExecContext, action: string, params: JsonObject): Promise<JsonObject> {
   const marketplace = ec.ctx.services.optional('marketplace');
   if (!marketplace) throw new Error('The Marketplace is unavailable; the app action cannot be run');
-  // the key travels as a parameter: plugins that know it mark the effect (older versions drop it)
   return marketplace.runAppAction({ orgId: ec.run.orgId, action, input: { ...params, idempotencyKey: ec.idempotencyKey } });
 }
 
-/** `AppPlugin.actionChecks` (plugin-sdk v2). */
 type CheckablePlugin = Pick<AppPlugin, 'actionChecks'>;
 
 function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * Ask the app whether the action attempt with `key` already happened (comment with the hidden
- * marker, PR from the branch, Linear comment with the derived id …).
- */
 export async function checkAppAction(ctx: ModuleContext, orgId: Id, action: string, params: JsonObject, key: string): Promise<ActionCheckResult> {
   const slug = action.split('.')[0] ?? '';
   const marketplace = ctx.services.optional('marketplace');
@@ -824,7 +713,6 @@ function asActor(v: unknown, run: RunRow, scope?: Record<string, unknown>, admin
   return null;
 }
 
-/** Create a task once per key (a re-run after a crash finds the task instead of duplicating it). */
 function createTaskOnce(tasks: TasksService, input: CreateTaskInput, key: string, actor: Actor): Promise<{ task: Task; reused: boolean }> {
   return tasks.createTaskDeduped({ ...input, dedupeKey: key }, actor);
 }
@@ -833,16 +721,11 @@ interface BuiltinAction {
   description: string;
   params: string[];
   run(ec: ExecContext, p: JsonObject): Promise<StepOutcome>;
-  /**
-   * Recovery check (see checkAppAction). Missing = the effect cannot be verified → needs_review.
-   * Actions that are harmless to repeat answer `not_found`.
-   */
   check?(ctx: ModuleContext, run: RunRow, p: JsonObject, key: string): Promise<ActionCheckResult>;
 }
 
 const SAFE_TO_REPEAT = async (): Promise<ActionCheckResult> => ({ status: 'not_found' });
 
-/** Built-in actions that need no app plugin. */
 export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
   'hive.post_message': {
     description: 'Send a message to a chat channel',
@@ -882,7 +765,6 @@ export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
           ...(['none', 'low', 'medium', 'high', 'urgent'].includes(s(p['priority'])) ? { priority: s(p['priority']) as 'low' } : {}),
           links: [{ kind: 'workflow_run', runId: ec.run.id }],
         },
-        // an explicit key reuses an open task across runs; otherwise the step key (one task per attempt)
         s(p['dedupeKey']) || `workflow:${ec.idempotencyKey}`,
         { kind: 'system' },
       );
@@ -910,7 +792,6 @@ export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
       const task = await tasks.updateTask(taskId, patch, { kind: 'system' });
       return { status: 'succeeded', output: { taskId: task.id, status: task.status } };
     },
-    // setting the same values again is harmless
     check: SAFE_TO_REPEAT,
   },
   'hive.set': {
@@ -960,12 +841,10 @@ export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
       );
       return { status: 'succeeded', output: { notified: ids } };
     },
-    // a repeated notification is harmless
     check: SAFE_TO_REPEAT,
   },
 };
 
-/** Recovery check for any action node (built-in or app). */
 export async function checkActionEffect(ctx: ModuleContext, run: RunRow, action: string, params: JsonObject, key: string): Promise<ActionCheckResult> {
   const builtin = BUILTIN_ACTIONS[action];
   if (builtin) {
@@ -995,8 +874,6 @@ export const actionExecutor: Executor = async (ec) => {
   if (!action) return { status: 'failed', error: 'No action chosen' };
   const params = actionParams(ec.input);
   const builtin = BUILTIN_ACTIONS[action];
-  // PLQ-561 part 6 (D57): in a revision run an action that already had its effect in an earlier run
-  // of the flow does not run on its own: a person decides ("Run again" = Retry, or "Mark as done")
   if (ec.run.revisionOf && !ec.recovered) {
     const earlier = await repeatedEffect(ec.ctx.db, ec.run, ec.node.id, action);
     if (earlier) {
@@ -1015,21 +892,16 @@ export const actionExecutor: Executor = async (ec) => {
       ec.log(`Retrying the action (${attempt + 1}/${retries + 1})`);
       await sleep(Math.min(2000 * attempt, 10_000), ec.signal);
     }
-    // the effect may exist already (re-run after a crash, or a failed call that actually went
-    // through, e.g. a timeout): look for it first when the integration can tell
     if (ec.recovered || attempt > 0) {
       const found = await checkActionEffect(ec.ctx, ec.run, action, params, ec.idempotencyKey);
       if (found.status === 'found') {
         ec.log(`Action ${action} was already done (key ${ec.idempotencyKey}); not repeating it`);
         return { status: 'succeeded', output: await withArtifact(ec, { ...found.output, idempotent: true }) };
       }
-      // unknown on a recovered attempt: recovery or a person (Retry after review) decided to run it
       if (found.status === 'unknown' && ec.recovered && attempt === 0) ec.log(`Cannot check the effect: ${found.reason}`);
     }
     try {
       ec.log(`Action ${action}`);
-      // durable marker: after a crash past this point the side effect may already have happened,
-      // so recovery must not blindly run the action again (see engine.recover)
       await ec.setMeta({ actionStartedAt: new Date().toISOString(), actionAttempt: attempt + 1 });
       if (builtin) {
         const out = await builtin.run(ec, params);
@@ -1077,10 +949,6 @@ export function rejectPathExists(idx: GraphIndex, nodeId: string): boolean {
   });
 }
 
-/**
- * Chat DMs need two participants: the approval request goes to the DM between the approver and the
- * person who started the run, or (when they are the same person) the agent that did the work.
- */
 export function dmPeer(ec: Pick<ExecContext, 'run' | 'scope'>, approverId: Id): { kind: 'user' | 'agent'; id: Id } | null {
   const starter = ec.run.startedByKind === 'user' ? ec.run.startedById : ec.run.actingUserId;
   if (starter && starter !== approverId) return { kind: 'user', id: starter };
@@ -1100,7 +968,6 @@ export const approvalExecutor: Executor = async (ec) => {
   const mode = ec.input['mode'] === 'all' ? 'all' : 'any';
   const minRaw = num(ec.input['minApprovals'], 0);
   const minApprovals = minRaw > 1 ? Math.min(Math.floor(minRaw), approverIds.length) : null;
-  // v3 (PLAN §15.1 p.12): rule levels are snapshotted: the run keeps the rules its gate opened with
   const ruleLevels = await loadRuleLevels(ec.ctx.db, ec.run, ec.input);
   const { roles } = await memberMaps(ec.ctx, ec.run.orgId);
   const deciderIds = extraDeciders(approverIds, ruleLevels, roles);
@@ -1125,7 +992,6 @@ export const approvalExecutor: Executor = async (ec) => {
   if (ec.refreshGate) {
     await ec.refreshGate(approval.id).catch((err: unknown) => ec.ctx.log.warn({ err, runId: ec.run.id }, 'gate rules evaluation failed'));
   }
-  // required people / role holders decide too: they get the same request
   const notifyIds = [...new Set([...approverIds, ...deciderIds])];
 
   const link = `/workflows/runs/${ec.run.id}`;
@@ -1134,7 +1000,6 @@ export const approvalExecutor: Executor = async (ec) => {
     { runId: ec.run.id, nodeId: ec.node.id, approverIds: notifyIds, title, criteria },
     { audience: [{ users: notifyIds }, { topic: `workflow.run:${ec.run.id}` }] },
   );
-  // PLQ-485 (D42): each approver gets the notification and the DM in their own language
   for (const userId of notifyIds) {
     const locale = await ec.ctx.identity.localeOf(userId);
     await ec.ctx.bus.emit(
@@ -1153,7 +1018,6 @@ export const approvalExecutor: Executor = async (ec) => {
     );
   }
 
-  // chat DM to every approver (best effort)
   const chat = ec.ctx.services.optional('chat');
   if (chat) {
     const url = `${ec.ctx.config.baseUrl.replace(/\/$/, '')}${link}`;
@@ -1200,7 +1064,6 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
     return { status: 'blocked', output: { title, instruction } };
   }
   const link = `${ec.ctx.config.baseUrl.replace(/\/$/, '')}/workflows/runs/${ec.run.id}`;
-  // one task per step attempt even when the step is re-run after a crash
   const { task } = await createTaskOnce(
     tasks,
     {
@@ -1216,12 +1079,10 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
     `workflow:${ec.idempotencyKey}`,
     { kind: 'system' },
   );
-  // PLQ-608: the assignee takes part in the run (reads the run page, `participants.ts`)
   const assigneeMeta: JsonObject = assignee?.kind === 'user' ? { assigneeId: assignee.id } : {};
   await ec.setMeta({ taskId: task.id, ...assigneeMeta });
   ec.log(`Created the task #${task.number}: ${task.title}`);
   if (assignee?.kind === 'user') {
-    // PLQ-485 (D42): in the assignee's language
     const locale = await ec.ctx.identity.localeOf(assignee.id);
     await ec.ctx.bus.emit(
       'notification',
@@ -1252,11 +1113,9 @@ export const EXECUTORS: Record<WorkflowNode['kind'], Executor> = {
   decision: decisionExecutor,
 };
 
-/** Render a node config against the scope (stored as the step input). */
 export function renderInput(node: WorkflowNode, scope: Record<string, unknown>): { input: JsonObject; missing: string[]; errors: string[] } {
   const report = { missing: [] as string[], errors: [] as string[] };
   const cfg = { ...node.config };
-  // conditions are evaluated raw (see conditionExecutor)
   if (node.kind === 'condition') return { input: cfg, ...report };
   const input = renderDeep(cfg, scope, report) as JsonObject;
   return { input, ...report };

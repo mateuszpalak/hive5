@@ -3,7 +3,6 @@ import { loadConfig, loadDotEnv, scrubSecretsFromEnv } from './core/config.ts';
 
 loadDotEnv();
 const config = loadConfig();
-// secrets live in `config` from here on; children (git, claude) must not inherit them
 scrubSecretsFromEnv();
 const hive = await buildApp({ config });
 

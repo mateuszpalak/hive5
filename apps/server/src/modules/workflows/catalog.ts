@@ -8,17 +8,13 @@ export interface ActionInfo {
   app: string;
   description: string;
   installed: boolean;
-  /** JSON schema of the input (when the plugin could be loaded) */
   params: unknown;
 }
 
-/** What a workflow in this org can reference: the editor's catalog and the draft generator's inventory. */
 export interface WorkflowCatalog {
-  /** PLQ-539: `provider` / `model` are the agent's own settings (a step may override them) */
   agents: { id: Id; slug: string; name: string; avatar: string | null; role: string; status: string; disabled: boolean; provider: string; model: string }[];
   members: { id: Id; name: string; email: string; avatarUrl: string | null; role: OrgRole }[];
   actions: ActionInfo[];
-  /** remote A2A agents can do agent steps too (config.remoteAgent = slug) */
   remoteAgents: { id: Id; slug: string; name: string; description: string }[];
 }
 

@@ -3,12 +3,6 @@ import { messageChoices } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
 import { messageLink, waitingAddressee, type Chat } from './service.ts';
 
-/**
- * PLQ-432: open choice cards (`ask_choices`) and decision requests (`request_decision`, `hive ask`)
- * addressed to the person, as dashboard decisions of kind `choice` (Dashboard "Needs a decision",
- * Inbox). The web answers them in place with the same card (`dashboard.decision` slot).
- */
-
 const LIMIT = 25;
 
 interface Row {

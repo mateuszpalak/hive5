@@ -1,18 +1,5 @@
 import path from 'node:path';
 
-/**
- * `hive/module-boundaries`: a file inside `<srcRoot>/modules/<name>/` may import
- *  - anything inside its own module,
- *  - the paths listed in `allow` (relative to srcRoot, without extension; a directory allows its subtree),
- *  - packages (bare specifiers are checked by `no-restricted-imports`, not here).
- * Importing another module (`modules/<other>/...`) is always an error. With `allowAnyOutsideModules`
- * (tests) any other path inside srcRoot is allowed, but another module still is not.
- *
- * Relative specifiers and the configured aliases (`@/` → srcRoot) are resolved against the file, so
- * `../../agents/types.ts` and `@/modules/agents/types` are both caught; a glob on the specifier
- * string cannot tell "own module" from "other module".
- */
-
 const EXTENSIONS = /\.(?:[cm]?[jt]sx?)$/;
 
 const stripExt = (p) => p.replace(EXTENSIONS, '');

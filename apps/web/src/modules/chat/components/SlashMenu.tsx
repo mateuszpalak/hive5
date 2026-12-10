@@ -5,7 +5,6 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/** List of "/" commands above the composer (keyboard handled by the composer). */
 export function SlashMenu({ options, activeIdx, onHover, onChoose }: { options: SlashCommand[]; activeIdx: number; onHover: (i: number) => void; onChoose: (c: SlashCommand) => void }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {

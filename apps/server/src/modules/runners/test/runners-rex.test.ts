@@ -3,13 +3,6 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, Device, DeviceLocalSessions, LocalLiveAttachResponse, LocalSession, LocalSessionsResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/**
- * PLQ-547 (D54, docs/HIVE5-CORE.md §17.10): Rex, an experiment, next to herdr and Orca. Behind its
- * own experimental feature, both directions stored, owner only; its sessions have the preview and
- * a live view relayed through the device (typing only from the owner, audited as `runner.rex.*`,
- * D38); switching its import off ends its views only.
- */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -40,7 +33,6 @@ class FakeDevice {
     this.ws.on('message', (raw) => {
       const m = JSON.parse(raw.toString()) as RunnerServerMessage;
       this.messages.push(m);
-      // answer reads like hive5-core: the text of the session asked for
       if (m.t === 'local.read') this.send({ t: 'local.read.result', requestId: m.requestId, text: `screen of ${m.sessionId}` });
     });
     await new Promise<void>((resolve, reject) => {
@@ -148,7 +140,6 @@ describe('Rex integration (PLQ-547)', () => {
     expect(settings.integrations.rex).toEqual({ export: true, import: true });
 
     dev.send({ t: 'local.sessions', source: 'herdr', available: true, sessions: [herdrPane], error: null });
-    // a session of another tool inside Rex's snapshot is dropped
     dev.send({ t: 'local.sessions', source: 'rex', available: true, sessions: [rexBlock, herdrPane], error: null, version: '0.1.0' });
     const rex = await waitFor(async () => {
       const d = await listed(reg.device.id, 'rex');
@@ -160,13 +151,11 @@ describe('Rex integration (PLQ-547)', () => {
 
     const screen = await api<{ text: string }>('GET', `/api/runners/local-sessions/${reg.device.id}/screen?source=rex&sessionId=${encodeURIComponent(rexBlock.id)}`, owner.token);
     expect(screen.body.text).toBe(`screen of ${rexBlock.id}`);
-    // the device is shared, its owner's Rex is not
     expect(await listed(reg.device.id, 'rex', other.token)).toBeUndefined();
     const url = `/api/runners/local-sessions/${reg.device.id}/live`;
     expect((await api('POST', url, other.token, { sessionId: rexBlock.id, mode: 'control' })).status).toBe(403);
     expect((await api('POST', url, owner.token, { sessionId: 'rex:local:0000', mode: 'control' })).status).toBe(404);
 
-    // a live view: opened through the device, typing relayed, audited as runner.rex.*, never the text
     const opening = api<LocalLiveAttachResponse>('POST', url, owner.token, { sessionId: rexBlock.id, mode: 'control', cols: 100, rows: 30 });
     const ask = await dev.next('local.attach');
     expect(ask).toMatchObject({ sessionId: rexBlock.id, mode: 'control' });
@@ -178,13 +167,11 @@ describe('Rex integration (PLQ-547)', () => {
     expect((await dev.next('local.input')).data).toBe('1\r');
     expect((await api('POST', `${url}/${attachId}/keepalive`, owner.token)).status).toBe(200);
 
-    // switching only herdr's import off leaves the Rex view open
     await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { integrations: { herdr: { export: false, import: false } } });
     await dev.next('device.settings', (m) => !m.integrations.herdr.import);
     expect(dev.messages.some((m) => m.t === 'local.detach' && m.attachId === attachId)).toBe(false);
     expect((await api('POST', `${url}/${attachId}/keepalive`, owner.token)).status).toBe(200);
 
-    // switching Rex's import off ends it
     await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { integrations: { rex: { export: true, import: false } } });
     expect((await dev.next('local.detach', (m) => m.attachId === attachId)).attachId).toBe(attachId);
     const audit = await waitFor(async () => {
@@ -197,7 +184,6 @@ describe('Rex integration (PLQ-547)', () => {
     expect(audit[1]!.data).toMatchObject({ sessionId: rexBlock.id, inputs: 1, bytes: 2, reason: 'removed' });
     expect(JSON.stringify(audit)).not.toContain('1\\r');
 
-    // the owner switches the Rex feature off: no list, the device turns Rex off
     await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { integrations: { rex: { export: true, import: true } } });
     await feature('rex', false);
     expect(await listed(reg.device.id, 'rex')).toBeUndefined();

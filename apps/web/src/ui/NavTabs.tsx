@@ -5,12 +5,6 @@ import { cn } from './cn';
 import { PAGE_WIDTH, type PageWidth } from './page-width';
 import { ScrollEdges, useScrollEdges } from './ScrollEdges';
 
-/**
- * The one pill of every tab and filter row (`NavTabs`, the pill `Tabs`): 28 px (40 on touch), fully
- * rounded, a 13 px label, 10 px side padding and a hairline stroke. The selected pill has the
- * `selected` fill, the primary text and the stronger stroke; the others are secondary text on no fill.
- * docs/DESIGN.md "Tabs and filters are pills" (D69).
- */
 export function pillClass(selected: boolean): string {
   return cn(
     'inline-flex h-control-md shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none [&>svg]:size-3.5',
@@ -18,7 +12,6 @@ export function pillClass(selected: boolean): string {
   );
 }
 
-/** One tab of a section's tab row: a real link to the tab's own route (path, `?search`, `#hash`). */
 export interface NavTabItem<T extends string = string> {
   id: T;
   label: ReactNode;
@@ -26,25 +19,9 @@ export interface NavTabItem<T extends string = string> {
   search?: Record<string, unknown>;
   hash?: string;
   icon?: ReactNode;
-  /** quiet honey counter after the label (unread, waiting, updates); hidden at 0 */
   count?: number;
 }
 
-/**
- * The tab row at the top of a section screen (D59; pills since D69): every sub-page, view or category
- * of a section is a pill here, not a row in the left sidebar. Each tab is a link to its own route, so
- * deep links, back / forward, middle-click and ⌘K commands keep working; the page reads the active tab
- * from the URL and passes it as `value`.
- *
- * a11y: `role="tablist"` with `aria-selected` tabs and a roving tab stop. ←/→ (Home/End) move the
- * focus, Enter or Space opens the focused tab (manual activation: arrowing through never navigates).
- * On a phone a row wider than the screen scrolls sideways, with a fade and a chevron at the clipped
- * edge and the selected pill kept in view; from `sm` up the pills wrap, nothing scrolls sideways.
- *
- * `bar` (default): the section's row flush under the `PageHeader`, inside the section's max width
- * (`width`: the same as the header's and the same on every tab of the section);
- * `pill`: the same pills inline in a page (a second level, e.g. a settings group's panels).
- */
 export function NavTabs<T extends string>({
   items,
   value,
@@ -57,7 +34,6 @@ export function NavTabs<T extends string>({
   value: T | null;
   label: string;
   variant?: 'bar' | 'pill';
-  /** `bar`: the section's max width, the same as the `PageHeader`'s (default `wide`) */
   width?: PageWidth;
   className?: string;
 }) {
@@ -65,7 +41,6 @@ export function NavTabs<T extends string>({
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const { edges, measure, nudge } = useScrollEdges(listRef);
   const selectedIndex = items.findIndex((it) => it.id === value);
-  // the tab stop: the selected tab, or the first one when none is (a page below the tabs' routes)
   const stop = selectedIndex >= 0 ? selectedIndex : 0;
 
   useEffect(() => {
@@ -89,7 +64,6 @@ export function NavTabs<T extends string>({
 
   const row = (
     <div className="relative">
-      {/* -m-1 p-1: room for the focus ring inside the scroll box, the first pill still on the edge */}
       <div
         ref={listRef}
         role="tablist"
@@ -124,8 +98,6 @@ export function NavTabs<T extends string>({
     </div>
   );
 
-  // `bar` sits flat on the content plane inside the section's max width, so the first pill starts at
-  // the page title's left edge
   return bar ? (
     <div data-nav-tabs className={cn('mx-auto w-full shrink-0 px-4 sm:px-6', PAGE_WIDTH[width], className)}>
       {row}

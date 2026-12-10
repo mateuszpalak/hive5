@@ -176,7 +176,6 @@ describe('Chat → People page (PLQ-498)', () => {
     expect(screen.queryByRole('region', { name: 'Agenty' })).toBeNull();
     fireEvent.change(search, { target: { value: 'zzz' } });
     expect(screen.getByText('Nikt nie pasuje do „zzz”')).toBeTruthy();
-    // the field's own clear button and the empty state's one: the latter
     fireEvent.click(screen.getAllByRole('button', { name: 'Wyczyść wyszukiwanie' }).at(-1)!);
     expect(screen.getByRole('button', { name: 'Profil: Bartek' })).toBeTruthy();
   });

@@ -33,7 +33,6 @@ describe('person profiles', () => {
     off();
     expect(events).toHaveLength(1);
 
-    // partial patch leaves the other fields alone; null clears
     const cleared = (await patch(ala.token, { statusEmoji: null, statusText: '' })).json() as { user: User };
     expect(cleared.user).toMatchObject({ title: 'Frontend developer', statusEmoji: null, statusText: '', timezone: 'Europe/Warsaw' });
   });
@@ -54,18 +53,15 @@ describe('person profiles', () => {
     const set = (await patch(ala.token, { statusEmoji: '📅', statusText: 'In a meeting', statusExpiresAt: at })).json() as { user: User };
     expect(set.user).toMatchObject({ statusEmoji: '📅', statusText: 'In a meeting' });
     expect(new Date(set.user.statusExpiresAt!).toISOString()).toBe(at);
-    // the past and "in two years" are refused
     expect((await patch(ala.token, { statusExpiresAt: new Date(Date.now() - 3_600_000).toISOString() })).statusCode).toBe(400);
     expect((await patch(ala.token, { statusExpiresAt: new Date(Date.now() + 2 * 366 * 864e5).toISOString() })).statusCode).toBe(400);
 
-    // once it passes, every read shows no status (me, members, the profile)
     await t.db`UPDATE users SET status_expires_at = now() - interval '1 second' WHERE id = ${ala.user.id}`;
     const me = (await t.app.inject({ url: '/api/me', headers: t.bearer(ala.token) })).json() as Me;
     expect(me.user).toMatchObject({ statusEmoji: null, statusText: '', statusExpiresAt: null });
     const members = (await t.app.inject({ url: `/api/orgs/${orgId}/members`, headers: t.bearer(bartek.token) })).json() as OrgMembersResponse;
     expect(members.members.find((m) => m.userId === ala.user.id)!.user).toMatchObject({ statusEmoji: null, statusText: '' });
 
-    // a new status without an expiry lasts until changed (the old expiry does not carry over)
     await patch(ala.token, { statusEmoji: '📅', statusText: 'Tomorrow', statusExpiresAt: at });
     const fresh = (await patch(ala.token, { statusEmoji: '🎧', statusText: 'Focus time' })).json() as { user: User };
     expect(fresh.user).toMatchObject({ statusEmoji: '🎧', statusText: 'Focus time', statusExpiresAt: null });
@@ -78,7 +74,6 @@ describe('person profiles', () => {
     const again = await t.identity.upsertUser({ email: 'bartek@example.com', name: 'Bartek Nowak', avatarUrl: 'https://example.com/b2.jpg' });
     expect(again).toMatchObject({ name: 'Bartosz', avatarUrl: '🦊', avatarCustom: true });
 
-    // back to the (latest) Google photo
     const reset = (await patch(bartek.token, { avatarEmoji: null })).json() as { user: User };
     expect(reset.user).toMatchObject({ avatarUrl: 'https://example.com/b2.jpg', avatarCustom: false });
     const next = await t.identity.upsertUser({ email: 'bartek@example.com', avatarUrl: 'https://example.com/b3.jpg' });

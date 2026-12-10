@@ -1,20 +1,3 @@
-//! Guard hooks for Claude Code CLI sessions (Hive5 PLAN §15.1 p.4).
-//!
-//! An agent session with `agent.guards` gets a settings file (`--settings`) whose command hooks
-//! call `hive5-core hook --config <guards.json> --state <state.json>`. The CLI pipes the hook
-//! input (JSON) to stdin; the answer goes to stdout:
-//!
-//! - `Stop` with unfinished TODOs (TodoWrite / TaskCreate / TaskUpdate) → `{"decision":"block"}`
-//!   with the open items, at most `maxPerPrompt` times per prompt;
-//! - `Stop` of a chat run without any answer (reply guard) → block, at most twice per prompt;
-//! - `SessionStart` after compaction → `additionalContext` with the task, the acceptance criteria
-//!   and the TODO state;
-//! - `UserPromptSubmit` resets the counters, `PostToolUse` / `TaskCreated` / `TaskCompleted`
-//!   track the TODO list and whether the agent posted to the chat.
-//!
-//! The same rules run in-process for Agent SDK sessions (plugins/claude/0.1.0 `guards.ts`).
-//! A hook never fails the turn: errors are reported on stderr and the turn goes on.
-
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -24,9 +7,7 @@ use serde_json::{json, Value};
 
 use crate::types::GuardSpec;
 
-/// reply-guard objections per prompt
 pub const MAX_REPLY_OBJECTIONS: u32 = 2;
-/// hook input larger than this is ignored (the CLI sends small JSON objects)
 const MAX_INPUT: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -65,7 +46,6 @@ fn s(v: Option<&Value>) -> String {
 }
 
 fn is_post_message(tool: &str) -> bool {
-    // a chat answer posted by a tool: a message or a choice card (`ask_choices`)
     tool.starts_with("mcp__") && (tool.ends_with("__post_message") || tool.ends_with("__ask_choices"))
 }
 
@@ -97,7 +77,6 @@ pub fn reinject_message(context: &str, todos: &[TodoItem]) -> String {
     out.trim().to_string()
 }
 
-/// Apply one hook input to the state; returns the JSON to print (None = no output).
 pub fn handle(spec: &GuardSpec, state: &mut GuardState, input: &Value) -> Option<Value> {
     let event = input.get("hook_event_name").and_then(Value::as_str).unwrap_or_default();
     match event {
@@ -209,7 +188,6 @@ impl IfEmpty for String {
     }
 }
 
-/// Load, update and store the state under an exclusive lock (hooks of parallel tools race).
 fn with_state<T>(path: &Path, f: impl FnOnce(&mut GuardState) -> T) -> anyhow::Result<T> {
     let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
     #[cfg(unix)]
@@ -229,8 +207,6 @@ fn with_state<T>(path: &Path, f: impl FnOnce(&mut GuardState) -> T) -> anyhow::R
     Ok(out)
 }
 
-/// `hive5-core hook --config <guards.json> --state <state.json>`: always exits 0 (a broken hook
-/// must not stop the agent); errors go to stderr.
 pub fn run(config: &Path, state: &Path) -> i32 {
     let result = (|| -> anyhow::Result<Option<Value>> {
         let spec: GuardSpec = serde_json::from_slice(&std::fs::read(config)?)?;
@@ -251,7 +227,6 @@ pub fn run(config: &Path, state: &Path) -> i32 {
     0
 }
 
-/// Files of the guard hooks of a session.
 pub struct HookFiles {
     pub config: PathBuf,
     pub state: PathBuf,
@@ -262,7 +237,6 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// Claude Code settings with the command hooks (passed with `--settings`).
 pub fn settings_json(exe: &Path, files: &HookFiles) -> Value {
     let command = format!(
         "{} hook --config {} --state {}",
@@ -283,7 +257,6 @@ pub fn settings_json(exe: &Path, files: &HookFiles) -> Value {
     })
 }
 
-/// Is there anything to install?
 pub fn active(spec: &GuardSpec) -> bool {
     spec.todo_continuation.as_ref().is_some_and(|t| t.enabled && t.max_per_prompt > 0)
         || spec.reply_guard.unwrap_or(false)
@@ -333,7 +306,6 @@ mod tests {
         handle(&sp, &mut st, &json!({"hook_event_name": "UserPromptSubmit"}));
         handle(&sp, &mut st, &json!({"hook_event_name": "PostToolUse", "tool_name": "mcp__hive__post_message", "tool_input": {"body": "x"}}));
         assert!(handle(&sp, &mut st, &json!({"hook_event_name": "Stop"})).is_none());
-        // a choice card counts as the answer too
         handle(&sp, &mut st, &json!({"hook_event_name": "UserPromptSubmit"}));
         handle(&sp, &mut st, &json!({"hook_event_name": "PostToolUse", "tool_name": "mcp__hive__ask_choices", "tool_input": {"question": "x"}}));
         assert!(handle(&sp, &mut st, &json!({"hook_event_name": "Stop"})).is_none());

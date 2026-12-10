@@ -2,26 +2,11 @@ import type { Json, JsonObject } from '@hive/contracts';
 import { checkPattern, regexSandbox } from './safe-regex.ts';
 import { getPath } from './template.ts';
 
-/**
- * Trigger filters: a JSON object whose keys are dot paths into the trigger payload and whose
- * values are either a literal (equality) or an operator object. All entries must match (AND).
- *
- *   { "issue.level": "error" }                                    equality (strings case-insensitive)
- *   { "issue.level": ["error", "fatal"] }                         one of
- *   { "message.body": { "$contains": "deploy" } }                 substring, case/diacritics-insensitive
- *   { "pr.title": { "$regex": "^feat" } }                         regular expression (case-insensitive)
- *   { "task.assignee": { "$exists": true } }                      presence
- *   { "issue.count": { "$gte": 10 } }                             numeric comparisons ($gt $gte $lt $lte)
- *   { "pr.draft": { "$ne": true } }                               inequality
- *   { "$or": [ { "a": 1 }, { "b": 2 } ] }                         any of the sub-filters
- */
-
 export const FILTER_OPERATORS = ['$eq', '$ne', '$in', '$nin', '$contains', '$regex', '$exists', '$gt', '$gte', '$lt', '$lte'] as const;
 export type FilterOperator = (typeof FILTER_OPERATORS)[number];
 
 const OPERATOR_SET = new Set<string>(FILTER_OPERATORS);
 
-/** Lowercase and strip diacritics (ą → a, ł → l) for forgiving text matching. */
 export function normalizeText(value: string): string {
   return value
     .normalize('NFD')
@@ -69,7 +54,6 @@ function matchOperator(actual: unknown, op: string, arg: Json): boolean {
     }
     case '$regex': {
       if (typeof actual !== 'string' || typeof arg !== 'string') return false;
-      // never on the main thread: member-supplied patterns could backtrack for minutes
       return regexSandbox.test(arg, actual);
     }
     case '$exists': {
@@ -90,7 +74,6 @@ function matchOperator(actual: unknown, op: string, arg: Json): boolean {
   }
 }
 
-/** Does the payload satisfy the filter? An empty/missing filter always matches. */
 export function matchesFilter(filter: JsonObject | undefined | null, payload: unknown): boolean {
   if (!filter) return true;
   for (const [key, expected] of Object.entries(filter)) {
@@ -112,7 +95,6 @@ export function matchesFilter(filter: JsonObject | undefined | null, payload: un
   return true;
 }
 
-/** Validate filter syntax (unknown operators, bad regexes) → list of Polish error messages. */
 export function validateFilter(filter: JsonObject | undefined): string[] {
   const errors: string[] = [];
   if (!filter) return errors;
@@ -128,7 +110,7 @@ export function validateFilter(filter: JsonObject | undefined): string[] {
     }
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       for (const [op, arg] of Object.entries(value)) {
-        if (!op.startsWith('$')) continue; // plain object equality
+        if (!op.startsWith('$')) continue;
         if (!OPERATOR_SET.has(op)) errors.push(`Unknown operator ${op} for "${key}"`);
         if (op === '$regex') {
           const problem = checkPattern(String(arg));
@@ -140,7 +122,6 @@ export function validateFilter(filter: JsonObject | undefined): string[] {
   return errors;
 }
 
-/** Match "pull_request.opened" against patterns like "pull_request.*", "*" or exact names. */
 export function matchesEventName(pattern: string, event: string): boolean {
   if (pattern === '*' || pattern === event) return true;
   if (pattern.endsWith('.*')) return event.startsWith(pattern.slice(0, -1));

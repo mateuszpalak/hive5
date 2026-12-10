@@ -1,11 +1,3 @@
-/**
- * Builds the Hive5 landing page.
- *   node apps/landing/build.ts            -> apps/landing/dist (Worker static assets: index.html (English), pl/index.html (Polish),
- *                                            robots.txt, sitemap.xml, site.webmanifest, icons, _headers, install.sh, runner.sh, server.sh, compose.yml, img/, video/, fonts/)
- *   node apps/landing/build.ts --preview <file>  -> one self-contained English fragment (no <html>/<head> wrapper) for previews
- * src/page.html holds the content (English); placeholders: {{hero:media}}/{{hero:css}}/{{hero:js}} (src/hero-video.*), {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}, {{lang:switch}}.
- * The Polish page is prerendered from it with src/i18n/pl.ts (data-i18n / data-i18n-aria), so both languages are plain HTML for crawlers (PLQ-509).
- */
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +7,6 @@ import { PL } from './src/i18n/pl.ts';
 const root = dirname(fileURLToPath(import.meta.url));
 const icons: Record<string, { title: string; viewBox: string; paths: { d: string }[] }> = LOGOS;
 
-/** A feature icon (18x18 strokes) for the honey tile of a feature block (D73: the app's quiet card icon, in honey). */
 const cell = (inner: string) => `<svg viewBox="-.5 -.5 19 19" aria-hidden="true" fill="none" stroke="var(--link)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 const glyphs: Record<string, string> = {
   chat: cell('<path d="M17 11a1.5 1.5 0 0 1-1.5 1.5H6L3 15.5V3.5A1.5 1.5 0 0 1 4.5 2h11A1.5 1.5 0 0 1 17 3.5z"/>'),
@@ -32,12 +23,7 @@ const glyphs: Record<string, string> = {
 
 const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(join(root, 'src', f), 'utf8') : '');
 const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
-/** The latin web font for preview fragments (the page itself loads it with the `webfonts` script in src/page.html). Text uses the system face (D73). */
 const PREVIEW_FONTS: [string, string, string][] = [['Nunito', 'nunito-v3.602-latin.woff2', '200 1000']];
-/**
- * Preview fragments have no file server next to them, so img/* references become data URIs, the preloads go and the
- * font script is replaced by @font-face rules with the latin files inlined.
- */
 const inlineImages = (html: string) =>
   html
     .replace(/<link rel="preload"[^>]*>\n?/g, '')
@@ -52,7 +38,6 @@ type Lang = 'en' | 'pl';
 const ORIGIN = 'https://hive5.run';
 const HOME: Record<Lang, string> = { en: '/', pl: '/pl/' };
 
-/** Search result title and snippet per language (title about 60 characters, description up to about 160). */
 const SEO: Record<Lang, { title: string; description: string }> = {
   en: {
     title: 'AI agents for teams: a Claude Code team workspace | Hive5',
@@ -64,7 +49,6 @@ const SEO: Record<Lang, { title: string; description: string }> = {
   },
 };
 
-/** The language switch: links (crawlable, one URL per language), the current one marked. */
 const langSwitch = (lang: Lang) =>
   (['pl', 'en'] as const)
     .map((l) => `<a href="${HOME[l]}" hreflang="${l}" lang="${l}" title="${l === 'pl' ? 'Polski' : 'English'}"${l === lang ? ' aria-current="page"' : ''}>${l.toUpperCase()}</a>`)
@@ -90,7 +74,6 @@ function render(lang: Lang = 'en'): string {
     .replace('{{lang:switch}}', () => langSwitch(lang));
 }
 
-/** Index of the `</tag>` that closes the element whose opening tag ends at `from` (same-name nesting counted). */
 function closingTag(html: string, tag: string, from: number): number {
   const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi');
   re.lastIndex = from;
@@ -102,7 +85,6 @@ function closingTag(html: string, tag: string, from: number): number {
   throw new Error(`unclosed <${tag}> at ${from}`);
 }
 
-/** Prerenders a translation: the inner HTML of every data-i18n element, the aria-label of every data-i18n-aria element. */
 function translate(html: string, dict: Record<string, string>): string {
   const missing = new Set<string>();
   const open = /<([a-z][a-z0-9]*)\b[^>]*\sdata-i18n="([^"]+)"[^>]*>/gi;
@@ -130,7 +112,6 @@ function translate(html: string, dict: Record<string, string>): string {
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 
-/** schema.org JSON-LD: the publisher (Organization), the site and the app (SoftwareApplication). */
 function structuredData(lang: Lang): string {
   const org = `${ORIGIN}/#organization`;
   return json({
@@ -165,12 +146,6 @@ function structuredData(lang: Lang): string {
   });
 }
 
-/**
- * Link previews (X, Slack, LinkedIn, iMessage; PLQ-508), one card per language (PLQ-509, D49): the
- * description and og:url follow the page (the same text and URL as its meta description and canonical),
- * og:locale names the page's language and the other one as the alternate. One image for both.
- * Crawlers need absolute URLs. The image is rendered by og/render.mjs (1200x630 JPEG, public/img/og.jpg).
- */
 const SITE = `${ORIGIN}/`;
 const OG_IMAGE_ALT = 'The Hive5 logo and the line People and AI agents in one hive, over a felt beehive and bees on a night meadow.';
 const OG_LOCALE: Record<Lang, string> = { en: 'en_US', pl: 'pl_PL' };
@@ -216,7 +191,7 @@ function page(body: string, lang: Lang): string {
     '<link rel="manifest" href="/site.webmanifest">',
     `<script type="application/ld+json">${structuredData(lang)}</script>`,
     '<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>',
-    body.slice(0, body.indexOf('<header')).trim(), // language redirect, font preload, @font-face and <style> from src/page.html
+    body.slice(0, body.indexOf('<header')).trim(),
     '</head>',
     '<body>',
     body.slice(body.indexOf('<header')).trim(),
@@ -226,7 +201,6 @@ function page(body: string, lang: Lang): string {
   ].join('\n');
 }
 
-/** Icons from the desktop app (same brand mark): favicon.ico, the iOS home screen icon and the manifest icons. */
 const ICONS: Record<string, string> = {
   'favicon.ico': 'icon.ico',
   'apple-touch-icon.png': 'ios/AppIcon-60x60@3x.png',
@@ -247,7 +221,7 @@ if (args[0] === '--preview') {
     copyFileSync(join(root, 'public', f), join(dist, f));
   for (const [to, from] of Object.entries(ICONS)) copyFileSync(join(root, '../desktop/src-tauri/icons', from), join(dist, to));
   cpSync(join(root, 'public/img'), join(dist, 'img'), { recursive: true });
-  cpSync(join(root, 'public/video'), join(dist, 'video'), { recursive: true }); // hero loop, rendered by video/render.mjs
-  cpSync(join(root, 'public/fonts'), join(dist, 'fonts'), { recursive: true }); // self-hosted Nunito woff2 + its OFL licence (PLQ-518, D73)
+  cpSync(join(root, 'public/video'), join(dist, 'video'), { recursive: true });
+  cpSync(join(root, 'public/fonts'), join(dist, 'fonts'), { recursive: true });
   console.log(`built -> ${join(dist, 'index.html')}, ${join(dist, 'pl/index.html')}`);
 }

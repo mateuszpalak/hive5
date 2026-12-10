@@ -18,14 +18,6 @@ import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
 import { MAX_BODY, messageLink, type Chat, type ChatMessage } from './service.ts';
 import type { ChannelRow } from './types.ts';
 
-/**
- * PLQ-432: decision requests (`request_decision`, `hive ask`). The row in `chat_decisions` is the
- * source of truth; the card (`metadata.choices.decision`) mirrors its answer. Answering goes through
- * `POST /messages/:id/choice` like any choice card, but resolves the decision instead of posting a
- * reply (nothing starts an agent turn). Waiters are woken by `chat.decision.changed` and re-read the
- * row every few seconds, so a missed wake-up only delays them.
- */
-
 const RECHECK_MS = 5_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const NO_ADDRESSEE = new Set(['', 'channel', 'kanał', 'kanal', 'anyone', 'wszyscy']);
@@ -189,7 +181,6 @@ export class ChatDecisions implements ChatDecisionsService {
     await this.#emitChanged(decision);
   }
 
-  /** Answer the card of a decision (called by ChatChoices for cards with `choices.decision`). */
   async answerCard(userId: Id, card: ChatMessage, choices: MessageChoices, keys: ChoiceKey[], other: string | undefined): Promise<ChatMessage> {
     const decisionId = choices.decision!.id;
     const row = await this.#row(decisionId);
@@ -313,7 +304,6 @@ export class ChatDecisions implements ChatDecisionsService {
     return found ? { id: found.userId, name: found.user.name } : null;
   }
 
-  /** No channel given: a DM, agents with the person they work for, people with the addressee. */
   async #directChannel(input: RequestDecisionInput, addresseeId: Id | null): Promise<Id> {
     const { asker } = input;
     if (asker.kind === 'agent') {
@@ -340,7 +330,6 @@ export class ChatDecisions implements ChatDecisionsService {
     return dm.channelId;
   }
 
-  /** "channel" in a 1:1 DM means its other person. */
   async #dmPerson(channel: ChannelRow, askerUserId: Id, askerKind: 'agent' | 'user'): Promise<{ id: Id; name: string } | null> {
     if (channel.kind !== 'dm') return null;
     const people = (await this.#chat.getChannelUserIds(channel.id)).filter((id) => askerKind === 'agent' || id !== askerUserId);

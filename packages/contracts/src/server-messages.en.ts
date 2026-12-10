@@ -1,7 +1,5 @@
 import type { ServerMessageCatalog } from './server-messages.ts';
 
-/* PLQ-485 (D42): English catalog (the base) of server messages. Keys without a dot are API errors (see server-messages.ts). */
-
 export const SERVER_MESSAGES_EN = {
   noOrganization: 'No organization',
   notMemberOrganization: 'You are not a member of this organization',
@@ -121,7 +119,6 @@ export const SERVER_MESSAGES_EN = {
   decideAndReportAgent: 'An agent cannot switch "Decide and report" on; the person who starts the run does',
   decideAndReportPayerOrAdmin: '"Decide and report" is switched on by the person whose limit pays for the run, or an admin',
   decideAndReportBudgetRequired: '"Decide and report" needs a flow budget (decisions, runs, window share, duration)',
-  // PLQ-561 part 8: "Approve and finish" of a tool call refused while nobody was available
   toolRefusalNotFound: 'Refused tool call not found',
   approveAndFinishApiToken: '"Approve and finish" is clicked by a person in the Hive5 app; an API token (script, MCP, agent) cannot do it',
   approveAndFinishNotAllowed: '"Approve and finish" belongs to the person the agent asked, or an admin',
@@ -152,7 +149,6 @@ export const SERVER_MESSAGES_EN = {
   agentDecisionAppOnly: 'An agent decision is kept or changed by a person in the Hive5 app; an API token (script, MCP, agent) cannot do it',
   agentDecisionNotYours: 'An agent decision is kept or changed by the person it was reported to, a member of its conversation or an admin',
   agentDecisionAlreadyChanged: 'Someone already changed this decision',
-  // PLQ-576 (D60): provider logins live on the person's devices, not on the server
   serverLoginDisabled:
     'Signing in on the server is off: agents run on your own devices, on the {provider} login of that device. Sign in there (in a terminal: claude) and pair the device in Settings → Devices.',
   unknownProvider: 'Unknown provider',
@@ -648,7 +644,6 @@ export const SERVER_MESSAGES_EN = {
   noRegisteredDevice: 'You have no registered device; add one in Settings → Devices or set the runner to "Server".',
   noAccessDeviceRemoved: 'You have no access to this device (or it was removed).',
   channelTtlRange: 'The inactivity time must be from {min} to {max} days',
-  // ---- generic errors (helpers and framework) ---
   badRequest: 'Bad request',
   loginRequired: 'Login required',
   permissionDenied: 'Permission denied',
@@ -660,13 +655,11 @@ export const SERVER_MESSAGES_EN = {
   tooManyRequests: 'Too many requests; try again in a moment',
   serverError: 'Server error',
   serviceNotAvailable: 'Service "{service}" is not available (the module was not loaded)',
-  // ---- system messages in chat (rendered per reader from metadata.i18n) ---
   'notice.channelArchived': '{name} archived the channel. It can still be read and searched.',
   'notice.channelRestored': '{name} restored the channel from the archive.',
   'notice.agentUnavailable': 'The agents module is unavailable; the agent cannot reply now.',
   'notice.taskCreated': '📋 {name} created the task [#{number} {title}](/tasks/{taskId})',
   'notice.knowledgeSaved': '📚 {name} saved the conversation to knowledge: [{title}](/knowledge/doc/{docId})',
-  // ---- notifications (rendered in the recipient language) ---
   'notice.channelArchivedTtl': {
     one: 'The channel was archived automatically after {count} day without activity. It can still be read and searched, and the channel owner or an admin can restore it.',
     other: 'The channel was archived automatically after {count} days without activity. It can still be read and searched, and the channel owner or an admin can restore it.',
@@ -730,7 +723,6 @@ export const SERVER_MESSAGES_EN = {
   'notify.repliedInThread': '{name} replied in a thread in #{channel}',
   'notify.repliedInThreadDm': '{name} replied in a thread in a direct message',
   'notify.wroteIn': '{name} wrote in #{channel}',
-  // ---- seeded content (rendered in the creating person language) ---
   'notify.reminder': 'Reminder',
   'notify.reminderFrom': 'Reminder: message from {name}',
   'notify.reminderMessageGone': 'The message is no longer available',
@@ -762,7 +754,6 @@ export const SERVER_MESSAGES_EN = {
   'seed.column.inProgress': 'In progress',
   'seed.column.inReview': 'In review',
   'seed.column.done': 'Done',
-  // ---- PLQ-490: marketplace items (catalog kinds; a param named `...Kind` with a catalog kind is shown with this label) ---
   catalogItemNotFound: 'Item not found: {itemKind} "{slug}"',
   catalogItemNotInstalled: 'Not installed: {itemKind} "{slug}"',
   catalogItemUsedBy: 'Cannot uninstall; it is used by: {items}',
@@ -787,7 +778,6 @@ export const SERVER_MESSAGES_EN = {
   'catalogKind.guideline': 'guidelines',
   'catalogKind.provider': 'provider',
   'catalogKind.channel-template': 'channel template',
-  // ---- PLQ-490: Dashboard and Inbox cards (rendered per request in the viewer's language) ---
   'notice.handoffRequest': '**Handoff request** (Team limits): {title}\n[Accept or reject]({url})',
   'notice.handoffRequestAgent': '**Handoff request** (Team limits): {title}, agent {agent}\n[Accept or reject]({url})',
   'notice.handoffRequestScope': '**Handoff request** (Team limits): {title}\nScope: {scope}\n[Accept or reject]({url})',
@@ -845,7 +835,6 @@ export const SERVER_MESSAGES_EN = {
   'card.planToApprove': '{agent}: plan to approve',
   'card.planToApproveVersion': '{agent}: plan to approve (version {version})',
   'card.reminderMessage': 'Message reminder',
-  // ---- PLQ-490: agent activity rows (objectI18n / outcomeI18n, rendered by each reader) ---
   'activity.object.file': 'file',
   'activity.object.directory': 'directory',
   'activity.object.command': 'command',

@@ -11,30 +11,25 @@ import { marketplaceMessages } from '../messages';
 
 const { t: tr } = marketplaceMessages;
 
-/** "Temporary · 7 days" / "Permanent" */
 export function ttlLabel(ttlDays: number | null): string {
   if (ttlDays === null) return tr('ttl.permanent');
   return tr('ttl.temporary', { count: ttlDays });
 }
 
-/** Today as YYYY-MM-DD in the browser's time zone. */
 export function localToday(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-/** A variable default as the person sees it: "{{date}}" is today. */
 export function resolvedDefault(v: { default?: string | undefined }, now = new Date()): string {
   return (v.default ?? '').replace(/\{\{\s*date\s*\}\}/g, localToday(now));
 }
 
-/** Help text under a field: the template's hint, else the default ("Default: today"). */
 export function variableHelp(v: { help?: string | undefined; default?: string | undefined }): string | undefined {
   if (v.help) return v.help;
   if (!v.default) return undefined;
   return tr('defaultValue', { value: /^\{\{\s*date\s*\}\}$/.test(v.default.trim()) ? tr('today') : v.default });
 }
 
-/** initial form values: text defaults are shown as placeholders, a date field starts at its default */
 export function initialValues(t: ChannelTemplateView, now = new Date()): Record<string, string> {
   return Object.fromEntries(t.variables.map((v) => [v.key, v.type === 'date' && v.default ? resolvedDefault(v, now) : '']));
 }
@@ -47,15 +42,10 @@ function browserTimeZone(): string | undefined {
   }
 }
 
-/** required variables without a value (defaults count as values) */
 export function missingRequired(t: ChannelTemplateView, values: Record<string, string>): string[] {
   return t.variables.filter((v) => v.required && !values[v.key]?.trim() && !v.default).map((v) => v.key);
 }
 
-/**
- * "New channel from a template" (PLAN §15.1 p.10): pick a template → fill in its variables → preview →
- * create. Creates the channel with its canvas, agents, pinned workflows and TTL.
- */
 export function NewChannelFromTemplate({
   initialSlug,
   onDone,
@@ -65,10 +55,6 @@ export function NewChannelFromTemplate({
   initialSlug?: string | undefined;
   onDone?: (channelId: Id) => void;
   onCancel?: () => void;
-  /**
-   * D63: where [Cancel] [Create channel] go: the dialog footer or the page header (a portal). Left out,
-   * they follow the form; `null` while the target is not mounted yet.
-   */
   actionsTarget?: HTMLElement | null;
 }) {
   const templates = useChannelTemplates();
@@ -100,7 +86,6 @@ function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[
     <div className="space-y-3">
       <ul className="grid gap-2 sm:grid-cols-2" aria-label={tr('channelTemplates')}>
         {templates.map((t) => {
-          // D74: a template that is not installed yet installs on creation, for every member
           const usable = t.installedVersion === null || t.enabled;
           return (
             <li key={t.slug}>
@@ -119,7 +104,6 @@ function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{t.name}</span>
-                    {/* the kind only when it says something the name does not ("Incident / Incident") */}
                     {TEMPLATE_TYPE_LABEL[t.type].toLowerCase() !== t.name.trim().toLowerCase() && <span className="block text-xs text-muted">{TEMPLATE_TYPE_LABEL[t.type]}</span>}
                   </span>
                 </span>
@@ -334,7 +318,6 @@ function TemplateForm({
 
 const TEMPLATE_FORM_ID = 'channel-template-form';
 
-/** Dialog version (chat sidebar "+" menu, marketplace). */
 export function NewChannelFromTemplateDialog({ open, onClose, initialSlug }: { open: boolean; onClose: () => void; initialSlug?: string }) {
   const navigate = useNavigate();
   const [footer, setFooter] = useState<HTMLElement | null>(null);
@@ -355,7 +338,6 @@ export function NewChannelFromTemplateDialog({ open, onClose, initialSlug }: { o
   );
 }
 
-/** Button that opens the dialog, for the chat sidebar / channel list. */
 export function NewChannelFromTemplateButton({ className, label = tr('newChannelFromATemplate') }: { className?: string; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -368,13 +350,11 @@ export function NewChannelFromTemplateButton({ className, label = tr('newChannel
   );
 }
 
-/** /channels/new: page version (?template=<slug> preselects a template). */
 export function NewChannelFromTemplatePage() {
   const search = useSearch({ strict: false }) as { template?: string };
   const navigate = useNavigate();
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const leave = () => void navigate({ to: '/chat' });
-  // D63: a full-page form: back and the actions in the header
   return (
     <div className="flex h-full flex-col">
       <FormHeader title={tr('newChannelFromATemplate')} description={tr('theTemplatePreparesTheChannel')} onCancel={leave} actionsSlot={setActions} />

@@ -5,10 +5,6 @@ import type { Task } from '@hive/contracts';
 import { api, GROUP, useSession, type PaletteItem, type PaletteSource, type PaletteSourceInput, type PaletteSourceResult } from '@/shell';
 import { taskKeyPrefix } from './logic';
 
-/**
- * PLQ-635 (PLQ-624): tasks in the ⌘K palette (server search, 2+ characters), moved out of the
- * shell: the current project, or the first 8 projects when none is picked.
- */
 function useTaskSearchItems({ query, remote }: PaletteSourceInput): PaletteSourceResult {
   const { org, project, projects } = useSession();
   const searchProjects = useMemo(() => (project ? [project] : projects.slice(0, 8)), [project, projects]);

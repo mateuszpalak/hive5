@@ -44,7 +44,6 @@ describe('Log in to Claude on a remote device (PLQ-589)', () => {
     expect(post).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login', { provider: 'claude' });
     fireEvent.click(await screen.findByRole('button', { name: 'Open claude.ai' }));
     expect(openExternal).toHaveBeenCalledWith(URL_OK);
-    // the URL itself is not printed on the page
     expect(document.body.textContent).not.toContain(URL_OK);
     const finish = screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement;
     expect(finish.disabled).toBe(true);

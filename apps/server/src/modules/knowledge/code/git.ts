@@ -7,28 +7,12 @@ import type { ProjectRepo } from '@hive/contracts';
 
 const execFileAsync = promisify(execFile);
 
-/**
- * Read-only git access for the code index. The indexer never checks anything out: it fetches the
- * indexed branch into a shallow bare mirror (<HIVE_DATA_DIR>/code-index/<repoId>.git) and reads
- * the committed tree with plumbing (ls-tree, cat-file). A repository with a server path source (an
- * existing clone on the server) is read in place, without fetching.
- *
- * PLQ-454 (D36): the source is one of the project's repositories (`project_repos`), not the
- * project's legacy settings. Private GitHub repos use the org's GitHub token, passed to git through
- * the environment only (never stored). Mirrors made before PLQ-454 (`<projectId>.git`) are adopted
- * by the project's primary repository.
- */
-
 export type RepoSource = { kind: 'path'; path: string } | { kind: 'url'; url: string; github?: string };
 
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 const BRANCH_RE = /^(?!-)[\w./-]{1,200}$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
-/**
- * Where the code of a project repository comes from (null when its source is unusable). The keys
- * (`sourceKey`) match the ones the per-project index used, so a moved index is not rebuilt.
- */
 export function repoSourceOf(repo: Pick<ProjectRepo, 'sourceKind' | 'source'>): RepoSource | null {
   const source = repo.source.trim();
   if (repo.sourceKind === 'path') return source && isAbsolute(source) && !source.split('/').includes('..') ? { kind: 'path', path: source } : null;
@@ -36,13 +20,11 @@ export function repoSourceOf(repo: Pick<ProjectRepo, 'sourceKind' | 'source'>): 
   return GITHUB_REPO_RE.test(source) ? { kind: 'url', url: `https://github.com/${source}.git`, github: source } : null;
 }
 
-/** Stable description of what is indexed; a different key wipes the index of the project. */
 export function sourceKey(src: RepoSource, branch: string | null): string {
   const base = src.kind === 'path' ? `path:${src.path}` : src.github ? `github:${src.github}` : `url:${src.url.replace(/\/\/[^@/]+@/, '//')}`;
   return branch ? `${base}@${branch}` : base;
 }
 
-/** Human label of a source (UI): owner/name, URL without credentials or the local path. */
 export function sourceLabel(src: RepoSource): string {
   if (src.kind === 'path') return src.path;
   return src.github ?? src.url.replace(/\/\/[^@/]+@/, '//');
@@ -52,7 +34,6 @@ export function validBranch(branch: unknown): string | null {
   return typeof branch === 'string' && BRANCH_RE.test(branch.trim()) && !branch.includes('..') ? branch.trim() : null;
 }
 
-/** Per-command git config authenticating https://github.com with the org token. */
 function authEnv(src: RepoSource, token: string | null | undefined): Record<string, string> {
   if (!token || src.kind !== 'url' || !src.url.startsWith('https://github.com/')) return {};
   const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
@@ -84,7 +65,6 @@ export interface TreeEntry {
   size: number;
 }
 
-/** `git ls-tree -r -l -z` → regular files (symlinks and submodules are skipped). */
 export function parseLsTree(out: string): TreeEntry[] {
   const entries: TreeEntry[] = [];
   for (const rec of out.split('\0')) {
@@ -99,7 +79,6 @@ export function parseLsTree(out: string): TreeEntry[] {
 }
 
 export interface Checkout {
-  /** directory git commands run in (bare mirror or the local clone) */
   dir: string;
   branch: string;
   commit: string;
@@ -118,7 +97,6 @@ export class CodeMirror {
     return join(this.root, `${repoId}.git`);
   }
 
-  /** Move a mirror made before PLQ-454 (`<projectId>.git`) to its repository; false when there is none. */
   async adopt(fromId: string, toId: string): Promise<boolean> {
     const from = this.mirrorDir(fromId);
     const to = this.mirrorDir(toId);
@@ -127,7 +105,6 @@ export class CodeMirror {
     return true;
   }
 
-  /** Remove mirrors of repositories that are no longer indexed. */
   async prune(keep: ReadonlySet<string>): Promise<number> {
     let names: string[];
     try {
@@ -156,7 +133,6 @@ export class CodeMirror {
     }
   }
 
-  /** Default branch of a remote (`ls-remote --symref HEAD`). */
   async #remoteDefaultBranch(src: Extract<RepoSource, { kind: 'url' }>, env: Record<string, string>, cwd: string): Promise<string> {
     const out = await git(['ls-remote', '--symref', src.url, 'HEAD'], cwd, env, 60_000);
     const m = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(out);
@@ -164,10 +140,6 @@ export class CodeMirror {
     return m[1]!;
   }
 
-  /**
-   * Bring the indexed branch up to date and return its commit. URL sources: shallow fetch into
-   * the mirror (depth 1, no tags); path sources: read the local ref.
-   */
   async update(repoId: string, src: RepoSource, branch: string | null, token: string | null): Promise<Checkout> {
     if (src.kind === 'path') {
       if (!existsSync(src.path)) throw new Error(`Repository ${src.path} does not exist on the server`);
@@ -185,14 +157,12 @@ export class CodeMirror {
       await git(['fetch', '--quiet', '--no-tags', '--depth', '1', '--force', src.url, `+refs/heads/${b}:refs/heads/${b}`], dir, env);
       const commit = (await git(['rev-parse', '--verify', `refs/heads/${b}^{commit}`], dir)).trim();
       if (before && before !== commit) {
-        // drop the previous tip's objects so the mirror stays one commit deep
         await git(['gc', '--quiet', '--prune=now'], dir).catch(() => '');
       }
       return { dir, branch: b, commit };
     });
   }
 
-  /** Head of the remote branch without fetching (cheap scheduled check); null when unknown. */
   async remoteHead(src: RepoSource, branch: string, token: string | null): Promise<string | null> {
     if (src.kind === 'path') return (await git(['rev-parse', '--verify', `${branch}^{commit}`], src.path, {}, 30_000).catch(() => '')).trim() || null;
     await mkdir(this.root, { recursive: true });
@@ -204,7 +174,6 @@ export class CodeMirror {
     return parseLsTree(await git(['ls-tree', '-r', '-l', '-z', '--full-tree', commit], dir));
   }
 
-  /** Stream blob contents (`cat-file --batch`), in the order given. Missing blobs are skipped. */
   async *readBlobs(dir: string, shas: string[]): AsyncGenerator<{ sha: string; data: Buffer }> {
     if (shas.length === 0) return;
     const proc = spawn('git', ['cat-file', '--batch'], { cwd: dir, env: baseEnv(), stdio: ['pipe', 'pipe', 'ignore'] });
@@ -237,7 +206,6 @@ export class CodeMirror {
     }
   }
 
-  /** One file at a commit (null when it is not there). */
   async readFile(dir: string, commit: string, path: string): Promise<Buffer | null> {
     try {
       const { stdout } = await execFileAsync('git', ['cat-file', 'blob', `${commit}:${path}`], { cwd: dir, env: baseEnv(), encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });

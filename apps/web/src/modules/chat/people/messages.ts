@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-498: strings of Chat → People (`PeoplePage.tsx`). */
 export const chatPeopleMessages = defineMessages(
   'chat.people',
   {

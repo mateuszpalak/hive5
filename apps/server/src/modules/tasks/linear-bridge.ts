@@ -6,19 +6,6 @@ import type { TasksServiceImpl } from './service.ts';
 import type { IntegrationEventPayload, TaskColumn } from './types.ts';
 import { repoForRefs, routeIssue, teamMatches, type IssueTarget, type RoutingBoard } from './linear-routing.ts';
 
-/**
- * Bridge between the `linear` app plugin and the task board:
- * - periodic pull (scheduler) and on-demand sync of Linear issues into tasks,
- * - webhook handling (signature verified by the plugin),
- * - pushing Hive5 status changes back to Linear.
- *
- * The plugin is reached through the plugin registry and its `taskSync` extension (duck-typed,
- * see plugins/linear/<ver>/types.ts). Installation + settings come from the marketplace service;
- * everything degrades to "not installed" when that module is absent.
- */
-
-// --- local structural copy of the plugin's taskSync extension ---------------------------------
-
 interface LinearSettingsShape {
   apiKey: string;
   team: string;
@@ -50,10 +37,8 @@ interface LinearTaskFieldsLike {
   dueAt: string | null;
   assigneeEmail: string | null;
   projectRefs: string[];
-  /** PLQ-456: mapped references only, then the fallback ones */
   mappedProjectRefs?: string[];
   fallbackProjectRefs?: string[];
-  /** PLQ-456: repositories from the label mapping */
   repoRefs?: string[];
   teamId: string | null;
   teamKey: string | null;
@@ -90,7 +75,6 @@ function isSyncPlugin(p: unknown): p is SyncPlugin {
   return !!ts && ts.version === 1;
 }
 
-/** What we keep about the Linear side in task.context.linear. */
 export interface LinearTaskContext {
   identifier: string;
   url: string;
@@ -138,10 +122,8 @@ export interface LinearBridge {
   status(orgId: Id): Promise<LinearSyncStatus>;
   handleWebhook(req: WebhookRequest): Promise<{ status: number; body: JsonObject | ApiErrorBody }>;
   handleIntegrationEvent(ev: IntegrationEventPayload): Promise<string | null>;
-  /** periodic scheduler: checks every `tickMs` which orgs are due for a pull */
   start(tickMs?: number): void;
   stop(): void;
-  /** run one scheduler pass now (tests) */
   tick(): Promise<void>;
 }
 
@@ -210,7 +192,6 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
       SELECT id, project_id, slug, name, linear_team FROM task_boards WHERE org_id = ${orgId} ORDER BY position, created_at`;
   }
 
-  /** PLQ-456 (D36): project and board of a new task (see `routeIssue` for the order). */
   async function resolveTarget(r: Extract<Resolved, { ok: true }>, fields: LinearTaskFieldsLike): Promise<IssueTarget | null> {
     const orgId = r.appCtx.orgId;
     const target = routeIssue(fields, r.settings, await orgProjects(orgId), await orgBoards(orgId));
@@ -218,13 +199,11 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     return target;
   }
 
-  /** PLQ-456: the board of `projectId` linked to the issue's Linear team, if any. */
   async function teamBoard(projectId: Id, fields: Pick<LinearTaskFieldsLike, 'teamId' | 'teamKey'>): Promise<Id | null> {
     const boards = await service.listBoards(projectId);
     return boards.find((b) => teamMatches(b.linearTeam ?? null, fields))?.id ?? null;
   }
 
-  /** PLQ-456: repository from the label mapping, when it names exactly one repository of the project. */
   async function mappedRepo(projectId: Id, fields: LinearTaskFieldsLike): Promise<Id | null> {
     if (!fields.repoRefs?.length) return null;
     return repoForRefs(fields.repoRefs, await ctx.identity.listProjectRepos(projectId));
@@ -269,8 +248,6 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
         dueAt: fields.dueAt,
         context: { ...existing.context, linear: toJsonObject({ ...lin }) },
       };
-      // PLQ-456 (D36): the issue moved to another Linear team → the task follows to the board of
-      // that team in the same project (when there is one); otherwise it stays where it is.
       let boardId = existing.boardId;
       if (prev && (prev.teamId ?? null) !== (lin.teamId ?? null) && (lin.teamId || lin.teamKey)) {
         const target = await teamBoard(existing.projectId, fields);
@@ -279,16 +256,10 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
           boardId = target;
         }
       }
-      // Only follow Linear's state when it actually changed there; a Hive-only column without a
-      // Linear counterpart must not be reverted by every pull. Columns are the task's board's
-      // (states per board).
       if (!prev || prev.stateId !== lin.stateId || boardId !== existing.boardId) {
         const columns = await service.listColumns(existing.projectId, boardId);
         patch.status = resolveStatus(columns, fields);
       }
-      // PLQ-456: a label mapped to a repository fills an empty task repository, never replaces one.
-      // Only when the labels changed in Linear, so a repository a person cleared is not refilled by
-      // every later update of the issue.
       const labelsChanged = existing.labels.length !== fields.labels.length || existing.labels.some((l, i) => l !== fields.labels[i]);
       if (!existing.repoId && labelsChanged) {
         const repoId = await mappedRepo(existing.projectId, fields);
@@ -410,7 +381,6 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
   async function orgForWebhook(req: WebhookRequest): Promise<Id | null> {
     const q = req.query['org'];
     if (q && /^[0-9a-f-]{36}$/i.test(q)) return q;
-    // single-org installs may omit ?org=
     const orgs = await db<{ id: Id }[]>`SELECT id FROM orgs ORDER BY created_at LIMIT 2`;
     return orgs.length === 1 ? orgs[0]!.id : null;
   }
@@ -429,7 +399,6 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
 
     const applied = await applyParsed(r, parsed);
 
-    // feed automations (kind=webhook, source=linear) with the plugin's normalized events
     if (r.plugin.webhook) {
       const automations = ctx.services.optional('automations');
       if (automations) {
@@ -455,7 +424,6 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     }
   }
 
-  /** Events verified by the marketplace endpoint (/webhooks/linear/<orgId>) arrive as `integration.event`. */
   async function handleIntegrationEvent(ev: IntegrationEventPayload): Promise<string | null> {
     if (ev.app !== 'linear') return null;
     const p = ev.payload;
@@ -476,7 +444,6 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
       await service.recordActivity(task, SYSTEM, 'linear_removed', { identifier: (lin['identifier'] as string | undefined) ?? id });
       return 'removed';
     }
-    // Prefer a fresh API read (webhook payloads lack e.g. assignee e-mails); fall back to the payload.
     let issue: LinearIssueLike | null = null;
     try {
       issue = await r.plugin.taskSync.getIssue(r.appCtx, id);
@@ -504,7 +471,6 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     return 'commented';
   }
 
-  // push Hive5 → Linear status changes
   service.onAfterUpdate(async ({ task, changes, origin }) => {
     if (origin !== 'hive' || task.source.kind !== 'linear' || !task.source.externalId || !changes.includes('status')) return;
     const r = await resolve(task.orgId);

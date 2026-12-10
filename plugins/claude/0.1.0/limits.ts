@@ -1,17 +1,5 @@
 import type { ProviderLimitWindow, ProviderLimits } from '@hive/contracts';
 
-/**
- * Plan usage limits of a claude.ai subscription.
- *
- * Source 1 (pull): the Agent SDK control request `usage_EXPERIMENTAL…` returns
- *   { rate_limits_available, rate_limits: { five_hour: { utilization: 0..100, resets_at: ISO }, seven_day, seven_day_opus, seven_day_sonnet } }.
- * Source 2 (push): `rate_limit_event` messages during a run carry
- *   { rateLimitType, utilization: 0..1, resetsAt: epoch seconds }.
- *
- * Reads are gated per user: a successful read is reused for 4 minutes; failures back off
- * exponentially (5 min → 60 min) and serve the last value marked `stale`.
- */
-
 export const LIMIT_WINDOWS = [
   { id: 'five_hour', label: 'Session (5 hours)' },
   { id: 'seven_day', label: 'Week (all models)' },
@@ -37,7 +25,6 @@ function isoOrNull(v: unknown): string | null {
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
 
-/** Normalise the SDK usage response into windows (only those the account has). */
 export function normalizeUsage(response: unknown): ProviderLimitWindow[] {
   if (!response || typeof response !== 'object') return [];
   const r = response as { rate_limits_available?: unknown; rate_limits?: unknown };
@@ -54,7 +41,6 @@ export function normalizeUsage(response: unknown): ProviderLimitWindow[] {
   return out;
 }
 
-/** Info from a `rate_limit_event` (SDKRateLimitInfo) - only the fields we use. */
 export interface RateLimitInfo {
   status?: string;
   rateLimitType?: string;
@@ -62,12 +48,10 @@ export interface RateLimitInfo {
   resetsAt?: number;
 }
 
-/** Merge a pushed rate-limit event into known windows. Returns null when nothing changed. */
 export function applyRateLimitInfo(windows: ProviderLimitWindow[], info: RateLimitInfo): ProviderLimitWindow[] | null {
   const def = LIMIT_WINDOWS.find((w) => w.id === info.rateLimitType);
   if (!def) return null;
   const utilization = finite(info.utilization);
-  // pushed utilization is a 0..1 fraction (values > 1 are taken as percentages)
   const used = utilization === null ? null : clampPercent(utilization <= 1 ? utilization * 100 : utilization);
   const resetSeconds = finite(info.resetsAt);
   const resetsAt = resetSeconds && resetSeconds > 0 ? new Date(resetSeconds * 1000).toISOString() : null;
@@ -97,7 +81,6 @@ export class LimitsUnavailableError extends Error {
   override name = 'LimitsUnavailableError';
 }
 
-/** Per-user cache + backoff around an expensive usage read. */
 export class UsageGate {
   readonly #entries = new Map<string, GateEntry>();
   readonly #now: () => number;
@@ -112,16 +95,10 @@ export class UsageGate {
     return e;
   }
 
-  /** Cached limits (if any) without triggering a read. */
   peek(key: string): ProviderLimits | null {
     return this.#entries.get(key)?.limits ?? null;
   }
 
-  /**
-   * Cached value while fresh; otherwise `read()`. `force` skips the 4-minute cache but still
-   * respects the failure backoff. When a read fails the last value is returned as `stale`; with
-   * no previous value the error is thrown.
-   */
   async get(key: string, read: () => Promise<ProviderLimitWindow[]>, opts: { force?: boolean } = {}): Promise<ProviderLimits> {
     const e = this.#entry(key);
     const now = this.#now();
@@ -156,7 +133,6 @@ export class UsageGate {
     return p;
   }
 
-  /** Merge a pushed rate-limit event; returns the updated limits (or null when unchanged). */
   push(key: string, info: RateLimitInfo): ProviderLimits | null {
     const e = this.#entry(key);
     const merged = applyRateLimitInfo(e.limits?.windows ?? [], info);
@@ -165,13 +141,11 @@ export class UsageGate {
     return e.limits;
   }
 
-  /** Replace the cached limits with ones read elsewhere (hive-core / device runs). */
   set(key: string, limits: ProviderLimits): void {
     const e = this.#entry(key);
     e.limits = { ...limits, stale: false };
   }
 
-  /** Forget everything about a user (logout / new login). */
   reset(key: string): void {
     const e = this.#entries.get(key);
     if (!e) return;

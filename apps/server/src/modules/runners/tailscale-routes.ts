@@ -15,22 +15,6 @@ import { HttpError, sm, type ModuleContext, type Queryable } from '../../sdk.ts'
 import { TokenBox } from './pairing.ts';
 import { scopesAllowAuthKeys, TailscaleApiError, TailscaleClient, tailscaleCredentialSchema, type TailscaleCredential } from './tailscale.ts';
 
-/**
- * PLQ-532 (D51): the org's Tailscale integration (opt-in; no row = off). Org admins only.
- *
- *   GET    /api/runners/tailscale             status, never a secret
- *   PUT    /api/runners/tailscale             connect / replace {kind: 'oauth' | 'api_key', …, tailnet?, authKeys?}
- *   DELETE /api/runners/tailscale             disconnect (deletes the sealed secret)
- *   GET    /api/runners/tailscale/devices     the tailnet's machines
- *   POST   /api/runners/tailscale/auth-keys   {tags?, expiryMinutes?} → a one-time auth key, shown once
- *
- * PLQ-637 (D86): the integration is the Marketplace item `app:tailscale` (built in, no plugin code,
- * admins only install it). Without an enabled installation the status says `installed: false` and
- * PUT, devices, auth keys and the install command's auth key refuse (`tailscale_not_installed`);
- * DELETE still deletes. Uninstalling the item disconnects (deletes the sealed secret). Orgs that
- * connected before PLQ-637 get the installation once on start (actor: whoever connected it).
- */
-
 interface IntegrationRow {
   orgId: Id;
   authKind: TailscaleAuthKind;
@@ -63,7 +47,6 @@ class TailscaleRepo {
       RETURNING *`;
     return row!;
   }
-  /** connected orgs and who connected them (the PLQ-637 backfill) */
   async connectedOrgs(): Promise<{ orgId: Id; connectedBy: Id | null }[]> {
     return this.#db<{ orgId: Id; connectedBy: Id | null }[]>`SELECT org_id, connected_by FROM runner_tailscale_integrations ORDER BY connected_at`;
   }
@@ -74,19 +57,13 @@ class TailscaleRepo {
 }
 
 export interface TailscaleIntegration {
-  /**
-   * Mint a one-time auth key for the org (audited). Throws `HttpError` with a `tailscale_*` code
-   * when the integration is off, cannot mint keys or Tailscale refuses.
-   */
   createAuthKey(input: { orgId: Id; userId: Id; ip: string | null; tags: string[]; expiryMinutes: number }): Promise<TailscaleAuthKeyCreated>;
-  /** best effort: delete a minted key that was not handed out */
   discardAuthKey(orgId: Id, keyId: string): Promise<void>;
 }
 
 const notConnected = () => new HttpError(409, 'tailscale_not_connected', sm('tailscaleNotConnected'));
 const notInstalled = () => new HttpError(409, 'tailscale_not_installed', sm('tailscaleNotInstalled'));
 
-/** Tailscale's failure → a closed error code (D24); never the upstream body. */
 function apiFailure(err: TailscaleApiError, during: 'connect' | 'devices' | 'auth_key'): HttpError {
   switch (err.failure) {
     case 'auth':
@@ -107,14 +84,9 @@ function apiFailure(err: TailscaleApiError, during: 'connect' | 'devices' | 'aut
 export function registerTailscale(ctx: ModuleContext): TailscaleIntegration {
   const repo = new TailscaleRepo(ctx.db);
   const box = new TokenBox(ctx.config.sessionSecret, 'hive-runner-tailscale');
-  // resolved at call time so tests can `vi.stubGlobal('fetch', …)`; only api.tailscale.com is called
   const client = new TailscaleClient({ fetch: () => globalThis.fetch });
   const admin = { preHandler: ctx.auth.requireOrgRole('admin') };
 
-  /**
-   * PLQ-637: the org has the Tailscale Marketplace item installed and turned on. No marketplace
-   * module (or a failed lookup) counts as not installed: the integration stays off by default (D51).
-   */
   async function installed(orgId: Id): Promise<boolean> {
     const marketplace = ctx.services.optional('marketplace');
     if (!marketplace) return false;
@@ -161,7 +133,6 @@ export function registerTailscale(ctx: ModuleContext): TailscaleIntegration {
     };
   }
 
-  /** the stored connection with an opened credential, or a `tailscale_not_installed` / `tailscale_not_connected` error */
   async function connection(orgId: Id): Promise<{ row: IntegrationRow; cred: TailscaleCredential }> {
     await assertInstalled(orgId);
     const row = await repo.get(orgId);
@@ -179,7 +150,6 @@ export function registerTailscale(ctx: ModuleContext): TailscaleIntegration {
       return await call();
     } catch (err) {
       if (!(err instanceof TailscaleApiError)) throw err;
-      // the message names the call, the failure and the status only: no credential, no body
       ctx.log.info({ orgId, during, failure: err.failure, status: err.status }, 'Tailscale API call failed');
       throw apiFailure(err, during);
     }
@@ -197,7 +167,6 @@ export function registerTailscale(ctx: ModuleContext): TailscaleIntegration {
     const body = tailscaleConnectBodySchema.parse(req.body ?? {});
     await assertInstalled(org.id);
     const cred: TailscaleCredential = body.kind === 'oauth' ? { kind: 'oauth', clientId: body.clientId, clientSecret: body.clientSecret } : { kind: 'api_key', apiKey: body.apiKey };
-    // a throwaway cache key: the token of an unsaved credential is never reused
     const probeKey = `${org.id}:probe-${randomUUID()}`;
     const verified = await upstream(org.id, 'connect', () => client.verify(probeKey, cred, body.tailnet));
     client.forget(org.id);
@@ -265,7 +234,6 @@ export function registerTailscale(ctx: ModuleContext): TailscaleIntegration {
     return created;
   });
 
-  // PLQ-637: uninstalling the Marketplace item disconnects (the sealed secret is deleted, as DELETE does)
   ctx.bus.on('marketplace.uninstalled', async ({ orgId, kind, slug }) => {
     if (kind !== 'app' || slug !== TAILSCALE_APP_SLUG) return;
     const removed = await repo.remove(orgId);
@@ -273,9 +241,6 @@ export function registerTailscale(ctx: ModuleContext): TailscaleIntegration {
     if (removed) await ctx.audit({ orgId, actor: { kind: 'system' }, action: 'runner.tailscale.disconnected', data: { reason: 'marketplace.uninstall' } });
   });
 
-  // PLQ-637: orgs connected before the integration came from the Marketplace get the installation,
-  // so nothing they set up disappears. Idempotent: an installed org is skipped. The actor is the
-  // admin who connected it (else an owner of the org).
   ctx.onReady(async () => {
     const marketplace = ctx.services.optional('marketplace');
     if (!marketplace) return;

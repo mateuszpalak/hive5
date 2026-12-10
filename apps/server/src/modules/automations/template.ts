@@ -1,14 +1,5 @@
-/**
- * Tiny `{{path.to.value}}` templating for automation action fields.
- *
- * - Paths are dot separated; array indexes are numbers (`actions.0.task.id`).
- * - Missing values render as an empty string; objects/arrays render as JSON.
- * - `{{ path | default text }}` renders "default text" when the value is missing/empty.
- */
-
 const TOKEN_RE = /\{\{\s*([a-zA-Z0-9_.$-]+)\s*(?:\|\s*([^}]*?)\s*)?\}\}/g;
 
-/** Read a dot path from a value (`a.b.0.c`). Returns undefined when any segment is missing. */
 export function getPath(value: unknown, path: string): unknown {
   if (path === '' || path === '.') return value;
   let cur: unknown = value;
@@ -44,7 +35,6 @@ export function renderTemplate(template: string, vars: unknown): string {
   });
 }
 
-/** True when the string contains at least one `{{…}}` token. */
 export function hasTemplate(value: string): boolean {
   TOKEN_RE.lastIndex = 0;
   const found = TOKEN_RE.test(value);
@@ -52,7 +42,6 @@ export function hasTemplate(value: string): boolean {
   return found;
 }
 
-/** Render every string inside a JSON-like value (objects/arrays are rendered recursively). */
 export function renderDeep<T>(value: T, vars: unknown): T {
   if (typeof value === 'string') return renderTemplate(value, vars) as T;
   if (Array.isArray(value)) return value.map((v) => renderDeep(v, vars)) as T;

@@ -1,10 +1,3 @@
-/**
- * Platform adapter: the ONLY place that talks to native (Tauri) APIs.
- *
- * Modules must use `platform.*` for anything native (opening links, notifications, badge, token
- * storage, server URL). In a plain browser every call has a sensible fallback, so the same UI runs
- * in the browser (dev, e2e), in the Tauri desktop app, and later in Tauri mobile.
- */
 import { SETUP_TOKEN_PREFIX } from '@hive/contracts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { HostMetrics_Serialize, SecureKey } from './bindings';
@@ -73,10 +66,6 @@ export type {
 
 export type PlatformKind = 'web' | 'desktop' | 'mobile';
 
-/**
- * Server address pre-filled on the first run of the native app. Set at build time with
- * `VITE_HIVE_DEFAULT_SERVER_URL` (e.g. your team's Tailscale URL); empty when not set.
- */
 export const DEFAULT_SERVER_URL = ((import.meta.env['VITE_HIVE_DEFAULT_SERVER_URL'] as string | undefined) ?? '').trim();
 
 declare global {
@@ -98,10 +87,8 @@ function detectKind(): PlatformKind {
 
 const STORE_FILE = 'hive.json';
 const TOKEN_KEY = 'session.token' satisfies SecureKey;
-/** PKCE verifier of a native login in progress; survives a relaunch (cold-start deep link) */
 const PENDING_LOGIN_KEY = 'auth.pending';
 const PENDING_LOGIN_TTL_MS = 15 * 60_000;
-/** a click on a native notification focuses the app: open its link when that happens soon after */
 const NOTIFICATION_CLICK_WINDOW_MS = 2 * 60_000;
 
 type StoreLike = { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void>; delete(key: string): Promise<boolean>; save(): Promise<void> };
@@ -111,15 +98,8 @@ function nativeStore(): Promise<StoreLike> {
   return storePromise;
 }
 
-/** the typed desktop commands (bindings.ts, generated from src-tauri) */
 const native = desktopCommands;
 
-/**
- * PLQ-485: hand the effective app language (D42: `UserSettings.locale`, 'system' resolved from the
- * OS / browser) to the native shell now and on every change, so the tray menu, the unread tooltip
- * and the macOS app menu follow it. Sends only real changes; a failed send is retried on the next
- * change. Returns the unsubscribe function.
- */
 export function followAppLocale(send: (locale: Locale) => Promise<unknown>): () => void {
   let sent: Locale | null = null;
   const push = () => {
@@ -134,7 +114,6 @@ export function followAppLocale(send: (locale: Locale) => Promise<unknown>): () 
   return subscribeLocale(push);
 }
 
-/** Normalise user input like "hive-server:10000" → "https://hive-server:10000". */
 export function normalizeServerUrl(input: string): string {
   let v = input.trim();
   if (!v) return '';
@@ -146,15 +125,12 @@ export function normalizeServerUrl(input: string): string {
 export interface NotifyOptions {
   title: string;
   body?: string;
-  /** in-app path opened when the notification is clicked (desktop: focuses the window) */
   link?: string;
-  /** no OS sound (the app plays its own notification sound, PLQ-411) */
   silent?: boolean;
 }
 
 export type AuthCallback = { code: string } | { error: string };
 
-/** `hive5://auth?code=…` / `?error=…` → callback (null for unrelated URLs). */
 export function parseAuthUrl(raw: string): AuthCallback | null {
   try {
     const url = new URL(raw);
@@ -162,16 +138,10 @@ export function parseAuthUrl(raw: string): AuthCallback | null {
     const error = url.searchParams.get('error');
     if (code) return { code };
     if (error) return { error };
-  } catch {
-    /* not a URL */
-  }
+  } catch {}
   return null;
 }
 
-/**
- * PLQ-477: `hive5://join?server=…` (the link in an org invite) → the normalized server address,
- * null for other URLs. It only pre-fills the first-run form; the person still presses „Połącz”.
- */
 export function parseJoinUrl(raw: string): string | null {
   if (!raw.startsWith('hive5://join')) return null;
   try {
@@ -184,17 +154,11 @@ export function parseJoinUrl(raw: string): string | null {
   }
 }
 
-/** PLQ-583: a setup link for the desktop app, `hive5://setup?server=<url>#token=<hive_setup_…>` */
 export interface SetupLink {
   serverUrl: string;
   token: string;
 }
 
-/**
- * PLQ-583 (D64): `hive5://setup?server=…#token=…`, printed by the server installer → the
- * normalized server address and the one-time setup token (null for other or malformed URLs). It
- * only fills the forms in; the person still presses „Connect” and „Create account”.
- */
 export function parseSetupUrl(raw: string): SetupLink | null {
   if (!raw.startsWith('hive5://setup')) return null;
   try {
@@ -209,21 +173,16 @@ export function parseSetupUrl(raw: string): SetupLink | null {
   }
 }
 
-/** sessionStorage flag: the setup link that launched the app was handled (survives the reload after connecting) */
 const LAUNCH_SETUP_LINK_SEEN = 'hive5.launchSetupLinkSeen';
 
-/** true the first time in this window session (the flag holds no part of the link) */
 function markLaunchSetupLinkSeen(): boolean {
   try {
     if (sessionStorage.getItem(LAUNCH_SETUP_LINK_SEEN)) return false;
     sessionStorage.setItem(LAUNCH_SETUP_LINK_SEEN, '1');
-  } catch {
-    /* storage blocked: hand it over (the token form is only prefilled) */
-  }
+  } catch {}
   return true;
 }
 
-/** this desktop app's device registration on a server (paired with `platform.core`) */
 export interface LocalDeviceBinding {
   serverUrl: string;
   deviceId: string;
@@ -232,10 +191,6 @@ export interface LocalDeviceBinding {
 
 const DEVICE_KEY = 'runner.device';
 
-/**
- * Load of this computer (desktop app, `host_metrics` in src-tauri/src/host_metrics.rs). The
- * generated type allows `null` for floats (NaN serializes as null); this one has numbers only.
- */
 export type HostMetrics = { [K in keyof HostMetrics_Serialize]: K extends 'battery' ? HostMetrics_Serialize[K] : NonNullable<HostMetrics_Serialize[K]> };
 
 export function normalizeHostMetrics(m: HostMetrics_Serialize): HostMetrics {
@@ -244,11 +199,8 @@ export function normalizeHostMetrics(m: HostMetrics_Serialize): HostMetrics {
 
 class Platform {
   readonly kind: PlatformKind = detectKind();
-  /** local Hive5 Core daemon (desktop only, `core.available`) */
   readonly core = new PlatformCore(this.kind === 'desktop');
-  /** Hive5 server on this computer through Docker (desktop only, `localServer.available`; PLQ-526) */
   readonly localServer = new PlatformLocalServer(this.kind === 'desktop');
-  /** runner install on a VPS over SSH and the local Tailscale status (desktop only, `vps.available`; PLQ-533) */
   readonly vps = new PlatformVps(this.kind === 'desktop');
   #serverUrl: string | null = null;
   #token: string | null = null;
@@ -256,7 +208,6 @@ class Platform {
   #notifyGranted: boolean | null = null;
   #lastNative: { link: string; at: number } | null = null;
   #focusHookInstalled = false;
-  /** active prepareAuthCallback() handler (deep links outside it are "late") */
   #authHandler: ((url: string) => void) | null = null;
   readonly #lateAuth = new Set<(cb: AuthCallback) => void>();
   readonly #joinListeners = new Set<(serverUrl: string) => void>();
@@ -269,7 +220,6 @@ class Platform {
     return this.kind !== 'web';
   }
 
-  /** Load persisted settings (server URL, token). Call once before rendering. */
   init(): Promise<void> {
     this.#ready ??= (async () => {
       if (!this.isNative) return;
@@ -283,17 +233,12 @@ class Platform {
     return this.#ready;
   }
 
-  /**
-   * hive5://auth links that arrive while no login is waiting for them (cold start, relaunch,
-   * second instance) are queued for `onLateAuthCallback`, and the launch URL is read once.
-   */
   async #watchDeepLinks(): Promise<void> {
     try {
       const dl = await import('@tauri-apps/plugin-deep-link');
       const route = (raw: string, atLaunch = false) => {
         const setup = parseSetupUrl(raw);
         if (setup) {
-          // the launch URL is reported again after every page load; hand it over only once
           if (atLaunch && !markLaunchSetupLinkSeen()) return;
           if (this.#setupListeners.size) for (const l of this.#setupListeners) l(setup);
           else this.#setupQueue = setup;
@@ -315,12 +260,9 @@ class Platform {
       await dl.onOpenUrl((urls) => urls.forEach((raw) => route(raw)));
       const initial = await dl.getCurrent().catch(() => null);
       for (const raw of initial ?? []) route(raw, true);
-    } catch {
-      /* deep links unavailable (browser / unsupported platform) */
-    }
+    } catch {}
   }
 
-  /** Subscribe to auth callbacks that arrived outside an active login (queued ones are replayed). */
   onLateAuthCallback(listener: (cb: AuthCallback) => void): () => void {
     this.#lateAuth.add(listener);
     const queued = this.#lateAuthQueue;
@@ -329,7 +271,6 @@ class Platform {
     return () => this.#lateAuth.delete(listener);
   }
 
-  /** PLQ-477: subscribe to invite links (`hive5://join?server=…`); one that opened the app is replayed. */
   onJoinLink(listener: (serverUrl: string) => void): () => void {
     this.#joinListeners.add(listener);
     if (this.#joinQueue) {
@@ -339,7 +280,6 @@ class Platform {
     return () => this.#joinListeners.delete(listener);
   }
 
-  /** PLQ-583: subscribe to setup links (`hive5://setup?server=…#token=…`); one that opened the app is replayed once. */
   onSetupLink(listener: (link: SetupLink) => void): () => void {
     this.#setupListeners.add(listener);
     if (this.#setupQueue) {
@@ -350,7 +290,6 @@ class Platform {
     return () => this.#setupListeners.delete(listener);
   }
 
-  /** Remember the PKCE verifier of a native login so a late/cold-start code can still be exchanged. */
   async savePendingLogin(verifier: string | null): Promise<void> {
     if (!this.isNative) return;
     const store = await nativeStore();
@@ -367,33 +306,24 @@ class Platform {
     return v.verifier;
   }
 
-  /**
-   * Base URL for API/WS calls. Browser: same origin ('': Vite proxies in dev). Native: the
-   * configured server (asked on first run).
-   */
   serverUrl(): string {
     if (!this.isNative) return '';
     return this.#serverUrl ?? '';
   }
 
-  /** Native apps must pick a server before anything else. */
   needsServerSetup(): boolean {
     return this.isNative && !this.#serverUrl;
   }
 
   async setServerUrl(url: string): Promise<void> {
     const normalized = normalizeServerUrl(url);
-    if (!this.isNative) return; // the browser always talks to its own origin
+    if (!this.isNative) return;
     const store = await nativeStore();
     await store.set('serverUrl', normalized);
     await store.save();
     this.#serverUrl = normalized;
   }
 
-  /**
-   * Is there a Hive5 server at this (normalized) address? Desktop asks Rust (`probe_server`): the
-   * webview's CSP only reaches the server it is already configured for (PLQ-420). Rejects when not.
-   */
   async probeServer(normalized: string): Promise<void> {
     if (this.kind === 'desktop') {
       await run((await native()).probeServer(normalized));
@@ -404,7 +334,6 @@ class Platform {
     await res.json();
   }
 
-  /** Absolute URL for a server path (for links opened outside the app). */
   absoluteUrl(path: string): string {
     const base = this.serverUrl() || window.location.origin;
     return new URL(path, base).toString();
@@ -428,14 +357,11 @@ class Platform {
     await this.#secureSet(token);
   }
 
-  /** OS keychain via Rust commands; falls back to the app store (e.g. on mobile / no keyring). */
   async #secureGet(): Promise<string | null> {
     try {
       const v = await run((await native()).secureGet(TOKEN_KEY));
       if (v) return v;
-    } catch {
-      /* keyring unavailable */
-    }
+    } catch {}
     const store = await nativeStore();
     return (await store.get<string>(TOKEN_KEY)) ?? null;
   }
@@ -447,16 +373,13 @@ class Platform {
       if (value) await run(commands.secureSet(TOKEN_KEY, value));
       else await run(commands.secureDelete(TOKEN_KEY));
       inKeyring = true;
-    } catch {
-      /* keyring unavailable */
-    }
+    } catch {}
     const store = await nativeStore();
     if (value && !inKeyring) await store.set(TOKEN_KEY, value);
     else await store.delete(TOKEN_KEY);
     await store.save();
   }
 
-  /** device id of this app on the current server (null = not paired / browser) */
   async localDevice(): Promise<LocalDeviceBinding | null> {
     if (this.kind !== 'desktop') return null;
     const store = await nativeStore();
@@ -472,18 +395,14 @@ class Platform {
     await store.save();
   }
 
-  /** Open a URL in the system browser (native) or a new tab (web). */
   async openExternal(url: string): Promise<void> {
     if (!this.isNative) {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
-    // Rust checks the URL (https:, mailto:, loopback / configured-server http:); the webview has no
-    // opener permissions of its own (PLQ-420)
     await run((await native()).openExternal(url));
   }
 
-  /** System notification (native) or the browser Notification API when permitted. */
   async notify(opts: NotifyOptions): Promise<void> {
     if (this.isNative) {
       const n = await import('@tauri-apps/plugin-notification');
@@ -493,8 +412,6 @@ class Platform {
         this.#notifyGranted = granted;
       }
       if (!this.#notifyGranted) return;
-      // no `sound` → the native notification is silent on macOS/Windows; the app's own bee buzz
-      // (lib/notification-sound) is the only sound, never two at once
       n.sendNotification({ title: opts.title, ...(opts.body ? { body: opts.body } : {}), ...(opts.link ? { extra: { link: opts.link } } : {}) });
       if (opts.link) {
         this.#lastNative = { link: opts.link, at: Date.now() };
@@ -515,10 +432,6 @@ class Platform {
     }
   }
 
-  /**
-   * Desktop notifications have no click callback in Tauri: clicking one focuses the app window, so
-   * the first focus shortly after a notification opens its link. Mobile gets the real action event.
-   */
   async #installNotificationClick(n: typeof import('@tauri-apps/plugin-notification')): Promise<void> {
     if (this.#focusHookInstalled) return;
     this.#focusHookInstalled = true;
@@ -533,9 +446,7 @@ class Platform {
         if (typeof link === 'string') open(link);
         else if (this.#lastNative) open(this.#lastNative.link);
       });
-    } catch {
-      /* not supported on desktop */
-    }
+    } catch {}
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
@@ -550,12 +461,6 @@ class Platform {
     }
   }
 
-  /**
-   * The desktop window stays hidden (macOS: on screen at alpha 0, so the page still renders) until
-   * its first frame is painted (src-tauri/src/startup.rs, PLQ-469). The startup splash reveals it
-   * itself (public/splash/splash.js); this is the reveal for a load without a splash, once the app
-   * has painted. Idempotent on the Rust side.
-   */
   async revealWindow(): Promise<void> {
     if (this.kind !== 'desktop') return;
     await run((await native()).appWindowReveal('app')).catch(() => {});
@@ -568,12 +473,9 @@ class Platform {
       await w.unminimize();
       await w.show();
       await w.setFocus();
-    } catch {
-      /* ignore */
-    }
+    } catch {}
   }
 
-  /** Unread badge: dock/taskbar badge + tray tooltip (native) or the document title (web). */
   async setBadge(count: number): Promise<void> {
     const n = Math.max(0, Math.floor(count));
     if (!this.isNative) {
@@ -583,24 +485,19 @@ class Platform {
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       await getCurrentWindow().setBadgeCount(n > 0 ? n : undefined);
-    } catch {
-      /* not supported on this OS */
-    }
+    } catch {}
     if (this.kind === 'desktop') await run((await native()).setUnread(n)).catch(() => {});
   }
 
-  /** CPU / RAM / battery of this computer are readable (desktop app only) */
   get hostMetricsAvailable(): boolean {
     return this.kind === 'desktop';
   }
 
-  /** current load of this computer; rejects outside the desktop app */
   async hostMetrics(): Promise<HostMetrics> {
     if (!this.hostMetricsAvailable) throw new Error(platformMessages.t('error.hostMetrics'));
     return normalizeHostMetrics(await run((await native()).hostMetrics()));
   }
 
-  /** version of the native app (null in the browser) */
   async appVersion(): Promise<string | null> {
     if (!this.isNative) return null;
     try {
@@ -611,16 +508,10 @@ class Platform {
     }
   }
 
-  /** Is the app window visible and focused (to skip notifications while the user is looking)? */
   isForeground(): boolean {
     return document.visibilityState === 'visible' && document.hasFocus();
   }
 
-  /**
-   * Prepare a redirect URI for the native Google login and a promise for the callback.
-   * Desktop prefers a loopback listener on 127.0.0.1 (works in `tauri dev` on every OS) and falls
-   * back to the `hive5://auth` deep link; mobile uses the deep link.
-   */
   async prepareAuthCallback(timeoutMs = 5 * 60_000): Promise<{ redirectUri: string; result: Promise<AuthCallback>; cancel: () => void }> {
     const unlisteners: UnlistenFn[] = [];
     let settle!: (v: AuthCallback) => void;
@@ -639,7 +530,6 @@ class Platform {
       if (this.#authHandler === handleUrl) this.#authHandler = null;
     });
 
-    // deep links are routed by the global listener installed in init()
     this.#authHandler = handleUrl;
 
     let redirectUri = 'hive5://auth';
@@ -649,21 +539,13 @@ class Platform {
         unlisteners.push(await listen<string>('auth-callback', (e) => handleUrl(e.payload)));
         const port = await run((await native()).startAuthListener());
         redirectUri = `http://127.0.0.1:${port}/auth/callback`;
-      } catch {
-        /* loopback unavailable → deep link */
-      }
+      } catch {}
     }
     return { redirectUri, result, cancel: () => settle({ error: 'cancelled' }) };
   }
 
-  /**
-   * Check for an app update; returns a function that installs it and restarts, or null when the
-   * app is up to date. Throws when the check itself fails (network, signature, server) so the UI
-   * never claims "latest version" without knowing.
-   */
   async checkForUpdate(channel: 'stable' | 'preview' = 'stable'): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
     if (this.kind !== 'desktop') return null;
-    // the Rust side asks this server's updater proxy (/api/desktop/updates/…?channel=…, D23)
     const commands = await native();
     const update = await run(commands.appUpdateCheck(this.serverUrl(), channel));
     if (!update) return null;
@@ -679,7 +561,6 @@ class Platform {
   }
 }
 
-/** Client-side navigation to an in-app path (TanStack Router listens to popstate). */
 function navigateInApp(link: string): void {
   if (!link.startsWith('/')) return;
   window.history.pushState({}, '', link);

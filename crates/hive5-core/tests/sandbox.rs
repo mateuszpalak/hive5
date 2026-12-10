@@ -1,10 +1,5 @@
-#![cfg(target_os = "linux")] // bubblewrap, network namespaces and seccomp are Linux only
-#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! PLQ-551: bwrap sessions without the host network, the egress bridge and the seccomp filter.
-//!
-//! These tests need `bwrap`, unprivileged user namespaces and `python3`; where one is missing
-//! they print the reason on stderr and pass without checking anything. No external network: the
-//! proxy's dialer sends every allowed connection to a local upstream.
+#![cfg(target_os = "linux")]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
@@ -20,7 +15,6 @@ use hive5_core::seccomp::Profile;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-/// bwrap with a fresh user and network namespace works here, and python3 exists. None: skip.
 fn sandbox_or_skip() -> Option<PathBuf> {
     let path = std::env::var("PATH").unwrap_or_default();
     let bwrap = std::env::split_paths(&path).map(|d| d.join("bwrap")).find(|p| p.is_file());
@@ -52,7 +46,6 @@ fn helpers(socket: Option<PathBuf>, profile: Profile) -> Helpers {
     Helpers { exe: Some(PathBuf::from(BIN)), egress_socket: socket, seccomp: Some(profile), ..Default::default() }
 }
 
-/// Run `python3 -c <script>` in a bwrap sandbox built like a session's and return its stdout.
 fn run_sandboxed(plan: &Plan, cwd: &Path, helpers: &Helpers, env: &[(&str, String)], script: &str) -> String {
     let argv: Vec<String> = vec!["/usr/bin/python3".into(), "-c".into(), script.into()];
     let full = bwrap_argv(plan, cwd, &[], &[], &argv, helpers);
@@ -69,7 +62,6 @@ fn run_sandboxed(plan: &Plan, cwd: &Path, helpers: &Helpers, env: &[(&str, Strin
     stdout
 }
 
-/// Resolves every name to one public address (so the proxy's address check passes).
 struct PublicName;
 
 impl Resolver for PublicName {
@@ -78,7 +70,6 @@ impl Resolver for PublicName {
     }
 }
 
-/// Sends every checked connection to the local upstream instead of the internet.
 struct ToUpstream(SocketAddr);
 
 impl Dialer for ToUpstream {
@@ -87,7 +78,6 @@ impl Dialer for ToUpstream {
     }
 }
 
-/// A local HTTP server answering every request with `upstream says hi`.
 async fn upstream() -> SocketAddr {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
@@ -109,9 +99,6 @@ async fn upstream() -> SocketAddr {
     addr
 }
 
-/// The script run inside the sandbox: an allowed host through the proxy (HTTP_PROXY from the
-/// environment), a host off the allowlist through the proxy, and direct connections that must
-/// fail (the host's loopback upstream and a public address).
 const PROBE: &str = r#"
 import os, socket, sys, urllib.request, urllib.error
 up = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ["UPSTREAM_PORT"])
@@ -158,7 +145,6 @@ async fn proxy_mode_reaches_the_allowed_upstream_only_through_the_proxy() {
     assert!(out.contains("proxy http://127.0.0.1:3128"), "{out}");
     assert!(out.contains("allowed upstream says hi"), "the allowed host answers through the proxy: {out}");
     assert!(out.contains("blocked 403"), "a host off the allowlist is refused by the proxy: {out}");
-    // own network namespace: the host's loopback upstream and the internet are not there
     assert!(out.contains("direct loopback refused 111"), "no direct TCP to the host: {out}");
     assert!(out.contains("direct public refused 101"), "no route out: {out}");
     drop(proxy);
@@ -178,8 +164,6 @@ async fn direct_mode_keeps_the_host_network() {
     assert_eq!(out.trim(), "HTTP/1.1 200 OK", "direct mode: unchanged host network");
 }
 
-/// Blocked system calls get EPERM, socket families other than unix / inet / inet6 EAFNOSUPPORT;
-/// the nested profile (Codex) keeps mount and NETLINK_ROUTE.
 const SYSCALLS: &str = r#"
 import ctypes, errno, platform, socket
 libc = ctypes.CDLL(None, use_errno=True)
@@ -221,18 +205,15 @@ async fn seccomp_blocks_syscalls_with_eperm() {
         line("socket unix ok");
         line("socket inet ok");
         line("socket inet6 ok");
-        // route netlink stays (getifaddrs / os.networkInterfaces()), other netlink protocols do not
         line("socket netlink_route ok");
         line("socket netlink_audit EAFNOSUPPORT");
         line("socket packet EAFNOSUPPORT");
-        // namespaces stay possible (nested sandboxes); mounting in them only in `nested`
         line("unshare ok");
         line(match profile {
             Profile::Strict => "mount EPERM",
             Profile::Nested => "mount ok",
         });
     }
-    // without the filter the same calls are not refused by seccomp
     let plan = Plan { bwrap: Some(bwrap), network: false, ..Default::default() };
     let ws = dir.path().to_path_buf();
     let out = tokio::task::spawn_blocking(move || run_sandboxed(&plan, &ws, &Helpers::default(), &[], SYSCALLS)).await.unwrap();
@@ -241,9 +222,6 @@ async fn seccomp_blocks_syscalls_with_eperm() {
     }
 }
 
-/// The daemon end to end: a bwrap terminal session in `proxy` mode gets the bridge address in its
-/// proxy variables, reaches the daemon's proxy through it (which refuses a host off the
-/// allowlist) and cannot connect to a port on the host directly.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn daemon_proxy_session_has_no_host_network() {
     if sandbox_or_skip().is_none() {
@@ -290,8 +268,6 @@ async fn ask(c: &mut hive5_core::client::Client, sid: &str, text: &str) -> Strin
     fin["data"]["result"].as_str().unwrap_or_default().to_string()
 }
 
-/// An agent session (fake claude) in `proxy` mode under bwrap: stdio and the permission relay
-/// work through the egress bridge, the proxy variables point at the bridge, `/etc` is narrowed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn daemon_proxy_agent_session_under_bwrap() {
     if sandbox_or_skip().is_none() {
@@ -317,7 +293,6 @@ async fn daemon_proxy_agent_session_under_bwrap() {
     if Path::new("/etc/hostname").exists() {
         assert_eq!(ask(&mut c, &sid, "exists:/etc/hostname").await, "no", "/etc is narrowed to the listed entries");
     }
-    // the permission relay (a unix socket) works from inside the network-less sandbox
     c.call("session.send", json!({"sessionId": sid, "text": "tool:Bash:make"})).await.unwrap();
     let mut c2 = d.client().await;
     subscribe(&mut c2, json!({"types": ["approval.requested"], "fromSeq": 0})).await;

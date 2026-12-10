@@ -17,12 +17,6 @@ import {
 import { renderServerMessage, sm } from '../../sdk.ts';
 import { plainText, stripMentionMarkup } from './text.ts';
 
-/**
- * Pure part of the inbox (PLAN §15.1 p.9): turning dashboard decisions and local rows into inbox
- * items, collapsing one conversation into one item, applying the person's read/done/snooze state,
- * filtering, counting and paging. No I/O. See `inbox-sources.ts` and `inbox-repo.ts`.
- */
-
 export interface InboxItemState {
   itemId: string;
   readAt: IsoDate | null;
@@ -30,7 +24,6 @@ export interface InboxItemState {
   snoozedUntil: IsoDate | null;
 }
 
-/** When two sources describe the same conversation the stronger kind wins. */
 const KIND_PRIORITY: Record<InboxItemKind, number> = {
   decision: 6,
   mention: 5,
@@ -43,18 +36,12 @@ const KIND_PRIORITY: Record<InboxItemKind, number> = {
 };
 
 const DECISION_KINDS_AS_CHAT = new Set<DashboardDecision['kind']>(['mention', 'dm']);
-/** decisions an agent asks for (its name is the sender; tagged as agent activity) */
 const AGENT_DECISION_KINDS = new Set<DashboardDecision['kind']>(['tool_approval', 'instructions_proposal', 'limit_pause', 'chain_brake', 'plan', 'flow_budget']);
 
 export function messageLink(channelId: Id, messageId: Id, threadId: Id | null | undefined): string {
   return threadId ? `/chat/${channelId}?message=${messageId}&thread=${threadId}` : `/chat/${channelId}?message=${messageId}`;
 }
 
-/**
- * A dashboard decision as an inbox item. Mentions and DMs become conversations (a mention in a
- * channel is answered in its thread); everything else is a `decision` that needs action and keeps
- * the dashboard `ref` (+ `decisionKind`) so the web can approve / reject in place.
- */
 export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id> = new Set()): InboxItem {
   const from = d.from
     ? {
@@ -67,7 +54,6 @@ export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id>
     const messageId = d.ref['messageId'];
     const threadId = d.ref['threadId'] ?? null;
     const isDmChannel = d.kind === 'dm' || dmChannels.has(channelId);
-    // DM at the top level → the channel; a channel mention → the thread of the mentioned message
     const conversationId = threadId ? inboxConversationId.thread(channelId, threadId) : isDmChannel ? inboxConversationId.channel(channelId) : inboxConversationId.thread(channelId, messageId);
     const replyThread = threadId ?? (isDmChannel ? null : messageId);
     const kind: InboxItemKind = d.kind === 'mention' ? 'mention' : 'dm';
@@ -118,7 +104,6 @@ export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id>
   };
 }
 
-/** A fired reminder as an inbox item (answered in the thread of the message it points at). */
 export function reminderToItem(r: Reminder, projectId: Id | null = null, locale: ServerLocale = 'en'): InboxItem {
   const reminder = renderServerMessage(locale, sm('notify.reminder'));
   const conversationId = inboxConversationId.reminder(r.id);
@@ -163,10 +148,6 @@ export function reminderToItem(r: Reminder, projectId: Id | null = null, locale:
   };
 }
 
-/**
- * Collapse items with the same id: the strongest kind keeps its shape, the newest activity wins
- * `at` / `preview`, tags are united and `needsAction` / `unread` are OR-ed.
- */
 export function collapseItems(lists: readonly InboxItem[][]): InboxItem[] {
   const byId = new Map<string, InboxItem>();
   for (const list of lists) {
@@ -195,10 +176,6 @@ export function byNewest(a: InboxItem, b: InboxItem): number {
   return a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/**
- * Apply the person's state. Hidden: done (and nothing newer since), snoozed until later. Unread:
- * the source says so AND nothing marked it read after its latest activity. Drafts are never unread.
- */
 export function applyState(items: readonly InboxItem[], states: ReadonlyMap<string, InboxItemState>, now: Date = new Date()): InboxItem[] {
   const nowMs = now.getTime();
   const ms = (iso: IsoDate | null | undefined) => (iso ? Date.parse(iso) : NaN);
@@ -209,10 +186,8 @@ export function applyState(items: readonly InboxItem[], states: ReadonlyMap<stri
     const snooze = ms(s?.snoozedUntil);
     const read = ms(s?.readAt);
     if (snooze > nowMs) continue;
-    // done hides the item until it has newer activity (a decision leaves once its source drops it)
     if (ms(s?.doneAt) >= at) continue;
     const readLater = read >= at;
-    // a snooze that ran out resurfaces the item as unread, even if it was read before
     const resurfaced = snooze <= nowMs && !(read >= snooze);
     out.push({
       ...item,
@@ -231,7 +206,6 @@ export function countUnread(items: readonly InboxItem[], projectId: Id | null): 
   return counts;
 }
 
-/** The Inbox tab's counter: items that are unread or need action (each once), in the project scope. */
 export function countBadge(items: readonly InboxItem[], projectId: Id | null): InboxCountResponse {
   const shown = items.filter((i) => inboxItemMatches(i, 'all', projectId));
   return {
@@ -241,7 +215,6 @@ export function countBadge(items: readonly InboxItem[], projectId: Id | null): I
   };
 }
 
-/** Filter, count and page the aggregated items into the API response. */
 export function buildResponse(
   items: readonly InboxItem[],
   opts: {

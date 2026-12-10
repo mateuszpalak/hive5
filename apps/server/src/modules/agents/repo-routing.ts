@@ -14,13 +14,6 @@ import {
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
-/**
- * PLQ-453 (D36): which repository a server run works in. An agent never guesses: the run's
- * repository → the task's → the board's single default → the project's only repository. When it
- * is still ambiguous, a person chooses on a decision card (asked in the agent's name, before the
- * worktree exists); the choice is saved as the task's repository so later runs do not ask again.
- */
-
 export interface RunRepoPlan {
   project: Project;
   task: Task | null;
@@ -34,10 +27,6 @@ export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value);
 }
 
-/**
- * The run's repository plan, or null when the run has no code workspace: no task and no
- * `context.repoId`, `workspace: 'none'`, or a task / project of another organization.
- */
 export async function planRunRepo(ctx: ModuleContext, orgId: Id, context: AgentRunContext): Promise<RunRepoPlan | null> {
   if (context.workspace === 'none') return null;
   const tasks = ctx.services.optional('tasks');
@@ -60,7 +49,6 @@ export async function planRunRepo(ctx: ModuleContext, orgId: Id, context: AgentR
   return { project, task: task ?? null, repos, route: resolveRepoRoute({ repos, runRepoId, taskRepoId: task?.repoId ?? null, boardDefaultRepoIds }) };
 }
 
-/** The decision card's options: at most 6 lettered repositories, the rest by typing their slug. */
 export function repoChoiceOptions(candidates: readonly ProjectRepo[]): { options: { label: string; description?: string }[]; allowFreeText: boolean } {
   const shown = candidates.slice(0, MAX_CHOICE_OPTIONS);
   return {
@@ -72,7 +60,6 @@ export function repoChoiceOptions(candidates: readonly ProjectRepo[]): { options
   };
 }
 
-/** The repository a person picked on the card (lettered option, or a typed slug / name). */
 export function repoFromAnswer(candidates: readonly ProjectRepo[], decision: Pick<Decision, 'status' | 'answer'>): ProjectRepo | null {
   if (decision.status !== 'answered' || !decision.answer) return null;
   const { key, text } = decision.answer;
@@ -94,17 +81,11 @@ export interface AskRepoInput {
   plan: RunRepoPlan & { route: { kind: 'ambiguous' } };
   taskKey?: string | null;
   signal?: AbortSignal;
-  /** called once the card exists (the run waits for a person from then on) */
   onAsked?: (decision: Decision) => Promise<void> | void;
 }
 
 export type AskRepoOutcome = { kind: 'chosen'; repo: ProjectRepo; by: string } | { kind: 'unanswered'; reason: string };
 
-/**
- * Ask a person which repository the run works in (a decision card in the run's conversation, or a
- * DM with the person the agent works for) and wait for the answer. Only a person answers a
- * decision; the agent's own output never picks the repository.
- */
 export async function askForRepo(ctx: ModuleContext, input: AskRepoInput): Promise<AskRepoOutcome> {
   const decisions = ctx.services.optional('chat')?.decisions;
   if (!decisions) return { kind: 'unanswered', reason: 'cannot ask about the repository (no chat module)' };
@@ -153,15 +134,10 @@ export async function askForRepo(ctx: ModuleContext, input: AskRepoInput): Promi
   return { kind: 'unanswered', reason: final.status === 'expired' ? 'nobody chose a repository within 30 minutes' : 'the repository question was cancelled' };
 }
 
-/** PLQ-455 (D36): the repository part of a device job (`RunnerJob.repo`); the device maps `id` to its local path. */
 export function runnerJobRepo(repo: ProjectRepo): RunnerJobRepo {
   return { id: repo.id, projectId: repo.projectId, slug: repo.slug, name: repo.name, githubRepo: repo.githubRepo, defaultBranch: repo.defaultBranch, primary: repo.primary };
 }
 
-/**
- * PLQ-455: a device without feature `repo_paths` knows only the per-project path, which is the
- * primary repository's working copy. A job for any other repository must not go there.
- */
 export function deviceCannotRunRepo(job: { repo?: RunnerJobRepo | null }, supportsRepoPaths: boolean): boolean {
   return Boolean(job.repo && !job.repo.primary && !supportsRepoPaths);
 }

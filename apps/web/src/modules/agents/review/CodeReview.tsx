@@ -12,10 +12,6 @@ const rf = reviewFindingsMessages.t;
 
 const linkClass = 'inline-flex min-h-control-sm items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline pointer-coarse:min-h-control-md';
 
-/**
- * PLQ-542 (D28, D52): which model wrote a result version and which models reviewed it. A review
- * run started by a workflow step links to that workflow run (the merged findings live there).
- */
 export function VersionModels({ version }: { version: ResultVersion }) {
   const names = useProviderNames();
   if (version.author === undefined && version.reviewers === undefined) return null;
@@ -53,10 +49,6 @@ export function VersionModels({ version }: { version: ResultVersion }) {
   );
 }
 
-/**
- * PLQ-542: the code review of one agent run (chat, automation or one reviewer of a workflow step)
- * on its run page. A reviewer of a multi-model step links to the merged list on the workflow run.
- */
 export function RunCodeReview({ run }: { run: AgentRunDetails }) {
   const { id, status, provider, model, context, result } = run;
   const review = useMemo(() => (status === 'succeeded' ? reviewViewOfRun({ id, provider, model, context, result }) : null), [id, status, provider, model, context, result]);
@@ -80,7 +72,6 @@ function RunCodeReviewView({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const names = useProviderNames();
-  // "Open the findings" from a chat card links to #uwagi: bring the panel into view once it is there
   useEffect(() => {
     if (window.location.hash === '#uwagi') ref.current?.scrollIntoView({ block: 'start' });
   }, []);
@@ -100,11 +91,6 @@ function RunCodeReviewView({
   );
 }
 
-/**
- * Slot `chat.agent-reply` (PLQ-542): an agent's reply that is a code review gets a line with the
- * reviewer and author models and the findings count, linking to the findings on the run page.
- * Reads the batched work summary (no extra request per reply).
- */
 export function ChatCodeReviewCard({ runId, streaming }: AgentReplySlotProps) {
   const summary = useWorkSummary(runId).data ?? null;
   const names = useProviderNames();

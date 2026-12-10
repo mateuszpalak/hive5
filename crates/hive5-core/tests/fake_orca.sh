@@ -1,16 +1,4 @@
 #!/bin/sh
-# Fake `orca` CLI for the Orca integration tests (docs/HIVE5-CORE.md §17.9, PLQ-544, PLQ-545, PLQ-546).
-#
-# It answers the commands the adapter uses with JSON recorded from Orca 1.4.269
-# (`tests/fixtures/orca/`, personal paths and content replaced, extra agents and worktrees added in
-# the same shape, `status.json` cut to three capabilities). Anything else (close, rename …) is
-# refused with exit code 2, so a test sees it in the log.
-#
-#   FAKE_ORCA_MODE   up (default) | down (Orca not running) | stale (the terminal is gone) |
-#                    huge (prints more than the adapter reads) | garbage (not JSON) |
-#                    exported (`terminal list` also has a terminal the export opened earlier) |
-#                    working (the handed-off agent is still at work, PLQ-546)
-#   FAKE_ORCA_LOG    every call's argv is appended here, one line per call
 set -u
 dir=$(cd "$(dirname "$0")" && pwd)/fixtures/orca
 mode=${FAKE_ORCA_MODE:-up}

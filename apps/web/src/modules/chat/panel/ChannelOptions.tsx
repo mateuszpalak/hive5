@@ -12,7 +12,6 @@ import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
 
-/** name, topic, project and "Temporary channel": channel owners and admins */
 function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
   const { org, projects } = useSession();
   const qc = useQueryClient();
@@ -20,7 +19,6 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
   const [topic, setTopic] = useState(channel.topic);
   const [projectId, setProjectId] = useState(channel.projectId ?? '');
   const [ttlDays, setTtlDays] = useState<number | null>(channel.ttlDays ?? null);
-  // follow the saved values (a save, a realtime update by someone else)
   useEffect(() => {
     setName(channel.name);
     setTopic(channel.topic);
@@ -79,14 +77,6 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
   );
 }
 
-/**
- * The channel's options (PLQ-464), in the "Channel settings" dialog opened from the header's name
- * and its "…" menu (D61, D78): the channel's settings (name, topic, project, temporary channel) and
- * leaving or archiving (both confirmed), plus the options of other modules (slot `channel.options`,
- * D82: "Always plan first"). Nothing else (D78): the autonomy level is the composer's chip (D82),
- * the chain brake Settings → Agents, notifications the bell, members the Members button, the
- * chat look Settings → Appearance (D75).
- */
 export function ChannelOptions({ channel, canManage }: { channel: ChannelSummary; canManage: boolean }) {
   const { org, projects } = useSession();
   const qc = useQueryClient();
@@ -137,7 +127,6 @@ export function ChannelOptions({ channel, canManage }: { channel: ChannelSummary
 
       {canManage && <ChannelSettingsForm channel={channel} />}
 
-      {/* D82: options other modules keep for the channel, e.g. "Always plan first" */}
       <ModuleSlot name="channel.options" props={{ channelId: channel.id, channelName: channel.name, canWrite: channel.isMember && !archived, archived, projectId: channel.projectId }} />
 
       {(canLeave || canArchive) && (

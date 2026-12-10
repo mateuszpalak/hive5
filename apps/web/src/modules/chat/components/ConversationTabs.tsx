@@ -15,16 +15,10 @@ export const CLOSE_TAB_KEYS = 'mod+alt+w';
 
 export interface ConversationTabsProps {
   list: ConversationList | undefined;
-  /** tab on screen (null = the main tab) */
   activeId: Id | null;
   canWrite: boolean;
   creating?: boolean;
-  /**
-   * `strip` (default): a compact bar above the messages (phones);
-   * `bar`: browser-style tabs in the desktop window's title bar (the top bar's center slot).
-   */
   variant?: 'strip' | 'bar';
-  /** `bar`: who the conversation is with: the avatar on each tab, the name on the active one */
   peer?: { name: string; avatar: ReactNode };
   className?: string;
   onSelect(id: Id | null): void;
@@ -32,25 +26,14 @@ export interface ConversationTabsProps {
   onRename(conversation: ChatConversationSummary, title: string): void;
   onClose(conversation: ChatConversationSummary): void;
   onArchive(conversation: ChatConversationSummary): void;
-  /** closed or archived tab → open again */
   onReopen(conversation: ChatConversationSummary): void;
-  /**
-   * PLQ-638 (D88): delete for good (asks first). Only given when I am the only person in the
-   * conversation (the others are agents): the active tab and the archived ones offer it.
-   */
   onDelete?: (conversation: ChatConversationSummary) => void;
 }
 
-/** Tabs that are on the bar: not closed by me, not archived; plus the one on screen. */
 export function openTabs(list: ConversationList | undefined, activeId: Id | null): ChatConversationSummary[] {
   return (list?.conversations ?? []).filter((c) => (!c.hidden && !c.archivedAt) || c.id === activeId);
 }
 
-/**
- * PLQ-407: tabs of a private conversation: "Main" (the existing history) and separate
- * conversations. Scroll sideways when they don't fit; the menu next to them holds the tab actions,
- * every open tab (to reach the ones scrolled away) and the closed / archived tabs.
- */
 export function ConversationTabs(props: ConversationTabsProps) {
   const { list, activeId, canWrite, creating, variant = 'strip', peer, className, onSelect, onNew, onRename, onClose, onArchive, onReopen, onDelete } = props;
   const bar = variant === 'bar';
@@ -62,7 +45,6 @@ export function ConversationTabs(props: ConversationTabsProps) {
   const closed = (list?.conversations ?? []).filter((c) => c.hidden && !c.archivedAt && c.id !== activeId);
   const archived = (list?.conversations ?? []).filter((c) => c.archivedAt && c.id !== activeId);
 
-  // keep the tab on screen visible in the scrolling bar
   useEffect(() => {
     const el = scroller.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -95,7 +77,6 @@ export function ConversationTabs(props: ConversationTabsProps) {
         ] satisfies MenuItem[])
       : []),
     ...(active && !canWrite ? ([{ label: tr('tabs.close'), icon: <X />, onSelect: () => onClose(active) }, ...deleteItem] satisfies MenuItem[]) : []),
-    // the title bar has no room for a scrollbar: every open tab is one click away here
     ...(bar && tabs.length
       ? ([
           ...(active ? [{ type: 'separator' } as const] : []),
@@ -156,7 +137,6 @@ export function ConversationTabs(props: ConversationTabsProps) {
           role="tablist"
           aria-label={tr('tabs.list')}
           onScroll={fades.update}
-          // a mouse wheel scrolls the tabs sideways
           onWheel={(e) => {
             if (scroller.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scroller.current.scrollLeft += e.deltaY;
           }}
@@ -208,7 +188,6 @@ export function ConversationTabs(props: ConversationTabsProps) {
 
 type Fades = { left: boolean; right: boolean; update: () => void };
 
-/** whether the scroller has tabs hidden past its left / right edge */
 function useScrollFades(ref: RefObject<HTMLElement | null>): Fades {
   const [state, setState] = useState({ left: false, right: false });
   const update = useCallback(() => {
@@ -224,7 +203,6 @@ function useScrollFades(ref: RefObject<HTMLElement | null>): Fades {
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    // tabs coming and going change the content width, not the scroller's
     const mo = new MutationObserver(update);
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     return () => {
@@ -339,7 +317,6 @@ function Tab(props: {
         onDoubleClick={onRename}
         className={cn(
           'flex h-8 max-w-[11rem] pointer-coarse:h-control-md items-center gap-1.5 rounded-lg px-2.5 text-[13px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-accent/60 md:max-w-[14rem]',
-          // the active tab keeps room for its close button; other tabs show it over their end on hover
           onClose && selected && 'pr-8',
           selected ? 'font-semibold text-fg' : showUnread ? 'font-semibold text-fg' : 'font-medium text-muted hover:text-fg',
         )}

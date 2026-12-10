@@ -18,8 +18,6 @@ export interface MemberRow {
   joinedAt: IsoDate;
 }
 
-/** Channel as returned to clients (sidebar, browse, header). */
-/** Channel as returned to clients (sidebar, browse, header); the wire contract lives in @hive/contracts (PLQ-422). */
 export type ChannelSummary = ChatChannelView;
 
 export interface ChannelMemberInfo {
@@ -36,7 +34,6 @@ export interface DirectoryUser {
   name: string;
   email: string;
   avatarUrl: string | null;
-  /** F11: the person's status (expired ones are already left out) */
   statusEmoji?: string | null;
   statusText?: string;
   statusExpiresAt?: IsoDate | null;
@@ -49,9 +46,7 @@ export interface DirectoryAgent {
   avatar: string | null;
   role: string;
   status: string;
-  /** skill slugs of the agent (the composer's "/" menu offers them) */
   skills: string[];
-  /** F11: the agent's `set_status` line */
   statusLine?: AgentStatusLine | null;
 }
 
@@ -60,14 +55,11 @@ export interface SearchHit {
   channel: { id: Id; name: string; kind: Channel['kind'] };
   snippet: string;
   rank: number;
-  /** attachments of the message whose name/content matched the query */
   matchedAttachmentIds: Id[];
 }
 
-/** Files browser filter (`GET /attachments?kind=`). */
 export type AttachmentKind = 'image' | 'media' | 'document' | 'other';
 
-/** A posted attachment with its message context (files browser). */
 export interface AttachmentListItem {
   attachment: Attachment;
   kind: AttachmentKind;
@@ -78,22 +70,13 @@ export interface AttachmentListItem {
   postedAt: IsoDate;
 }
 
-// v3 (PLAN §15.1 p.2, p.6)
-
-/** Notification payload of the chat module: `HiveNotification` + delivery hints. */
 export interface ChatNotificationHints {
-  /**
-   * the recipient was active in Hive5 (any client) within the last 2 minutes; native popups
-   * should be held back on clients other than `activeClientIds` (PLAN §15.1 p.6)
-   */
   activeElsewhere: boolean;
-  /** opaque per-tab ids (sent by the clients to POST /api/chat/activity) active in that window */
   activeClientIds: string[];
 }
 
 export interface ThreadSubscriptionInfo {
   state: ThreadSubscriptionState;
-  /** chosen by the person (false = set automatically or default) */
   explicit: boolean;
 }
 

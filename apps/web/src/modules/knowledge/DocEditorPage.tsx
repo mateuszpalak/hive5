@@ -14,7 +14,6 @@ const { t: tr } = knowledgeMessages;
 
 type Mode = 'write' | 'preview' | 'split';
 
-/** "org" | "user" | "project:<id>" | "agent:<id>" */
 export function scopeKey(scope: KnowledgeScope | ScopeInput): string {
   switch (scope.kind) {
     case 'org':
@@ -33,7 +32,6 @@ export function scopeFromKey(key: string): ScopeInput {
   return key === 'user' ? { kind: 'user' } : { kind: 'org' };
 }
 
-/** /knowledge/new and /knowledge/doc/$docId/edit */
 export function DocEditorPage() {
   const { docId } = useParams({ strict: false }) as { docId?: string };
   const detail = useDoc(docId);
@@ -83,10 +81,8 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
     [doc, title, body, type, scope, tags],
   );
 
-  // leaving with unsaved changes asks first (D63)
   const guard = useLeaveGuard(dirty);
 
-  // someone else saved the doc while we are editing
   useWsEvent('knowledge.doc.changed', ({ doc: changed, change }) => {
     if (!doc || changed.id !== doc.id || save.isPending) return;
     if (change === 'deleted') toast.warning(tr('someoneElseDeletedThisDocument'));
@@ -132,7 +128,6 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
     );
   }
 
-  // Ctrl/Cmd+S saves (listed in the shortcuts help and the Save button's tooltip, D63)
   const submitRef = useRef(submit);
   submitRef.current = submit;
   useEffect(() => {
@@ -250,8 +245,6 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
             </p>
           )}
 
-          {/* the editor's own toolbar (DESIGN.md "Editors that are tools"): one quiet row of compact controls; Save stays the
-              rightmost primary in the header, its shortcut in the tooltip */}
           <div data-editor-toolbar className="@container flex items-center gap-2 border-b border-border-faint pb-2">
             <ModeSwitch
               value={mode}
@@ -288,10 +281,6 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
   );
 }
 
-/**
- * The write / preview / side-by-side switch: the app's pill (`pillClass`) at the compact toolbar height
- * (`h-control-sm`, 40 px on touch), one tab stop with ←/→ like `Tabs`.
- */
 function ModeSwitch({ items, value, onChange }: { items: { id: Mode; label: string; icon: ReactNode; className?: string }[]; value: Mode; onChange: (m: Mode) => void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (

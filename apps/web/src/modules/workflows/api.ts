@@ -34,7 +34,6 @@ export const wfKeys = {
 
 export interface RunsFilter {
   workflowId?: Id;
-  /** a project id, or `none` = runs without a project */
   projectId?: Id | 'none';
   taskId?: Id;
   status?: string;
@@ -70,7 +69,6 @@ export function useCatalog() {
   return useQuery({ queryKey: wfKeys.catalog(org.id), queryFn: () => api.get<Catalog>(`${BASE}/catalog`), staleTime: 60_000 });
 }
 
-/** PLQ-539: the agent providers and their models (step provider / model pickers) */
 export function useProviders() {
   const { org } = useSession();
   return useQuery({
@@ -110,24 +108,19 @@ export function useProjectTasks(projectId: Id | null) {
   });
 }
 
-/** Merge a step update into a run detail (replace by id, append new attempts). */
 export function mergeStep(detail: RunDetail, step: RunStep): RunDetail {
   const idx = detail.run.steps.findIndex((s) => s.id === step.id);
   const steps = idx >= 0 ? detail.run.steps.map((s, i) => (i === idx ? { ...s, ...step } : s)) : [...detail.run.steps, step];
   return { ...detail, run: { ...detail.run, steps } };
 }
 
-/** Merge a `workflow.run.updated` view into a run detail. */
 export function mergeRunUpdate(prev: RunDetail, view: RunView): RunDetail {
-  // PLQ-608 (D66): the org gets a status-only copy; it never blanks a participant's page
   if (view.restricted && !prev.restricted) {
     return { ...prev, run: { ...prev.run, status: view.status, finishedAt: view.finishedAt, updatedAt: view.updatedAt, deviceHold: view.deviceHold ?? null } };
   }
-  // events carry the full step history; keep local steps when missing
   return { ...prev, run: { ...prev.run, ...view, steps: view.steps?.length ? view.steps : prev.run.steps } };
 }
 
-/** Live run detail: REST snapshot + WS topic `workflow.run:<id>` patches. */
 export function useRunDetail(runId: Id) {
   const qc = useQueryClient();
   const key = wfKeys.run(runId);
@@ -138,7 +131,6 @@ export function useRunDetail(runId: Id) {
   });
   useWsEvent('workflow.run.updated', ({ run }) => {
     if (run.id !== runId) return;
-    // the server emits its run view (workflowName, edgeStates, step meta); the event contract types the narrower WorkflowRun
     qc.setQueryData<RunDetail>(key, (prev) => (prev ? mergeRunUpdate(prev, run as RunView) : prev));
   });
   const refresh = (p: { runId: Id }) => {
@@ -174,7 +166,6 @@ export function useSaveWorkflow(id: Id) {
   });
 }
 
-/** PLQ-561 (D57): the workflow's "Decide and report" default (`{ mode: 'ask' }` clears it); author or admin */
 export function useSetWorkflowLongFlow(id: Id) {
   const qc = useQueryClient();
   return useMutation({
@@ -186,7 +177,6 @@ export function useSetWorkflowLongFlow(id: Id) {
   });
 }
 
-/** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any online device of the author) */
 export function useSetWorkflowRunWhere(id: Id) {
   const qc = useQueryClient();
   return useMutation({
@@ -198,7 +188,6 @@ export function useSetWorkflowRunWhere(id: Id) {
   });
 }
 
-/** PLQ-574 (D60, a1): "Try again" on a step blocked without the author's device */
 export function useRetryRunnerHold(runId: Id) {
   const qc = useQueryClient();
   return useMutation({
@@ -227,11 +216,6 @@ export function validateGraph(graph: WorkflowGraph) {
   return api.post<{ issues: GraphIssue[] }>(`${BASE}/validate`, { graph }).then((r) => r.issues);
 }
 
-/**
- * PLQ-528: a workflow draft from a plain-language description. Answers a draft only (nothing is
- * saved); the editor saves it with the usual `POST /api/workflows`. Can take up to ~2 minutes, so
- * the caller passes an `AbortSignal` for "Cancel".
- */
 export function requestWorkflowDraft(body: WorkflowDraftRequest, signal?: AbortSignal): Promise<WorkflowDraftResponse> {
   return api.post(`${BASE}/draft`, body, workflowDraftResponseSchema, signal ? { signal } : undefined);
 }
@@ -271,12 +255,10 @@ export function useDecideGate(runId: Id) {
   return useRunAction<{ nodeId: string; decision: 'approve' | 'reject'; comment?: string; checkedCriteria?: string[] }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}`);
 }
 
-/** v3: tick / untick a criterion of the gate's checklist. */
 export function useSetGateCriterion(runId: Id) {
   return useRunAction<{ nodeId: string; itemId: string; checked: boolean }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}/criteria`);
 }
 
-/** v3: re-evaluate the gate's rules card (fresh CI status). */
 export function useRefreshGate(runId: Id) {
   return useRunAction<{ nodeId: string }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}/rules/refresh`);
 }
@@ -309,17 +291,14 @@ export function useCompleteHumanTask(runId: Id) {
   return useRunAction<{ nodeId: string; comment?: string; failed?: boolean; output?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/complete`);
 }
 
-/** "Review manually": accept (Mark as done), retry (Retry) or reject a needs_review step. */
 export function useReviewStep(runId: Id) {
   return useRunAction<{ nodeId: string; decision: 'accept' | 'retry' | 'reject'; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/review`);
 }
 
-/** PLQ-561 (D57): a person chooses an option of a decision point that waits */
 export function useChooseOption(runId: Id) {
   return useRunAction<{ nodeId: string; key: string; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/choose`);
 }
 
-/** PLQ-541: "Skip this reviewer" on a multi-model review step that waits for a blocked reviewer */
 export function useSkipReviewer(runId: Id) {
   return useRunAction<{ nodeId: string; index: number }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/skip-reviewer`);
 }
@@ -340,7 +319,6 @@ export function useAddArtifact(runId: Id) {
   });
 }
 
-/** Keep lists fresh from org-wide events (mounted once as the module Background). */
 export function useWorkflowsRealtime(): void {
   const qc = useQueryClient();
   useWsEvent('workflow.run.updated', () => void qc.invalidateQueries({ queryKey: wfKeys.runsAll }));

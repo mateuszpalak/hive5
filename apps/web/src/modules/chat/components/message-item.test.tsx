@@ -84,13 +84,10 @@ describe('MessageItem grouping (D70)', () => {
     const second = row(container, 'o2');
     expect(second.hasAttribute('data-grouped')).toBe(true);
     expect(second.querySelector('[data-chat-part="header"]')).toBeNull();
-    // the grouped row keeps its time for hover in the avatar column
     expect(second.querySelector('[data-chat-part="avatar"]')?.textContent).toMatch(/\d{1,2}:\d{2}/);
-    // my own messages: right side, the grouped one has its hover time next to the bubble
     expect(row(container, 'm1').hasAttribute('data-mine')).toBe(true);
     expect(row(container, 'm1').querySelector('[data-chat-part="hover-time"]')).toBeNull();
     expect(row(container, 'm2').querySelector('[data-chat-part="bubble"] [data-chat-part="hover-time"]')).toBeTruthy();
-    // a gap longer than the grouping window starts a new group
     expect(row(container, 'o3').hasAttribute('data-grouped')).toBe(false);
   });
 
@@ -101,7 +98,6 @@ describe('MessageItem grouping (D70)', () => {
   });
 
   describe('toolbar placement, measured as it is revealed', () => {
-    // a 736 px column; every bubble 44 x 39 ("ok") unless its text is long; the toolbar 160 x 30
     const rect = (left: number, top: number, width: number, height: number) =>
       ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
     const restore: (() => void)[] = [];
@@ -133,7 +129,6 @@ describe('MessageItem grouping (D70)', () => {
           const width = (this.textContent ?? '').length > 60 ? 590 : 44;
           return rect(mine ? 1068 - width : 420, top + 20, width, 39);
         }
-        // the name and time line of a first message: the name link and the time
         if (this.parentElement?.getAttribute('data-chat-part') === 'header') return rect(mine ? 1030 : 420, top + 2, 70, 16);
         return rect(0, 0, 0, 0);
       };
@@ -148,7 +143,6 @@ describe('MessageItem grouping (D70)', () => {
       for (const id of ['o1', 'm1', 'm2']) fireEvent.pointerEnter(row(container, id));
       expect(placement(container, 'o1')).toBe('beside');
       expect(placement(container, 'm1')).toBe('beside');
-      // my grouped message: the toolbar sits past its hover time (34 px + 8 px gap + 6 px)
       expect(placement(container, 'm2')).toBe('beside');
       expect((row(container, 'm2').querySelector('[data-chat-part="tools"]') as HTMLElement).style.getPropertyValue('--chat-tools-offset')).toBe('48px');
     });
@@ -205,7 +199,6 @@ describe('MessageItem grouping (D70)', () => {
     expect(working.querySelector('.text-shimmer')).toBeTruthy();
     expect(row(container, 'a1').querySelector('[data-mood="working"]')).toBeTruthy();
     expect(row(container, 'a2').querySelector('[data-testid="agent-working"]')?.textContent).toBe('Pisze…');
-    // grouped: no avatar column, so the status word carries the agent's small bee
     expect(row(container, 'a3').querySelector('[data-testid="agent-working"] img, [data-testid="agent-working"] [role="img"]')).toBeTruthy();
   });
 });

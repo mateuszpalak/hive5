@@ -13,7 +13,6 @@ const { t: tr } = knowledgeMessages;
 
 const SCOPES: ScopeKind[] = ['org', 'project', 'user', 'agent'];
 
-/** Filters of the docs list from the /knowledge search params. */
 export function parseFilters(p: Record<string, string | undefined>): DocFilters {
   return {
     scope: SCOPES.includes(p['scope'] as ScopeKind) ? (p['scope'] as ScopeKind) : undefined,
@@ -70,7 +69,6 @@ function TreeNode({
   );
 }
 
-/** Scope / project / type / tag tree of the docs (the docs screen's left pane on wide screens, the "Filters" dialog otherwise; D59). */
 export function DocTree({ counts, filters, onSelect }: { counts: TreeCount[]; filters: DocFilters; onSelect: (f: DocFilters) => void }) {
   const { projects } = useSession();
   const tags = useTags();

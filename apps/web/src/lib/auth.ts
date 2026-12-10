@@ -15,12 +15,6 @@ export async function pkcePair(): Promise<{ verifier: string; challenge: string 
   return { verifier, challenge: base64url(digest) };
 }
 
-/**
- * Google sign-in.
- * - browser: full-page redirect; the server sets an httpOnly cookie and redirects back.
- * - desktop/mobile: system browser → server → loopback/deep link with a one-time code →
- *   POST /auth/exchange (with PKCE verifier) → bearer token in secure storage.
- */
 export async function loginWithGoogle(returnTo = window.location.pathname + window.location.search): Promise<void> {
   if (!platform.isNative) {
     window.location.href = apiUrl('/auth/google/start', { returnTo });
@@ -29,7 +23,6 @@ export async function loginWithGoogle(returnTo = window.location.pathname + wind
   const { verifier, challenge } = await pkcePair();
   const cb = await platform.prepareAuthCallback();
   const client = platform.kind === 'mobile' ? 'mobile' : 'desktop';
-  // kept in the app store: a hive5://auth code that arrives after a relaunch can still be exchanged
   await platform.savePendingLogin(verifier);
   await platform.openExternal(platform.absoluteUrl(`/auth/google/start?client=${client}&redirect=${encodeURIComponent(cb.redirectUri)}&challenge=${challenge}`));
   const result = await cb.result;
@@ -46,10 +39,6 @@ async function exchangeCode(code: string, verifier: string): Promise<void> {
   await platform.setToken(res.token);
 }
 
-/**
- * Native: finish a login whose hive5://auth link arrived outside the waiting login (cold start,
- * relaunch). Calls `onDone` after a successful exchange; returns an unsubscribe function.
- */
 export function watchLateNativeLogin(onDone: (error?: string) => void): () => void {
   if (!platform.isNative) return () => {};
   return platform.onLateAuthCallback((cb) => {
@@ -67,7 +56,6 @@ export function watchLateNativeLogin(onDone: (error?: string) => void): () => vo
   });
 }
 
-/** the session client this app signs in as (native apps keep a bearer token, the browser gets a cookie) */
 function sessionClient(): 'web' | 'desktop' | 'mobile' {
   return platform.isNative ? (platform.kind === 'mobile' ? 'mobile' : 'desktop') : 'web';
 }
@@ -80,20 +68,14 @@ export async function devLogin(email: string, name?: string): Promise<void> {
   await keepSession(await api.post<AuthTokenResponse>('/auth/dev-login', { email, ...(name ? { name } : {}), client: sessionClient() }));
 }
 
-/** PLQ-527 (D50): e-mail + password sign-in. Rejects with `ApiError` (`invalid_credentials`, `forbidden`, `rate_limited`). */
 export async function passwordLogin(email: string, password: string): Promise<void> {
   await keepSession(await api.post<AuthTokenResponse>('/api/auth/password', { email, password, client: sessionClient() }));
 }
 
-/**
- * PLQ-527 (D50): create the first admin with the one-time setup token, then sign in as them.
- * Rejects with `ApiError` (`invalid_setup_token`, `already_set_up`, `weak_password`, `rate_limited`).
- */
 export async function setupFirstAdmin(body: { token: string; email: string; name: string; password: string }): Promise<void> {
   await keepSession(await api.post<AuthTokenResponse>('/api/setup/admin', { ...body, client: sessionClient() }));
 }
 
-/** PLQ-527: does the server still need its first admin? A server older than PLQ-523 (404) does not. */
 export async function fetchSetupStatus(): Promise<SetupStatusResponse> {
   try {
     return await api.get('/api/setup', setupStatusResponseSchema, { noOrg: true });

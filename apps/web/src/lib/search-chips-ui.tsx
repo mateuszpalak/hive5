@@ -36,7 +36,6 @@ function ChipLead({ chip }: { chip: SearchChip }): ReactNode {
   return <Icon className="size-3.5 shrink-0 text-muted" aria-hidden />;
 }
 
-/** One active filter: lead (avatar / icon), "Author" + value, remove button. */
 export function SearchChipPill({ chip, onRemove, removeFocusable, className }: { chip: SearchChip; onRemove?: () => void; removeFocusable?: boolean; className?: string }) {
   const t = chipText(chip);
   return (
@@ -74,7 +73,6 @@ function SuggestionLead({ s }: { s: ChipSuggestion }) {
   return <ChipLead chip={s.chip} />;
 }
 
-/** A row of the operator autocomplete (dialog listbox and ⌘K both use it). */
 export function SuggestionContent({ s }: { s: ChipSuggestion }) {
   return (
     <>
@@ -89,10 +87,6 @@ export function SuggestionContent({ s }: { s: ChipSuggestion }) {
   );
 }
 
-/**
- * Items of the "Filters" menu: operators that need a value are typed into the field (the
- * autocomplete takes over), the fixed ones become chips right away.
- */
 export function filterMenuItems(actions: { insert: (text: string) => void; add: (chip: SearchChip) => void }): MenuItem[] {
   const { t } = libMessages;
   const has = (value: ChatSearchHas): MenuItem => {
@@ -129,24 +123,19 @@ export function filterMenuItems(actions: { insert: (text: string) => void; add: 
 export interface SearchChipsState {
   text: string;
   chips: SearchChip[];
-  /** operators typed but not recognized (shown as a hint, not sent) */
   unresolved: ChatSearchToken[];
   suggestions: ChipSuggestion[];
   setText: (text: string) => void;
-  /** Enter: turn every recognizable operator into a chip */
   commit: () => void;
   pick: (s: ChipSuggestion) => void;
   add: (chip: SearchChip) => void;
   remove: (key: string) => void;
-  /** Backspace on an empty field; false when there was no chip */
   removeLast: () => boolean;
-  /** type an operator stub (`from:@`) at the end of the text */
   insert: (stub: string) => void;
   clear: () => void;
   query: ChatSearchQuery;
 }
 
-/** Text + chips of an operator-aware search field (dialog and ⌘K). */
 export function useSearchChips(ctx: ChipContext, initial: { text?: string; chips?: SearchChip[] } = {}): SearchChipsState {
   const [text, setRawText] = useState(initial.text ?? '');
   const [chips, setChips] = useState<SearchChip[]>(initial.chips ?? []);

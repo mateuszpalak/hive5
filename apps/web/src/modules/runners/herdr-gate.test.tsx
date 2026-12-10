@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-/** PLQ-494 (D46): with the experimental herdr feature off, the runners module shows and asks for nothing herdr. */
-
 const h = vi.hoisted(() => {
   const state = { herdr: false };
   const features = () => [{ id: 'herdr', name: 'herdr integration', description: '', platforms: ['web', 'desktop'], default: false, orgEnabled: true, userEnabled: state.herdr, enabled: state.herdr }];

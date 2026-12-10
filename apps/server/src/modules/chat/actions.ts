@@ -9,7 +9,6 @@ export interface CreateTaskFromChatInput {
   orgId: Id;
   messageId: Id;
   projectId: Id;
-  /** PLQ-459 (D36): a board of the project; absent = the channel's default board, else the project's default board */
   boardId?: Id;
   title?: string;
   description?: string;
@@ -32,7 +31,6 @@ export interface SaveToKnowledgeInput {
   type?: 'note' | 'prd' | 'adr' | 'acceptance_criteria';
 }
 
-/** Message actions: "Create a task from the conversation" and "Save to knowledge". */
 export class ChatActions {
   readonly #ctx: ModuleContext;
   readonly #chat: Chat;
@@ -82,7 +80,6 @@ export class ChatActions {
       { kind: 'user', id: input.userId },
     );
 
-    // PLQ-485 (D42): English body, `metadata.i18n` for every reader's language
     const created = sm('notice.taskCreated', { name: await this.#userName(input.userId), number: task.number, title: escapeMd(task.title), taskId: task.id });
     await this.#chat
       .createMessage({
@@ -104,7 +101,6 @@ export class ChatActions {
   }
 
   async saveToKnowledge(input: SaveToKnowledgeInput): Promise<KnowledgeDoc> {
-    // PLQ-640 (D86): the knowledge module may be off in the org (`offIds` lists loaded modules only)
     if ((await this.#ctx.services.optional('modules')?.offIds(input.orgId))?.includes('knowledge')) {
       throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'knowledge' }), { module: 'knowledge' });
     }
@@ -154,9 +150,6 @@ export class ChatActions {
     return (await this.#ctx.identity.getUser(userId))?.name ?? 'Someone';
   }
 
-  /**
-   * PLQ-459 (D36): boards for "Create a task from the conversation": the boards of `projectId` (when given).
-   */
   async taskBoards(input: { orgId: Id; projectId?: Id }): Promise<{ boards: { id: Id; name: string; isDefault: boolean }[] }> {
     const tasks = this.#ctx.services.tasks;
     let boards: { id: Id; name: string; isDefault: boolean }[] = [];
@@ -168,12 +161,10 @@ export class ChatActions {
     return { boards };
   }
 
-  /** Agents and workflows that a new task can be handed to (best effort; modules may be missing). */
   async taskOptions(orgId: Id): Promise<{ agents: { id: Id; name: string; slug: string }[]; workflows: { id: Id; name: string }[] }> {
     const agents = (await this.#chat.listAgents(orgId)).map((a) => ({ id: a.id, name: a.name, slug: a.slug }));
     let workflows: { id: Id; name: string }[] = [];
     const svc = this.#ctx.services.optional('workflows');
-    // PLQ-641 (D86): a workflow cannot start while an admin turned the module off in the org
     if (svc && !(await this.#ctx.services.optional('modules')?.offIds(orgId))?.includes('workflows')) {
       try {
         workflows = (await svc.listDefinitions(orgId)).map((w) => ({ id: w.id, name: w.name }));

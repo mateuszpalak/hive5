@@ -101,7 +101,6 @@ describe('claude provider login flow (fake CLI)', () => {
     newCtx('u2');
     const start = await provider.login.start(ctx);
     await expect(provider.login.complete(ctx, { loginId: start.loginId, code: 'bad#code' })).rejects.toThrow(/rejected the code/);
-    // the login is gone after a failure
     await expect(provider.login.complete(ctx, { loginId: start.loginId, code: 'good-code#state' })).rejects.toMatchObject({ code: 'not_waiting' });
   });
 

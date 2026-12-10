@@ -5,8 +5,6 @@ import { parseRecommendation } from './executors.ts';
 import { parseRunLongFlow, resolveRunLongFlow, stepLongFlowRequest } from './long-flow.ts';
 import { evaluateEdges } from './planner.ts';
 
-/** PLQ-561 (D57) part 5: pure rules of "Decide and report" per workflow and the decision point. */
-
 const AUTHOR = '11111111-1111-4111-8111-111111111111';
 const ADMIN = '22222222-2222-4222-8222-222222222222';
 const MEMBER = '33333333-3333-4333-8333-333333333333';
@@ -23,7 +21,6 @@ describe('resolveRunLongFlow', () => {
     });
     expect(resolveRunLongFlow({ workflowDefault: byAdmin, start: 'unattended', authorId: AUTHOR, payerId: AUTHOR })).toMatchObject({ longFlow: null, note: 'author_did_not_set_it' });
     expect(resolveRunLongFlow({ workflowDefault: byAuthor, start: 'unattended', authorId: AUTHOR, payerId: null })).toMatchObject({ longFlow: null, note: 'author_does_not_pay' });
-    // a request does not switch it on for an unattended start
     expect(resolveRunLongFlow({ workflowDefault: null, start: 'unattended', authorId: AUTHOR, payerId: AUTHOR, requested: SETTINGS })).toMatchObject({ longFlow: null });
   });
 
@@ -44,9 +41,7 @@ describe('resolveRunLongFlow', () => {
     expect(resolveRunLongFlow({ ...manual, workflowDefault: null, via: 'app', requested: SETTINGS })).toMatchObject({ longFlow: { enabledBy: MEMBER, source: 'start' } });
     expect(resolveRunLongFlow({ ...manual, workflowDefault: null, via: 'api', requested: SETTINGS })).toEqual({ ok: false, reason: 'api_token' });
     expect(resolveRunLongFlow({ ...manual, workflowDefault: null, via: 'agent', requested: SETTINGS })).toEqual({ ok: false, reason: 'agent' });
-    // a service caller that does not say where the start came from never gets the default
     expect(resolveRunLongFlow({ ...manual, workflowDefault: byAuthor })).toMatchObject({ longFlow: null, note: 'not_in_app' });
-    // a budget is required
     expect(resolveRunLongFlow({ ...manual, workflowDefault: null, via: 'app', requested: { mode: 'decide_and_report', planFirstAtStart: true } as never })).toMatchObject({ longFlow: null });
   });
 

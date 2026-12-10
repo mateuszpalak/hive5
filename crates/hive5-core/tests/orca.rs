@@ -1,8 +1,5 @@
-#![cfg(unix)] // the fake orca CLI is a POSIX shell script
-#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! The Orca adapter (docs/HIVE5-CORE.md §17.9, PLQ-544, PLQ-545) against a fake `orca` CLI that
-//! answers with output recorded from Orca 1.4.269 (`tests/fixtures/orca/`). The daemon end to end
-//! (runner, `device.settings`, `local.read`, `local.attach`) is in `runner.rs`.
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,12 +13,9 @@ fn fake() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_orca.sh")
 }
 
-/// A launcher for the fake in `mode`, logging every call to `<dir>/calls.log`.
 fn launcher(dir: &Path, mode: &str) -> PathBuf {
     let p = dir.join(format!("orca-{mode}"));
     let script = format!("#!/bin/sh\nFAKE_ORCA_MODE={mode} FAKE_ORCA_LOG='{}' exec '{}' \"$@\"\n", dir.join("calls.log").display(), fake().display());
-    // written by a child process: an fd of ours open for writing could leak into another test's
-    // fork and make exec fail with ETXTBSY ("Text file busy")
     let ok = std::process::Command::new("/bin/sh")
         .args(["-c", "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", &script, &p.to_string_lossy()])
         .status()
@@ -58,7 +52,6 @@ async fn a_running_orca_is_probed_listed_and_read() {
     assert!(!text.contains("not sent"), "the composer draft is never part of the screen");
     assert!(w.read("orca:local:--screen", None).await.unwrap_err().contains("Invalid"));
 
-    // the probe is not repeated on every pass while Orca answers
     let _ = pass(&mut w, IMPORT, Vec::new).await;
     let calls = std::fs::read_to_string(dir.path().join("calls.log")).unwrap();
     assert_eq!(calls.lines().filter(|l| *l == "status --json").count(), 1, "{calls}");
@@ -131,8 +124,6 @@ fn calls(dir: &Path) -> Vec<String> {
     std::fs::read_to_string(dir.join("calls.log")).unwrap_or_default().lines().map(str::to_string).collect()
 }
 
-/// PLQ-545: a Hive5 session opens as a terminal in the Orca worktree that contains its folder,
-/// once; a session outside every worktree Orca knows is left out (and not retried every pass).
 #[tokio::test]
 async fn sessions_are_exported_into_their_worktree_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -158,19 +149,15 @@ async fn sessions_are_exported_into_their_worktree_once() {
         ]
     );
 
-    // the next pass opens nothing again and does not even ask Orca
     let before = calls(dir.path()).len();
     let out = pass(&mut w, EXPORT, || sessions.clone()).await;
     assert_eq!(out.exported, 2);
     assert_eq!(calls(dir.path()).len(), before, "{:?}", &calls(dir.path())[before..]);
 
-    // an ended session is forgotten (a new one with the same folder would open again)
     let out = pass(&mut w, EXPORT, || vec![sessions[0].clone()]).await;
     assert_eq!(out.exported, 1);
 }
 
-/// PLQ-545: after a daemon restart the export finds the terminals it opened before by their title
-/// and opens no duplicate; those terminals are never imported as Orca agents.
 #[tokio::test]
 async fn exported_terminals_are_recognised_after_a_restart_and_not_imported() {
     let dir = tempfile::tempdir().unwrap();
@@ -193,8 +180,6 @@ async fn nothing_is_exported_while_orca_does_not_answer() {
     assert_eq!(calls(dir.path()), vec!["status --json"]);
 }
 
-/// PLQ-545 (D38): the live view reads the screen through the CLI and sends a person's keys with
-/// `terminal send --text=` (text that starts with `-` stays text).
 #[tokio::test]
 async fn a_live_view_reads_the_screen_and_sends_keys() {
     let dir = tempfile::tempdir().unwrap();
@@ -220,15 +205,11 @@ async fn a_live_view_reads_the_screen_and_sends_keys() {
     let sends: Vec<String> = calls(dir.path()).into_iter().filter(|l| l.starts_with("terminal send")).collect();
     assert_eq!(sends, vec!["terminal send --terminal term_25e1785c-2e01-455a-84a7-60ab1c48f10f --text=-n yes --json"]);
 
-    // a terminal Orca no longer knows ends the view as `exited`
     let stale = OrcaEnv { configured: Some(launcher(dir.path(), "stale")), ..OrcaEnv::default() };
     let err = orca_live::attach(&live, &hub, &stale, CLAUDE, LiveMode::Observe, "runner").await.unwrap_err();
     assert!(err.message.contains("gone"), "{}", err.message);
 }
 
-/// Against the real Orca app (not run by default, it opens and closes a terminal in your Orca):
-/// `HIVE5_REAL_ORCA_WORKTREE=<a worktree Orca knows> cargo test --test orca -- --ignored`.
-/// A terminal running `cat` is opened, watched live and typed into through the CLI, then closed.
 #[tokio::test]
 #[ignore = "needs a running Orca app and HIVE5_REAL_ORCA_WORKTREE"]
 async fn real_orca_live_view_round_trip() {
@@ -336,9 +317,6 @@ async fn a_handoff_refuses_what_orca_does_not_list_and_waits_while_the_agent_wor
     assert_eq!(orca_handoff::options(&down).await.unwrap_err(), "Orca is not running (start the Orca app)");
 }
 
-/// PLQ-546 against a real Orca: hand a tiny task to Claude in a throwaway repository Orca knows
-/// (`HIVE5_REAL_ORCA_REPO` = its Orca repo id), wait for `done`, read the transcript back, remove
-/// the worktree and its branch. Starts a real agent on the developer's own account.
 #[tokio::test]
 #[ignore = "needs a running Orca app, Claude in Orca and HIVE5_REAL_ORCA_REPO"]
 async fn real_orca_handoff_round_trip() {
