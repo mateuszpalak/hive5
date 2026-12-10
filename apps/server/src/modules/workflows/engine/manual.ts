@@ -3,6 +3,7 @@ import { badRequest, conflict, notFound, sm } from '../../../sdk.ts';
 import { artifactSpec, extractJsonBlock, renderInput } from '../executors.ts';
 import { decisionOptions, indexGraph } from '../graph.ts';
 import * as store from '../store.ts';
+import { readCarry } from '../stored-json.ts';
 import type { StepRow, WorkflowRunView } from '../types.ts';
 import { advanceLocked } from './advance.ts';
 import { completeLocked, completeStep } from './complete.ts';
@@ -217,9 +218,9 @@ export async function skipReviewer(core: EngineCore, input: { runId: Id; nodeId:
         const blocked = Array.isArray(step?.meta['blockedReviewers']) ? (step.meta['blockedReviewers'] as { index?: unknown; provider?: unknown; model?: unknown }[]) : [];
         const reviewer = blocked.find((r) => r.index === input.index);
         if (!step || step.status !== 'blocked' || !reviewer) throw conflict(sm('reviewerNotWaiting'));
-        const carry = (step.meta['reviewCarry'] ?? {}) as { results?: unknown[]; skipped?: unknown[] };
+        const carry = readCarry(step.meta, core.ctx.log, step.id);
         const skipped = [
-          ...(Array.isArray(carry.skipped) ? carry.skipped : []),
+          ...carry.skipped,
           { index: input.index, provider: typeof reviewer.provider === 'string' ? reviewer.provider : '', model: typeof reviewer.model === 'string' ? reviewer.model : null },
         ];
         const closed = await store.updateStep(tx, step.id, {
@@ -231,7 +232,7 @@ export async function skipReviewer(core: EngineCore, input: { runId: Id; nodeId:
         const [inserted] = await store.insertSteps(tx, run.id, [
           { nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Continues without reviewer ${input.index + 1}\n` },
         ]);
-        const fresh = await store.updateStep(tx, inserted!.id, { meta: { reviewCarry: { results: Array.isArray(carry.results) ? carry.results : [], skipped } as never } });
+        const fresh = await store.updateStep(tx, inserted!.id, { meta: { reviewCarry: { results: carry.results, skipped } as never } });
         const updated = await store.updateRun(tx, run.id, { status: 'running' });
         return { run: updated, changed: [closed, fresh] };
       });

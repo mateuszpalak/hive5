@@ -11,7 +11,7 @@ import * as repo from '../../repo.ts';
 import { runMcpUrls } from '../../run-mcp.ts';
 import type { LiveRun, RunIO } from '../../runner.ts';
 import { activeCoreRuns, pendingExternalApprovals, type CoreRunRow } from '../../runtime-repo.ts';
-import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from '../../sandbox-policy.ts';
+import { coreIsolation, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from '../../sandbox-policy.ts';
 import { materializeSkills, prepareSkillsPlugin, resolveSkills } from '../../skills.ts';
 import { RUNNER_SERVER, type AgentDetails } from '../../types.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
@@ -89,7 +89,7 @@ async function coreNetwork(d: RunBackendDeps, { live, agent, options, io }: Back
   }
   if (network) io.emit({ type: 'thinking', text: egressNote(network) });
   await recordNetwork(d, live.runId, agent, options, network !== null, io.emit);
-  return coreIsolation(live.executorUserId, coreIsolationConfig(ctx.config.moduleEnv), [], network ?? true);
+  return coreIsolation(live.executorUserId, ctx.settings.coreIsolation, [], network ?? true);
 }
 
 function coreExecution(d: RunBackendDeps, runId: Id, client: Hive5CoreClient, notStarted: 'agentSessionNotStartedYet' | 'agentSessionNotAvailable'): NonNullable<LiveRun['execution']> {
