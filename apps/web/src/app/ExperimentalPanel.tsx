@@ -1,3 +1,4 @@
+import { featuresResponseSchema } from '@hive/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical } from 'lucide-react';
 import type { FeaturePlatform, FeaturesResponse, PreviewFeatureState } from '@hive/contracts';
@@ -36,11 +37,11 @@ export function ExperimentalPanel() {
     onSettled: () => void qc.invalidateQueries({ queryKey: key }),
   });
   const mine = useMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.put<FeaturesResponse>(`/api/me/features/${id}`, { enabled }),
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.put(`/api/me/features/${id}`, { enabled }, featuresResponseSchema),
     ...toggle((f, enabled) => ({ ...f, userEnabled: enabled, enabled: enabled && f.orgEnabled })),
   });
   const orgFlag = useMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.put<FeaturesResponse>(`/api/orgs/${org.id}/features/${id}`, { enabled: enabled ? null : false }),
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.put(`/api/orgs/${org.id}/features/${id}`, { enabled: enabled ? null : false }, featuresResponseSchema),
     ...toggle((f, enabled) => ({ ...f, orgEnabled: enabled, enabled: enabled && (f.userEnabled ?? f.default) })),
   });
 

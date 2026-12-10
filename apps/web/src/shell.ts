@@ -57,6 +57,12 @@ export {
   type HandoffButtonProps,
   type InstallDialogProps,
   type NewAgentRequest,
+  type DmMember,
+  type ProvidedQuery,
+  type PublishButtonProps,
+  type PublishKind,
+  type PublishPayload,
+  type VersionBump,
   type IslandNotice,
   type NoticeKind,
   type NoticeSlotProps,
@@ -83,7 +89,6 @@ export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';
 export { useFeature, useFeatures, useFeatureState, FeatureGate, isFeatureOn, featureKeys } from './lib/features';
 export { useModuleEnabled, useModulesOff, isModuleOn } from './lib/org-modules';
-export { PublishButton } from './app/PublishDialog';
 export { noticeIsland } from './app/notice-island/store';
 export { ProfileTrigger, type ProfileTriggerProps } from './app/profile/ProfileTrigger';
 export { openProfileCard, closeProfileCard, type ProfileTarget } from './app/profile/store';
@@ -91,7 +96,6 @@ export { PersonProfileCard, type PersonProfileCardProps } from './app/profile/Pe
 export { useOrgMembers, useStartDm } from './app/profile/api';
 export { ORG_ROLE_LABEL } from './app/profile/format';
 export { InviteDialog } from './app/OrgInvites';
-export type { PublishPayload } from './lib/publish';
 export { runnerLabel, RunnerSettingsLink } from './app/runner-label';
 export {
   AddDeviceCard,
@@ -101,14 +105,18 @@ export {
   InstallDialog,
   NoDeviceHint,
   openNewAgent,
+  PublishButton,
   RunnerField,
   RunnerSelect,
   RunWhereField,
   ServerSandboxWarning,
   useAgentList,
   useChatChannels,
+  useCatalogItem,
+  useCatalogItems,
   useChatDirectory,
   useProviderConnected,
+  useProviderNames,
   useRunnerDeviceList,
   useServerAgents,
 } from './app/module-provided';
@@ -130,7 +138,6 @@ export { filterMenuItems, SearchChipPill, SuggestionContent, useSearchChips } fr
 export { noteAgentStatus, noteRunEvent, useAgentMood } from './lib/agent-mood';
 export { catalogKeys } from './lib/catalog-keys';
 export { serverMessageText, serverText, systemMessageBody } from './lib/server.messages';
-export { useCatalogItem, useCatalogItems } from './lib/catalog';
 export { runnerStateLabel, PlatformCommandError } from './platform';
 export {
   compareText,
@@ -159,16 +166,7 @@ export {
 } from './lib/i18n';
 export { composerTargetKey, composerTokens, useComposerTokens, withTokens, type ComposerTarget, type ComposerToken } from './lib/composer-tokens';
 export { composerOptions, hasComposerOptions, useComposerOptions, type ComposerOptions } from './lib/composer-options';
-export {
-  ModelChip,
-  ReviewFindingsPanel,
-  ReviewModelsLine,
-  SeverityChip,
-  modelLabel,
-  reviewerNotices,
-  useProviderNames,
-  type ReviewFindingsPanelProps,
-} from './app/review-findings/ReviewFindingsPanel';
+export { ModelChip, ReviewFindingsPanel, ReviewModelsLine, SeverityChip, modelLabel, reviewerNotices, type ReviewFindingsPanelProps } from './app/review-findings/ReviewFindingsPanel';
 export { reviewFindingsMessages } from './app/review-findings/messages';
 export { checkDecideAndReport, decideAndReportDraft, DecideAndReportFields, planAnswer, type DecideAndReportCheck, type DecideAndReportDraft, type PlanContext } from './app/DecideAndReport';
 export { decideAndReportMessages } from './app/decide-and-report.messages';
