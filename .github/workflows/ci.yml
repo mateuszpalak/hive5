@@ -33,6 +33,8 @@ jobs:
         run: npm run check:em-dash
       - name: No comments (D91)
         run: npm run check:comments
+      - name: Rust function size baseline (clippy too_many_lines, D92)
+        run: node scripts/check-rust-fn-size.ts
       - name: shellcheck (installers, release scripts)
         run: |
           shellcheck -s sh apps/landing/public/install.sh apps/landing/public/runner.sh apps/landing/public/server.sh

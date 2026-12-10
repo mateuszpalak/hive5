@@ -732,6 +732,7 @@ impl Actor {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let (spec, env, plan, cwd, model, resume, permission_mode) = {
             let st = self.s.lock();

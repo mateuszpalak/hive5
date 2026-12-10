@@ -367,6 +367,7 @@ async fn connect(c: &Connection) -> Result<Ws, ConnectError> {
 }
 
 impl Runner {
+    #[allow(clippy::too_many_lines)]
     async fn session(
         &mut self,
         ws: Ws,
@@ -746,6 +747,7 @@ impl Runner {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     async fn on_server(&mut self, v: Value) {
         let t = v.get("t").and_then(Value::as_str).unwrap_or("");
         let run_id = v.get("runId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1217,6 +1219,7 @@ impl Runner {
         self.send(json!({"t": "run.rejected", "runId": run_id, "code": code, "message": message}));
     }
 
+    #[allow(clippy::too_many_lines)]
     fn start_job(&mut self, job: Job) {
         let run_id = job.run_id.clone();
         if let Some(existing) = self.runs.runs.get(&run_id) {
