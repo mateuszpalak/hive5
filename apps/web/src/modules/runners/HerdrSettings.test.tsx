@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Device } from '@hive/contracts';
+import { deviceResponseSchema, type Device } from '@hive/contracts';
 import type { LocalHerdrStatus } from '@/shell';
 
 const herdrStatus = vi.fn();
@@ -103,7 +103,7 @@ describe('HerdrToggles', () => {
     expect(screen.queryByRole('note')).toBeNull();
     expect((await screen.findByTestId('herdr-diagnosis')).textContent).toContain('herdr core 0.1.22');
     fireEvent.click(screen.getByRole('switch', { name: 'Pokaż sesje z herdr' }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { herdr: { export: true, import: false } }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { herdr: { export: true, import: false } }, deviceResponseSchema));
     expect(configureHerdr).not.toHaveBeenCalled();
   });
 
