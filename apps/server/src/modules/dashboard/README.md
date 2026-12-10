@@ -56,6 +56,11 @@ Other routes: `POST /inbox/state`, `POST /inbox/read-all`, `GET /inbox/conversat
 for the details panel), `GET|PUT /inbox/drafts`, `POST /inbox/reminders/:id/snooze|done`.
 Replies are posted by the web straight to `POST /api/chat/channels/:id/messages`.
 
+Code: `routes/index.ts` (`registerInbox`) registers one file per resource (`inbox.ts`,
+`conversation.ts`, `reminders.ts`, `usage.ts`), the reminder mirror listeners and the state prune;
+`routes/access.ts` holds the shared guards and the source collector, `routes/schemas.ts` the zod
+schemas.
+
 **Widgets**: `GET /api/dashboard/reminders` (due + upcoming, "Reminders") and
 `GET /api/dashboard/usage?tzOffset=` ("Agent cost": today / 7 days, per agent, in the viewer's
 time zone). Usage comes from `agents.usage.report` when available, else from `agent_turn_usage`
