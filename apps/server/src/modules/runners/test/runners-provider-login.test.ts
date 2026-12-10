@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { AuthTokenResponse, DeviceProviderLoginStartResponse, DevicesResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
 
 let t: TestApp;
 let base: string;
@@ -11,16 +11,6 @@ let other: AuthTokenResponse;
 async function api<T = unknown>(method: string, url: string, token: string | null, payload?: unknown): Promise<{ status: number; body: T }> {
   const res = await t.app.inject({ method: method as 'GET', url, headers: token ? t.bearer(token) : {}, ...(payload !== undefined ? { payload: payload as object } : {}) });
   return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
-}
-
-async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | null | undefined | false, timeoutMs = 5000): Promise<T> {
-  const until = Date.now() + timeoutMs;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > until) throw new Error('timeout');
-    await new Promise((r) => setTimeout(r, 20));
-  }
 }
 
 const URL_OK = 'https://claude.ai/oauth/authorize?code=true&client_id=x&state=s3cr3t';
@@ -69,7 +59,7 @@ async function onlineDevice(token: string, features: string[], name = 'VPS'): Pr
   const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', token, { name, os: 'linux' })).body;
   const dev = new Dev();
   await dev.connect(reg.token, features);
-  await waitFor(async () => (await api<DevicesResponse>('GET', '/api/runners/devices', token)).body.devices.find((d) => d.id === reg.device.id && d.online && d.providerLogin !== null));
+  await waitUntil(async () => (await api<DevicesResponse>('GET', '/api/runners/devices', token)).body.devices.find((d) => d.id === reg.device.id && d.online && d.providerLogin !== null));
   return { id: reg.device.id, dev };
 }
 
@@ -109,7 +99,7 @@ describe('provider login on a device (PLQ-589)', () => {
       code: 'https://platform.claude.com/oauth/code/callback?code=good-code&state=state',
     });
     expect(done.status).toBe(200);
-    await waitFor(() => dev.of('provider.login.complete').length > 0);
+    await waitUntil(() => dev.of('provider.login.complete').length > 0);
     expect(dev.of('provider.login.complete').at(-1)).toEqual({ t: 'provider.login.complete', loginId: second.loginId, code: 'good-code#state' });
     await dev.close();
   });
@@ -120,7 +110,7 @@ describe('provider login on a device (PLQ-589)', () => {
 
     const first = (await api<DeviceProviderLoginStartResponse>('POST', `/api/runners/devices/${id}/provider-login`, other.token, {})).body;
     const second = (await api<DeviceProviderLoginStartResponse>('POST', `/api/runners/devices/${id}/provider-login`, other.token, {})).body;
-    await waitFor(() => dev.of('provider.login.cancel').some((m) => m.loginId === first.loginId));
+    await waitUntil(() => dev.of('provider.login.cancel').some((m) => m.loginId === first.loginId));
     expect(
       (await api<{ error: { details?: { reason?: string } } }>('POST', `/api/runners/devices/${id}/provider-login/${first.loginId}/complete`, other.token, { code: 'good-code#state' })).body.error
         .details?.reason,
@@ -128,7 +118,7 @@ describe('provider login on a device (PLQ-589)', () => {
     expect((await api('POST', `/api/runners/devices/${id}/provider-login/${second.loginId}/complete`, owner.token, { code: 'good-code#state' })).status).toBe(403);
     expect((await api('DELETE', `/api/runners/devices/${id}/provider-login/${second.loginId}`, owner.token)).status).toBe(403);
     expect((await api<{ cancelled: boolean }>('DELETE', `/api/runners/devices/${id}/provider-login/${second.loginId}`, other.token)).body).toEqual({ cancelled: true });
-    await waitFor(() => dev.of('provider.login.cancel').some((m) => m.loginId === second.loginId));
+    await waitUntil(() => dev.of('provider.login.cancel').some((m) => m.loginId === second.loginId));
 
     dev.url = 'https://evil.example/claude.ai';
     const evil = await api<{ error: { details?: { reason?: string } } }>('POST', `/api/runners/devices/${id}/provider-login`, other.token, {});
@@ -146,14 +136,14 @@ describe('provider login on a device (PLQ-589)', () => {
     expect(old.body.error.details?.reason).toBe('outdated');
     expect(dev.of('provider.login.start')).toHaveLength(0);
     await dev.close();
-    await waitFor(async () => (await api<DevicesResponse>('GET', '/api/runners/devices', other.token)).body.devices.find((d) => d.id === id && !d.online));
+    await waitUntil(async () => (await api<DevicesResponse>('GET', '/api/runners/devices', other.token)).body.devices.find((d) => d.id === id && !d.online));
     expect((await api<DevicesResponse>('GET', '/api/runners/devices', other.token)).body.devices.find((d) => d.id === id)?.providerLogin).toBeNull();
     expect((await api<{ error: { details?: { reason?: string } } }>('POST', `/api/runners/devices/${id}/provider-login`, other.token, {})).body.error.details?.reason).toBe('offline');
 
     const silent = await onlineDevice(other.token, ['provider_login'], 'Silent VPS');
     silent.dev.url = null;
     const pending = api<{ error: { details?: { reason?: string } } }>('POST', `/api/runners/devices/${silent.id}/provider-login`, other.token, {});
-    await waitFor(() => silent.dev.of('provider.login.start').length > 0);
+    await waitUntil(() => silent.dev.of('provider.login.start').length > 0);
     await silent.dev.close();
     const res = await pending;
     expect(res.status).toBe(400);
