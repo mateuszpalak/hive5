@@ -1,6 +1,6 @@
-import type { Id } from '@hive/contracts';
+import { chatAttachmentLinkSchema, chatAttachmentListPageSchema, chatDirectoryResponseSchema, type Id } from '@hive/contracts';
 import { api } from '@/shell';
-import type { DirectoryLite, FileKindFilter, FilesPage } from './types';
+import type { FileKindFilter } from './types';
 
 export interface FilesFilter {
   q: string;
@@ -15,7 +15,7 @@ export const filesKeys = {
 export const PAGE_SIZE = 40;
 
 export const filesApi = {
-  list: (f: FilesFilter, before?: string) => api.get<FilesPage>('/api/chat/attachments', { query: { q: f.q || undefined, kind: f.kind ?? undefined, before, limit: PAGE_SIZE } }),
-  link: (id: Id, opts: { download?: boolean }) => api.post<{ url: string; expiresAt: string }>(`/api/chat/attachments/${id}/link`, opts),
-  directory: () => api.get<DirectoryLite>('/api/chat/directory'),
+  list: (f: FilesFilter, before?: string) => api.get('/api/chat/attachments', chatAttachmentListPageSchema, { query: { q: f.q || undefined, kind: f.kind ?? undefined, before, limit: PAGE_SIZE } }),
+  link: (id: Id, opts: { download?: boolean }) => api.post(`/api/chat/attachments/${id}/link`, opts, chatAttachmentLinkSchema),
+  directory: () => api.get('/api/chat/directory', chatDirectoryResponseSchema),
 };
