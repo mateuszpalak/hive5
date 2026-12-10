@@ -287,16 +287,6 @@
       "count": 1
     }
   },
-  "apps/web/src/modules/marketplace/api.ts": {
-    "hive/api-response-schema": {
-      "count": 16
-    }
-  },
-  "apps/web/src/modules/marketplace/templates/api.ts": {
-    "hive/api-response-schema": {
-      "count": 5
-    }
-  },
   "apps/web/src/modules/runners/AddDevice.tsx": {
     "hive/api-response-schema": {
       "count": 1
