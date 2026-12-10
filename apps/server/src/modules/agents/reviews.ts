@@ -541,8 +541,8 @@ export class ResultReviews {
       if (origin) {
         const github = row.projectId
           ? await this.#ctx.services
-              .optional('automations')
-              ?.githubAccess(orgId, row.projectId)
+              .optional('github')
+              ?.access(orgId, row.projectId)
               .catch(() => null)
           : null;
         try {

@@ -296,34 +296,6 @@ export class Identity {
     const [r] = await this.#db.unsafe<ProjectRepo[]>(`SELECT ${REPO_COLS} FROM project_repos WHERE id = $1`, [repoId]);
     return r ?? null;
   }
-
-  async findRepoByGithub(orgId: Id, githubRepo: string): Promise<ProjectRepo | null> {
-    const [r] = await this.#db.unsafe<ProjectRepo[]>(
-      `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
-       WHERE r.org_id = $1 AND lower(r.github_repo) = lower($2) AND p.archived_at IS NULL
-       ORDER BY r.is_primary DESC, p.created_at, r.position LIMIT 1`,
-      [orgId, githubRepo],
-    );
-    return r ?? null;
-  }
-
-  async findReposByGithub(orgId: Id, githubRepo: string): Promise<ProjectRepo[]> {
-    return this.#db.unsafe<ProjectRepo[]>(
-      `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
-       WHERE r.org_id = $1 AND lower(r.github_repo) = lower($2) AND p.archived_at IS NULL
-       ORDER BY r.is_primary DESC, p.created_at, r.position LIMIT 20`,
-      [orgId, githubRepo],
-    );
-  }
-
-  async findReposBySentry(orgId: Id, sentryProject: string): Promise<ProjectRepo[]> {
-    return this.#db.unsafe<ProjectRepo[]>(
-      `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
-       WHERE r.org_id = $1 AND lower(r.sentry_project) = lower($2) AND p.archived_at IS NULL
-       ORDER BY r.is_primary DESC, p.created_at, r.position LIMIT 20`,
-      [orgId, sentryProject],
-    );
-  }
 }
 
 function dropRetiredSettings(patch: Record<string, unknown>): Record<string, unknown> {

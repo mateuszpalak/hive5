@@ -2929,7 +2929,7 @@ follows in code and product), **links**.
     with an `origin`, activity) and `task.updated` carries `origin`; automations gives the app
     settings and accepts a per-app project mapping (settings with the derived mapping, an event
     payload with its project and repository, a check of a settings patch); consumers of GitHub
-    access and CI checks call the `integrations-github` service.
+    access and CI checks call the `github` service of `integrations-github`.
   - **Data stays where it is (f1):** `project_repos.github_repo`, `project_repos.sentry_project`,
     `projects.settings` keys and `task_boards.linear_team` keep their columns and the core keeps
     storing them with the repository row (the project API does not change). Lookups by those
@@ -2937,6 +2937,8 @@ follows in code and product), **links**.
     so no migration range is allocated.
   - Public paths and responses stay the same (`/api/tasks/linear/*`, `/api/plugins/<app>/webhook`,
     the CI and access results); environment variable names stay the same.
-- **Consequences:** one PR per integration (Linear first). A new integration is a new module that
-  uses the ports, without core or host changes.
+- **Consequences:** two PRs: Linear first, then GitHub and Sentry together (they share the
+  automations mapping port). The core loses `findRepoByGithub`, `findReposByGithub` and
+  `findReposBySentry`; `AutomationsService` loses `githubAccess` and `ciChecks`. A new integration
+  is a new module that uses the ports, without core or host changes.
 - **Links:** PLQ-643, D4, D36, D86, D94.

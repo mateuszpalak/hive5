@@ -1,4 +1,4 @@
-import type { Id, JsonObject } from '@hive/contracts';
+import type { AppProjectMapping, Id, JsonObject } from '@hive/contracts';
 import type { ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { JsonSecretBox } from './crypto.ts';
@@ -35,7 +35,7 @@ export class Integrations {
     const box = new JsonSecretBox(ctx.config.sessionSecret);
     const links = () => ({ pollers: this.#pollers, seen: this.#seen });
     this.#store = createIntegrationStore(ctx, box);
-    this.#mapping = createProjectMapping(ctx, this.#store);
+    this.#mapping = createProjectMapping();
     this.#summaries = createIntegrationSummaries(ctx, this.#store, this.#mapping, links, (slug, orgId) => this.webhookUrl(slug, orgId));
     this.#catalog = createIntegrationCatalog(ctx, this.#store, links, this.#summaries.summary);
     this.#editor = createIntegrationEditor(ctx, box, this.#store, this.#mapping, this.#summaries.summary);
@@ -113,5 +113,9 @@ export class Integrations {
 
   withProject(orgId: Id, slug: string, payload: JsonObject): Promise<JsonObject> {
     return this.#mapping.withProject(orgId, slug, payload);
+  }
+
+  registerMapping(mapping: AppProjectMapping): () => void {
+    return this.#mapping.register(mapping);
   }
 }
