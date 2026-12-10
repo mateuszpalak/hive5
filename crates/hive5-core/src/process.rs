@@ -317,6 +317,7 @@ fn spawn_detached(_paths: &Paths) -> i32 {
 }
 
 async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<Ready>) -> i32 {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let self_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("hive5-core"));
     let d = match Daemon::new(DaemonOptions { paths: args.paths.clone(), config: cfg, self_exe, runner: args.runner }) {
