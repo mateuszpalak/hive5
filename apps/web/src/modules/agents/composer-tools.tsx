@@ -5,6 +5,7 @@ import { composerOptions, useComposerOptions, type ComposerToolsSlotProps } from
 import { Button, cn } from '@/ui';
 import { useAgent, useProviders } from './api';
 import { AutonomyButton } from './autonomy';
+import { ComposerWhere } from './composer-context';
 import { composerMessages } from './composer.messages';
 import { guardMessages } from './guard.messages';
 import { providerPlanSupport, useChannelPlanFirst, usePlanFirstSupported } from './plan-first';
@@ -12,8 +13,10 @@ import { providerPlanSupport, useChannelPlanFirst, usePlanFirstSupported } from 
 const { t } = composerMessages;
 
 /**
- * Slot `chat.composer.tools` (D82): the agent controls in the composer bar, like a chat app Build:
- * "Plan" for the next message on the left; the autonomy level and the agent's model on the right.
+ * Slot `chat.composer.tools` (D82, PLQ-627): the agent controls in the composer bar, like a chat app Build:
+ * "Plan" for the next message on the left; where the agents work (repository, my device), the
+ * autonomy level and the agent's model on the right. The same set in a channel, a DM with an agent
+ * and a group DM with an agent; the agent page's start field shows the same parts.
  */
 export function ComposerAgentTools(props: ComposerToolsSlotProps) {
   const { channelId, channelName, direct, agentId, archived } = props;
@@ -21,6 +24,7 @@ export function ComposerAgentTools(props: ComposerToolsSlotProps) {
     <>
       <PlanChip {...props} />
       <span className="flex-1" aria-hidden />
+      <ComposerWhere {...props} />
       {!archived && <AutonomyButton place={{ channelId }} title={direct ? t('autonomyDm') : guardMessages.t('autonomy.channel', { channel: channelName })} />}
       {agentId && <ModelLabel agentId={agentId} />}
     </>
@@ -116,7 +120,7 @@ function ModelLabel({ agentId }: { agentId: string }) {
       to="/agents/$agentId"
       params={{ agentId }}
       title={t('model', { name: agent.name, model: agent.model })}
-      className="inline-flex h-control-sm max-w-40 min-w-0 shrink items-center rounded-full px-2 text-xs text-muted hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md"
+      className="hidden h-control-sm max-w-40 min-w-0 shrink items-center rounded-full sm:inline-flex px-2 text-xs text-muted hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md"
     >
       <span className="truncate">{agent.model}</span>
     </Link>

@@ -398,15 +398,31 @@ describe('Composer bar (D82)', () => {
   });
 });
 
-describe('Composer context row (D83)', () => {
-  it('puts the row above the field and sends the place with every message, "Plan" only once', async () => {
+describe('One composer everywhere (PLQ-627)', () => {
+  it('a conversation of people only gets the same bar: "+" and Send, no agent controls', () => {
+    render(<Composer channelId="p627a" onSubmit={vi.fn()} />);
+    const bar = screen.getByTestId('composer-bar');
+    expect(within(bar).getByRole('button', { name: 'Dodaj' })).toBeTruthy();
+    expect(within(bar).getByTestId('composer-send')).toBeTruthy();
+    expect(screen.getByTestId('composer-tools').textContent).toBe('');
+    expect(bar.contains(screen.getByRole('textbox'))).toBe(false);
+  });
+
+  it('a thread reply and an edited message stay one row', () => {
+    render(<Composer channelId="p627b" threadId="t1" onSubmit={vi.fn()} compact />);
+    expect(screen.queryByTestId('composer-bar')).toBeNull();
+    cleanup();
+    render(<Composer channelId="p627b" onSubmit={vi.fn()} initial={{ text: 'x', mentions: [] }} onCancel={vi.fn()} />);
+    expect(screen.queryByTestId('composer-bar')).toBeNull();
+  });
+
+  it('has no row above the field; the place picked in the bar goes with every message, "Plan" only once', async () => {
     const { composerOptions } = await import('@/lib/composer-options');
     const onSubmit = vi.fn();
-    render(<Composer channelId="d83" onSubmit={onSubmit} tools={<span />} context={<span>shop-web · MacBook</span>} />);
-    const row = screen.getByTestId('composer-context');
+    render(<Composer channelId="d83" onSubmit={onSubmit} tools={<span>shop-web · MacBook</span>} />);
+    expect(screen.queryByTestId('composer-context')).toBeNull();
+    expect(screen.getByTestId('composer-tools').textContent).toBe('shop-web · MacBook');
     const box = screen.getByRole('textbox') as HTMLTextAreaElement;
-    expect(row.textContent).toBe('shop-web · MacBook');
-    expect(row.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     composerOptions.set('d83:', { planFirst: true, runnerTarget: 'device:x', repoId: 'r1' });
     fireEvent.change(box, { target: { value: 'one', selectionStart: 3 } });
     fireEvent.keyDown(box, { key: 'Enter' });

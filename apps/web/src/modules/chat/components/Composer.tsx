@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { ArrowUp, MessageSquareCode, Square, X } from 'lucide-react';
+import { MessageSquareCode, Square, X } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
 import { composerOptions, composerTokens, hasComposerOptions, useComposerTokens, withTokens, ws, type ComposerOptions, type ComposerToken } from '@/shell';
-import { Avatar, Button, cn, StatusMark } from '@/ui';
+import { Avatar, Button, cn, ComposerFrame, ComposerSendButton, composerTextareaClass, StatusMark } from '@/ui';
 import { useMentionCandidates } from '../hooks';
 import { filesFromDataTransfer, hasFiles } from '../attachments/files';
 import { PendingAttachments } from '../attachments/PendingAttachments';
@@ -42,12 +42,11 @@ export interface ComposerProps {
   /** an agent is working on a turn I may stop: with an empty composer Send becomes "Stop · Esc" */
   stop?: { title: string; onStop: () => void } | null;
   /**
-   * D82: controls of the composer bar (slot `chat.composer.tools`): with them the field takes the
-   * whole width and the bar sits under it ("+", the controls, Send), like a chat app Build
+   * D82, PLQ-627: controls of the composer bar (slot `chat.composer.tools`): "Plan", where the agents
+   * work, the autonomy level, the model. The bar is there in every conversation (the field over "+",
+   * the controls, Send); a DM between people has an empty one. Not in `compact` (thread, edit).
    */
   tools?: ReactNode;
-  /** D83: the context row above the field (slot `chat.composer.context`): where the agents work */
-  context?: ReactNode;
 }
 
 export interface ComposerHandle {
@@ -77,7 +76,6 @@ export function Composer({
   commands,
   stop,
   tools,
-  context,
 }: ComposerProps) {
   const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
@@ -96,6 +94,8 @@ export function Composer({
   const uploads = usePendingUploads(channelId, draftKey);
   const [dragging, setDragging] = useState(false);
   const hintId = useId();
+  // PLQ-627: one look in every conversation; a thread reply and an edited message stay one row
+  const layout = compact || initial ? 'row' : 'bar';
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- uploads.add is the stable part of the uploads object
   useImperativeHandle(handleRef, () => ({ addFiles: (files) => withFiles && !disabled && uploads.add(files), focus: () => ref.current?.focus() }), [withFiles, disabled, uploads.add]);
@@ -339,11 +339,7 @@ export function Composer({
       onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
       onKeyDown={onKeyDown}
       onPaste={onPaste}
-      className={cn(
-        'max-h-[min(15rem,38dvh)] min-w-0 resize-none bg-transparent px-1.5 py-1 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:truncate placeholder:text-subtle disabled:cursor-not-allowed pointer-coarse:py-2 pointer-coarse:text-base',
-        // D82: with a bar under it the field is two lines high, like a chat app Build
-        tools ? 'min-h-12 w-full px-2.5 pt-1.5' : 'min-h-control-sm flex-1 pointer-coarse:min-h-control-md',
-      )}
+      className={composerTextareaClass(layout)}
     />
   );
 
@@ -366,19 +362,14 @@ export function Composer({
         </Button>
       ) : (
         // D70: a round send button, honey once there is something to send, muted until then
-        <Button
-          variant={canSend ? 'primary' : 'ghost'}
-          size="icon"
-          aria-label={tr('composer.send')}
+        <ComposerSendButton
+          canSend={canSend}
+          sending={sending}
+          label={tr('composer.send')}
           title={withFiles && uploads.uploading ? tr('composer.waitForFiles') : tr('composer.sendTitle')}
-          loading={sending}
-          disabled={!canSend}
           onClick={() => void submit()}
-          data-testid="composer-send"
-          className={cn('shrink-0 rounded-full', !canSend && 'bg-hover text-subtle disabled:opacity-100')}
-        >
-          <ArrowUp className="size-4" strokeWidth={2.25} />
-        </Button>
+          testId="composer-send"
+        />
       )}
     </>
   );
@@ -419,49 +410,30 @@ export function Composer({
           ))}
         </div>
       )}
-      {/* D83: where the agents work (project, repository, device), above the field like a chat app Build */}
-      {context && (
-        <div className="mb-1 flex min-w-0 items-center gap-0.5 overflow-x-auto px-1.5" data-testid="composer-context">
-          {context}
-        </div>
-      )}
-      <div
-        className={cn(
-          // D70: one rounded field on the plane, a step lighter, with a faint stroke. The 7 px inset on every
-          // side around the button row makes the big input box (control-field: 44 px, 48 on touch)
-          'min-h-control-field rounded-4xl border border-border bg-surface p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong focus-within:ring-[3px] focus-within:ring-ring/15',
-          disabled ? 'opacity-60' : 'hover:border-border-strong',
-          dragging && 'border-accent bg-accent-soft/40 ring-2 ring-ring/25',
-        )}
-      >
-        {withFiles && <PendingAttachments items={uploads.items} onRemove={uploads.remove} />}
-        {draftKey && tokens.length > 0 && (
-          <TokenChips
-            tokens={tokens}
-            onRemove={(t) => {
-              composerTokens.remove(draftKey, t.id);
-              t.onRemove?.();
-              ref.current?.focus();
-            }}
-          />
-        )}
-        {tools ? (
-          <div className="flex flex-col gap-1">
-            {field}
-            <div className="flex items-center gap-1" data-testid="composer-bar">
-              {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
-              <div className="flex min-w-0 flex-1 items-center gap-1">{tools}</div>
-              {sendControls}
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-end gap-1">
-            {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
-            {field}
-            {sendControls}
-          </div>
-        )}
-      </div>
+      <ComposerFrame
+        layout={layout}
+        disabled={disabled}
+        highlight={dragging}
+        above={
+          <>
+            {withFiles && <PendingAttachments items={uploads.items} onRemove={uploads.remove} />}
+            {draftKey && tokens.length > 0 && (
+              <TokenChips
+                tokens={tokens}
+                onRemove={(t) => {
+                  composerTokens.remove(draftKey, t.id);
+                  t.onRemove?.();
+                  ref.current?.focus();
+                }}
+              />
+            )}
+          </>
+        }
+        start={withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
+        tools={tools}
+        field={field}
+        send={sendControls}
+      />
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed border-accent bg-surface/80 text-sm font-medium text-fg">
           {tr('composer.drop')}
