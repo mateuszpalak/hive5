@@ -1,11 +1,13 @@
 import { meResponseSchema } from '@hive/contracts';
-import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Me, OrgWithRole, Project, ProjectsResponse, User, UserSettings } from '@hive/contracts';
 import { roleAtLeast, type OrgRole } from '@hive/contracts';
 import { api, ApiError, onUnauthorized, setApiOrg } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { useWsEvent } from '@/lib/hooks';
+import { switchOrg } from './org-switch';
 
 export interface SessionValue {
   me: Me;
@@ -52,6 +54,7 @@ export function useMeQuery() {
 
 export function SessionProvider({ me, children }: { me: Me; children: ReactNode }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const org = me.orgs.find((o) => o.id === me.settings.currentOrgId) ?? me.orgs[0]!;
   setApiOrg(org.id); // synchronously, before children fire queries
 
@@ -112,16 +115,19 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
       projects,
       projectsReady: projectsQuery.isSuccess,
       project,
-      setOrg: (orgId) => {
-        setApiOrg(orgId);
-        void updateSettings({ currentOrgId: orgId, currentProjectId: null }).then(() => qc.invalidateQueries());
-      },
+      setOrg: (orgId) => void switchOrg(org.id, orgId, { qc, setApiOrg, updateSettings, goHome: () => navigate({ to: '/' }) }),
       setProject: (projectId) => void updateSettings({ currentProjectId: projectId }),
       updateSettings,
       hasRole: (role) => roleAtLeast(org.role, role),
     }),
-    [me, org, projects, projectsQuery.isSuccess, project, updateSettings, qc],
+    [me, org, projects, projectsQuery.isSuccess, project, updateSettings, qc, navigate],
   );
 
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  // PLQ-632: keyed by the org, so a switch (here, or from another device through
+  // user.settings.changed) remounts the shell: no component keeps the old org's state or topics
+  return (
+    <SessionContext.Provider value={value}>
+      <Fragment key={org.id}>{children}</Fragment>
+    </SessionContext.Provider>
+  );
 }

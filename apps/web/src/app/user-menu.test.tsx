@@ -10,6 +10,8 @@ vi.mock('./session', () => ({
   useSession: () => ({
     user: { id: 'me', name: 'Ala Smoke', email: 'ala@smoke.test', avatarUrl: null },
     org: { id: 'org-1', name: 'Acme' },
+    orgs: [{ id: 'org-1', name: 'Acme' }],
+    setOrg: vi.fn(),
     settings: {},
     updateSettings: session.updateSettings,
   }),
