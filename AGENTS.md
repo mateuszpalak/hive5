@@ -73,7 +73,9 @@ Where the details live:
   interfaces in `packages/contracts/src/services/<module>.ts`) and bus events (`HiveEventMap` in
   `packages/contracts/src/events.ts`). Never import another module's files, never duck-type a
   service (`typeof svc.x === 'function'`), never call another service inside `register()` (use
-  `ctx.onReady`).
+  `ctx.onReady`). Service interfaces have no optional methods and no setters that wire a dependency
+  later. Layers `chat` < `agents` < `tasks` < `workflows`: a lower module reaches a higher one only
+  through a port in `packages/contracts/src/services/ports.ts` (lint `hive/service-layers`, D95).
 - **Web modules** live in `apps/web/src/modules/<name>/module.tsx` (`defineWebModule`) and import
   only `@/shell`, `@/ui`, `@hive/contracts` and their own files. Cross-module UI goes through slots
   (`<ModuleSlot>`, `slotEntries(...)`, e.g. `chat.message.after`, `dashboard.decision`,

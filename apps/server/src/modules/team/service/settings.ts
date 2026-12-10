@@ -51,7 +51,7 @@ export function createTeamSettings(deps: Pick<TeamDeps, 'ctx' | 'db' | 'moduleOn
       for (const m of visible) {
         const s = settings.get(m.userId) ?? { ...DEFAULT_TEAM_SETTINGS };
         const l = limits.get(m.userId) ?? null;
-        const devices = runners?.devicesOf ? await runners.devicesOf(m.userId, orgId).catch(() => []) : [];
+        const devices = runners ? await runners.devicesOf(m.userId, orgId).catch(() => []) : [];
         out.push({
           userId: m.userId,
           name: m.user.name || m.user.email,

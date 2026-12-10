@@ -56,10 +56,6 @@ export async function register(ctx: AgentsContext): Promise<void> {
   const stopRules = createStopRules(ctx);
   const autonomy = createAutonomy(ctx);
   const rules = createPermissionRules(ctx, stopRules, autonomy);
-  const reviews = new ResultReviews(ctx);
-  const egress = createEgress(ctx);
-  const flowBudgets = createFlowBudgets(ctx, { providers });
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress, flowBudgets });
   const startTurn = async (request: ReviseRequest) => {
     const live = await runs.start(request.agentId, {
       prompt: request.prompt,
@@ -71,9 +67,11 @@ export async function register(ctx: AgentsContext): Promise<void> {
     });
     return { runId: live.runId };
   };
-  reviews.setRunStarter(startTurn);
-  const comments = new DiffComments(ctx, reviews);
-  comments.setDeps({ start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
+  const reviews = new ResultReviews(ctx, { startRun: startTurn });
+  const egress = createEgress(ctx);
+  const flowBudgets = createFlowBudgets(ctx, { providers });
+  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress, flowBudgets });
+  const comments = new DiffComments(ctx, reviews, { start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
   const decisionChanges = new DecisionChanges(ctx, {
     start: async (agentId, options) => ({ runId: (await runs.start(agentId, options)).runId }),
     steer: (runId, text, author) => runs.steer(runId, text, author),
@@ -91,16 +89,19 @@ export async function register(ctx: AgentsContext): Promise<void> {
       .catch((err: unknown) => ctx.log.warn({ err, workflowRunId: run.id }, 'agent decision changes after a workflow revision failed'));
   });
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
-  const service = createAgentsService(ctx, { runs, providers, egress });
-  const learning = createLearning(ctx, { service });
-  service.proposeInstructionsChange = (input) => learning.proposals.create(input);
   const chains = createChainBrakes(ctx, { providers });
-  service.checkChain = (input) => chains.check(input).then((r) => ({ allowed: r.allowed }));
-  service.checkFlowBudget = (input) => flowBudgets.checkStart(input);
-  service.getFlowBudget = (flowId) => flowBudgets.get(flowId);
-  service.quickJudge = createQuickJudge(ctx, providers);
+  const service = createAgentsService(ctx, {
+    runs,
+    providers,
+    egress,
+    chains,
+    flowBudgets,
+    quickJudge: createQuickJudge(ctx, providers),
+    proposeInstructionsChange: (input) => learning.proposals.create(input),
+  });
+  const learning = createLearning(ctx, { service });
 
-  ctx.services.provide('agents', service);
+  for (const name of ['agents', 'chatAgents'] as const) ctx.services.provide(name, service);
   ctx.services.provide('providers', providers);
 
   const access = createRunAccess(ctx);
@@ -172,10 +173,9 @@ export async function register(ctx: AgentsContext): Promise<void> {
       ctx.log.error({ err }, 're-attaching hive5-core runs failed');
       return [] as string[];
     });
-    const runners = ctx.services.optional('runners');
     let keptDevice: string[] = [];
-    if (runners?.setOrphanHandler) {
-      runners.setOrphanHandler((input) => runs.adoptDeviceRun(input));
+    if (ctx.services.has('runners')) {
+      ctx.services.provide('runOrphans', { adopt: (orphan) => runs.adoptDeviceRun(orphan) });
       keptDevice = await runs.keepDeviceRuns(RUNNER_RESUME_GRACE_MS);
     }
     const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);

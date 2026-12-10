@@ -317,8 +317,8 @@ export class AutomationEngine {
 
   async #placeUnattended(automation: AutomationDef): Promise<ReturnType<typeof unattendedRunnerOf>> {
     const runners = this.#ctx.services.optional('runners');
-    const devices = runners?.runRunnerDevices ? await runners.runRunnerDevices(automation.ownerId, automation.orgId) : null;
-    const preferredDeviceId = runners?.preferredDeviceOf ? await runners.preferredDeviceOf(automation.ownerId, automation.orgId) : null;
+    const devices = runners ? await runners.runRunnerDevices(automation.ownerId, automation.orgId) : null;
+    const preferredDeviceId = runners ? await runners.preferredDeviceOf(automation.ownerId, automation.orgId) : null;
     return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, preferredDeviceId, serverMode: agentServerMode(this.#ctx.config) });
   }
 

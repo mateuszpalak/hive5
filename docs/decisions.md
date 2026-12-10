@@ -2881,6 +2881,45 @@ follows in code and product), **links**.
   `envPositiveMs`, `envMsAtLeast`, `envCsv`, `envString`) come from `sdk.ts`.
 - **Links:** PLQ-643, D4, D86, D92.
 
+<a id="d95"></a>
+## D95 (2026-12-10) Service layers: chat, agents, tasks, workflows call down; upward calls go through ports
+
+- **Context:** PLQ-643 plan row 3.2 (wave 3). The service registry hid one big module: agents,
+  chat, tasks and workflows called each other's services in both directions (every pair of the
+  four formed a cycle), 37 service members were optional (34 methods such as `append?()` and 3
+  sub-services), so callers checked whether a method existed, and two late bindings (`ResultReviews.setRunStarter`,
+  `RunnersService.setOrphanHandler`, plus `DiffComments.setDeps`) wired dependencies after construction. The owner accepted
+  the recommendation of the plan (a1 to k1; D92: "dependencies are narrow functions rather than
+  whole services").
+- **Decision:**
+  - **No optional members on service interfaces** (`packages/contracts/src/services/*`). Every
+    method a service declares is implemented; whether a module is present is decided by
+    `ctx.services.optional('<name>')`, never by checking a method. A method nothing implements is
+    removed (`ChatService.searchMessages`).
+  - **No setters that wire a dependency after construction.** A dependency is a constructor or
+    factory argument; a dependency on a later object is a closure. A capability one module needs
+    from a module that depends on it is a **port**: a small interface in contracts
+    (`packages/contracts/src/services/ports.ts`), provided by the implementing module in the
+    registry under its own name. `RunnersService.setOrphanHandler` becomes the `runOrphans` port
+    (provided by agents when it is ready, as before).
+  - **Layers:** `chat` < `agents` < `tasks` < `workflows`, the order of their migration ranges
+    and of their foreign keys (AGENTS.md §4). A module calls the services of lower layers
+    directly. It reaches a higher layer only through a port named after the pair
+    (`chatAgents`, `chatTasks`, `chatWorkflows`, `agentTasks`, `agentWorkflows`, `taskWorkflows`),
+    which lists only the methods it uses and is provided by the higher module next to its service.
+    ESLint rule `hive/service-layers` enforces this for production code.
+  - **Ports, not events, for these calls.** Every upward call needs an answer or must finish
+    before the caller goes on (erase a conversation's runs before deleting its messages, start a
+    run and stream it). The bus delivers asynchronously and nobody awaits handlers, so turning
+    these calls into events would reorder them. Events stay for notifications that need no
+    answer.
+- **Consequences:** a test that replaces a higher module with a fake also provides the port (the
+  same fake object). `automations`, `team` and the integrations are outside these layers for now;
+  their cycles (agents and tasks with automations) go with plan row 3.3 (integrations as
+  modules). Adding a module to the layers is an edit of the rule's options in
+  `tools/eslint-config/index.mjs` and of this list.
+- **Links:** PLQ-643, D92, D86.
+
 ## D96 (2026-12-10) Stored JSON is decoded by a schema; a bad row falls back safely and is logged without content
 
 - **Context:** PLQ-643 plan row 3.7 (owner choice "according to the recommendation", D92). The
@@ -2929,7 +2968,9 @@ follows in code and product), **links**.
     with an `origin`, activity) and `task.updated` carries `origin`; automations gives the app
     settings and accepts a per-app project mapping (settings with the derived mapping, an event
     payload with its project and repository, a check of a settings patch); consumers of GitHub
-    access and CI checks call the `integrations-github` service.
+    access and CI checks call the `integrations-github` service. The ports follow D95: they live in
+    `packages/contracts/src/services/ports.ts` (`taskSync`), and `integrations-linear` is a layer
+    above `workflows` in `hive/service-layers`, so it only calls down.
   - **Data stays where it is (f1):** `project_repos.github_repo`, `project_repos.sentry_project`,
     `projects.settings` keys and `task_boards.linear_team` keep their columns and the core keeps
     storing them with the repository row (the project API does not change). Lookups by those

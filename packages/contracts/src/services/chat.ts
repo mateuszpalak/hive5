@@ -1,10 +1,8 @@
 import type { Actor } from '../identity.ts';
 import type { Id, JsonObject } from '../primitives.ts';
 import type { Message, Transcript, Channel, Mention } from '../chat.ts';
-import type { SearchMode } from '../knowledge.ts';
 import type { ClaudeCliTranscript } from '../claude-cli-sessions.ts';
 import type { StoredAttachment } from '../attachments.ts';
-import type { MessageSearchHit } from '../search.ts';
 import type { OpenQuestion } from '../statuses.ts';
 import type { ChatRemindersService } from '../reminders.ts';
 import type { ChatDecisionsService } from '../decisions.ts';
@@ -32,14 +30,13 @@ export interface ChatService {
   addMembers(channelId: Id, members: Mention[], actor: Actor): Promise<void>;
   canRead(userId: Id, channelId: Id): Promise<boolean>;
   canWrite(userId: Id, channelId: Id): Promise<boolean>;
-  canManage?(userId: Id, channelId: Id): Promise<boolean>;
+  canManage(userId: Id, channelId: Id): Promise<boolean>;
   listChannels(orgId: Id): Promise<ChannelSummary[]>;
   getAttachment(attachmentId: Id): Promise<StoredAttachment | null>;
   readAttachment(attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null>;
-  searchMessages?(input: { orgId: Id; userId: Id; query: string; mode?: SearchMode; channelId?: Id; limit?: number }): Promise<MessageSearchHit[]>;
-  reminders?: ChatRemindersService;
-  decisions?: ChatDecisionsService;
-  agentQuestionsFor?(input: {
+  reminders: ChatRemindersService;
+  decisions: ChatDecisionsService;
+  agentQuestionsFor(input: {
     orgId: Id;
     personId: Id;
     viewerId: Id;
@@ -47,7 +44,7 @@ export interface ChatService {
     answeredSince: Date;
     limit: number;
   }): Promise<(Omit<OpenQuestion, 'agentName' | 'kind'> & { kind: 'choice' | 'message' })[]>;
-  createChannel?(input: {
+  createChannel(input: {
     orgId: Id;
     userId: Id;
     name: string;
