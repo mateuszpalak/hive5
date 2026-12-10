@@ -14,12 +14,6 @@
       "registerCoreRoutes": 323
     }
   },
-  "apps/server/src/modules/a2a/remote.ts": {
-    "functions": {
-      "createRemoteAgents": 320,
-      "createRemoteAgents > send": 141
-    }
-  },
   "apps/server/src/modules/agents/activity.ts": {
     "functions": {
       "ActivityTracker.#toolUse": 201
