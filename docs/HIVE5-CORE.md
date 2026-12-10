@@ -12,12 +12,11 @@ clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
   (D60):** agents run only on runners their payer owns; this role becomes an opt-in, off by
   default, in PLQ-575 and is removed one release later (§9.9, §11).
 
-It borrows ideas from herdr-core (Apache-2.0): persistent terminals, an
-NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. The only code that
-follows herdr-core is the client for its framed wire format in `herdr_live.rs` (attributed in
-`NOTICE`). hive5-core does not
+Its building blocks: persistent terminals, an NDJSON JSON-RPC socket, an OpenRPC schema,
+seq-numbered events, a status model. The only code that follows herdr-core (Apache-2.0) is the
+client for its framed wire format in `herdr_live.rs` (attributed in `NOTICE`). hive5-core does not
 depend on herdr; the **optional, opt-in herdr integration** (§17) shows Hive5 sessions in the
-user's herdr and herdr's agent sessions in Hive5. a noncommercial project is PolyForm Noncommercial: ideas only.
+user's herdr and herdr's agent sessions in Hive5.
 
 This document is normative. The TypeScript mirror of the protocol is
 `packages/hive5-core-client/src/protocol.ts`; the machine-readable schema is
