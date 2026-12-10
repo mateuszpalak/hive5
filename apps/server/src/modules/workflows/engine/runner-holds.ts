@@ -1,6 +1,6 @@
 import type { Id, JsonObject, RunnerHold } from '@hive/contracts';
-import { expiredRunnerHold, parseRunnerHold } from '@hive/contracts';
-import { notifyRunnerBlocked } from '../executors.ts';
+import { expiredRunnerHold } from '@hive/contracts';
+import { decodeRunnerHold, encodeRunnerHold, notifyRunnerBlocked } from '../executors.ts';
 import * as store from '../store.ts';
 import type { WorkflowRunView } from '../types.ts';
 import { advanceLocked } from './advance.ts';
@@ -11,10 +11,10 @@ export async function foldIntoWaitingRun(core: EngineCore, workflowId: Id, sourc
     const waiting = await store.scheduleRunWaitingForRunner(tx, workflowId, sourceId);
     if (!waiting) return null;
     const run = await store.getRunRow(tx, waiting.runId, { forUpdate: true });
-    const hold = parseRunnerHold(waiting.meta['runnerHold']);
+    const hold = decodeRunnerHold(waiting.meta['runnerHold']);
     if (!run || TERMINAL.has(run.status) || !hold || hold.state !== 'waiting') return null;
     const next: RunnerHold = { ...hold, coalesced: (hold.coalesced ?? 0) + 1 };
-    const info = { runnerHold: next as unknown as JsonObject };
+    const info = { runnerHold: encodeRunnerHold(next) };
     const step = await store.updateStep(tx, waiting.stepId, {
       meta: info,
       output: { ...((await store.getStep(tx, waiting.stepId))?.output ?? {}), ...info },
@@ -31,7 +31,7 @@ export async function resumeRunnerHolds(core: EngineCore, device: { id: Id; owne
   const held = await store.runnerHeldSteps(core.ctx.db, { orgId: device.orgId, payerId: device.ownerId });
   let resumed = 0;
   for (const h of held) {
-    const hold = parseRunnerHold(h.hold);
+    const hold = decodeRunnerHold(h.hold);
     if (!hold || hold.state !== 'waiting' || (!hold.anyDevice && hold.deviceId !== device.id)) continue;
     const ok = await restartHeldStep(core, h.runId, h.nodeId, {
       reason: 'A device of the author came online',
@@ -47,14 +47,14 @@ export async function resumeRunnerHolds(core: EngineCore, device: { id: Id; owne
 export async function expireRunnerHolds(core: EngineCore, at: Date = new Date()): Promise<number> {
   let expired = 0;
   for (const h of await store.runnerHeldSteps(core.ctx.db)) {
-    const blocked = expiredRunnerHold(parseRunnerHold(h.hold), at);
+    const blocked = expiredRunnerHold(decodeRunnerHold(h.hold), at);
     if (!blocked) continue;
     const res = await core.locks.run(h.runId, () =>
       core.ctx.db.begin(async (tx) => {
         const run = await store.getRunRow(tx, h.runId, { forUpdate: true });
         const step = await store.getStep(tx, h.stepId);
-        if (!run || TERMINAL.has(run.status) || !step || step.status !== 'blocked' || !expiredRunnerHold(parseRunnerHold(step.meta['runnerHold']), at)) return null;
-        const info = { runnerHold: blocked as unknown as JsonObject };
+        if (!run || TERMINAL.has(run.status) || !step || step.status !== 'blocked' || !expiredRunnerHold(decodeRunnerHold(step.meta['runnerHold']), at)) return null;
+        const info = { runnerHold: encodeRunnerHold(blocked) };
         const updated = await store.updateStep(tx, step.id, {
           meta: info,
           output: { ...(step.output ?? {}), ...info },
@@ -97,7 +97,7 @@ async function restartHeldStep(core: EngineCore, runId: Id, nodeId: string, opts
         const run = await store.getRunRow(tx, runId, { forUpdate: true });
         if (!run || TERMINAL.has(run.status)) return null;
         const step = (await store.latestSteps(tx, run.id)).find((st) => st.nodeId === nodeId);
-        const hold = step ? parseRunnerHold(step.meta['runnerHold']) : null;
+        const hold = step ? decodeRunnerHold(step.meta['runnerHold']) : null;
         if (!step || step.status !== 'blocked' || !hold || (opts.only === 'waiting' && hold.state !== 'waiting')) return null;
         const closed = await store.updateStep(tx, step.id, { status: 'failed', error: opts.reason, appendLog: `[${clock()}] ${opts.log}\n`, finished: true });
         const [inserted] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] ${opts.log}\n` }]);
