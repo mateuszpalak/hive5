@@ -32,6 +32,8 @@ export * from './services/canvas.ts';
 export * from './services/ports.ts';
 export * from './services/registry.ts';
 export * from './services/github.ts';
+export * from './services/tailscale.ts';
+export * from './services/device-workspace.ts';
 export * from './api.ts';
 export * from './api-errors.ts';
 export * from './modules.ts';

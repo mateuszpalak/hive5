@@ -14,7 +14,7 @@ typed, catalog formats pinned by tests):
 | workflows | `…/modules/workflows` | `…/modules/workflows` | 500–599 | `workflows` |
 | automations | `…/modules/automations` | `…/modules/automations` | 600–699 | `automations` |
 | knowledge | `…/modules/knowledge` | `…/modules/knowledge` | 700–799 | `knowledge` |
-| runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`) |
+| runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`), `deviceWorkspace` (devices and the hub for `workspace-tools`) |
 | desktop | `…/modules/desktop` | - | - | Tauri updater endpoint `/api/desktop/updates/…` |
 | files | `…/modules/files` | `…/modules/files` (Files page) | - | `files` (blob storage, signed URLs, agent run input) |
 | a2a | `…/modules/a2a` | `…/modules/a2a` | 850–869 | `a2a` (remote A2A agents, published agents at `/a2a/…`) |
@@ -24,12 +24,14 @@ typed, catalog formats pinned by tests):
 | integrations-linear | `…/modules/integrations-linear` | inside `…/modules/tasks` (Linear indicator) | - | none; uses the `tasks` service and the `taskSync` port (D97) |
 | integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, CI checks); registers the GitHub project mapping with automations (D97) |
 | integrations-sentry | `…/modules/integrations-sentry` | - | - | none; registers the Sentry project mapping with automations (D97) |
+| tailscale | `…/modules/tailscale` | `…/modules/tailscale` (Integrations → Tailscale) | - (table from runners 807) | `tailscale` (one-time auth keys for the runner install command, D98) |
+| workspace-tools | `…/modules/workspace-tools` | `…/modules/workspace-tools` (herdr, Orca, Rex) | - (tables from runners 803, 811, 815) | `workspaceGate` port; uses the `deviceWorkspace` service of runners (D98) |
 
 Core owns 000–099; 880–889 dashboard (v3 Inbox), 890–899 canvas, 900–999 are for future modules.
 
 Core modules (always on, D86): chat, agents, runners, marketplace, files, dashboard, desktop,
 tasks. Optional modules (an org admin or owner switches them off per org): canvas, a2a, knowledge,
-workflows, automations, team, integrations-linear, integrations-github, integrations-sentry (D97). See "Module manifest and the per-org switch" below.
+workflows, automations, team, integrations-linear, integrations-github, integrations-sentry (D97), tailscale, workspace-tools (D98). See "Module manifest and the per-org switch" below.
 
 ### Dashboard (PLAN §14)
 

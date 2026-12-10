@@ -17,14 +17,17 @@ import {
   type ClaudeCliTranscript,
   type DeviceReviewRequest,
   type DeviceIntegrationSettings,
+  type DeviceLiveEvent,
+  type DeviceLiveOpened,
+  type DeviceLiveRequest,
+  type DeviceLocalState,
   type DeviceSandboxStatus,
   type DeviceProviderLoginErrorCode,
   type DeviceProviderLoginProvider,
   type DeviceProviderReport,
   type ExternalWorkspaceSource,
   type Id,
-  type LocalLiveMode,
-  type LocalSession,
+  type OrcaHandoffAsk,
   type Runner,
   type RunnerClientMessage,
   type RunnerExecution,
@@ -76,28 +79,13 @@ const LOCAL_READ_TIMEOUT_MS = 8000;
 const CLAUDE_READ_TIMEOUT_MS = 20_000;
 const LIVE_ATTACH_TIMEOUT_MS = 10_000;
 
-export type LiveEvent =
-  { t: 'output'; seq: number; dataBase64: string } | { t: 'resized'; cols: number; rows: number } | { t: 'rejected'; error: string; reason: string | null } | { t: 'detached'; reason: string };
-
-export interface LiveOpened {
-  flavor: 'core' | 'legacy';
-  cols: number | null;
-  rows: number | null;
-  resizable: boolean;
-}
+type LiveEvent = DeviceLiveEvent;
+type LiveOpened = DeviceLiveOpened;
 
 interface LiveLink {
   deviceId: Id;
   onEvent: (e: LiveEvent) => void;
   pending: { resolve: (o: LiveOpened) => void; reject: (err: Error) => void; timer: NodeJS.Timeout } | null;
-}
-
-export interface DeviceLocalState {
-  available: boolean;
-  error: string | null;
-  sessions: LocalSession[];
-  updatedAt: string;
-  version: string | null;
 }
 
 interface PendingAnswer<T> {
@@ -108,9 +96,6 @@ interface PendingAnswer<T> {
 }
 
 type PendingRead = PendingAnswer<string>;
-
-export type OrcaHandoffAsk = DistributiveOmit<Extract<RunnerServerMessage, { t: 'orca.handoff' }>, 't' | 'requestId'>;
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 type PendingHandoff = PendingAnswer<unknown>;
 
@@ -342,7 +327,7 @@ export class RunnerHub {
     return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_live') ?? false);
   }
 
-  openLive(deviceId: Id, attachId: string, req: { sessionId: string; mode: LocalLiveMode; cols: number; rows: number; keepSize?: boolean }, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
+  openLive(deviceId: Id, attachId: string, req: DeviceLiveRequest, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new Error('The device is offline'));
     if (!this.supportsLiveSessions(deviceId)) return Promise.reject(new Error('The device has an older hive5-core version; update the Hive5 app'));

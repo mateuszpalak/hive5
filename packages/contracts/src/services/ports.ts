@@ -2,6 +2,7 @@ import type { Actor } from '../identity.ts';
 import type { CreateTaskInput, Task, TaskSourceKind, TaskUpdateOrigin, UpdateTaskInput } from '../tasks.ts';
 import type { Id, JsonObject } from '../primitives.ts';
 import type { TaskActivity, TaskActivityKind } from '../modules.ts';
+import type { ExternalWorkspaceSource } from '../local-sessions.ts';
 import type { AgentsService } from './agents.ts';
 import type { TasksService } from './tasks.ts';
 import type { WorkflowsService } from './workflows.ts';
@@ -21,6 +22,7 @@ export interface HivePorts {
   agentTasks: AgentTasksPort;
   agentWorkflows: AgentWorkflowsPort;
   taskWorkflows: TaskWorkflowsPort;
+  workspaceGate: WorkspaceGatePort;
 }
 
 export interface TaskSyncPort {
@@ -29,4 +31,8 @@ export interface TaskSyncPort {
   createTask(input: CreateTaskInput, actor: Actor, options: { origin: TaskUpdateOrigin }): Promise<Task>;
   updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options: { origin: TaskUpdateOrigin; silent?: boolean }): Promise<Task>;
   recordActivity(task: Pick<Task, 'id' | 'orgId' | 'projectId' | 'boardId'>, actor: Actor, kind: TaskActivityKind, data?: JsonObject): Promise<TaskActivity>;
+}
+
+export interface WorkspaceGatePort {
+  assertOn(source: ExternalWorkspaceSource, orgId: Id, userId: Id): Promise<void>;
 }

@@ -24,8 +24,7 @@ export function registerRunnerSocket(rt: RunnersRuntime): void {
       void repo
         .touch(device.id, { runnerVersion: hello.runnerVersion, os: hello.os })
         .then(async () => {
-          const fresh = await repo.get(device.id);
-          if (fresh) await rt.pushSettings(fresh, true);
+          await rt.signalWorkspace(device.id, 'hello');
           await rt.announce(device.id);
         })
         .catch((err) => ctx.log.warn({ err }, 'device hello failed'));

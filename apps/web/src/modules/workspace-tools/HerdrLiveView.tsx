@@ -6,7 +6,7 @@ import '@xterm/xterm/css/xterm.css';
 import type { LocalLiveAttachResponse, LocalLiveEndReason, LocalLiveMode, LocalSession } from '@hive/contracts';
 import { useMediaQuery, useWsEvent } from '@/shell';
 import { Badge, Button, cn, Spinner, Switch, toast } from '@/ui';
-import { createXterm, decodeBase64 } from './TerminalView';
+import { createXterm, decodeBase64 } from './xterm';
 import { EarlyOutput, endText, fitFontSize, herdrLiveApi, InputQueue, keySequence, liveSizing, PHONE_QUERY, readResizeOnPhone, writeResizeOnPhone, type LiveSizing, type QuickKey } from './herdr-live';
 import { herdrMessages } from './herdr.messages';
 

@@ -1151,6 +1151,7 @@ follows in code and product), **links**.
   as in D48; who pays for runs does not change (D9). A Tailscale-side change (e.g. ACL writes,
   device approval, removing devices from Hive5) needs a new decision.
 - **Links:** PLQ-532, PLQ-507, PLQ-533 (desktop), D48, D24, `docs/RUNNER-VPS.md`.
+- Extended by D98 (Tailscale is the optional module `tailscale`).
 
 <a id="d52"></a>
 ## D52 (2026-12-02) Code review with another model than the author: "different from the author" rule, per-provider limits, one payer
@@ -1270,6 +1271,7 @@ follows in code and product), **links**.
   each with a fake in tests; Rex is closed-source beta, so CI tests it only against a fake. T3 Code
   is not an external workspace.
 - **Links:** PLQ-538, PLQ-543, D5, D9, D12, D13, D38, D46, `docs/HIVE5-CORE.md` §17.9.
+- Extended by D98 (the tools live in the optional module `workspace-tools`).
 
 <a id="d55"></a>
 ## D55 (2026-12-02) Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin
@@ -2586,6 +2588,7 @@ follows in code and product), **links**.
 - **Links:** PLQ-624, PLQ-636, PLQ-637, D4, D24, D46, D51, D54, D60, D74, D76.
 - Extended by D94 (module settings in the manifest).
 - Extended by D97 (Linear, GitHub and Sentry as optional integration modules).
+- Extended by D98 (Tailscale and the workspace tools as optional modules).
 
 <a id="d87"></a>
 ## D87 (2026-12-10) One composer everywhere; no row above the field
@@ -2984,3 +2987,44 @@ follows in code and product), **links**.
   `findReposBySentry`; `AutomationsService` loses `githubAccess` and `ciChecks`. A new integration
   is a new module that uses the ports, without core or host changes.
 - **Links:** PLQ-643, D4, D36, D86, D94.
+
+<a id="d98"></a>
+## D98 (2026-12-10) Tailscale and the workspace tools leave runners as optional modules
+
+- **Context:** PLQ-643 (code quality audit, plan row 3.4; the owner chose "according to the
+  recommendation"). `runners` held the device registry and `/ws/runner`, but also the Tailscale
+  integration (D51, from the Marketplace since D86) and the external workspace tools herdr, Orca
+  and Rex (D54) with their routes, live views and Orca handoffs. D86 said Tailscale comes from the
+  Marketplace, yet it could not be switched off as a module.
+- **Decision:**
+  - Two new server modules, both **optional** (D86) and switched per org in Settings → Modules.
+    The default is **on** (no `org_modules` row = on), so every org keeps what it had.
+    - `tailscale`: the connection, the sealed secret, its routes, the tailnet device list and the
+      one-time auth keys. It provides the `tailscale` service (`createAuthKey`, `discardAuthKey`);
+      the runners install command uses it only when "Add VPS" asks for an auth key. Installing the
+      Marketplace item stays admin only (D86), an uninstall still deletes the stored connection,
+      and an org that connected before PLQ-637 still gets the item installed on start. D51 is
+      unchanged.
+    - `workspace-tools`: the herdr, Orca and Rex adapters on the server: local session routes,
+      live views, the Orca handoff and the device settings push. Each tool stays its own
+      experimental feature, off by default (D12, D46, D54); the module switch comes on top, so a
+      tool works only when both are on.
+  - `runners` keeps devices, pairing, the runner hub and runs. The hub stays the only end of
+    `/ws/runner`; the `hive5-core` protocol does not change. The device record keeps its
+    per-tool switches and `PATCH /devices/:id` keeps storing them.
+  - While a module is off in an org, its routes answer **404 `module_off`**; nothing is deleted.
+    Off `tailscale`: "Add VPS" shows no Tailscale option and the install command refuses an auth
+    key. Off `workspace-tools`: devices get every tool switched off (as with the preview feature
+    off), the Orca poller skips the org, and the web hides the tool settings, pages and the task
+    panel.
+  - Paths and responses stay the same (`/api/runners/tailscale*`, `/api/runners/local-sessions*`,
+    `/api/runners/orca/*`), so the desktop and web keep working. The tables stay where they are
+    (`runner_tailscale_integrations`, migration 807; `runner_orca_handoffs`, migration 815): no
+    data migration, no new migration range.
+- **Consequences:** two PRs: `tailscale` first, then `workspace-tools`. The web gets a `tailscale`
+  module with the Integrations → Tailscale panel and a `workspace-tools` module with the tool pages,
+  the task panel, the notices and the per-device switches (slot `devices.device.tools`). Runners
+  provides the `deviceWorkspace` service (devices and the hub) and the module gives runners the
+  `workspaceGate` port (D95); without the module a device gets every tool off after its hello.
+  `HIVE_RUNNER_LIVE_LEASE_MS` and `HIVE_ORCA_HANDOFF_POLL_MS` keep their names and move with it.
+- **Links:** PLQ-643, PLQ-637, D12, D46, D51, D54, D60, D86, D95, D97.

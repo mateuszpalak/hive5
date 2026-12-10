@@ -116,17 +116,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 934
-  },
-  "apps/server/src/modules/runners/orca-handoff.ts": {
-    "functions": {
-      "registerOrcaHandoffs": 192
-    }
-  },
-  "apps/server/src/modules/runners/tailscale-routes.ts": {
-    "functions": {
-      "registerTailscale": 166
-    }
+    "lines": 922
   },
   "apps/server/src/modules/workflows/dashboard.ts": {
     "functions": {
@@ -250,12 +240,7 @@
   },
   "apps/web/src/modules/runners/AddVpsDialog.tsx": {
     "functions": {
-      "AddVpsDialog": 219
-    }
-  },
-  "apps/web/src/modules/runners/HerdrLiveView.tsx": {
-    "functions": {
-      "HerdrLiveView": 219
+      "AddVpsDialog": 218
     }
   },
   "apps/web/src/modules/runners/HostRunner.tsx": {
@@ -287,6 +272,11 @@
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {
       "StartRunDialog": 216
+    }
+  },
+  "apps/web/src/modules/workspace-tools/HerdrLiveView.tsx": {
+    "functions": {
+      "HerdrLiveView": 219
     }
   },
   "packages/contracts/src/permission-rules.ts": {

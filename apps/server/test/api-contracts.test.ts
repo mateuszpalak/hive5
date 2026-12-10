@@ -147,7 +147,7 @@ beforeAll(async () => {
   fakeState();
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({
-    modules: ['chat', 'agents', 'team', 'runners', 'dashboard', 'tasks', 'files', 'canvas', 'knowledge', 'a2a', 'marketplace'],
+    modules: ['chat', 'agents', 'team', 'runners', 'dashboard', 'tasks', 'files', 'canvas', 'knowledge', 'a2a', 'marketplace', 'tailscale', 'workspace-tools'],
     env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
   });
   ala = await t.login('ala@contracts.test', 'Ala');

@@ -8,7 +8,7 @@ import { problemText, sshStepView, StatusLine, useSshInstall } from './ssh-insta
 import { useDevices, useMembers } from './api';
 import { pairCodeMessages } from './pair-code.messages';
 import { PairByCodeSteps } from './PairByCode';
-import { mintInstallCommand, useCanAddVps, useLocalTailscale, usePairingTokens, useTailscaleDevices, useTailscaleIntegration } from './vps-api';
+import { mintInstallCommand, useCanAddVps, useLocalTailscale, usePairingTokens, useTailscaleDevices, useTailscaleStatus } from './vps-api';
 import { vpsMessages } from './vps.messages';
 
 const { t, rich } = vpsMessages;
@@ -59,12 +59,11 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
   const [byCode, setByCode] = useState(false);
   const [codeDevice, setCodeDevice] = useState<Device | null>(null);
 
-  const integration = useTailscaleIntegration();
-  const status = integration.data;
+  const status = useTailscaleStatus();
   const serverDevices = useTailscaleDevices(status);
   const local = useLocalTailscale();
   const allowTailnet = status?.connected === true && status.secretReadable && status.capabilities.includes('auth_keys');
-  const candidates = useMemo(() => vpsCandidates(desktop ? local.data?.peers : null, serverDevices.data?.devices), [desktop, local.data, serverDevices.data]);
+  const candidates = useMemo(() => vpsCandidates(desktop ? local?.peers : null, serverDevices.data?.devices), [desktop, local, serverDevices.data]);
 
   const watching = state.kind === 'waiting' || state.kind === 'command';
   const devices = useDevices();
@@ -168,7 +167,7 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
             </ul>
           </div>
         )}
-        {desktop && local.data && !(local.data.running && local.data.loggedIn) && candidates.length === 0 && <p className="text-xs text-muted">{t('pick.localTailscaleOff')}</p>}
+        {desktop && local && !(local.running && local.loggedIn) && candidates.length === 0 && <p className="text-xs text-muted">{t('pick.localTailscaleOff')}</p>}
         {desktop && (
           <Field label={t('pick.host')} help={t('pick.hostHelp')} error={touched && errors.host ? t('pick.hostInvalid') : undefined}>
             {(p) => (

@@ -174,6 +174,11 @@ export interface DeviceSessionsSlotProps {
   deviceId: string;
 }
 
+export interface DeviceToolsSlotProps {
+  device: Device;
+  here: boolean;
+}
+
 export type ShellBannerSlotProps = Record<string, never>;
 
 export interface ModuleSlotProps {
@@ -199,6 +204,7 @@ export interface ModuleSlotProps {
   'onboarding.ai': OnboardingStepSlotProps;
   'onboarding.agents': OnboardingStepSlotProps;
   'agents.device.sessions': DeviceSessionsSlotProps;
+  'devices.device.tools': DeviceToolsSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 

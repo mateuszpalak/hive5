@@ -41,6 +41,7 @@ export {
   type DecisionSlotProps,
   type WorkflowRunDecisionsSlotProps,
   type HostRunnerSlotProps,
+  type DeviceToolsSlotProps,
   type OnboardingStepSlotProps,
   type ShellBannerSlotProps,
   type PaletteSource,

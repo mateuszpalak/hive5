@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   LOCAL_LIVE_LEASE_MS,
+  type DeviceLiveEvent,
+  type DeviceWorkspaceService,
   type ExternalWorkspaceSource,
   type HiveEventMap,
   type Id,
@@ -10,7 +12,6 @@ import {
   type LocalLiveMode,
 } from '@hive/contracts';
 import { HttpError, notFound, sm } from '../../sdk.ts';
-import type { LiveEvent, RunnerHub } from './hub.ts';
 
 const MAX_VIEWS_PER_USER = 4;
 const MAX_INPUT_BYTES_PER_SECOND = 64 * 1024;
@@ -21,7 +22,7 @@ export type LiveSource = (typeof LIVE_SOURCES)[number];
 type LiveEventType = 'runner.local_live.output' | 'runner.local_live.resized' | 'runner.local_live.detached';
 
 export interface LiveViewsDeps {
-  hub: RunnerHub;
+  devices: DeviceWorkspaceService;
   emit: <K extends LiveEventType>(type: K, payload: HiveEventMap[K], userId: Id) => Promise<void>;
   audit: (entry: { orgId: Id; userId: Id; action: string; target: Id; data: JsonObject }) => Promise<void>;
   leaseMs?: number;
@@ -86,7 +87,7 @@ export class LiveViews {
     this.#views.set(attachId, view);
     let opened;
     try {
-      opened = await this.#deps.hub.openLive(
+      opened = await this.#deps.devices.openLive(
         input.deviceId,
         attachId,
         { sessionId: input.sessionId, mode: input.mode, cols: input.cols, rows: input.rows, ...(input.keepSize ? { keepSize: true } : {}) },
@@ -123,7 +124,7 @@ export class LiveViews {
     if (now - v.window.start >= 1000) v.window = { start: now, bytes: 0 };
     if (v.window.bytes + n > MAX_INPUT_BYTES_PER_SECOND) throw rateLimited();
     v.window.bytes += n;
-    if (!this.#deps.hub.sendLive(attachId, { t: 'local.input', data })) {
+    if (!this.#deps.devices.sendLive(attachId, { t: 'local.input', data })) {
       void this.#end(v, 'offline', true);
       throw notFound(sm('deviceNoLongerViewOpenAgain'));
     }
@@ -134,7 +135,7 @@ export class LiveViews {
 
   resize(userId: Id, deviceId: Id, attachId: string, cols: number, rows: number): void {
     const v = this.#own(userId, deviceId, attachId);
-    if (v.mode === 'control') this.#deps.hub.sendLive(attachId, { t: 'local.resize', cols, rows });
+    if (v.mode === 'control') this.#deps.devices.sendLive(attachId, { t: 'local.resize', cols, rows });
     this.#renew(v);
   }
 
@@ -145,14 +146,14 @@ export class LiveViews {
   async close(userId: Id, deviceId: Id, attachId: string): Promise<void> {
     const v = this.#views.get(attachId);
     if (!v || v.userId !== userId || v.deviceId !== deviceId) return;
-    this.#deps.hub.closeLive(attachId);
+    this.#deps.devices.closeLive(attachId);
     await this.#end(v, 'closed', false);
   }
 
   async closeDevice(deviceId: Id, reason: LocalLiveEndReason = 'removed', source?: LiveSource): Promise<void> {
     for (const v of [...this.#views.values()]) {
       if (v.deviceId !== deviceId || (source !== undefined && v.source !== source)) continue;
-      this.#deps.hub.closeLive(v.attachId);
+      this.#deps.devices.closeLive(v.attachId);
       await this.#end(v, reason, true);
     }
   }
@@ -169,7 +170,7 @@ export class LiveViews {
     const t = setTimeout(() => {
       const v = this.#views.get(attachId);
       if (!v) return;
-      this.#deps.hub.closeLive(attachId);
+      this.#deps.devices.closeLive(attachId);
       void this.#end(v, 'expired', true);
     }, this.#leaseMs);
     t.unref?.();
@@ -181,7 +182,7 @@ export class LiveViews {
     v.lease = this.#lease(v.attachId);
   }
 
-  #onEvent(v: View, e: LiveEvent): void {
+  #onEvent(v: View, e: DeviceLiveEvent): void {
     if (v.ended) return;
     const emit = (p: Promise<void>) => void p.catch(() => {});
     switch (e.t) {
