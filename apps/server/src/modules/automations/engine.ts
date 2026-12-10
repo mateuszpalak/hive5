@@ -2,7 +2,7 @@ import { agentServerMode, renderServerMessage, sm } from '../../sdk.ts';
 import { actionProvenance, automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Actor, CreateTaskInput, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, RunnerHold, RunProvenance, Task, TaskSourceKind } from '@hive/contracts';
-import { describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf } from '@hive/contracts';
+import { clipText, describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { matchesEventName, matchesFilter } from './filter.ts';
@@ -54,9 +54,7 @@ class StepNoChanges extends Error {
   }
 }
 
-function truncate(text: string, max = MAX_TEXT): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
-}
+const truncate = (text: string, max = MAX_TEXT): string => clipText(text, max, { ellipsisAfterMax: true });
 
 function isUuid(v: unknown): v is string {
   return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);

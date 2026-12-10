@@ -1,12 +1,14 @@
 import type { FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import { apiErrorBody, type Id, type JsonObject } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { HttpError, sm } from '../../sdk.ts';
+import { HttpError, routeParams, sm } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const slugParams = z.object({ slug: z.string() });
 const originalContentType = new WeakMap<FastifyRequest, string | undefined>();
 
 function parseBody(raw: string, contentType: string | undefined): unknown {
@@ -46,7 +48,7 @@ export function registerWebhookRoutes(
       },
     },
     async (req: FastifyRequest, reply) => {
-      const { slug } = req.params as { slug: string };
+      const { slug } = routeParams(req, slugParams);
       if (!SLUG_RE.test(slug)) return reply.status(404).send(apiErrorBody('not_found', 'Unknown integration'));
       const contentType = originalContentType.get(req);
       if (contentType !== undefined) req.headers['content-type'] = contentType;

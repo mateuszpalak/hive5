@@ -25,3 +25,4 @@ export { createSecretBox, isEncrypted, SecretBoxFormatError } from './core/secre
 export type { Encrypted, SecretBox, SecretBoxFormat } from './core/secret-box.ts';
 export { createKeyedLock } from './core/keyed-lock.ts';
 export type { KeyedLock } from './core/keyed-lock.ts';
+export { routeParams } from './core/route-params.ts';
