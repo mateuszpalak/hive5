@@ -117,11 +117,6 @@
       "count": 5
     }
   },
-  "apps/web/src/modules/a2a/api.ts": {
-    "hive/api-response-schema": {
-      "count": 10
-    }
-  },
   "apps/web/src/modules/agents/agent-decisions.tsx": {
     "hive/api-response-schema": {
       "count": 5
