@@ -81,7 +81,8 @@ beforeAll(() => {
 beforeEach(() => {
   localStorage.clear();
   nav.pathname = '/dashboard';
-  http.get.mockImplementation(async (path: string, opts?: { query?: Record<string, unknown> }) => {
+  http.get.mockImplementation(async (path: string, ...rest: unknown[]) => {
+    const opts = rest.at(-1) as { query?: Record<string, unknown> } | undefined;
     if (path === '/api/chat/channels') return { channels };
     if (path === '/api/chat/directory') return directory;
     if (path === '/api/workflows') return { workflows: [{ id: 'w1', name: 'Wydanie wersji', slug: 'release', description: '' }] };
