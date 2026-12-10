@@ -21,12 +21,15 @@ typed, catalog formats pinned by tests):
 | team | `…/modules/team` | `…/modules/team` (Team limits) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
 | dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Dashboard) | 880–889 | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`), `inbox` (v3 Inbox) |
 | canvas | `…/modules/canvas` | `…/modules/canvas` | 890–899 | `canvas` (v3: channel document, agent tools) |
+| integrations-linear | `…/modules/integrations-linear` | inside `…/modules/tasks` (Linear indicator) | - | none; uses the `tasks` service and the `taskSync` port (D97) |
+| integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, CI checks); registers the GitHub project mapping with automations (D97) |
+| integrations-sentry | `…/modules/integrations-sentry` | - | - | none; registers the Sentry project mapping with automations (D97) |
 
 Core owns 000–099; 880–889 dashboard (v3 Inbox), 890–899 canvas, 900–999 are for future modules.
 
 Core modules (always on, D86): chat, agents, runners, marketplace, files, dashboard, desktop,
 tasks. Optional modules (an org admin or owner switches them off per org): canvas, a2a, knowledge,
-workflows, automations, team. See "Module manifest and the per-org switch" below.
+workflows, automations, team, integrations-linear, integrations-github, integrations-sentry (D97). See "Module manifest and the per-org switch" below.
 
 ### Dashboard (PLAN §14)
 
@@ -283,7 +286,7 @@ the `criteria` requirement kind, `CiChecksQuery/Result`), `canvas.ts` (`CANVAS_M
 `activeClientIds`; `AgentRunEvent` has the `guard` event; `RunnerJob`, `ProviderSessionOptions` and
 `AgentSessionSpec` (hive5-core-client) have `guards`. Optional services (check with `?.`):
 `chat.reminders`, `chat.createChannel`, `agents.usage`, `workflows.decideGateAsAgent`,
-`workflows.gateCardsForTask`, `automations.ciChecks`, `canvas.append/restore/listRevisions/getRevision`
+`workflows.gateCardsForTask`, `canvas.append/restore/listRevisions/getRevision`
 (`canvas.agentTools` is declared by the canvas module, because the tool definitions come from plugin-sdk).
 
 Connections:
@@ -582,7 +585,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   For entities that carry `org_id`, load the row and call `ctx.auth.assertOrgRole(user.id, row.orgId)`.
 - Webhooks for external systems: one public URL per app,
   **`POST /api/plugins/<app>/webhook?org=<orgId>`** (automations module; `linear` is served by the
-  tasks module, which also syncs the board). The raw body is kept for the plugin's signature check
+  integrations-linear module, which also syncs the board, D97). The raw body is kept for the plugin's signature check
   (JSON and GitHub form deliveries), verified events go to `automations.emitTrigger` *and* the bus
   event `integration.event`. `POST /webhooks/<app>/<orgId>` (marketplace) is a JSON-only alias with
   the same effects. No session auth.
@@ -608,7 +611,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 - **Project repositories (PLQ-451, D36):** `project_repos` holds a project's 0..N repositories
   (slug, role, description, source `github` / `url` / `path`, GitHub name, default branch,
   exactly one `is_primary` when there are any). Read them with `ctx.identity.listProjectRepos(projectId)`,
-  `listOrgRepos(orgId)` or `findRepoByGithub(orgId, 'owner/name')`; write only through
+  or `listOrgRepos(orgId)`; write only through
   `/api/projects/:id/repos`. The primary repository is mirrored into the legacy
   `projects.settings` keys (`githubRepo`, `repoPath`, `repoUrl`, `defaultBranch`) until every
   reader uses `project_repos`; a client that still PATCHes those keys updates the primary
@@ -630,7 +633,8 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 - **Linear teams on boards (PLQ-456, D36):** a board may name a Linear team
   (`task_boards.linear_team`, key or id, unique per project; migration `408_tasks_linear_boards.sql`
   moves a project's `settings.linearTeamId` to its default board). The Linear bridge
-  (`tasks/linear-bridge.ts`, routing in `tasks/linear-routing.ts`) sends a new issue to a project
+  (module `integrations-linear`, D97: `bridge.ts`, routing in `routing.ts`; it reaches tasks only
+  through the `tasks` service, the `taskSync` port and the `task.updated` event) sends a new issue to a project
   by the plugin's mapping (Linear project, label, team), then `linearProjectId`, then the boards
   linked to its team (one project only), then the legacy `linearTeamId`, then `*` /
   `defaultProject`; inside the project to the named board, the team's board or the default board.
@@ -673,13 +677,13 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 - **Webhooks and CI checks per repository (PLQ-457, D36):** a repository may name its Sentry
   project (`project_repos.sentry_project`, core migration `023_core_repo_sentry.sql`, which moves a
   project's `settings.sentryProject` to its primary repository; the settings key stays as the
-  project-level fallback). `Integrations.withProject` (automations) maps a GitHub `repo` or a
-  Sentry `sentryProject` in a webhook / poll payload to the project repository
-  (`identity.findReposByGithub` / `findReposBySentry`) and sets `projectId` and `repoId`; a
+  project-level fallback). `Integrations.withProject` (automations) hands a webhook / poll payload to the
+  app's registered mapping (D97: modules `integrations-github` and `integrations-sentry` map a
+  GitHub `repo` or a Sentry `sentryProject` to the project repository) and sets `projectId` and `repoId`; a
   plugin's own `projectId` is kept and only a repository of that project fills `repoId`, a
   plugin's own `repoId` is dropped. `run_agent` passes that `repoId` as `AgentRunContext.repoId`
   and `create_task` as the task's repository (same project only). Workflow gates: the CI target
-  carries `repoId`; a node's `ciRepo` may be a repository slug; `automations.ciChecks` takes
+  carries `repoId`; a node's `ciRepo` may be a repository slug; `github.ciChecks` takes
   `repoId`. A required check may name a repository, `build@payments` or `build@acme/web`
   (`parseCiCheckRef` in `packages/contracts/src/gates.ts`): it applies only when the gate checks
   that repository (the CI target's, else the task's); unknown repository = it applies. Saving org

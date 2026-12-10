@@ -176,6 +176,6 @@ describe('module manifests', () => {
       if (manifest.optional) optional.push(name);
     }
     expect(names).toEqual(expect.arrayContaining(['chat', 'agents', 'runners', 'marketplace', 'files', 'dashboard', 'desktop', 'tasks']));
-    expect(optional.sort()).toEqual(['a2a', 'automations', 'canvas', 'knowledge', 'team', 'workflows']);
+    expect(optional.sort()).toEqual(['a2a', 'automations', 'canvas', 'integrations-github', 'integrations-linear', 'integrations-sentry', 'knowledge', 'team', 'workflows']);
   });
 });
