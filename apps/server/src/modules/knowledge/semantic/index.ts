@@ -1,5 +1,5 @@
 import type { EmbedderPhase, Id, SemanticStatus } from '@hive/contracts';
-import type { ModuleContext } from '../../../sdk.ts';
+import type { KnowledgeContext } from '../settings.ts';
 import { createWorkerLoop } from '../worker-loop.ts';
 import { CHUNKER_VERSION } from './chunking.ts';
 import { createBackend, semanticConfig, type SemanticConfig } from './config.ts';
@@ -26,10 +26,10 @@ export interface SemanticIndexOptions {
 
 export type SemanticIndex = ReturnType<typeof createSemanticIndex>;
 
-export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log' | 'config'>, opts: SemanticIndexOptions = {}) {
+export function createSemanticIndex(ctx: Pick<KnowledgeContext, 'db' | 'bus' | 'log' | 'config' | 'settings'>, opts: SemanticIndexOptions = {}) {
   const { db, log } = ctx;
-  const config = opts.config ?? semanticConfig(ctx.config, ctx.config.moduleEnv);
-  const embedder = config.enabled ? new Embedder(createBackend(config, ctx.config.moduleEnv), opts.embedder) : null;
+  const config = opts.config ?? semanticConfig(ctx.config, ctx.settings.embeddingsEnv);
+  const embedder = config.enabled ? new Embedder(createBackend(config, ctx.settings.embeddingsEnv), opts.embedder) : null;
   const indexKey = embedder ? `${embedder.model}@${config.dtype}#c${CHUNKER_VERSION}` : '';
   const batchSize = opts.batchSize ?? 16;
   const queryTimeoutMs = opts.queryTimeoutMs ?? 5_000;
