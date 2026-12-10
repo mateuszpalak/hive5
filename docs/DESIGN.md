@@ -2,7 +2,7 @@
 
 Short, enforceable rules for the shared design layer (`apps/web/src/styles.css`, `apps/web/src/ui/*`).
 The look itself is honey gold, plush felt bees, warm paper neutrals; these rules keep it calm.
-Density, type, surfaces and motion follow a code editor / a chat app (D68): compact on desktop, touch-sized on
+Density, type, surfaces and motion follow the look of a dense desktop developer tool (D68): compact on desktop, touch-sized on
 touch screens, flat surfaces with hairline strokes.
 
 ## Type
@@ -52,7 +52,7 @@ touch screens, flat surfaces with hairline strokes.
 
 ## Shell: two flat planes
 
-The app window is two planes, nothing more (D68, a code editor / a chat app):
+The app window is two planes, nothing more (D68):
 
 - **The chrome**: the sidebar, the top bar (the macOS title bar row) and the status bar, on
   `bg-sidebar`. On phones the top bar, the bottom tab bar and the drawer use the same tone. The bottom
@@ -78,7 +78,7 @@ The app window is two planes, nothing more (D68, a code editor / a chat app):
 
 ## Sidebar: pinned agents, conversation rows, headings, counters
 
-The chat section's lists (nested under the Chat row, and the phone drawer) follow a chat app's sidebar
+The chat section's lists (nested under the Chat row, and the phone drawer) follow a chat app sidebar
 (D71): big mascot tiles on top, a messages-app list below.
 
 - **Pinned agents** (`modules/chat/PinnedAgents.tsx`): the agents I pinned, as tiles, three per row
@@ -188,8 +188,7 @@ depend on the pointer: compact with a mouse (`pointer: fine`), touch-sized on to
 
 ## Tabs and filters are pills
 
-One pill style for everything you pick from a small row (D69, like a code editor's Automations and
-Customize screens): `pillClass(selected)` from `@/ui`, used by `NavTabs` (both variants) and the pill
+One pill style for everything you pick from a small row (D69): `pillClass(selected)` from `@/ui`, used by `NavTabs` (both variants) and the pill
 `Tabs`.
 
 - 28 px high (`h-control-md`, 40 on touch), fully rounded, a 13 px medium label, 10 px side padding,
@@ -250,7 +249,7 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
 
 Data that reads as rows (workflow definitions and runs, automations, documents, files, installed
 items, inbox items, devices, tokens, members, people) is **one grouped list**, not a card per item
-(D69, like a code editor's Automations list): `<ListGroup>` with `<ListRow>`s from `@/ui` (`ui/List.tsx`).
+(D69): `<ListGroup>` with `<ListRow>`s from `@/ui` (`ui/List.tsx`).
 
 - **The group:** one container, radius 12 (`rounded-xl`), a very faint fill (`bg-fill`, the ink at
   ~3 %), no shadow, no outer stroke; rows are separated by hairlines (`border-border-faint`). An
@@ -272,7 +271,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   Marketplace browse tiles, image grids in Files. They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
 
-- **Kanban boards** (Tasks, like an issue tracker): a column is a flat lane on the content plane, no box: a
+- **Kanban boards** (Tasks): a column is a flat lane on the content plane, no box: a
   32 px header row (status dot, name, a small count chip, a quiet "+"), then the cards. A card is a
   quiet card (`bg-surface`, `border-border-faint`, radius 12, no shadow at rest; hover adds the
   stronger stroke and the hover overlay; only the drag overlay floats with `shadow-lifted`); labels,
@@ -312,7 +311,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   are a grouped `dl` well (the term muted), steps and links are rows, a form (the problem report,
   an item's version and installation) is a `SettingsWell` with its actions in the footer. The
   profile card is the same, without inner hairlines.
-- **The Inbox** (like an issue tracker's): a `ListGroup` of rows in the `ListRow` look (kind icon in
+- **The Inbox**: a `ListGroup` of rows in the `ListRow` look (kind icon in
   `card-quiet-icon`, title, a "from: preview" line, time, unread dot, a `waiting` chip when it needs a
   decision) on the left; the detail pane on the right is flat (no box, a hairline on its left),
   sticks while the list scrolls and scrolls its own conversation; on a phone it is a full view with
@@ -354,7 +353,7 @@ project step alone when their org has no project left.
 
 - **Inside a list** (no items, nothing matches the filter): `<ListEmpty action={…}>` from `@/ui`:
   one sentence and at most one button, centred in the same faint well as the list (`bg-fill`, radius
-  12), `font-sans`. Like a code editor's "No Automations Yet".
+  12), `font-sans`.
 - **A brand moment** (the very first run of a section, a whole empty screen): `<EmptyState>` with
   the plush art and the Nunito title (D68). Use it sparingly; a filtered list that comes back empty
   is never a brand moment.
@@ -429,7 +428,7 @@ One set of tokens in `styles.css`, used everywhere (D68). Durations: `--motion-i
 
 ## Chat appearance (per person)
 
-The conversation pane (DMs with people and agents, channels, threads) follows a chat app (D70).
+The conversation pane (DMs with people and agents, channels, threads) follows the look of a calm AI chat app (D70).
 
 - **Per person.** Settings → Appearance sets the layout (Bubbles, the default, or Flat), text size (S / M / L), density and wallpaper
   (none by default: the flat plane). Stored in `UserSettings.chatAppearance`, read with
@@ -475,7 +474,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows a 
   field). The send button is round: honey with something to send, muted when empty; "Stop · Esc" while
   an agent works on my turn. Placeholders: "Message <name>…", "Write in #channel…".
   One composer everywhere (D87): in every conversation the field takes the whole width, two lines
-  high, over a bar (D82, like a chat app Build): "+" on the left, then the controls (slot
+  high, over a bar (D82): "+" on the left, then the controls (slot
   `chat.composer.tools`), then Send. Where agents answer (a channel, a DM with an agent, a group DM
   with an agent) the controls are "Plan" for the next message (a quiet rounded chip with ⇧Tab, honey
   tint when on, the keys hidden on touch screens), then on the right where the agents work as two

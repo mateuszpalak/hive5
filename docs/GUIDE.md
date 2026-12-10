@@ -675,7 +675,7 @@ project filter is remembered.
 
 ## What's new in v3
 
-Ideas from an Apache-2.0 project (Apache-2.0), PLAN §15.1. Inbox and Channel document are preview features
+PLAN §15.1. Inbox and Channel document are preview features
 (Settings → Experimental; the organization can turn them off), the rest works right away.
 
 - **⌘K / Ctrl+K**: a switcher: channels, DMs, agents, tasks, workflows, knowledge documents, pages
