@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { useTyping } from '@/shell';
+import { matchesMedia, useTyping } from '@/shell';
 import { Button, Spinner } from '@/ui';
 import { replyLabel, type NameLookup } from '../format';
 import { useThread } from '../hooks';
@@ -105,15 +105,7 @@ export function ThreadPanel({
           />
           <div className="shrink-0 px-3 pb-3 md:px-4">
             <TypingLine entries={typing} lookup={lookup} waiting={batching} />
-            <Composer
-              channelId={channelId}
-              threadId={rootId}
-              placeholder={tr('thread.placeholder')}
-              disabled={!canWrite}
-              onSubmit={send}
-              autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches}
-              compact
-            />
+            <Composer channelId={channelId} threadId={rootId} placeholder={tr('thread.placeholder')} disabled={!canWrite} onSubmit={send} autoFocus={matchesMedia('(min-width: 768px)')} compact />
             {canWrite && alsoSendLabel && (
               <label htmlFor={alsoSendId} className="mt-1.5 flex cursor-pointer items-center gap-2 px-1 text-xs text-muted select-none">
                 <input id={alsoSendId} type="checkbox" className="size-3.5 accent-accent" checked={alsoSend} onChange={(e) => setAlsoSend(e.target.checked)} />

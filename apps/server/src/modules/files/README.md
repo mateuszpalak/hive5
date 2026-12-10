@@ -30,7 +30,7 @@ Configuration: `HIVE_ATTACHMENT_MAX_BYTES` (default 25 MiB, max. 1 GiB),
 Tests: `sniff.test.ts`, `files.test.ts` (store, signatures, limits, run input).
 
 ## To do outside the module
-- `FilesService` → `packages/contracts/src/services.ts`; `files` in `HiveConfig`.
+- `FilesService` → `packages/contracts/src/attachments.ts`; `files` in `HiveConfig`.
 - `sharp` is available only as a transitive dependency of `@huggingface/transformers`: add it to
   `apps/server/package.json`.
 - Agents module: call `files.prepareRunInput({ attachments, workspaceDir, runId, supportsImages: true,

@@ -70,10 +70,12 @@ Where the details live:
 - **Server modules** live in `apps/server/src/modules/<name>/` and export `register(ctx)`; they are
   auto-discovered. They import only from `apps/server/src/sdk.ts` and their own directory.
   Other modules are reached **only** through the typed service registry (`ctx.services.<name>`,
-  interfaces in `packages/contracts/src/services.ts`) and bus events (`HiveEventMap` in
+  interfaces in `packages/contracts/src/services/<module>.ts`) and bus events (`HiveEventMap` in
   `packages/contracts/src/events.ts`). Never import another module's files, never duck-type a
   service (`typeof svc.x === 'function'`), never call another service inside `register()` (use
-  `ctx.onReady`).
+  `ctx.onReady`). Service interfaces have no optional methods and no setters that wire a dependency
+  later. Layers `chat` < `agents` < `tasks` < `workflows`: a lower module reaches a higher one only
+  through a port in `packages/contracts/src/services/ports.ts` (lint `hive/service-layers`, D95).
 - **Web modules** live in `apps/web/src/modules/<name>/module.tsx` (`defineWebModule`) and import
   only `@/shell`, `@/ui`, `@hive/contracts` and their own files. Cross-module UI goes through slots
   (`<ModuleSlot>`, `slotEntries(...)`, e.g. `chat.message.after`, `dashboard.decision`,
@@ -175,18 +177,20 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   dark themes both work; every page works at phone width; respect `prefers-reduced-motion`.
 - Things that need me while I'm elsewhere go to the Notice Island, not to a toast.
 
-## 8. Licensing of borrowed ideas and code (D6, D20, D39)
+## 8. Licensing and provenance (D39, D93)
 
 - Hive5 itself is **Apache-2.0** (`LICENSE`, `NOTICE`; D39). New `package.json` / `Cargo.toml`
   files say `"license": "Apache-2.0"`.
-- **an AGPL chat app (AGPL)**: ideas only. No code, CSS, tokens, icons, assets or copy. PRs that take
-  an idea say "Idea inspired by an AGPL chat app, own implementation".
-- **a noncommercial project (PolyForm Noncommercial)**: ideas only.
-- **herdr / herdr-core (Apache-2.0)** and **an Apache-2.0 project (Apache-2.0)**: ideas; code only with the
-  licence kept (NOTICE and attribution in the file).
-- **an MIT project (MIT, © 2026 its author)**: code may be reused with attribution: add the MIT
-  notice and copyright to `THIRD_PARTY_NOTICES.md` (create it with the first such reuse) and name
-  the source in the PR.
+- The repository does not name the projects or products Hive5 takes ideas from (D93). It names
+  only real integrations and the attributions a licence requires. `npm run check:names` (part of
+  `npm run check`) fails on a known source name outside the allowlisted attribution files; the
+  list of sources is kept outside the repository.
+- From a source under a copyleft or noncommercial licence: ideas only. No code, CSS, tokens,
+  icons, assets or copy.
+- Outside code only under a permissive licence, and only with its licence kept: the copied file
+  keeps the original copyright and licence header and says where it came from and what changed,
+  and the source is listed in `NOTICE` under "Included code" (or in `THIRD_PARTY_NOTICES.md` when
+  its licence asks for the full text).
 - A new dependency is named in the PR with its licence. Don't add dependencies the issue doesn't
   need.
 
@@ -224,8 +228,8 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 | Rust dependencies | `cargo deny --manifest-path <crate>/Cargo.toml --config deny.toml --locked check` (policy: `deny.toml`) |
 | end to end | `npm run smoke` against a fresh DB with `ALLOW_DEV_LOGIN=1` (see `docs/ARCHITECTURE.md`) |
 
-- `npm run check` = em dash check + comment check + Rust function size + typecheck + lint + duplication + format check + `npm run test:unit` (the web and packages
-  vitest projects; server tests need Postgres and are not in it). `npm run format` / `npm run lint:fix`
+- `npm run check` = em dash check + comment check + name check (D93) + Rust function size + typecheck + lint + duplication + format check + `npm run test:unit` (the web and packages
+  vitest projects, the latter with `scripts/*.test.ts`; server tests need Postgres and are not in it). `npm run format` / `npm run lint:fix`
   fix what they can. Prettier skips Markdown, HTML, Rust and the integrity-hashed `plugins/*/<version>/`
   and `catalog/` (`.prettierignore`).
 - Module boundaries are lint errors (`tools/eslint-config`, rule `hive/module-boundaries`): a web
@@ -255,7 +259,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
   - Duplication (`npm run check:dup`, jscpd, `.jscpd.json`): at most 1 % duplicated lines in
     production TS, TSX, JS and Rust (tests, i18n catalogs, generated files and older plugin versions
     are ignored). List the clones with `npm run check:dup -- --reporters console`.
-- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check + Rust function size + duplication, typecheck, build, `npm test` on pgvector
+- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check + name check + Rust function size + duplication, typecheck, build, `npm test` on pgvector
   Postgres, `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
   Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a

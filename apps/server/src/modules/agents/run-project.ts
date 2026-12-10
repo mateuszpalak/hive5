@@ -12,7 +12,7 @@ export async function resolveRunProject(ctx: ModuleContext, orgId: Id, context: 
   if (own) return own;
   if (isUuid(context.taskId)) {
     const task = await ctx.services
-      .optional('tasks')
+      .optional('agentTasks')
       ?.getTask(context.taskId)
       .catch(() => null);
     const fromTask = task && task.orgId === orgId ? await inOrg(task.projectId) : null;
@@ -20,7 +20,7 @@ export async function resolveRunProject(ctx: ModuleContext, orgId: Id, context: 
   }
   if (isUuid(context.workflowRunId)) {
     const wfRun = await ctx.services
-      .optional('workflows')
+      .optional('agentWorkflows')
       ?.getRun(context.workflowRunId)
       .catch(() => null);
     const fromWorkflow = wfRun && wfRun.orgId === orgId ? await inOrg(wfRun.projectId) : null;

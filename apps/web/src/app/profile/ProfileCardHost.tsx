@@ -4,8 +4,10 @@ import { useRouterState } from '@tanstack/react-router';
 import { ShieldCheck, Sparkles, UserCheck, Wrench } from 'lucide-react';
 import type { AgentDetails, Id } from '@hive/contracts';
 import { useAgentMood } from '@/lib/agent-mood';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { Avatar, Badge, StatusDot, StatusText, STATUS_LABEL, agentStatus, cn, usePresence, type PresenceState } from '@/ui';
-import { useAgentProfile, useOrgMembers } from './api';
+import { useAgentProfile } from '../module-provided';
+import { useOrgMembers } from './api';
 import { AgentActions, InfoRow, SlugBadges } from './parts';
 import { CardState, PersonProfileCard } from './PersonProfile';
 import { closeProfileCard, openProfileCard, useProfileCard } from './store';
@@ -27,21 +29,10 @@ export function ProfileCardHost() {
   return <ProfileCardPopover key={`${shown.target.kind}:${shown.target.id}`} anchor={shown.anchor} kind={shown.target.kind} id={shown.target.id} state={presence.state} presenceRef={presence.ref} />;
 }
 
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)');
-    const on = () => setNarrow(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return narrow;
-}
-
 function ProfileCardPopover({ anchor, kind, id, state, presenceRef }: { anchor: HTMLElement; kind: 'user' | 'agent'; id: Id; state: PresenceState; presenceRef: Ref<HTMLDivElement> }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const narrow = useNarrow();
+  const narrow = useMediaQuery('(max-width: 639px)');
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
   const place = useCallback(() => {

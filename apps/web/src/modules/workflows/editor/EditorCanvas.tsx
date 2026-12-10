@@ -1,0 +1,53 @@
+import { Background, BackgroundVariant, ReactFlow, type Connection, type OnEdgesChange, type OnNodesChange } from '@xyflow/react';
+import { defaultEdgeOptions, edgeTypes } from '../FlowEdge';
+import { nodeTypes } from '../FlowNode';
+import type { HiveFlowEdge, HiveFlowNode } from '../graph-utils';
+import { GraphControls, GraphMinimap, GRAPH_MIN_ZOOM, InitialFit, type useFitGraph } from '../graph-view';
+import type { Selection } from './editor-data';
+
+interface CanvasProps {
+  nodes: HiveFlowNode[];
+  edges: HiveFlowEdge[];
+  onNodesChange: OnNodesChange<HiveFlowNode>;
+  onEdgesChange: OnEdgesChange<HiveFlowEdge>;
+  onConnect: (c: Connection) => void;
+  selection: Selection;
+  onSelect: (s: Selection) => void;
+  fit: ReturnType<typeof useFitGraph>;
+  minimapPref: boolean;
+  minimapFits: boolean;
+  onMinimapPref: (shown: boolean) => void;
+}
+
+export function EditorCanvas({ nodes, edges, onNodesChange, onEdgesChange, onConnect, selection, onSelect, fit, minimapPref, minimapFits, onMinimapPref }: CanvasProps) {
+  const minimapShown = minimapPref && minimapFits;
+  return (
+    <div className="relative min-h-[420px] flex-1">
+      <ReactFlow<HiveFlowNode, HiveFlowEdge>
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        defaultEdgeOptions={defaultEdgeOptions}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
+        onNodeClick={(_, n) => onSelect({ type: 'node', id: n.id })}
+        onEdgeClick={(_, e) => onSelect({ type: 'edge', id: e.id })}
+        onPaneClick={() => onSelect(null)}
+        onNodesDelete={(del) => del.some((d) => d.id === selection?.id) && onSelect(null)}
+        minZoom={GRAPH_MIN_ZOOM}
+        snapToGrid
+        snapGrid={[10, 10]}
+        deleteKeyCode={['Delete', 'Backspace']}
+        proOptions={{ hideAttribution: true }}
+        className="bg-bg"
+      >
+        <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
+        <GraphControls fit={() => void fit({ duration: 300 })} minimap={minimapFits ? { shown: minimapPref, onToggle: () => onMinimapPref(!minimapPref) } : undefined} />
+        {minimapShown && <GraphMinimap />}
+        <InitialFit fit={fit} />
+      </ReactFlow>
+    </div>
+  );
+}

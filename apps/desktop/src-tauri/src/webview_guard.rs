@@ -195,6 +195,7 @@ pub async fn probe_server(raw: &str) -> CommandResult<()> {
     let url = Url::parse(&format!("{base}/auth/config")).map_err(|e| CommandError::invalid(e.to_string()))?;
 
     if rustls::crypto::CryptoProvider::get_default().is_none() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     let client = reqwest::Client::builder().timeout(Duration::from_secs(8)).redirect(reqwest::redirect::Policy::limited(3)).build().map_err(network)?;

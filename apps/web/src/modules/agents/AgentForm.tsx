@@ -7,10 +7,10 @@ import {
   DEFAULT_AGENT_GUARDS,
   DEFAULT_AGENT_NETWORK,
   DEFAULT_AGENT_INVOCATION_POLICY,
+  orgMembersResponseSchema,
   type AgentGuardSettings,
   type AgentInvocationMode,
   type AgentInvocationPolicy,
-  type OrgMembersResponse,
 } from '@hive/contracts';
 import { api, coreKeys, lazyRecord, useLeaveGuard, useSession } from '@/shell';
 import { Avatar, Badge, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, FormHeader, Input, ListSection, Select, SettingsWell, Spinner, Switch, Textarea, toast } from '@/ui';
@@ -60,7 +60,7 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
     queryKey: coreKeys.members(org.id),
     enabled: value.mode === 'allowlist',
     staleTime: 60_000,
-    queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`),
+    queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema),
   });
   const selected = new Set(value.allowlist);
   const toggle = (id: string) => onChange({ ...value, allowlist: selected.has(id) ? value.allowlist.filter((x) => x !== id) : [...value.allowlist, id] });

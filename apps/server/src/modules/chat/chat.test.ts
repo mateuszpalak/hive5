@@ -101,6 +101,7 @@ beforeAll(async () => {
     },
   };
   t.services.provide('agents', agents as AgentsService);
+  t.services.provide('chatAgents', agents as AgentsService);
   const tasks: Partial<TasksService> = {
     createTask: async (input, actor) => {
       tasksCreated.push([input, actor]);
@@ -108,6 +109,8 @@ beforeAll(async () => {
     },
   };
   t.services.provide('tasks', tasks as TasksService);
+  t.services.provide('chatTasks', tasks as TasksService);
+  t.services.provide('agentTasks', tasks as TasksService);
   const knowledge: Partial<KnowledgeService> = {
     write: async (input) => {
       knowledgeWrites.push(input);

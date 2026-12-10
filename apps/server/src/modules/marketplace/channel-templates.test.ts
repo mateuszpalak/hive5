@@ -8,6 +8,8 @@ import {
   type Agent,
   type AgentsService,
   type CanvasDocument,
+  type ChannelTemplateView,
+  type CreateFromTemplateResult,
   type WorkflowDefinition,
   type WorkflowsService,
 } from '@hive/contracts';
@@ -15,7 +17,7 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { dependenciesOf, loadCatalog } from './catalog.ts';
 import { BUILTIN_TEMPLATE_VARIABLES, channelTemplateManifestSchema, channelTemplateProblems, parseCatalogManifest } from './channel-template.ts';
 import { planInstall } from './resolver.ts';
-import { channelNameFrom, formVariables, localDate, renderTemplate, tidyLine, type ChannelTemplateView, type CreateFromTemplateResult } from './template-channels.ts';
+import { channelNameFrom, formVariables, localDate, renderTemplate, tidyLine } from './template-channels.ts';
 import { createFixture, REPO_ROOT, type Fixture } from './test-fixtures.ts';
 import type { CatalogItemView, InstallationView } from './types.ts';
 import './types.ts';
@@ -214,10 +216,14 @@ describe('"New channel from a template" API', () => {
       listAgents: async () => [agent],
     };
     t.services.provide('agents', agents as AgentsService);
+    t.services.provide('chatAgents', agents as AgentsService);
     const workflows: Partial<WorkflowsService> = {
       getDefinitionBySlug: async (_o, slug) => (slug === 'fix' ? ({ id: WORKFLOW_ID, slug, name: 'Poprawka' } as WorkflowDefinition) : null),
     };
     t.services.provide('workflows', workflows as WorkflowsService);
+    t.services.provide('chatWorkflows', workflows as WorkflowsService);
+    t.services.provide('agentWorkflows', workflows as WorkflowsService);
+    t.services.provide('taskWorkflows', workflows as WorkflowsService);
   });
 
   afterAll(async () => {

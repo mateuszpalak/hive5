@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 import { conforms, idSchema, tolerantEnum } from './wire-schema.ts';
 
 export interface RunShare {
@@ -42,3 +42,5 @@ export const runSharesResponseSchema = conforms<RunSharesResponse>()(
     channel: z.looseObject({ id: idSchema, name: z.string().max(500) }).nullable(),
   }),
 );
+
+export const runShareResponseSchema = conforms<{ share: RunShare }>()(z.looseObject({ share: runShareSchema }));

@@ -1,16 +1,45 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, catalogKeys as mkKeys, useSession } from '@/shell';
-import type { InstallationSettings, InstallationView, InstallResult, OrgItemEditable, OrgItemInput, OrgItemKind, OrgItemSummary, PlanStepView, CatalogKind } from './types';
+import type { OrgItemInput, OrgItemKind, CatalogKind } from './types';
+import {
+  catalogItemResponseSchema,
+  catalogItemsResponseSchema,
+  marketplaceInstallationSettingsSchema,
+  marketplaceInstallationsResponseSchema,
+  marketplaceInstallResultSchema,
+  marketplaceOrgItemResponseSchema,
+  marketplaceOrgItemsResponseSchema,
+  marketplacePlanResponseSchema,
+  marketplaceUninstallResultSchema,
+  marketplaceUpdatesResponseSchema,
+} from '@hive/contracts';
 
 const BASE = '/api/marketplace';
 
-export { catalogKeys as mkKeys, useCatalogItem as useItem, useCatalogItems as useItems } from '@/shell';
+export { catalogKeys as mkKeys } from '@/shell';
+
+export function useItems(kind?: CatalogKind, q?: string) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: mkKeys.items(org.id, kind, q),
+    queryFn: () => api.get(`${BASE}/items`, catalogItemsResponseSchema, { query: { kind, q: q || undefined } }).then((r) => r.items),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useItem(kind: string, slug: string, version?: string) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: mkKeys.item(org.id, kind, slug, version),
+    queryFn: () => api.get(`${BASE}/items/${kind}/${slug}`, catalogItemResponseSchema, { query: { version } }).then((r) => r.item),
+  });
+}
 
 export function usePlan(kind: string, slug: string, version: string | undefined, enabled: boolean) {
   const { org } = useSession();
   return useQuery({
     queryKey: mkKeys.plan(org.id, kind, slug, version),
-    queryFn: () => api.get<{ steps: PlanStepView[] }>(`${BASE}/items/${kind}/${slug}/plan`, { query: { version } }).then((r) => r.steps),
+    queryFn: () => api.get(`${BASE}/items/${kind}/${slug}/plan`, marketplacePlanResponseSchema, { query: { version } }).then((r) => r.steps),
     enabled,
     retry: false,
   });
@@ -20,7 +49,7 @@ export function useInstallations() {
   const { org } = useSession();
   return useQuery({
     queryKey: mkKeys.installations(org.id),
-    queryFn: () => api.get<{ installations: InstallationView[] }>(`${BASE}/installations`).then((r) => r.installations),
+    queryFn: () => api.get(`${BASE}/installations`, marketplaceInstallationsResponseSchema).then((r) => r.installations),
   });
 }
 
@@ -28,7 +57,7 @@ export function useUpdatesCount(): number {
   const { org } = useSession();
   const q = useQuery({
     queryKey: mkKeys.updates(org.id),
-    queryFn: () => api.get<{ updates: InstallationView[] }>(`${BASE}/updates`).then((r) => r.updates),
+    queryFn: () => api.get(`${BASE}/updates`, marketplaceUpdatesResponseSchema).then((r) => r.updates),
     staleTime: 5 * 60_000,
   });
   return q.data?.length ?? 0;
@@ -43,7 +72,7 @@ function useInvalidate() {
 export function useInstall() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { kind: CatalogKind; slug: string; version?: string }) => api.post<InstallResult>(`${BASE}/installations`, input),
+    mutationFn: (input: { kind: CatalogKind; slug: string; version?: string }) => api.post(`${BASE}/installations`, input, marketplaceInstallResultSchema),
     onSuccess: () => void invalidate(),
   });
 }
@@ -52,7 +81,7 @@ export function useUpdate() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (input: { kind: CatalogKind; slug: string; version?: string }) =>
-      api.post<InstallResult>(`${BASE}/installations/${input.kind}/${input.slug}/update`, input.version ? { version: input.version } : {}),
+      api.post(`${BASE}/installations/${input.kind}/${input.slug}/update`, input.version ? { version: input.version } : {}, marketplaceInstallResultSchema),
     onSuccess: () => void invalidate(),
   });
 }
@@ -61,7 +90,7 @@ export function useUninstall() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (input: { kind: CatalogKind; slug: string; force?: boolean }) =>
-      api.delete<{ removed: { kind: CatalogKind; slug: string; version: string }[] }>(`${BASE}/installations/${input.kind}/${input.slug}`, {
+      api.delete(`${BASE}/installations/${input.kind}/${input.slug}`, marketplaceUninstallResultSchema, {
         query: { force: input.force ? '1' : undefined },
       }),
     onSuccess: () => void invalidate(),
@@ -72,7 +101,7 @@ export function usePatchInstallation() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (input: { kind: CatalogKind; slug: string; enabled?: boolean; settings?: Record<string, string | number | boolean | null> }) =>
-      api.patch<{ installation: InstallationView }>(`${BASE}/installations/${input.kind}/${input.slug}`, {
+      api.patch(`${BASE}/installations/${input.kind}/${input.slug}`, {
         ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
         ...(input.settings ? { settings: input.settings } : {}),
       }),
@@ -84,7 +113,7 @@ export function useInstallationSettings(kind: CatalogKind, slug: string, enabled
   const { org } = useSession();
   return useQuery({
     queryKey: mkKeys.settings(org.id, kind, slug),
-    queryFn: () => api.get<InstallationSettings>(`${BASE}/installations/${kind}/${slug}/settings`),
+    queryFn: () => api.get(`${BASE}/installations/${kind}/${slug}/settings`, marketplaceInstallationSettingsSchema),
     enabled,
   });
 }
@@ -93,7 +122,7 @@ export function useOrgItems() {
   const { org } = useSession();
   return useQuery({
     queryKey: mkKeys.orgItems(org.id),
-    queryFn: () => api.get<{ items: OrgItemSummary[] }>(`${BASE}/org-items`).then((r) => r.items),
+    queryFn: () => api.get(`${BASE}/org-items`, marketplaceOrgItemsResponseSchema).then((r) => r.items),
   });
 }
 
@@ -101,7 +130,7 @@ export function useOrgItem(id: string | undefined) {
   const { org } = useSession();
   return useQuery({
     queryKey: mkKeys.orgItem(org.id, id ?? ''),
-    queryFn: () => api.get<{ item: OrgItemEditable }>(`${BASE}/org-items/${id}`).then((r) => r.item),
+    queryFn: () => api.get(`${BASE}/org-items/${id}`, marketplaceOrgItemResponseSchema).then((r) => r.item),
     enabled: !!id,
   });
 }
@@ -111,8 +140,8 @@ export function useSaveOrgItem() {
   return useMutation({
     mutationFn: (input: { id?: string; kind: OrgItemKind; slug?: string; data: OrgItemInput }) =>
       input.id
-        ? api.patch<{ item: OrgItemEditable }>(`${BASE}/org-items/${input.id}`, input.data).then((r) => r.item)
-        : api.post<{ item: OrgItemEditable }>(`${BASE}/org-items`, { kind: input.kind, ...(input.slug ? { slug: input.slug } : {}), ...input.data }).then((r) => r.item),
+        ? api.patch(`${BASE}/org-items/${input.id}`, input.data, marketplaceOrgItemResponseSchema).then((r) => r.item)
+        : api.post(`${BASE}/org-items`, { kind: input.kind, ...(input.slug ? { slug: input.slug } : {}), ...input.data }, marketplaceOrgItemResponseSchema).then((r) => r.item),
     onSuccess: () => void invalidate(),
   });
 }
@@ -120,7 +149,7 @@ export function useSaveOrgItem() {
 export function usePublishOrgItem() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { id: string; notes: string }) => api.post<{ item: OrgItemEditable }>(`${BASE}/org-items/${input.id}/publish`, { notes: input.notes }).then((r) => r.item),
+    mutationFn: (input: { id: string; notes: string }) => api.post(`${BASE}/org-items/${input.id}/publish`, { notes: input.notes }, marketplaceOrgItemResponseSchema).then((r) => r.item),
     onSuccess: () => void invalidate(),
   });
 }
@@ -129,7 +158,7 @@ export function useNewOrgItemVersion() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (input: { kind: OrgItemKind; slug: string; bump: 'patch' | 'minor' | 'major' }) =>
-      api.post<{ item: OrgItemEditable }>(`${BASE}/org-items/${input.kind}/${input.slug}/versions`, { bump: input.bump }).then((r) => r.item),
+      api.post(`${BASE}/org-items/${input.kind}/${input.slug}/versions`, { bump: input.bump }, marketplaceOrgItemResponseSchema).then((r) => r.item),
     onSuccess: () => void invalidate(),
   });
 }
@@ -138,7 +167,7 @@ export function useDeleteOrgItem() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (input: { id: string } | { kind: OrgItemKind; slug: string }) =>
-      'id' in input ? api.delete<void>(`${BASE}/org-items/${input.id}`) : api.delete<void>(`${BASE}/org-items/${input.kind}/${input.slug}`),
+      'id' in input ? api.delete(`${BASE}/org-items/${input.id}`) : api.delete(`${BASE}/org-items/${input.kind}/${input.slug}`),
     onSuccess: () => void invalidate(),
   });
 }

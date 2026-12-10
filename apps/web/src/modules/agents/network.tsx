@@ -2,6 +2,7 @@ import { Globe, GlobeLock, Unplug } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
   AGENT_NETWORK_MODES,
+  agentsRuntimeResponseSchema,
   DEFAULT_AGENT_NETWORK,
   effectiveAgentEgress,
   providerEgressDomains,
@@ -166,7 +167,7 @@ function useServerRuntime(enabled: boolean): AgentsRuntimeResponse | null {
     queryKey: ['agents', 'runtime', 'network'],
     queryFn: async (): Promise<AgentsRuntimeResponse | null> => {
       try {
-        return await api.get<AgentsRuntimeResponse>('/api/agents/runtime');
+        return await api.get('/api/agents/runtime', agentsRuntimeResponseSchema);
       } catch {
         return null;
       }

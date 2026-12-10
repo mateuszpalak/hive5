@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ExternalLink, LogIn, RefreshCw } from 'lucide-react';
 import {
+  providerStatusResponseSchema,
+  deviceProviderLoginStartResponseSchema,
+  okResponseSchema,
+  deviceProviderLoginCancelResponseSchema,
   isDeviceProviderLoginUrl,
   normalizeDeviceLoginCode,
   type Device,
-  type DeviceProviderLoginCompleteResponse,
-  type DeviceProviderLoginStartResponse,
-  type ProviderAccountStatus,
   type ProviderDeviceLogin,
 } from '@hive/contracts';
 import { api, formatTime, platform, useSession } from '@/shell';
@@ -27,17 +28,17 @@ export function useDeviceProviderLogins(enabled = true) {
   return useQuery({
     queryKey: providerLoginsKey(user.id),
     enabled,
-    queryFn: async () => (await api.get<{ status: ProviderAccountStatus }>('/api/agents/providers/claude/status')).status.devices ?? [],
+    queryFn: async () => (await api.get('/api/agents/providers/claude/status', providerStatusResponseSchema)).status.devices ?? [],
     retry: false,
     staleTime: 15_000,
   });
 }
 
 export const deviceLoginApi = {
-  start: (deviceId: string) => api.post<DeviceProviderLoginStartResponse>(`/api/runners/devices/${deviceId}/provider-login`, { provider: 'claude' }),
-  complete: (deviceId: string, loginId: string, code: string) => api.post<DeviceProviderLoginCompleteResponse>(`/api/runners/devices/${deviceId}/provider-login/${loginId}/complete`, { code }),
+  start: (deviceId: string) => api.post(`/api/runners/devices/${deviceId}/provider-login`, { provider: 'claude' }, deviceProviderLoginStartResponseSchema),
+  complete: (deviceId: string, loginId: string, code: string) => api.post(`/api/runners/devices/${deviceId}/provider-login/${loginId}/complete`, { code }, okResponseSchema),
   cancel: (deviceId: string, loginId: string, keepalive = false) =>
-    api.delete<{ cancelled: boolean }>(`/api/runners/devices/${deviceId}/provider-login/${loginId}`, keepalive ? { keepalive: true } : {}),
+    api.delete(`/api/runners/devices/${deviceId}/provider-login/${loginId}`, deviceProviderLoginCancelResponseSchema, keepalive ? { keepalive: true } : {}),
 };
 
 type State =

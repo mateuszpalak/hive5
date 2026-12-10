@@ -329,7 +329,7 @@ describe('hive tools', () => {
     optional: (name: string) =>
       name === 'chat'
         ? { postMessage: record('postMessage'), getChannel: async (id: string) => (id === 'gone' ? null : { id, kind: id.startsWith('dm') ? 'dm' : 'public' }) }
-        : name === 'tasks'
+        : name === 'agentTasks'
           ? { createTask: record('createTask'), updateTask: record('updateTask'), getTask: record('getTask') }
           : name === 'knowledge'
             ? {

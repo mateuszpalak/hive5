@@ -1,4 +1,4 @@
-import { agentsResponseSchema } from '@hive/contracts';
+import { openedDmResponseSchema, openedConversationResponseSchema, sentMessageResponseSchema, agentsResponseSchema } from '@hive/contracts';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
@@ -60,14 +60,11 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
     const id = `ask-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     setRuns((list) => [{ id, agentId: agent.id, agentName: agent.name, text: request, status: 'sending' as const }, ...list].slice(0, 3));
     try {
-      const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [{ kind: 'agent', id: agent.id }] });
-      const { conversation } = await api.post<{ conversation: { id: Id } }>(`/api/chat/channels/${channel.id}/conversations`, {});
+      const { channel } = await api.post('/api/chat/dms', { members: [{ kind: 'agent', id: agent.id }] }, openedDmResponseSchema);
+      const { conversation } = await api.post(`/api/chat/channels/${channel.id}/conversations`, {}, openedConversationResponseSchema);
       patchRun(id, { channelId: channel.id, conversationId: conversation.id });
-      const { message } = await api.post<{ message: { id: Id } }>(`/api/chat/channels/${channel.id}/messages`, {
-        body: askBody(request, project?.name ?? null),
-        conversationId: conversation.id,
-        clientId: id,
-      });
+      const body = { body: askBody(request, project?.name ?? null), conversationId: conversation.id, clientId: id };
+      const { message } = await api.post(`/api/chat/channels/${channel.id}/messages`, body, sentMessageResponseSchema);
       patchRun(id, (r) => (r.status === 'sending' ? { ...r, status: 'sent', messageId: message.id } : { ...r, messageId: message.id }));
       setText('');
       if (settings.askAgentId?.[org.id] !== agent.id) onSave({ askAgentId: { ...settings.askAgentId, [org.id]: agent.id } });

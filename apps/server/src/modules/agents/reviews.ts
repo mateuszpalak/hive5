@@ -20,7 +20,7 @@ import {
   deviceWorkspace,
 } from '@hive/contracts';
 import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
-import { conflict, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { createRunAccess, runParticipants } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
@@ -137,28 +137,14 @@ export class ResultReviews {
   readonly #ctx: ModuleContext;
   readonly #git: ReviewGit;
   readonly #access: ReturnType<typeof createRunAccess>;
-  readonly #locks = new Map<string, Promise<unknown>>();
-  #startRun: ((request: ReviseRequest) => Promise<{ runId: Id }>) | null = null;
+  readonly #locks = createKeyedLock();
+  readonly #startRun: (request: ReviseRequest) => Promise<{ runId: Id }>;
 
-  constructor(ctx: ModuleContext, opts: { git?: ReviewGit } = {}) {
+  constructor(ctx: ModuleContext, opts: { startRun: (request: ReviseRequest) => Promise<{ runId: Id }>; git?: ReviewGit }) {
     this.#ctx = ctx;
+    this.#startRun = opts.startRun;
     this.#git = opts.git ?? reviewGitFor(ctx);
     this.#access = createRunAccess(ctx);
-  }
-
-  setRunStarter(start: (request: ReviseRequest) => Promise<{ runId: Id }>): void {
-    this.#startRun = start;
-  }
-
-  async #locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.#locks.get(key) ?? Promise.resolve();
-    const next = prev.catch(() => {}).then(fn);
-    this.#locks.set(key, next);
-    try {
-      return await next;
-    } finally {
-      if (this.#locks.get(key) === next) this.#locks.delete(key);
-    }
   }
 
   async beginRun(runId: Id, workspace: WorkspaceInfo): Promise<void> {
@@ -187,7 +173,7 @@ export class ResultReviews {
     const cwd = row?.cwd ?? null;
     if (startCommit && cwd) {
       try {
-        await this.#locked(cwd, () => this.#record(runId, cwd, startCommit));
+        await this.#locks.run(cwd, () => this.#record(runId, cwd, startCommit));
       } catch (err) {
         this.#ctx.log.warn({ err, runId }, 'result review: recording the version failed');
       } finally {
@@ -491,7 +477,6 @@ export class ResultReviews {
     if (row.status === 'revising') refuse(sm('agentAlreadyRevising'));
     const source = runs.find((r) => r.id === latest.runId);
     if (!source) throw notFound(sm('runVersionNotFound'));
-    if (!this.#startRun) throw new HttpError(503, 'unavailable', sm('runningAgentsUnavailable'));
     const claimed = await this.#ctx.db.begin(async (tx) => {
       const [r] = await tx<{ id: Id }[]>`
         UPDATE agent_result_reviews SET status = 'revising', revision_run_id = NULL, accepted_version = NULL, accepted_by = NULL, accepted_at = NULL, updated_at = now()
@@ -539,7 +524,7 @@ export class ResultReviews {
     const [active] = await db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE cwd = ${row.workspace} AND status IN ${db(ACTIVE_RUN_STATUSES)} LIMIT 1`;
     if (active) refuse(sm('agentWorkingInDirectory'));
     if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', sm('workingDirectoryTaskNoLongerExists'));
-    const merged = await this.#locked(row.workspace, async () => {
+    const merged = await this.#locks.run(row.workspace, async () => {
       const now = await this.#git.snapshot(row.workspace).catch((err: unknown) => {
         throw reviewGitHttpError(err);
       });
@@ -552,8 +537,8 @@ export class ResultReviews {
       if (origin) {
         const github = row.projectId
           ? await this.#ctx.services
-              .optional('automations')
-              ?.githubAccess(orgId, row.projectId)
+              .optional('github')
+              ?.access(orgId, row.projectId)
               .catch(() => null)
           : null;
         try {

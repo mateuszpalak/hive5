@@ -2,6 +2,7 @@ import type {
   Actor,
   DecideAndReportSettings,
   GateRuleSet,
+  GateRulesRow,
   Id,
   JsonObject,
   RunProvenance,
@@ -17,8 +18,9 @@ import type {
 } from '@hive/contracts';
 import { runDeviceHold } from '@hive/contracts';
 import { parseRunLongFlow, parseStoredSettings } from './long-flow.ts';
+import { revisionOfRow } from './stored-json.ts';
 import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
-import type { Queryable } from '../../sdk.ts';
+import type { JsonColumnLog, Queryable } from '../../sdk.ts';
 import { slugify } from '../../sdk.ts';
 import type {
   ApprovalDecisionEntry,
@@ -489,7 +491,7 @@ export function toStep(row: StepRow): WorkflowStep & { nodeKind: string; meta: J
   };
 }
 
-export function toRunView(row: RunRow, steps: StepRow[], workflowName: string, revisions: WorkflowRunRevisionRef[] = [], holdSteps: StepRow[] = steps): WorkflowRunView {
+export function toRunView(row: RunRow, log: JsonColumnLog, steps: StepRow[], workflowName: string, revisions: WorkflowRunRevisionRef[] = [], holdSteps: StepRow[] = steps): WorkflowRunView {
   return {
     id: row.id,
     workflowId: row.workflowId,
@@ -511,23 +513,9 @@ export function toRunView(row: RunRow, steps: StepRow[], workflowName: string, r
     provenance: row.provenance ?? null,
     longFlow: runLongFlowOf(row),
     flowId: row.flowId ?? row.id,
-    revisionOf: revisionOfRow(row),
+    revisionOf: revisionOfRow(row, log),
     revisions,
     deviceHold: runDeviceHold(row.status, holdSteps),
-  };
-}
-
-export function revisionOfRow(row: Pick<RunRow, 'revisionOf' | 'fromNode' | 'revision'>): WorkflowRunRevision | null {
-  if (!row.revisionOf || !row.fromNode) return null;
-  const info = (row.revision && typeof row.revision === 'object' ? row.revision : {}) as Partial<WorkflowRunRevision>;
-  return {
-    runId: row.revisionOf,
-    nodeId: row.fromNode,
-    key: typeof info.key === 'string' ? info.key : '',
-    previousKey: typeof info.previousKey === 'string' ? info.previousKey : null,
-    decisionId: typeof info.decisionId === 'string' ? info.decisionId : null,
-    requestedBy: typeof info.requestedBy === 'string' ? info.requestedBy : '',
-    comment: typeof info.comment === 'string' ? info.comment : null,
   };
 }
 
@@ -653,14 +641,6 @@ export async function listPendingCiApprovals(db: Queryable, limit = 200): Promis
     SELECT id, run_id, step_id FROM workflow_approvals
     WHERE status = 'pending' AND card IS NOT NULL AND card -> 'requirements' @> '[{"kind":"ci_check"}]'::jsonb
     ORDER BY created_at LIMIT ${limit}`;
-}
-
-export interface GateRulesRow {
-  orgId: Id;
-  projectId: Id | null;
-  rules: GateRuleSet;
-  updatedBy: Id | null;
-  updatedAt: string;
 }
 
 export async function listGateRules(db: Queryable, orgId: Id): Promise<GateRulesRow[]> {

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ZodError, z } from 'zod';
-import { apiErrorBodyStrictSchema, type ApiErrorCode } from '@hive/contracts';
+import { apiErrorBodyStrictSchema, type ApiErrorCode, type MeResponse } from '@hive/contracts';
 import { HttpError, ServiceUnavailableError, toApiError } from '../src/core/errors.ts';
+import { routeParams } from '../src/core/route-params.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
 const expectError = (res: { statusCode: number; json: () => unknown }, status: number, code: ApiErrorCode) => {
@@ -43,6 +44,20 @@ describe('API error codes (PLQ-425)', () => {
   it('maps zod failures to 400 validation_failed with the issues as details', async () => {
     const body = expectError(await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 42 } }), 400, 'validation_failed');
     expect(Array.isArray(body.error.details)).toBe(true);
+  });
+
+  it('answers 400 validation_failed for malformed route params (PLQ-651)', async () => {
+    const me = (await t.app.inject({ url: '/api/me', headers: t.bearer(owner) })).json() as MeResponse;
+    const requests: { method: 'GET' | 'DELETE'; url: string }[] = [
+      { method: 'GET', url: '/api/projects/not-a-uuid' },
+      { method: 'GET', url: '/api/projects/not-a-uuid/repos' },
+      { method: 'DELETE', url: '/api/me/tokens/not-a-uuid' },
+      { method: 'GET', url: `/api/orgs/${me.orgs[0]!.id}/members/not-a-uuid` },
+    ];
+    for (const { method, url } of requests) {
+      const body = expectError(await t.app.inject({ method, url, headers: t.bearer(owner) }), 400, 'validation_failed');
+      expect(Array.isArray(body.error.details), url).toBe(true);
+    }
   });
 
   it('maps Fastify body-parse failures to 400 validation_failed with a Polish message', async () => {
@@ -91,5 +106,25 @@ describe('toApiError', () => {
     expect(toApiError(new Error('boom'), dev).body.error.message).toBe('boom');
     expect(toApiError(framework(503), prod)).toMatchObject({ status: 500, unexpected: true });
     expect(toApiError('not an error', dev).body.error).toEqual({ code: 'internal', message: 'Server error', key: 'serverError' });
+  });
+});
+
+describe('routeParams', () => {
+  const params = z.object({ id: z.string().uuid() });
+
+  it('returns the parsed params', () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    expect(routeParams({ params: { id } }, params)).toEqual({ id });
+  });
+
+  it('throws a ZodError that maps to 400 validation_failed', () => {
+    let caught: unknown;
+    try {
+      routeParams({ params: { id: 'nope' } }, params);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(ZodError);
+    expect(toApiError(caught, { exposeInternal: false })).toMatchObject({ status: 400, body: { error: { code: 'validation_failed' } } });
   });
 });

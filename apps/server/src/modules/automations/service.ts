@@ -1,7 +1,6 @@
 import type { AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
 import { badRequest, forbidden, notFound, projectArchived, type ModuleContext, sm } from '../../sdk.ts';
-import { fetchCiChecks } from './ci-checks.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
 import type { PollManager } from './polling.ts';
@@ -85,7 +84,7 @@ export function createAutomationsService(deps: {
     if (runWhere === null || runWhere === 'my-device') return null;
     const deviceId = runWhere.slice('device:'.length);
     const runners = ctx.services.optional('runners');
-    const own = runners?.runRunnerDevices ? await runners.runRunnerDevices(ownerId, orgId) : [];
+    const own = runners ? await runners.runRunnerDevices(ownerId, orgId) : [];
     if (!own.some((d) => d.id === deviceId)) throw badRequest(sm('runWhereDeviceNotAuthor'));
     return runWhere;
   }
@@ -202,32 +201,12 @@ export function createAutomationsService(deps: {
       return { runId };
     },
 
-    async githubAccess(orgId, projectId) {
-      const raw = await integrations.rawSettings(orgId, 'github').catch(() => null);
-      if (!raw || !raw.enabled) return { repo: null, token: null };
-      const settings = raw.settings;
-      const repos = Array.isArray(settings['repos']) ? (settings['repos'] as { projectId?: unknown; repo?: unknown }[]) : [];
-      const mapped = repos.find((r) => r.projectId === projectId && typeof r.repo === 'string');
-      const primary = mapped ? null : (await ctx.identity.listProjectRepos(projectId)).find((r) => r.primary && r.githubRepo);
-      const project = mapped || primary ? null : await ctx.identity.getProject(projectId);
-      const repo = (mapped?.repo as string | undefined) ?? primary?.githubRepo ?? (typeof project?.settings.githubRepo === 'string' ? project.settings.githubRepo : null);
-      const token = typeof settings['token'] === 'string' && settings['token'] ? settings['token'] : null;
-      return { repo: repo || null, token };
+    async appSettings(orgId, app) {
+      const raw = await integrations.rawSettings(orgId, app);
+      return raw ? { enabled: raw.enabled, settings: raw.settings } : null;
     },
 
-    async ciChecks(orgId, query) {
-      const raw = await integrations.rawSettings(orgId, 'github').catch(() => null);
-      if (!raw || !raw.enabled) return { configured: false, repo: query.repo ?? null, ref: query.ref ?? null, checks: [] };
-      let repo = query.repo ?? null;
-      if (!repo && query.repoId) {
-        const r = await ctx.identity.getProjectRepo(query.repoId);
-        if (r && r.orgId === orgId && (!query.projectId || r.projectId === query.projectId)) repo = r.githubRepo;
-        if (!repo) return { configured: true, repo: null, ref: query.ref ?? null, checks: [], error: 'The project repository has no name on GitHub' };
-      }
-      if (!repo && query.projectId) repo = (await service.githubAccess(orgId, query.projectId)).repo;
-      if (!repo && typeof raw.settings['defaultRepo'] === 'string' && raw.settings['defaultRepo']) repo = raw.settings['defaultRepo'];
-      return fetchCiChecks(raw.settings, { ...query, repo });
-    },
+    registerAppMapping: (mapping) => integrations.registerMapping(mapping),
 
     appTools: (orgId, slugs) => integrations.tools(orgId, slugs),
     runAppAction: (orgId, action, input) => integrations.runAction(orgId, action, input),

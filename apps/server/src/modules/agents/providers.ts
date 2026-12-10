@@ -79,11 +79,11 @@ export function accountFromDevices(provider: string, devices: ProviderDeviceLogi
 }
 
 export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl {
-  const legacy = (): boolean => ctx.config.modules.legacyServerRuntime;
+  const legacy = (): boolean => ctx.config.legacyServerRuntime;
 
   async function deviceLogins(userId: Id, provider: string): Promise<ProviderDeviceLogin[]> {
     const runners = ctx.services.optional('runners');
-    if (!runners?.providerLogins) return [];
+    if (!runners) return [];
     return runners.providerLogins(userId, provider).catch((err: unknown) => {
       ctx.log.warn({ err, userId, provider }, 'reading the device provider logins failed');
       return [];

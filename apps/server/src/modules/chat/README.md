@@ -1,8 +1,10 @@
 # Server module: `chat`
 
-Chat like a chat app (PLAN §3). Code: `index.ts` (registration), `service.ts` (logic + `ChatService`),
+Channels, threads and DMs for people and agents (PLAN §3). Code: `index.ts` (registration), `service.ts` (`createChat`: composes the
+`ChatService` from the per-domain factories in `service/`: `access`, `channels`, `members`, `messages`, `notify`,
+`search`, with shared rows and SQL in `service/core.ts`),
 `agent-runner.ts` (agent turns and streaming), `actions.ts` ("Create task from conversation", "Save to
-knowledge"), `routes.ts` (HTTP), `attachments.ts` + `attachment-routes.ts` (attachments), `mentions.ts`,
+knowledge"), `routes/` (HTTP, one file per resource), `attachments.ts` + `attachment-routes.ts` (attachments), `mentions.ts`,
 `transcript.ts`, `types.ts` (contract extensions).
 
 ## Data model (`migrations/100_chat_init.sql`)
@@ -238,7 +240,7 @@ client activity), `v3-routes.ts` (HTTP). Migrations `103_chat_channel_ttl.sql`,
 
 ## Private conversation tabs (PLQ-407)
 Code: `conversations.ts`, migration `106_chat_conversations.sql`.
-- A DM / group DM can have several separate conversations ("like in a chat assistant"). `chat_conversations` (shared:
+- A DM / group DM can have several separate conversations, each with its own history. `chat_conversations` (shared:
   title, `title_source auto|manual`, archive) + `chat_conversation_members` (per person:
   `last_read_at`, `hidden_at` = closed tab). `chat_messages.conversation_id` NULL = the "Main"
   tab: the existing history stays without a data migration. Thread replies inherit the tab of the
@@ -279,10 +281,10 @@ Code: `conversations.ts`, migration `106_chat_conversations.sql`.
   `RunAgentOptions.attachments` (images as image blocks, files in the workspace, `RunnerJob.attachments`).
 - Agents cannot attach files to their replies themselves yet (uploads are per user).
 - `ChatService.reminders` and `ChatService.createChannel` are declared in `types.ts` (declaration
-  merging): to be moved to `packages/contracts/src/services.ts`; the `activeElsewhere` /
+  merging): to be moved to `packages/contracts/src/services/chat.ts`; the `activeElsewhere` /
   `activeClientIds` notification fields: to `HiveNotification`.
 - `files` in `HiveServices` is declared by `modules/files/types.ts` (declaration merging):
-  to be moved to `packages/contracts/src/services.ts`.
+  to be moved to `packages/contracts/src/services/registry.ts`.
 
 ## Agent ↔ agent chains (F12) and orphan replies (F7)
 

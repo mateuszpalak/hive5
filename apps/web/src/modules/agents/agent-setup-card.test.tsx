@@ -13,6 +13,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/use-media-query')),
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, settings, updateSettings, hasRole: () => false }),
   coreKeys: { members: (id: string) => ['core', 'members', id] },
   api: {
