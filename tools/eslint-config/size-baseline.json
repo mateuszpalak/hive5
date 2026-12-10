@@ -455,14 +455,8 @@
       "Editor": 577
     }
   },
-  "packages/contracts/src/domain.ts": {
-    "lines": 709
-  },
   "packages/contracts/src/permission-rules.ts": {
     "lines": 603
-  },
-  "packages/contracts/src/runners.ts": {
-    "lines": 739
   },
   "packages/contracts/src/server-messages.en.ts": {
     "lines": 883

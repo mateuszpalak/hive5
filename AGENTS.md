@@ -70,7 +70,7 @@ Where the details live:
 - **Server modules** live in `apps/server/src/modules/<name>/` and export `register(ctx)`; they are
   auto-discovered. They import only from `apps/server/src/sdk.ts` and their own directory.
   Other modules are reached **only** through the typed service registry (`ctx.services.<name>`,
-  interfaces in `packages/contracts/src/services.ts`) and bus events (`HiveEventMap` in
+  interfaces in `packages/contracts/src/services/<module>.ts`) and bus events (`HiveEventMap` in
   `packages/contracts/src/events.ts`). Never import another module's files, never duck-type a
   service (`typeof svc.x === 'function'`), never call another service inside `register()` (use
   `ctx.onReady`).
