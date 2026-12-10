@@ -1,8 +1,3 @@
-//! Claude Code CLI conversations on this device (docs/HIVE5-CORE.md §18): read-only listing and
-//! reading of `<claude config>/projects/<encoded cwd>/<session id>.jsonl`. Nothing here writes to
-//! those files; the server only gets what the user asked for (a list of titles, or the bounded
-//! transcript of the one session they import).
-
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
@@ -12,19 +7,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// newest session files the list looks at
 pub const MAX_LISTED: usize = 200;
-/// bytes read from one session file (larger files are read up to here)
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
-/// a longer JSON line (big tool output) is skipped
 const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TITLE_CHARS: usize = 120;
-/// messages of an imported transcript (the latest ones are kept)
 pub const MAX_MESSAGES: usize = 400;
 const MAX_MESSAGE_CHARS: usize = 20_000;
-/// UTF-8 bytes of all kept messages: the answer must fit the server's 1 MiB websocket frame
 const MAX_TRANSCRIPT_BYTES: usize = 450_000;
-/// sessions Hive5 itself started through hive5-core are already in Hive5
 const OWN_ENTRYPOINT: &str = "hive5-core";
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -65,7 +54,6 @@ pub struct ClaudeCliTranscript {
     pub truncated: bool,
 }
 
-/// `$CLAUDE_CONFIG_DIR/projects`, else `$HOME/.claude/projects`.
 pub fn projects_dir(env: &HashMap<String, String>) -> Option<PathBuf> {
     if let Some(dir) = env.get("CLAUDE_CONFIG_DIR").filter(|d| !d.trim().is_empty()) {
         return Some(PathBuf::from(dir).join("projects"));
@@ -77,7 +65,6 @@ pub fn valid_session_id(id: &str) -> bool {
     uuid::Uuid::parse_str(id).is_ok() && id.len() == 36
 }
 
-/// Session files (`<project dir>/<uuid>.jsonl`), newest first.
 fn session_files(root: &Path) -> Vec<(PathBuf, std::time::SystemTime)> {
     let mut out = Vec::new();
     let Ok(projects) = std::fs::read_dir(root) else { return out };
@@ -109,8 +96,6 @@ fn find_session_file(root: &Path, id: &str) -> Option<PathBuf> {
     std::fs::read_dir(root).ok()?.flatten().map(|p| p.path().join(&name)).find(|p| p.is_file())
 }
 
-/// Text of a message's content: a string, or the `text` blocks of a block list (tool use, tool
-/// results, images and thinking are left out).
 fn content_text(content: &Value) -> String {
     match content {
         Value::String(s) => s.trim().to_string(),
@@ -126,8 +111,6 @@ fn content_text(content: &Value) -> String {
     }
 }
 
-/// Claude Code's own bookkeeping that looks like a user message (slash commands, their output,
-/// the caveat it injects before them).
 fn is_noise(text: &str) -> bool {
     let t = text.trim_start();
     t.starts_with("<command-") || t.starts_with("<local-command-") || t.starts_with("Caveat: ") || t.starts_with("[Request interrupted")
@@ -251,7 +234,6 @@ fn scan_file(path: &Path, keep: bool) -> std::io::Result<Scan> {
     Ok(scan)
 }
 
-/// The newest Claude Code conversations on this device (without Hive5's own sessions).
 pub fn list(root: &Path, limit: usize) -> Vec<ClaudeCliSession> {
     let mut out = Vec::new();
     for (path, modified) in session_files(root).into_iter().take(MAX_LISTED) {
@@ -268,7 +250,6 @@ pub fn list(root: &Path, limit: usize) -> Vec<ClaudeCliSession> {
     out
 }
 
-/// The readable transcript of one conversation (user and assistant text, bounded).
 pub fn read(root: &Path, id: &str) -> Result<ClaudeCliTranscript, String> {
     let path = find_session_file(root, id).ok_or_else(|| "This Claude Code conversation was not found on the device".to_string())?;
     let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
@@ -295,7 +276,6 @@ pub fn read(root: &Path, id: &str) -> Result<ClaudeCliTranscript, String> {
     Ok(ClaudeCliTranscript { session, messages, truncated })
 }
 
-/// Working directory a conversation was started in (where `claude --resume <id>` finds it).
 pub fn session_cwd(root: &Path, id: &str) -> Result<PathBuf, String> {
     let path = find_session_file(root, id).ok_or_else(|| "This Claude Code conversation was not found on the device".to_string())?;
     let scan = scan_file(&path, false).map_err(|e| format!("Cannot read the Claude Code conversation: {e}"))?;

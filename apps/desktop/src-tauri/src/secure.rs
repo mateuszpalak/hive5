@@ -1,7 +1,3 @@
-//! Session token storage in the OS keychain (macOS Keychain, Windows Credential Manager,
-//! Linux Secret Service). The web side falls back to the plugin-store file when this fails
-//! (e.g. no Secret Service daemon on a headless Linux box).
-
 use keyring::Entry;
 
 use crate::error::{CommandError, CommandResult};

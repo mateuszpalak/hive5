@@ -1,37 +1,3 @@
-//! Install the Hive5 server on the person's own Linux server over SSH (PLQ-588, part of PLQ-581,
-//! D64): "Set up on your own server (VPS)" in the desktop app's first run, without a terminal.
-//!
-//! The SSH rules are the ones of `vps.rs` (and reuse its code): the host is validated
-//! ([`Target::parse`]), its key must be one the person confirmed (`vps_probe` / `vps_trust_host`,
-//! `StrictHostKeyChecking=yes`), login only with keys (`BatchMode=yes`, no passwords), root only
-//! through `sudo -n` (D64 e1: a sudo that wants a password stops the install with
-//! `sudoPasswordRequired` and the wizard shows the one command to run in a terminal instead).
-//!
-//! **A fixed remote command.** What runs on the host is [`ServerPlan::remote_script`]: a short `sh`
-//! script that stores `server.sh` (the copy this app was built with,
-//! [`crate::setup_token_ssh::SERVER_SH`], sent on ssh's stdin) and `compose.yml` (also the app's
-//! own copy, [`COMPOSE_YML`], in a here-document) in a private temp dir and runs
-//! `server.sh --url URL --compose-file FILE [--install-docker]`. Neither file is downloaded, so the
-//! install works before hive5.run serves them and cannot be swapped on the way. The only values
-//! from the webview are the public URL (validated, single-quoted) and the "install Docker" tick.
-//! No secret goes in either direction: the setup token stays on the host; the app reads it
-//! afterwards with `vps_read_setup_token` (PLQ-585), which never shows it.
-//!
-//! **How this computer reaches the server.** `server.sh` publishes the server on 127.0.0.1:3000
-//! of the host only (never plain HTTP on a public interface). The app then needs an HTTPS address:
-//!
-//! - **Tailscale** (no `public_url`): the host must be in a tailnet with HTTPS certificates
-//!   enabled. The script reads the host's certificate name from `tailscale status --json`
-//!   (`CertDomains`), installs with `--url https://<name>` and runs
-//!   `tailscale serve --bg http://127.0.0.1:<port>`, which terminates TLS with the tailnet's Let's
-//!   Encrypt certificate. Only machines in the tailnet reach it; this computer must be one of them.
-//!   An existing `tailscale serve` configuration for something else is never replaced.
-//! - **Own address** (`public_url`, `https://` only): the person's reverse proxy (Caddy, nginx)
-//!   or DNS points at 127.0.0.1:3000 on the host; the app waits until that address answers.
-//!
-//! The streamed output has any `hive_setup_...` value masked ([`crate::vps::redact`]): server.sh
-//! prints the setup link at the end.
-
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -40,26 +6,19 @@ use crate::ipc::{VpsServerInstallArgs, VpsServerInstallResult};
 use crate::setup_token_ssh::SERVER_SH;
 use crate::vps::{self, shell_quote, vps_err, InstallEvent, Target, VpsManager, EXIT_SUDO_MISSING, EXIT_SUDO_PASSWORD, MARKER, NEWLINE_ESCAPE};
 
-/// `apps/landing/public/compose.yml` (= `deploy/compose.yml`) as this app was built with it
 pub const COMPOSE_YML: &str = include_str!("../../../landing/public/compose.yml");
 
-/// the end of the here-document that carries compose.yml (never a line of it: checked in a test)
 const COMPOSE_EOF: &str = "HIVE5_COMPOSE_EOF";
-/// where server.sh installs by default; the wizard does not change it
 const INSTALL_DIR: &str = "/opt/hive5";
-/// the marker line with the address the server was set up with (`hive5-desktop: url:https://...`)
 const URL_MARKER: &str = "url:";
 
-/// exit codes of the remote script (next to vps.rs's 90-94)
 const EXIT_DOCKER_MISSING: i32 = 95;
 const EXIT_TAILSCALE_UNAVAILABLE: i32 = 96;
 const EXIT_TAILSCALE_HTTPS: i32 = 97;
 const EXIT_TAILSCALE_SERVE: i32 = 98;
 
-/// The validated install arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerPlan {
-    /// the server's own https address; None: publish it on the tailnet
     pub public_url: Option<String>,
     pub install_docker: bool,
 }
@@ -68,8 +27,6 @@ fn invalid_args(why: &str) -> CommandError {
     vps_err(VpsErrorCode::InvalidArgs, why)
 }
 
-/// `https://host[:port]`: what [`vps::validate_server_url`] accepts, https only and without a path
-/// (the server is served at the root of its address).
 pub fn validate_public_url(raw: &str) -> CommandResult<String> {
     let url = vps::validate_server_url(raw.trim())?;
     let parsed = url::Url::parse(&url).map_err(|e| invalid_args(&format!("the server address is invalid: {e}")))?;
@@ -88,8 +45,6 @@ impl ServerPlan {
         Ok(Self { public_url, install_docker: args.install_docker.unwrap_or(false) })
     }
 
-    /// The POSIX sh script run on the host. Every value is single-quoted or fixed; server.sh comes
-    /// on stdin, compose.yml in a quoted here-document (no expansion inside).
     pub fn remote_script(&self) -> String {
         let docker_check = if self.install_docker {
             String::new()
@@ -99,7 +54,6 @@ impl ServerPlan {
         };
         let address = match &self.public_url {
             Some(u) => format!("url={}\n", shell_quote(u)),
-            // the host's name in the tailnet's HTTPS certificate (empty when HTTPS is off)
             None => "say step:tailscale
 command -v tailscale >/dev/null 2>&1 || { say error:tailscaleUnavailable; exit @TS@; }
 ts=$($S tailscale status --json 2>/dev/null | tr -d '[:space:]' || true)
@@ -113,7 +67,6 @@ url=\"https://$name\"
         let publish = if self.public_url.is_some() {
             String::new()
         } else {
-            // publish 127.0.0.1:<port> on the tailnet over HTTPS; never replace another serve config
             "say step:publish
 p=$($S sed -n 's/^HIVE_PORT=//p' @DIR@/.env 2>/dev/null | tail -n 1)
 case $p in '' | *[!0-9]*) p=3000 ;; esac
@@ -154,7 +107,6 @@ $S sh \"$d/server.sh\" --url \"$url\" --compose-file \"$d/compose.yml\"@DOCKER_F
 say step:done
 ";
         let compose = if COMPOSE_YML.ends_with('\n') { COMPOSE_YML.to_string() } else { format!("{COMPOSE_YML}\n") };
-        // the placeholders of the parts first, then the values they use
         script
             .replace("@DOCKER_CHECK@", &docker_check)
             .replace("@ADDRESS@", &address)
@@ -171,17 +123,13 @@ say step:done
             .replace("@DIR@", INSTALL_DIR)
             .replace("@URL_MARKER@", URL_MARKER)
             .replace("@EOF@", COMPOSE_EOF)
-            // last: compose.yml is data and is never scanned for placeholders
             .replace("@COMPOSE@", &compose)
     }
 
-    /// The remote command ssh sends: the script under `sh -c`, whatever the login shell.
     pub fn remote_command(&self) -> String {
         format!("sh -c {}", shell_quote(&self.remote_script()))
     }
 
-    /// The address the script reported (`hive5-desktop: url:...` in the output), checked: https,
-    /// the public URL that was asked for, or a tailnet (`*.ts.net`) name.
     pub fn server_url(&self, tail: &[String]) -> CommandResult<String> {
         let prefix = format!("{MARKER}{URL_MARKER}");
         let reported = tail
@@ -202,8 +150,7 @@ say step:done
     }
 }
 
-/// Run the server install `bin args` (ssh in the app; `sh` in tests) with `server_sh` on stdin.
-#[allow(clippy::too_many_arguments)] // one call site plus tests, like `vps::run_install`
+#[allow(clippy::too_many_arguments)]
 pub async fn run_server_install(
     plan: &ServerPlan,
     bin: &Path,
@@ -214,13 +161,11 @@ pub async fn run_server_install(
     timeout: std::time::Duration,
     emit: &(dyn Fn(InstallEvent) + Send + Sync),
 ) -> CommandResult<VpsServerInstallResult> {
-    // runner.sh lines are server.sh's host runner (PLQ-590): a warning there, not a failed install
     let done = vps::run_install_with(bin, args, server_sh.as_bytes().to_vec(), &[], install_id, cancel, timeout, false, emit).await?;
     let server_url = plan.server_url(&done.tail)?;
     Ok(VpsServerInstallResult { install_id: done.install_id, server_url, tail: done.tail })
 }
 
-/// Install the Hive5 server on `host` (`[user@]host[:port]`, its key trusted before).
 pub async fn install_server(
     mgr: &VpsManager,
     host: &str,
@@ -283,7 +228,6 @@ mod tests {
 
     #[test]
     fn the_remote_command_is_fixed() {
-        // the script without the compose file it carries (data, checked below)
         let tailnet = plan(None, false).remote_script().replace(COMPOSE_YML, "");
         assert!(tailnet.contains("sudo -n true"));
         assert!(tailnet.contains("say error:dockerMissing"), "Docker is checked when it may not be installed");
@@ -325,8 +269,6 @@ mod tests {
         assert!(own.server_url(&["no marker".to_string()]).is_err());
     }
 
-    /// The real script through a real `sh` with fake `sudo`, `docker` and `tailscale` on PATH and a
-    /// fake server.sh on stdin (the real one is tested in `installers.test.ts` and end to end).
     #[cfg(unix)]
     #[tokio::test]
     async fn runs_through_sh() {
@@ -350,8 +292,6 @@ mod tests {
                 log = log.display()
             ),
         );
-        // like server.sh when the host runner's hive5-core download fails (PLQ-591): runner.sh's
-        // error, then server.sh's warning, and still exit 0 with the server running
         let fake_server_sh = format!(
             "echo \"server.sh $*\" >>{}\necho 'hive5: could not read https://hive5.run/download/core/LATEST' >&2\necho 'hive5: warning: the runner on this host was not set up (runner.sh exit 1; see above).' >&2\necho '  setup link:   https://x/#setup=hive_setup_0123456789abcdef0123456789abcdef'\n",
             log.display()
@@ -383,7 +323,6 @@ mod tests {
             }
         };
 
-        // a tailnet with HTTPS: installs with the certificate name, publishes it with tailscale serve
         let (r, events) = run(plan(None, false), vec![("FAKE_DOCKER", "yes"), ("FAKE_TS", "https"), ("FAKE_SERVE", "No serve config")]).await;
         assert_eq!(r.unwrap().server_url, "https://hive.example-a.ts.net");
         let logged = std::fs::read_to_string(&log).unwrap();
@@ -397,7 +336,6 @@ mod tests {
             }
         }
 
-        // already published by an earlier run: not published again
         std::fs::remove_file(&log).unwrap();
         let (r, _) = run(
             plan(None, false),
@@ -411,7 +349,6 @@ mod tests {
             Err(CommandError::Vps { code, .. }) => code,
             other => panic!("{other:?}"),
         };
-        // something else is published: never replaced
         let (r, _) = run(
             plan(None, false),
             vec![("FAKE_DOCKER", "yes"), ("FAKE_TS", "https"), ("FAKE_SERVE", "https://hive.example-a.ts.net\n|-- / proxy http://127.0.0.1:8080")],
@@ -423,7 +360,6 @@ mod tests {
         let (r, _) = run(plan(None, false), vec![("FAKE_DOCKER", "no"), ("FAKE_TS", "https")]).await;
         assert_eq!(code(r), VpsErrorCode::DockerMissing);
 
-        // an own address with --install-docker: no Docker check, no Tailscale
         std::fs::remove_file(&log).unwrap();
         let (r, _) = run(plan(Some("https://hive.example.com"), true), vec![("FAKE_DOCKER", "no")]).await;
         assert_eq!(r.unwrap().server_url, "https://hive.example.com");
@@ -433,16 +369,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// End to end over a real ssh against a throwaway host (scripts/e2e-server-install-ssh.sh
-    /// starts one): confirm the host key, install the server with the bundled server.sh, read the
-    /// setup token. Never point it at a real server.
-    ///
-    /// HIVE5_E2E_HOST `user@host:port`; HIVE5_E2E_FINGERPRINT the host key to confirm;
-    /// HIVE5_E2E_KNOWN_HOSTS the app's known_hosts file for the test; HIVE5_E2E_PUBLIC_URL the
-    /// https address to install with (empty: the tailnet); HIVE5_E2E_INSTALL_DOCKER `1` to tick
-    /// "install Docker"; HIVE5_E2E_EXPECT `ok` (then the setup token is read and its SHA-256, never
-    /// the token, written to HIVE5_E2E_TOKEN_OUT), `ok-tailnet` (a `*.ts.net` address) or
-    /// `error:<code>`.
     #[tokio::test]
     #[ignore = "needs a throwaway SSH host: apps/desktop/src-tauri/scripts/e2e-server-install-ssh.sh"]
     async fn e2e_installs_the_server_over_ssh() {

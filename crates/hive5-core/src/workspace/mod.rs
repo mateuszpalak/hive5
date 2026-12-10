@@ -1,17 +1,3 @@
-//! External workspaces (PLQ-543, docs/HIVE5-CORE.md §17, D12, D46, D54): terminal workspace
-//! managers on the user's computer that show Hive5 sessions (**export**) and whose agent sessions
-//! Hive5 lists read-only (**import**). herdr is the first adapter ([`herdr`]); other tools ([`orca`],
-//! [`rex`]) plug in behind the same [`ExternalWorkspace`] trait, each behind its own experimental
-//! feature, off by default.
-//!
-//! What every adapter keeps true (the rules are shared, the tools are not):
-//!
-//! - nothing runs while both directions are off, and an absent tool only means "no sessions";
-//! - towards the tool an adapter only lists, reads and starts its own terminals;
-//! - what the tool reports is data: an id from the last import is the only thing a caller can
-//!   name, and nothing the tool sends is executed or grants authority;
-//! - typing into a tool's session (an optional capability) only ever comes from a person.
-
 pub mod herdr;
 pub mod herdr_live;
 pub mod orca;
@@ -85,7 +71,6 @@ pub struct ImportSnapshot {
     pub error: Option<String>,
 }
 
-/// A Hive5 Core session to show in a tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportCandidate {
     pub id: String,
@@ -93,7 +78,6 @@ pub struct ExportCandidate {
     pub cwd: String,
 }
 
-/// Sessions to export: alive and not opted out (label `opt_out_label` = `off`, e.g. `hive.herdr=off`).
 pub fn candidates(sessions: &[CoreSession], opt_out_label: &str) -> Vec<ExportCandidate> {
     sessions
         .iter()
@@ -110,71 +94,45 @@ pub fn candidates(sessions: &[CoreSession], opt_out_label: &str) -> Vec<ExportCa
         .collect()
 }
 
-/// What a discovery pass found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Probe {
-    /// the tool was found on this computer (it may still fail to answer)
     pub found: bool,
-    /// why it was not found / does not answer, for people
     pub error: Option<String>,
 }
 
-/// Optional capabilities of an adapter (the core ones, discovery, import, export and read, are
-/// required).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Capabilities {
-    /// a live view of (and a person's typing into) an imported session
     pub live: bool,
-    /// handing a task over to the tool (a manual human action outside Hive5 billing, D54)
     pub handoff: bool,
 }
 
-/// One external workspace tool. The daemon drives an adapter with [`pass`] every tick while one of
-/// its directions is on; the adapter keeps what it needs between passes (sockets found, sessions
-/// already exported).
 pub trait ExternalWorkspace: Send {
-    /// `LocalSession.source`, the settings key and the experimental feature id: `herdr` …
     fn id(&self) -> &'static str;
 
-    /// optional capabilities (none by default)
     fn capabilities(&self) -> Capabilities {
         Capabilities::default()
     }
 
-    /// Find the tool (and handshake with it when that is due); the first step of every pass.
     fn probe(&mut self) -> impl Future<Output = Probe> + Send;
 
-    /// The tool's agent sessions (import); never our own exported ones.
     fn list(&mut self) -> impl Future<Output = ImportSnapshot> + Send;
 
-    /// There is a place to export to (the last probe found one); without it the export is skipped.
     fn can_export(&self) -> bool;
 
-    /// Show the given Hive5 sessions in the tool (each once per daemon lifetime; a session the
-    /// person closed in the tool is not reopened). Returns how many were opened now.
     fn export(&mut self, sessions: &[ExportCandidate]) -> impl Future<Output = Result<usize, String>> + Send;
 
-    /// Hive5 sessions currently shown in the tool.
     fn exported_count(&self) -> usize;
 
-    /// Recent text of an imported session. The caller checked that the import is on and that the
-    /// id is one the last import found; the adapter must still refuse an id it cannot parse.
     fn read(&self, id: &str, lines: Option<u32>) -> impl Future<Output = Result<String, String>> + Send;
 }
 
-/// What one [`pass`] did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PassOutcome {
-    /// the import's result (None: the import is off)
     pub snapshot: Option<ImportSnapshot>,
-    /// Hive5 sessions shown in the tool after the pass
     pub exported: usize,
-    /// the last thing that went wrong (not found, the import's or the export's error)
     pub error: Option<String>,
 }
 
-/// One pass of an adapter: probe, import (when on), export (when on and there is a target).
-/// `sessions` is called only when something is exported.
 pub async fn pass<W: ExternalWorkspace>(w: &mut W, settings: IntegrationSettings, sessions: impl FnOnce() -> Vec<ExportCandidate> + Send) -> PassOutcome {
     let probe = w.probe().await;
     let mut out = PassOutcome { error: probe.error, ..PassOutcome::default() };
@@ -199,25 +157,17 @@ pub async fn pass<W: ExternalWorkspace>(w: &mut W, settings: IntegrationSettings
 struct HubState {
     settings: IntegrationSettings,
     snapshot: ImportSnapshot,
-    /// the tool's version, as its last probe reported it
     version: Option<String>,
     last_error: Option<String>,
 }
 
-/// The daemon's state of one tool (settings, last import, version): what the runner reports to the
-/// server and what an imported-session read or live view is checked against. herdr keeps its own
-/// richer [`herdr::HerdrHub`]; Orca (and later tools) use this one, whose export state stays in
-/// the adapter.
 pub struct ImportHub {
     source: &'static str,
     state: Mutex<HubState>,
-    /// bumped whenever the import snapshot changes (the runner forwards it to the server)
     changed: watch::Sender<u64>,
-    /// bumped when settings change (wakes the tool's loop)
     wake: watch::Sender<u64>,
 }
 
-/// Why an id does not name an imported session a caller may use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckError {
     ImportOff,
@@ -242,7 +192,6 @@ impl ImportHub {
         self.lock().settings
     }
 
-    /// New switches; turning the import off forgets the last import at once.
     pub fn set_settings(&self, s: IntegrationSettings) {
         let mut st = self.lock();
         if st.settings == s {
@@ -279,8 +228,6 @@ impl ImportHub {
         self.wake.subscribe()
     }
 
-    /// Store one pass's result; true (and subscribers are told) when the snapshot or the version
-    /// changed. Ignored while the import is off (a pass that raced a switch-off).
     pub fn record(&self, snapshot: Option<ImportSnapshot>, version: Option<String>, error: Option<String>) -> bool {
         let mut st = self.lock();
         st.last_error = error;
@@ -298,8 +245,6 @@ impl ImportHub {
         true
     }
 
-    /// An id a caller may use: only while the import is on and only ids the last import found
-    /// (a caller can never name an arbitrary terminal of the tool).
     pub fn check(&self, id: &str, parse: impl Fn(&str) -> bool) -> Result<(), CheckError> {
         if !self.settings().import {
             return Err(CheckError::ImportOff);
@@ -319,7 +264,6 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    /// A scripted tool: what each step answers, what it was asked.
     #[derive(Default)]
     struct Script {
         probe: Probe,
@@ -459,7 +403,6 @@ mod tests {
         let mut rx = hub.subscribe();
         let ok = |id: &str| id.starts_with("orca:");
         assert_eq!(hub.check("orca:local:term_1", ok), Err(CheckError::ImportOff));
-        // a pass that raced the switch-off records nothing
         assert!(!hub.record(Some(ImportSnapshot { available: true, sessions: vec![session("orca:local:term_1")], error: None }), None, None));
 
         hub.set_settings(on(false, true));

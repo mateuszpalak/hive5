@@ -1,22 +1,8 @@
 #!/bin/sh
-# Fake `rex` CLI for the Rex integration tests (docs/HIVE5-CORE.md §17.10, PLQ-547).
-#
-# Rex documents no JSON shape for `block ls`, `window ls`, `new` and `window new`, and no Rex was
-# available when this was written, so the answers in `tests/fixtures/rex/` are SYNTHETIC: built
-# from the field names Rex's documentation does name (`session_id`, `label`, `block_id`,
-# `window_id`, the Program Status Protocol record) and the example ids it shows. They are not
-# recorded output. Anything the adapter must not run is refused with exit code 2.
-#
-#   FAKE_REX_MODE   up (default) | down (no Rex server, exit 4) | gone (the block is gone, exit 3) |
-#                   huge (prints more than the adapter reads) | garbage (not JSON)
-#   FAKE_REX_LOG    every call's argv (without the global flags) is appended here, one line per call
-#   FAKE_REX_STATE  a directory: `new` creates the "Hive5" session there, `send` appends its stdin
-#                   to `sent`
 set -u
 dir=$(cd "$(dirname "$0")" && pwd)/fixtures/rex
 mode=${FAKE_REX_MODE:-up}
 
-# the adapter always talks to the local server, never starts one, no colours, with a timeout
 if [ "$#" -lt 5 ] || [ "$1" != "--autostart=false" ] || [ "$2" != "--color" ] || [ "$3" != "never" ] || [ "$4" != "--timeout" ]; then
   echo "fake rex: missing global flags in '$*'" >&2
   exit 2

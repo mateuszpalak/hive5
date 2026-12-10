@@ -1,9 +1,3 @@
-//! Codex agent sessions (docs/HIVE5-CORE.md §6.7): one `codex app-server` process per session,
-//! JSON-RPC over stdio. The actor speaks the same commands as the Claude actor (`Cmd`), so the
-//! daemon, the runner and the server treat both providers alike. Approvals Codex asks for
-//! (commands, file changes, MCP tool calls) go through the daemon's approval flow
-//! (`Daemon::permission_request`): an approval is never decided by the daemon in `ask_first`.
-
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -30,16 +24,11 @@ use crate::util::{now_iso, tail_utf8};
 const STDERR_RING: usize = 64 * 1024;
 const LOG_MAX: u64 = 20 * 1024 * 1024;
 const MAX_STDOUT_LINE: usize = 64 * 1024 * 1024;
-/// after `turn/interrupt` Codex should end the turn quickly; then the process group is killed
 const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(10);
 const KILL_GRACE: Duration = Duration::from_secs(5);
-/// seccomp profile of Codex sessions under bwrap (§9.8): Codex runs every command in its own
-/// bubblewrap sandbox, which needs mount and pivot_root
 const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Nested;
-/// Codex features Hive5 switches off: they would act outside the approval model
 const FEATURES_OFF: &[&str] = &["hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation", "in_app_browser"];
 
-/// Claude model ids mean nothing to Codex: such a session uses the account's default model.
 pub fn codex_model(model: Option<&str>) -> Option<String> {
     let m = model?.trim();
     if m.is_empty() || m == "default" {
@@ -52,9 +41,6 @@ pub fn codex_model(model: Option<&str>) -> Option<String> {
     Some(m.to_string())
 }
 
-/// Hive5 permission mode → Codex `(approvalPolicy, sandbox mode, sandboxPolicy)`, never wider.
-/// `full` keeps the network but still asks (`untrusted`): the server allows every request at once
-/// unless it hits a stop rule (PLQ-434, D33).
 pub fn permission_policy(mode: PermissionMode, cwd: &str) -> (&'static str, &'static str, Value) {
     let ws = |network: bool| json!({"type": "workspaceWrite", "writableRoots": [cwd], "networkAccess": network, "excludeTmpdirEnvVar": false, "excludeSlashTmp": false});
     match mode {
@@ -64,8 +50,6 @@ pub fn permission_policy(mode: PermissionMode, cwd: &str) -> (&'static str, &'st
     }
 }
 
-/// `codex app-server` arguments. With `own_home` (a per-user CODEX_HOME given by the server) the
-/// login is kept in that directory instead of a shared OS keyring.
 pub fn app_server_args(own_home: bool) -> Vec<String> {
     let mut a: Vec<String> = vec!["app-server".into(), "--listen".into(), "stdio://".into()];
     if own_home {
@@ -78,9 +62,6 @@ pub fn app_server_args(own_home: bool) -> Vec<String> {
     a
 }
 
-/// External MCP servers (the Hive5 run MCP) as thread config; tool calls ask. In `full` only the
-/// Hive5 run MCP (`hive`, governed by the run's capabilities) is approved up front; other servers
-/// still ask, so the server can apply stop rules (PLQ-434).
 pub fn mcp_config(servers: Option<&std::collections::BTreeMap<String, Value>>, mode: PermissionMode) -> Value {
     let mut cfg = serde_json::Map::new();
     for (name, spec) in servers.into_iter().flatten() {
@@ -101,7 +82,6 @@ pub fn mcp_config(servers: Option<&std::collections::BTreeMap<String, Value>>, m
 enum Msg {
     Line(u64, String),
     Exit(u64, Option<i32>, Option<String>),
-    /// a message to write to the app-server (an approval answer, the handshake)
     Write(u64, Value),
 }
 
@@ -120,10 +100,8 @@ struct Proc {
 
 struct Turn {
     number: u32,
-    /// user input waiting for the thread to be ready
     input: Option<Vec<Value>>,
     interrupt_at: Option<Instant>,
-    /// steers that arrived before Codex reported the turn id
     steers: Vec<Vec<Value>>,
 }
 
@@ -145,9 +123,7 @@ struct Actor {
     gen: u64,
     next_id: u64,
     pending: HashMap<u64, Pending>,
-    /// the thread is started/resumed in the current process
     ready: bool,
-    /// the pending thread request is a `thread/resume`
     resuming: bool,
     thread_id: Option<String>,
     turn: Option<Turn>,
@@ -306,7 +282,6 @@ impl Actor {
         }
     }
 
-    /// Codex `UserInput[]` of a message: text (+ saved attachments listed), images as local files.
     fn user_input(&self, text: &str, attachments: &[AttachmentInput], turn: u32) -> RpcResult<Vec<Value>> {
         let cwd = PathBuf::from(self.s.lock().info.cwd.clone());
         let d = self.d.clone();
@@ -316,7 +291,6 @@ impl Actor {
             match b.get("type").and_then(Value::as_str) {
                 Some("text") => out.push(json!({"type": "text", "text": b.get("text").cloned().unwrap_or_default(), "text_elements": []})),
                 Some("image") => {
-                    // Codex takes images as files: save the inline image next to the other attachments
                     let data = b.pointer("/source/data").and_then(Value::as_str).unwrap_or("");
                     let mime = b.pointer("/source/media_type").and_then(Value::as_str).unwrap_or("image/png");
                     use base64::Engine;
@@ -463,7 +437,7 @@ impl Actor {
         }
         match (self.proc.is_some(), self.thread_id.clone(), self.mapper.turn_id.clone()) {
             (true, Some(thread), Some(turn)) => self.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other).await,
-            (true, _, _) => {} // not started yet: the deadline kills the process
+            (true, _, _) => {}
             (false, _, _) => self.finish_turn("cancelled", None, Some("Cancelled".into())),
         }
     }
@@ -554,7 +528,6 @@ impl Actor {
                     if let Some(a) = st.info.agent.as_mut() {
                         a.claude_session_id = Some(id.clone());
                     }
-                    // the provider session id (Claude session / Codex thread) of the session
                     self.d.emit(&self.s, &mut st, "agent.claude_session", json!({"claudeSessionId": id}));
                     self.s.persist_locked(&st);
                 }
@@ -578,8 +551,6 @@ impl Actor {
         }
     }
 
-    /// `thread/resume` of the known thread (Codex thread id = the session's provider session id),
-    /// else `thread/start`, with the agent's instructions, model, policy and MCP servers.
     async fn start_thread(&mut self) {
         let (spec, cwd, mode, model) = {
             let st = self.s.lock();
@@ -622,7 +593,6 @@ impl Actor {
     async fn on_error_response(&mut self, kind: Pending, err: &Value) {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("error").to_string();
         if kind == Pending::Thread && self.resuming {
-            // the thread is gone (another device, cleaned up): continue in a new one
             tracing::info!(session = %self.s.id, %message, "codex thread/resume failed, starting a new thread");
             self.thread_id = None;
             self.start_thread().await;
@@ -639,7 +609,6 @@ impl Actor {
         if self.turn.is_some() {
             self.finish_turn("failed", None, Some(message));
         }
-        // a fresh process (and thread) next time
         self.ready = false;
         self.stop_process("TERM");
     }
@@ -664,7 +633,6 @@ impl Actor {
         }
     }
 
-    /// Codex asks: an approval (→ the daemon's approval flow) or something Hive5 never grants.
     fn on_server_request(&mut self, method: &str, id: Value, p: Value) {
         let item = p.get("itemId").and_then(Value::as_str).and_then(|i| self.mapper.items.get(i)).cloned().unwrap_or(Value::Null);
         let decline_cmd = json!({"decision": "decline"});
@@ -714,7 +682,6 @@ impl Actor {
                     }
                 }
             }
-            // extra sandbox permissions are never granted from a session (the agent's mode decides)
             "item/permissions/requestApproval" => {
                 self.answer(id, json!({"permissions": {}, "scope": "turn"}));
                 return;
@@ -726,7 +693,6 @@ impl Actor {
             _ => None,
         };
         let Some((tool, input, accept, decline, tool_use_id)) = ask else {
-            // unknown request: an error, so Codex does not wait forever
             let _ = self
                 .tx
                 .send(Msg::Write(self.gen, json!({"id": id, "error": {"code": -32601, "message": format!("Hive5 does not support the request {method}")}})));
@@ -868,14 +834,11 @@ impl Actor {
         if let Some(h) = &spec.codex_home {
             binds.push(PathBuf::from(h));
         } else if let Some(home) = env.get("HOME") {
-            // Codex keeps its login and threads in ~/.codex
             binds.push(PathBuf::from(home).join(".codex"));
         }
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
         let helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
-        // never Seatbelt: a Codex plan keeps Codex's own Seatbelt sandbox (exempt_codex_from_seatbelt)
         let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);
-        // cgroup v2 limits (§9.5): a scope wrapper or the session cgroup to join before exec
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;
         let mut cmd = Command::new(&argv[0]);
@@ -891,7 +854,6 @@ impl Actor {
         #[cfg(unix)]
         {
             cmd.process_group(0);
-            // before apply_pre_exec: the uid switch would take the right to join away
             crate::cgroup::join_pre_exec(&mut cmd, cg.procs.as_deref());
             isolation::apply_pre_exec(&mut cmd, &plan);
         }
@@ -995,7 +957,6 @@ impl Actor {
             }
             self.s.persist_locked(&st);
         }
-        // the handshake starts right away; the thread follows its response
         let id = self.next_id;
         self.next_id += 1;
         self.pending.insert(id, Pending::Initialize);

@@ -1,42 +1,16 @@
-//! Egress proxy of a session (docs/HIVE5-CORE.md §9.7, PLQ-550, D53).
-//!
-//! With `isolation.network: {mode: "proxy"}` the daemon starts one proxy per session and points
-//! the session's `HTTP(S)_PROXY` / `ALL_PROXY` at it. The proxy speaks HTTP `CONNECT`, plain-HTTP
-//! forwarding and SOCKS5 `CONNECT` on the same listener and lets a connection through only when
-//!
-//! 1. the requested host is a domain on the session's allowlist (IP literals never match), and
-//! 2. every address the proxy itself resolves for it is public: loopback, private, link-local,
-//!    CGNAT, cloud metadata, multicast, documentation and reserved ranges are refused, for IPv4
-//!    and IPv6 (including IPv4-mapped, IPv4-compatible, NAT64 and 6to4 forms).
-//!
-//! The proxy connects to exactly the address it checked (it never resolves twice), so DNS
-//! rebinding cannot swap a public answer for a private one between the check and the connect.
-//!
-//! One exception (PLQ-560): the **MCP origins** of the session (`isolation.network.mcpOrigins`,
-//! the exact `host:port` of the session's own HTTP MCP servers, set by the trusted client, never
-//! by the agent) pass without being on the allowlist and may resolve to loopback, private or
-//! carrier-grade NAT addresses, so Hive5's own tools stay reachable on `127.0.0.1`, a LAN or a
-//! tailnet. Every other check stays: other ports of the same host, metadata, link-local and the
-//! rest are refused as before.
-
 mod proxy;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 pub use proxy::{proxy_env, BlockReason, Blocked, BoxFuture, Dialer, DirectDialer, EgressProxy, OnBlock, ProxyPolicy, Resolver, SystemResolver};
 
-/// Default allowlist (documented in docs/HIVE5-CORE.md §9.7): the provider APIs the Claude and
-/// Codex CLIs need (API, login, token refresh), the major git hosts and the common package
-/// registries. `*.example.com` matches every subdomain of `example.com`, not the apex itself.
 pub const DEFAULT_ALLOWLIST: &[&str] = &[
-    // Claude (API, OAuth login and refresh, docs fetched by the CLI)
     "anthropic.com",
     "*.anthropic.com",
     "claude.ai",
     "*.claude.ai",
     "claude.com",
     "*.claude.com",
-    // Codex (API, ChatGPT login and the Codex backend)
     "openai.com",
     "*.openai.com",
     "chatgpt.com",
@@ -68,21 +42,15 @@ pub const DEFAULT_ALLOWLIST: &[&str] = &[
     "repo.packagist.org",
 ];
 
-/// Most entries a session's allowlist may have (defaults included).
 pub const MAX_ALLOWLIST: usize = 512;
 
-/// A domain allowlist: exact names and `*.` wildcards (subdomains only).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Allowlist {
     exact: Vec<String>,
-    /// stored with the leading dot (`.example.com`)
     suffixes: Vec<String>,
 }
 
 impl Allowlist {
-    /// Parse allowlist entries. Every entry must be a domain name (`example.com`) or a wildcard
-    /// over a domain with at least two labels (`*.example.com`); IP literals, `*` and `*.com`
-    /// are refused.
     pub fn parse<S: AsRef<str>>(entries: &[S]) -> Result<Self, String> {
         if entries.len() > MAX_ALLOWLIST {
             return Err(format!("The network allowlist has too many entries (max. {MAX_ALLOWLIST})"));
@@ -115,46 +83,34 @@ impl Allowlist {
         Ok(out)
     }
 
-    /// The normalized entries (`example.com`, `*.example.com`).
     pub fn entries(&self) -> Vec<String> {
         self.exact.iter().cloned().chain(self.suffixes.iter().map(|s| format!("*{s}"))).collect()
     }
 
-    /// Whether `host` (already normalized by [`normalize_host`]) is allowed.
     pub fn matches(&self, host: &str) -> bool {
         self.exact.iter().any(|e| e == host) || self.suffixes.iter().any(|s| host.len() > s.len() && host.ends_with(s.as_str()))
     }
 }
 
-/// The allowlist of a `proxy` session: the defaults (unless `include_defaults` is false) plus
-/// the request's `allow` entries, normalized.
 pub fn session_allowlist(include_defaults: bool, allow: &[String]) -> Result<Vec<String>, String> {
     let mut entries: Vec<String> = if include_defaults { DEFAULT_ALLOWLIST.iter().map(|s| s.to_string()).collect() } else { Vec::new() };
     entries.extend(allow.iter().cloned());
     Ok(Allowlist::parse(&entries)?.entries())
 }
 
-/// Most MCP origins a session may pin (`isolation.network.mcpOrigins`).
 pub const MAX_MCP_ORIGINS: usize = 8;
 
-/// The exact `host:port` of one of the session's own MCP servers (PLQ-560): reachable through the
-/// proxy without an allowlist entry, also on loopback, private and CGNAT addresses.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct McpOrigin {
-    /// normalized ([`normalize_host`]): lowercase name or IP literal without brackets
     pub host: String,
     pub port: u16,
 }
 
 impl McpOrigin {
-    /// The host is one the session reaches directly even in `proxy` mode, because it is on the
-    /// session's `NO_PROXY` list (`localhost`, `127.0.0.1`, `::1`): under bwrap the egress bridge
-    /// must listen on it inside the sandbox, under Seatbelt the profile must allow its port.
     pub fn is_no_proxy_loopback(&self) -> bool {
         matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1")
     }
 
-    /// `host:port` (`[v6]:port`)
     pub fn authority(&self) -> String {
         if self.host.contains(':') {
             format!("[{}]:{}", self.host, self.port)
@@ -164,8 +120,6 @@ impl McpOrigin {
     }
 }
 
-/// Split `http(s)://host[:port][/path…]` into the origin and whether nothing follows the
-/// authority. `None` for another scheme, userinfo, an empty or invalid host or port.
 fn parse_url_origin(url: &str) -> Option<(McpOrigin, bool)> {
     let scheme = |prefix: &str| url.get(..prefix.len()).filter(|s| s.eq_ignore_ascii_case(prefix)).map(|_| &url[prefix.len()..]);
     let (rest, default_port) = match (scheme("https://"), scheme("http://")) {
@@ -200,8 +154,6 @@ fn parse_url_origin(url: &str) -> Option<(McpOrigin, bool)> {
     Some((McpOrigin { host, port }, tail.is_empty()))
 }
 
-/// Parse an origin as `isolation.network.mcpOrigins` takes it: `http(s)://host[:port]`, nothing
-/// after the authority (no path, query or fragment), no userinfo.
 pub fn parse_mcp_origin(raw: &str) -> Result<McpOrigin, String> {
     match parse_url_origin(raw.trim()) {
         Some((o, true)) => Ok(o),
@@ -209,21 +161,14 @@ pub fn parse_mcp_origin(raw: &str) -> Result<McpOrigin, String> {
     }
 }
 
-/// The origin of an MCP server URL (`http(s)://host[:port]/path`), `None` when it is not one.
 pub fn url_origin(url: &str) -> Option<McpOrigin> {
     parse_url_origin(url).map(|(o, _)| o)
 }
 
-/// Whether a pinned MCP origin (PLQ-560) may resolve to `ip` even though the proxy forbids it for
-/// allowlisted hosts: loopback, private and carrier-grade NAT (LAN, tailnet, the server itself).
-/// Cloud metadata, link-local, unspecified, multicast and the reserved ranges stay refused.
 pub fn mcp_origin_may_reach(ip: IpAddr) -> bool {
     matches!(forbidden_address(ip), None | Some("loopback" | "private" | "carrier-grade NAT"))
 }
 
-/// Lowercase a host name, drop one trailing dot and check it is a plausible DNS name (labels of
-/// 1-63 letters, digits, `-` or `_`, at most 253 bytes). IPv6 literals in brackets are returned
-/// without them. `None` when it is not a host name at all.
 pub fn normalize_host(raw: &str) -> Option<String> {
     let h = raw.strip_prefix('[').and_then(|r| r.strip_suffix(']')).unwrap_or(raw);
     if let Ok(ip) = h.parse::<IpAddr>() {
@@ -239,12 +184,10 @@ pub fn normalize_host(raw: &str) -> Option<String> {
     ok.then_some(h)
 }
 
-/// A short, printable form of untrusted input for an error message.
 fn printable(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).take(80).collect()
 }
 
-/// Why `ip` must never be reached through the proxy (`None` = a public address).
 pub fn forbidden_address(ip: IpAddr) -> Option<&'static str> {
     match ip {
         IpAddr::V4(v4) => forbidden_v4(v4),
@@ -256,13 +199,11 @@ fn forbidden_v4(ip: Ipv4Addr) -> Option<&'static str> {
     let [a, b, c, d] = ip.octets();
     Some(match (a, b, c, d) {
         (169, 254, 169, 254) => "cloud metadata",
-        // Alibaba Cloud's metadata service, inside the shared address space below
         (100, 100, 100, 200) => "cloud metadata",
         (0, ..) => "unspecified",
         (127, ..) => "loopback",
         (10, ..) | (172, 16..=31, ..) | (192, 168, ..) => "private",
         (169, 254, ..) => "link-local",
-        // shared address space (tailnets use it)
         (100, 64..=127, ..) => "carrier-grade NAT",
         (192, 0, 0, _) | (192, 88, 99, _) => "reserved",
         (192, 0, 2, _) | (198, 51, 100, _) | (203, 0, 113, _) => "documentation",
@@ -275,7 +216,6 @@ fn forbidden_v4(ip: Ipv4Addr) -> Option<&'static str> {
 
 fn forbidden_v6(ip: Ipv6Addr) -> Option<&'static str> {
     if let Some(v4) = ip.to_ipv4_mapped() {
-        // ::ffff:a.b.c.d
         return forbidden_v4(v4);
     }
     let s = ip.segments();
@@ -286,27 +226,19 @@ fn forbidden_v6(ip: Ipv6Addr) -> Option<&'static str> {
     if ip.is_loopback() {
         return Some("loopback");
     }
-    // AWS's IPv6 metadata endpoint (inside fc00::/7, named for a clearer message)
     if s == [0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254] {
         return Some("cloud metadata");
     }
     match s {
-        // IPv4-compatible ::a.b.c.d (deprecated, still routed by some stacks)
         [0, 0, 0, 0, 0, 0, hi, lo] => forbidden_v4(embedded(hi, lo)).or(Some("reserved")),
-        // NAT64 well-known prefix 64:ff9b::/96 carries an IPv4 address
         [0x0064, 0xff9b, 0, 0, 0, 0, hi, lo] => forbidden_v4(embedded(hi, lo)),
-        // local-use NAT64 64:ff9b:1::/48
         [0x0064, 0xff9b, 0x0001, ..] => Some("reserved"),
-        // 6to4 2002:a.b.c.d::/48
         [0x2002, hi, lo, ..] => forbidden_v4(embedded(hi, lo)),
-        // Teredo 2001::/32 (embeds an obfuscated IPv4 address)
         [0x2001, 0x0000, ..] => Some("reserved"),
         [0x2001, 0x0db8, ..] => Some("documentation"),
-        // discard-only 100::/64
         [0x0100, 0, 0, 0, ..] => Some("reserved"),
         [x, ..] if x & 0xfe00 == 0xfc00 => Some("private"),
         [x, ..] if x & 0xffc0 == 0xfe80 => Some("link-local"),
-        // site-local fec0::/10 (deprecated)
         [x, ..] if x & 0xffc0 == 0xfec0 => Some("private"),
         [x, ..] if x & 0xff00 == 0xff00 => Some("multicast"),
         _ => None,
@@ -369,7 +301,6 @@ mod tests {
         assert_eq!(blocked("64:ff9b::7f00:1"), Some("loopback"));
         assert_eq!(blocked("2002:c0a8:0101::1"), Some("private"));
         assert_eq!(blocked("2002:7f00:0001::1"), Some("loopback"));
-        // public ones stay public
         assert_eq!(blocked("::ffff:8.8.8.8"), None);
         assert_eq!(blocked("64:ff9b::808:808"), None);
         assert_eq!(blocked("2002:0808:0808::1"), None);

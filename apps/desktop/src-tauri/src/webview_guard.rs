@@ -1,18 +1,3 @@
-//! What the main webview may load, talk to and navigate to (PLQ-420).
-//!
-//! - **CSP**: `tauri.conf.json` holds the fail-closed base policy (only the app itself, IPC and
-//!   Google avatars). The Hive5 server is chosen at runtime, so its exact origin (http(s) and the
-//!   matching ws(s)) is appended to `connect-src`, `img-src` and `media-src` of every HTML response
-//!   by [`csp_with_server`]. The server URL is read from the app store (`hive.json`, written by the
-//!   web UI before it reloads), so changing the server takes effect on the next page load.
-//! - **Navigation**: the webview only ever shows the app itself. Any other URL (a link click,
-//!   `location.href = …`, `target=_blank`, `window.open`) is cancelled and, when
-//!   [`external_open_allowed`] says so, opened in the system browser instead. No new webview
-//!   windows are ever created.
-//! - **Opening links**: the webview has no opener permissions; `platform.openExternal` goes through
-//!   the `open_external` command, which applies the same [`external_open_allowed`] policy on a
-//!   parsed URL (glob scopes like `http://127.0.0.1:*` can be bypassed with userinfo).
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -21,23 +6,17 @@ use tauri::{AppHandle, Manager, Runtime, Url};
 
 use crate::error::{CommandError, CommandResult};
 
-/// plugin-store file of the web UI (`STORE_FILE` in apps/web/src/platform/index.ts)
 const STORE_FILE: &str = "hive.json";
 const SERVER_URL_KEY: &str = "serverUrl";
 const CSP_HEADER: &str = "content-security-policy";
 
-/// The configured Hive5 server, as CSP sources.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerOrigin {
-    /// `https://host:port` (or `http://…`)
     pub http: String,
-    /// `wss://host:port` (or `ws://…`)
     pub ws: String,
 }
 
 impl ServerOrigin {
-    /// Origin of a server base URL; `None` unless it is a plain http(s) URL with a host and no
-    /// credentials.
     pub fn parse(raw: &str) -> Option<Self> {
         let url = Url::parse(raw.trim()).ok()?;
         let ws_scheme = match url.scheme() {
@@ -58,7 +37,6 @@ impl ServerOrigin {
     }
 }
 
-/// Base policy + the server origin. Directives missing from the base are created.
 pub fn csp_with_server(base: &str, server: Option<&ServerOrigin>) -> String {
     let Some(server) = server else { return base.to_string() };
     let mut map: HashMap<String, CspDirectiveSources> = Csp::Policy(base.to_string()).into();
@@ -75,8 +53,6 @@ pub fn csp_with_server(base: &str, server: Option<&ServerOrigin>) -> String {
     Csp::DirectiveMap(map).to_string()
 }
 
-/// URLs that belong to the app itself: the bundled frontend (`tauri://localhost` on macOS/Linux,
-/// `http(s)://tauri.localhost` on Windows/Android), the dev server in `tauri dev`, and blank frames.
 pub fn is_app_url(url: &Url, dev_url: Option<&Url>) -> bool {
     match url.scheme() {
         "tauri" => url.host_str() == Some("localhost"),
@@ -86,9 +62,6 @@ pub fn is_app_url(url: &Url, dev_url: Option<&Url>) -> bool {
     }
 }
 
-/// May this URL be handed to the system (browser / mail client)?
-/// `https:` and `mailto:` always; plain `http:` only for loopback (local dev server, login
-/// callback) or the configured Hive5 server itself. Never URLs with credentials.
 pub fn external_open_allowed(url: &Url, server: Option<&ServerOrigin>) -> bool {
     if !url.username().is_empty() || url.password().is_some() {
         return false;
@@ -111,11 +84,8 @@ pub fn external_open_allowed(url: &Url, server: Option<&ServerOrigin>) -> bool {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Navigation {
-    /// stay in the webview
     Allow,
-    /// cancel and open in the system browser
     OpenExternal,
-    /// cancel
     Block,
 }
 
@@ -133,8 +103,6 @@ fn store_path<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|dir| dir.join(STORE_FILE))
 }
 
-/// The server the web UI is configured for (read from its store file on every call, so a server
-/// change saved by the UI applies to the next page load).
 pub fn configured_server<R: Runtime>(app: &AppHandle<R>) -> Option<ServerOrigin> {
     let bytes = std::fs::read(store_path(app)?).ok()?;
     let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
@@ -156,7 +124,6 @@ fn open_in_system<R: Runtime>(app: &AppHandle<R>, url: &Url) {
     }
 }
 
-/// Open a URL outside the app (system browser / mail client) if the policy allows it.
 pub fn open_external<R: Runtime>(app: &AppHandle<R>, raw: &str) -> CommandResult<()> {
     let url = Url::parse(raw.trim()).map_err(|_| CommandError::invalid("This is not a valid URL"))?;
     if !external_open_allowed(&url, configured_server(app).as_ref()) {
@@ -166,15 +133,11 @@ pub fn open_external<R: Runtime>(app: &AppHandle<R>, raw: &str) -> CommandResult
     app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| CommandError::io(e.to_string()))
 }
 
-/// The window config the builder gets: always hidden, whatever the config file says. It is shown
-/// only when its first frame is ready (`startup.rs`, PLQ-469).
 pub fn initially_hidden(mut config: tauri::utils::config::WindowConfig) -> tauri::utils::config::WindowConfig {
     config.visible = false;
     config
 }
 
-/// Build the window from its `tauri.conf.json` entry (`create: false` there) with the CSP,
-/// navigation and new-window guards attached. The window is built hidden ([`initially_hidden`]).
 pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<tauri::WebviewWindow<R>> {
     let config = app.config().app.windows.iter().find(|w| w.label == label).cloned().ok_or(tauri::Error::WindowNotFound)?;
     let config = initially_hidden(config);
@@ -205,7 +168,6 @@ pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Resul
             }
         });
 
-    // `target=_blank` / `window.open`: never a second webview; allowed URLs go to the browser
     #[cfg(desktop)]
     let builder = builder.on_new_window(move |url, _features| {
         if external_open_allowed(&url, configured_server(&popup_app).as_ref()) {
@@ -219,8 +181,6 @@ pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Resul
     builder.build()
 }
 
-/// `GET <server>/auth/config` from Rust: the CSP only lets the webview reach the server it is
-/// already configured for, so a new address is checked here before the UI saves it.
 #[cfg(desktop)]
 pub async fn probe_server(raw: &str) -> CommandResult<()> {
     use std::time::Duration;
@@ -235,7 +195,6 @@ pub async fn probe_server(raw: &str) -> CommandResult<()> {
     let url = Url::parse(&format!("{base}/auth/config")).map_err(|e| CommandError::invalid(e.to_string()))?;
 
     if rustls::crypto::CryptoProvider::get_default().is_none() {
-        // fails only when another thread installed one in the meantime
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     let client = reqwest::Client::builder().timeout(Duration::from_secs(8)).redirect(reqwest::redirect::Policy::limited(3)).build().map_err(network)?;
@@ -286,7 +245,6 @@ mod tests {
         let dev = server("http://127.0.0.1:3560");
         assert_eq!(dev.http, "http://127.0.0.1:3560");
         assert_eq!(dev.ws, "ws://127.0.0.1:3560");
-        // default port is dropped by the URL parser, as browsers do for origins
         assert_eq!(server("https://hive.example.com:443").http, "https://hive.example.com");
     }
 
@@ -372,9 +330,6 @@ mod tests {
         }
     }
 
-    /// PLQ-469: the main window is built hidden on every platform config and shown only by
-    /// `startup.rs` once its first frame is ready; even a config that says `visible: true` is
-    /// built hidden.
     #[test]
     fn main_window_is_built_hidden() {
         use tauri::utils::config::WindowConfig;
@@ -395,7 +350,6 @@ mod tests {
     fn navigation_decisions() {
         let s = server("https://hive.example.com:10000");
         assert_eq!(decide_navigation(&url("tauri://localhost/chat"), None, Some(&s)), Navigation::Allow);
-        // the server's own pages open in the browser too: the webview only ever shows the app
         assert_eq!(decide_navigation(&url("https://hive.example.com:10000/files/1"), None, Some(&s)), Navigation::OpenExternal);
         assert_eq!(decide_navigation(&url("https://accounts.google.com/o/oauth2"), None, Some(&s)), Navigation::OpenExternal);
         assert_eq!(decide_navigation(&url("http://example.com/"), None, Some(&s)), Navigation::Block);

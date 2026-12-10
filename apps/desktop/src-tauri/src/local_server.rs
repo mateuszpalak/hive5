@@ -1,23 +1,3 @@
-//! A Hive5 server on this computer through Docker (PLQ-526), for the first-run wizard's
-//! "Run on this computer" (PLQ-527).
-//!
-//! - The compose file is `deploy/compose.yml` of this repository, compiled into the app
-//!   (`include_str!`, one source, no hand-edited copy) and written to
-//!   `<app data>/local-server/compose.yml` on every start, so an app update brings its compose file.
-//! - `.env` next to it is created on the first start only (mode 0600 on Unix): random
-//!   `POSTGRES_PASSWORD`, `SESSION_SECRET` and `HIVE_SETUP_TOKEN`, `HIVE_BIND=127.0.0.1`, a free
-//!   port (3000 or the next free one, kept in the file) and `HIVE_PUBLIC_URL`. It is never
-//!   rewritten: the database password and the setup token must stay what the containers know.
-//! - `docker` runs with a direct argv (no shell), stdin closed, a timeout per call and bounded
-//!   captured output. Error text shown to the UI is the CLI's last lines with the `.env` secrets
-//!   masked; secrets and the setup token are never logged.
-//! - The containers have `restart: unless-stopped`: after a reboot the engine starts them again,
-//!   the app only reads their state. `local_server_stop` keeps the data (no `down -v` here).
-//!
-//! Docker Desktop, OrbStack, Colima and Rancher Desktop provide `docker`; Podman works through its
-//! `docker` shim or its own `podman compose`. GUI apps on macOS do not inherit the shell's PATH, so
-//! the CLI is also looked up in the usual install locations (see [`search_dirs`]).
-
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -31,36 +11,25 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::LocalServerStatus;
 
-/// `deploy/compose.yml` (PLQ-524), the same file `docs/SELF-HOSTING.md` documents.
 pub const COMPOSE_YML: &str = include_str!("../../../../deploy/compose.yml");
 
-/// compose project name of the app's local server (containers `hive5-local-hive-server-1`, ...)
 pub const PROJECT: &str = "hive5-local";
-/// sub-directory of the app data dir with `compose.yml` and `.env`
 pub const DIR_NAME: &str = "local-server";
 const SERVER_SERVICE: &str = "hive-server";
 const DEFAULT_PORT: u16 = 3000;
-/// ports tried after the default one
 const PORT_SPAN: u16 = 100;
-/// prefix of the setup token (`SETUP_TOKEN_PREFIX` in packages/contracts/src/api.ts); the server
-/// accepts it followed by at least 22 characters
 pub const SETUP_TOKEN_PREFIX: &str = "hive_setup_";
 
-/// stdout / stderr kept per `docker` call; the rest is read and dropped
 const MAX_OUTPUT: u64 = 256 * 1024;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const PS_TIMEOUT: Duration = Duration::from_secs(30);
 const PULL_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const UP_TIMEOUT: Duration = Duration::from_secs(5 * 60);
-/// `stop_grace_period: 60s` in compose.yml, plus Postgres
 const STOP_TIMEOUT: Duration = Duration::from_secs(150);
-/// first start: migrations, plugin and catalog sync (compose healthcheck `start_period: 60s`)
 const HEALTH_WAIT: Duration = Duration::from_secs(4 * 60);
 const HEALTH_POLL: Duration = Duration::from_secs(2);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// One start / stop at a time; `starting` makes `status` answer `starting` while a start pulls
-/// images and waits for the healthcheck.
 #[derive(Default)]
 pub struct LocalServerManager {
     op: tokio::sync::Mutex<()>,
@@ -75,13 +44,10 @@ impl Drop for StartingFlag<'_> {
     }
 }
 
-/// `<app data>/local-server`
 pub fn app_dir(app: &tauri::AppHandle) -> CommandResult<PathBuf> {
     use tauri::Manager;
     Ok(app.path().app_data_dir().map_err(|e| CommandError::io(e.to_string()))?.join(DIR_NAME))
 }
-
-// finding the docker CLI
 
 fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
@@ -91,9 +57,6 @@ fn home_dir() -> Option<PathBuf> {
     env_nonempty("HOME").or_else(|| env_nonempty("USERPROFILE")).map(PathBuf::from)
 }
 
-/// The app's PATH, then where Docker Desktop, OrbStack, Colima (Homebrew), Rancher Desktop and
-/// Podman install their CLI. Also the child's PATH, so `docker` finds its credential helpers and
-/// the compose plugin's helpers.
 pub(crate) fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> =
         std::env::var_os("PATH").map(|p| std::env::split_paths(&p).filter(|d| !d.as_os_str().is_empty()).collect()).unwrap_or_default();
@@ -123,7 +86,6 @@ pub(crate) fn search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// The container CLI: `$HIVE_DOCKER_BIN`, else `docker`, else `podman`, in [`search_dirs`].
 pub fn find_docker() -> Option<PathBuf> {
     if let Some(p) = env_nonempty("HIVE_DOCKER_BIN").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
@@ -140,17 +102,12 @@ struct Output {
     stderr: String,
 }
 
-/// Variables compose.yml interpolates (`${NAME...}`) plus compose's own `COMPOSE_*`. They are
-/// removed from the child's environment: compose prefers the process environment over `.env`, so
-/// a stray `POSTGRES_PASSWORD` in the app's environment would give Postgres a different password
-/// than the server reads from the mounted `.env`.
 fn interpolated_vars(compose: &str) -> Vec<String> {
     let mut vars: Vec<String> = Vec::new();
     let mut rest = compose;
     while let Some(i) = rest.find("${") {
         rest = &rest[i + 2..];
         let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-        // `$${VAR}` is an escaped dollar for the container's shell, but removing it is harmless
         if !name.is_empty() && !vars.contains(&name) {
             vars.push(name);
         }
@@ -162,12 +119,10 @@ async fn read_bounded<R: AsyncRead + Unpin>(reader: Option<R>) -> Vec<u8> {
     let Some(mut reader) = reader else { return Vec::new() };
     let mut buf = Vec::new();
     let _ = (&mut reader).take(MAX_OUTPUT).read_to_end(&mut buf).await;
-    // keep draining so the child never blocks on a full pipe
     let _ = tokio::io::copy(&mut reader, &mut tokio::io::sink()).await;
     buf
 }
 
-/// Run the CLI with a direct argv (no shell), stdin closed, `timeout`, bounded output.
 async fn run(bin: &Path, args: &[OsString], timeout: Duration) -> CommandResult<Output> {
     let mut cmd = tokio::process::Command::new(bin);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
@@ -208,7 +163,6 @@ async fn run(bin: &Path, args: &[OsString], timeout: Duration) -> CommandResult<
     }
 }
 
-/// The last non-empty lines of `text` (at most 600 characters), with every secret replaced.
 fn tail_redacted(text: &str, secrets: &[&str]) -> Option<String> {
     let mut clean = text.to_string();
     for s in secrets.iter().filter(|s| s.len() >= 8) {
@@ -223,7 +177,6 @@ fn tail_redacted(text: &str, secrets: &[&str]) -> Option<String> {
     Some(tail.chars().skip(skip).collect())
 }
 
-/// A compose project of this app: `docker compose -p <name> --project-directory <dir> -f <dir>/compose.yml`.
 pub struct Project {
     pub docker: PathBuf,
     pub dir: PathBuf,
@@ -248,14 +201,12 @@ impl Project {
     }
 }
 
-/// `Err(status)` when docker cannot be used right now (no compose plugin, engine not running).
 async fn check_engine(docker: &Path) -> Result<(), LocalServerStatus> {
     match run(docker, &["compose".into(), "version".into()], PROBE_TIMEOUT).await {
         Ok(o) if o.success => {}
         Ok(_) => return Err(LocalServerStatus::ComposeMissing),
         Err(e) => return Err(LocalServerStatus::Error { message: e.message().to_string() }),
     }
-    // `docker info` fails when the engine is down or its socket is not ours to use
     match run(docker, &["info".into(), "--format".into(), "{{.ServerVersion}}".into()], PROBE_TIMEOUT).await {
         Ok(o) if o.success => Ok(()),
         Ok(o) => Err(LocalServerStatus::DockerNotRunning { detail: tail_redacted(&o.stderr, &[]) }),
@@ -263,9 +214,6 @@ async fn check_engine(docker: &Path) -> Result<(), LocalServerStatus> {
     }
 }
 
-// .env
-
-/// `KEY=VALUE` lines of `.env` (comments and blank lines skipped, optional quotes removed).
 pub fn parse_env(text: &str) -> BTreeMap<String, String> {
     text.lines()
         .map(str::trim)
@@ -279,12 +227,10 @@ pub fn parse_env(text: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// What the app reads back from its `.env`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalEnv {
     pub port: u16,
     pub setup_token: Option<String>,
-    /// values masked in error text shown to the UI
     secrets: Vec<String>,
 }
 
@@ -315,19 +261,16 @@ pub fn local_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
-/// Same rule as the server's `HIVE_SETUP_TOKEN` validation (apps/server/src/core/config.ts).
 pub fn valid_setup_token(token: &str) -> bool {
     token.starts_with(SETUP_TOKEN_PREFIX) && token.len() >= SETUP_TOKEN_PREFIX.len() + 22 && token.len() <= 200
 }
 
-/// `bytes` random bytes as lowercase hex (plain characters: no quoting in `.env` or YAML).
 pub fn random_hex(bytes: usize) -> CommandResult<String> {
     let mut buf = vec![0u8; bytes];
     getrandom::fill(&mut buf).map_err(|e| CommandError::io(format!("no random numbers from the OS: {e}")))?;
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Contents of a new `.env` for a server on `127.0.0.1:<port>`.
 pub fn new_env_text(port: u16) -> CommandResult<String> {
     let postgres_password = random_hex(24)?;
     let session_secret = random_hex(32)?;
@@ -347,12 +290,10 @@ pub fn new_env_text(port: u16) -> CommandResult<String> {
     ))
 }
 
-/// The first port from `start` (up to [`PORT_SPAN`] further) that `is_free` accepts.
 pub fn pick_port(start: u16, is_free: impl Fn(u16) -> bool) -> Option<u16> {
     (0..=PORT_SPAN).filter_map(|i| start.checked_add(i)).find(|p| is_free(*p))
 }
 
-/// Nothing listens on 127.0.0.1:`port` (where compose publishes the server).
 pub fn port_is_free(port: u16) -> bool {
     std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
 }
@@ -367,8 +308,6 @@ fn create_private_dir(dir: &Path) -> CommandResult<()> {
     Ok(())
 }
 
-/// Read `.env`, or create it (mode 0600, never overwritten: `create_new`) with a port chosen by
-/// `pick`. Returns the env and whether it was created now.
 pub fn ensure_env(dir: &Path, pick: impl FnOnce() -> Option<u16>) -> CommandResult<(LocalEnv, bool)> {
     use std::io::Write;
     let path = dir.join(".env");
@@ -388,7 +327,6 @@ pub fn ensure_env(dir: &Path, pick: impl FnOnce() -> Option<u16>) -> CommandResu
     }
     let mut file = match opts.open(&path) {
         Ok(f) => f,
-        // a concurrent first start won the race: use its file
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok((LocalEnv::from_text(&std::fs::read_to_string(&path)?), false)),
         Err(e) => return Err(CommandError::io(format!("could not create {}: {e}", path.display()))),
     };
@@ -405,24 +343,18 @@ fn read_env(dir: &Path) -> CommandResult<Option<LocalEnv>> {
     }
 }
 
-// `docker compose ps --format json`
-
-/// One container of `docker compose ps --all --format json` (fields this module reads).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PsEntry {
     #[serde(rename = "Service", default)]
     pub service: String,
-    /// created, running, restarting, exited, paused, dead, removing
     #[serde(rename = "State", default)]
     pub state: String,
-    /// healthy, starting, unhealthy, or empty without a healthcheck
     #[serde(rename = "Health", default)]
     pub health: String,
     #[serde(rename = "ExitCode", default)]
     pub exit_code: i64,
 }
 
-/// Compose v2 prints one JSON object per line (since 2.21); older versions print one JSON array.
 pub fn parse_ps(stdout: &str) -> Result<Vec<PsEntry>, String> {
     let text = stdout.trim();
     if text.is_empty() {
@@ -438,7 +370,6 @@ pub fn parse_ps(stdout: &str) -> Result<Vec<PsEntry>, String> {
         .collect()
 }
 
-/// The status from the containers of the project (`starting`: a start is in progress).
 pub fn compute_status(entries: &[PsEntry], port: u16, starting: bool) -> LocalServerStatus {
     let url = local_url(port);
     let server = entries.iter().find(|e| e.service == SERVER_SERVICE);
@@ -459,7 +390,6 @@ pub fn compute_status(entries: &[PsEntry], port: u16, starting: bool) -> LocalSe
 }
 
 fn http_client() -> CommandResult<reqwest::Client> {
-    // loopback only, but reqwest is built with rustls and needs a crypto provider to build a client
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
@@ -487,12 +417,10 @@ async fn healthy(client: &reqwest::Client, port: u16) -> bool {
     get_json(client, &format!("{}/api/health", local_url(port))).await.is_some_and(|v| v.get("ok") == Some(&serde_json::Value::Bool(true)))
 }
 
-/// `GET /api/setup` → `needsSetup` (None when the server does not answer).
 async fn needs_setup(client: &reqwest::Client, port: u16) -> Option<bool> {
     get_json(client, &format!("{}/api/setup", local_url(port))).await?.get("needsSetup")?.as_bool()
 }
 
-/// The engine is usable and the project's `.env` exists: the project and its env.
 async fn open_project(dir: &Path) -> Result<(Project, LocalEnv), LocalServerStatus> {
     let Some(docker) = find_docker() else { return Err(LocalServerStatus::DockerMissing) };
     check_engine(&docker).await?;
@@ -510,8 +438,6 @@ async fn project_status(project: &Project, env: &LocalEnv, starting: bool) -> Lo
     match project.compose(&["ps", "--all", "--format", "json"], PS_TIMEOUT).await {
         Ok(o) if o.success => match parse_ps(&o.stdout) {
             Ok(entries) => match compute_status(&entries, env.port, starting) {
-                // compose marks the container healthy only after its first healthcheck interval
-                // (15 s); the server may answer before that
                 LocalServerStatus::Starting { url, port } if !starting => match http_client() {
                     Ok(client) if healthy(&client, port).await => LocalServerStatus::Running { url, port },
                     _ => LocalServerStatus::Starting { url, port },
@@ -533,10 +459,6 @@ pub async fn status(mgr: &LocalServerManager, dir: &Path) -> LocalServerStatus {
     }
 }
 
-/// Write compose.yml (and `.env` the first time), pull, `up -d`, wait for `/api/health`.
-/// Returns the status at the end: `running`, or `starting` / `unhealthy` when the server did not
-/// pass its healthcheck within [`HEALTH_WAIT`]. A missing or stopped Docker is a status, not an
-/// error.
 pub async fn start(mgr: &LocalServerManager, dir: &Path) -> CommandResult<LocalServerStatus> {
     start_project(mgr, dir, PROJECT).await
 }
@@ -559,7 +481,6 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
     let project = Project { docker, dir: dir.to_path_buf(), name: name.into() };
     let secrets = env.secret_refs();
 
-    // offline with the images already present is fine: `up` uses them
     let pull = project.compose(&["pull", "--quiet"], PULL_TIMEOUT).await;
     let pull_error = match pull {
         Ok(o) if o.success => None,
@@ -586,7 +507,6 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
             log::info!("local server: running on {}", env.url());
             return Ok(LocalServerStatus::Running { url: env.url(), port: env.port });
         }
-        // the server exited or keeps restarting: no point in waiting out the deadline
         if let LocalServerStatus::Unhealthy { detail, .. } = project_status(&project, &env, false).await {
             if detail.as_deref().is_some_and(|d| d.contains("stopped") || d.contains("restarting")) {
                 break;
@@ -598,7 +518,6 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
     Ok(project_status(&project, &env, false).await)
 }
 
-/// `docker compose stop` (containers and data are kept).
 pub async fn stop(mgr: &LocalServerManager, dir: &Path) -> CommandResult<LocalServerStatus> {
     stop_project(mgr, dir, PROJECT).await
 }
@@ -619,7 +538,6 @@ pub async fn stop_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> C
     Ok(project_status(&project, &env, false).await)
 }
 
-/// The setup token from `.env`, only while the server says it has no users yet (`needsSetup`).
 pub async fn setup_token(dir: &Path) -> CommandResult<Option<String>> {
     let Some(env) = read_env(dir)? else { return Ok(None) };
     let Some(token) = env.setup_token.clone() else { return Ok(None) };
@@ -706,7 +624,6 @@ mod tests {
         assert_eq!(pick_port(3000, |p| p >= 3003), Some(3003));
         assert_eq!(pick_port(3000, |_| false), None);
         assert_eq!(pick_port(u16::MAX, |_| true), Some(u16::MAX));
-        // a real port that is taken is skipped
         let taken = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = taken.local_addr().unwrap().port();
         assert!(!port_is_free(port));
@@ -742,13 +659,11 @@ mod tests {
             assert_eq!(std::fs::metadata(dir.join(".env")).unwrap().permissions().mode() & 0o777, 0o600);
         }
 
-        // a second start keeps the file (same secrets, same port) and does not pick a port
         let (again, created) = ensure_env(&dir, || panic!("must not pick a port again")).unwrap();
         assert!(!created);
         assert_eq!(again, env);
         assert_eq!(std::fs::read_to_string(dir.join(".env")).unwrap(), text);
 
-        // secrets are masked in error text
         let msg = format!("error: password {} rejected\n", vars["POSTGRES_PASSWORD"]);
         assert_eq!(tail_redacted(&msg, &env.secret_refs()).unwrap(), "error: password *** rejected");
         let _ = std::fs::remove_dir_all(&dir);
@@ -789,9 +704,6 @@ mod tests {
         }
     }
 
-    /// Real Docker, read only: prints what `status` says for a directory that was never set up
-    /// (`dockerMissing`, `dockerNotRunning` without access to the engine, otherwise `notSetUp`).
-    /// `cargo test real_status -- --ignored --nocapture`
     #[tokio::test]
     #[ignore = "needs a real docker CLI"]
     async fn real_status_of_a_new_directory() {
@@ -805,19 +717,12 @@ mod tests {
         ));
     }
 
-    /// Real Docker (not part of the normal test run). Needs a server image tagged
-    /// `ghcr.io/mateuszpalak/hive5-server:$HIVE_LOCAL_SERVER_IT_TAG` and a usable engine:
-    ///
-    /// `HIVE_LOCAL_SERVER_IT_TAG=plq526-it cargo test local_server -- --ignored --nocapture`
-    ///
-    /// Uses its own compose project and directory and removes both (`down -v`) at the end.
     #[tokio::test]
     #[ignore = "needs Docker and a locally built server image"]
     async fn real_docker_start_status_stop() {
         let tag = std::env::var("HIVE_LOCAL_SERVER_IT_TAG").expect("HIVE_LOCAL_SERVER_IT_TAG");
         let name = format!("hive5-local-it-{}", std::process::id());
         let dir = temp_dir("it");
-        // first start creates .env; point it at the test image before the containers exist
         let (env, _) = ensure_env(&dir, || pick_port(DEFAULT_PORT, port_is_free)).unwrap();
         let text = std::fs::read_to_string(dir.join(".env")).unwrap().replace("HIVE_IMAGE_TAG=latest", &format!("HIVE_IMAGE_TAG={tag}"));
         std::fs::write(dir.join(".env"), text).unwrap();
@@ -825,7 +730,6 @@ mod tests {
 
         let docker = find_docker().expect("docker");
         let project = Project { docker, dir: dir.clone(), name: name.clone() };
-        // in a task, so a failed assertion still reaches the cleanup below
         let run_dir = dir.clone();
         let run_name = name.clone();
         let result = tokio::spawn(async move {
@@ -842,7 +746,6 @@ mod tests {
             println!("stop -> {stopped:?}");
             assert_eq!(stopped, LocalServerStatus::Stopped { port: env.port });
             assert_eq!(setup_token(&dir).await.unwrap(), None, "no token while the server does not answer");
-            // the data survives a stop: a second start reuses .env and the volumes
             let again = start_project(&mgr, &dir, &name).await.unwrap();
             println!("start again -> {again:?}");
             assert_eq!(again, LocalServerStatus::Running { url: env.url(), port: env.port });

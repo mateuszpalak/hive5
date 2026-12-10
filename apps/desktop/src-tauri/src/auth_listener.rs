@@ -1,7 +1,3 @@
-//! One-shot loopback HTTP listener for the desktop Google login (RFC 8252 §7.3).
-//! The server redirects the system browser to http://127.0.0.1:<port>/auth/callback?code=…;
-//! we answer with a small page and forward the URL to the webview (`auth-callback` event).
-
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
@@ -48,7 +44,6 @@ pub fn start(app: AppHandle) -> CommandResult<u16> {
     Ok(port)
 }
 
-/// Returns the request path when it is the login callback (favicon & co. get a 404).
 fn handle(mut stream: TcpStream) -> Option<String> {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));

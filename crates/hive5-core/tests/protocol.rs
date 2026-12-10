@@ -1,6 +1,5 @@
-#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
-#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! Wire protocol: handshake, framing errors, subscriptions, replay, OpenRPC, CLI.
+#![cfg(unix)]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
@@ -53,10 +52,8 @@ async fn handshake_and_framing() {
     assert_eq!((m["id"].clone(), m["error"]["code"].clone()), (json!("x"), json!(-32601)));
     w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"session.get\",\"params\":{\"sessionId\":\"s_x\"}}\n").await.unwrap();
     assert_eq!(line(&mut r).await["error"]["data"]["reason"], "session_not_found");
-    // notifications from clients are ignored; the next request still works
     w.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"session.list\"}\n{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"session.list\"}\n").await.unwrap();
     assert_eq!(line(&mut r).await["id"], 6);
-    // a line over 8 MiB → error and close
     let big = vec![b'x'; 9 * 1024 * 1024];
     let _ = w.write_all(&big).await;
     let _ = w.write_all(b"\n").await;
@@ -76,7 +73,6 @@ async fn subscriptions_replay_and_unsubscribe() {
     let mut w = d.client().await;
     subscribe(&mut w, json!({"sessionIds": [sid], "types": ["agent.turn.finished"]})).await;
     wait_event(&mut w, T, |_| true).await;
-    // replay from 0 with a type filter
     let mut c2 = d.client().await;
     let r = c2.call("events.subscribe", json!({"fromSeq": 0, "sessionIds": [sid], "types": ["session.created", "agent.turn.finished"]})).await.unwrap();
     assert_eq!(r["replayed"], 2);
@@ -85,11 +81,9 @@ async fn subscriptions_replay_and_unsubscribe() {
     assert_eq!((a["type"].as_str(), b["type"].as_str()), (Some("session.created"), Some("agent.turn.finished")));
     assert!(b["seq"].as_u64().unwrap() <= r["headSeq"].as_u64().unwrap());
     let sub = r["subscriptionId"].as_str().unwrap().to_string();
-    // another connection cannot drop it
     let e = rpc_err(c.call("events.unsubscribe", json!({"subscriptionId": sub})).await);
     assert_eq!(e.reason, ErrorReason::SubscriptionNotFound);
     c2.call("events.unsubscribe", json!({"subscriptionId": sub})).await.unwrap();
-    // future seq → nothing replayed
     let r = c2.call("events.subscribe", json!({"fromSeq": 1_000_000})).await.unwrap();
     assert_eq!(r["replayed"], 0);
 }
@@ -125,7 +119,6 @@ async fn status_discover_and_cli() {
     let out = cli(&["kill", &id, "--remove"]);
     assert!(out.status.success());
 
-    // the connect bridge
     let mut child = Command::new(BIN)
         .arg("--socket")
         .arg(&d.socket)
@@ -148,7 +141,6 @@ async fn status_discover_and_cli() {
     let v: Value = serde_json::from_slice(out.stdout.split(|b| *b == b'\n').next().unwrap()).unwrap();
     assert_eq!(v["result"]["protocol"], 1);
 
-    // unreachable daemon → exit code 3
     let out = Command::new(BIN).args(["--socket", "/tmp/definitely-missing-hive5-core.sock", "status"]).output().unwrap();
     assert_eq!(out.status.code(), Some(3));
     let out = Command::new(BIN).arg("--version").output().unwrap();
@@ -158,12 +150,10 @@ async fn status_discover_and_cli() {
 #[tokio::test]
 async fn single_instance_and_background_start() {
     let d = TestDaemon::start().await;
-    // a second daemon on the same state dir exits 0 and prints the running socket
     let out = Command::new(BIN).args(["daemon", "--foreground", "--state-dir"]).arg(&d.state).arg("--socket").arg(&d.socket).output().unwrap();
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), d.socket.to_string_lossy());
 
-    // server start daemonizes, server stop stops
     let dir = tempfile::Builder::new().prefix("hc").tempdir_in("/tmp").unwrap();
     let state = dir.path().join("st");
     let sock = dir.path().join("b.sock");
@@ -201,14 +191,12 @@ async fn socket_permissions() {
     assert_eq!(std::fs::metadata(sdir.join("mcp.json")).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(std::fs::metadata(sdir.join("session.json")).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(std::fs::metadata(sdir.join("permission.sock")).unwrap().permissions().mode() & 0o777, 0o600);
-    // the permission socket can only ask: other methods are rejected
     let s = tokio::net::UnixStream::connect(sdir.join("permission.sock")).await.unwrap();
     let (r, mut w) = s.into_split();
     let mut r = BufReader::new(r);
     w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session.approve\",\"params\":{}}\n").await.unwrap();
     let m = line(&mut r).await;
     assert_eq!(m["error"]["code"], -32601);
-    // no turn running → deny
     w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"permission.request\",\"params\":{\"toolName\":\"Bash\",\"input\":{}}}\n").await.unwrap();
     let m = line(&mut r).await;
     assert_eq!(m["result"]["behavior"], "deny");
@@ -226,8 +214,6 @@ async fn checked_call(c: &mut hive5_core::client::Client, method: &str, params: 
     r
 }
 
-/// PLQ-424: what a real daemon sends matches the typed frames behind `schema/hive5-core.schema.json`
-/// (deserializes and serializes back unchanged: no missing, extra or renamed fields).
 #[tokio::test]
 async fn real_frames_conform_to_the_schema_types() {
     use hive5_core::protocol::{conform_frame, conform_result};
@@ -246,7 +232,6 @@ async fn real_frames_conform_to_the_schema_types() {
     )
     .await;
     let sid = started["session"]["id"].as_str().unwrap().to_string();
-    // agent turn with an approval: every notification frame on the watcher conforms
     let mut seen = std::collections::BTreeSet::new();
     let mut approved = false;
     let fut = async {
@@ -282,7 +267,6 @@ async fn real_frames_conform_to_the_schema_types() {
     checked_call(&mut c, "herdr.status", json!({})).await;
     checked_call(&mut c, "herdr.sessions", json!({})).await;
 
-    // terminal: attach, output, screen, resize, detach
     let term =
         checked_call(&mut c, "session.start", json!({"kind": "terminal", "cwd": d.workspace, "terminal": {"command": ["/bin/sh"], "cols": 80, "rows": 10}}))
             .await;
@@ -304,7 +288,6 @@ async fn real_frames_conform_to_the_schema_types() {
     checked_call(&mut c, "session.detach", json!({"attachmentId": att})).await;
     checked_call(&mut c, "session.kill", json!({"sessionId": tid, "signal": "KILL", "remove": true})).await;
 
-    // error frames, including one without an id; a client with another contract revision still connects
     let (mut r, mut wr) = raw(&d).await;
     wr.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session.list\"}\n").await.unwrap();
     conform_frame(&line(&mut r).await).unwrap();

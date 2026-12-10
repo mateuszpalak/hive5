@@ -1,5 +1,3 @@
-//! State-dir file helpers: atomic JSON writes, private directories and files.
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
@@ -10,7 +8,6 @@ use serde::Serialize;
 #[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
-/// Create a directory (and parents) with mode 0700 (the leaf; parents keep the umask default).
 pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)?;
     #[cfg(unix)]
@@ -18,9 +15,6 @@ pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// A private directory in a shared location (e.g. `/tmp/hive5-core-<uid>`): created 0700 when
-/// missing, and only accepted when it is a real directory (no symlink) owned by the daemon's euid
-/// with no group/other access; another local user who created it first cannot plant sockets.
 pub fn ensure_owned_private_dir(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
@@ -47,7 +41,6 @@ pub fn ensure_owned_private_dir(path: &Path) -> io::Result<()> {
     ensure_private_dir(path)
 }
 
-/// Is `path` a regular file (not a symlink) owned by the daemon's euid without group/other access?
 pub fn is_trusted_private_file(path: &Path) -> bool {
     #[cfg(unix)]
     {
@@ -67,7 +60,6 @@ pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
     Ok(())
 }
 
-/// Write bytes atomically: `<path>.tmp` + fsync + rename, with the given file mode.
 pub fn write_atomic(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     let tmp = path.with_extension(format!("{}tmp", path.extension().map(|e| format!("{}.", e.to_string_lossy())).unwrap_or_default()));
     {
@@ -93,7 +85,6 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T, mode: u32) -> io:
     write_atomic(path, &bytes, mode)
 }
 
-/// Read JSON; `Ok(None)` when the file does not exist.
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
@@ -102,7 +93,6 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     }
 }
 
-/// Open a file for appending (created with the given mode).
 pub fn open_append(path: &Path, mode: u32) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.append(true).create(true);
@@ -113,12 +103,10 @@ pub fn open_append(path: &Path, mode: u32) -> io::Result<File> {
     opts.open(path)
 }
 
-/// Write a private (0600) file non-atomically (secrets that are rewritten rarely use write_atomic).
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_atomic(path, bytes, 0o600)
 }
 
-/// Rotate `path` → `path.1` when it is larger than `max` bytes (keeps one old file).
 pub fn rotate_if_larger(path: &Path, max: u64) -> io::Result<bool> {
     match fs::metadata(path) {
         Ok(m) if m.len() > max => {

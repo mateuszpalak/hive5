@@ -1,7 +1,5 @@
-#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
-#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! PLQ-550: the per-session egress proxy end to end (daemon binary + fake claude). No external
-//! network: every request here is refused before the proxy resolves or connects anything.
+#![cfg(unix)]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
@@ -32,7 +30,6 @@ async fn proxy_mode_sets_the_proxy_variables_and_reports_refusals() {
     let d = TestDaemon::start().await;
     let mut c = d.client().await;
     subscribe(&mut c, json!({"types": ["agent.turn.finished", "agent.event"]})).await;
-    // a client-supplied proxy variable never wins over the session's egress proxy
     let r = c
         .call(
             "session.start",
@@ -52,7 +49,6 @@ async fn proxy_mode_sets_the_proxy_variables_and_reports_refusals() {
     let addr = https.strip_prefix("http://127.0.0.1:").map(|p| format!("127.0.0.1:{p}")).unwrap_or_else(|| panic!("HTTPS_PROXY = {https}"));
     assert_eq!(ask(&mut c, &sid, "env:ALL_PROXY").await, format!("socks5h://{addr}"));
     assert_eq!(ask(&mut c, &sid, "env:NO_PROXY").await, "localhost,127.0.0.1,::1");
-    // the unix socket next to the session's other sockets
     assert!(std::fs::read_dir(d.state.join("sessions").join(&sid)).unwrap().flatten().any(|e| e.file_name() == "egress.sock"));
 
     let r = roundtrip(&addr, b"CONNECT exfil.example:443 HTTP/1.1\r\nHost: exfil.example:443\r\n\r\n").await;
@@ -69,7 +65,6 @@ async fn proxy_mode_sets_the_proxy_variables_and_reports_refusals() {
     assert_eq!(notices[1], "Network: blocked a connection to 169.254.169.254:80 (not on the network allowlist).");
     assert!(notices.iter().all(|n| !n.contains("s3cr3t") && !n.contains("meta-data")), "no path, query or headers in events: {notices:?}");
 
-    // the proxy stops with the session
     c.call("session.kill", json!({"sessionId": sid})).await.unwrap();
     let mut closed = false;
     for _ in 0..50 {
@@ -95,7 +90,6 @@ async fn default_and_direct_sessions_get_no_proxy() {
         let all = ask(&mut c, &sid, "env:ALL_PROXY").await;
         assert!(!all.starts_with("socks5h://127.0.0.1:"), "{isolation}: ALL_PROXY = {all}");
     }
-    // a bad allowlist is refused up front
     let e = rpc_err(
         c.call(
             "session.start",
@@ -131,7 +125,6 @@ async fn the_proxy_comes_back_after_a_daemon_restart() {
     let after = ask(&mut c, &sid, "env:HTTPS_PROXY").await;
     assert!(after.starts_with("http://127.0.0.1:"), "{after}");
     let addr = after.trim_start_matches("http://").to_string();
-    // the restarted proxy answers (and still refuses what is not allowed)
     let r = roundtrip(&addr, b"CONNECT exfil.example:443 HTTP/1.1\r\n\r\n").await;
     assert!(r.starts_with("HTTP/1.1 403"), "{before} -> {after}: {r}");
     let e = wait_event(&mut c, T, |e| is(e, "agent.event", &sid) && e["data"]["event"]["type"] == "thinking").await;

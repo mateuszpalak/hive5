@@ -1,7 +1,3 @@
-//! Tray icon with unread counter (tooltip everywhere, title next to the icon on macOS) and the macOS
-//! app menu. Both follow the app language (`i18n.rs`, PLQ-485): built in English at startup and
-//! rebuilt by [`apply_locale`] when the web app reports its language.
-
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
@@ -36,13 +32,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 crate::show_main_window(tray.app_handle());
             }
         });
-    // macOS: a monochrome template image (PLQ-492), so the menu bar tints it for light / dark and the
-    // highlight state like every other menu-bar icon. Rendered by `apps/desktop/scripts/tray-icon.sh`.
     #[cfg(target_os = "macos")]
     {
         tray = tray.icon(tauri::include_image!("icons/tray/macos-template.png")).icon_as_template(true);
     }
-    // Windows / Linux keep the coloured app icon.
     #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
@@ -62,7 +55,6 @@ pub fn set_unread(app: &AppHandle, count: u32) {
     }
 }
 
-/// Rebuild the tray menu, the tooltip and (macOS) the app menu in the current language.
 pub fn apply_locale(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<ShellLocale>();
     let s = state.strings();
@@ -75,9 +67,6 @@ pub fn apply_locale(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The macOS app menu: Tauri's default menu (`Menu::default`), with every label from the string
-/// table. The Edit items keep their native selectors, so copy / paste shortcuts keep working in the
-/// webview. Linux and Windows have no app menu (the window has none).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn app_menu(app: &AppHandle, s: &Strings) -> tauri::Result<Menu<tauri::Wry>> {
     let pkg = app.package_info();
@@ -122,7 +111,6 @@ pub fn app_menu(app: &AppHandle, s: &Strings) -> tauri::Result<Menu<tauri::Wry>>
         ],
     )?;
     let view = Submenu::with_items(app, s.menu_view, true, &[&PredefinedMenuItem::fullscreen(app, Some(s.menu_fullscreen))?])?;
-    // the fixed ids make macOS treat these as the Window and Help menus (window list, help search)
     let window = Submenu::with_id_and_items(
         app,
         WINDOW_SUBMENU_ID,

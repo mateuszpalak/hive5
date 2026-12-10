@@ -1,18 +1,3 @@
-//! Every Tauri command the webview can invoke (PLQ-423).
-//!
-//! - One command per intent with typed arguments and results; there is no generic passthrough to
-//!   the daemon. Each hive5-core method the UI uses has its own `core_*` command, and the daemon
-//!   connection only sends [`crate::core::Method`]s.
-//! - Every command returns `Result<_, CommandError>` (`error.rs`), a tagged union the web UI
-//!   handles exhaustively.
-//! - [`builder`] collects them for both the invoke handler and the TypeScript bindings
-//!   (`apps/web/src/platform/bindings.ts`); the `bindings_are_up_to_date` test fails when the
-//!   committed file differs from what these signatures generate. Regenerate with
-//!   `npm run desktop:bindings`.
-//!
-//! Mobile builds have no daemon, keychain or updater: those commands answer
-//! `CommandError::Unsupported` / `CoreUnavailable` (or an empty result where the UI expects one).
-
 use tauri::{AppHandle, Manager};
 
 use crate::error::{CommandError, CommandResult};
@@ -74,8 +59,6 @@ pub fn secure_delete(key: SecureKey) -> CommandResult<()> {
     }
 }
 
-/// Start a one-shot HTTP listener on 127.0.0.1 for the Google login redirect; returns its port.
-/// The callback URL is emitted to the webview as the `auth-callback` event.
 #[tauri::command]
 #[specta::specta]
 pub fn start_auth_listener(app: AppHandle) -> CommandResult<u16> {
@@ -88,16 +71,12 @@ pub fn start_auth_listener(app: AppHandle) -> CommandResult<u16> {
     }
 }
 
-/// Open a link outside the app (system browser / mail client): `https:`, `mailto:`, and plain
-/// `http:` only for loopback or the configured server (see `webview_guard::external_open_allowed`).
 #[tauri::command]
 #[specta::specta]
 pub fn open_external(app: AppHandle, url: String) -> CommandResult<()> {
     crate::webview_guard::open_external(&app, &url)
 }
 
-/// Check that an address is a Hive5 server (`GET /auth/config`) before the UI saves it; the
-/// webview's CSP only reaches the server it is already configured for.
 #[tauri::command]
 #[specta::specta]
 pub async fn probe_server(url: String) -> CommandResult<()> {
@@ -110,7 +89,6 @@ pub async fn probe_server(url: String) -> CommandResult<()> {
     }
 }
 
-/// Unread counter → tray tooltip/title (the dock/taskbar badge is set from JS).
 #[tauri::command]
 #[specta::specta]
 pub fn set_unread(app: AppHandle, count: u32) -> CommandResult<()> {
@@ -121,23 +99,15 @@ pub fn set_unread(app: AppHandle, count: u32) -> CommandResult<()> {
     Ok(())
 }
 
-/// The app language the web app resolved (`UserSettings.locale`, 'system' already resolved):
-/// rebuilds the tray menu, the unread tooltip and the macOS app menu in it (`i18n.rs`, PLQ-485).
-/// Sent when the web app loads and whenever the language changes; English until then.
 #[tauri::command]
 #[specta::specta]
 pub fn set_locale(app: AppHandle, locale: crate::i18n::AppLocale) -> CommandResult<()> {
     app.state::<crate::i18n::ShellLocale>().set(locale);
-    // Always rebuilt, not only on a change: the web app sends only real changes, and when a
-    // rebuild fails it resends the same language, which must retry the rebuild.
     #[cfg(desktop)]
     crate::tray::apply_locale(&app).map_err(|e| CommandError::io(e.to_string()))?;
     Ok(())
 }
 
-/// The web side has painted the startup splash (or, without a splash, the app): show the main
-/// window, which was kept hidden / invisible until its first frame was ready (`startup.rs`,
-/// PLQ-469). Idempotent: later calls only log.
 #[tauri::command]
 #[specta::specta]
 pub fn app_window_reveal(app: AppHandle, source: crate::startup::RevealSource) -> CommandResult<()> {
@@ -145,7 +115,6 @@ pub fn app_window_reveal(app: AppHandle, source: crate::startup::RevealSource) -
     Ok(())
 }
 
-/// Daemon availability, connection, version and the app's core settings.
 #[tauri::command]
 #[specta::specta]
 pub async fn core_info(app: AppHandle) -> CommandResult<CoreInfo> {
@@ -168,7 +137,6 @@ pub async fn core_info(app: AppHandle) -> CommandResult<CoreInfo> {
     }
 }
 
-/// Connect to (or start) the local daemon.
 #[tauri::command]
 #[specta::specta]
 pub async fn core_start(app: AppHandle) -> CommandResult<()> {
@@ -181,7 +149,6 @@ pub async fn core_start(app: AppHandle) -> CommandResult<()> {
     }
 }
 
-/// Stop the local daemon (`drain` = let running agent turns finish; default on).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_stop(app: AppHandle, drain: Option<bool>) -> CommandResult<()> {
@@ -194,7 +161,6 @@ pub async fn core_stop(app: AppHandle, drain: Option<bool>) -> CommandResult<()>
     }
 }
 
-/// "Keep running in the background after closing the app".
 #[tauri::command]
 #[specta::specta]
 pub fn core_set_keep_running(app: AppHandle, keep: bool) -> CommandResult<()> {
@@ -211,7 +177,6 @@ pub fn core_set_keep_running(app: AppHandle, keep: bool) -> CommandResult<()> {
     }
 }
 
-/// Runner mode state of the local daemon (`runner.status`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_runner_status(app: AppHandle) -> CommandResult<CoreRunnerInfo> {
@@ -224,7 +189,6 @@ pub async fn core_runner_status(app: AppHandle) -> CommandResult<CoreRunnerInfo>
     }
 }
 
-/// Start/refresh the device runner; a new device token is stored in the OS keychain first.
 #[tauri::command]
 #[specta::specta]
 pub async fn core_runner_configure(app: AppHandle, input: RunnerConfigureInput) -> CommandResult<CoreRunnerInfo> {
@@ -237,7 +201,6 @@ pub async fn core_runner_configure(app: AppHandle, input: RunnerConfigureInput) 
     }
 }
 
-/// Stop sharing this device (`forget` also removes the device token from the keychain).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_runner_disable(app: AppHandle, forget: Option<bool>) -> CommandResult<CoreRunnerInfo> {
@@ -250,7 +213,6 @@ pub async fn core_runner_disable(app: AppHandle, forget: Option<bool>) -> Comman
     }
 }
 
-/// Is a device token stored in the keychain?
 #[tauri::command]
 #[specta::specta]
 pub fn core_runner_paired() -> CommandResult<bool> {
@@ -260,7 +222,6 @@ pub fn core_runner_paired() -> CommandResult<bool> {
     Ok(false)
 }
 
-/// herdr integration on this computer: the herdr found, counts, last error (`herdr.status`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_herdr_status(app: AppHandle) -> CommandResult<LocalHerdrStatus> {
@@ -273,7 +234,6 @@ pub async fn core_herdr_status(app: AppHandle) -> CommandResult<LocalHerdrStatus
     }
 }
 
-/// Local herdr opt-in, used when the server cannot store the device setting (`herdr.configure`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_herdr_configure(app: AppHandle, settings: DeviceHerdrSettings) -> CommandResult<LocalHerdrStatus> {
@@ -286,7 +246,6 @@ pub async fn core_herdr_configure(app: AppHandle, settings: DeviceHerdrSettings)
     }
 }
 
-/// Sessions of the local daemon (`session.list`; exited ones only with `includeExited`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_session_list(app: AppHandle, include_exited: Option<bool>) -> CommandResult<Vec<LocalCoreSession>> {
@@ -299,7 +258,6 @@ pub async fn core_session_list(app: AppHandle, include_exited: Option<bool>) -> 
     }
 }
 
-/// Transcript (markdown) of an agent session, or the screen of a terminal (`session.read`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_session_transcript(app: AppHandle, session_id: String) -> CommandResult<String> {
@@ -312,8 +270,6 @@ pub async fn core_session_transcript(app: AppHandle, session_id: String) -> Comm
     }
 }
 
-/// A person's answer to a tool approval of a local session (`session.approve`, decided by the
-/// desktop user).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_session_approve(app: AppHandle, session_id: String, request_id: String, decision: ApprovalDecision) -> CommandResult<LocalCoreSession> {
@@ -326,8 +282,6 @@ pub async fn core_session_approve(app: AppHandle, session_id: String, request_id
     }
 }
 
-/// Live attachment (`session.attach`): `observe` only watches, `control` may type; `force` takes
-/// control over from whoever has it (they get `core://detached`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_session_attach(app: AppHandle, session_id: String, mode: AttachMode, force: bool) -> CommandResult<CoreAttachment> {
@@ -340,7 +294,6 @@ pub async fn core_session_attach(app: AppHandle, session_id: String, mode: Attac
     }
 }
 
-/// End an attachment (`session.detach`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_session_detach(app: AppHandle, attachment_id: String) -> CommandResult<()> {
@@ -353,7 +306,6 @@ pub async fn core_session_detach(app: AppHandle, attachment_id: String) -> Comma
     }
 }
 
-/// New terminal (default shell) in a mapped local project directory (`session.start`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_terminal_start(app: AppHandle, input: TerminalStartInput) -> CommandResult<LocalCoreSession> {
@@ -366,7 +318,6 @@ pub async fn core_terminal_start(app: AppHandle, input: TerminalStartInput) -> C
     }
 }
 
-/// Keystrokes for a terminal (`terminal.input`; only the controller may type).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_terminal_input(app: AppHandle, session_id: String, data: String) -> CommandResult<()> {
@@ -379,7 +330,6 @@ pub async fn core_terminal_input(app: AppHandle, session_id: String, data: Strin
     }
 }
 
-/// Resize a terminal's PTY (`terminal.resize`).
 #[tauri::command]
 #[specta::specta]
 pub async fn core_terminal_resize(app: AppHandle, session_id: String, cols: u16, rows: u16) -> CommandResult<()> {
@@ -392,7 +342,6 @@ pub async fn core_terminal_resize(app: AppHandle, session_id: String, cols: u16,
     }
 }
 
-/// Local Claude Code login of this computer (`claude auth status --json`).
 #[tauri::command]
 #[specta::specta]
 pub async fn claude_status() -> CommandResult<LocalClaudeStatus> {
@@ -402,11 +351,6 @@ pub async fn claude_status() -> CommandResult<LocalClaudeStatus> {
     Ok(LocalClaudeStatus { error: Some(NO_CORE.into()), ..Default::default() })
 }
 
-/// "Log in to Claude" on this computer (PLQ-587): runs the fixed argv `claude auth login` of the
-/// local Claude Code CLI (found like `claude_status`), which opens the system browser. Resolves
-/// when the CLI exits (5 minutes at most) with the fresh `claude auth status`, after asking a
-/// running Hive5 Core to report the login to the server (`providers.report`). The webview passes
-/// no argument: this is not a shell channel.
 #[tauri::command]
 #[specta::specta]
 pub async fn claude_login(app: AppHandle) -> CommandResult<LocalClaudeStatus> {
@@ -423,7 +367,6 @@ pub async fn claude_login(app: AppHandle) -> CommandResult<LocalClaudeStatus> {
     }
 }
 
-/// Stop a running `claude_login`; false when none runs.
 #[tauri::command]
 #[specta::specta]
 pub fn claude_login_cancel() -> CommandResult<bool> {
@@ -433,7 +376,6 @@ pub fn claude_login_cancel() -> CommandResult<bool> {
     Ok(false)
 }
 
-/// Folder picker (project → local repository). Returns null when cancelled.
 #[tauri::command]
 #[specta::specta]
 pub async fn pick_folder(app: AppHandle, title: Option<String>) -> CommandResult<Option<String>> {
@@ -441,7 +383,6 @@ pub async fn pick_folder(app: AppHandle, title: Option<String>) -> CommandResult
     {
         use tauri_plugin_dialog::DialogExt;
         let (tx, rx) = tokio::sync::oneshot::channel();
-        // the web app passes a title in its language; without one, the shell's own default
         let title = title.unwrap_or_else(|| app.state::<crate::i18n::ShellLocale>().strings().pick_folder.to_owned());
         let dialog = app.dialog().file().set_title(title);
         dialog.pick_folder(move |folder| {
@@ -456,7 +397,6 @@ pub async fn pick_folder(app: AppHandle, title: Option<String>) -> CommandResult
     }
 }
 
-/// Check that a path is a local git repository (project mapping).
 #[tauri::command]
 #[specta::specta]
 pub fn check_repo_path(path: String) -> CommandResult<()> {
@@ -469,7 +409,6 @@ pub fn check_repo_path(path: String) -> CommandResult<()> {
     }
 }
 
-/// CPU, RAM and battery of this computer for the status bar (polled while the window is visible).
 #[tauri::command]
 #[specta::specta]
 pub async fn host_metrics() -> CommandResult<HostMetrics> {
@@ -479,7 +418,6 @@ pub async fn host_metrics() -> CommandResult<HostMetrics> {
     unsupported("Computer load")
 }
 
-/// Name and OS of this computer (prefills the device name when pairing).
 #[tauri::command]
 #[specta::specta]
 pub fn device_info() -> CommandResult<LocalDeviceInfo> {
@@ -503,7 +441,6 @@ fn hostname() -> Option<String> {
     std::process::Command::new("hostname").output().ok().and_then(|o| clean(String::from_utf8_lossy(&o.stdout).into_owned()))
 }
 
-/// State of the Hive5 server this app runs on this computer through Docker (`local_server.rs`).
 #[tauri::command]
 #[specta::specta]
 pub async fn local_server_status(app: AppHandle) -> CommandResult<LocalServerStatus> {
@@ -519,10 +456,6 @@ pub async fn local_server_status(app: AppHandle) -> CommandResult<LocalServerSta
     }
 }
 
-/// Start the local server: compose file and (first time) `.env` with fresh secrets and a free
-/// port, `docker compose pull` / `up -d`, then wait for its healthcheck. Returns the status after
-/// that (`running`, or `starting` / `unhealthy` when the healthcheck did not pass in time; a
-/// missing or stopped Docker is a status too).
 #[tauri::command]
 #[specta::specta]
 pub async fn local_server_start(app: AppHandle) -> CommandResult<LocalServerStatus> {
@@ -538,7 +471,6 @@ pub async fn local_server_start(app: AppHandle) -> CommandResult<LocalServerStat
     }
 }
 
-/// Stop the local server's containers (`docker compose stop`); its data is kept.
 #[tauri::command]
 #[specta::specta]
 pub async fn local_server_stop(app: AppHandle) -> CommandResult<LocalServerStatus> {
@@ -554,8 +486,6 @@ pub async fn local_server_stop(app: AppHandle) -> CommandResult<LocalServerStatu
     }
 }
 
-/// The local server's one-time setup token, only while it has no users yet (`GET /api/setup`
-/// says `needsSetup`); null otherwise. For the first-run wizard (PLQ-527); never logged.
 #[tauri::command]
 #[specta::specta]
 pub async fn local_server_setup_token(app: AppHandle) -> CommandResult<Option<String>> {
@@ -571,8 +501,6 @@ pub async fn local_server_setup_token(app: AppHandle) -> CommandResult<Option<St
     }
 }
 
-/// The local Tailscale client's view of the tailnet (`tailscale status --json`). A missing CLI is
-/// `installed: false`, a stopped daemon `running: false`: neither is an error.
 #[tauri::command]
 #[specta::specta]
 pub async fn tailscale_status() -> CommandResult<TailscaleStatus> {
@@ -584,8 +512,6 @@ pub async fn tailscale_status() -> CommandResult<TailscaleStatus> {
     }
 }
 
-/// Scan the host keys of `host` (`[user@]host[:port]`), say whether one is trusted (the app's
-/// known_hosts, or the user's `~/.ssh/known_hosts`) and, for a trusted host, whether key login works.
 #[tauri::command]
 #[specta::specta]
 pub async fn vps_probe(app: AppHandle, host: String) -> CommandResult<VpsProbe> {
@@ -601,8 +527,6 @@ pub async fn vps_probe(app: AppHandle, host: String) -> CommandResult<VpsProbe> 
     }
 }
 
-/// Trust the host key with the `fingerprint` (`SHA256:...`) the user confirmed: the keys are
-/// scanned again and only the matching one is written to the app's known_hosts.
 #[tauri::command]
 #[specta::specta]
 pub async fn vps_trust_host(app: AppHandle, host: String, fingerprint: String) -> CommandResult<VpsHostKey> {
@@ -618,9 +542,6 @@ pub async fn vps_trust_host(app: AppHandle, host: String, fingerprint: String) -
     }
 }
 
-/// Install the Hive5 runner on `host` over ssh with the server's install `args`. Progress goes to
-/// the `vps://install` event (tagged with `install_id`); `vps_install_cancel` stops it. Resolves
-/// when the installer finished; failures are `CommandError::Vps` with a closed `code`.
 #[tauri::command]
 #[specta::specta]
 pub async fn vps_install_runner(app: AppHandle, host: String, install_id: String, args: VpsInstallArgs) -> CommandResult<VpsInstallResult> {
@@ -641,7 +562,6 @@ pub async fn vps_install_runner(app: AppHandle, host: String, install_id: String
     }
 }
 
-/// Cancel the running install `install_id` (kills the local ssh); false when it is not running.
 #[tauri::command]
 #[specta::specta]
 pub fn vps_install_cancel(app: AppHandle, install_id: String) -> CommandResult<bool> {
@@ -654,12 +574,6 @@ pub fn vps_install_cancel(app: AppHandle, install_id: String) -> CommandResult<b
     }
 }
 
-/// Read the one-time setup token of the Hive5 server on `host` over ssh (PLQ-585): its host key
-/// must be trusted already (`vps_probe` / `vps_trust_host`). Runs the fixed `server.sh
-/// --print-setup-token` (the copy bundled with the app, sent on stdin), optionally `--dir` an install
-/// directory. Resolves with the token only while the server still needs its first admin; the token
-/// is for the first-admin form only (never shown, copied or logged). Failures are
-/// `CommandError::Vps` (`alreadySetUp`, `noHive5Server`, `severalServers`, `sudoPasswordRequired`, ...).
 #[tauri::command]
 #[specta::specta]
 pub async fn vps_read_setup_token(app: AppHandle, host: String, dir: Option<String>) -> CommandResult<String> {
@@ -675,14 +589,6 @@ pub async fn vps_read_setup_token(app: AppHandle, host: String, dir: Option<Stri
     }
 }
 
-/// Install the Hive5 server on `host` over ssh (PLQ-588, D64): its host key must be trusted
-/// already (`vps_probe` / `vps_trust_host`). Runs the bundled `server.sh` with the bundled
-/// `compose.yml` (sent over ssh, nothing downloaded from hive5.run) and publishes the server at
-/// `args.publicUrl`, or on the tailnet with `tailscale serve` when there is none. Progress goes to
-/// the `vps://install` event like a runner install (`vps_install_cancel` stops it). Resolves with
-/// the address the app connects to; the setup token stays on the host (read it with
-/// `vps_read_setup_token`). Failures are `CommandError::Vps` (`sudoPasswordRequired`,
-/// `dockerMissing`, `tailscaleHttpsDisabled`, ...).
 #[tauri::command]
 #[specta::specta]
 pub async fn vps_install_server(app: AppHandle, host: String, install_id: String, args: VpsServerInstallArgs) -> CommandResult<VpsServerInstallResult> {
@@ -703,8 +609,6 @@ pub async fn vps_install_server(app: AppHandle, host: String, install_id: String
     }
 }
 
-/// Check for an app update through the configured Hive5 server (or the build-time endpoint).
-/// Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
 #[tauri::command]
 #[specta::specta]
 pub async fn app_update_check(app: AppHandle, server_url: String, channel: Option<UpdateChannel>) -> CommandResult<Option<AppUpdateInfo>> {
@@ -717,7 +621,6 @@ pub async fn app_update_check(app: AppHandle, server_url: String, channel: Optio
     }
 }
 
-/// Download and install the update found by the last `app_update_check` (signature-verified).
 #[tauri::command]
 #[specta::specta]
 pub async fn app_update_install(app: AppHandle) -> CommandResult<()> {
@@ -730,8 +633,6 @@ pub async fn app_update_install(app: AppHandle) -> CommandResult<()> {
     }
 }
 
-/// All commands, for the invoke handler and the TypeScript bindings. A command missing here is
-/// neither callable nor typed.
 pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
@@ -783,14 +684,9 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             app_update_check,
             app_update_install,
         ])
-        // commands resolve to `{ status: "ok", data } | { status: "error", error: CommandError }`;
-        // the platform layer (apps/web/src/platform/commands.ts) unwraps them. Serde phases stay
-        // on: results are typed `<Type>_Serialize` (what Rust sends), arguments
-        // `<Type>_Deserialize` (what Rust accepts, optional fields included).
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
-/// Where the generated bindings are committed, relative to this crate.
 #[cfg(test)]
 const BINDINGS: &str = "../../web/src/platform/bindings.ts";
 
@@ -808,8 +704,6 @@ mod tests {
         builder().export(specta_typescript::Typescript::default().header(BINDINGS_HEADER), path).unwrap();
     }
 
-    /// `UPDATE_BINDINGS=1 cargo test bindings` rewrites the committed file; otherwise any
-    /// difference between the commands and the file fails the test.
     #[test]
     fn bindings_are_up_to_date() {
         let committed = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(BINDINGS);
