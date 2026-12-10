@@ -47,6 +47,7 @@ import type { Decision } from './decisions.ts';
 import type { ThreadSubscription } from './chat-v3.ts';
 import type { AgentActivityRow, AgentTurnUsage } from './agents-v3.ts';
 import type { CanvasDocument } from './canvas.ts';
+import type { ChannelPinView } from './channel-templates.ts';
 import type { GateRulesCard } from './gates.ts';
 import type { ChannelNotificationLevel } from './domain.ts';
 import { modulesOffSchema, type ModuleState } from './org-modules.ts';
@@ -169,6 +170,7 @@ export interface HiveEventMap {
   'agent.activity.row': { runId: Id; agentId: Id; row: AgentActivityRow };
   'agent.usage.recorded': { usage: AgentTurnUsage };
   'canvas.updated': { canvas: CanvasDocument };
+  'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
   'workflow.gate.rules.changed': { runId: Id; nodeId: string; card: GateRulesCard };
   'inbox.changed': { userId: Id; conversationId?: string };
   'features.changed': { orgId: Id; featureId: string; enabled: boolean };
