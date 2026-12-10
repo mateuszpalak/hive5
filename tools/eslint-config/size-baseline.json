@@ -247,7 +247,7 @@
     }
   },
   "apps/server/src/modules/workflows/engine.ts": {
-    "lines": 1817,
+    "lines": 1807,
     "functions": {
       "WorkflowEngine.#completeLocked": 144,
       "WorkflowEngine.#completeLocked > this.#ctx.db.begin()": 135,

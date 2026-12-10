@@ -7,7 +7,7 @@ import { CatalogIndex, dependenciesOf, loadCatalog, type CatalogVersion } from '
 import { automationFileSchema, buildSkillMd, parseFrontmatterDoc, toWorkflowGraph, validateSkillMd, workflowFileSchema } from './formats.ts';
 import { hashFiles } from './hash.ts';
 import { changelogSince, dependentsOf, orphans, planInstall, ResolveError } from './resolver.ts';
-import { createSecretBox, publicSettings, revealSettings } from './secrets.ts';
+import { marketplaceSecretBox, publicSettings, revealSettings } from './secrets.ts';
 import { createFixture, type Fixture } from './test-fixtures.ts';
 import { matchesQuery } from './service.ts';
 
@@ -199,7 +199,7 @@ describe('hash & secrets', () => {
   });
 
   it('encrypts secrets and hides them from public settings', () => {
-    const box = createSecretBox('a'.repeat(40));
+    const box = marketplaceSecretBox('a'.repeat(40));
     const enc = box.encrypt('tajne');
     expect(enc.$enc).not.toContain('tajne');
     expect(box.decrypt(enc)).toBe('tajne');
@@ -207,8 +207,15 @@ describe('hash & secrets', () => {
     expect(publicSettings(stored)).toEqual({ settings: { owner: 'acme' }, secretsSet: ['token'] });
     expect(revealSettings(box, stored)).toEqual({ token: 'tajne', owner: 'acme' });
     const errors: string[] = [];
-    expect(revealSettings(createSecretBox('b'.repeat(40)), stored, (k) => errors.push(k))).toEqual({ owner: 'acme' });
+    expect(revealSettings(marketplaceSecretBox('b'.repeat(40)), stored, (k) => errors.push(k))).toEqual({ owner: 'acme' });
     expect(errors).toEqual(['token']);
+  });
+});
+
+describe('stored marketplace secrets', () => {
+  it('decrypts a setting stored by the pre-PLQ-649 code', () => {
+    const stored = { token: { $enc: 'v1.mCRSfoS2afPZNBYt.JD2PPDwWrkGiLKM6BnWasg.GW38EtDUF91XVBL5xy7iGBZT8bVnXw' } };
+    expect(revealSettings(marketplaceSecretBox('stored-ciphertext-fixture-secret-0123456789'), stored)).toEqual({ token: 'ghp_marketplace-secret' });
   });
 });
 
