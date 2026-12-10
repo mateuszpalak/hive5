@@ -66,9 +66,8 @@
     }
   },
   "apps/server/src/modules/agents/runner.ts": {
-    "lines": 2166,
+    "lines": 1325,
     "functions": {
-      "RunManager.#executeOnCore": 127,
       "RunManager.start": 131
     }
   },
