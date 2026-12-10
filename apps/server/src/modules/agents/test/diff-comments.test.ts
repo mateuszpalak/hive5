@@ -89,6 +89,8 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   t.services.provide('tasks', fakeTasks);
+  t.services.provide('chatTasks', fakeTasks);
+  t.services.provide('agentTasks', fakeTasks);
   owner = await t.login('owner@example.com', 'Ola Owner');
   member = await t.login('jan@example.com', 'Jan Reviewer');
   const project = await api<{ project: { id: string; orgId: string } }>('POST', '/api/projects', owner.token, { name: 'Shop', settings: { repoPath: repo, defaultBranch: 'main' } });

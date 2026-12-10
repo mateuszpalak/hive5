@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { ArrowDown, CheckCheck, Hash, Lock, MessageSquare, MessageSquareText, Users } from 'lucide-react';
-import type { Id, Mention } from '@hive/contracts';
+import { chatChannelResponseSchema, chatSearchResponseSchema, type Id, type Mention } from '@hive/contracts';
 import {
   adjacentUnread,
   api,
@@ -33,12 +33,6 @@ import type { ChannelSummary, Directory } from './types';
 import { chatPaletteMessages } from './palette.messages';
 
 const { t } = chatPaletteMessages;
-
-interface MessageHit {
-  message: { id: Id; channelId: Id; threadId: Id | null; body: string; conversationId?: Id | null };
-  channel: { id: Id; name: string; kind: string };
-  snippet: string;
-}
 
 function usePaletteChannels(enabled = true) {
   const { org } = useSession();
@@ -94,7 +88,7 @@ function useChatSearchItems({ open, messageQuery, filtered, pathname }: PaletteS
   const messageKey = JSON.stringify(messageQuery);
   const messages = useQuery({
     queryKey: ['palette', 'messages', org.id, messageKey],
-    queryFn: () => api.get<{ results: MessageHit[] }>('/api/chat/search', { query: { ...messageQuery, limit: filtered ? 12 : 5 } }).then((r) => r.results),
+    queryFn: () => api.get('/api/chat/search', chatSearchResponseSchema, { query: { ...messageQuery, limit: filtered ? 12 : 5 } }).then((r) => r.results),
     enabled: messageQuery !== null,
     staleTime: 15_000,
   });
@@ -206,7 +200,7 @@ function useNewMessageItems({ open }: PaletteSourceInput): PaletteSourceResult {
   const items = useMemo<PaletteItem[]>(() => {
     const openDm = (member: Mention, label: string) => async (ctx: { navigate(to: string): void }) => {
       try {
-        const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [member] });
+        const { channel } = await api.post('/api/chat/dms', { members: [member] }, chatChannelResponseSchema);
         recordRecent(org.id, { to: `/chat/${channel.id}`, label, kind: 'dm' });
         ctx.navigate(`/chat/${channel.id}`);
       } catch (err) {

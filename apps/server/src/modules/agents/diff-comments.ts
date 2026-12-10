@@ -82,17 +82,14 @@ export class DiffComments {
   readonly #reviews: ResultReviews;
   readonly #git: ReviewGit;
   readonly #access: ReturnType<typeof createRunAccess>;
-  #deps: DiffCommentsDeps | null = null;
+  readonly #deps: DiffCommentsDeps;
 
-  constructor(ctx: ModuleContext, reviews: ResultReviews, opts: { git?: ReviewGit } = {}) {
+  constructor(ctx: ModuleContext, reviews: ResultReviews, deps: DiffCommentsDeps, opts: { git?: ReviewGit } = {}) {
     this.#ctx = ctx;
     this.#reviews = reviews;
+    this.#deps = deps;
     this.#git = opts.git ?? reviewGitFor(ctx);
     this.#access = createRunAccess(ctx);
-  }
-
-  setDeps(deps: DiffCommentsDeps): void {
-    this.#deps = deps;
   }
 
   #assertHuman(actor: ReviewActor): void {
@@ -341,7 +338,6 @@ export class DiffComments {
     input: { commentIds: Id[]; text: string; requestId?: string | undefined },
   ): Promise<{ mode: 'turn' | 'steer'; runId: Id; comments: DiffComment[] }> {
     this.#assertHuman(actor);
-    if (!this.#deps) throw new HttpError(503, 'unavailable', sm('runningAgentsUnavailable'));
     const run = await this.#readableRun(runId, actor, orgId);
     const cwd = this.#localCwd(run);
     const open = cwd ? await this.#reviews.openFor(orgId, cwd) : null;

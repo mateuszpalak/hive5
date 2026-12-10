@@ -80,7 +80,7 @@ export function createHandoffLifecycle(deps: HandoffLifecycleDeps) {
         if (row.runId)
           await ctx.services
             .optional('agents')
-            ?.cancelRun?.(row.runId, `The request time limit was exceeded (${row.maxMinutes} min)`)
+            ?.cancelRun(row.runId, `The request time limit was exceeded (${row.maxMinutes} min)`)
             .catch(() => {});
       }
     },

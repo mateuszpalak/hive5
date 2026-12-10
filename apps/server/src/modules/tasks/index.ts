@@ -7,7 +7,7 @@ export const manifest = { id: 'tasks', optional: false, requires: [] } satisfies
 
 export async function register(ctx: ModuleContext): Promise<void> {
   const service = createTasksService(ctx);
-  ctx.services.provide('tasks', service);
+  for (const name of ['tasks', 'chatTasks', 'agentTasks'] as const) ctx.services.provide(name, service);
   ctx.services.provide('taskSync', {
     findBySource: service.findBySource,
     isTombstoned: service.isTombstoned,

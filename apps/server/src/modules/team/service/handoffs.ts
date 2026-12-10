@@ -104,7 +104,7 @@ export function createHandoffRequests(deps: HandoffRequestDeps) {
       const row = await repo.getHandoff(db, id);
       if (!row || (row.requesterId !== userId && row.executorId !== userId)) throw notFound(sm('requestNotFound'));
       if (row.status === 'running' && row.runId) {
-        await ctx.services.optional('agents')?.cancelRun?.(row.runId, userId === row.executorId ? 'The executor stopped the work' : 'The requester cancelled the request');
+        await ctx.services.optional('agents')?.cancelRun(row.runId, userId === row.executorId ? 'The executor stopped the work' : 'The requester cancelled the request');
         return view((await repo.getHandoff(db, id)) ?? row);
       }
       if (row.requesterId !== userId) throw forbidden(sm('pendingRequestCancelledRequester'));
