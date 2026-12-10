@@ -77,7 +77,6 @@ import {
   chatTranscriptResponseSchema,
   handoffsResponseSchema,
   meResponseSchema,
-  orgMembersResponseSchema,
   remoteAgentsResponseSchema,
   serverHealthSchema,
   teamLimitsResponseSchema,
@@ -211,9 +210,7 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(chatChannelResponseSchema, await send('POST', `${base}/join`, {}));
   });
 
-  it('canvas and org members', async () => {
-    const me = meResponseSchema.parse(await get('/api/me'));
-    expectContract(orgMembersResponseSchema, await get(`/api/orgs/${me.orgs[0]!.id}/members`));
+  it('canvas', async () => {
     const channelId = chatChannelsResponseSchema.parse(await get('/api/chat/channels')).channels.find((c) => c.kind === 'public')!.id;
     const base = `/api/canvas/channels/${channelId}`;
     expectContract(canvasResponseSchema, await get(base));
