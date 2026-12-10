@@ -128,6 +128,11 @@ Each execution path is a `RunBackend` (`run/backends/backend.ts`): `sdk.ts`, `co
 `RunManager` looks the backend up by kind: a run on a `device:` runner uses `device`, any other run
 asks `chooseServerBackend` (blocked without the server mode, `core` when Hive5 Core answers and
 supports the provider, else `sdk`).
+Placement and finishing sit beside it: `run/routing.ts` (runner choice `placeRun`, repository
+routing, the workspace, the reviewer choice and the "waiting for a device" paths: resume, expiry,
+"Move to the server"), `run/finalize.ts` (the run's event IO, usage and activity rows, agent status
+and `finalize`), `run/invocation.ts` (chat trigger, invocation policy, owner commands),
+`run/prompt-input.ts` and `run/live.ts` (`LiveRun`).
 
 Server runs (transitional server mode only, `HIVE_LEGACY_SERVER_RUNTIME=1`, D60 h2) execute in one of two runtimes (`agent_runs.runtime`):
 
