@@ -397,11 +397,6 @@
       "count": 1
     }
   },
-  "apps/web/src/modules/workflows/RunPage.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "apps/web/src/modules/workflows/TaskGateRules.tsx": {
     "hive/api-response-schema": {
       "count": 1

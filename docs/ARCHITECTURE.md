@@ -214,7 +214,7 @@ their desktop app or their VPS. The server keeps no provider login.
 
 | rule | target | today | lands in |
 |---|---|---|---|
-| runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | done (PLQ-573): `agents/runner.ts` `#placeRun` + `runner-choice.ts`; preferred device: `GET/PUT /api/runners/preferred-device` | PLQ-570, PLQ-573 |
+| runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | done (PLQ-573): `agents/run/routing.ts` `placeRun` + `runner-choice.ts`; preferred device: `GET/PUT /api/runners/preferred-device` | PLQ-570, PLQ-573 |
 | whose device | a device runs only its owner's runs (DM runs therefore stay with a member, D11, D14) | done (PLQ-573) | PLQ-573 |
 | defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); stored `server` values mean the server while `HIVE_LEGACY_SERVER_RUNTIME=1` and "no choice" once it is off | PLQ-573 |
 | no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573); with `HIVE_LEGACY_SERVER_RUNTIME=1` a run without a fixed device goes to the server instead of waiting | PLQ-573 |

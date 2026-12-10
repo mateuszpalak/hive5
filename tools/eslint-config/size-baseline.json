@@ -4,12 +4,6 @@
       "buildApp": 135
     }
   },
-  "apps/server/src/modules/a2a/remote.ts": {
-    "functions": {
-      "createRemoteAgents": 320,
-      "createRemoteAgents > send": 141
-    }
-  },
   "apps/server/src/modules/agents/activity.ts": {
     "functions": {
       "ActivityTracker.#toolUse": 201
@@ -66,9 +60,7 @@
     }
   },
   "apps/server/src/modules/agents/runner.ts": {
-    "lines": 2166,
     "functions": {
-      "RunManager.#executeOnCore": 127,
       "RunManager.start": 131
     }
   },
@@ -80,12 +72,6 @@
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
     "functions": {
       "createWorktreeCleanups": 265
-    }
-  },
-  "apps/server/src/modules/automations/engine.ts": {
-    "lines": 751,
-    "functions": {
-      "AutomationEngine.#runAction": 145
     }
   },
   "apps/server/src/modules/automations/routes.ts": {
@@ -123,12 +109,6 @@
       "registerRoutes": 154
     }
   },
-  "apps/server/src/modules/marketplace/service.ts": {
-    "lines": 676,
-    "functions": {
-      "createMarketplaceService": 583
-    }
-  },
   "apps/server/src/modules/marketplace/template-channels.ts": {
     "functions": {
       "createTemplateChannels": 267,
@@ -151,11 +131,6 @@
   "apps/server/src/modules/tasks/linear-bridge.ts": {
     "functions": {
       "createLinearBridge": 363
-    }
-  },
-  "apps/server/src/modules/team/service.ts": {
-    "functions": {
-      "createTeamService": 457
     }
   },
   "apps/server/src/modules/workflows/dashboard.ts": {
@@ -225,11 +200,6 @@
   "apps/web/src/modules/agents/limit-guard.tsx": {
     "lines": 688
   },
-  "apps/web/src/modules/agents/RunPage.tsx": {
-    "functions": {
-      "RunPage": 267
-    }
-  },
   "apps/web/src/modules/automations/AutomationEditor.tsx": {
     "lines": 712
   },
@@ -249,20 +219,9 @@
       "ChannelCanvas": 271
     }
   },
-  "apps/web/src/modules/chat/ChannelView.tsx": {
-    "lines": 737,
-    "functions": {
-      "ChannelView": 660
-    }
-  },
   "apps/web/src/modules/chat/components/ChoiceCard.tsx": {
     "functions": {
       "ChoiceCard": 236
-    }
-  },
-  "apps/web/src/modules/chat/components/Composer.tsx": {
-    "functions": {
-      "Composer": 357
     }
   },
   "apps/web/src/modules/chat/components/MessageItem.tsx": {
@@ -335,9 +294,6 @@
       "DrawerContent": 235
     }
   },
-  "apps/web/src/modules/workflows/ConfigPanel.tsx": {
-    "lines": 910
-  },
   "apps/web/src/modules/workflows/GateDecision.tsx": {
     "functions": {
       "GateDecisionCard": 219
@@ -346,18 +302,9 @@
   "apps/web/src/modules/workflows/messages.ts": {
     "lines": 1298
   },
-  "apps/web/src/modules/workflows/RunPage.tsx": {
-    "lines": 866
-  },
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {
       "StartRunDialog": 216
-    }
-  },
-  "apps/web/src/modules/workflows/WorkflowEditor.tsx": {
-    "lines": 715,
-    "functions": {
-      "Editor": 577
     }
   },
   "packages/contracts/src/permission-rules.ts": {
