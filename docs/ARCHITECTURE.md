@@ -329,8 +329,10 @@ module contributions, so a module that is switched off takes its UI with it:
   (`app/module-provided.tsx`), which uses the provider or, without it, renders nothing / returns
   empty data. runners: `RunnerSelect`, `RunnerField`, `RunWhereField`, `useRunnerDeviceList`,
   `NoDeviceHint`, `AddDeviceCard`; agents: `useServerAgents`, `ServerSandboxWarning`, `useAgentList`,
-  `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`; team: `HandoffButton`,
-  `HandoffDialog`; chat: `useChatChannels`, `useChatDirectory`; marketplace: `InstallDialog`. The
+  `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
+  `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
+  `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J); marketplace:
+  `InstallDialog`, `PublishButton`, `useCatalogItems`, `useCatalogItem` (PLQ-643). The
   registry (`lib/provides.ts`) is filled once at startup, so a provided hook is the same function on
   every render.
 - **`WebModule.paletteSources`**: the module's items of the ⌘K palette (chat: channels, DMs, agents,
