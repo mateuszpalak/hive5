@@ -1,5 +1,5 @@
 import type { DashboardContributor } from '@hive/contracts';
-import type { ModuleContext } from '../../../sdk.ts';
+import type { DashboardContext } from '../settings.ts';
 import { inboxRoutes } from './access.ts';
 import { registerConversationRoutes } from './conversation.ts';
 import { registerInboxRoutes } from './inbox.ts';
@@ -8,7 +8,7 @@ import { registerUsageRoute } from './usage.ts';
 
 const PRUNE_MS = 24 * 3600_000;
 
-export function registerInbox(ctx: ModuleContext, dashboardContributors: () => DashboardContributor[]): void {
+export function registerInbox(ctx: DashboardContext, dashboardContributors: () => DashboardContributor[]): void {
   const rt = inboxRoutes(ctx, dashboardContributors);
   const { repo } = rt;
   registerInboxRoutes(rt);
@@ -20,7 +20,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
 
   let timer: NodeJS.Timeout | null = null;
   ctx.onReady(() => {
-    if (!ctx.config.modules.dashboardBackground) return;
+    if (!ctx.settings.background) return;
     timer = setInterval(() => void repo.prune().catch((err: unknown) => ctx.log.warn({ err }, 'inbox state prune failed')), PRUNE_MS);
     timer.unref();
   });

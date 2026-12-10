@@ -19,7 +19,8 @@ import {
 import { z } from 'zod';
 import { conflict, forbidden, notFound, sm, type ModuleContext } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
-import { activityFromEvents, type ActivityEvent } from './activity.ts';
+import { activityFromEvents } from './activity.ts';
+import { decodeRunEvents } from './run-event-codec.ts';
 import * as repo from './repo.ts';
 import { followUpContext, type ResultReviews, type ReviewActor, type ReviseRequest } from './reviews.ts';
 import type { AgentRunDetails } from './types.ts';
@@ -157,13 +158,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
       ({ runId: newRunId } = await deps.reviews.revise(review.id, actor, source.orgId, { version: review.latestVersion, feedback: body.text, requestId }));
     } else {
       const sameSession = mode === 'same_session';
-      const rows = sameSession
-        ? []
-        : activityFromEvents(
-            source.id,
-            (await repo.listRunEvents(db, source.id)).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })),
-            { cwd: source.cwd },
-          );
+      const rows = sameSession ? [] : activityFromEvents(source.id, decodeRunEvents(source.id, await repo.listRunEvents(db, source.id), ctx.log), { cwd: source.cwd });
       ({ runId: newRunId } = await deps.start({
         agentId: source.agentId,
         actingUserId: actor.id,

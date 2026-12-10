@@ -4,10 +4,13 @@ import type { Id } from './primitives.ts';
 export const MODULE_ID_RE = /^[a-z][a-z0-9-]{1,48}$/;
 export const moduleIdSchema = z.string().regex(MODULE_ID_RE, 'module id: lowercase letters, digits and hyphens');
 
+const moduleSettingsSchemaSchema = z.custom<z.ZodType>((v) => v instanceof z.ZodType, 'settings: expected a zod schema');
+
 export const moduleManifestSchema = z.strictObject({
   id: moduleIdSchema,
   optional: z.boolean(),
   requires: z.array(moduleIdSchema).max(50).default([]),
+  settings: moduleSettingsSchemaSchema.optional(),
 });
 export type ModuleManifest = z.infer<typeof moduleManifestSchema>;
 export type ModuleManifestInput = z.input<typeof moduleManifestSchema>;
