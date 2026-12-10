@@ -22,7 +22,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 ## Implementation notes
 - Files: `engine.ts` (matching, dedupe, action pipeline, "no changes"), `schedule.ts` (croner, presets, slot claim),
   `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (app runtime; settings via the marketplace
-  when loaded, else sealed in `automation_integrations`), `webhooks.ts` (`POST /api/plugins/:slug/webhook?org=`),
+  when loaded, else sealed in `automation_integrations`; a facade over the factories in `integrations/`), `webhooks.ts` (`POST /api/plugins/:slug/webhook?org=`),
   `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
 - Extra service methods (declaration merging in `types.ts`): `createAutomation`, `getAutomation`, `listAutomations`,
   `runNow`, `appTools(orgId, slugs?)`, `runAppAction(orgId, 'github.comment', input)`, `listAppActions`.
