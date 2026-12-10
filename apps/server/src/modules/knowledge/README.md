@@ -82,6 +82,10 @@ into instructions.
 | PUT | `/semantic/settings` | `{ semanticEnabled }` (admin): per-org switch |
 | POST | `/semantic/reindex` | re-embed everything of the org in the background (admin) |
 
+Code: `routes/index.ts` registers one file per resource (`docs.ts`, `memories.ts`, `rules.ts`,
+`semantic.ts`, `code.ts`, `mcp-info.ts`); `routes/access.ts` holds the guards and
+`routes/schemas.ts` the zod schemas.
+
 ## MCP
 
 `POST /mcp`, `Authorization: Bearer <personal API token>` (header only; cookies are ignored),
