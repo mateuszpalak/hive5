@@ -50,7 +50,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/chat/panel/`: `ConversationMembers.tsx`
 - `apps/web/src/modules/runners/`: `DevicesPanel.tsx`
 - `crates/hive5-core/src/`: `protocol.rs`
-- `crates/hive5-core/src/runner/`: `client.rs`, `outbox.rs`
+- `crates/hive5-core/src/runner/`: `outbox.rs`
+- `crates/hive5-core/src/runner/client/`: `cleanup.rs`, `jobs.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
 - `packages/contracts/src/`: `agent-decisions.ts`, `core-contract.ts`, `run-shares.ts`, `runner-jobs.ts`, `runner-protocol.ts`
 - `packages/contracts/src/services/`: `agents.ts`
@@ -144,7 +145,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/review/`: `CodeReview.tsx`, `ResultReviewPanel.tsx`, `code-review.test.tsx`
 - `apps/web/src/modules/workflows/`: `RunPage.tsx`
 - `crates/hive5-core/src/`: `review_git.rs`
-- `crates/hive5-core/src/runner/`: `client.rs`
+- `crates/hive5-core/src/runner/client/`: `jobs.rs`, `server.rs`
 - `packages/contracts/src/`: `agent-decisions.ts`, `code-review-view.ts`, `device-review.ts`, `diff-comments.ts`, `result-review.ts`, `run-continue.ts`, `runs.ts`
 
 ## D29: Codex is the second agent provider, driven by `codex app-server`
@@ -209,7 +210,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/knowledge/`: `RulesPage.tsx`
 - `apps/web/src/modules/runners/`: `ThisDevice.tsx`, `api.ts`, `repo-paths.ts`
 - `apps/web/src/modules/tasks/`: `Sidebar.tsx`, `TaskDrawer.tsx`, `TasksPage.tsx`, `api.ts`, `boards.tsx`, `dialogs.tsx`, `logic.ts`, `module.tsx`, `project-context.test.tsx`, `repos.tsx`, `types.ts`, `view.ts`
-- `crates/hive5-core/src/runner/`: `client.rs`, `mod.rs`
+- `crates/hive5-core/src/runner/`: `mod.rs`
+- `crates/hive5-core/src/runner/client/`: `jobs.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
 - `packages/contracts/src/`: `core.ts`, `dashboard.ts`, `events.ts`, `gates.ts`, `modules.ts`, `permission-rules.ts`, `projects.ts`, `repo-routing.ts`, `runner-jobs.ts`, `runs.ts`, `search.ts`, `server-contract.ts`, `tasks.ts`, `user-settings.ts`, `worktree-cleanup.ts`
 - `packages/contracts/src/services/`: `tasks.ts`
@@ -328,7 +330,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/runners/`: `SandboxSettings.tsx`, `api.ts`, `sandbox.messages.ts`, `sandbox.test.tsx`, `sandbox.ts`
 - `crates/hive5-core/src/`: `config.rs`, `seatbelt.rs`, `seccomp.rs`
 - `crates/hive5-core/src/egress/`: `mod.rs`
-- `crates/hive5-core/src/runner/`: `client.rs`, `sandbox.rs`
+- `crates/hive5-core/src/runner/`: `sandbox.rs`
+- `crates/hive5-core/src/runner/client/`: `jobs.rs`, `session.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
 - `packages/contracts/src/`: `device-sandbox.test.ts`, `device-sandbox.ts`, `devices.ts`, `egress.ts`, `modules.ts`, `run-runner.ts`, `runner-jobs.ts`, `server-contract.ts`
 
@@ -339,7 +342,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
 - `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `DevicesPanel.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `module.tsx`, `orca-handoff.messages.ts`, `orca-handoff.test.tsx`, `orca.test.tsx`, `orca.ts`, `rex.test.tsx`, `rex.ts`
 - `apps/web/src/modules/tasks/`: `comment-body.test.tsx`
-- `crates/hive5-core/src/runner/`: `client.rs`
+- `crates/hive5-core/src/runner/client/`: `live.rs`, `server.rs`, `session.rs`
 - `crates/hive5-core/src/workspace/`: `mod.rs`, `orca.rs`, `orca_handoff.rs`, `orca_live.rs`, `rex.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
 - `packages/contracts/src/`: `device-sandbox.ts`, `devices.ts`, `features.ts`, `orca-handoff.test.ts`, `orca-handoff.ts`, `runner-protocol.ts`, `server-contract.ts`
@@ -411,7 +414,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/runners/`: `AddDevice.tsx`, `DevicesPanel.tsx`, `HostRunner.tsx`, `ProviderLogin.tsx`, `RunnerSelect.tsx`, `add-device.messages.ts`, `add-vps.ts`, `api.ts`, `host-runner.messages.ts`, `module.tsx`, `runner-select.test.tsx`
 - `apps/web/src/modules/workflows/`: `RunPage.tsx`, `RunWhereSettings.tsx`, `RunsList.tsx`, `WorkflowEditor.tsx`, `api.ts`, `graph-utils.ts`, `meta.ts`, `run-status-badge.test.tsx`
 - `crates/hive5-core/src/`: `judge.rs`, `provider_login.rs`, `provider_status.rs`, `review_git.rs`
-- `crates/hive5-core/src/runner/`: `client.rs`
+- `crates/hive5-core/src/runner/client/`: `jobs.rs`, `mod.rs`, `session.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
 - `deploy/`: `compose.yml`
 - `docker/`: `hive-entrypoint.sh`
@@ -496,7 +499,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `InboxView.tsx`
 - `apps/web/src/modules/runners/`: `DevicesPanel.tsx`
 - `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `dialogs.tsx`, `messages.ts`
-- `crates/hive5-core/src/runner/`: `client.rs`, `outbox.rs`
+- `crates/hive5-core/src/runner/`: `outbox.rs`
+- `crates/hive5-core/src/runner/client/`: `cleanup.rs`, `jobs.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
 - `packages/contracts/src/`: `modules.ts`, `run-continue.ts`, `runner-jobs.ts`, `runner-protocol.ts`, `runs.ts`, `server-contract.ts`, `user-settings.ts`
 - `packages/contracts/src/services/`: `agents.ts`
