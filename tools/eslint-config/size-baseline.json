@@ -87,12 +87,6 @@
       "createAgentsService": 184
     }
   },
-  "apps/server/src/modules/agents/tools.ts": {
-    "lines": 836,
-    "functions": {
-      "buildHiveTools": 700
-    }
-  },
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
     "functions": {
       "createWorktreeCleanups": 265
