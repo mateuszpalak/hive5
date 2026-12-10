@@ -189,6 +189,8 @@ beforeAll(async () => {
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
   t.services.provide('chat', fakeChat);
   t.services.provide('tasks', fakeTasks);
+  t.services.provide('chatTasks', fakeTasks);
+  t.services.provide('agentTasks', fakeTasks);
   t.bus.on('agent.decision.changed', (p) => void changedEvents.push(p));
   ala = await t.login('ala@change.test', 'Ala');
   bartek = await t.login('bartek@change.test', 'Bartek');
@@ -626,6 +628,9 @@ describe('a workflow decision point: a revision run of the workflow (PLQ-561 par
 
   beforeAll(() => {
     t.services.provide('workflows', fakeWorkflows as unknown as WorkflowsService);
+    t.services.provide('chatWorkflows', fakeWorkflows as unknown as WorkflowsService);
+    t.services.provide('agentWorkflows', fakeWorkflows as unknown as WorkflowsService);
+    t.services.provide('taskWorkflows', fakeWorkflows as unknown as WorkflowsService);
   });
 
   it('starts the revision on the clicker, asks to stop a running flow first, settles when the revision ends', async () => {

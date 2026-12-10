@@ -1,5 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AgentChainLimits, AgentChainSettings, ChainBrake, Id, LimitPause, LimitPauseAction } from '@hive/contracts';
+import {
+  agentChainSettingsResponseSchema,
+  chainBrakeResponseSchema,
+  chainBrakesResponseSchema,
+  limitPauseResponseSchema,
+  limitPausesResponseSchema,
+  runLimitPauseResponseSchema,
+  type AgentChainLimits,
+  type Id,
+  type LimitPauseAction,
+} from '@hive/contracts';
 import { api, useServerCapability, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
 import { guardMessages } from './guard.messages';
@@ -22,7 +32,7 @@ export function useChannelLimitPauses(channelId: Id) {
   return useQuery({
     queryKey: limitKeys.channelPauses(channelId),
     enabled: supported,
-    queryFn: async () => (await api.get<{ pauses: LimitPause[] }>(`/api/agents/limit-pauses/channel/${channelId}`)).pauses,
+    queryFn: async () => (await api.get(`/api/agents/limit-pauses/channel/${channelId}`, limitPausesResponseSchema)).pauses,
     staleTime: 30_000,
   });
 }
@@ -32,7 +42,7 @@ export function useRunLimitPause(runId: Id, enabled = true) {
   return useQuery({
     queryKey: limitKeys.runPause(runId),
     enabled: enabled && supported,
-    queryFn: async () => (await api.get<{ pause: LimitPause | null }>(`/api/agents/runs/${runId}/limit-pause`)).pause,
+    queryFn: async () => (await api.get(`/api/agents/runs/${runId}/limit-pause`, runLimitPauseResponseSchema)).pause,
     staleTime: 30_000,
   });
 }
@@ -42,17 +52,17 @@ export function useChannelChainBrakes(channelId: Id) {
   return useQuery({
     queryKey: limitKeys.channelBrakes(channelId),
     enabled: supported,
-    queryFn: async () => (await api.get<{ brakes: ChainBrake[] }>(`/api/agents/chain-brakes/channel/${channelId}`)).brakes,
+    queryFn: async () => (await api.get(`/api/agents/chain-brakes/channel/${channelId}`, chainBrakesResponseSchema)).brakes,
     staleTime: 30_000,
   });
 }
 
 export function useLimitPause(id: Id) {
-  return useQuery({ queryKey: [...limitKeys.channelPausesAll, 'one', id], queryFn: async () => (await api.get<{ pause: LimitPause }>(`/api/agents/limit-pauses/${id}`)).pause });
+  return useQuery({ queryKey: [...limitKeys.channelPausesAll, 'one', id], queryFn: async () => (await api.get(`/api/agents/limit-pauses/${id}`, limitPauseResponseSchema)).pause });
 }
 
 export function useChainBrake(id: Id) {
-  return useQuery({ queryKey: [...limitKeys.channelBrakesAll, 'one', id], queryFn: async () => (await api.get<{ brake: ChainBrake }>(`/api/agents/chain-brakes/${id}`)).brake });
+  return useQuery({ queryKey: [...limitKeys.channelBrakesAll, 'one', id], queryFn: async () => (await api.get(`/api/agents/chain-brakes/${id}`, chainBrakeResponseSchema)).brake });
 }
 
 function useInvalidateLimitCards() {
@@ -78,7 +88,7 @@ export function useDecidePause() {
   const invalidate = useInvalidateLimitCards();
   return useMutation({
     mutationFn: (input: { id: Id; action: LimitPauseAction; handoffId?: Id }) =>
-      api.post<{ pause: LimitPause }>(`/api/agents/limit-pauses/${input.id}/decide`, { action: input.action, ...(input.handoffId ? { handoffId: input.handoffId } : {}) }),
+      api.post(`/api/agents/limit-pauses/${input.id}/decide`, { action: input.action, ...(input.handoffId ? { handoffId: input.handoffId } : {}) }, limitPauseResponseSchema),
     onSuccess: invalidate,
   });
 }
@@ -86,7 +96,7 @@ export function useDecidePause() {
 export function useDecideBrake() {
   const invalidate = useInvalidateLimitCards();
   return useMutation({
-    mutationFn: (input: { id: Id; action: 'continue' | 'stop' }) => api.post<{ brake: ChainBrake }>(`/api/agents/chain-brakes/${input.id}/decide`, { action: input.action }),
+    mutationFn: (input: { id: Id; action: 'continue' | 'stop' }) => api.post(`/api/agents/chain-brakes/${input.id}/decide`, { action: input.action }, chainBrakeResponseSchema),
     onSuccess: invalidate,
   });
 }
@@ -96,7 +106,7 @@ export function useChainSettings(enabled = true) {
   return useQuery({
     queryKey: limitKeys.chainSettings(org.id),
     enabled,
-    queryFn: async () => (await api.get<{ settings: AgentChainSettings }>('/api/agents/chain-settings')).settings,
+    queryFn: async () => (await api.get('/api/agents/chain-settings', agentChainSettingsResponseSchema)).settings,
   });
 }
 
@@ -104,7 +114,7 @@ export function useSaveChainSettings() {
   const { org } = useSession();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { org?: AgentChainLimits; channels?: { channelId: Id; limits: AgentChainLimits | null }[] }) => api.put<{ settings: AgentChainSettings }>('/api/agents/chain-settings', body),
+    mutationFn: (body: { org?: AgentChainLimits; channels?: { channelId: Id; limits: AgentChainLimits | null }[] }) => api.put('/api/agents/chain-settings', body, agentChainSettingsResponseSchema),
     onSuccess: ({ settings }) => {
       qc.setQueryData(limitKeys.chainSettings(org.id), settings);
       toast.success(t('settings.saved'));

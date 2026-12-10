@@ -42,3 +42,5 @@ export const runSharesResponseSchema = conforms<RunSharesResponse>()(
     channel: z.looseObject({ id: idSchema, name: z.string().max(500) }).nullable(),
   }),
 );
+
+export const runShareResponseSchema = conforms<{ share: RunShare }>()(z.looseObject({ share: runShareSchema }));

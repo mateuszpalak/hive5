@@ -44,7 +44,7 @@ export async function promptInput(
     ctx.identity.getUser(options.actingUserId),
     safe(() => ctx.identity.listOrgs(options.actingUserId), []),
     projectId ? safe(() => ctx.identity.getProject(projectId), null) : Promise.resolve(null),
-    options.context.taskId ? safe(async () => (await ctx.services.optional('tasks')?.getTask(options.context.taskId!)) ?? null, null) : Promise.resolve(null),
+    options.context.taskId ? safe(async () => (await ctx.services.optional('agentTasks')?.getTask(options.context.taskId!)) ?? null, null) : Promise.resolve(null),
     knowledge ? safe(async () => (await knowledge.guidelinesFor(projectId, agent.orgId)).text, '') : Promise.resolve(''),
     knowledge && caps.personalMemory
       ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'user', id: options.actingUserId }, limit: 20 }), [] as MemoryItem[])

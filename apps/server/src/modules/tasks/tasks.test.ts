@@ -105,13 +105,15 @@ beforeAll(async () => {
     listAgents: async () => [agent()],
     getRun: async () => null,
   } as unknown as AgentsService);
-  t.services.provide('workflows', {
+  const workflows = {
     startRun,
     approveGate: async () => {
       throw new Error('n/a');
     },
     getRun: async () => null,
-  } as unknown as WorkflowsService);
+  } as unknown as WorkflowsService;
+  t.services.provide('workflows', workflows);
+  t.services.provide('taskWorkflows', workflows);
   t.services.provide('chat', {
     postMessage: async () => {
       throw new Error('n/a');

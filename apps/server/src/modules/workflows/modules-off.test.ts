@@ -41,6 +41,7 @@ const automationStart = (workflowId: Id) =>
 beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows', 'tasks'] });
   t.services.provide('agents', agents as unknown as AgentsService);
+  t.services.provide('chatAgents', agents as unknown as AgentsService);
   t.services.provide('chat', new FakeChat() as unknown as ChatService);
   const a = await t.login('owner@example.com', 'Ola');
   owner = { token: a.token, id: a.user.id };
