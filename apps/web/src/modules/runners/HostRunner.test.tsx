@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { HostRunnerInfo, ProviderDeviceLogin, RunnerInstallCommandResponse, RunnerPairingTokenInfo } from '@hive/contracts';
+import {
+  deviceProviderLoginStartResponseSchema,
+  deviceResponseSchema,
+  runnerInstallCommandResponseSchema,
+  type HostRunnerInfo,
+  type ProviderDeviceLogin,
+  type RunnerInstallCommandResponse,
+  type RunnerPairingTokenInfo,
+} from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 import type { VpsInstallEvent, VpsProbe } from '@/shell';
 
@@ -151,7 +159,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
     fireEvent.change(await screen.findByLabelText('Code shown on the machine'), { target: { value: 'kq7m4xpd' } });
     fireEvent.click(screen.getByRole('button', { name: 'Check the request' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Pair with my account' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: true }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: true }, deviceResponseSchema));
   });
 
   it('PLQ-586: a device approved by code continues with the provider login', async () => {
@@ -174,7 +182,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
   it("mints a one-time token as the admin's own device and shows the command and the token apart", async () => {
     await wrapToken();
     expect(await screen.findByTestId('host-runner-command')).toBeTruthy();
-    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true });
+    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true }, runnerInstallCommandResponseSchema);
     expect(screen.getByTestId('host-runner-command').textContent).not.toContain(TOKEN);
     expect(screen.getByTestId('host-runner-token').textContent).toBe(`${TOKEN}1`);
     expect(screen.getByText('Waiting for the host to connect…')).toBeTruthy();
@@ -235,7 +243,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
     await wrapToken();
     fireEvent.click(await screen.findByRole('button', { name: 'Log in to Claude' }));
     expect(await screen.findByRole('button', { name: 'Open claude.ai' })).toBeTruthy();
-    expect(post).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login', { provider: 'claude' });
+    expect(post).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login', { provider: 'claude' }, deviceProviderLoginStartResponseSchema);
     expect(screen.getByText('sudo -iu hive5 claude')).toBeTruthy();
     expect(screen.queryByText('sudo systemctl restart hive5-runner')).toBeNull();
     cleanup();
@@ -294,7 +302,7 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     await waitFor(() => expect(vps.installRunner).toHaveBeenCalled());
     expect(vps.probe).toHaveBeenCalledWith('root@hive.example.com');
     expect(vps.trustHost).toHaveBeenCalledWith('root@hive.example.com', FP);
-    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true });
+    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true }, runnerInstallCommandResponseSchema);
     const [host, installId, args] = vps.installRunner.mock.calls[0] as [string, string, unknown];
     expect(host).toBe('root@hive.example.com');
     expect(args).toEqual({ serverUrl: 'https://hive.example.com', pairingToken: `${TOKEN}1`, installDeps: true });
@@ -375,7 +383,7 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Use a one-time token instead' }));
     expect(await screen.findByTestId('host-runner-command')).toBeTruthy();
-    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true });
+    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true }, runnerInstallCommandResponseSchema);
     expect(vps.probe).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Use the command without a secret' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Install over SSH instead' }));

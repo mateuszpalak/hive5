@@ -12,9 +12,24 @@ import {
   authConfigResponseSchema,
   chatChannelsResponseSchema,
   chatMessagesPageSchema,
+  devicesResponseSchema,
+  deviceResponseSchema,
   handoffsResponseSchema,
+  hostRunnerInfoSchema,
+  localSessionsResponseSchema,
   meResponseSchema,
+  orgMembersResponseSchema,
+  pairingInfoResponseSchema,
+  pairingPollResponseSchema,
+  pairingStartResponseSchema,
+  preferredDeviceResponseSchema,
+  projectReposResponseSchema,
+  projectsResponseSchema,
+  registerDeviceResponseSchema,
+  runnerInstallCommandResponseSchema,
+  runnerPairingTokensResponseSchema,
   serverHealthSchema,
+  tailscaleStatusSchema,
   teamLimitsResponseSchema,
   teamSettingsResponseSchema,
   type AuthTokenResponse,
@@ -32,7 +47,7 @@ async function get(url: string, token = ala.token): Promise<unknown> {
   return res.json();
 }
 
-async function send(method: 'POST' | 'PUT', url: string, payload: object): Promise<unknown> {
+async function send(method: 'POST' | 'PUT' | 'PATCH', url: string, payload: object): Promise<unknown> {
   const res = await t.app.inject({ method, url, headers: t.bearer(ala.token), payload });
   expect(res.statusCode, `${url}: ${res.body}`).toBeLessThan(300);
   return res.json();
@@ -93,5 +108,29 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(teamSettingsResponseSchema, await send('PUT', '/api/team/settings', { visibility: 'org' }));
     expectContract(teamLimitsResponseSchema, await get('/api/team/limits'));
     expectContract(handoffsResponseSchema, await get('/api/team/handoffs'));
+  });
+  it('runners: devices, pairing, host runner and the lists around them', async () => {
+    const created = await send('POST', '/api/runners/devices', { name: 'Laptop', os: 'linux' });
+    expectContract(registerDeviceResponseSchema, created);
+    const deviceId = registerDeviceResponseSchema.parse(created).device.id;
+    expectContract(devicesResponseSchema, await get('/api/runners/devices'));
+    expectContract(deviceResponseSchema, await send('PATCH', `/api/runners/devices/${deviceId}`, { sandbox: { enabled: true, paths: [{ path: '~/data', access: 'read' }] } }));
+    expectContract(preferredDeviceResponseSchema, await send('PUT', '/api/runners/preferred-device', { deviceId }));
+    expectContract(preferredDeviceResponseSchema, await get('/api/runners/preferred-device'));
+    const started = await t.app.inject({ method: 'POST', url: '/api/runners/pairings', payload: { name: 'vps-1', os: 'linux' } });
+    expectContract(pairingStartResponseSchema, started.json());
+    const pairing = pairingStartResponseSchema.parse(started.json());
+    expectContract(pairingInfoResponseSchema, await get(`/api/runners/pairings/${pairing.userCode}`));
+    const polled = await t.app.inject({ method: 'POST', url: `/api/runners/pairings/${pairing.pairingId}/poll`, payload: { pollToken: pairing.pollToken } });
+    expectContract(pairingPollResponseSchema, polled.json());
+    expectContract(hostRunnerInfoSchema, await get('/api/runners/host'));
+    expectContract(localSessionsResponseSchema, await get('/api/runners/local-sessions'));
+    expectContract(tailscaleStatusSchema, await get('/api/runners/tailscale'));
+    expectContract(runnerInstallCommandResponseSchema, await send('POST', '/api/runners/install-command', { useAsMyDevice: true }));
+    expectContract(runnerPairingTokensResponseSchema, await get('/api/runners/pairing-tokens'));
+    expectContract(projectsResponseSchema, await get('/api/projects'));
+    expectContract(projectReposResponseSchema, await get('/api/repos'));
+    const orgId = meResponseSchema.parse(await get('/api/me')).orgs[0]!.id;
+    expectContract(orgMembersResponseSchema, await get(`/api/orgs/${orgId}/members`));
   });
 });

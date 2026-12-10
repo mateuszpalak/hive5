@@ -1,11 +1,12 @@
 import {
+  localSessionsResponseSchema,
+  localLiveAttachResponseSchema,
+  okResponseSchema,
   PREVIEW_FEATURE_IDS,
   type DeviceLocalSessions,
   type LocalLiveAttachRequest,
-  type LocalLiveAttachResponse,
   type LocalLiveEndReason,
   type LocalSession,
-  type LocalSessionsResponse,
 } from '@hive/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, lazyRecord, useFeature, useSession, useWsEvent, type IslandNotice } from '@/shell';
@@ -27,7 +28,7 @@ export function useLocalSessions(opts: { enabled?: boolean } = {}) {
   useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: localSessionsKey(org.id) }));
   const query = useQuery({
     queryKey: localSessionsKey(org.id),
-    queryFn: async () => (await api.get<LocalSessionsResponse>('/api/runners/local-sessions')).devices,
+    queryFn: async () => (await api.get('/api/runners/local-sessions', localSessionsResponseSchema)).devices,
     staleTime: 10_000,
     refetchInterval: 30_000,
     enabled: herdr && (opts.enabled ?? true),
@@ -193,11 +194,11 @@ export function endText(reason: LocalLiveEndReason): string {
 const base = (deviceId: string) => `/api/runners/local-sessions/${deviceId}/live`;
 
 export const herdrLiveApi = {
-  open: (deviceId: string, body: LocalLiveAttachRequest) => api.post<LocalLiveAttachResponse>(base(deviceId), body),
-  input: (deviceId: string, attachId: string, data: string) => api.post<{ ok: true }>(`${base(deviceId)}/${attachId}/input`, { data }),
-  resize: (deviceId: string, attachId: string, cols: number, rows: number) => api.post<{ ok: true }>(`${base(deviceId)}/${attachId}/resize`, { cols, rows }),
-  keepalive: (deviceId: string, attachId: string) => api.post<{ ok: true }>(`${base(deviceId)}/${attachId}/keepalive`, {}),
-  close: (deviceId: string, attachId: string, unloading = false) => api.delete<{ ok: true }>(`${base(deviceId)}/${attachId}`, unloading ? { keepalive: true } : {}),
+  open: (deviceId: string, body: LocalLiveAttachRequest) => api.post(base(deviceId), body, localLiveAttachResponseSchema),
+  input: (deviceId: string, attachId: string, data: string) => api.post(`${base(deviceId)}/${attachId}/input`, { data }, okResponseSchema),
+  resize: (deviceId: string, attachId: string, cols: number, rows: number) => api.post(`${base(deviceId)}/${attachId}/resize`, { cols, rows }, okResponseSchema),
+  keepalive: (deviceId: string, attachId: string) => api.post(`${base(deviceId)}/${attachId}/keepalive`, {}, okResponseSchema),
+  close: (deviceId: string, attachId: string, unloading = false) => api.delete(`${base(deviceId)}/${attachId}`, okResponseSchema, unloading ? { keepalive: true } : {}),
 };
 
 export const PHONE_QUERY = '(pointer: coarse), (max-width: 767px)';
