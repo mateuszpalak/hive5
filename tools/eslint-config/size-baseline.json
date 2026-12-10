@@ -75,12 +75,6 @@
       "createWorktreeCleanups": 265
     }
   },
-  "apps/server/src/modules/automations/engine.ts": {
-    "lines": 751,
-    "functions": {
-      "AutomationEngine.#runAction": 145
-    }
-  },
   "apps/server/src/modules/automations/routes.ts": {
     "functions": {
       "registerRoutes": 190
