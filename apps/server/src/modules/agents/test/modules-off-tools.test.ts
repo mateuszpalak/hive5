@@ -24,4 +24,12 @@ describe('agent tools of modules turned off', () => {
     expect(off).toEqual(all.filter((n) => n !== 'workflow_gate_decide'));
     expect(build(['team', 'automations'])).toEqual(all);
   });
+
+  it('leaves out the knowledge tools while knowledge is off, keeps memory', () => {
+    const knowledge = ['search_knowledge', 'read_knowledge', 'search_code', 'read_code', 'write_knowledge'];
+    const all = build();
+    const off = build(['knowledge']);
+    expect(off).toEqual(all.filter((n) => !knowledge.includes(n)));
+    expect(off).toEqual(expect.arrayContaining(['remember', 'recall']));
+  });
 });
