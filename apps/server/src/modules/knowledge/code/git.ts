@@ -4,6 +4,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { ProjectRepo } from '@hive/contracts';
+import { createKeyedLock } from '../../../sdk.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -86,7 +87,7 @@ export interface Checkout {
 
 export class CodeMirror {
   readonly root: string;
-  readonly #locks = new Map<string, Promise<unknown>>();
+  readonly #locks = createKeyedLock();
 
   constructor(dataDir: string) {
     this.root = join(dataDir, 'code-index');
@@ -122,17 +123,6 @@ export class CodeMirror {
     return removed;
   }
 
-  async #locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.#locks.get(key) ?? Promise.resolve();
-    const next = prev.catch(() => {}).then(fn);
-    this.#locks.set(key, next);
-    try {
-      return await next;
-    } finally {
-      if (this.#locks.get(key) === next) this.#locks.delete(key);
-    }
-  }
-
   async #remoteDefaultBranch(src: Extract<RepoSource, { kind: 'url' }>, env: Record<string, string>, cwd: string): Promise<string> {
     const out = await git(['ls-remote', '--symref', src.url, 'HEAD'], cwd, env, 60_000);
     const m = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(out);
@@ -149,7 +139,7 @@ export class CodeMirror {
     }
     const dir = this.mirrorDir(repoId);
     const env = authEnv(src, token);
-    return this.#locked(dir, async () => {
+    return this.#locks.run(dir, async () => {
       await mkdir(this.root, { recursive: true });
       if (!existsSync(join(dir, 'HEAD'))) await git(['init', '--bare', '--quiet', dir], this.root);
       const b = branch ?? (await this.#remoteDefaultBranch(src, env, dir));

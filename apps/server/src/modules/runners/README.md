@@ -59,7 +59,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `GET|PUT|DELETE /tailscale` (status without secrets / connect with an OAuth client or API key,
   verified by a token exchange and a device list / disconnect), `GET /tailscale/devices`,
   `POST /tailscale/auth-keys` (one-time, pre-authorized, tagged, at most 1 h, returned once, never
-  stored). The secret is sealed with `TokenBox` (purpose `hive-runner-tailscale`); OAuth access
+  stored). The secret is sealed with `tokenBox` (core `createSecretBox`, `sha256-bare` format, purpose `hive-runner-tailscale`); OAuth access
   tokens are cached in memory per org until a minute before they expire. Only
   `https://api.tailscale.com` is called (`fetch` resolved at call time; tests stub it).
   PLQ-637 (D86): the integration is the built-in Marketplace item `app:tailscale`
