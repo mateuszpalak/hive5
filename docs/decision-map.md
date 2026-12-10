@@ -125,7 +125,7 @@ a decision, add or move the path here.
 
 ## D24: Closed error codes on the wire (HTTP API and Hive5 Core)
 
-- `apps/server/src/modules/runners/`: `tailscale-routes.ts`
+- `apps/server/src/modules/tailscale/`: `integration.ts`, `routes.ts`
 - `apps/server/src/modules/workflows/`: `draft.ts`
 
 ## D25: "Always allow…": permission rules from a tool approval
