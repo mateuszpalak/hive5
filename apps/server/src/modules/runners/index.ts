@@ -11,7 +11,6 @@ import { registerProviderLoginRoutes } from './routes/provider-login.ts';
 import { registerRunnerSocket } from './routes/socket.ts';
 import { createRunnersRuntime } from './runtime.ts';
 import { createRunnersService } from './service.ts';
-import { registerTailscale } from './tailscale-routes.ts';
 import { runnersSettings, type RunnersContext } from './settings.ts';
 
 export const manifest = { id: 'runners', optional: false, requires: [], settings: runnersSettings } satisfies ModuleManifestInput;
@@ -40,7 +39,7 @@ export async function register(ctx: RunnersContext): Promise<void> {
   registerPairingRoutes(rt, box);
   const { pairingTokens, mintPairingToken } = registerPairingTokenRoutes(rt);
   registerHostRunner(ctx, { box, pairingTokens, mintPairingToken });
-  registerInstallCommandRoute(rt, registerTailscale(ctx), mintPairingToken);
+  registerInstallCommandRoute(rt, mintPairingToken);
   registerRunnerSocket(rt);
 
   ctx.onClose(async () => {

@@ -18,6 +18,7 @@ const vps = {
 };
 const session = { org: { id: 'org-1' }, user: { id: 'u1' }, hasRole: vi.fn(() => true) };
 const caps: Record<string, boolean | null> = { 'runner-install-command': true, tailscale: true };
+const modulesOff = new Set<string>();
 
 vi.mock('@/shell', async () => {
   const platform = await vi.importActual<typeof import('@/platform')>('@/platform');
@@ -28,6 +29,7 @@ vi.mock('@/shell', async () => {
     vpsHostSchema: platform.vpsHostSchema,
     useServerCapability: (c: string) => caps[c] ?? null,
     useSession: () => session,
+    useModuleEnabled: (id: string) => !modulesOff.has(id),
     useWsEvent: vi.fn(),
     api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
     platform: { kind: 'desktop', serverUrl: () => 'https://hive.example.com', vps },
@@ -86,6 +88,7 @@ beforeEach(() => {
   vps.onInstallEvent.mockResolvedValue(() => {});
   session.hasRole.mockReturnValue(true);
   caps['runner-install-command'] = true;
+  modulesOff.clear();
 });
 
 afterEach(() => {
@@ -240,6 +243,30 @@ describe('AddVpsDialog (PLQ-534)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create the command' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true, tailscale: {} }, runnerInstallCommandResponseSchema));
     expect(await screen.findByText(/one-time Tailscale auth key/)).toBeTruthy();
+  });
+
+  it('shows no Tailscale option and asks nothing about Tailscale while the tailscale module is off (D98)', async () => {
+    modulesOff.add('tailscale');
+    tailscale = {
+      connected: true,
+      installed: true,
+      authKind: 'oauth',
+      tailnet: '-',
+      scopes: [],
+      capabilities: ['devices:read', 'auth_keys'],
+      secretReadable: true,
+      connectedBy: 'u1',
+      connectedAt: '',
+      updatedAt: '',
+      verifiedAt: '',
+    };
+    vps.tailscaleStatus.mockResolvedValue({ installed: true, running: false, loggedIn: false, backendState: 'Stopped', tailnet: null, magicDnsSuffix: null, selfNode: null, peers: [], detail: null });
+    wrap(<AddVpsDialog onClose={() => {}} desktop />);
+    expect(await screen.findByLabelText('SSH address')).toBeTruthy();
+    await act(async () => {});
+    expect(screen.queryByRole('switch', { name: 'Add the server to your tailnet' })).toBeNull();
+    expect(get).not.toHaveBeenCalledWith('/api/runners/tailscale', tailscaleStatusSchema);
+    expect(vps.tailscaleStatus).not.toHaveBeenCalled();
   });
 });
 

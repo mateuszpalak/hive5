@@ -53,28 +53,15 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `runner.host.removed` (plus the token's own `runner.pairing_token.created` / `runner.device.paired`).
   An unclaimed host runner has no device and gets no runs; the server gets no new way to run
   anything on its host (D60).
-- **Install command** (PLQ-532, `test/runners-tailscale.test.ts`): `POST /install-command {name?,
+- **Install command** (PLQ-532, `routes/pairing-tokens.ts`, `tailscale/test/tailscale.test.ts`): `POST /install-command {name?,
   ttlMinutes?, useAsMyDevice?, serverUrl? (default: base URL), tailscale?: {tags?, expiryMinutes?}}`
   (admin) mints the same one-time pairing token (audited with `via: install_command`) and, with
-  `tailscale`, a Tailscale auth key first (a refused key leaves no token behind) → `{command, args,
-  scriptUrl, pairingToken, tailscaleAuthKey}`. `args` is `RunnerInstallArgs`
+  `tailscale`, a Tailscale auth key first through the `tailscale` service (a refused key leaves no
+  token behind; without the module `tailscale_not_installed`, with the module off in the org
+  `module_off`) → `{command, args, scriptUrl, pairingToken, tailscaleAuthKey}`. `args` is `RunnerInstallArgs`
   (`packages/contracts/src/runner-install.ts`, shared with the desktop app, PLQ-533).
-- **Tailscale** (PLQ-532, D51, migration 807, `tailscale.ts` client, `tailscale-routes.ts`,
-  `test/runners-tailscale.test.ts`, `test/tailscale-client.test.ts`): opt-in per org, admins only.
-  `GET|PUT|DELETE /tailscale` (status without secrets / connect with an OAuth client or API key,
-  verified by a token exchange and a device list / disconnect), `GET /tailscale/devices`,
-  `POST /tailscale/auth-keys` (one-time, pre-authorized, tagged, at most 1 h, returned once, never
-  stored). The secret is sealed with `tokenBox` (core `createSecretBox`, `sha256-bare` format, purpose `hive-runner-tailscale`); OAuth access
-  tokens are cached in memory per org until a minute before they expire. Only
-  `https://api.tailscale.com` is called (`fetch` resolved at call time; tests stub it).
-  PLQ-637 (D86): the integration is the built-in Marketplace item `app:tailscale`
-  (`catalog/apps/tailscale`, `app.builtin`, no plugin code; admins only install, turn off or
-  uninstall it). Without an enabled installation `GET` answers `{connected: false, installed: false}`
-  and PUT, devices, auth keys and the install command's auth key refuse with
-  `tailscale_not_installed`; DELETE still deletes. `marketplace.uninstalled` deletes the stored
-  connection (audited as `runner.tailscale.disconnected`, system actor). On start, an org with a
-  stored connection and no installation gets one (actor: `connected_by`, else an owner); idempotent
-  (`test/runners-tailscale-marketplace.test.ts`).
+- **Tailscale** lives in the optional module `tailscale` since D98 (`apps/server/src/modules/tailscale`);
+  its routes keep the `/api/runners/tailscale` paths and its table keeps the name from migration 807.
 - **`/ws/runner` protocol v2** (`hub.ts`): server hello announces protocol 2 + features; runners
   without `protocol` in their hello speak v1. Per-run `seq` with `run.ack` (every 50 messages / 1 s
   / at `run.done`), duplicates ignored; `run.rejected` → failed run with a readable hint;

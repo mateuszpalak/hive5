@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TAILSCALE_DEVICES_MAX } from '@hive/contracts';
-import { scopesAllowAuthKeys, scopesAllowDevices, TailscaleApiError, TailscaleClient, toTailscaleDevice } from '../tailscale.ts';
+import { scopesAllowAuthKeys, scopesAllowDevices, TailscaleApiError, TailscaleClient, toTailscaleDevice } from '../client.ts';
 
 const oauth = { kind: 'oauth' as const, clientId: 'kClient1CNTRL', clientSecret: 'tskey-client-kClient1CNTRL-secretsecret' };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });

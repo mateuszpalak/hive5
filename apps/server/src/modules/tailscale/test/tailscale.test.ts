@@ -107,7 +107,7 @@ const errorCode = (r: { body: unknown }) => (r.body as { error?: { code?: string
 const connectOAuth = (extra: object = {}) => api<TailscaleStatus>('PUT', '/api/runners/tailscale', admin.token, { kind: 'oauth', clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, ...extra });
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['runners', 'marketplace'] });
+  t = await createTestApp({ modules: ['runners', 'marketplace', 'tailscale'] });
   admin = await t.login('ola@example.com', 'Ola');
   member = await t.login('piotr@example.com', 'Piotr');
   expect((await api('POST', '/api/marketplace/installations', admin.token, { kind: 'app', slug: 'tailscale' })).status).toBe(201);
@@ -374,5 +374,39 @@ describe('runner install command', () => {
     for (const body of [{ serverUrl: 'https://hive.example.com/$(id)' }, { serverUrl: 'file:///etc/passwd' }, { name: "x'; rm -rf /" }, { ttlMinutes: 61 }, { token: 'hive_rpt_x' }]) {
       expect((await api('POST', '/api/runners/install-command', admin.token, body)).status, JSON.stringify(body)).toBe(400);
     }
+  });
+});
+
+describe('the tailscale module switch (D86, D98)', () => {
+  const toggle = async (enabled: boolean) => {
+    const me = await api<{ orgs: { id: string }[] }>('GET', '/api/me', admin.token);
+    const res = await api('PUT', `/api/orgs/${me.body.orgs[0]!.id}/modules/tailscale`, admin.token, { enabled });
+    expect(res.status).toBe(200);
+  };
+
+  it('answers module_off while off, keeps the connection and works again when on', async () => {
+    await connectOAuth({ authKeys: true });
+    await toggle(false);
+    try {
+      for (const [method, url] of [
+        ['GET', '/api/runners/tailscale'],
+        ['PUT', '/api/runners/tailscale'],
+        ['DELETE', '/api/runners/tailscale'],
+        ['GET', '/api/runners/tailscale/devices'],
+        ['POST', '/api/runners/tailscale/auth-keys'],
+      ] as const) {
+        const res = await api(method, url, admin.token, method === 'GET' || method === 'DELETE' ? undefined : {});
+        expect(res.status, `${method} ${url}`).toBe(404);
+        expect(errorCode(res), `${method} ${url}`).toBe('module_off');
+      }
+      const withKey = await api('POST', '/api/runners/install-command', admin.token, { tailscale: {} });
+      expect(withKey.status).toBe(404);
+      expect(errorCode(withKey)).toBe('module_off');
+      expect((await api('POST', '/api/runners/install-command', admin.token, {})).status).toBe(201);
+      expect((await t.db`SELECT 1 FROM runner_tailscale_integrations`).length).toBe(1);
+    } finally {
+      await toggle(true);
+    }
+    expect((await api<TailscaleStatus>('GET', '/api/runners/tailscale', admin.token)).body).toMatchObject({ connected: true, installed: true });
   });
 });
