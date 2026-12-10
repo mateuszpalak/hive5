@@ -9,7 +9,13 @@ messages / workflow runs / knowledge / URLs), external source (Linear) and sync 
 | file | what |
 |---|---|
 | `index.ts` | `register(ctx)`: service, routes, Linear webhook, bus listeners, scheduler |
-| `service.ts` | `TasksService` implementation (create/update/move/delete, columns, comments, activity, agents, workflows) |
+| `service.ts` | `createTasksService(ctx)`: composes the per-domain factories below into the `TasksService` (D92, j1) |
+| `service/deps.ts` | shared dependencies: bus, notifications, background work, task row loading, task keys, positions |
+| `service/tasks.ts` | validation, queries, create (with dedupe), update (with placement and after-update hooks), move, delete |
+| `service/boards.ts` | board store (boards, columns, seeding), board editor (create/update), layout (columns, reorder, delete) |
+| `service/comments.ts`, `service/activity.ts` | comments and the activity log |
+| `service/conversation.ts` | a task from a chat conversation |
+| `service/runs.ts` | agent runs on a task and workflow runs linked to a task |
 | `routes.ts` | REST under `/api/tasks` |
 | `linear-bridge.ts` | Linear ⇄ tasks sync (pull, webhook, push status) through the `linear` app plugin's `taskSync` extension |
 | `board.ts`, `prompt.ts`, `repo.ts` | pure helpers (columns, positions, agent prompt, row mapping) |
