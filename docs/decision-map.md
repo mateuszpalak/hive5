@@ -24,7 +24,7 @@ a decision, add or move the path here.
 
 - `apps/server/src/modules/agents/`: `access.ts`, `continue-run.ts`, `decision-changes.ts`, `diff-comments.ts`, `flow-budget.ts`, `index.ts`, `providers.ts`, `refuse-and-continue.ts`, `reviews.ts`, `runner-choice.ts`, `runner.ts`
 - `apps/server/src/modules/agents/test/`: `active-runs.test.ts`, `device-routing.test.ts`, `refuse-and-continue.test.ts`
-- `apps/server/src/modules/runners/`: `index.ts`, `orca-handoff.ts`
+- `apps/server/src/modules/runners/`: `orca-handoff.ts`, `service.ts`
 - `apps/server/src/modules/team/`: `modules-off.test.ts`, `service.ts`
 - `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`
 - `apps/web/src/modules/agents/`: `AgentForm.tsx`, `agent-decisions.tsx`, `continue-run.tsx`, `start-flow.tsx`
@@ -220,7 +220,8 @@ a decision, add or move the path here.
 
 ## D38: herdr sessions are interactive in Hive5: live view and the owner's typing
 
-- `apps/server/src/modules/runners/`: `index.ts`, `live.ts`
+- `apps/server/src/modules/runners/`: `live.ts`
+- `apps/server/src/modules/runners/routes/`: `live.ts`
 - `apps/server/src/modules/runners/test/`: `runners-herdr-live-lease.test.ts`, `runners-herdr-live.test.ts`, `runners-orca.test.ts`, `runners-rex.test.ts`
 - `apps/web/src/modules/runners/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `rex.ts`
 - `crates/hive5-core/src/`: `daemon.rs`
@@ -268,7 +269,8 @@ a decision, add or move the path here.
 
 ## D46: The herdr integration is experimental: opt-in in Settings → Experimental, off by default
 
-- `apps/server/src/modules/runners/`: `index.ts`
+- `apps/server/src/modules/runners/`: `runtime.ts`
+- `apps/server/src/modules/runners/routes/`: `live.ts`
 - `apps/server/src/modules/runners/test/`: `runners-herdr-experimental.test.ts`, `runners-herdr-live-lease.test.ts`, `runners-herdr-live.test.ts`, `runners-herdr.test.ts`
 - `apps/server/test/`: `features.test.ts`
 - `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
@@ -279,7 +281,7 @@ a decision, add or move the path here.
 ## D48: Runners on a VPS: one-time admin tokens, the device belongs to the admin
 
 - `apps/desktop/src-tauri/src/`: `ipc.rs`
-- `apps/server/src/modules/runners/`: `host-runner.ts`
+- `apps/server/src/modules/runners/routes/`: `host-runner.ts`, `pairing-tokens.ts`
 - `packages/contracts/src/`: `runner-install.ts`, `runner-pairing.ts`
 
 ## D49: Landing page languages are separate URLs, no automatic language redirect
@@ -291,7 +293,7 @@ a decision, add or move the path here.
 - `apps/server/src/`: `app.ts`
 - `apps/server/src/core/`: `config.ts`, `identity.ts`
 - `apps/server/src/core/auth/`: `passwords.ts`, `routes.ts`, `setup.ts`
-- `apps/server/src/modules/runners/`: `host-runner.ts`
+- `apps/server/src/modules/runners/routes/`: `host-runner.ts`
 - `apps/server/test/`: `setup-password.test.ts`
 - `apps/web/src/app/`: `FirstRunPage.tsx`, `LoginPage.tsx`
 - `apps/web/src/app/first-run/`: `AdminSetupForm.tsx`, `ChoiceStep.tsx`, `PasswordLoginForm.tsx`, `first-run.test.tsx`, `messages.ts`
@@ -301,6 +303,7 @@ a decision, add or move the path here.
 ## D51: Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys
 
 - `apps/server/src/modules/runners/`: `index.ts`, `tailscale-routes.ts`, `tailscale.ts`
+- `apps/server/src/modules/runners/routes/`: `pairing-tokens.ts`
 - `apps/server/src/modules/runners/test/`: `runners-tailscale-marketplace.test.ts`, `runners-tailscale.test.ts`
 - `apps/web/src/modules/runners/`: `TailscaleSettings.tsx`, `module.tsx`, `vps-api.ts`
 - `packages/contracts/src/`: `api-errors.ts`, `marketplace-permissions.ts`, `server-contract.ts`, `tailscale.ts`
@@ -323,7 +326,8 @@ a decision, add or move the path here.
 
 - `apps/server/src/modules/agents/`: `egress.ts`, `index.ts`, `routes.ts`, `runner.ts`
 - `apps/server/src/modules/agents/test/`: `agents.test.ts`, `core-runtime.test.ts`, `egress.test.ts`
-- `apps/server/src/modules/runners/`: `index.ts`, `repo.ts`
+- `apps/server/src/modules/runners/`: `repo.ts`, `service.ts`
+- `apps/server/src/modules/runners/routes/`: `devices.ts`
 - `apps/server/src/modules/runners/test/`: `runners-sandbox.test.ts`
 - `apps/web/src/app/`: `module-provided.tsx`
 - `apps/web/src/modules/agents/`: `RunWhere.tsx`, `ServerSandbox.tsx`, `egress.tsx`, `module.tsx`
@@ -337,7 +341,7 @@ a decision, add or move the path here.
 
 ## D54: External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default
 
-- `apps/server/src/modules/runners/`: `hub.ts`, `index.ts`, `orca-handoff.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `orca-handoff.ts`, `runtime.ts`
 - `apps/server/src/modules/runners/test/`: `runners-orca-handoff.test.ts`, `runners-orca.test.ts`, `runners-rex.test.ts`
 - `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
 - `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `DevicesPanel.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `module.tsx`, `orca-handoff.messages.ts`, `orca-handoff.test.tsx`, `orca.test.tsx`, `orca.ts`, `rex.test.tsx`, `rex.ts`
@@ -398,7 +402,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/test/`: `continue-run.test.ts`, `core-runtime.test.ts`, `device-reviews.test.ts`, `device-routing.test.ts`, `egress.test.ts`, `provider-logins.test.ts`, `quick-judge-device.test.ts`, `quick-judge.test.ts`, `runner-choice.test.ts`, `runners.test.ts`, `server-runtime-off.test.ts`
 - `apps/server/src/modules/automations/`: `automations.test.ts`, `engine.ts`, `index.ts`, `provenance.test.ts`, `provenance.ts`, `repo.ts`, `run-where.test.ts`, `schemas.ts`, `service.ts`, `types.ts`
 - `apps/server/src/modules/chat/`: `agent-runner.ts`, `index.ts`, `routes.ts`
-- `apps/server/src/modules/runners/`: `hub.ts`, `index.ts`, `repo.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `repo.ts`, `service.ts`
 - `apps/server/src/modules/runners/test/`: `runners-provider-login.test.ts`
 - `apps/server/src/modules/team/`: `service.ts`
 - `apps/server/src/modules/workflows/`: `decide-and-report.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `executors.ts`, `gates.test.ts`, `index.ts`, `modules-off.test.ts`, `routes.ts`, `run-where.test.ts`, `service.ts`, `store.ts`
@@ -456,7 +460,8 @@ a decision, add or move the path here.
 - `apps/desktop/src-tauri/src/`: `commands.rs`, `error.rs`, `ipc.rs`, `server_ssh.rs`, `setup_token_ssh.rs`
 - `apps/landing/public/`: `runner.sh`, `server.sh`
 - `apps/landing/src/`: `installers.test.ts`
-- `apps/server/src/modules/runners/`: `host-runner.ts`, `hub.ts`, `index.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`
+- `apps/server/src/modules/runners/routes/`: `host-runner.ts`, `pairing.ts`, `provider-login.ts`
 - `apps/server/src/modules/runners/test/`: `runners-host-claim.test.ts`, `runners-provider-login.test.ts`
 - `apps/web/src/app/`: `FirstRunPage.tsx`, `LoginPage.tsx`
 - `apps/web/src/app/first-run/`: `SshSetupTokenDialog.tsx`, `VpsSshInstall.tsx`, `VpsStep.tsx`, `consume-setup-link.ts`, `setup-token.ts`, `ssh-setup-token.ts`, `vps-ssh-install.ts`

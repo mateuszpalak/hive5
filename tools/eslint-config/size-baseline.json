@@ -183,22 +183,8 @@
       "createTemplateChannels > create": 131
     }
   },
-  "apps/server/src/modules/runners/host-runner.ts": {
-    "functions": {
-      "registerHostRunner": 137
-    }
-  },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 954,
-    "functions": {
-      "RunnerHub.#onMessage": 152
-    }
-  },
-  "apps/server/src/modules/runners/index.ts": {
-    "lines": 827,
-    "functions": {
-      "register": 753
-    }
+    "lines": 935
   },
   "apps/server/src/modules/runners/orca-handoff.ts": {
     "functions": {
