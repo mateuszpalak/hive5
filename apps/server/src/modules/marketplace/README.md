@@ -27,6 +27,7 @@ Marketplace (PLAN §6): the catalog from `catalog/` + organization items, instal
 | `formats.ts` | zod formats: `workflow.json` (React Flow style, see `catalog/workflows/README.md`), `automation.json` (`catalog/automations/README.md`), SKILL.md frontmatter; `toWorkflowGraph()` |
 | `resolver.ts` | pure dependency resolution (`planInstall`), dependents, orphans (autoremove), changelog since version |
 | `service.ts` | `MarketplaceService` (+ extensions declared in `types.ts`), installations, settings with AES-GCM secrets, app handles |
+| `service/` | factories composed by `service.ts`: `deps.ts` (catalog store, org item files), `views.ts` (row to view mapping), `install.ts` (install, update, uninstall), `browse.ts` (catalog and installed lookups), `settings.ts` (enable, settings), `apps.ts` (code app handles) |
 | `org-items.ts` | user-created items (drafts → immutable published versions, materialized to `dataDir/orgs/<org>/…`) |
 | `routes.ts` | REST API below; `webhooks.ts`: `POST /webhooks/<app>/<orgId>` (alias of the canonical `/api/plugins/<app>/webhook?org=<orgId>`) |
 | `channel-template.ts` | the `channel-template` kind (PLAN §15.1 p.10): manifest schema, `CatalogManifest`, variable validation |

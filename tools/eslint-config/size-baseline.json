@@ -121,12 +121,6 @@
       "registerRoutes": 154
     }
   },
-  "apps/server/src/modules/marketplace/service.ts": {
-    "lines": 676,
-    "functions": {
-      "createMarketplaceService": 583
-    }
-  },
   "apps/server/src/modules/marketplace/template-channels.ts": {
     "functions": {
       "createTemplateChannels": 267,
