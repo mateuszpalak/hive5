@@ -1,25 +1,8 @@
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 
-/**
- * Filesystem guard for agent tool calls.
- *
- * Every agent run shares the server's OS user, so the operating system does not stop an agent from
- * reading other users' Claude logins, server secrets or `/proc/<pid>/environ`. Until runs are
- * isolated by uid/container, every file-touching tool call is checked here (PreToolUse hook +
- * canUseTool), independent of the permission mode and of any allow rules a repository's
- * `.claude/settings.json` might add:
- *
- * - file tools (Read/Write/Edit/Glob/Grep/LS/Notebook*) may only touch paths inside the allowed
- *   roots (the run's workspace), never a denied path or a secret file name;
- * - Bash commands are scanned for references to denied locations (best effort - real isolation is
- *   the sandbox/uid separation described in docs/ARCHITECTURE.md).
- */
-
 export interface SandboxPolicy {
-  /** directories the agent may read and write (the run's cwd first) */
   allowedRoots: string[];
-  /** absolute paths that are never accessible (unless they contain an allowed root - then only the root is reachable) */
   deniedPaths: string[];
 }
 
@@ -28,11 +11,9 @@ export interface GuardResult {
   reason?: string;
 }
 
-/** File names that hold secrets wherever they are. */
 const SECRET_BASENAMES = [/^\.env(\..+)?$/i, /^\.credentials\.json$/i, /^\.netrc$/i, /^\.git-credentials$/i, /^id_(rsa|ed25519|ecdsa)$/];
 const SECRET_BASENAME_ALLOW = new Set(['.env.example', '.env.sample', '.env.template']);
 
-/** Locations that are always denied (process environments, mounted secrets). */
 export const ALWAYS_DENIED = ['/proc', '/sys', '/run/secrets', '/var/run/secrets', '/root', '/etc/shadow'];
 
 const FILE_TOOL_KEYS: Record<string, string[]> = {
@@ -53,7 +34,6 @@ function within(child: string, parent: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
-/** Resolve symlinks of the longest existing prefix so `ln -s /etc x; Read x/passwd` is caught. */
 export function realish(p: string): string {
   let current = normalize(p);
   const tail: string[] = [];
@@ -93,21 +73,18 @@ export class SandboxGuard {
     return this.#roots;
   }
 
-  /** Check one path argument (relative paths resolve against the run's cwd). */
   checkPath(raw: string): GuardResult {
     if (!raw) return { ok: true };
     const expanded = raw.startsWith('~') ? join('/nonexistent-home', raw.slice(1)) : raw;
     const abs = realish(resolve(this.#cwd, expanded));
     const root = this.#roots.find((r) => within(abs, r));
     if (!root) return { ok: false, reason: `The path ${raw} is outside the agent's working directory.` };
-    // a denied path that contains the root itself (e.g. the repo root in dev) does not block the root
     const denied = this.#denied.find((d) => within(abs, d) && !within(root, d));
     if (denied) return { ok: false, reason: `Access to ${raw} is blocked.` };
     if (isSecretName(abs)) return { ok: false, reason: `The file ${basename(abs)} may contain secrets: access blocked.` };
     return { ok: true };
   }
 
-  /** Best-effort scan of a shell command for references to denied locations. */
   checkCommand(command: string): GuardResult {
     const text = command.replace(/\\\n/g, ' ');
     if (/\/proc\b|\/sys\/|\benviron\b|\/run\/secrets|\/var\/run\/secrets/.test(text)) {
@@ -118,7 +95,6 @@ export class SandboxGuard {
     }
     for (const d of this.#denied) {
       if (this.#roots.some((r) => within(r, d))) {
-        // ancestors of the workspace: block references to the ancestor that escape the workspace
         for (const m of text.matchAll(new RegExp(`${escapeRe(d)}(?:${escapeRe(sep)}[^\\s'"\`;|&)]*)?`, 'g'))) {
           const ref = m[0];
           if (!this.#roots.some((r) => within(resolve(ref), r))) return { ok: false, reason: `The command refers to ${ref}: blocked.` };
@@ -130,7 +106,6 @@ export class SandboxGuard {
     return { ok: true };
   }
 
-  /** Check a tool call; non-file tools pass. */
   checkTool(toolName: string, input: unknown): GuardResult {
     const rec = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
     if (toolName === 'Bash') return this.checkCommand(typeof rec['command'] === 'string' ? rec['command'] : '');
@@ -139,7 +114,6 @@ export class SandboxGuard {
     for (const key of keys) {
       const v = rec[key];
       if (typeof v !== 'string' || !v) continue;
-      // glob patterns: only check the static prefix / absolute patterns
       if (key === 'pattern' || key === 'glob') {
         if (!isAbsolute(v) && !v.startsWith('~') && !v.includes('..')) continue;
         const prefix = v.split(/[*?[{]/)[0] ?? '';

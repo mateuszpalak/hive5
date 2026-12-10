@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EGRESS_DEFAULT_ALLOWLIST, parseEgressEntry } from '@hive/contracts';
 
-/** PLQ-555: the default list Settings shows is the one the daemon adds (`includeDefaults`). */
 describe('EGRESS_DEFAULT_ALLOWLIST', () => {
   it('keeps the default list equal to the daemon (crates/hive5-core/src/egress/mod.rs)', () => {
     const rust = readFileSync(new URL('../../../crates/hive5-core/src/egress/mod.rs', import.meta.url), 'utf8');

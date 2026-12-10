@@ -78,11 +78,8 @@ describe('effectiveEgress: how the org list and a project override combine', () 
     expect(DEFAULT_EGRESS_ORG_POLICY).toEqual({ enforced: true, includeDefaults: true, allow: [], agentExtraDomains: false, agentFullAccess: false });
     expect(effectiveEgress(null, null)).toMatchObject({ restricted: true, restrictedBy: 'default', includeDefaults: true, allow: [] });
     expect(egressNetworkPolicy(effectiveEgress(null, null))).toEqual({ mode: 'proxy', includeDefaults: true, allow: [] });
-    // the same policy saved by an admin is explicit
     expect(effectiveEgress(DEFAULT_EGRESS_ORG_POLICY, null).restrictedBy).toBe('org');
-    // a project's own switch is explicit even when the org only has the default
     expect(effectiveEgress(null, { enforce: true, add: [], remove: [] }).restrictedBy).toBe('project');
-    // switched off by an admin: nothing is restricted
     expect(effectiveEgress({ ...DEFAULT_EGRESS_ORG_POLICY, enforced: false }, null)).toMatchObject({ restricted: false, restrictedBy: null });
     expect(egressNetworkPolicy(effectiveEgress({ ...DEFAULT_EGRESS_ORG_POLICY, enforced: false }, null), ['http://127.0.0.1:8787/mcp/run'])).toBeNull();
   });

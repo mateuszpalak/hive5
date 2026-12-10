@@ -4,15 +4,10 @@ import type { LinearSettings } from './settings.ts';
 import { clientFor } from './tools.ts';
 import type { LinearIssueSnapshot } from './types.ts';
 
-/**
- * De-duplication key of an issue event - identical for webhook deliveries and polling, so an
- * update seen through both channels fires automations once.
- */
 export function issueDedupeKey(issueId: string, action: string, updatedAt: string | null): string {
   return action === 'create' ? `linear:issue:${issueId}:create` : `linear:issue:${issueId}:${action}:${updatedAt ?? ''}`;
 }
 
-/** Automation payload of a polled issue, shaped like the webhook payload (`data` = issue fields). */
 export function polledIssuePayload(issue: LinearIssueSnapshot, action: 'create' | 'update'): JsonObject {
   const data: JsonObject = {
     id: issue.id,
@@ -52,7 +47,6 @@ export const linearPollers: Record<string, AppPoller<LinearSettings>> = {
     async poll(ctx, { cursor }) {
       const since = cursor && !Number.isNaN(Date.parse(cursor)) ? cursor : null;
       if (!since) {
-        // baseline: existing issues are not "new"
         return { events: [], cursor: new Date().toISOString() };
       }
       const client = clientFor(ctx);

@@ -1,40 +1,24 @@
 import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
 
-/**
- * PLAN §15.1 p.2: "Remind me later". A reminder belongs to one person and nobody else sees
- * it. It points at a chat message or is a plain note. When it fires it shows up in the inbox and on
- * the dashboard (and as a notification of kind `reminder`); it can be snoozed or marked done.
- */
-
 export type ReminderTarget = { kind: 'message'; channelId: Id; messageId: Id; threadId: Id | null } | { kind: 'note' };
 
-/**
- * - pending:    waiting for `remindAt`
- * - fired:      time has come; shown in the inbox until done / snoozed
- * - done      : dismissed by the owner
- * - cancelled : deleted (or the message disappeared)
- */
 export type ReminderStatus = 'pending' | 'fired' | 'done' | 'cancelled';
 export const REMINDER_STATUSES = ['pending', 'fired', 'done', 'cancelled'] as const satisfies readonly ReminderStatus[];
 
 export interface Reminder {
   id: Id;
   orgId: Id;
-  /** owner: the only person who can see the reminder */
   userId: Id;
   target: ReminderTarget;
-  /** note text (required for `note`, optional comment for `message`) */
   note: string;
   remindAt: IsoDate;
   status: ReminderStatus;
-  /** how many times it was snoozed */
   snoozeCount: number;
   firedAt: IsoDate | null;
   completedAt: IsoDate | null;
   createdAt: IsoDate;
   updatedAt: IsoDate;
-  /** message preview resolved by the server for lists (absent for notes / deleted messages) */
   preview?: ReminderMessagePreview | null;
 }
 
@@ -42,11 +26,9 @@ export interface ReminderMessagePreview {
   channelName: string;
   authorName: string;
   excerpt: string;
-  /** in-app link to the message */
   link: string;
 }
 
-/** Snooze / create presets (UI order). `custom` = explicit `remindAt`. */
 export type ReminderPreset = '20m' | '1h' | '3h' | 'tomorrow' | 'next_week' | 'custom';
 export const REMINDER_PRESETS = ['20m', '1h', '3h', 'tomorrow', 'next_week', 'custom'] as const satisfies readonly ReminderPreset[];
 
@@ -59,14 +41,8 @@ export const REMINDER_PRESET_LABELS: Record<ReminderPreset, string> = {
   custom: 'Pick a date and time…',
 };
 
-/** Hour (local time) used by `tomorrow` and `next_week`. */
 export const REMINDER_MORNING_HOUR = 9;
 
-/**
- * Time a preset resolves to, in the LOCAL time zone of the JS runtime (call it in the client and
- * send the resulting ISO string as `remindAt`). `next_week` = next Monday 9:00 (a week from today's
- * Monday when today is Monday). Returns null for `custom`.
- */
 export function reminderPresetTime(preset: ReminderPreset, now: Date = new Date()): Date | null {
   const d = new Date(now.getTime());
   switch (preset) {
@@ -81,7 +57,7 @@ export function reminderPresetTime(preset: ReminderPreset, now: Date = new Date(
       d.setHours(REMINDER_MORNING_HOUR, 0, 0, 0);
       return d;
     case 'next_week': {
-      const day = d.getDay(); // 0 = Sunday
+      const day = d.getDay();
       const untilMonday = day === 0 ? 1 : 8 - day;
       d.setDate(d.getDate() + untilMonday);
       d.setHours(REMINDER_MORNING_HOUR, 0, 0, 0);
@@ -99,7 +75,6 @@ export const reminderTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('note') }),
 ]);
 
-/** POST /api/<owner module>/reminders */
 export const createReminderBodySchema = z
   .object({
     target: reminderTargetSchema,
@@ -109,7 +84,6 @@ export const createReminderBodySchema = z
   .refine((v) => v.target.kind !== 'note' || v.note.length > 0, { message: 'The note cannot be empty', path: ['note'] });
 export type CreateReminderBody = z.input<typeof createReminderBodySchema>;
 
-/** POST /api/<owner module>/reminders/:id/snooze */
 export const snoozeReminderBodySchema = z.object({ remindAt: isoDate });
 export type SnoozeReminderBody = z.infer<typeof snoozeReminderBodySchema>;
 
@@ -120,13 +94,8 @@ export const updateReminderBodySchema = z.object({
 });
 export type UpdateReminderBody = z.infer<typeof updateReminderBodySchema>;
 
-/**
- * Reminders API for other modules (`ctx.services.optional('chat')?.reminders`), e.g. the
- * dashboard inbox. Reminders are private: every call is scoped to the owner.
- */
 export interface ChatRemindersService {
   list(input: { userId: Id; orgId: Id; status?: ReminderStatus[]; limit?: number; before?: IsoDate | null }): Promise<Reminder[]>;
-  /** fired and not handled yet (newest first) + the next pending time */
   due(input: { userId: Id; orgId: Id; limit?: number }): Promise<{ due: number; next: IsoDate | null; items: Reminder[] }>;
   get(userId: Id, reminderId: Id): Promise<Reminder | null>;
   create(input: { userId: Id; orgId: Id; target: ReminderTarget; note?: string; remindAt: IsoDate | Date; timeZone?: string | null }): Promise<Reminder>;

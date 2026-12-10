@@ -64,7 +64,6 @@ describe('server messages (PLQ-485, D42)', () => {
     const msg = sm('resolveNotFoundBy', { itemKind: 'skill', slug: 'review', byKind: 'channel-template', bySlug: 'incident' });
     expect(renderServerMessage('en', msg)).toBe('Not found in the catalog: skill "review" (required by channel template "incident")');
     expect(renderServerMessage('pl', msg)).toBe('Nie ma w katalogu: skill „review” (wymaga tego: szablon kanału „incident”)');
-    // only `…Kind` params with a known kind are translated
     expect(renderServerMessage('pl', sm('catalogItemNotFound', { itemKind: 'gadget', slug: 'x' }))).toBe('Nie znaleziono elementu: gadget „x”');
     expect(renderServerMessage('pl', sm('card.chainBrake', { count: 6 }))).toBe('Agenty rozmawiają ze sobą od 6 kroków. Kontynuować?');
     expect(renderServerMessage('en', sm('card.chainBrake', { count: 1 }))).toBe('Agents have been talking to each other for 1 step. Continue?');
@@ -83,7 +82,6 @@ describe('server messages (PLQ-485, D42)', () => {
     expect(systemMessageI18n({ i18n: { key: 'no.such.key' } })).toBeNull();
     expect(systemMessageI18n({ kind: 'task_created' })).toBeNull();
     expect(systemMessageI18n(null)).toBeNull();
-    // one reader's own version (metadata.i18nFor) wins for that reader only
     const both = { i18n: { key: 'notice.handoffRequest', params: { title: 'T', url: '/u' } }, i18nFor: { u1: { key: 'notice.handoffSent', params: { title: 'T', url: '/u' } } } };
     expect(systemMessageI18n(both, 'u1')?.key).toBe('notice.handoffSent');
     expect(systemMessageI18n(both, 'u2')?.key).toBe('notice.handoffRequest');

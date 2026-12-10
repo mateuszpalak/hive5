@@ -21,7 +21,6 @@ describe('resolveAutonomy', () => {
     expect(resolveAutonomy(settings, { userId: 'other', place, trusted: true })).toMatchObject({ level: 'full', source: { scope: 'project', forEveryone: true } });
     const both = [setting({ scope: 'channel', scopeId: 'c', level: 'full' }), setting({ scope: 'channel', scopeId: 'c', level: 'auto', userId: 'u' })];
     expect(resolveAutonomy(both, { userId: 'u', place, trusted: true }).level).toBe('auto');
-    // other people's own values never count
     expect(resolveAutonomy([setting({ scope: 'run', scopeId: 'r', level: 'full', userId: 'x' })], { userId: 'u', place, trusted: true }).level).toBe('ask');
   });
   it('never honours an org-wide Full', () => {

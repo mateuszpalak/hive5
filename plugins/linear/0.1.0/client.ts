@@ -63,7 +63,6 @@ export function normalizeIssue(raw: RawIssue): LinearIssueSnapshot {
   };
 }
 
-/** Minimal Linear GraphQL client on top of an injected fetch. */
 export class LinearClient {
   readonly #apiKey: string;
   readonly #fetch: typeof fetch;
@@ -75,7 +74,6 @@ export class LinearClient {
     this.#endpoint = endpoint;
   }
 
-  /** Personal API keys go raw in Authorization; OAuth access tokens use Bearer. */
   authorizationHeader(): string {
     return this.#apiKey.startsWith('lin_oauth') ? `Bearer ${this.#apiKey}` : this.#apiKey;
   }
@@ -130,7 +128,6 @@ export class LinearClient {
     return data.teams.nodes;
   }
 
-  /** Issues of the configured team(s), updated after `updatedSince`, oldest update first. */
   async listIssues(team: string, opts: { updatedSince?: string | null; after?: string | null; first?: number } = {}): Promise<LinearPage> {
     const { ids, keys } = parseTeams(team);
     const teamFilters: Record<string, unknown>[] = [];
@@ -149,13 +146,10 @@ export class LinearClient {
       }`,
       { filter, first: Math.min(Math.max(opts.first ?? 50, 1), 100), after: opts.after ?? null },
     );
-    // Linear orders by updatedAt (newest first): callers page through every result before they
-    // advance their "updated since" watermark.
     const issues = data.issues.nodes.map(normalizeIssue);
     return { issues, hasNextPage: data.issues.pageInfo.hasNextPage, endCursor: data.issues.pageInfo.endCursor };
   }
 
-  /** Issue by id or identifier ("ENG-123"); null when it does not exist. */
   async getIssue(idOrIdentifier: string): Promise<LinearIssueSnapshot | null> {
     try {
       const data = await this.request<{ issue: RawIssue | null }>(`query HiveIssue($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} } }`, {
@@ -231,7 +225,6 @@ export class LinearClient {
     return normalizeIssue(data.issueCreate.issue);
   }
 
-  /** `id` (UUID) makes the call idempotent: Linear refuses a second comment with the same id. */
   async createComment(issueId: string, body: string, id?: string): Promise<{ id: string; url: string | null }> {
     const data = await this.request<{ commentCreate: { success: boolean; comment: { id: string; url?: string | null } | null } }>(
       `mutation HiveCommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id url } } }`,
@@ -241,7 +234,6 @@ export class LinearClient {
     return { id: data.commentCreate.comment.id, url: data.commentCreate.comment.url ?? null };
   }
 
-  /** Comment by id; null when it does not exist. */
   async getComment(id: string): Promise<{ id: string; url: string | null; issueIdentifier: string | null } | null> {
     try {
       const data = await this.request<{ comment: { id: string; url?: string | null; issue?: { identifier: string } | null } | null }>(

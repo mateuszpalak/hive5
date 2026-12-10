@@ -44,7 +44,6 @@ describe('linear mapping (PLQ-456, D36)', () => {
     const settings = { projectMapping: 'ENG => team-slug, etykieta:Płatności => platforma, Website => web, * => any', defaultProject: 'def' };
     expect(projectRefsSplit(issue(), settings)).toEqual({ mapped: ['web', 'platforma', 'team-slug'], fallback: ['any', 'def'] });
     expect(projectRefsFor(issue(), settings)).toEqual(['web', 'platforma', 'team-slug', 'any', 'def']);
-    // a label pair does not match a team or project of the same name
     expect(projectRefsSplit(issue({ labels: [], project: null }), { projectMapping: 'etykieta:ENG => x', defaultProject: '' })).toEqual({ mapped: [], fallback: [] });
   });
 

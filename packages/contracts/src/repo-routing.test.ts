@@ -36,7 +36,6 @@ describe('resolveRepoRoute (D36)', () => {
 
   it('never picks the primary repository by itself', () => {
     expect(resolveRepoRoute({ repos })).toEqual({ kind: 'ambiguous', candidates: repos });
-    // several board defaults: the person chooses among them
     expect(resolveRepoRoute({ repos, boardDefaultRepoIds: ['web', 'payments'] })).toEqual({ kind: 'ambiguous', candidates: [web, pay] });
   });
 

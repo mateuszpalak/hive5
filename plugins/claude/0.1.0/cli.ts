@@ -3,11 +3,6 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 
-/**
- * Environment variables that would make the Claude CLI authenticate with something other than the
- * user's own claude.ai subscription stored in CLAUDE_CONFIG_DIR. They are stripped from every
- * child process so an agent always runs on the acting user's account.
- */
 export const AUTH_OVERRIDE_ENV = [
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN',
@@ -28,11 +23,6 @@ export const AUTH_OVERRIDE_ENV = [
   'USE_LOCAL_OAUTH',
 ] as const;
 
-/**
- * The child environment is built from an ALLOWLIST (clean env): the server's own variables -
- * DATABASE_URL, SESSION_SECRET, GOOGLE_*, HIVE_* paths, anything a deployment adds later - never
- * reach the Claude CLI or the commands an agent runs.
- */
 export const ENV_ALLOWLIST = new Set([
   'PATH',
   'HOME',
@@ -55,7 +45,6 @@ export const ENV_ALLOWLIST = new Set([
   'SSL_CERT_FILE',
   'SSL_CERT_DIR',
   'NODE_EXTRA_CA_CERTS',
-  // Windows
   'SystemRoot',
   'SYSTEMROOT',
   'COMSPEC',
@@ -68,16 +57,10 @@ export const ENV_ALLOWLIST = new Set([
   'ProgramFiles',
 ]);
 
-/** Extra variables a caller may pass in `extra` that are still never allowed. */
 const FORBIDDEN_EXTRA = new Set(['DATABASE_URL', 'TEST_DATABASE_URL', 'SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_CLIENT_ID', 'HIVE_SECRETS_FILE', 'HIVE_SECRET_KEY', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'NODE_OPTIONS']);
 
 const allowed = (k: string) => ENV_ALLOWLIST.has(k) || k.startsWith('LC_');
 
-/**
- * Environment for a `claude` child process bound to one user's config dir: allowlisted variables
- * only, plus the user's CLAUDE_CONFIG_DIR. Authentication overrides and server secrets can neither
- * be inherited nor passed in `extra`.
- */
 export function claudeEnv(configDir: string, extra: Record<string, string> = {}, base: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) {
@@ -115,10 +98,6 @@ function bundledBinary(): string | null {
   }
 }
 
-/**
- * Locate the `claude` CLI: $HIVE_CLAUDE_BIN, then PATH, then ~/.local/bin/claude, then the native
- * binary bundled with @anthropic-ai/claude-agent-sdk. Returns null when nothing is found.
- */
 export function resolveClaudeBinary(env: NodeJS.ProcessEnv = process.env): string | null {
   const explicit = env['HIVE_CLAUDE_BIN'];
   if (explicit) return existsSync(explicit) ? explicit : null;
@@ -138,14 +117,12 @@ export function requireClaudeBinary(env?: NodeJS.ProcessEnv): string {
   return bin;
 }
 
-/** Remove terminal escape sequences (CSI, OSC hyperlinks) and normalise CR to LF. */
 export function stripTerminalCodes(value: string): string {
   let out = '';
   let i = 0;
   while (i < value.length) {
     const c = value.charCodeAt(i);
     if (c === 0x1b && value[i + 1] === ']') {
-      // OSC … BEL | ESC \
       i += 2;
       while (i < value.length && value.charCodeAt(i) !== 0x07 && value.charCodeAt(i) !== 0x1b) i += 1;
       i += value.charCodeAt(i) === 0x1b ? 2 : 1;
@@ -168,7 +145,6 @@ export function stripTerminalCodes(value: string): string {
   return out;
 }
 
-/** Single-quote a string for /bin/sh. */
 export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }

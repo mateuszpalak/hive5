@@ -64,7 +64,6 @@ describe('UsageGate', () => {
     const stale = await gate.get('u', read, { force: true });
     expect(stale).toMatchObject({ stale: true });
     expect(calls).toBe(4);
-    // within backoff no new read happens, even when forced
     now += USAGE_RETRY_MS - 1;
     await gate.get('u', read, { force: true });
     expect(calls).toBe(4);

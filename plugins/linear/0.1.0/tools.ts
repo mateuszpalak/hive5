@@ -46,7 +46,6 @@ export const updateIssueInput = z.object({
   addLabels: z.array(z.string().min(1)).max(20).optional().describe('Names of the labels to add'),
 });
 
-/** Shared implementation of linear_update_issue and the linear.update action. */
 export async function updateIssue(ctx: AppContext<LinearSettings>, input: z.infer<typeof updateIssueInput>): Promise<LinearIssueSnapshot> {
   const client = clientFor(ctx);
   const issue = await client.getIssue(input.id);
@@ -174,23 +173,16 @@ export const createIssueInput = z.object({
 
 export const commentInput = z.object({ id: z.string().min(1), body: z.string().min(1).max(50_000), idempotencyKey: idempotencyKeyInput });
 
-/**
- * Deterministic UUID (v4 layout) for an idempotency key: Linear accepts client-chosen ids on
- * create, so a repeated call cannot create a second comment/issue and a lookup by id tells
- * whether the first one happened.
- */
 export function stableUuid(idempotencyKey: string, kind: 'comment' | 'issue'): string {
   const h = createHash('sha256').update(`hive:${kind}:${idempotencyKey}`).digest('hex');
   const variant = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/** Linear rejects a duplicate client id - the earlier call succeeded. */
 function isDuplicateId(err: unknown): boolean {
   return err instanceof LinearError && /already exists|duplicate|unique/i.test(err.message);
 }
 
-/** Workflow `action` nodes. */
 export const linearActions: Record<string, ActionDefinition<LinearSettings>> = {
   'linear.update': {
     description: 'Updates a Linear issue (title, description, state, priority, assignee, labels).',
@@ -244,9 +236,7 @@ export const linearActions: Record<string, ActionDefinition<LinearSettings>> = {
   },
 };
 
-/** Crash recovery: did the action attempt with this key already happen? */
 export const linearActionChecks: Record<string, ActionCheck<LinearSettings>> = {
-  // setting the same fields again is harmless
   'linear.update': { check: async () => ({ status: 'not_found' }) },
   'linear.comment': {
     async check(ctx, raw, key) {

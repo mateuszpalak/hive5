@@ -22,36 +22,16 @@ import {
   type SessionStartParams,
 } from './protocol.ts';
 
-/**
- * In-process test double of the `hive5-core` daemon that speaks the same NDJSON JSON-RPC protocol
- * (docs/HIVE5-CORE.md). Agent sessions run a scripted "Claude" (`agentScript`), terminal sessions
- * a tiny echo shell. Use it in server/desktop tests instead of the Rust binary:
- *
- * ```ts
- * const core = new FakeCore({ agentScript: async (t) => { t.text('Done'); return { result: 'Done' }; } });
- * const client = await Hive5CoreClient.connect({ connect: () => core.connect(), clientName: 'test', clientVersion: '0' });
- * ```
- *
- * `restart()` simulates a daemon restart: connections drop, running turns end as `interrupted`
- * (or are resumed with `recoveryPrompt`), sessions and the journal survive.
- */
-
 export interface FakeTurnContext {
   readonly session: Readonly<CoreSession>;
   readonly turn: number;
   readonly input: string;
   readonly mode: SessionSendMode | 'start' | 'recovery';
-  /** aborted by session.interrupt / kill / restart */
   readonly signal: AbortSignal;
-  /** emit a normalized Claude event (agent.event) */
   emit(event: Exclude<AgentRunEvent, { type: 'status' } | { type: 'done' }>): void;
-  /** text_delta + message */
   text(text: string): void;
-  /** ask-first permission → session becomes `blocked` until session.approve */
   requestApproval(input: { tool: string; input?: unknown; title?: string; detail?: string }): Promise<{ decision: 'allow' | 'deny'; message: string | null }>;
-  /** texts delivered with session.send mode 'steer' during this turn */
   readonly steers: string[];
-  /** resolves with the next steer message (or rejects when aborted) */
   nextSteer(): Promise<string>;
   sleep(ms: number): Promise<void>;
 }
@@ -67,19 +47,13 @@ export type FakeAgentScript = (turn: FakeTurnContext) => Promise<FakeTurnOutcome
 
 export interface FakeCoreOptions {
   agentScript?: FakeAgentScript;
-  /** keep at most this many events in the journal (older → replay_gap) */
   journalLimit?: number;
   version?: string;
-  /** cwd must start with one of these (forbidden_path otherwise); empty = anything */
   workspaceRoots?: string[];
   maxSessions?: number;
-  /** pretend the server's methods need this long (ms) */
   latencyMs?: number;
-  /** extra `server.hello` features (e.g. `codex`, PLQ-427) */
   extraFeatures?: string[];
-  /** contract revision announced in server.hello (default CORE_CONTRACT_REVISION; null = omit it, like a daemon built before PLQ-424) */
   contractRevision?: number | null;
-  /** capabilities announced in server.hello (default: all of CORE_CAPABILITIES), e.g. to play a daemon of an older release */
   capabilities?: readonly string[];
 }
 
@@ -151,7 +125,6 @@ export class FakeCore {
   #startedAt = now();
   #servers: Server[] = [];
   #runner: CoreRunnerInfo = { state: 'disabled', server: null, deviceId: null, lastError: null, connectedAt: null, activeRuns: 0, projects: {}, repos: {} };
-  /** every request received (method + params), for assertions */
   readonly calls: { method: string; params: unknown }[] = [];
 
   constructor(options: FakeCoreOptions = {}) {
@@ -168,14 +141,12 @@ export class FakeCore {
     };
   }
 
-  /** In-memory connection (client end). */
   connect(): Duplex {
     const [client, server] = duplexPair();
     this.#accept(server);
     return client;
   }
 
-  /** Listen on a unix socket path (or named pipe) like the real daemon. */
   async listen(path: string): Promise<Server> {
     const server = createServer((socket) => this.#accept(socket));
     await new Promise<void>((resolve, reject) => {
@@ -186,13 +157,11 @@ export class FakeCore {
     return server;
   }
 
-  /** Drop every connection (clients see a disconnect). */
   dropConnections(): void {
     for (const c of this.#connections) c.stream.destroy();
     this.#connections.clear();
   }
 
-  /** Simulate a daemon restart (see class docs). */
   async restart(): Promise<void> {
     this.#emitServer('server.stopping', { reason: 'restart' });
     this.dropConnections();
@@ -234,7 +203,6 @@ export class FakeCore {
     return this.#connections.size;
   }
 
-  /** Resolve when a predicate over the journal holds (polling the journal on each event). */
   waitForEvent<K extends CoreEventType>(type: K, pred: (e: CoreEvent<K>) => boolean = () => true, timeoutMs = 5000): Promise<CoreEvent<K>> {
     const found = this.#journal.find((e) => e.type === type && pred(e as CoreEvent<K>)) as CoreEvent<K> | undefined;
     if (found) return Promise.resolve(found);
@@ -803,7 +771,6 @@ export class FakeCore {
     }
   }
 
-  /** append output to the fake screen and stream it to attached clients */
   #termWrite(s: SessionState, out: string): void {
     const t = s.terminal!;
     for (const ch of out) {
@@ -932,7 +899,6 @@ function matchLabels(have: Record<string, string>, want: Record<string, string>)
   return Object.entries(want).every(([k, v]) => have[k] === v);
 }
 
-/** env names the daemon never passes to a session (HIVE5-CORE.md §7.2) */
 const DENIED_ENV = new Set(['DATABASE_URL', 'SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'HIVE_SECRETS_FILE', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES', 'NODE_OPTIONS']);
 
 const KEYS: Record<string, string> = {

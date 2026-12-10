@@ -1,17 +1,5 @@
 import type { HookCallbackMatcher, HookEvent, HookInput, HookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
 
-/**
- * Guard hooks (Hive5 PLAN §15.1 p.4) for Agent SDK sessions. The server sends a `guards` spec with
- * the session options (`ProviderSessionOptions.guards`); older servers send nothing and no guard
- * is installed. The same rules run in hive-core (`hive-core hook`) for CLI sessions.
- *
- * - Stop with unfinished TODOs (TodoWrite / Task* tools) sends the agent back to work, at most
- *   `maxPerPrompt` times per prompt.
- * - Reply guard (chat runs): the turn may not end without an answer for the chat.
- * - After context compaction (SessionStart `compact`) the task, its acceptance criteria and the
- *   TODO state are injected again.
- */
-
 export interface GuardSpec {
   todoContinuation: { enabled: boolean; maxPerPrompt: number };
   replyGuard: boolean;
@@ -20,7 +8,6 @@ export interface GuardSpec {
 
 export type GuardKind = 'todo_continuation' | 'reply_guard' | 'compact_reinject';
 
-/** run event emitted when a guard intervened (shown in the activity view) */
 export interface GuardEvent {
   type: 'guard';
   guard: GuardKind;
@@ -37,7 +24,6 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** at most this many reply-guard objections per prompt */
 export const MAX_REPLY_OBJECTIONS = 2;
 const POST_MESSAGE = /^mcp__[^_].*__post_message$/;
 
@@ -75,13 +61,10 @@ export function reinjectMessage(context: string, todos: readonly TodoItem[]): st
   return parts.join('\n').trim();
 }
 
-/** Guard state of one session (counters reset with every prompt). */
 export class GuardController {
   readonly spec: GuardSpec;
   readonly #emit: (event: GuardEvent) => void;
-  /** TodoWrite list (replaced as a whole) */
   #todoList: TodoItem[] = [];
-  /** TaskCreate / TaskUpdate items by id */
   readonly #tasks = new Map<string, TodoItem>();
   #todoObjections = 0;
   #replyObjections = 0;
@@ -92,7 +75,6 @@ export class GuardController {
     this.#emit = emit;
   }
 
-  /** a new prompt (turn) starts */
   newPrompt(): void {
     this.#todoObjections = 0;
     this.#replyObjections = 0;
@@ -107,7 +89,6 @@ export class GuardController {
     return this.todos().filter((t) => t.status !== 'completed' && t.status !== 'deleted' && t.status !== 'cancelled');
   }
 
-  /** PostToolUse */
   onTool(name: string, input: unknown, response?: unknown): void {
     const i = isRec(input) ? input : {};
     if (name === 'TodoWrite' && Array.isArray(i['todos'])) {
@@ -136,7 +117,6 @@ export class GuardController {
     if (t) this.#tasks.set(id, { ...t, status: 'completed' });
   }
 
-  /** Stop hook: block (send the agent back) or let the turn end. */
   stop(lastAssistantMessage: string | undefined): { block: true; reason: string } | { block: false } {
     const { todoContinuation, replyGuard } = this.spec;
     const open = this.openTodos();
@@ -154,7 +134,6 @@ export class GuardController {
     return { block: false };
   }
 
-  /** SessionStart(compact): the text to inject, or null */
   afterCompact(): string | null {
     if (!this.spec.reinject.enabled) return null;
     const todos = this.todos();
@@ -163,7 +142,6 @@ export class GuardController {
     return reinjectMessage(this.spec.reinject.context, todos);
   }
 
-  /** SDK hooks of the guards (merged with the session's own hooks). */
   hooks(): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
     const cb = (fn: (input: HookInput) => HookJSONOutput | Promise<HookJSONOutput>): HookCallbackMatcher[] => [{ hooks: [async (input) => fn(input)] }];
     return {

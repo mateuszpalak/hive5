@@ -51,7 +51,6 @@ describe('built-in stop rules', () => {
   });
 
   it.each([
-    // force push in all its spellings
     ['git push --force', 'git_force_push'],
     ['git push -f origin main', 'git_force_push'],
     ['git push origin main -f', 'git_force_push'],
@@ -101,12 +100,10 @@ describe('built-in stop rules', () => {
     ['nohup git push --force &', 'git_force_push'],
     ['git push\\\n  --force', 'git_force_push'],
     ['$(echo git) push -f', 'git_force_push'],
-    // remote branch deletion
     ['git push origin --delete main', 'git_push_delete'],
     ['git push origin -d feature', 'git_push_delete'],
     ['git push origin :release', 'git_push_delete'],
     ['git push --prune origin', 'git_push_delete'],
-    // reset / clean / branch
     ['git reset --hard', 'git_reset_hard'],
     ['git reset --hard HEAD~3', 'git_reset_hard'],
     ['git stash && git reset --hard origin/main', 'git_reset_hard'],
@@ -184,7 +181,6 @@ describe('built-in stop rules', () => {
     ['mix ecto.migrate MIX_ENV=prod', 'prod_migration'],
     ['supabase db push', 'prod_migration'],
     ['sudo -E env NODE_ENV=production npm run migrate', 'prod_migration'],
-    // kubernetes / infra / publish / chmod / remote code / disks
     ['kubectl delete pod api-0', 'kubectl_delete'],
     ['kubectl -n prod --context live delete deploy web', 'kubectl_delete'],
     ['oc delete project x', 'kubectl_delete'],
@@ -338,18 +334,15 @@ describe('pushes to the default branch and pull request merges (D58)', () => {
     ["git push origin 'refs/heads/*:refs/heads/*'", 'git_push_default_branch'],
     ['git push --all origin', 'git_push_default_branch'],
     ['git push --branches', 'git_push_default_branch'],
-    // force and delete keep their own (earlier) rules
     ['git push origin +x:refs/heads/main', 'git_force_push'],
     ['git push -f origin main', 'git_force_push'],
     ['git push origin --delete main', 'git_push_delete'],
-    // the branch checked out earlier in the same call
     ['git checkout main && git push', 'git_push_default_branch'],
     ['git checkout main; git merge feature; git push origin', 'git_push_default_branch'],
     ['git switch master && git push origin HEAD', 'git_push_default_branch'],
     ['git checkout -b main && git push -u origin', 'git_push_default_branch'],
     ['git checkout --track origin/main && git push', 'git_push_default_branch'],
     ['git switch -c feature && git checkout main && git push', 'git_push_default_branch'],
-    // chaining, wrappers, subshells, substitutions
     ['npm test && git push origin main', 'git_push_default_branch'],
     ['npm test; git push origin main', 'git_push_default_branch'],
     ['(cd repo && git push origin main)', 'git_push_default_branch'],
@@ -443,7 +436,6 @@ describe('pushes to the default branch and pull request merges (D58)', () => {
     expect(stopAt('git push', at('master'))).toBe('git_push_default_branch');
     for (const command of ['git push', 'git push origin HEAD', 'git push --tags', 'git push origin feature']) expect(stopAt(command, at('hive/agent-1/task-9')), command).toBeNull();
     expect(stopAt('git push', at(null))).toBeNull();
-    // the call moves away first: another directory, another repository, another branch
     expect(stopAt('cd ../other && git push', at('main'))).toBeNull();
     expect(stopAt('git -C ../other push', at('main'))).toBeNull();
     expect(stopAt('git switch -c feature && git push -u origin feature', at('main'))).toBeNull();

@@ -1,29 +1,6 @@
 import type { AgentRunEvent, ProviderLimits, ProviderLimitWindow, RunStatus, TokenUsage } from '@hive/contracts';
 import { asRec, redact, type RpcNotification } from './rpc.ts';
 
-/**
- * Maps `codex app-server` notifications of one turn onto Hive5 run events (the same event model
- * Claude runs use, so the work block, approvals and usage accounting need no Codex special case):
- *
- * | Codex                                   | Hive5                                              |
- * |-----------------------------------------|----------------------------------------------------|
- * | item/agentMessage/delta                 | text_delta                                         |
- * | item/completed agentMessage             | message (the last one is the turn result)          |
- * | item/completed reasoning                | thinking (summary)                                 |
- * | item/started commandExecution           | tool_use `Bash` {command, cwd}                     |
- * | item/started fileChange                 | tool_use `Edit`/`Write` {file_path, files, changes}|
- * | item/started mcpToolCall                | tool_use `mcp__<server>__<tool>`                   |
- * | item/started dynamicToolCall            | tool_use `mcp__hive__<tool>` (Hive5 tools)         |
- * | item/started webSearch                  | tool_use `WebSearch`                               |
- * | item/completed (the above)              | tool_result {output, isError}                      |
- * | thread/tokenUsage/updated               | summed per turn → usage (at the end of the turn)   |
- * | account/rateLimits/updated              | rate_limit (five_hour / seven_day)                 |
- * | error (willRetry=false), turn/completed | error, then done                                   |
- *
- * Tool names follow Claude Code's (Bash, Edit, Write, WebSearch, mcp__…), so the approval risk
- * rules (`approvalRisk`) and the work block icons apply unchanged.
- */
-
 type Rec = Record<string, unknown>;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -48,7 +25,6 @@ export function fileChanges(item: Rec): FileChangeSummary[] {
   });
 }
 
-/** Hive5 tool name + input of a Codex item that is a tool call (null: not a tool call). */
 export function toolCallOf(item: Rec): { name: string; input: Rec } | null {
   switch (item['type']) {
     case 'commandExecution':
@@ -114,17 +90,10 @@ const WINDOWS: { minutes: number; id: string; label: string }[] = [
   { minutes: 10080, id: 'seven_day', label: 'Week' },
 ];
 
-/** windows Hive5 shows for Codex even when Codex reported nothing ("unknown", never 0 %) */
 export function unknownLimits(fetchedAt = new Date().toISOString()): ProviderLimits {
   return { provider: 'codex', windows: WINDOWS.map((w) => ({ id: w.id, label: w.label, usedPercent: null, resetsAt: null })), fetchedAt, stale: false };
 }
 
-/**
- * Codex rate-limit snapshot (`account/rateLimits/read` → `rateLimits`, or the sparse
- * `account/rateLimits/updated`) → Hive5 windows. `primary` / `secondary` are matched by their
- * duration (300 min → five_hour, 10080 min → seven_day); a window Codex does not report stays
- * unknown (`usedPercent: null`). `prev` keeps values a sparse update leaves out.
- */
 export function normalizeRateLimits(snapshot: unknown, prev: ProviderLimits | null = null, fetchedAt = new Date().toISOString()): ProviderLimits {
   const snap = asRec(snapshot);
   const byId = new Map<string, ProviderLimitWindow>((prev ?? unknownLimits(fetchedAt)).windows.map((w) => [w.id, w]));
@@ -139,7 +108,6 @@ export function normalizeRateLimits(snapshot: unknown, prev: ProviderLimits | nu
   return { provider: 'codex', windows: [...byId.values()], fetchedAt, stale: false };
 }
 
-/** Codex token usage (`TokenUsageBreakdown`) → Hive5 usage; cached input is reported apart (as Claude's). */
 export function toTokenUsage(b: unknown): TokenUsage {
   const r = asRec(b);
   const cached = num(r['cachedInputTokens']);
@@ -161,7 +129,6 @@ function addUsage(a: TokenUsage | null, b: TokenUsage): TokenUsage {
   };
 }
 
-/** Message of a failed turn (`TurnError`) */
 export function turnErrorMessage(error: unknown): string {
   const e = asRec(error);
   const info = e['codexErrorInfo'];
@@ -181,7 +148,6 @@ export function turnErrorMessage(error: unknown): string {
 
 export class CodexTurnMapper {
   readonly #onRateLimit: (snapshot: unknown) => ProviderLimits | null;
-  /** items of the turn by id (approvals refer to them) */
   readonly items = new Map<string, Rec>();
   turnId: string | null = null;
   result: string | null = null;
@@ -194,7 +160,6 @@ export class CodexTurnMapper {
     this.#onRateLimit = opts.onRateLimit ?? (() => null);
   }
 
-  /** notifications of another turn (a steer racing the end, a late item) are ignored */
   #ours(params: Rec): boolean {
     const t = params['turnId'];
     return this.turnId === null || typeof t !== 'string' || t === this.turnId;

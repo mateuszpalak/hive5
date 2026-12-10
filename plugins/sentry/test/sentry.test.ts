@@ -124,7 +124,6 @@ describe('sentry plugin', () => {
     const text = stacktraceText(ex);
     expect(text).toContain("TypeError: Cannot read properties of undefined (reading 'id')");
     expect(text).toContain('→ at getUser (src/users.ts:7:12)');
-    // truncation keeps in-app frames
     const many: SentryEvent = {
       entries: [
         {

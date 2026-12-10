@@ -7,8 +7,6 @@ import { readVerifiedManifest } from '@hive/plugin-sdk/node';
 import { claudeEnv } from '../cli.ts';
 import { buildQueryOptions, HIVE_SKILL_MARKER, prepareSkillsPlugin, SKILLS_PLUGIN_DIR } from '../session.ts';
 
-/** Claude provider: no repository settings, clean environment, skills as a local plugin. */
-
 let ws: string;
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -17,7 +15,6 @@ beforeAll(async () => {
   await mkdir(join(ws, '.claude', 'skills', 'review'), { recursive: true });
   await writeFile(join(ws, '.claude', 'skills', 'review', 'SKILL.md'), '---\nname: review\ndescription: Review\n---\nCheck it.');
   await writeFile(join(ws, '.claude', 'skills', 'review', HIVE_SKILL_MARKER), '{}');
-  // a skill shipped by the repository (no Hive marker) and repo hooks next to the skills
   await mkdir(join(ws, '.claude', 'skills', 'repo-own'), { recursive: true });
   await writeFile(join(ws, '.claude', 'skills', 'repo-own', 'SKILL.md'), '# repo');
   await mkdir(join(ws, '.claude', 'hooks'), { recursive: true });
@@ -87,7 +84,7 @@ describe('repository settings and skills', () => {
 
 describe('credentials owned by an isolated session uid', () => {
   it('reports a sign-in the server may not read as connected', async () => {
-    if (process.getuid?.() === 0) return; // root reads everything
+    if (process.getuid?.() === 0) return;
     const { chmod } = await import('node:fs/promises');
     const { readAccountStatus } = await import('../credentials.ts');
     const dir = await mkdtemp(join(tmpdir(), 'hive-claude-creds-'));

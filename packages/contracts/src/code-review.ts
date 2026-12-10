@@ -1,15 +1,5 @@
 import { z } from 'zod';
 
-/**
- * PLQ-537 / D52: code review with another model than the one that wrote the code.
- *
- * A reviewer is either a concrete provider (+ model) or "different from the author", resolved per
- * run from the payer's accounts and limits. The agent setting (`Agent.reviewModels`) is the
- * default; a workflow step's `reviewers` overrides it; an explicit run provider / model overrides
- * both (PLQ-539).
- */
-
-/** At most this many reviewers per review (several reviewers land with PLQ-541). */
 export const MAX_REVIEWERS = 3;
 
 export const reviewerSpecSchema = z.discriminatedUnion('kind', [
@@ -19,7 +9,6 @@ export const reviewerSpecSchema = z.discriminatedUnion('kind', [
       .string()
       .trim()
       .regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
-    /** absent: the provider's recommended (first) model */
     model: z.string().trim().min(1).max(80).optional(),
   }),
   z.object({ kind: z.literal('different_from_author') }),
@@ -28,75 +17,44 @@ export type ReviewerSpec = z.infer<typeof reviewerSpecSchema>;
 
 export const reviewerSpecsSchema = z.array(reviewerSpecSchema).max(MAX_REVIEWERS);
 
-/** A provider and model that wrote (part of) the code under review. */
 export const authorModelSchema = z.object({ provider: z.string().trim().min(1).max(40), model: z.string().trim().max(80).nullable() });
 export type AuthorModel = z.infer<typeof authorModelSchema>;
 
-/**
- * Why the reviewer got its model:
- * - `model`: a concrete choice (no fallback: a missing account or a used-up limit blocks the run, D9)
- * - `other_provider`: another provider than every author
- * - `other_model`: no other provider is usable; another model of an author's provider
- * - `same_model`: only the author's model is usable
- * - `author_unknown`: nobody recorded which model wrote the code; the agent's own model
- * - `none_available`: no provider is usable for the payer; the agent's own model (the run then
- *   blocks on the payer check with "Hand off…", D9)
- */
 export type ReviewerChoiceReason = 'model' | 'other_provider' | 'other_model' | 'same_model' | 'author_unknown' | 'none_available';
 
-/** A provider left out of the automatic choice. */
 export interface ReviewerSkip {
   provider: string;
   why: 'limit' | 'no_account' | 'unavailable';
-  /** `limit`: the window at or above the pause threshold */
   window?: string;
   usedPercent?: number;
 }
 
-/** The resolved reviewer of one run (stored in the run context as `reviewer`). */
 export interface ReviewerChoice {
   spec: ReviewerSpec;
   provider: string;
-  /** null: the provider's recommended model */
   model: string | null;
   reason: ReviewerChoiceReason;
   authors: AuthorModel[];
   skipped: ReviewerSkip[];
 }
 
-/** One provider the payer could review with, as the server sees it before the run. */
 export interface ReviewerCandidate {
   id: string;
-  /** model ids in the provider's order (first = recommended) */
   models: string[];
-  /** set: not usable for the automatic choice */
   skip?: ReviewerSkip;
 }
 
-/** The provider's model an author used (null = unrecorded: the provider's first model). */
 function authoredModels(authors: AuthorModel[], provider: string, models: string[]): Set<string> {
   const out = new Set<string>();
   for (const a of authors) if (a.provider === provider) out.add(a.model ?? models[0] ?? '');
   return out;
 }
 
-/**
- * D52: pick the reviewer's provider and model. Pure: the caller supplies the candidates (provider
- * plugins with the payer's account and limit already checked) and the agent's own model.
- *
- * "Different from the author": another provider first, then another model of an author's
- * provider, then the author's model; providers at or above 95 % of the payer's limit, or without
- * an account, are skipped (and reported). The agent's own provider is preferred within each step.
- */
 export function chooseReviewer(input: {
   spec: ReviewerSpec;
   authors: AuthorModel[];
   agent: { provider: string; model: string };
   candidates: ReviewerCandidate[];
-  /**
-   * PLQ-541: models other reviewers of the same review already use. "Different from the author"
-   * avoids them too when it can; when that leaves only fallbacks, the rule ignores them.
-   */
   taken?: AuthorModel[];
 }): ReviewerChoice {
   const taken = input.taken ?? [];
@@ -115,7 +73,6 @@ function pickReviewer(input: { spec: ReviewerSpec; authors: AuthorModel[]; agent
   const skipped = input.candidates.flatMap((c) => (c.skip ? [c.skip] : []));
   const base = { spec, authors, skipped };
   if (spec.kind === 'model') return { ...base, skipped: [], provider: spec.provider, model: spec.model ?? (spec.provider === agent.provider ? agent.model : null), reason: 'model' };
-  // the agent's own provider first, then the server's order
   const usable = input.candidates.filter((c) => !c.skip).sort((a, b) => Number(b.id === agent.provider) - Number(a.id === agent.provider));
   const modelsOf = (c: ReviewerCandidate): string[] => (c.id === agent.provider ? [agent.model, ...c.models.filter((m) => m !== agent.model)] : c.models);
   const firstModel = (c: ReviewerCandidate): string | null => modelsOf(c)[0] ?? null;
@@ -148,16 +105,11 @@ function dedupeAuthors(authors: AuthorModel[]): AuthorModel[] {
   return out;
 }
 
-/** "Claude sonnet" style label (`names`: provider id → display name). */
 export function reviewerModelLabel(provider: string, model: string | null, names: Record<string, string> = {}): string {
   const name = names[provider] ?? provider;
   return model ? `${name} ${model}` : name;
 }
 
-/**
- * English notice for logs and the run transcript (the UI renders its own, localized text from the
- * structured choice). Null when there is nothing to tell beyond the model itself.
- */
 export function reviewerNotice(choice: ReviewerChoice, names: Record<string, string> = {}): string {
   const label = (p: string, m: string | null) => reviewerModelLabel(p, m, names);
   const authors = choice.authors.map((a) => label(a.provider, a.model)).join(', ');

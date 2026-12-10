@@ -11,10 +11,8 @@ type Rec = Record<string, unknown>;
 export const HIVE_TOOLS_NAMESPACE = 'hive';
 const CLIENT_INFO = { name: 'hive5', title: 'Hive5', version: '0.1.0' };
 const STARTUP_TIMEOUT_MS = 60_000;
-/** after turn/interrupt Codex should end the turn quickly; then the process is killed */
 const INTERRUPT_GRACE_MS = 10_000;
 
-/** Claude model ids are meaningless to Codex: such a run uses the account's default model. */
 export function codexModel(model: string | undefined): string | null {
   if (!model || model === 'default') return null;
   if (/^(sonnet|opus|haiku|claude)/i.test(model)) return null;
@@ -27,14 +25,6 @@ export interface PermissionPolicy {
   sandboxPolicy: Rec;
 }
 
-/**
- * Hive5 permission mode → Codex approval policy + sandbox (never wider than the mode):
- * - read_only: read-only sandbox, no network, never asks (writes fail);
- * - ask_first: writes only inside the workspace, no network, every command / file change that
- *   Codex does not consider safe is asked → a Hive5 approval card;
- * - full: writes inside the workspace with network; commands Codex does not consider safe are
- *   still sent to Hive5, which allows them at once unless they hit a stop rule (PLQ-434, D33).
- */
 export function permissionPolicy(mode: AgentPermissionMode, cwd: string): PermissionPolicy {
   if (mode === 'read_only') return { approvalPolicy: 'never', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly', networkAccess: false } };
   const workspace = (network: boolean) => ({ type: 'workspaceWrite', writableRoots: [cwd], networkAccess: network, excludeTmpdirEnvVar: false, excludeSlashTmp: false });
@@ -42,7 +32,6 @@ export function permissionPolicy(mode: AgentPermissionMode, cwd: string): Permis
   return { approvalPolicy: 'untrusted', sandbox: 'workspace-write', sandboxPolicy: workspace(false) };
 }
 
-/** Hive5 tools as Codex dynamic tools (one `hive` namespace). */
 export function dynamicTools(tools: ToolDefinition[]): Rec[] {
   if (!tools.length) return [];
   return [
@@ -65,7 +54,6 @@ export function dynamicTools(tools: ToolDefinition[]): Rec[] {
   ];
 }
 
-/** Title of an approval card (same wording as Claude's `describeToolCall`). */
 export function approvalTitle(tool: string, input: Rec): string {
   switch (tool) {
     case 'Bash':
@@ -89,7 +77,6 @@ function inside(path: string, root: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
-/** paths of a file change Hive5's sandbox policy forbids (reported instead of asking a person) */
 export function forbiddenPaths(paths: string[], sandbox: { allowedRoots: string[]; deniedPaths: string[] }, cwd: string): string[] {
   return paths.filter((p) => {
     const abs = isAbsolute(p) ? p : resolve(cwd, p);
@@ -123,14 +110,9 @@ class EventQueue {
 
 export interface CodexSessionDeps {
   bin: string;
-  /** merges a rate-limit snapshot of this user into the plugin's cache; returns the merged limits */
   pushRateLimits(userId: string, snapshot: unknown): ProviderLimits | null;
 }
 
-/**
- * One Codex thread driven through `codex app-server`. The process is started with the first turn
- * and kept for the following ones; `id` is the Codex thread id (resumable with `thread/resume`).
- */
 export class CodexSession implements ProviderSession {
   readonly #ctx: ProviderUserContext;
   readonly #options: ProviderSessionOptions;
@@ -191,12 +173,10 @@ export class CodexSession implements ProviderSession {
     return peer;
   }
 
-  /** per-thread config overrides: external MCP servers (approval asked per tool call) */
   #threadConfig(): Rec {
     const config: Rec = {};
     for (const [name, spec] of Object.entries(this.#options.mcpServers ?? {})) {
       if (name === HIVE_TOOLS_NAMESPACE && this.#options.tools.length) continue;
-      // PLQ-434: also in `full` - Hive5 decides (allows at once unless a stop rule matches); the Hive5 run MCP is approved up front
       const approval = this.#options.permissionMode === 'full' && name === HIVE_TOOLS_NAMESPACE ? 'approve' : 'prompt';
       config[`mcp_servers.${name}`] =
         spec.type === 'http'
@@ -248,7 +228,6 @@ export class CodexSession implements ProviderSession {
       case 'item/tool/call':
         return this.#callTool(p);
       case 'item/permissions/requestApproval':
-        // extra sandbox permissions are never granted from a run (the agent's mode decides)
         return { permissions: {}, scope: 'turn' };
       case 'execCommandApproval':
       case 'applyPatchApproval':

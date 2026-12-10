@@ -3,35 +3,17 @@ import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
 import type { Id, IsoDate } from './domain.ts';
 import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
 
-/**
- * PLQ-428 "Always allow…": persistent permission rules created by a person from a tool
- * approval they are deciding. A rule auto-allows later calls of the same narrow shape (a Bash
- * command or command prefix, a file or directory inside the workspace, one MCP tool, one web
- * domain) for one agent or all agents of a project, and only for the runs the creator could
- * approve themselves. High-risk calls never match (`BUILTIN_PERMISSION_STOPS`).
- *
- * Everything here is pure: the server decides with `decideToolPermission`, the card shows the
- * proposals of `proposePermissionRules`. See agents/README.md "Permission rules".
- */
-
 export type PermissionRuleKind = 'bash_exact' | 'bash_prefix' | 'edit_path' | 'write_path' | 'mcp_tool' | 'web_domain';
 export const PERMISSION_RULE_KINDS = ['bash_exact', 'bash_prefix', 'edit_path', 'write_path', 'mcp_tool', 'web_domain'] as const satisfies readonly PermissionRuleKind[];
 
-/** `agent`: this agent in this project (or in runs without a project); `project`: every agent of the project */
 export type PermissionRuleScope = 'agent' | 'project';
 
 export interface PermissionRuleSpec {
   kind: PermissionRuleKind;
   pattern: string;
-  /**
-   * PLQ-458 (D36): the project repository a file rule (`edit_path` / `write_path`) belongs to; null
-   * = runs without a repository (the agent's own directory). Absent: not known (older servers),
-   * the rule is then matched without a repository check. Other kinds never carry one.
-   */
   repoId?: Id | null;
 }
 
-/** PLQ-458 (D36): rule kinds that are bound to one repository (paths are relative to its worktree) */
 export const REPO_SCOPED_RULE_KINDS = ['edit_path', 'write_path'] as const satisfies readonly PermissionRuleKind[];
 
 export function isRepoScopedRuleKind(kind: PermissionRuleKind): kind is (typeof REPO_SCOPED_RULE_KINDS)[number] {
@@ -41,59 +23,41 @@ export function isRepoScopedRuleKind(kind: PermissionRuleKind): kind is (typeof 
 export interface AgentPermissionRule extends PermissionRuleSpec {
   id: Id;
   orgId: Id;
-  /** null: every agent of `projectId` */
   agentId: Id | null;
-  /** null: runs without a project (only with an `agentId`) */
   projectId: Id | null;
   scope: PermissionRuleScope;
-  /** whose runs it auto-allows; null = everyone (only an admin creates such a rule) */
   appliesToUserId: Id | null;
   createdBy: Id | null;
   createdAt: IsoDate;
   sourceApprovalId: Id | null;
-  /** PLQ-458: file rules only, see `PermissionRuleSpec.repoId` (null on other kinds) */
   repoId?: Id | null;
   useCount: number;
   lastUsedAt: IsoDate | null;
-  /** filled by the API for lists */
   label?: string;
   agentName?: string | null;
   projectName?: string | null;
   createdByName?: string | null;
   appliesToName?: string | null;
-  /** PLQ-458: the repository of a file rule (name and slug), filled by the API for lists */
   repoName?: string | null;
   repoSlug?: string | null;
 }
 
 export interface PermissionRuleProposal extends PermissionRuleSpec {
-  /** stable id of the proposal inside one approval (`kind:pattern`) */
   key: string;
-  /** short form of the rule: "npm test …", "src/**", "github/create_issue" */
   label: string;
-  /** exactly what will be allowed without asking (Polish, one sentence) */
   allows: string;
 }
 
-/** GET /api/agents/approvals/:id/rule-options */
 export type PermissionRuleOptions =
   | {
       eligible: true;
-      /** narrowest first; the card preselects the first one */
       proposals: PermissionRuleProposal[];
-      /** `project` only when the run belongs to a project */
       scopes: PermissionRuleScope[];
-      /** an admin may make the rule apply to everyone's runs */
       canApplyToEveryone: boolean;
-      /**
-       * PLQ-458 (D36): the repository the run works in; a file rule made here applies only there.
-       * null: the run works without a repository. Absent on servers before PLQ-458.
-       */
       repo?: { id: Id; name: string; slug: string } | null;
     }
   | { eligible: false; reason: string };
 
-/** A tool call as the permission layer sees it. */
 export interface PermissionToolCall {
   kind: ApprovalRiskInput['kind'];
   tool: string | null;
@@ -102,27 +66,11 @@ export interface PermissionToolCall {
   detail?: string;
 }
 
-/** Where the call runs: the workspace root of the run (absolute), when known. */
 export interface PermissionEnv {
   cwd: string | null;
-  /**
-   * PLQ-458 (D36): the project repository the workspace is a checkout of (null = no repository).
-   * Absent: not known; file rules are then matched on the path only (callers that load rules per
-   * repository, like the server, pass it so a rule of another repository never matches).
-   */
   repoId?: Id | null;
-  /** PLQ-458: the repository's name, used in the proposals' text */
   repoName?: string | null;
-  /**
-   * D58: the repository's configured default branch (besides main and master, which always count).
-   * Absent: only main and master count.
-   */
   defaultBranch?: string | null;
-  /**
-   * D58: the branch checked out in `cwd` when the check runs. Absent or null: not known; a push
-   * without a destination (`git push`) then stops only when the call itself switched to the
-   * default branch first.
-   */
   currentBranch?: string | null;
 }
 
@@ -132,13 +80,6 @@ export type ShellUnsafeReason = 'empty' | 'compound' | 'substitution' | 'redirec
 
 export type ShellWords = { ok: true; argv: string[] } | { ok: false; reason: ShellUnsafeReason };
 
-/**
- * Split a shell command into argv the way a POSIX shell would for a *simple* command, and refuse
- * everything else: lists and pipes (`;`, `&`, `&&`, `||`, `|`), subshells and groups (`(`, `)`,
- * `{`, `}`), command / process substitution (`$(…)`, backticks, `<(…)`), redirects (`<`, `>`),
- * parameter expansion (`$X`, `${X}`), comments, newlines and control characters. Quotes and
- * backslash escapes are resolved. Only commands that parse here can match a prefix rule.
- */
 export function parseShellWords(command: string): ShellWords {
   const argv: string[] = [];
   let word = '';
@@ -220,15 +161,9 @@ export function parseShellWords(command: string): ShellWords {
   return argv.length ? { ok: true, argv } : fail('empty');
 }
 
-/** a token a prefix rule may store (no spaces, quotes or shell syntax: the stored pattern is unambiguous) */
 const SAFE_TOKEN = /^[A-Za-z0-9._/:@%+=,-]+$/;
 const SUBCOMMAND = /^[A-Za-z0-9][A-Za-z0-9:._-]*$/;
 
-/**
- * Programs whose arguments are code or another command (`bash -c`, `node -e`, `env X cmd`,
- * `xargs`, `find -exec`), that change identity, or that delete / move / signal: a prefix rule for
- * them would allow anything. They get the exact-command rule only.
- */
 const NO_PREFIX_PROGRAMS = new Set([
   'sh',
   'bash',
@@ -307,10 +242,8 @@ const NO_PREFIX_PROGRAMS = new Set([
   'systemctl',
 ]);
 
-/** Package runners whose second word runs a script or a package (`npm run x`, `npx x`): the prefix keeps the script name. */
 const SCRIPT_RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'deno', 'uv', 'poetry', 'cargo', 'make', 'just', 'go']);
 const RUN_WORDS = new Set(['run', 'run-script']);
-/** Subcommands that install or run arbitrary packages, publish, push, or change configuration: exact command only. */
 const NO_PREFIX_SUBCOMMANDS = new Set([
   'install',
   'i',
@@ -335,7 +268,6 @@ const NO_PREFIX_SUBCOMMANDS = new Set([
   'shell',
   'ssh',
 ]);
-/** Programs whose first argument is a command name (`git status`): a prefix always keeps it. */
 const MULTIPLEXERS = new Set([
   ...SCRIPT_RUNNERS,
   'npx',
@@ -364,7 +296,6 @@ const MULTIPLEXERS = new Set([
   'rustup',
 ]);
 
-/** The prefix words a `bash_prefix` rule would store for this argv, or null when only the exact command is safe. */
 export function bashPrefixFor(argv: readonly string[]): string[] | null {
   const program = argv[0];
   if (!program || !SAFE_TOKEN.test(program) || program.includes('=') || program.startsWith('-')) return null;
@@ -392,10 +323,8 @@ const WRITE_TOOL_KIND = { Write: 'write_path', Edit: 'edit_path', MultiEdit: 'ed
 function writeKind(tool: string | null): 'edit_path' | 'write_path' | null {
   return tool && Object.hasOwn(WRITE_TOOL_KIND, tool) ? WRITE_TOOL_KIND[tool as keyof typeof WRITE_TOOL_KIND] : null;
 }
-/** tools each path rule allows (a write rule also allows edits of the same files) */
 const PATH_RULE_TOOLS: Record<'edit_path' | 'write_path', readonly string[]> = { edit_path: ['Edit', 'MultiEdit', 'NotebookEdit'], write_path: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'] };
 
-/** files that hold secrets or steer tools and the repository: always asked */
 const SENSITIVE_PATH =
   /(^|\/)(\.env(\.[\w-]+)?|\.envrc|\.npmrc|\.pypirc|\.netrc|\.git|\.ssh|\.aws|\.gnupg|\.claude|\.hive|\.github|\.husky|secrets?([\w.-]*)|credentials[\w.-]*|id_(rsa|ed25519|ecdsa|dsa)[\w.]*|[\w.-]*\.(pem|key|p12|pfx|keystore))(\/|$)/i;
 
@@ -407,7 +336,6 @@ function record(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-/** Normalise a POSIX path (resolve `.` / `..`, drop duplicate slashes). Null when `..` climbs above the start. */
 function normalizeSegments(path: string): string[] | null {
   const out: string[] = [];
   for (const seg of path.split('/')) {
@@ -422,7 +350,6 @@ function normalizeSegments(path: string): string[] | null {
   return out;
 }
 
-/** The call's file path relative to the workspace root, or null when it is outside (or cannot be told). */
 export function workspaceRelativePath(filePath: string, env: PermissionEnv): string | null {
   if (!filePath || filePath.includes('\0') || filePath.includes('\\') || /[\r\n]/.test(filePath)) return null;
   if (filePath.startsWith('~')) return null;
@@ -438,7 +365,6 @@ export function workspaceRelativePath(filePath: string, env: PermissionEnv): str
   return rel && rel.length ? rel.join('/') : null;
 }
 
-/** the file of a write / edit call (stored approvals come back from the database with camelCased JSON keys) */
 function callPath(call: PermissionToolCall): string {
   const rec = record(call.input);
   return str(rec['file_path']) || str(rec['filePath']) || str(rec['notebook_path']) || str(rec['notebookPath']);
@@ -454,7 +380,6 @@ function pathMatches(pattern: string, rel: string): boolean {
   return rel === pattern;
 }
 
-/** second-level labels of common multi-label public suffixes (`co.uk`, `com.pl`): never widened to */
 const SUFFIX_LABELS = new Set([
   'co',
   'com',
@@ -487,7 +412,6 @@ const SUFFIX_LABELS = new Set([
 ]);
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/;
 
-/** The public host name of an http(s) URL, or null for anything else (IPs, localhost, credentials, other schemes). */
 export function webHost(url: string): string | null {
   let u: URL;
   try {
@@ -511,7 +435,6 @@ function domainMatches(pattern: string, host: string): boolean {
   return host === pattern;
 }
 
-/** The base a `*.` rule may widen to: the registrable-looking parent, never a public suffix. */
 function widenDomain(host: string): string | null {
   const labels = host.split('.');
   const base = labels.length >= 3 ? labels.slice(1) : labels;
@@ -522,13 +445,6 @@ function widenDomain(host: string): string | null {
 
 const MCP_TOOL = /^mcp__([A-Za-z0-9_.-]+?)__([A-Za-z0-9_.-]+)$/;
 
-/**
- * A reason why a call always needs a person, whatever rules or autonomy level exist. Built-in stops
- * come first; the stop rules of PLQ-434 (`STOP_RULES`, stop-rules.ts) are part of them, an
- * organisation's own stop rules are added with `permissionStopsWith`, and PLQ-430 (autonomy levels)
- * passes the same list: no level ever passes a stop. A check returns a reason, or a hit that also
- * names the stop rule (shown on the card).
- */
 export interface PermissionStopHit {
   reason: string;
   stopRule?: StopRuleRef;
@@ -541,7 +457,6 @@ const SHELL_SECRETS =
   /(\.env\b|\.envrc|\.npmrc|\.netrc|\.ssh\b|\.aws\b|id_(rsa|ed25519)|secret|token|passw(or)?d|credential|api[_-]?key|private[_-]?key|\bprintenv\b|\benv\b|\$\{?[A-Z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)\b)/i;
 const SHELL_PRIVILEGE = /(^|[\s;&|(])(sudo|su|doas|chroot)\s/;
 
-/** PLQ-434: the built-in stop rules plus an organisation's / project's own */
 export function stopRulesCheck(custom: readonly CustomStopRuleSpec[] = []): PermissionStopCheck {
   return (call, env) => {
     const rule = matchStopRule(call, env, custom);
@@ -573,14 +488,12 @@ const OTHER_STOPS: readonly PermissionStopCheck[] = [
   },
 ];
 
-/** The built-in stops with an organisation's own stop rules (PLQ-434). */
 export function permissionStopsWith(custom: readonly CustomStopRuleSpec[]): readonly PermissionStopCheck[] {
   return [REQUEST_STOP, stopRulesCheck(custom), ...OTHER_STOPS];
 }
 
 export const BUILTIN_PERMISSION_STOPS: readonly PermissionStopCheck[] = permissionStopsWith([]);
 
-/** The first stop the call hits (with the stop rule, when it was one). */
 export function permissionStopHit(call: PermissionToolCall, env: PermissionEnv, stops: readonly PermissionStopCheck[] = BUILTIN_PERMISSION_STOPS): PermissionStopHit | null {
   for (const check of stops) {
     const hit = check(call, env);
@@ -598,7 +511,6 @@ function unknownKind(kind: never): false {
   return false;
 }
 
-/** Does the rule cover this call? (Stops are checked separately, see `decideToolPermission`.) */
 export function matchesPermissionRule(rule: PermissionRuleSpec, call: PermissionToolCall, env: PermissionEnv): boolean {
   if (call.kind !== 'tool' || !call.tool) return false;
   const input = record(call.input);
@@ -616,7 +528,6 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
     case 'edit_path':
     case 'write_path': {
       if (!PATH_RULE_TOOLS[rule.kind].includes(call.tool) || !PATH_PATTERN.test(rule.pattern)) return false;
-      // PLQ-458 (D36): a file rule applies only in the worktree of its own repository
       if ((rule.repoId !== undefined || env.repoId !== undefined) && (rule.repoId ?? null) !== (env.repoId ?? null)) return false;
       const rel = workspaceRelativePath(callPath(call), env);
       return rel !== null && pathMatches(rule.pattern, rel);
@@ -633,25 +544,13 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
   }
 }
 
-/**
- * What to do with a tool call that would ask a person. A stop always wins (the built-in stops plus
- * the stop rules of PLQ-434, passed as `stops`); then a permission rule (PLQ-428); then the run's
- * autonomy level (PLQ-430: Auto allows low-risk calls inside the workspace, Full everything that
- * passed the stops, `autonomy.ts`).
- */
 export type ToolPermissionDecision<R extends PermissionRuleSpec = PermissionRuleSpec> =
   | { action: 'allow'; via: 'rule'; rule: R }
   | { action: 'allow'; via: 'autonomy'; level: Exclude<AutonomyLevel, 'ask'> }
   | { action: 'ask'; reason: 'stop'; stop: string; stopRule?: StopRuleRef }
   | { action: 'ask'; reason: 'no_rule' }
-  /** PLQ-433 "Plan first": the run's plan is not approved yet; nothing with side effects runs */
   | { action: 'deny'; reason: 'planning' };
 
-/**
- * The single decision point for a tool call that would ask: stops (always ask a person) →
- * plan-first planning (refused: read-only until the plan is approved, D35) → "Always allow"
- * rules → the autonomy level.
- */
 export function decideToolPermission<R extends PermissionRuleSpec>(
   call: PermissionToolCall,
   rules: readonly R[],
@@ -674,10 +573,6 @@ function proposal(kind: PermissionRuleKind, pattern: string, label: string, allo
 
 const PATH_VERB: Record<'edit_path' | 'write_path', string> = { edit_path: 'edit', write_path: 'write and edit' };
 
-/**
- * The rules a person may create from this call, narrowest first (at most one notch wider than the
- * exact call). Refuses calls that hit a stop and tools without a safe rule shape.
- */
 export function proposePermissionRules(
   call: PermissionToolCall,
   env: PermissionEnv,
@@ -703,7 +598,6 @@ export function proposePermissionRules(
     const kind = writeKind(tool)!;
     const rel = workspaceRelativePath(callPath(call), env)!;
     if (rel.length > MAX_RULE_PATTERN || !PATH_PATTERN.test(rel)) return { ok: false, reason: 'This path cannot be saved as a rule.' };
-    // PLQ-458 (D36): a file rule is bound to the run's repository
     const where = env.repoName ? `in repository ${env.repoName}` : 'in the working directory';
     const only = env.repoName ? ` Only in repository ${env.repoName}.` : '';
     out.push(proposal(kind, rel, rel, `The agent will be able to ${PATH_VERB[kind]} the file ${rel} ${where} without asking.`));
@@ -731,7 +625,6 @@ export function proposePermissionRules(
   return { ok: true, proposals: out };
 }
 
-/** The short label of a stored rule (lists, the "allowed by a rule …" audit line). */
 export function permissionRuleLabel(rule: PermissionRuleSpec): string {
   switch (rule.kind) {
     case 'bash_exact':

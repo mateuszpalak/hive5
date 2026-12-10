@@ -55,10 +55,6 @@ export const linearSettingsFields: SettingsField[] = [
   { key: 'initialSyncDays', label: 'First sync: days back', type: 'number', required: false, default: 30 },
 ];
 
-/**
- * Parse "a => b, c => d" (also "a=b", "a: b", newline separated) into ordered pairs.
- * Keys are compared case-insensitively by callers; values are kept as written.
- */
 export function parsePairs(input: string): { from: string; to: string }[] {
   const out: { from: string; to: string }[] = [];
   for (const raw of input.split(/[\n,;]+/)) {
@@ -79,7 +75,6 @@ export function isUuid(v: string): boolean {
   return UUID_RE.test(v);
 }
 
-/** Team setting → ids and keys ("ENG, 6f0…" → { ids: ['6f0…'], keys: ['ENG'] }). */
 export function parseTeams(team: string): { ids: string[]; keys: string[] } {
   const ids: string[] = [];
   const keys: string[] = [];

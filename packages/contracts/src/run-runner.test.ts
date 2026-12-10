@@ -6,7 +6,6 @@ const NOW = new Date('2026-12-03T10:00:00.000Z');
 const PAYER = 'payer-1';
 const OTHER = 'other-2';
 
-/** an online device of the payer with a working sandbox and the network restriction */
 const dev = (id: string, over: Partial<RunRunnerDevice> = {}): RunRunnerDevice => ({
   id,
   ownerId: PAYER,

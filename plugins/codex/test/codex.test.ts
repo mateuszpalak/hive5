@@ -30,12 +30,10 @@ afterEach(() => {
   process.env = { ...saved };
 });
 
-/** configure the fake (read from CODEX_HOME: the plugin passes a clean environment) */
 function fake(env: Record<string, string> = {}): void {
   mkdirSync(ctx.configDir, { recursive: true });
   writeFileSync(join(ctx.configDir, 'fake-env.json'), JSON.stringify({ FAKE_CODEX_LOG: logFile, ...env }));
 }
-/** session env: a scenario (and a variable the clean env must drop) */
 function scenario(name: string): Record<string, string> {
   fake({ FAKE_CODEX_SCENARIO: name });
   return { DATABASE_URL: 'postgres://never' };
@@ -68,7 +66,6 @@ describe('mapping (unit)', () => {
       { id: 'five_hour', label: 'Session (5 hours)', usedPercent: 12.5, resetsAt: new Date(1_800_000_000_000).toISOString() },
       { id: 'seven_day', label: 'Week', usedPercent: null, resetsAt: null },
     ]);
-    // a sparse update keeps what the previous snapshot knew
     const next = normalizeRateLimits({ secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: null } }, l);
     expect(next.windows.map((w) => w.usedPercent)).toEqual([12.5, 40]);
     expect(unknownLimits().windows.every((w) => w.usedPercent === null)).toBe(true);
@@ -89,7 +86,6 @@ describe('mapping (unit)', () => {
     expect(n('item/started', { item: { type: 'mcpToolCall', id: 'x', server: 'github', tool: 'create_pr', arguments: { a: 1 } } })[0]).toMatchObject({ name: 'mcp__github__create_pr' });
     n('thread/tokenUsage/updated', { tokenUsage: { last: { inputTokens: 100, cachedInputTokens: 40, outputTokens: 10 } } });
     n('thread/tokenUsage/updated', { tokenUsage: { last: { inputTokens: 50, cachedInputTokens: 0, outputTokens: 5 } } });
-    // other turns are ignored
     m.map({ method: 'thread/tokenUsage/updated', params: { turnId: 't0', tokenUsage: { last: { inputTokens: 999, outputTokens: 999 } } } });
     const end = n('turn/completed', { turn: { id: 't1', status: 'completed' } });
     expect(end).toEqual([{ type: 'usage', usage: { inputTokens: 110, outputTokens: 15, cacheReadTokens: 40, cacheWriteTokens: 0 } }]);
@@ -99,7 +95,6 @@ describe('mapping (unit)', () => {
   it('never widens the permission mode', () => {
     expect(permissionPolicy('read_only', '/w')).toMatchObject({ approvalPolicy: 'never', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly', networkAccess: false } });
     expect(permissionPolicy('ask_first', '/w')).toMatchObject({ approvalPolicy: 'untrusted', sandboxPolicy: { type: 'workspaceWrite', writableRoots: ['/w'], networkAccess: false } });
-    // PLQ-434: full keeps the network but still asks Hive5 (which allows all but stop rules)
     expect(permissionPolicy('full', '/w')).toMatchObject({ approvalPolicy: 'untrusted', sandbox: 'workspace-write', sandboxPolicy: { networkAccess: true } });
     expect(codexModel('sonnet')).toBeNull();
     expect(codexModel('default')).toBeNull();
@@ -125,7 +120,6 @@ describe('Codex provider with a fake app-server', () => {
       ['five_hour', 7],
       ['seven_day', 49],
     ]);
-    // the server's secrets never reach the CLI; the user's CODEX_HOME does
     const msgs = received();
     expect(msgs.length).toBeGreaterThan(0);
     expect(msgs.every((m) => m.secret === null && m.codexHome === ctx.configDir)).toBe(true);
