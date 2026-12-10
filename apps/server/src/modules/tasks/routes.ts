@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Actor, Id, Task } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, projectArchived, sm } from '../../sdk.ts';
+import { notFound, projectArchived, routeParams, sm } from '../../sdk.ts';
 import type { LinearBridge } from './linear-bridge.ts';
 import type { TasksServiceImpl } from './service.ts';
 import type { AssigneeOption, TaskColumn } from './types.ts';
@@ -9,6 +9,10 @@ import type { AssigneeOption, TaskColumn } from './types.ts';
 const uuid = z.string().uuid();
 const priority = z.enum(['none', 'low', 'medium', 'high', 'urgent']);
 const status = z.string().trim().min(1).max(40);
+const projectParams = z.object({ projectId: uuid });
+const boardParams = projectParams.extend({ boardId: uuid });
+const taskParams = z.object({ taskId: uuid });
+const commentParams = taskParams.extend({ commentId: uuid });
 
 const actorSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal('user'), id: uuid }), z.object({ kind: z.literal('agent'), id: uuid })]);
 
@@ -112,36 +116,34 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   const userActor = (req: Parameters<typeof auth.user>[0]): Actor => ({ kind: 'user', id: auth.user(req).id });
 
-  async function taskFor(req: Parameters<typeof auth.user>[0], taskId: string): Promise<Task> {
-    const id = uuid.parse(taskId);
-    const task = await service.getTask(id);
+  async function taskFor(req: Parameters<typeof auth.user>[0], taskId: Id): Promise<Task> {
+    const task = await service.getTask(taskId);
     if (!task) throw notFound(sm('taskNotFound'));
     await auth.assertOrgRole(auth.user(req).id, task.orgId);
     return task;
   }
 
-  async function writableTaskFor(req: Parameters<typeof auth.user>[0], taskId: string): Promise<Task> {
+  async function writableTaskFor(req: Parameters<typeof auth.user>[0], taskId: Id): Promise<Task> {
     const task = await taskFor(req, taskId);
     if ((await ctx.identity.getProject(task.projectId))?.archivedAt) throw projectArchived();
     return task;
   }
 
-  async function projectFor(req: Parameters<typeof auth.user>[0], projectId: string) {
-    const id = uuid.parse(projectId);
-    const project = await ctx.identity.getProject(id);
+  async function projectFor(req: Parameters<typeof auth.user>[0], projectId: Id) {
+    const project = await ctx.identity.getProject(projectId);
     if (!project) throw notFound(sm('projectNotFound'));
     await auth.assertOrgRole(auth.user(req).id, project.orgId);
     return project;
   }
 
-  async function boardFor(projectId: Id, boardId: string) {
-    const board = await service.getBoard(uuid.parse(boardId));
+  async function boardFor(projectId: Id, boardId: Id) {
+    const board = await service.getBoard(boardId);
     if (!board || board.projectId !== projectId) throw notFound(sm('boardNotFound'));
     return board;
   }
 
   app.get('/projects/:projectId/board', member, async (req) => {
-    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const project = await projectFor(req, routeParams(req, projectParams).projectId);
     const q = boardQuery.parse(req.query);
     const boards = await service.listBoards(project.id);
     const all = q.board === 'all';
@@ -157,25 +159,25 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.get('/projects/:projectId/boards', member, async (req) => {
-    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const project = await projectFor(req, routeParams(req, projectParams).projectId);
     return { boards: await service.listBoards(project.id) };
   });
 
   app.post('/projects/:projectId/boards', member, async (req, reply) => {
-    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const project = await projectFor(req, routeParams(req, projectParams).projectId);
     const body = boardCreateBody.parse(req.body);
     const board = await service.createBoard(project.id, defined(body), userActor(req));
     return reply.status(201).send({ board, boards: await service.listBoards(project.id) });
   });
 
   app.put('/projects/:projectId/boards/order', member, async (req) => {
-    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const project = await projectFor(req, routeParams(req, projectParams).projectId);
     const body = z.object({ boardIds: z.array(uuid).min(1).max(50) }).parse(req.body);
     return { boards: await service.reorderBoards(project.id, body.boardIds, userActor(req)) };
   });
 
   app.patch('/projects/:projectId/boards/:boardId', member, async (req) => {
-    const params = req.params as { projectId: string; boardId: string };
+    const params = routeParams(req, boardParams);
     const project = await projectFor(req, params.projectId);
     const current = await boardFor(project.id, params.boardId);
     const board = await service.updateBoard(current.id, defined(boardUpdateBody.parse(req.body)), userActor(req));
@@ -183,7 +185,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.delete('/projects/:projectId/boards/:boardId', admin, async (req) => {
-    const params = req.params as { projectId: string; boardId: string };
+    const params = routeParams(req, boardParams);
     const project = await projectFor(req, params.projectId);
     const current = await boardFor(project.id, params.boardId);
     const q = z.object({ moveTo: uuid.optional() }).parse(req.query);
@@ -192,7 +194,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.get('/projects/:projectId/tasks', member, async (req) => {
-    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const project = await projectFor(req, routeParams(req, projectParams).projectId);
     const q = listQuery.parse(req.query);
     const me = auth.user(req).id;
     const assignee = csv(q.assignee)?.map((a) => (a === 'me' ? `user:${me}` : a));
@@ -203,13 +205,13 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.get('/projects/:projectId/columns', member, async (req) => {
-    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const project = await projectFor(req, routeParams(req, projectParams).projectId);
     const q = columnsQuery.parse(req.query);
     return { columns: await service.listColumns(project.id, q.boardId) };
   });
 
   app.put('/projects/:projectId/columns', member, async (req) => {
-    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const project = await projectFor(req, routeParams(req, projectParams).projectId);
     const body = z
       .object({
         columns: z
@@ -237,7 +239,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.get('/projects/:projectId/labels', member, async (req) => {
-    const project = await projectFor(req, (req.params as { projectId: string }).projectId);
+    const project = await projectFor(req, routeParams(req, projectParams).projectId);
     const rows = await ctx.db<{ label: string; count: number }[]>`
       SELECT label, count(*)::int AS count FROM tasks, unnest(labels) AS label WHERE project_id = ${project.id} GROUP BY label ORDER BY count DESC, label LIMIT 200`;
     return { labels: rows };
@@ -306,7 +308,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.get('/:taskId', member, async (req) => {
-    const task = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await taskFor(req, routeParams(req, taskParams).taskId);
     const [comments, activity, columns, boards] = await Promise.all([
       service.listComments(task.id),
       service.listActivity(task.id),
@@ -317,62 +319,62 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.patch('/:taskId', member, async (req) => {
-    const current = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
+    const current = await writableTaskFor(req, routeParams(req, taskParams).taskId);
     const patch = updateBody.parse(req.body);
     const task = await service.updateTask(current.id, defined(patch), userActor(req));
     return { task };
   });
 
   app.post('/:taskId/move', member, async (req) => {
-    const current = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
+    const current = await writableTaskFor(req, routeParams(req, taskParams).taskId);
     const body = z.object({ status, index: z.number().int().min(0).max(100_000).optional() }).parse(req.body);
     const task = await service.moveTask(current.id, defined(body), userActor(req));
     return { task };
   });
 
   app.delete('/:taskId', member, async (req, reply) => {
-    const current = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
+    const current = await writableTaskFor(req, routeParams(req, taskParams).taskId);
     await service.deleteTask(current.id, userActor(req));
     return reply.status(204).send();
   });
 
   app.get('/:taskId/comments', member, async (req) => {
-    const task = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await taskFor(req, routeParams(req, taskParams).taskId);
     return { comments: await service.listComments(task.id) };
   });
 
   app.post('/:taskId/comments', member, async (req, reply) => {
-    const task = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await writableTaskFor(req, routeParams(req, taskParams).taskId);
     const body = z.object({ body: z.string().trim().min(1).max(50_000) }).parse(req.body);
     const comment = await service.addComment(task.id, body.body, userActor(req));
     return reply.status(201).send({ comment });
   });
 
   app.patch('/:taskId/comments/:commentId', member, async (req) => {
-    const params = req.params as { taskId: string; commentId: string };
+    const params = routeParams(req, commentParams);
     const task = await writableTaskFor(req, params.taskId);
-    const existing = await service.getComment(uuid.parse(params.commentId));
+    const existing = await service.getComment(params.commentId);
     if (!existing || existing.taskId !== task.id) throw notFound(sm('commentNotFound'));
     const body = z.object({ body: z.string().trim().min(1).max(50_000) }).parse(req.body);
     return { comment: await service.updateComment(existing.id, body.body, userActor(req)) };
   });
 
   app.delete('/:taskId/comments/:commentId', member, async (req, reply) => {
-    const params = req.params as { taskId: string; commentId: string };
+    const params = routeParams(req, commentParams);
     const task = await writableTaskFor(req, params.taskId);
-    const existing = await service.getComment(uuid.parse(params.commentId));
+    const existing = await service.getComment(params.commentId);
     if (!existing || existing.taskId !== task.id) throw notFound(sm('commentNotFound'));
     await service.deleteComment(existing.id, userActor(req));
     return reply.status(204).send();
   });
 
   app.get('/:taskId/activity', member, async (req) => {
-    const task = await taskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await taskFor(req, routeParams(req, taskParams).taskId);
     return { activity: await service.listActivity(task.id) };
   });
 
   app.post('/:taskId/assign-agent', member, async (req) => {
-    const task = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await writableTaskFor(req, routeParams(req, taskParams).taskId);
     const body = z
       .object({
         agentId: uuid,
@@ -392,7 +394,7 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
   });
 
   app.post('/:taskId/run-workflow', member, async (req) => {
-    const task = await writableTaskFor(req, (req.params as { taskId: string }).taskId);
+    const task = await writableTaskFor(req, routeParams(req, taskParams).taskId);
     const body = z.object({ workflowId: uuid }).parse(req.body);
     return service.runWorkflow(task.id, body.workflowId, userActor(req));
   });
