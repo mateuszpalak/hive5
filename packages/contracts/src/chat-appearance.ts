@@ -1,4 +1,4 @@
-import type { UserSettings } from './domain.ts';
+import type { UserSettings } from './user-settings.ts';
 
 export type ChatLayout = 'flat' | 'bubbles';
 export type ChatTextSize = 's' | 'm' | 'l';

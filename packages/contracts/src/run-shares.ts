@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 import { conforms, idSchema, tolerantEnum } from './wire-schema.ts';
 
 export interface RunShare {

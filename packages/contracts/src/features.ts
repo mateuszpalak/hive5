@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
-import type { ExternalWorkspaceSource } from './runners.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { ExternalWorkspaceSource } from './local-sessions.ts';
 
 export type FeaturePlatform = 'web' | 'desktop' | 'mobile';
 export const FEATURE_PLATFORMS = ['web', 'desktop', 'mobile'] as const satisfies readonly FeaturePlatform[];
