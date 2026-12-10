@@ -3,10 +3,10 @@
 Hive5 is a multi-user web application for a team of people and AI agents. It covers the whole delivery process:
 discovery → product requirements → planning → implementation → code review → tests → deploy → monitoring → automatic bug handling.
 
-Inspirations (ideas/patterns only: **we do not copy a noncommercial project code**, it is licensed PolyForm Noncommercial; herdr is Apache-2.0):
-- a noncommercial project: Claude login through the CLI (`claude auth login --claudeai`, a separate `CLAUDE_CONFIG_DIR` per account), reading limits (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), plugin manifests, skills (Agent Skills `SKILL.md`), channels with a leader and delegation, memory with FTS5, routines, a workflow graph with approval nodes. Documents: a noncommercial project's `docs/architecture/*.md`, `docs/plugin-distribution.md`.
-- herdr-core: a runtime of persistent terminals for agents (JSON-RPC over a unix socket, `schema/hc.openrpc.json`), working/blocked/done statuses. Only an inspiration for our own Hive5 Core (§4b), no integration.
-- herdr-app: UI patterns: an agent sidebar with status (Working / Blocked = needs you / Done / Idle), "peek", marking as "seen".
+Key patterns (own implementation):
+- Claude login through the CLI (`claude auth login --claudeai`, a separate `CLAUDE_CONFIG_DIR` per account), reading limits (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), plugin manifests, skills (Agent Skills `SKILL.md`), channels with a leader and delegation, memory with FTS5, routines, a workflow graph with approval nodes.
+- A runtime of persistent terminals for agents (JSON-RPC over a unix socket, an OpenRPC schema), working/blocked/done statuses: our own Hive5 Core (§4b).
+- An agent sidebar with status (Working / Blocked = needs you / Done / Idle), "peek", marking as "seen".
 
 ## 1. Technology stack
 
@@ -22,7 +22,7 @@ Inspirations (ideas/patterns only: **we do not copy a noncommercial project code
 | Diagrams | `@xyflow/react` (React Flow) | workflow editor and live view |
 | Kanban | `@dnd-kit` | |
 | Knowledge editor | markdown (textarea + `react-markdown` preview) | |
-| Agents | `@anthropic-ai/claude-agent-sdk` + the `claude` CLI | as in a noncommercial project; login with the user's subscription |
+| Agents | `@anthropic-ai/claude-agent-sdk` + the `claude` CLI | login with the user's subscription |
 | Knowledge protocol for agents | MCP (`@modelcontextprotocol/sdk`), the "hive" server | every agent (also external ones, e.g. Claude Code in a terminal) reads/writes knowledge |
 | Auth | Google OAuth 2.0 / OpenID (own implementation on fetch), sessions in an httpOnly cookie | |
 
@@ -49,7 +49,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 - Many people logged in at the same time, presence (online/away) through WS.
 - Organization → many **projects** (GitHub repo, Linear project, Sentry project, project rules). Roles: owner / admin / member.
 
-## 3. Chat (like a chat app)
+## 3. Chat
 - Public and private channels (members), private messages (1:1 and group DMs), threads (reply), reactions, @mentions of people and agents, edit/delete, unread, search (Postgres full-text), realtime through WS, typing indicator.
 - Agents are members of channels and DMs. An `@agent` mention or a DM to an agent starts its turn; the reply is streamed into the chat.
 - Action on a message/thread: **"Create task from conversation"**: the task gets the transcript (the message or the whole thread) as context; optionally assigned to an agent/workflow right away. Action **"Save to knowledge"**.
@@ -77,7 +77,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 - Server: the server runner also uses Hive5 Core (sessions survive a Hive5 server restart), with every session isolated (a separate system user / namespace, a clean environment without server secrets).
 
 ## 5. User account: Claude/Codex as a provider plugin
-- Settings → "AI accounts": connect Claude (flow as in a noncommercial project: `claude auth login --claudeai` with the URL captured through `BROWSER`, the user pastes the code; a separate `data/users/<id>/claude`), log out, status, **limits** (5h window, 7 days, opus/sonnet: % used + reset), read cache 4 min + backoff.
+- Settings → "AI accounts": connect Claude (flow: `claude auth login --claudeai` with the URL captured through `BROWSER`, the user pastes the code; a separate `data/users/<id>/claude`), log out, status, **limits** (5h window, 7 days, opus/sonnet: % used + reset), read cache 4 min + backoff.
 - A provider is a plugin (`plugins/claude`) with its own version, updated independently of the app. Codex: plugin `plugins/codex` (PLQ-427, D29): `codex app-server`, login with a ChatGPT account through a device code, in Hive5 Core sessions `agent.provider = "codex"`.
 
 ## 5a. Shared limits in the team and handing off work
@@ -149,8 +149,8 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 - **Recent activity**: a timeline of events (deploys, finished runs, new artifacts/decisions in knowledge).
 - Configurable widgets (on/off, order), project filter; every item clickable for details.
 
-## 15. v3: ideas from an Apache-2.0 project (an Apache-2.0 project, Apache-2.0)
-Analysis from 2026-11-26. an Apache-2.0 project is a self-hosted workspace for people and agents (Nostr relay, Tauri, Flutter). We take ideas, and code only while keeping the Apache-2.0 licence (NOTICE and attribution in the file). We do not take: Nostr and cryptographic keys, own git hosting, community moderation, GPU mesh.
+## 15. v3: more reach for agents
+Scope set on 2026-11-26. Out of scope: Nostr and cryptographic keys, own git hosting, community moderation, GPU mesh.
 
 ### 15.1 To build now (v3)
 State on 2026-11-26: items 1–13 are built and tested (unit tests and e2e smoke on a test instance) ✅. Deployment: `sg docker -c 'docker compose -p hive up -d --build'` (migrations at startup). Details and known limitations: README → "What's new in v3".

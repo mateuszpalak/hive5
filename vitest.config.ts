@@ -18,7 +18,7 @@ export default defineConfig({
       {
         test: {
           name: 'packages',
-          include: ['packages/*/src/**/*.test.ts', 'plugins/**/*.test.ts', 'apps/landing/src/**/*.test.ts'],
+          include: ['packages/*/src/**/*.test.ts', 'plugins/**/*.test.ts', 'apps/landing/src/**/*.test.ts', 'scripts/**/*.test.ts'],
           environment: 'node',
         },
       },

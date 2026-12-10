@@ -514,7 +514,7 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `modules.ts`, `run-continue.ts`, `runner-jobs.ts`, `runner-protocol.ts`, `runs.ts`, `server-contract.ts`, `user-settings.ts`
 - `packages/contracts/src/services/`: `agents.ts`
 
-## D68: a code editor / a chat app density and type: system UI font, Nunito only for brand moments, a theme-following sidebar, flat surfaces with alpha strokes, colours unchanged
+## D68: Desktop developer tool density and type: system UI font, Nunito only for brand moments, a theme-following sidebar, flat surfaces with alpha strokes, colours unchanged
 
 - `apps/web/src/`: `styles.css`
 - `apps/web/src/app/onboarding/`: `StepFrame.tsx`
@@ -547,7 +547,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/`: `GateRulesSettings.tsx`, `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `WorkflowsPage.tsx`
 - `apps/web/src/ui/`: `List.tsx`, `NavTabs.tsx`, `Tabs.tsx`
 
-## D70: The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field
+## D70: The conversation looks like a calm AI chat app: bubbles by default, neutral fills, a header pill, one composer field
 
 - `apps/web/src/`: `styles.css`
 - `apps/web/src/app/`: `DeviceWait.tsx`
@@ -652,7 +652,7 @@ a decision, add or move the path here.
 
 - `apps/web/src/modules/runners/`: `ThisDevice.tsx`
 
-## D82: The agent controls live in the composer, like a chat app Build: "Plan" for one message, the autonomy level, the model
+## D82: The agent controls live in the composer, like in AI coding tools: "Plan" for one message, the autonomy level, the model
 
 - `apps/server/src/modules/chat/`: `agent-runner.ts`, `routes.ts`
 - `apps/web/src/`: `module-api.ts`

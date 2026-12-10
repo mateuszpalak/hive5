@@ -1,6 +1,6 @@
 # Server module: `chat`
 
-Chat like a chat app (PLAN §3). Code: `index.ts` (registration), `service.ts` (`createChat`: composes the
+Channels, threads and DMs for people and agents (PLAN §3). Code: `index.ts` (registration), `service.ts` (`createChat`: composes the
 `ChatService` from the per-domain factories in `service/`: `access`, `channels`, `members`, `messages`, `notify`,
 `search`, with shared rows and SQL in `service/core.ts`),
 `agent-runner.ts` (agent turns and streaming), `actions.ts` ("Create task from conversation", "Save to
@@ -240,7 +240,7 @@ client activity), `v3-routes.ts` (HTTP). Migrations `103_chat_channel_ttl.sql`,
 
 ## Private conversation tabs (PLQ-407)
 Code: `conversations.ts`, migration `106_chat_conversations.sql`.
-- A DM / group DM can have several separate conversations ("like in a chat assistant"). `chat_conversations` (shared:
+- A DM / group DM can have several separate conversations, each with its own history. `chat_conversations` (shared:
   title, `title_source auto|manual`, archive) + `chat_conversation_members` (per person:
   `last_read_at`, `hidden_at` = closed tab). `chat_messages.conversation_id` NULL = the "Main"
   tab: the existing history stays without a data migration. Thread replies inherit the tab of the
