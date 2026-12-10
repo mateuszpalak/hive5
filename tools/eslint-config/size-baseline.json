@@ -262,11 +262,6 @@
       "ChoiceCard": 236
     }
   },
-  "apps/web/src/modules/chat/components/Composer.tsx": {
-    "functions": {
-      "Composer": 357
-    }
-  },
   "apps/web/src/modules/chat/components/MessageItem.tsx": {
     "functions": {
       "MessageItem": 362
