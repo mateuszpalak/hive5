@@ -2,6 +2,9 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  a2aCardPreviewResponseSchema,
+  a2aExposureResponseSchema,
+  a2aExposuresResponseSchema,
   agentApprovalsResponseSchema,
   agentDetailResponseSchema,
   agentResponseSchema,
@@ -37,6 +40,7 @@ import {
   remindersWidgetResponseSchema,
   runnerInstallCommandResponseSchema,
   runnerPairingTokensResponseSchema,
+  remoteAgentsResponseSchema,
   sentMessageResponseSchema,
   serverHealthSchema,
   tailscaleStatusSchema,
@@ -70,7 +74,7 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners', 'dashboard', 'a2a'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
   ala = await t.login('ala@contracts.test', 'Ala');
 });
 
@@ -162,5 +166,14 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(inboxReadAllResponseSchema, await send('POST', '/api/dashboard/inbox/read-all', { filter: 'all' }));
     expectContract(remindersWidgetResponseSchema, await get('/api/dashboard/reminders'));
     expectContract(dashboardUsageResponseSchema, await get('/api/dashboard/usage?tzOffset=-60'));
+  });
+
+  it('a2a exposures and remote agents', async () => {
+    const created = await send('POST', '/api/agents', { name: 'Wystawiony', permissions: 'ask_first' });
+    const agentId = agentResponseSchema.parse(created).agent.id;
+    expectContract(a2aExposuresResponseSchema, await get('/api/a2a/exposures'));
+    expectContract(a2aExposureResponseSchema, await send('PUT', `/api/a2a/exposures/${agentId}`, { enabled: true }));
+    expectContract(a2aCardPreviewResponseSchema, await get(`/api/a2a/exposures/${agentId}/card`));
+    expectContract(remoteAgentsResponseSchema, await get('/api/a2a/remote-agents'));
   });
 });
