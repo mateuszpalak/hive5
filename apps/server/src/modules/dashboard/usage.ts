@@ -2,12 +2,6 @@ import { EMPTY_USAGE_TOTALS, type Id, type IsoDate, type UsageTotals } from '@hi
 import type { Logger, Queryable } from '../../sdk.ts';
 import type { UsageReportShim } from './shims.ts';
 
-/**
- * "Agent cost" widget (PLAN §15.1 p.8): token use and cost today and over the last 7 days, per
- * agent. Uses the agents usage report when the agents module offers one; otherwise reads per-turn
- * rows (`agent_turn_usage`) or, for older data, the per-run `agent_runs.usage`.
- */
-
 export interface AgentUsageRow {
   agentId: Id;
   name: string;
@@ -19,9 +13,7 @@ export interface UsagePeriod {
   perAgent: AgentUsageRow[];
 }
 
-/** GET /api/dashboard/usage */
 export interface DashboardUsageResponse {
-  /** the viewer's runs, or the whole org for admins */
   scope: 'mine' | 'org';
   source: 'service' | 'turns' | 'runs';
   today: UsagePeriod;
@@ -30,7 +22,6 @@ export interface DashboardUsageResponse {
   generatedAt: IsoDate;
 }
 
-/** One aggregated (agent, local day) bucket. */
 export interface UsageBucket {
   agentId: Id;
   name: string;
@@ -85,7 +76,6 @@ function period(buckets: readonly UsageBucket[]): UsagePeriod {
   return { totals, perAgent };
 }
 
-/** Local calendar days (YYYY-MM-DD) of the last 7 days, oldest first, for a UTC offset in minutes. */
 export function lastDays(now: Date, tzOffsetMin: number, n = 7): string[] {
   const local = new Date(now.getTime() - tzOffsetMin * 60_000);
   const out: string[] = [];
@@ -93,7 +83,6 @@ export function lastDays(now: Date, tzOffsetMin: number, n = 7): string[] {
   return out;
 }
 
-/** UTC instant of local midnight `daysAgo` days back. */
 export function localMidnight(now: Date, tzOffsetMin: number, daysAgo: number): Date {
   const local = new Date(now.getTime() - tzOffsetMin * 60_000);
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysAgo) + tzOffsetMin * 60_000);
@@ -134,7 +123,6 @@ export function buildUsageResponse(
 
 interface LocalOpts {
   orgId: Id;
-  /** null = whole org */
   userId: Id | null;
   from: Date;
   tzOffsetMin: number;
@@ -156,7 +144,6 @@ async function turnBuckets(db: Queryable, o: LocalOpts): Promise<UsageBucket[]> 
   );
 }
 
-/** Per-run usage; with `skipTurnRuns` only runs that have no per-turn rows (recorded before v3). */
 async function runBuckets(db: Queryable, o: LocalOpts, skipTurnRuns = false): Promise<UsageBucket[]> {
   return db.unsafe<UsageBucket[]>(
     `SELECT agent_id, name, day, ${BUCKET_COLS} FROM (
@@ -194,7 +181,6 @@ export async function dashboardUsage(
   if (deps.service) {
     try {
       const days = lastDays(now, q.tzOffsetMin);
-      // one report per local day keeps the per-agent split for "today" and for the week exact
       const reports = await Promise.all(
         days.map((_, i) =>
           deps.service!.usageReport({

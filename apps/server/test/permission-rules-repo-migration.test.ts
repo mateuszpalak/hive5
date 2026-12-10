@@ -5,8 +5,6 @@ import { createDb, type Db } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/** PLQ-458 (D36): migration 237 binds existing file permission rules to a repository. */
-
 describe('file permission rules per repository migration (237 agents)', () => {
   let url: string;
   let db: Db;
@@ -48,7 +46,6 @@ describe('file permission rules per repository migration (237 agents)', () => {
       INSERT INTO tasks (org_id, project_id, board_id, repo_id, number, title, status, created_by_kind)
       VALUES (${orgId}, ${shop}, ${board!.id}, ${payments}, 1, 'Payments', 'todo', 'user') RETURNING id`;
 
-    /** a rule with the run and approval it came from */
     const rule = async (kind: string, pattern: string, projectId: string | null, run: { context: Record<string, unknown>; cwd: string | null; status?: string } | null) => {
       let approvalId: string | null = null;
       if (run) {
@@ -73,7 +70,6 @@ describe('file permission rules per repository migration (237 agents)', () => {
     const command = await rule('bash_prefix', 'npm test', shop, { context: { projectId: shop, repoId: payments }, cwd: '/data/workspaces/runs/r2' });
     const noRepos = await rule('edit_path', 'f/**', bare, { context: { projectId: bare }, cwd: '/data/workspaces/t8' });
     const noProject = await rule('edit_path', 'g/**', null, { context: {}, cwd: '/data/workspaces/agents/a1' });
-    // a run that is still going gets its repository too
     const [live] = await db<{ id: string }[]>`
       INSERT INTO agent_runs (agent_id, org_id, acting_user_id, status, prompt, context, provider, cwd)
       VALUES (${agentId}, ${orgId}, ${userId}, 'running', 'x', ${db.json({ projectId: shop, taskId: task!.id } as never)}, 'claude', ${`/data/workspaces/${task!.id}`}) RETURNING id`;
@@ -90,21 +86,17 @@ describe('file permission rules per repository migration (237 agents)', () => {
     expect(await repoOf(noProject)).toBeNull();
     const [liveRow] = await db<{ repoId: string | null }[]>`SELECT repo_id FROM agent_runs WHERE id = ${live!.id}`;
     expect(liveRow!.repoId).toBe(payments);
-    // finished runs are not touched
     expect(await db`SELECT 1 FROM agent_runs WHERE status = 'succeeded' AND repo_id IS NOT NULL`).toHaveLength(0);
 
-    // the same pattern may now exist once per repository
     await db`INSERT INTO agent_permission_rules (org_id, project_id, repo_id, agent_id, applies_to_user_id, kind, pattern) VALUES (${orgId}, ${shop}, ${web}, ${agentId}, ${userId}, 'edit_path', 'a/**')`;
     await expect(
       db`INSERT INTO agent_permission_rules (org_id, project_id, repo_id, agent_id, applies_to_user_id, kind, pattern) VALUES (${orgId}, ${shop}, ${web}, ${agentId}, ${userId}, 'edit_path', 'a/**')`,
     ).rejects.toThrow(/agent_permission_rules_unique_idx/);
 
-    // idempotent: a second run changes nothing (the scratch rule stays without a repository)
     const snapshot = await db`SELECT id, repo_id FROM agent_permission_rules ORDER BY id`;
     await db.unsafe(target!.sql);
     expect(await db`SELECT id, repo_id FROM agent_permission_rules ORDER BY id`).toEqual(snapshot);
 
-    // deleting a repository deletes its file rules (never widened to "no repository")
     await db`DELETE FROM project_repos WHERE id = ${payments}`;
     expect(await db`SELECT 1 FROM agent_permission_rules WHERE id IN (${viaRunRepo}, ${viaTask})`).toHaveLength(0);
     expect(await repoOf(command)).toBeNull();

@@ -7,13 +7,6 @@ import { batchDelay, batchWindow, buildAgentPrompt, steerText, turnKey } from '.
 import { mentionMarkup } from './mentions.ts';
 import type { ChannelSummary } from './types.ts';
 
-/**
- * Idea F4: a burst of messages to an agent is answered by one turn (after a short quiet window),
- * and a message written while the agent's turn runs is steered into it, or, when that run cannot
- * take it (in-process SDK runs), queued for the next turn with a visible marker.
- */
-
-// generous: the whole server suite runs in parallel and requests get slow
 const WINDOW_MS = 1000;
 
 let t: TestApp;
@@ -24,9 +17,7 @@ let orgId: string;
 const AGENT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaf4';
 const runs: { agentId: string; options: RunAgentOptions; runId: string; finish: () => void }[] = [];
 const steers: { runId: string; text: string; author: { id: string; name: string } }[] = [];
-/** null = steering works; otherwise steerRun throws this (SDK fallback) */
 let steerError: Error | null = null;
-/** runs finish on their own after 5 ms unless held (then `finish()` ends them) */
 let hold = false;
 
 function handle(agentId: string, runId: string): { handle: AgentRunHandle; finish: () => void } {
@@ -116,7 +107,6 @@ describe('batching a burst of messages (F4)', () => {
     expect(prompt).toMatch(/1\. Hi\n2\. I have a question about the deploy\n3\. and about migrations/);
     const reply = await getMessage(done.messageId);
     expect(reply.metadata).toMatchObject({ inReplyTo: m3.id, batchedIds: [m1.id, m2.id, m3.id], payerId: ala.id });
-    // "… is waiting for the rest…" while collecting, cleared when the turn starts
     expect(waiting.filter(Boolean).length).toBeGreaterThanOrEqual(3);
     expect(waiting.at(-1)).toBeNull();
   });
@@ -173,7 +163,6 @@ describe('steering a turn in progress (F4)', () => {
     await finished;
     await new Promise((r) => setTimeout(r, WINDOW_MS + 200));
     await t.bus.idle();
-    // steered, not a second turn
     expect(runs).toHaveLength(1);
   });
 
@@ -195,7 +184,6 @@ describe('steering a turn in progress (F4)', () => {
     expect(runs).toHaveLength(2);
     expect(runs[1]!.options.prompt).toContain('and add a chart');
     expect(runs[1]!.options.actingUserId).toBe(ala.id);
-    // the queued turn started: the marker is gone
     expect((await getMessage(extra.id)).metadata['agentSteer']).toBeNull();
   });
 

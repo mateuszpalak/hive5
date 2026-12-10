@@ -2,16 +2,9 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt } 
 import type { Id, IsoDate } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
-/**
- * Device-code pairing (docs/HIVE5-CORE.md §10.2). A runner asks for a pairing (no auth), shows the
- * user code, the logged-in user approves it in Settings → Devices, and the runner's poll
- * receives the device token exactly once. Pairings live 10 minutes.
- */
-
 export const PAIRING_TTL_MS = 10 * 60_000;
 export const PAIRING_POLL_INTERVAL_S = 3;
 
-/** no 0/O/1/I/L: easy to read aloud and to type */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export function generateUserCode(): string {
@@ -41,10 +34,6 @@ export interface PairingRow {
   decidedAt: IsoDate | null;
 }
 
-/**
- * AES-256-GCM for the device token held between approval and the runner's poll, and (purpose
- * `hive-runner-tailscale`, PLQ-532) the org's Tailscale credentials. Each purpose has its own key.
- */
 export class TokenBox {
   readonly #key: Buffer;
   constructor(secret: string, purpose = 'hive-runner-pairing') {
@@ -103,7 +92,6 @@ export class PairingsRepo {
     return row.status === 'pending' && new Date(row.expiresAt).getTime() < Date.now() ? { ...row, status: 'expired' } : row;
   }
 
-  /** pending → approved (atomically; false when someone else decided / it expired) */
   async approve(id: Id, input: { userId: Id; orgId: Id; deviceId: Id; tokenEnc: string }): Promise<boolean> {
     const rows = await this.#db`
       UPDATE runner_pairings SET status = 'approved', decided_by = ${input.userId}, org_id = ${input.orgId}, device_id = ${input.deviceId},
@@ -119,7 +107,6 @@ export class PairingsRepo {
     return rows.length === 1;
   }
 
-  /** hand the token out once: approved → delivered, token wiped */
   async deliver(id: Id): Promise<{ deviceId: Id | null; tokenEnc: string | null } | null> {
     const [row] = await this.#db<{ deviceId: Id | null; tokenEnc: string | null }[]>`
       UPDATE runner_pairings p SET status = 'delivered', token_enc = NULL
@@ -134,11 +121,6 @@ export class PairingsRepo {
   }
 }
 
-/**
- * One-time runner pairing tokens (PLQ-506, migration 805): an org admin mints a short-lived,
- * single-use token with scope `runner`; a headless machine redeems it once for a device token
- * owned by that admin. Only the HMAC of the token is stored.
- */
 export interface PairingTokenRow {
   id: Id;
   orgId: Id;
@@ -177,14 +159,12 @@ export class PairingTokensRepo {
     return row!;
   }
 
-  /** the org's tokens of the last 7 days, newest first */
   async recent(orgId: Id): Promise<PairingTokenRow[]> {
     return this.#db<PairingTokenRow[]>`
       SELECT * FROM runner_pairing_tokens WHERE org_id = ${orgId} AND created_at > now() - interval '7 days'
       ORDER BY created_at DESC LIMIT 100`;
   }
 
-  /** active → used, atomically (exactly one redeem wins); null when unknown, used, expired or revoked */
   async consume(tokenHash: string, ip: string | null): Promise<PairingTokenRow | null> {
     const [row] = await this.#db<PairingTokenRow[]>`
       UPDATE runner_pairing_tokens SET used_at = now(), used_ip = ${ip}
@@ -197,7 +177,6 @@ export class PairingTokensRepo {
     await this.#db`UPDATE runner_pairing_tokens SET device_id = ${deviceId} WHERE id = ${id}`;
   }
 
-  /** active → revoked; false when it is unknown in this org or not active any more */
   async revoke(id: Id, orgId: Id): Promise<boolean> {
     const rows = await this.#db`
       UPDATE runner_pairing_tokens SET revoked_at = now()

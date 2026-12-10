@@ -11,8 +11,6 @@ import { SERVER_SRC } from '../src/core/config.ts';
 import { readManifest } from '../src/core/modules.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
-// PLQ-636 (D86): module manifests, the per-org switch, the 404 `module_off` guard and the hello.
-
 const moduleSource = (manifest: string) => `
 export const manifest = ${manifest};
 export async function register(ctx) {
@@ -37,7 +35,6 @@ describe('module registry and per-org switch', () => {
     await write('base', moduleSource(`{ id: 'base', optional: false, requires: [] }`));
     await write('opta', moduleSource(`{ id: 'opta', optional: true }`));
     await write('optb', moduleSource(`{ id: 'optb', optional: true, requires: ['opta'] }`));
-    // no manifest: treated as core
     await write('legacy', `export async function register(ctx) { ctx.app.get('/ping', { preHandler: ctx.auth.requireOrgRole('member') }, async () => ({ pong: true })); }`);
     t = await createTestApp({ modulesDir: root });
     t.bus.on('modules.changed', (payload) => void events.push(payload));
@@ -47,7 +44,6 @@ describe('module registry and per-org switch', () => {
     owner = { token: a.token, userId: a.user.id, orgId: orgs.orgs[0]!.id };
     const j = await t.login('jan@example.com');
     member = { token: j.token };
-    // a person with an org of their own, not a member of ala's org
     const o = await t.login('ola@example.com');
     const [other] = await t.db<{ id: string }[]>`INSERT INTO orgs (name, slug) VALUES ('Elsewhere', 'elsewhere') RETURNING id`;
     await t.db`DELETE FROM org_members WHERE user_id = ${o.user.id}`;
@@ -104,10 +100,8 @@ describe('module registry and per-org switch', () => {
     const off = await ping(member.token, 'optb');
     expect(off.statusCode).toBe(404);
     expect(off.json().error).toMatchObject({ code: 'module_off', key: 'moduleOff', details: { module: 'optb' } });
-    // other modules and other orgs are untouched
     expect((await ping(member.token, 'opta')).statusCode).toBe(200);
     expect((await ping(outsider.token, 'optb', outsider.orgId)).statusCode).toBe(200);
-    // no session or not a member: the route's own guard answers, never `module_off`
     expect((await ping(null, 'optb')).statusCode).toBe(401);
     const stranger = await ping(outsider.token, 'optb', owner.orgId);
     expect(stranger.statusCode).toBe(403);
@@ -123,7 +117,6 @@ describe('module registry and per-org switch', () => {
     expect(events[0]).toMatchObject({ orgId: owner.orgId, moduleId: 'optb', enabled: false });
     expect(events[0]!.modules.find((m) => m.id === 'optb')?.enabled).toBe(false);
 
-    // the same state again is stored but not announced twice
     expect((await put(owner.token, 'optb', false)).statusCode).toBe(200);
     await t.bus.idle();
     expect(events).toHaveLength(1);

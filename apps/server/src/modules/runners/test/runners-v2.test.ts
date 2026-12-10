@@ -21,8 +21,6 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { generateUserCode, TokenBox } from '../pairing.ts';
 import { rejectionMessage } from '../hub.ts';
 
-/** docs/HIVE5-CORE.md §10: /ws/runner protocol v2 (seq/ack, resume, approvals, rejections) and pairing. */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -47,7 +45,6 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 
 const runOf = async (runId: string) => (await api<{ run: AgentRunDetails; events: PersistedRunEvent[]; approvals: AgentApproval[] }>('GET', `/api/agents/runs/${runId}`, owner.token)).body;
 
-/** A protocol v2 device runner. */
 class V2Device {
   readonly messages: RunnerServerMessage[] = [];
   ws!: WebSocket;
@@ -124,7 +121,6 @@ describe('device pairing (device-code flow)', () => {
     expect((await poll()).body.status).toBe('pending');
     expect((await api('POST', `/api/runners/pairings/${pairingId}/poll`, null, { pollToken: 'x'.repeat(40) })).status).toBe(404);
 
-    // the confirmation screen shows what is being paired
     expect((await api('GET', `/api/runners/pairings/${userCode}`, null)).status).toBe(401);
     const info = await api<{ pairing: { name: string; status: string; requesterIp: string | null; createdAt: string } }>('GET', `/api/runners/pairings/${userCode.toLowerCase()}`, owner.token);
     expect(info.body.pairing).toMatchObject({ name: 'Serwer CI', status: 'pending' });
@@ -133,7 +129,6 @@ describe('device pairing (device-code flow)', () => {
 
     const approved = await api<{ device: Device }>('POST', '/api/runners/pairings/approve', owner.token, { userCode, name: 'My CI server' });
     expect(approved.status).toBe(200);
-    // paired through a code/link: not a `my-device` target until the owner confirms it
     expect(approved.body.device).toMatchObject({ name: 'My CI server', ownerId: owner.user.id, runnerVersion: '0.2.0', myDevice: false });
     const runners = t.services.get('runners');
     const orgId = approved.body.device.orgId;
@@ -149,7 +144,6 @@ describe('device pairing (device-code flow)', () => {
     expect(token).toMatch(/^hive_dev_/);
     expect((await poll()).body.status).toBe('expired');
 
-    // the token authenticates the runner
     const dev = new V2Device();
     await dev.connect(token);
     const hello = await dev.next('hello');
@@ -180,7 +174,6 @@ describe('/ws/runner protocol v2', () => {
     expect(start.job.mcp?.token).toMatch(/^hive_run_/);
     dev.send({ t: 'run.accepted', runId });
 
-    // the run MCP works with the job's token
     const mcp = await t.app.inject({
       method: 'POST',
       url: '/mcp/run',
@@ -201,7 +194,6 @@ describe('/ws/runner protocol v2', () => {
       return r.run.status === 'blocked' && r.approvals.length ? r : null;
     });
     expect(blocked.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: rm -rf build' });
-    // only the requester (or an admin) decides
     expect((await api('POST', `/api/agents/approvals/${blocked.approvals[0]!.id}`, other.token, { decision: 'approve' })).status).toBe(403);
     expect((await api('POST', `/api/agents/approvals/${blocked.approvals[0]!.id}`, owner.token, { decision: 'reject', comment: 'do not delete' })).status).toBe(200);
     const decision = await dev.next('run.approval.decision', (m) => m.requestId === 'req-1');
@@ -233,7 +225,6 @@ describe('/ws/runner protocol v2', () => {
     dev.send({ t: 'run.event', runId, seq: 3, event: { type: 'shell_exec', command: 'id' } });
     dev.send({ t: 'run.event', runId, seq: 4, event: { type: 'message', text: 'x'.repeat(1_000_001) } });
     dev.send({ t: 'run.event', runId, seq: 5, event: { type: 'message', text: 'valid', extra: 'stripped' } });
-    // dropped events still advance the acked seq, so the runner does not resend them
     await dev.next('run.ack', (m) => m.runId === runId && m.seq === 5);
     dev.send({ t: 'run.done', runId, seq: 6, status: 'succeeded', result: 'ok', error: null });
     const done = await waitFor(async () => {
@@ -255,7 +246,6 @@ describe('/ws/runner protocol v2', () => {
     await waitFor(async () => (await runOf(runId)).events.some((e) => e.type === 'message'));
     await dev.close();
 
-    // offline: still running (grace), steer is queued for the device
     await new Promise((r) => setTimeout(r, 100));
     expect((await runOf(runId)).run.status).toBe('running');
     expect((await api('POST', `/api/agents/runs/${runId}/steer`, owner.token, { text: 'add tests' })).status).toBe(200);

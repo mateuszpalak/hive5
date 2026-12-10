@@ -1,22 +1,3 @@
-/**
- * Tiny, safe expression language for workflow conditions (no `eval`, no prototype access).
- *
- *   decision == "approve" && len(steps.review.result) > 0
- *   task.priority in ["high", "urgent"]
- *   output.labels contains "bug" or not context.skipTests
- *
- * Supported:
- * - literals: numbers, 'single' / "double" quoted strings, true, false, null, arrays `[a, b]`
- * - paths: a.b.c, a["key"], a[0]  (missing values resolve to `undefined`, never throw)
- * - operators (lowest → highest precedence):
- *   `||` / `or`, `&&` / `and`, `==` `!=` (`===` `!==` are aliases), `<` `<=` `>` `>=` `in` `contains`
- *   `startsWith` `endsWith` `matches`, `+` `-`, `*` `/` `%`, unary `!` / `not` / `-`
- * - `{{ path }}` is accepted as a path (people copy template syntax into conditions)
- * - functions: len, lower, upper, trim, exists, empty, number, string, bool, includes
- *
- * Identifiers may contain `-` (node ids such as `code-review`), so write subtraction with spaces: `a - 1`.
- */
-
 export type ExprValue = unknown;
 
 export class ExpressionError extends Error {
@@ -76,7 +57,6 @@ function tokenize(src: string): Token[] {
     }
     if (/[A-Za-z_$À-ɏ]/.test(ch)) {
       const m = /^[A-Za-z_$À-ɏ][\w$À-ɏ-]*/.exec(src.slice(i))!;
-      // a trailing '-' belongs to a minus operator, not to the identifier ("a-1" is rare; "node-id" common)
       let word = m[0];
       while (word.endsWith('-')) word = word.slice(0, -1);
       tokens.push(WORD_OPERATORS.has(word) ? { t: 'op', v: word, pos: i } : { t: 'ident', v: word, pos: i });
@@ -91,8 +71,6 @@ function tokenize(src: string): Token[] {
   tokens.push({ t: 'eof', pos: src.length });
   return tokens;
 }
-
-// AST + parser (precedence climbing)
 
 export type Expr =
   | { k: 'lit'; v: ExprValue }
@@ -180,7 +158,6 @@ class Parser {
     for (;;) {
       const t = this.#peek;
       if (t.t !== 'op') break;
-      // `not in` / `not contains`
       let op = t.v;
       let negate = false;
       if (op === 'not') {
@@ -308,7 +285,6 @@ function normalizeOp(op: string): string {
 
 const parseCache = new Map<string, Expr>();
 
-/** Parse an expression (cached). Throws `ExpressionError` with a Polish message. */
 export function parseExpression(src: string): Expr {
   const cached = parseCache.get(src);
   if (cached) return cached;
@@ -319,7 +295,6 @@ export function parseExpression(src: string): Expr {
   return expr;
 }
 
-/** Returns an error message or null when the expression is valid. */
 export function checkExpression(src: string): string | null {
   try {
     parseExpression(src);
@@ -351,7 +326,6 @@ export function getMember(target: unknown, key: unknown): unknown {
   return undefined;
 }
 
-/** Resolve a dotted path ("steps.review.output.decision") against a scope. */
 export function resolvePath(scope: Record<string, unknown>, path: string): unknown {
   let cur: unknown = scope;
   for (const part of path.split('.').filter(Boolean)) cur = getMember(cur, part);
@@ -484,12 +458,10 @@ function evalNode(e: Expr, scope: Record<string, unknown>): unknown {
   }
 }
 
-/** Evaluate an expression against a scope. Throws `ExpressionError` on syntax errors. */
 export function evaluate(src: string, scope: Record<string, unknown>): unknown {
   return evalNode(parseExpression(src), scope);
 }
 
-/** Evaluate to a boolean (truthiness rules: empty arrays/objects/strings are false). */
 export function evaluateBool(src: string, scope: Record<string, unknown>): boolean {
   return truthy(evaluate(src, scope));
 }

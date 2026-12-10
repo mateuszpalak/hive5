@@ -3,12 +3,6 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, FeaturesResponse, LocalSession, LocalSessionsResponse, OrgWithRole, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/**
- * PLQ-494 (D46): the herdr integration is an experimental feature, off by default. While it is off
- * for the device owner the device is told to leave herdr alone, the switches cannot be changed and
- * no herdr route answers; turning it on brings back the stored per-device switches (D12).
- */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -46,7 +40,6 @@ const pane: LocalSession = {
   focused: true,
 };
 
-/** a hive5-core runner with `local_sessions` and the live relay */
 class Device {
   readonly messages: RunnerServerMessage[] = [];
   ws!: WebSocket;
@@ -64,7 +57,6 @@ class Device {
   settings(): DeviceSettings[] {
     return this.messages.filter((m): m is DeviceSettings => m.t === 'device.settings');
   }
-  /** the `device.settings` number `index` (0 = the answer to the hello) */
   nthSettings(index: number): Promise<DeviceSettings> {
     return waitFor(() => this.settings()[index]);
   }
@@ -124,15 +116,12 @@ describe('herdr as an experimental feature (D46)', () => {
     dev.ws.send(JSON.stringify({ t: 'local.sessions', source: 'herdr', available: true, sessions: [pane], error: null }));
     await waitFor(async () => (await api<LocalSessionsResponse>('GET', '/api/runners/local-sessions')).body.devices.find((d) => d.deviceId === reg.device.id)?.sessions.length);
 
-    // the person turns the experiment off: the device stops talking to herdr at once
     await setFeature(false);
     expect((await dev.nthSettings(2)).herdr).toEqual(OFF);
     expect((await api<LocalSessionsResponse>('GET', '/api/runners/local-sessions')).body.devices).toEqual([]);
-    // the stored per-device switches stay (D12) for when it comes back
     const listed = (await api<{ devices: { id: string; herdr?: unknown }[] }>('GET', '/api/runners/devices')).body.devices.find((d) => d.id === reg.device.id);
     expect(listed?.herdr).toEqual(ON);
 
-    // an unrelated settings change sends nothing new
     await setFeature(false);
     await new Promise((r) => setTimeout(r, 150));
     expect(dev.settings()).toHaveLength(3);
@@ -140,10 +129,8 @@ describe('herdr as an experimental feature (D46)', () => {
     await setFeature(true);
     expect((await dev.nthSettings(3)).herdr).toEqual(ON);
 
-    // an admin switching the feature off for the org has the same effect
     expect((await api('PUT', `/api/orgs/${orgId}/features/herdr`, { enabled: false })).status).toBe(200);
     expect((await dev.nthSettings(4)).herdr).toEqual(OFF);
-    // and a reconnecting device gets the same answer to its hello
     await dev.close();
     const again = new Device();
     await again.connect(reg.token);

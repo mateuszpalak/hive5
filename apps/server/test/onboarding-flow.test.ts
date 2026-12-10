@@ -7,8 +7,6 @@ import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/** D76: the first-run onboarding state in the user settings, members creating a project, and migration 035. */
-
 describe('onboarding flow settings and the project step (D76)', () => {
   let t: TestApp;
   let owner: AuthTokenResponse;
@@ -45,7 +43,6 @@ describe('onboarding flow settings and the project step (D76)', () => {
     }
     const kept = await t.app.inject({ url: '/api/me', headers: h });
     expect(kept.json().settings.onboardingFlow).toEqual(done);
-    // "Run the setup again": the whole state is replaced (the merge is shallow), so completedAt is gone
     const reopened = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { onboardingFlow: { version: 1, reopenedAt: '2026-12-06T08:00:00.000Z' } } });
     expect(reopened.json().settings.onboardingFlow).toEqual({ version: 1, reopenedAt: '2026-12-06T08:00:00.000Z' });
     const cleared = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { onboardingFlow: null } });
@@ -63,7 +60,6 @@ describe('onboarding flow settings and the project step (D76)', () => {
     const ownerRepo = await t.app.inject({ method: 'POST', url: '/api/projects', headers: asOwner, payload: { name: 'Owner project', settings: { githubRepo: 'acme/web' } } });
     expect(ownerRepo.statusCode).toBe(201);
     expect(ownerRepo.json().project.settings.githubRepo).toBe('acme/web');
-    // editing and archiving stay with admins
     const edit = await t.app.inject({ method: 'PATCH', url: `/api/projects/${created.json().project.id}`, headers: asMember, payload: { name: 'Renamed' } });
     expect(edit.statusCode).toBe(403);
   });
@@ -107,13 +103,10 @@ describe('onboarding for existing accounts migration (035 core)', () => {
     expect(a).toMatchObject({ theme: 'dark', currentProjectId: '11111111-1111-4111-8111-111111111111', onboarding: { org: { dismissed: true } } });
     expect(marked(a)).toMatchObject({ version: 1, existing: true });
     expect(Number.isFinite(Date.parse(marked(a)!.completedAt))).toBe(true);
-    // an account without settings gets a row with the mark
     expect(marked(await read(noRow))).toMatchObject({ version: 1, existing: true });
-    // a stored state (a reopened flow) and odd values are untouched
     expect(await read(stored)).toEqual({ onboardingFlow: { version: 1, reopenedAt: '2026-12-06T08:00:00.000Z' } });
     expect(await read(odd)).toEqual([1]);
 
-    // idempotent: a second run changes nothing
     const before = await db`SELECT user_id, settings, updated_at FROM user_settings ORDER BY user_id`;
     await db.unsafe(target!.sql);
     expect(await db`SELECT user_id, settings, updated_at FROM user_settings ORDER BY user_id`).toEqual(before);

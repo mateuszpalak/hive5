@@ -29,10 +29,6 @@ export interface CreateSessionOptions {
   ttlDays?: number;
 }
 
-/**
- * Opaque session tokens. Only HMAC(SESSION_SECRET, token) is stored, so a DB leak does not leak
- * usable tokens. The same token works as a cookie (browser) and as `Authorization: Bearer`.
- */
 export class SessionStore {
   readonly #db: Db;
   readonly #secret: string;
@@ -70,7 +66,6 @@ export class SessionStore {
     const row = rows[0];
     if (!row) return null;
     if (!row.lastUsedAt || Date.now() - Date.parse(row.lastUsedAt) > TOUCH_INTERVAL_MS) {
-      // sliding expiry for interactive clients; api tokens keep their fixed expiry
       await this.#db`
         UPDATE sessions SET last_used_at = now(),
           expires_at = CASE WHEN client = 'api' THEN expires_at ELSE GREATEST(expires_at, now() + make_interval(days => ${this.#ttlDays})) END
@@ -99,7 +94,6 @@ export class SessionStore {
 
   readonly #revokedListeners = new Set<(sessionId: Id) => void>();
 
-  /** Called after a session is revoked (the WS hub closes its connections). */
   onRevoked(listener: (sessionId: Id) => void): () => void {
     this.#revokedListeners.add(listener);
     return () => this.#revokedListeners.delete(listener);
@@ -109,9 +103,7 @@ export class SessionStore {
     for (const l of this.#revokedListeners) {
       try {
         l(sessionId);
-      } catch {
-        /* listeners never break a logout */
-      }
+      } catch {}
     }
   }
 
@@ -127,7 +119,6 @@ export class SessionStore {
     return rows.length > 0;
   }
 
-  /** PLQ-477: end every session and API token of a user (removed from their last org) */
   async revokeAllForUser(userId: Id): Promise<number> {
     const rows = await this.#db<{ id: Id }[]>`UPDATE sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL RETURNING id`;
     for (const r of rows) this.#notifyRevoked(r.id);
@@ -141,7 +132,6 @@ export class SessionStore {
       ORDER BY created_at DESC`;
   }
 
-  /** One-time code for desktop/mobile logins. `challenge` = optional client PKCE S256 challenge. */
   async createAuthCode(userId: Id, client: SessionClient, challenge: string | null): Promise<string> {
     const code = randomToken(32);
     await this.#db`
@@ -150,7 +140,6 @@ export class SessionStore {
     return code;
   }
 
-  /** Atomically consume a one-time code. Returns null when unknown, used, expired or PKCE fails. */
   async consumeAuthCode(code: string, verifier?: string): Promise<{ userId: Id; client: SessionClient } | null> {
     const rows = await this.#db<{ userId: Id; client: SessionClient; clientChallenge: string | null }[]>`
       UPDATE auth_codes SET used_at = now()
@@ -158,12 +147,10 @@ export class SessionStore {
       RETURNING user_id, client, client_challenge`;
     const row = rows[0];
     if (!row) return null;
-    // every native code is bound to a PKCE challenge; a code without one is never redeemable
     if (!row.clientChallenge || !verifier || !safeEqual(pkceChallenge(verifier), row.clientChallenge)) return null;
     return { userId: row.userId, client: row.client };
   }
 
-  /** Housekeeping: drop expired codes/states/sessions. */
   async cleanup(): Promise<void> {
     await this.#db`DELETE FROM auth_codes WHERE expires_at < now() - interval '1 day'`;
     await this.#db`DELETE FROM oauth_states WHERE created_at < now() - interval '1 day'`;

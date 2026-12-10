@@ -4,8 +4,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { decisionChoiceOptions, type Decision } from '@hive/contracts';
 import { EXIT, runCli } from './hive.ts';
 
-/** `hive ask` against a fake Hive5 server (real HTTP on 127.0.0.1, no network). */
-
 interface Seen {
   method: string;
   url: string;
@@ -16,7 +14,6 @@ interface Seen {
 let server: Server;
 let base = '';
 const seen: Seen[] = [];
-/** what the fake server does with the n-th request */
 let script: ((req: Seen) => { status: number; body: unknown }) | null = null;
 
 const decision = (extra: Partial<Decision> = {}): Decision => ({
@@ -130,7 +127,6 @@ describe('hive ask', () => {
     expect((await cli(['frobnicate'])).code).toBe(EXIT.error);
     script = () => ({ status: 200, body: { hello: 'world' } });
     expect((await cli(['ask', 'X?'])).err).toContain('unexpected');
-    // the token never goes on argv: there is no --token flag
     expect((await cli(['ask', 'X?', '--token', 'hive_dec_x'])).code).toBe(EXIT.error);
   });
 });

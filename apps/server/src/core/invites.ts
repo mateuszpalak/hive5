@@ -1,7 +1,6 @@
 import type { Id, InviteRole, OrgInvite } from '@hive/contracts';
 import type { Db, Queryable } from './db.ts';
 
-/** PLQ-477: how long an invite stays valid (resending renews it) */
 export const INVITE_TTL_DAYS = 14;
 
 const INVITE_SELECT = `
@@ -14,7 +13,6 @@ const toInvite = ({ inviterId, inviterName, ...r }: InviteRow): OrgInvite => ({ 
 
 export type CreateInviteResult = { invite: OrgInvite } | { error: 'member' | 'pending' };
 
-/** Pending org invites (table `org_invites`, migration 026). */
 export class OrgInvites {
   readonly #db: Db;
 
@@ -27,7 +25,6 @@ export class OrgInvites {
     return row ? toInvite(row) : null;
   }
 
-  /** pending invites of an org (expired ones included, flagged), newest first */
   async listPending(orgId: Id): Promise<OrgInvite[]> {
     const rows = await this.#db.unsafe<InviteRow[]>(
       `SELECT ${INVITE_SELECT} FROM org_invites i LEFT JOIN users u ON u.id = i.invited_by
@@ -37,10 +34,6 @@ export class OrgInvites {
     return rows.map(toInvite);
   }
 
-  /**
-   * Invite `email` to the org. Refused when the person is already a member or has an invite that
-   * is still valid; an expired pending invite is renewed with the new role and inviter.
-   */
   async create(orgId: Id, email: string, role: InviteRole, invitedBy: Id): Promise<CreateInviteResult> {
     return this.#db.begin(async (tx) => {
       const [member] = await tx`
@@ -61,7 +54,6 @@ export class OrgInvites {
     });
   }
 
-  /** renew a pending invite (new expiry, sent now); null when there is no such pending invite */
   async resend(orgId: Id, id: Id): Promise<OrgInvite | null> {
     const [row] = await this.#db<{ id: Id }[]>`
       UPDATE org_invites SET sent_at = now(), expires_at = now() + make_interval(days => ${INVITE_TTL_DAYS})
@@ -69,7 +61,6 @@ export class OrgInvites {
     return row ? this.#get(this.#db, row.id) : null;
   }
 
-  /** cancel a pending invite; the e-mail it named can no longer use it to sign in */
   async revoke(orgId: Id, id: Id, by: Id): Promise<OrgInvite | null> {
     const invite = await this.#get(this.#db, id);
     if (!invite || invite.orgId !== orgId) return null;
@@ -79,12 +70,6 @@ export class OrgInvites {
     return rows.length ? invite : null;
   }
 
-  /**
-   * true when `email` may sign in without an allowlist entry: it has an invite that can still be
-   * accepted, or it still belongs to an org it joined through an accepted invite. A membership
-   * that came only from the allowlist does not count, so removing an address from the allowlist
-   * keeps locking that person out.
-   */
   async admitsWithoutAllowlist(email: string): Promise<boolean> {
     const e = email.trim().toLowerCase();
     const [row] = await this.#db`

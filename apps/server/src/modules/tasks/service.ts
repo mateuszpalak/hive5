@@ -45,15 +45,12 @@ import type { AssignAgentInput, CreateFromConversationInput, MoveTaskInput, Task
 export type UpdateOrigin = 'hive' | 'linear' | 'internal';
 
 export interface UpdateOptions {
-  /** who triggered the change: 'linear' = applied from a Linear sync (never pushed back) */
   origin?: UpdateOrigin;
-  /** skip activity entries (internal bookkeeping such as context.agentRuns) */
   silent?: boolean;
 }
 
 export interface CreateOptions {
   origin?: UpdateOrigin;
-  /** explicit position (otherwise appended at the end of the column) */
   position?: number;
 }
 
@@ -62,16 +59,12 @@ export interface BoardInput {
   slug?: string;
   description?: string;
   team?: string | null;
-  /** PLQ-453 (D36): repositories of the project this board's work usually goes to */
   defaultRepoIds?: Id[];
-  /** PLQ-456 (D36): Linear team key (ENG) or id whose issues land on this board; null unlinks */
   linearTeam?: string | null;
 }
 
-/** PLQ-456: a Linear team key or id as stored on a board */
 export const LINEAR_TEAM_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** PLQ-453: at most this many default repositories per board */
 export const MAX_BOARD_REPOS = 20;
 
 export type AfterUpdateHook = (event: { task: Task; previous: Task; changes: (keyof Task)[]; actor: Actor; origin: UpdateOrigin }) => Promise<void>;
@@ -86,13 +79,10 @@ export interface TasksServiceImpl extends TasksService {
     options?: { moveTo?: string; boardId?: Id },
   ): Promise<TaskColumn[]>;
   getBoard(boardId: Id): Promise<TaskBoard | null>;
-  /** PLQ-485 (D42): create the default board and columns of a new project in its creator's language */
   seedProject(projectId: Id, createdBy: Id | null): Promise<void>;
   createBoard(projectId: Id, input: BoardInput & { name: string; copyColumnsFrom?: Id | null }, actor: Actor): Promise<TaskBoard>;
   updateBoard(boardId: Id, patch: BoardInput & { isDefault?: true }, actor: Actor): Promise<TaskBoard>;
-  /** set the order of the project's boards (every board id once) */
   reorderBoards(projectId: Id, boardIds: Id[], actor: Actor): Promise<TaskBoard[]>;
-  /** delete a board; its tasks move to `moveTo` (default: the default board) keeping their numbers */
   deleteBoard(boardId: Id, options: { moveTo?: Id }, actor: Actor): Promise<{ moved: number; to: TaskBoard }>;
   updateComment(commentId: Id, body: string, actor: Actor): Promise<TaskComment>;
   deleteComment(commentId: Id, actor: Actor): Promise<void>;
@@ -103,12 +93,9 @@ export interface TasksServiceImpl extends TasksService {
   onWorkflowRunUpdated(run: WorkflowRun): Promise<void>;
   onAfterUpdate(hook: AfterUpdateHook): () => void;
   findBySource(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<Task | null>;
-  /** create a task, or return the open task with the same `dedupeKey` (race-free per org+key) */
   createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor, options?: CreateOptions): Promise<{ task: Task; reused: boolean }>;
-  /** latest task created with the key (`openOnly`: only when it is not in a done column) */
   findTaskByDedupeKey(orgId: Id, key: string, opts?: { openOnly?: boolean }): Promise<Task | null>;
   isTombstoned(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<boolean>;
-  /** resolves when background work (hooks, agent bookkeeping) has settled (for tests) */
   idle(): Promise<void>;
 }
 
@@ -132,7 +119,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
 
   const audience = (projectId: Id) => ({ audience: { project: projectId } });
 
-  /** PLQ-485 (D42): each person gets the notification in their own language */
   async function notify(userIds: Id[], n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
     for (const userId of new Set(userIds)) {
       const locale = await ctx.identity.localeOf(userId);
@@ -155,12 +141,9 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows[0] ?? null;
   }
 
-  /** new projects whose default board is being seeded right now (PLQ-490) */
   const seedingProjects = new Map<Id, Promise<void>>();
 
   async function requireProject(projectId: Id, orgId?: Id): Promise<Project> {
-    // PLQ-490: a new project's default board is being seeded in its creator's language right now:
-    // wait for it, so a first access that comes in meanwhile does not create it in English
     await seedingProjects.get(projectId)?.catch(() => {});
     const project = await ctx.identity.getProject(projectId);
     if (!project || (orgId && project.orgId !== orgId)) throw notFound(sm('projectNotFound'));
@@ -172,12 +155,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows.map(rowToBoard);
   }
 
-  /**
-   * Boards of a project; a project without one (created after migration 405) gets the default board
-   * on first access. PLQ-485 (D42): its name is in
-   * `locale` (the project creator's language when seeded on `project.created`, else English). The
-   * slug stays `glowna` (the stable slug of every default board since migration 405).
-   */
   async function ensureBoards(q: Queryable, project: Pick<Project, 'id' | 'orgId'>, locale: ServerLocale = 'en'): Promise<TaskBoard[]> {
     let boards = await selectBoards(q, project.id);
     if (boards.length === 0) {
@@ -191,7 +168,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return boards;
   }
 
-  /** `boardId` of the project, or its default board when absent. */
   async function resolveBoard(q: Queryable, project: Pick<Project, 'id' | 'orgId'>, boardId?: Id | null): Promise<TaskBoard> {
     const boards = await ensureBoards(q, project);
     if (boardId) {
@@ -220,7 +196,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     }
   }
 
-  /** Columns of a board (the default ones are created on first access, named in `locale`). */
   async function ensureColumns(q: Queryable, board: Pick<TaskBoard, 'id' | 'orgId' | 'projectId'>, locale: ServerLocale = 'en'): Promise<TaskColumn[]> {
     let columns = await selectColumns(q, board.id);
     if (columns.length === 0) {
@@ -244,12 +219,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows[0] ? rowToBoard(rows[0]) : null;
   }
 
-  /**
-   * PLQ-485 (D42): the default board and columns of a new project, named in its creator's language.
-   * PLQ-490: registered synchronously when `project.created` is handled (before the creating
-   * request has answered), so a first access to the project's boards waits for it instead of
-   * racing it with an English board.
-   */
   function seedProject(projectId: Id, createdBy: Id | null): Promise<void> {
     const running = seedingProjects.get(projectId);
     if (running) return running;
@@ -270,7 +239,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     });
   }
 
-  /** PLQ-453 (D36): a repository must be one of the task's project's repositories. */
   async function validateRepo(projectId: Id, repoId: Id | null | undefined): Promise<{ name: string } | null> {
     if (!repoId) return null;
     const repo = await ctx.identity.getProjectRepo(repoId);
@@ -278,11 +246,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return repo;
   }
 
-  /**
-   * Default repositories of a board: deduplicated, every one a repository of the project. Ids the
-   * board already had whose repository was deleted since are dropped instead of refused, so a
-   * client echoing the stored list back can still edit it.
-   */
   async function cleanBoardRepos(projectId: Id, ids: Id[], current: readonly Id[] = []): Promise<Id[]> {
     let unique = [...new Set(ids)];
     if (!unique.length) return [];
@@ -294,8 +257,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return unique;
   }
 
-  /** Validate an assignee belongs to the org (users: member; agents: same org when the agents service is up). */
-
   async function validateAssignee(orgId: Id, assignee: Actor | null | undefined): Promise<void> {
     if (!assignee) return;
     if (assignee.kind === 'system') throw badRequest(sm('taskAssignedOnlyPersonAgent'));
@@ -305,7 +266,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       return;
     }
     const agents = ctx.services.optional('agents');
-    if (!agents) return; // agents module not loaded: accept, cannot verify
+    if (!agents) return;
     const agent = await agents.getAgent(assignee.id);
     if (!agent || agent.orgId !== orgId) throw badRequest(sm('agentNotFoundOrganization'));
   }
@@ -322,7 +283,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       VALUES (${task.orgId}, ${task.id}, ${a.kind}, ${a.id}, ${kind}, ${q.json(data as never)})
       RETURNING id, task_id, actor_kind, actor_id, kind, data, created_at`;
     const activity = rowToActivity(row!);
-    // emitted after the caller's transaction would be ideal; activity is append-only so emitting now is safe enough
     await bus.emit('task.activity.created', { taskId: task.id, projectId: task.projectId, boardId: task.boardId, activity }, audience(task.projectId));
     return activity;
   }
@@ -332,7 +292,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return `${taskKeyPrefix(project?.slug ?? 'task')}-${task.number}`;
   }
 
-  /** open = its column is not a done column */
   async function findByDedupeKey(q: Queryable, orgId: Id, key: string, openOnly: boolean): Promise<Task | null> {
     const rows = await q.unsafe<TaskRow[]>(
       `SELECT ${TASK_COLS} FROM tasks
@@ -374,7 +333,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       const board = await resolveBoard(tx, project, boardId);
       const columns = await ensureColumns(tx, board);
       if (dedupe && dedupeKey) {
-        // serialize creators of the same key (concurrent webhook + poll, crash re-runs)
         await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`task-dedupe:${project.orgId}:${dedupeKey}`}, 0))`;
         reused = await findByDedupeKey(tx, project.orgId, dedupeKey, true);
         if (reused) return reused;
@@ -470,8 +428,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
         changes.push('description');
         edited.push('description');
       }
-      // D36: another board of the same project; the task keeps its number, its status maps to the
-      // target board's column with the same key, else to its first column
       let boardId = previous.boardId;
       let fromColumns: TaskColumn[] | null = null;
       if (patch.boardId !== undefined && patch.boardId !== previous.boardId) {
@@ -720,8 +676,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return columns;
   }
 
-  // boards (D36)
-
   async function emitBoards(project: Pick<Project, 'id' | 'orgId'>): Promise<TaskBoard[]> {
     const boards = await selectBoards(db, project.id);
     await bus.emit('task.boards.updated', { orgId: project.orgId, projectId: project.id, boards }, audience(project.id));
@@ -750,7 +704,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return out;
   }
 
-  /** a unique violation on (project_id, slug) becomes a readable 409 */
   function slugConflict(err: unknown): never {
     const e = err as { code?: string; constraint_name?: string };
     if (e.code === '23505' && e.constraint_name === 'task_boards_linear_team') throw new HttpError(409, 'conflict', sm('linearTeamAlreadyAssignedAnotherBoard'));
@@ -781,7 +734,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
           [project.orgId, project.id, clean.name!, slug, clean.description ?? '', clean.team ?? null, position, defaultRepoIds, clean.linear_team ?? null] as never[],
         );
         const created = rowToBoard(rows[0]!);
-        // PLQ-485 (D42): a new board's columns are named in its creator's language
         let specs: { key: string; name: string; color: string | null; isDone: boolean }[] = defaultColumns(actor.kind === 'user' ? await ctx.identity.localeOf(actor.id) : 'en');
         if (input.copyColumnsFrom) {
           const source = boards.find((b) => b.id === input.copyColumnsFrom);
@@ -904,8 +856,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return { moved: outcome.moved.length, to: outcome.to };
   }
 
-  // comments & activity
-
   async function addComment(taskId: Id, body: string, author: Actor, metadata: JsonObject = {}): Promise<TaskComment> {
     const text = body.trim();
     if (!text) throw badRequest(sm('commentCannotEmpty'));
@@ -970,13 +920,10 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     return rows.map(rowToActivity);
   }
 
-  // conversation → task
-
   async function createFromConversation(input: CreateFromConversationInput, actor: Actor): Promise<Task> {
     const chat = ctx.services.chat;
     const transcript = await chat.getThreadTranscript({ messageId: input.messageId, includeThread: input.includeThread ?? true });
     if (actor.kind === 'user') {
-      // public channels are readable without joining
       const allowed = await chat.canRead(actor.id, transcript.channelId);
       if (!allowed) throw forbidden(sm('youHaveNoAccessConversation'));
     }
@@ -1016,7 +963,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const agent = await agents.getAgent(input.agentId);
     if (!agent || agent.orgId !== current.orgId) throw badRequest(sm('agentNotFoundOrganization'));
 
-    // PLQ-453 (D36): a repository chosen before the start becomes the task's repository
     let task = await updateTask(taskId, { assignee: { kind: 'agent', id: agent.id }, ...(input.repoId ? { repoId: input.repoId } : {}) }, actor);
     if (input.run === false) return { task, runId: null };
 
@@ -1075,7 +1021,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       const task = rowToTask(row);
       const runs = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).map((r) => ({ ...r }));
       const run = runs.find((r) => r.runId === runId);
-      if (!run || TERMINAL_RUN.includes(run.status)) return null; // already recorded
+      if (!run || TERMINAL_RUN.includes(run.status)) return null;
       run.status = result.status;
       run.finishedAt = new Date().toISOString();
       await tx`UPDATE tasks SET context = ${tx.json({ ...task.context, agentRuns: runs } as never)} WHERE id = ${task.id}`;
@@ -1151,7 +1097,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const task = await getTask(run.taskId);
     if (!task) return;
     const recorded = await db.begin(async (tx) => {
-      // serialize concurrent updates of the same run so the outcome is recorded once
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_workflow:${run.id}`}))`;
       const [seen] = await tx`
         SELECT 1 AS x FROM task_activity WHERE task_id = ${task.id} AND kind = 'workflow_finished' AND data @> ${tx.json({ runId: run.id } as never)} LIMIT 1`;

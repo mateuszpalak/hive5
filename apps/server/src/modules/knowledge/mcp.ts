@@ -8,12 +8,6 @@ import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound, sm
 import type { Knowledge } from './service.ts';
 import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
-/**
- * MCP server "hive" at POST /mcp (streamable HTTP, stateless: one McpServer per request).
- * Auth: `Authorization: Bearer <personal API token>` (Settings → API tokens or Knowledge → MCP).
- * Org: header `x-hive-org` / query `orgId`, else the user's first org.
- */
-
 export interface McpToolContext {
   ctx: ModuleContext;
   k: Knowledge;
@@ -27,10 +21,6 @@ interface ToolDef<S extends z.ZodObject = z.ZodObject> {
   description: string;
   input: S;
   readOnly: boolean;
-  /**
-   * PLQ-640 (D86): the optional module the tool belongs to. While it is off in the token's org the
-   * tool is not listed and a call is refused with `module_off`. Absent: always available.
-   */
   module?: 'knowledge' | 'canvas';
   run(args: z.output<S>, t: McpToolContext): Promise<string>;
 }
@@ -72,11 +62,6 @@ async function assertProject(t: McpToolContext, projectId: Id): Promise<Project>
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
-/**
- * Channel canvas (PLAN §15.1 p.11) for the token's user: channel of this org (not a DM), read /
- * write access as in chat (archived channels are read-only). The canvas module being on is checked
- * for every tool with `module: 'canvas'` (PLQ-640, D86).
- */
 async function canvasAccess(t: McpToolContext, channelId: Id, mode: 'read' | 'write') {
   const canvas = t.ctx.services.optional('canvas');
   const chat = t.ctx.services.optional('chat');
@@ -422,12 +407,10 @@ export function errorText(err: unknown): string {
   return 'Server error';
 }
 
-/** PLQ-640 (D86): the tool's module is on in the org (no modules service, e.g. a unit test: on). */
 async function moduleOn(t: McpToolContext, moduleId: string): Promise<boolean> {
   return (await t.ctx.services.optional('modules')?.isEnabled(t.orgId, moduleId)) ?? true;
 }
 
-/** `modulesOff`: optional modules that are off in the org; their tools are not listed (D86). */
 export function buildMcpServer(t: McpToolContext, version: string, modulesOff: ReadonlySet<string> = new Set()): McpServer {
   const server = new McpServer(
     { name: 'hive', version },
@@ -441,7 +424,6 @@ export function buildMcpServer(t: McpToolContext, version: string, modulesOff: R
     if (tool.module && modulesOff.has(tool.module)) continue;
     server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: tool.readOnly, openWorldHint: false } }, (async (args: unknown) => {
       try {
-        // the switch may change while a client keeps the tool list
         if (tool.module && !(await moduleOn(t, tool.module))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: tool.module }), { module: tool.module });
         const text = await tool.run(args as never, t);
         return { content: [{ type: 'text', text }] };
@@ -461,7 +443,6 @@ function rpcError(reply: FastifyReply, status: number, message: string, code = -
   return reply.status(status).send({ jsonrpc: '2.0', error: { code, message }, id: null });
 }
 
-/** Only `Authorization: Bearer`; never the session cookie (no CSRF surface). */
 export function bearerToken(req: FastifyRequest): string | null {
   const header = req.headers.authorization;
   const m = header ? /^Bearer\s+(\S+)\s*$/i.exec(header) : null;
@@ -511,7 +492,6 @@ export function registerMcp(ctx: ModuleContext, k: Knowledge, version: string): 
     }
   });
 
-  // Stateless server: no SSE stream / sessions.
   const notAllowed = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('allow', 'POST');
     return rpcError(reply, 405, 'Method not allowed; the Hive5 MCP server is stateless (POST only)', -32000);

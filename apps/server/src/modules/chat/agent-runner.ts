@@ -6,12 +6,10 @@ import { renderTranscript } from './transcript.ts';
 import { MENTION_RE, stripMentionMarkup } from './mentions.ts';
 import { isDirectKind } from './conversations.ts';
 
-/** Provider-session key of a chat conversation: one per DM tab (`main` = the main tab). */
 export function chatConversationKey(channelId: Id, conversationId: Id | null): string {
   return `chat:${channelId}:${conversationId ?? 'main'}`;
 }
 
-/** `!stop` / `!reset` / `!off` / `!on` addressed to an agent (executed by the agents module, PLAN §15.1 p.3d). */
 export function isOwnerCommand(body: string): boolean {
   const text = body
     .replace(MENTION_RE, ' ')
@@ -20,17 +18,10 @@ export function isOwnerCommand(body: string): boolean {
   return /^!(stop|reset|off|on)[.!]?$/i.test(text);
 }
 
-/**
- * A private conversation (DM, group DM) is defined by its members (`dm_key`), so an agent
- * mentioned there that is not a member answers that one turn as a guest instead of joining;
- * otherwise a 1:1 with agent A would silently become a 3-way conversation under the 1:1's key
- * and "Send a message" to A would keep landing in it. Channels keep the join-on-mention rule.
- */
 export function answersAsGuest(channelKind: string, isMember: boolean): boolean {
   return isDirectKind(channelKind) && !isMember;
 }
 
-/** The agent a person's reply to a choice card is addressed to. */
 export function choiceAnswerAgent(message: Pick<Message, 'author' | 'metadata'>): Id | null {
   if (message.author.kind !== 'user') return null;
   const ref = message.metadata['choiceAnswer'];
@@ -39,27 +30,12 @@ export function choiceAnswerAgent(message: Pick<Message, 'author' | 'metadata'>)
   return typeof agentId === 'string' ? agentId : null;
 }
 
-/**
- * Hard ceiling of agent → agent mentions started from one human message. The chain's autonomy brake
- * (F12, agents module `checkChain`: N runs or X % of the payer's 5-hour window, then a card asks the
- * person) stops chains long before this; it only guards against a brake that is unavailable.
- */
 export const MAX_AGENT_DEPTH = 24;
 
-/**
- * F12: the chain a message belongs to: the human message it started from. A person's message
- * starts a new chain; an agent reply carries its chain in `metadata.chainId` (null: from before).
- */
-/** D82: a person asked with "Plan" in the composer that the agents of this message plan first */
 export function asksPlanFirst(batch: readonly Pick<Message, 'author' | 'metadata'>[]): boolean {
   return batch.some((m) => m.author.kind === 'user' && m.metadata['planFirst'] === true);
 }
 
-/**
- * D83: the device and repository the payer picked in the composer for this turn: from their own
- * latest message of the batch (never another person's or an agent's choice; the agents module
- * still checks the device is theirs and the repository belongs to the run's project).
- */
 export function runWhereOf(batch: readonly Pick<Message, 'author' | 'metadata'>[], payerId: Id): { runnerTarget?: string; repoId?: string } {
   for (const m of [...batch].reverse()) {
     if (m.author.kind !== 'user' || m.author.id !== payerId) continue;
@@ -81,15 +57,9 @@ export function chainIdOf(message: Pick<Message, 'id' | 'author' | 'metadata'>):
 }
 const STREAM_THROTTLE_MS = 120;
 
-/**
- * Accumulates the visible text of an agent run from its event stream.
- * `text_delta` events are appended; a full `message` event is used only when no deltas arrived
- * for that assistant message (providers that do not stream).
- */
 export class ReplyAccumulator {
   #parts: string[] = [];
   #segment = '';
-  /** the current assistant message was already committed from deltas (tool_use came first) */
   #committed = false;
 
   push(event: AgentRunEvent): boolean {
@@ -122,12 +92,9 @@ export function buildAgentPrompt(input: {
   where: string;
   transcript: string;
   trigger: { authorName: string; body: string };
-  /** idea F4: earlier messages of the same burst (oldest first): the turn answers them all at once */
   earlier?: string[];
   inThread: boolean;
-  /** markdown about the trigger's attachments (inlined text files, other file names) */
   attachments?: string;
-  /** mentioned in a private conversation it is not part of: answers this one message only */
   guest?: boolean;
 }): string {
   const burst = [...(input.earlier ?? []), input.trigger.body].map((b) => stripMentionMarkup(b) || '(message without text, only attachments)');
@@ -157,16 +124,13 @@ export function buildAgentPrompt(input: {
   ].join('\n');
 }
 
-/** Reply text of a chat turn that could not run on the caller's account (PLQ-414). */
 export function payerBlockedText(reason: PayerBlockReason, callerName: string): string {
-  // D60 (PLQ-573): agents run only on the devices of the person who called them
   if (reason === 'no_runner') return `I did not reply: no device of ${callerName} could run me, and I run only on the devices of the person who called me.`;
   return reason === 'no_account'
     ? `I did not reply: ${callerName} has no connected Claude account, and I reply on the limit of the person who called me.`
     : `I did not reply: the Claude limit of ${callerName} is used up, and I reply on the limit of the person who called me.`;
 }
 
-/** Title of a chat-started run for lists: the person's message, not the wrapper prompt. */
 export function chatRunTitle(channel: { kind: string; name: string }, body: string): string {
   const text = stripMentionMarkup(body).replace(/\s+/g, ' ').trim();
   const where = channel.kind === 'public' || channel.kind === 'private' ? `Mention in #${channel.name}` : 'Direct message';
@@ -174,17 +138,10 @@ export function chatRunTitle(channel: { kind: string; name: string }, body: stri
   return short ? `${where}: ${short}` : `${where} (attachments)`;
 }
 
-/** quiet time after a person's last message before the agent answers the burst (HIVE_CHAT_BATCH_MS) */
 export const DEFAULT_BATCH_MS = 2000;
-/** a message ending with "?" usually closes the thought: wait only this long after it */
 const QUESTION_BATCH_MS = 600;
-/** a person who keeps writing never delays the answer by more than this many windows */
 const MAX_BATCH_WINDOWS = 4;
 
-/**
- * How long the agent waits after this message for the rest of the burst: the full window, a short
- * one after a question, never past `MAX_BATCH_WINDOWS` windows from the first message.
- */
 export function batchDelay(body: string, sinceFirstMs: number, windowMs: number): number {
   if (windowMs <= 0) return 0;
   const text = stripMentionMarkup(body).trim();
@@ -192,17 +149,14 @@ export function batchDelay(body: string, sinceFirstMs: number, windowMs: number)
   return Math.max(0, Math.min(wait, windowMs * MAX_BATCH_WINDOWS - sinceFirstMs));
 }
 
-/** The window: `HIVE_CHAT_BATCH_MS` (`ctx.config.modules.chatBatchMs`, 0 = off), else the default (off in tests). */
 export function batchWindow(configured: number | null, isTest: boolean): number {
   return configured ?? (isTest ? 0 : DEFAULT_BATCH_MS);
 }
 
-/** One conversation of one person with one agent: DM tab / channel / thread (the payer is part of it). */
 export function turnKey(agentId: Id, m: Pick<Message, 'channelId' | 'threadId' | 'conversationId'>, actingUserId: Id): string {
   return `${agentId}|${m.channelId}|${m.threadId ?? '-'}|${m.conversationId ?? 'main'}|${actingUserId}`;
 }
 
-/** What a running agent gets when the person writes again mid-turn. */
 export function steerText(authorName: string, body: string): string {
   return [
     `${authorName} added in the chat while you are working on the reply:`,
@@ -213,11 +167,6 @@ export function steerText(authorName: string, body: string): string {
   ].join('\n');
 }
 
-/**
- * Marker on a person's message that did not start a turn of its own (`metadata.agentSteer`):
- * `steered`: delivered to the reply in progress; `queued`: that run could not take it (SDK
- * fallback, not started yet, attachments), so the next turn answers it. `null` = cleared.
- */
 export interface AgentSteerMark {
   agentId: Id;
   replyId: Id;
@@ -229,11 +178,9 @@ interface ActiveRun {
   messageId: Id;
   channelId: Id;
   cancelled: boolean;
-  /** the reply streamed so far (F7: kept when the run pauses near the limit) */
   acc?: ReplyAccumulator;
 }
 
-/** messages of one person waiting out the window before the agent answers them together */
 interface Batch {
   key: string;
   agentId: Id;
@@ -243,30 +190,20 @@ interface Batch {
   timer: NodeJS.Timeout | null;
 }
 
-/** the turn in progress of one person's conversation with an agent */
 interface Turn {
   replyId: Id | null;
   runId: Id | null;
   cancelled: boolean;
-  /** messages that arrived meanwhile and could not be steered in */
   queued: Message[];
-  /** messages steered into this turn (their `agentSteer` points at its reply) */
   steered: Id[];
-  /** the reply was removed (a choice card as the whole answer) */
   replyGone: boolean;
-  /** steers in flight, in order */
   chain: Promise<void>;
 }
 
-/**
- * Runs agent turns for chat messages: an @mention of an agent or a 1:1 DM with an agent starts a
- * run (via the agents service) and the reply is streamed into a placeholder message.
- */
 export class AgentRunner {
   readonly #ctx: ModuleContext;
   readonly #chat: Chat;
   readonly #active = new Map<Id, ActiveRun>();
-  /** replies whose run ended and that this process is finalizing right now (not orphans) */
   readonly #finishing = new Set<Id>();
   readonly #batches = new Map<string, Batch>();
   readonly #turns = new Map<string, Turn>();
@@ -279,7 +216,6 @@ export class AgentRunner {
     this.#batchMs = options.batchMs ?? batchWindow(ctx.config.modules.chatBatchMs, ctx.config.env === 'test');
   }
 
-  /** Which agents should answer this message? */
   async targetsFor(message: Message): Promise<{ agentIds: Id[]; actingUserId: Id | null; depth: number }> {
     const none = { agentIds: [], actingUserId: null, depth: 0 };
     if (message.deletedAt || message.metadata['streaming'] === true) return none;
@@ -297,8 +233,6 @@ export class AgentRunner {
     if (!channel || channel.archivedAt) return none;
     const self = message.author.kind === 'agent' ? message.author.id : null;
     const ids = new Set<Id>(message.mentions.filter((m) => m.kind === 'agent' && m.id !== self).map((m) => m.id));
-    // the answer to a choice card is addressed to the agent that asked (`metadata.choiceAnswer`
-    // is set only by POST /messages/:id/choice, never by the client)
     const answered = choiceAnswerAgent(message);
     if (answered && answered !== self) ids.add(answered);
     if (channel.kind === 'dm' && message.author.kind === 'user') {
@@ -310,12 +244,8 @@ export class AgentRunner {
   }
 
   async handleMessage(message: Message): Promise<void> {
-    // PLQ-432: a decision card waits for a person; it never starts, joins or routes an agent turn
     if (typeof message.metadata['decisionId'] === 'string') return;
     const { agentIds, actingUserId, depth } = await this.targetsFor(message);
-    // in a channel "and also…" without a new @mention joins the burst the same person just
-    // addressed to an agent there (in a private conversation members get every message anyway,
-    // and a guest answers only what mentions it)
     if (this.#batches.size && message.author.kind === 'user' && !message.deletedAt && message.metadata['streaming'] !== true) {
       const author = message.author.id;
       const joins = [...this.#batches.values()].filter((b) => !agentIds.includes(b.agentId) && b.key === turnKey(b.agentId, message, author));
@@ -326,13 +256,10 @@ export class AgentRunner {
     }
     if (!actingUserId) return;
     if (agentIds.length === 0) return;
-    // F12: agents calling each other without a human message in between: the chain's autonomy brake
-    // (human messages and batched bursts start a chain; they are never braked)
     if (message.author.kind === 'agent' && !(await this.#chainAllows(message, actingUserId, agentIds))) return;
     await Promise.all(agentIds.map((agentId) => this.#dispatch(agentId, message, actingUserId, depth)));
   }
 
-  /** F12: "Continue (+N)" on a braked chain; start the runs it stopped at (still addressed by the message). */
   async continueChain(message: Message, agentIds: Id[]): Promise<void> {
     const { agentIds: targets, actingUserId, depth } = await this.targetsFor(message);
     if (!actingUserId) return;
@@ -350,18 +277,11 @@ export class AgentRunner {
       const verdict = await agents.checkChain({ orgId: channel.orgId, channelId: channel.id, chainId, payerId, triggerMessageId: message.id, agentIds });
       return verdict.allowed;
     } catch (err) {
-      // the brake is a safeguard, not a gate: when it cannot answer, MAX_AGENT_DEPTH still bounds the chain
       this.#ctx.log.warn({ err, messageId: message.id }, 'agent chain brake unavailable');
       return true;
     }
   }
 
-  /**
-   * A person's message to an agent (idea F4): steered into the turn in progress of that
-   * conversation, or collected into a burst that one turn answers once the person pauses.
-   * Agent → agent messages, choice answers (always a new turn for the asking agent) and owner
-   * commands start their turn right away, as before.
-   */
   async #dispatch(agentId: Id, message: Message, actingUserId: Id, depth: number): Promise<void> {
     const human = message.author.kind === 'user' && depth === 0;
     if (!human || choiceAnswerAgent(message) === agentId || isOwnerCommand(message.body)) {
@@ -419,11 +339,9 @@ export class AgentRunner {
   async #flush(batch: Batch): Promise<void> {
     if (this.#batches.get(batch.key) !== batch) return;
     this.#batches.delete(batch.key);
-    // registered before any await: what the person sends from now on steers into this turn
     const turn = this.#newTurn(batch.key);
     try {
       await this.#emitBatching(batch.messages[0]!, batch, null).catch(() => {});
-      // edited in the meantime → the current text; deleted → left out
       const current = (await Promise.all(batch.messages.map((m) => this.#chat.getMessage(m.id).catch(() => null)))).filter((m): m is ChatMessage => m !== null && !m.deletedAt);
       if (this.#closed || !current.length) {
         if (this.#turns.get(batch.key) === turn) this.#turns.delete(batch.key);
@@ -435,29 +353,24 @@ export class AgentRunner {
     }
   }
 
-  /** Run a person's turn for `messages`; what arrived meanwhile and was not steered in goes next. */
   async #startTurn(key: string, turn: Turn, agentId: Id, messages: Message[], actingUserId: Id): Promise<void> {
     try {
       await this.runTurn(agentId, messages, actingUserId, 0, turn);
     } finally {
       await turn.chain;
-      // a message must never point at a reply that does not exist
       if (turn.replyGone && turn.steered.length) await Promise.all(turn.steered.map((id) => this.#chat.annotateMessage(id, { agentSteer: null }).catch(() => {})));
       if (this.#turns.get(key) === turn) this.#turns.delete(key);
     }
     if (!turn.queued.length) return;
-    // the queued messages get their own turn now (or none after "Stop"): the marker goes
     await Promise.all(turn.queued.map((m) => this.#chat.annotateMessage(m.id, { agentSteer: null }).catch(() => {})));
     if (turn.cancelled || this.#closed) return;
     const current = (await Promise.all(turn.queued.map((m) => this.#chat.getMessage(m.id).catch(() => null)))).filter((m): m is ChatMessage => m !== null && !m.deletedAt);
     if (current.length && !this.#turns.has(key)) await this.#startTurn(key, this.#newTurn(key), agentId, current, actingUserId);
   }
 
-  /** Deliver a message to the running turn, or keep it for the next one (with a visible note). */
   async #steer(agentId: Id, turn: Turn, message: Message, actingUserId: Id): Promise<void> {
     const agents = this.#ctx.services.optional('agents');
     const runId = turn.runId;
-    // attachments cannot be handed to a turn in progress; they go with the next turn
     if (runId && turn.replyId && !turn.cancelled && agents?.steerRun && message.attachments.length === 0) {
       const channel = await this.#chat.getChannelRow(message.channelId);
       const name = channel ? (await this.#chat.nameResolver(channel.orgId, [message.author]))(message.author) : 'Someone';
@@ -468,7 +381,6 @@ export class AgentRunner {
         await this.#chat.annotateMessage(message.id, { agentSteer: { ...mark } });
         return;
       } catch (err) {
-        // SDK fallback runs are turn based (409 not_steerable), a hive5-core session may not be up yet
         this.#ctx.log.debug({ err, runId }, 'steer not possible: queued for the next turn');
       }
     }
@@ -503,9 +415,7 @@ export class AgentRunner {
     const threadId = trigger.threadId;
     const chainId = chainIdOf(trigger);
     const guest = answersAsGuest(channel.kind, Boolean(await this.#chat.getMember(channel.id, 'agent', agentId)));
-    // PLQ-407: a tab of a private conversation is a separate conversation for the agent too
     const conversationId = trigger.conversationId ?? null;
-    // PLQ-436: an imported Claude Code conversation is already in the resumed Claude session
     const history = (await this.#chat.recentContext(channel.id, threadId, 30, conversationId)).filter((m) => !m.metadata?.['imported']);
     const imported = conversationId ? ((await this.#chat.conversations.get(conversationId))?.import ?? null) : null;
     const claudeImport = imported?.continuedAt && imported.importedBy === actingUserId ? imported : null;
@@ -530,13 +440,11 @@ export class AgentRunner {
       threadId,
       author: { kind: 'agent', id: agentId },
       body: '',
-      // a guest's reply is labelled as such; the human who sent the message invited (and pays for) it
       metadata: {
         streaming: true,
         actingUserId,
         agentDepth: depth + 1,
         inReplyTo: trigger.id,
-        // F12: the chain this reply belongs to (the human message it started from)
         ...(chainId ? { chainId } : {}),
         ...(earlier.length ? { batchedIds: batch.map((m) => m.id) } : {}),
         ...(guest ? { guest: true, invitedBy: actingUserId } : {}),
@@ -573,9 +481,6 @@ export class AgentRunner {
     let runId: Id | null = null;
     let off: (() => void) | null = null;
     try {
-      // D65: a conversation has no runner of its own; the payer's preferred device decides (D60 d1).
-      // PLQ-436: a continued Claude Code conversation runs on the importer's device, where it lives
-      // D83: else the device the payer picked in the composer (their own; checked by the agents module)
       const where = runWhereOf(batch, actingUserId);
       const runnerTarget = claudeImport ? `device:${claudeImport.deviceId}` : (where.runnerTarget ?? null);
       const handle = await agents.runAgent(agentId, {
@@ -588,35 +493,22 @@ export class AgentRunner {
           channelId: channel.id,
           ...(threadId ? { threadId } : {}),
           ...(channel.projectId ? { projectId: channel.projectId } : {}),
-          // D83: the repository picked in the composer (a continued Claude Code conversation keeps its folder)
           ...(where.repoId && !claudeImport ? { repoId: where.repoId } : {}),
-          // private conversations: every tab resumes its own provider session (agent + channel +
-          // tab; the agents module adds the acting user). Long-term memory stays shared.
           ...(isDirectKind(channel.kind) ? { conversationKey: chatConversationKey(channel.id, conversationId), ...(conversationId ? { conversationId } : {}) } : {}),
           ...(claudeImport ? { claudeImport: { deviceId: claudeImport.deviceId, sessionId: claudeImport.sessionId } } : {}),
           transcript,
           chatMessageId: trigger.id,
-          // D82: "Plan" in the composer (the agents module still checks the provider can plan)
           ...(asksPlanFirst(batch) ? { planFirst: true } : {}),
-          // F12: runs of one agent ↔ agent chain (counted by the chain's autonomy brake)
           ...(chainId ? { chainId } : {}),
           runTitle: chatRunTitle(channel, batch.map((m) => m.body).join(' · ')),
         },
       });
-      // subscribed before any await: the run streams from the moment it started and `onEvent`
-      // does not replay, so the start of the reply (and its first tool steps) would be lost
       off = handle.onEvent(onEvent);
       active.handle = handle;
       runId = handle.runId;
       if (turn) turn.runId = runId;
-      // idea W1: the reply shows its run (steps, tools, time) while it streams; clients on screen
-      // get the id now, a reload reads it from the placeholder
       await this.#chat.mergeMessageMetadata(placeholder.id, { runId }).catch(() => {});
       void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null, runId }, { audience });
-      // in a channel the agent becomes a member where it was mentioned; only once a run really
-      // started (a refused call, PLAN §15.1 p.3c, or `!off` leaves the channel untouched; owner
-      // commands like `!stop` are not a conversation with the agent). Never in a private
-      // conversation: there it is a guest for this turn (answersAsGuest).
       if (!guest && !isDirectKind(channel.kind) && !isOwnerCommand(trigger.body) && !(await this.#chat.getMember(channel.id, 'agent', agentId)))
         await this.#chat.addMembers(channel.id, [{ kind: 'agent', id: agentId }], { kind: 'user', id: actingUserId }, { validated: true });
       if (active.cancelled) await handle.cancel('Cancelled in the chat');
@@ -631,18 +523,14 @@ export class AgentRunner {
       if (timer) clearTimeout(timer);
       this.#finishing.add(placeholder.id);
       this.#active.delete(placeholder.id);
-      // the run is over: a message from now on is queued for the next turn, not steered
       if (turn) {
         turn.runId = null;
         if (active.cancelled || status === 'cancelled') turn.cancelled = true;
       }
     }
 
-    // PLQ-414: the payer has no account / no limit left: no fallback to anyone else's account;
-    // the message carries `payerBlocked` and the chat offers "Hand off…" to the payer
     const blocked: PayerBlockReason | null = status === 'failed' && runId ? payerBlockReason(error) : null;
     let body = acc.text || result?.trim() || '';
-    // the turn ended with a choice card and nothing else to say: the card is the answer
     if (status === 'succeeded' && !body && runId && (await this.#chat.runPostedChoices(runId))) {
       if (turn) turn.replyGone = true;
       await this.#chat.discardPlaceholder(placeholder.id);
@@ -656,8 +544,6 @@ export class AgentRunner {
     else if (status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ The agent could not reply: ${error ?? 'unknown error'}`;
     else if (!body) body = '_(no reply)_';
 
-    // PLQ-414: the human behind the trigger paid (their Claude limit): "on the limit of: …"; only for
-    // turns that really started a run (not refusals or owner commands)
     const paid = runId !== null && !isOwnerCommand(trigger.body);
     const final = await this.#chat.finalizeMessage(placeholder.id, body, {
       streaming: false,
@@ -669,16 +555,10 @@ export class AgentRunner {
     await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: final?.body ?? body, done: true }, { audience });
     await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
     this.#finishing.delete(placeholder.id);
-    // the finished reply may mention other agents (delegation), bounded by MAX_AGENT_DEPTH
     if (final && status === 'succeeded') await this.handleMessage(final);
     return final;
   }
 
-  /**
-   * Text attachments of the trigger are inlined into the prompt here (works with every runner);
-   * images and binary files go to the agents module as `RunAgentOptions.attachments` (with
-   * `context.inlinedAttachmentIds`) to be materialized in the run's workspace / image input.
-   */
   async #attachmentInput(triggerId: Id, attachments: Message['attachments']): Promise<{ promptSuffix: string; inlined: Id[] }> {
     if (!attachments.length) return { promptSuffix: '', inlined: [] };
     const files = this.#ctx.services.optional('files');
@@ -692,15 +572,10 @@ export class AgentRunner {
     }
   }
 
-  /**
-   * F7: the reply of a run paused near the payer's limit says so (`metadata.limitPaused`) instead of
-   * "Writing a reply…"; the text streamed so far is stored with it (the update carries the body).
-   */
   async markPaused(runId: Id, paused: boolean, reason: LimitPauseReason = 'limit'): Promise<void> {
     await this.#annotateWaiting(runId, { limitPaused: paused, pauseReason: reason });
   }
 
-  /** PLQ-433: the reply of a plan-first run waiting on its plan (`metadata.planWaiting`); the plan card is under it */
   async markPlanWaiting(runId: Id, waiting: boolean): Promise<void> {
     await this.#annotateWaiting(runId, { planWaiting: waiting });
   }
@@ -714,10 +589,6 @@ export class AgentRunner {
     await this.#chat.annotateMessage(row.id, flag);
   }
 
-  /**
-   * F7: the placeholder of a run nobody in this process streams into any more (the run was paused
-   * near the payer's limit, the server restarted, then it continued): finish it with the result.
-   */
   async finishOrphanReply(runId: Id, done: { status: string; result: string | null; error: string | null }): Promise<void> {
     const [row] = await this.#chat.db<{ id: Id }[]>`
       SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
@@ -737,7 +608,6 @@ export class AgentRunner {
     if (final && done.status === 'succeeded') await this.handleMessage(final);
   }
 
-  /** Cancel the run streaming into `messageId`. Returns false when nothing is running. */
   async cancel(messageId: Id): Promise<boolean> {
     const run = this.#active.get(messageId);
     if (!run) return false;

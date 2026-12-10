@@ -6,22 +6,9 @@ import { once } from 'node:events';
 import { HttpError } from '../../sdk.ts';
 import { imageSize, isTextMime, looksLikeText, PREVIEWABLE_IMAGE_TYPES, SNIFF_BYTES, sniffMime } from './sniff.ts';
 
-/**
- * Content-addressed blob store under `<dataDir>/files`:
- *
- *   blobs/<namespace>/<aa>/<sha256>          the bytes (written once, deduplicated per namespace)
- *   thumbs/<namespace>/<aa>/<sha256>.webp    image previews
- *   tmp/<uuid>                               uploads in progress (renamed atomically when complete)
- *
- * Paths are built only from a validated namespace and a hex digest; user input (file names)
- * never reaches the file system, so path traversal is impossible by construction. Reference
- * counting is the caller's job (`remove` when no record points at the digest any more).
- */
-
 export const SHA256_RE = /^[0-9a-f]{64}$/;
 export const NAMESPACE_RE = /^[a-z][a-z0-9-]{0,31}$/;
 export const THUMBNAIL_MAX_PX = 480;
-/** decoding bigger images is refused (decompression bombs) */
 const MAX_INPUT_PIXELS = 100_000_000;
 
 export class FileTooLargeError extends HttpError {
@@ -42,9 +29,7 @@ export interface WrittenBlob {
   mimeType: string;
   width: number | null;
   height: number | null;
-  /** first bytes of the content (≤ SNIFF_BYTES) */
   head: Buffer;
-  /** beginning of a text file decoded as UTF-8 (≤ TEXT_PREVIEW_CHARS); search index; null for binaries */
   textPreview: string | null;
 }
 
@@ -53,7 +38,6 @@ export const TEXT_PREVIEW_CHARS = 32 * 1024;
 type SharpFactory = typeof import('sharp').default;
 let sharpLoader: Promise<SharpFactory | null> | null = null;
 
-/** sharp is optional (native module): without it uploads work, only thumbnails are skipped. */
 export function loadSharp(): Promise<SharpFactory | null> {
   sharpLoader ??= import('sharp').then(
     (m) => m.default,
@@ -79,10 +63,6 @@ export class BlobStore {
     return join(this.root, 'thumbs', namespace, sha256.slice(0, 2), `${sha256}.webp`);
   }
 
-  /**
-   * Stream `source` to disk while hashing it. Fails with 413 as soon as more than `maxBytes`
-   * arrive (the partial file is removed). The content type is sniffed from the first bytes.
-   */
   async write(namespace: string, source: AsyncIterable<Uint8Array>, opts: { name: string; maxBytes: number }): Promise<WrittenBlob> {
     if (!NAMESPACE_RE.test(namespace)) throw new Error(`invalid namespace: ${namespace}`);
     const tmpDir = join(this.root, 'tmp');
@@ -109,7 +89,6 @@ export class BlobStore {
       out.end();
       await once(out, 'close');
     } catch (err) {
-      // wait for the fd to close (it may still be opening) before removing the partial file
       if (!out.closed) {
         const closed = once(out, 'close').catch(() => {});
         out.destroy();
@@ -122,7 +101,6 @@ export class BlobStore {
     const target = this.blobPath(namespace, sha256);
     await mkdir(dirname(target), { recursive: true });
     if (await exists(target)) {
-      // same content already stored: keep it, refresh mtime so a concurrent `remove(minAgeMs)` spares it
       await unlink(tmp);
       const now = new Date();
       await utimes(target, now, now).catch(() => {});
@@ -146,7 +124,6 @@ export class BlobStore {
     return { sha256, size, mimeType, width: dims?.width ?? null, height: dims?.height ?? null, head, textPreview };
   }
 
-  /** Displayed size (EXIF orientation applied) via sharp, when available. */
   async #imageMeta(path: string): Promise<{ width: number; height: number } | null> {
     const sharp = await loadSharp();
     if (!sharp) return null;
@@ -180,10 +157,6 @@ export class BlobStore {
     return readFile(this.blobPath(namespace, sha256));
   }
 
-  /**
-   * Path of the WEBP preview (≤ THUMBNAIL_MAX_PX, EXIF-rotated, first frame), created on first
-   * use. Null when the blob is not a decodable image or sharp is unavailable.
-   */
   async thumbnail(namespace: string, sha256: string): Promise<string | null> {
     const path = this.thumbnailPath(namespace, sha256);
     if (await exists(path)) return path;
@@ -207,11 +180,6 @@ export class BlobStore {
     }
   }
 
-  /**
-   * Delete a blob and its preview. With `minAgeMs` a blob written (or re-uploaded) more recently
-   * is kept: protects a deduplicated upload racing with the deletion of an older reference; the
-   * periodic sweep collects it later. Returns whether it was removed.
-   */
   async remove(namespace: string, sha256: string, opts: { minAgeMs?: number } = {}): Promise<boolean> {
     const path = this.blobPath(namespace, sha256);
     if (opts.minAgeMs) {
@@ -223,7 +191,6 @@ export class BlobStore {
     return true;
   }
 
-  /** All digests stored in a namespace (garbage collection of blobs without records). */
   async list(namespace: string): Promise<string[]> {
     if (!NAMESPACE_RE.test(namespace)) return [];
     const base = join(this.root, 'blobs', namespace);
@@ -235,7 +202,6 @@ export class BlobStore {
     return out;
   }
 
-  /** Remove uploads that were interrupted (tmp files older than `olderThanMs`). */
   async cleanTmp(olderThanMs = 3600_000): Promise<number> {
     const dir = join(this.root, 'tmp');
     let removed = 0;

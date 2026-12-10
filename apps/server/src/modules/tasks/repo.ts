@@ -1,7 +1,6 @@
 import type { Actor, Id, JsonObject, Task, TaskContext, TaskLink, TaskPriority, TaskSourceKind } from '@hive/contracts';
 import type { TaskActivity, TaskActivityKind, TaskBoard, TaskColumn, TaskComment } from './types.ts';
 
-/** Columns selected for a task (everything except the generated search vector). */
 export const TASK_COLS =
   'id, org_id, project_id, board_id, repo_id, number, title, description, status, priority, assignee_kind, assignee_id, labels, source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, created_at, updated_at';
 
@@ -84,10 +83,8 @@ export function rowToColumn(r: ColumnRow): TaskColumn {
   return { id: r.id, projectId: r.projectId, boardId: r.boardId, key: r.key, name: r.name, color: r.color, position: r.position, isDone: r.isDone };
 }
 
-/** Columns selected for a board. */
 export const BOARD_COLS = 'id, org_id, project_id, name, slug, description, team, position, is_default, default_repo_ids, linear_team, created_at, updated_at';
 
-/** Columns selected for a kanban column. */
 export const COLUMN_COLS = 'id, project_id, board_id, key, name, color, position, is_done';
 
 export interface BoardRow {
@@ -164,7 +161,6 @@ export function sameLabels(a: string[], b: string[]): boolean {
   return a.every((v, i) => v === b[i]);
 }
 
-/** Trim, drop empties and duplicates (case-insensitive, first spelling wins), cap length. */
 export function cleanLabels(labels: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];

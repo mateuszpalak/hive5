@@ -5,11 +5,6 @@ import { createDb, type Db } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/**
- * PLQ-454 (D36): migration 705 moves the per-project code index to the project's primary
- * repository (files and chunks included), drops rows of projects without a repository and gives
- * every other existing repository a row that is switched off.
- */
 describe('code index per repository migration (705 knowledge)', () => {
   let url: string;
   let db: Db;
@@ -47,7 +42,6 @@ describe('code index per repository migration (705 knowledge)', () => {
     const offMain = await repo(off, 'wylaczony', true);
     const none = await project('pusty');
 
-    // the per-project index as it was before PLQ-454
     await db`INSERT INTO knowledge_code_repos (project_id, org_id, enabled, source, status, indexed_commit, files, bytes)
       VALUES (${shop}, ${orgId}, true, 'github:acme/sklep#c1', 'ready', 'abc123', 1, 10)`;
     await db`INSERT INTO knowledge_code_repos (project_id, org_id, enabled, status) VALUES (${none}, ${orgId}, true, 'no-repo')`;
@@ -69,7 +63,6 @@ describe('code index per repository migration (705 knowledge)', () => {
     expect(await db`SELECT repo_id, path FROM knowledge_code_files`).toEqual([{ repoId: shopMain, path: 'src/a.ts' }]);
     expect(await db`SELECT repo_id, content FROM knowledge_code_chunks`).toEqual([{ repoId: shopMain, content: 'export const a = 1' }]);
 
-    // the repository owns its index now: deleting it removes rows, files and chunks
     await db`DELETE FROM project_repos WHERE id = ${shopMain}`;
     expect((await db<{ n: number }[]>`SELECT count(*)::int AS n FROM knowledge_code_chunks`)[0]!.n).toBe(0);
     expect((await db<{ n: number }[]>`SELECT count(*)::int AS n FROM knowledge_code_repos WHERE repo_id = ${shopMain}`)[0]!.n).toBe(0);

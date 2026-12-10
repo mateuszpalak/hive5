@@ -2,7 +2,6 @@ import type { Id, IsoDate, Reminder } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 import type { InboxItemState } from './inbox.ts';
 
-/** Per-person inbox state, drafts and the reminder mirror (migration 880). */
 export interface InboxDraft {
   channelId: Id;
   threadId: Id | null;
@@ -13,7 +12,6 @@ export interface InboxDraft {
 export interface StatePatch {
   read?: boolean;
   done?: boolean;
-  /** ISO time, or null to clear the snooze */
   snoozedUntil?: IsoDate | null;
 }
 
@@ -43,7 +41,6 @@ export function createInboxRepo(db: Queryable) {
       );
     },
 
-    /** Upsert state for items; `at` is "now" (tests pass a fixed time). */
     async patch(orgId: Id, userId: Id, items: { id: string; conversationId: string }[], patch: StatePatch, at: Date = new Date()): Promise<void> {
       if (items.length === 0) return;
       const readSet = patch.read !== undefined;
@@ -65,7 +62,6 @@ export function createInboxRepo(db: Queryable) {
       }
     },
 
-    /** Forget state older than 60 days (items that old are no longer aggregated). */
     async prune(): Promise<number> {
       const res = await db`DELETE FROM dashboard_inbox_state WHERE updated_at < now() - interval '60 days'`;
       return res.count;
@@ -97,7 +93,6 @@ export function createInboxRepo(db: Queryable) {
         : null;
     },
 
-    /** Save (or with an empty body: delete) the draft of a conversation. */
     async saveDraft(orgId: Id, userId: Id, channelId: Id, threadId: Id | null, body: string): Promise<InboxDraft | null> {
       if (!body.trim()) {
         await db`DELETE FROM dashboard_inbox_drafts WHERE user_id = ${userId} AND org_id = ${orgId} AND channel_id = ${channelId} AND thread_key = ${threadId ?? ''}`;

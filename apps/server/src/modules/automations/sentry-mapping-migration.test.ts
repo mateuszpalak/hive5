@@ -5,7 +5,6 @@ import { createDb, type Db } from '../../core/db.ts';
 import { collectMigrations, runMigrations } from '../../core/migrate.ts';
 import { createTestDatabase, dropDatabase } from '../../../test/test-db.ts';
 
-/** PLQ-599 (PLQ-596 c1): older explicit Sentry rows move into Projects when nothing changes. */
 describe('Sentry mapping migration (616 automations)', () => {
   let url: string;
   let db: Db;
@@ -50,20 +49,19 @@ describe('Sentry mapping migration (616 automations)', () => {
     const archived = await project('archived', {}, true);
     const twice = await project('twice');
     const entries = [
-      { projectId: empty, sentryProject: 'fresh' }, // → empty.settings.sentryProject
-      { projectId: empty, sentryProject: 'second' }, // the project already took "fresh" → stays
-      { projectId: same, sentryProject: 'same' }, // already the project setting → dropped
-      { projectId: busy, sentryProject: 'mine' }, // the project has another one → stays
-      { projectId: withRepo, sentryProject: 'API-errors' }, // only this project's repository names it → dropped
-      { projectId: foreign, sentryProject: 'web-errors' }, // another project's repository names it → stays
-      { projectId: foreign, sentryProject: 'claimed' }, // another project's setting names it → stays
-      { projectId: archived, sentryProject: 'old' }, // archived project → stays
-      { projectId: twice, sentryProject: 'dup' }, // two projects for one Sentry project → both stay
+      { projectId: empty, sentryProject: 'fresh' },
+      { projectId: empty, sentryProject: 'second' },
+      { projectId: same, sentryProject: 'same' },
+      { projectId: busy, sentryProject: 'mine' },
+      { projectId: withRepo, sentryProject: 'API-errors' },
+      { projectId: foreign, sentryProject: 'web-errors' },
+      { projectId: foreign, sentryProject: 'claimed' },
+      { projectId: archived, sentryProject: 'old' },
+      { projectId: twice, sentryProject: 'dup' },
       { projectId: empty, sentryProject: 'dup' },
-      { projectId: '00000000-0000-4000-8000-000000000000', sentryProject: 'ghost' }, // unknown project → stays
+      { projectId: '00000000-0000-4000-8000-000000000000', sentryProject: 'ghost' },
     ];
     await db`INSERT INTO automation_integrations (org_id, slug, enabled, settings) VALUES (${orgId}, 'sentry', true, ${db.json({ projects: entries, other: 1 } as never)})`;
-    // an org whose rows all move: the key disappears
     const [org2] = await db<{ id: string }[]>`INSERT INTO orgs (name, slug) VALUES ('Beta', 'beta') RETURNING id`;
     const [p2] = await db<{ id: string }[]>`INSERT INTO projects (org_id, name, slug) VALUES (${org2!.id}, 'b', 'b') RETURNING id`;
     await db`INSERT INTO automation_integrations (org_id, slug, enabled, settings) VALUES (${org2!.id}, 'sentry', true, ${db.json({ projects: [{ projectId: p2!.id, sentryProject: 'beta' }] } as never)})`;

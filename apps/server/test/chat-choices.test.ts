@@ -17,11 +17,6 @@ import { choiceAnswerAgent } from '../src/modules/chat/agent-runner.ts';
 import { mentionMarkup } from '../src/modules/chat/mentions.ts';
 import type { ChannelSummary } from '../src/modules/chat/types.ts';
 
-/**
- * Choice cards: the hive tool `ask_choices` posts a card into the run's conversation; a person's
- * answer is posted as their reply and starts the agent's next turn on their limit.
- */
-
 let t: TestApp;
 let ala: { token: string; id: string };
 let bob: { token: string; id: string };
@@ -29,7 +24,6 @@ let orgId: string;
 
 const A_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const runs: { agentId: string; options: RunAgentOptions }[] = [];
-/** the next run calls ask_choices with this input (then ends without text) */
 let nextAsk: Record<string, unknown> | null = null;
 
 function fakeHandle(agentId: string, result: AgentRunResult, events: AgentRunEvent[]): AgentRunHandle {
@@ -51,7 +45,6 @@ async function api<T = any>(method: string, url: string, token: string, payload?
 const messages = async (token: string, channelId: string, conversation?: string) =>
   (await api<{ messages: Message[] }>('GET', `/channels/${channelId}/messages${conversation ? `?conversation=${conversation}` : ''}`, token)).body.messages;
 
-/** wait until `n` agent replies streaming into the channel finished */
 function settled(channelId: string, n: number): Promise<void> {
   let seen = 0;
   return new Promise<void>((resolve) => {
@@ -128,7 +121,6 @@ beforeAll(async () => {
       const ask = nextAsk;
       nextAsk = null;
       if (ask) {
-        // the real hive tool, invoked the way a provider would
         const tools = buildHiveTools({
           services: t.services as never,
           agent: { id: A_ID, name: 'Asystent', orgId, knowledgeScope: { kind: 'org' } },
@@ -166,7 +158,6 @@ describe('choice cards', () => {
     expect(choiceAnswerText({ options }, ['A', 'B'])).toBe('- A. Yes\n- B. No');
     expect(choiceAnswerText({ options }, [], 'Maybe tomorrow')).toBe('Maybe tomorrow');
     expect(choiceAnswerAgent({ author: { kind: 'user', id: 'u' }, metadata: { choiceAnswer: { agentId: 'x' } } })).toBe('x');
-    // only people answer cards
     expect(choiceAnswerAgent({ author: { kind: 'agent', id: 'a' }, metadata: { choiceAnswer: { agentId: 'x' } } })).toBeNull();
   });
 
@@ -176,16 +167,13 @@ describe('choice cards', () => {
     await post(ala.token, dm.id, 'Plan a database for us');
 
     const list = await messages(ala.token, dm.id);
-    // the empty placeholder of the turn is gone: the card is the agent's answer
     expect(list.map((m) => m.author.kind)).toEqual(['user', 'agent']);
     const card = list[1]!;
     const choices = messageChoices(card.metadata)!;
     expect(choices).toMatchObject({ question: ASK.question, allowOther: true, multiple: false, agentId: A_ID, addressedTo: ala.id, expiresAt: null });
     expect(choices.options.map((o) => `${o.key}:${o.label}`)).toEqual(['A:SQLite', 'B:Postgres', 'C:No database']);
-    // readable without the card UI (transcripts, notifications)
     expect(card.body).toContain('**B.** Postgres');
 
-    // not a member of the DM → no access
     expect((await answer(bob.token, card, { keys: ['A'] }, false)).status).toBe(404);
     expect((await answer(ala.token, card, { keys: ['A', 'B'] }, false)).status).toBe(400);
     expect((await answer(ala.token, card, { keys: ['F'] }, false)).status).toBe(400);
@@ -197,14 +185,12 @@ describe('choice cards', () => {
     expect(res.body.reply).toMatchObject({ author: { kind: 'user', id: ala.id }, body: 'B. Postgres', metadata: { choiceAnswer: { messageId: card.id, agentId: A_ID, keys: ['B'] } } });
     expect(messageChoices(res.body.message.metadata)!.answer).toMatchObject({ userId: ala.id, keys: ['B'], messageId: res.body.reply.id });
 
-    // the reply triggered the agent like a normal reply, on Ala's limit
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ agentId: A_ID, options: { actingUserId: ala.id, context: { chatMessageId: res.body.reply.id } } });
     expect(runs[0]!.options.prompt).toContain('B. Postgres');
     const after = await messages(ala.token, dm.id);
     expect(after.at(-1)!.metadata).toMatchObject({ payerId: ala.id, inReplyTo: res.body.reply.id });
 
-    // first answer wins
     expect((await answer(ala.token, card, { keys: ['A'] }, false)).status).toBe(409);
   });
 
@@ -227,7 +213,6 @@ describe('choice cards', () => {
     const res = await answer(bob.token, open, { keys: ['C', 'A'], other: 'Redis' });
     expect(res.status).toBe(201);
     expect(res.body.reply.body).toBe('- A. SQLite\n- C. No database\n- Other answer: Redis');
-    // the person who answered pays for the next turn, even without mentioning the agent
     expect(runs.at(-1)).toMatchObject({ agentId: A_ID, options: { actingUserId: bob.id } });
   });
 
@@ -243,7 +228,6 @@ describe('choice cards', () => {
     expect(res.body.reply.conversationId).toBe(tab.id);
     expect(runs.at(-1)!.options.context).toMatchObject({ conversationId: tab.id });
 
-    // in a thread: the card and the answer stay in the thread
     const root = (await api<{ message: Message }>('POST', `/channels/${dm.id}/messages`, bob.token, { body: 'thread' })).body.message;
     await t.bus.idle();
     nextAsk = { ...ASK, expiresInMinutes: 1 };
@@ -252,7 +236,6 @@ describe('choice cards', () => {
     const threadCard = thread.find((m) => messageChoices(m.metadata))!;
     expect(threadCard.threadId).toBe(root.id);
     expect(messageChoices(threadCard.metadata)!.expiresAt).not.toBeNull();
-    // past its expiry the card is closed
     await t.db`UPDATE chat_messages SET metadata = jsonb_set(metadata, '{choices,expiresAt}', to_jsonb(${new Date(Date.now() - 1000).toISOString()}::text)) WHERE id = ${threadCard.id}`;
     expect((await answer(bob.token, threadCard, { keys: ['A'] }, false)).status).toBe(409);
   });

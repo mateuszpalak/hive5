@@ -6,12 +6,10 @@ import { createLinearBridge } from './linear-bridge.ts';
 import { registerRoutes } from './routes.ts';
 import { createTasksService } from './service.ts';
 
-/** D86: core module, always on (D76: onboarding ends with a project; optional later) */
 export const manifest = { id: 'tasks', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 export const LINEAR_WEBHOOK_PATH = '/api/plugins/linear/webhook';
 
-/** Tasks & kanban (PLAN §7): board, columns, comments, activity, agents/workflows, Linear sync. */
 export async function register(ctx: ModuleContext): Promise<void> {
   const service = createTasksService(ctx);
   ctx.services.provide('tasks', service);
@@ -19,8 +17,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const linear = createLinearBridge(ctx, service);
   registerRoutes(ctx, service, linear);
 
-  // Linear webhook: no session auth; the signature (webhook secret) is verified by the plugin.
-  // The raw body is captured in preParsing because the HMAC covers the exact bytes.
   if (!ctx.rootApp.hasRoute({ method: 'POST', url: LINEAR_WEBHOOK_PATH })) {
     ctx.rootApp.post(
       LINEAR_WEBHOOK_PATH,
@@ -46,24 +42,19 @@ export async function register(ctx: ModuleContext): Promise<void> {
     );
   }
 
-  // Agent runs started from tasks: record completion even when the in-process handle is gone.
   ctx.bus.on('agent.run.finished', async ({ runId, status, result, error }) => {
     await service.finishAgentRun(runId, { status, result, error });
   });
-  // PLQ-485 (D42): a new project's default board and columns follow its creator's language
   ctx.bus.on('project.created', async ({ project, createdBy }) => {
     await service.seedProject(project.id, createdBy ?? null);
   });
   ctx.bus.on('workflow.run.updated', async ({ run }) => {
     await service.onWorkflowRunUpdated(run);
   });
-  // Linear webhooks delivered to the marketplace alias (/webhooks/linear/<orgId>).
   ctx.bus.on('integration.event', async (ev) => {
     await linear.handleIntegrationEvent(ev);
   });
 
-  // PLQ-631 (D89): deleting an archived project removes its tasks (comments and history go with
-  // them), boards, columns and the task counter
   ctx.onProjectDelete(async (tx, project) => {
     await tx`DELETE FROM tasks WHERE project_id = ${project.id}`;
     await tx`DELETE FROM task_columns WHERE project_id = ${project.id}`;

@@ -27,15 +27,6 @@ import { badRequest, forbidden, HttpError, notFound, sm, type ModuleContext, typ
 import * as repo from './repo.ts';
 import { reviewGitFor, type ReviewGit } from './review-git.ts';
 
-/**
- * PLQ-561 (D57) "Decide and report": the run's long-flow settings (`agent_run_long_flow`) and the
- * agent decisions it records (`agent_run_decisions`, migration 259).
- *
- * This file is the storage and the rules for switching the mode on. What the tools do in the mode
- * (PR 2), Inbox (PR 3), "Change to…" (PR 4), the workflow node (PR 5) and the flow budget (PR 7)
- * build on it. The flow budget is enforced in flow-budget.ts.
- */
-
 interface LongFlowRow {
   runId: Id;
   orgId: Id;
@@ -79,19 +70,12 @@ export async function insertRunLongFlow(db: Queryable, input: { runId: Id; orgId
   return (await getRunLongFlow(db, input.runId))!;
 }
 
-/**
- * Check a request to start a run in decide-and-report mode before the run exists. Returns the
- * settings to store, or null for the default `ask` mode (absent or `mode: 'ask'`: switching off
- * is always allowed). Throws 403 when the person may not switch it on, 400 for a request that
- * claims a flow it does not belong to.
- */
 export async function checkLongFlowRequest(
   ctx: ModuleContext,
   input: { request: LongFlowRequest | undefined; orgId: Id; payerId: Id; provenanceKind: string | undefined },
 ): Promise<DecideAndReportSettings | null> {
   const { request } = input;
   if (!request || request.settings.mode === 'ask') return null;
-  // an agent-started run (agent → agent, delegation) never switches the mode on, whatever it claims
   const via = input.provenanceKind === 'agent' ? 'agent' : request.via;
   const role = await ctx.identity.getOrgRole(request.enabledBy, input.orgId);
   const verdict = canEnableDecideAndReport({ enabledBy: request.enabledBy, via, payerId: input.payerId, role });
@@ -105,7 +89,6 @@ export async function checkLongFlowRequest(
         throw forbidden(sm('decideAndReportPayerOrAdmin'));
     }
   }
-  // re-validate (defaults included): a server caller may have built the settings by hand
   const parsed = longFlowSettingsSchema.safeParse(request.settings);
   if (!parsed.success || parsed.data.mode !== 'decide_and_report') throw badRequest(sm('decideAndReportBudgetRequired'));
   return parsed.data;
@@ -211,10 +194,6 @@ export async function listDecisions(db: Queryable, query: { runId: Id } | { orgI
   return rows.map(decisionView);
 }
 
-/**
- * PLQ-561 PR 3: recent decisions (newest first) the Inbox looks at for a person: those reported to
- * them and those of conversations (the caller checks membership and run access).
- */
 export async function listRecentDecisions(db: Queryable, query: { orgId: Id; userId: Id; days: number; limit: number }): Promise<AgentDecision[]> {
   const rows = await db<DecisionRow[]>`${SELECT(db)}
     WHERE d.org_id = ${query.orgId} AND d.created_at > now() - make_interval(days => ${query.days}) AND d.status <> 'superseded'
@@ -225,16 +204,11 @@ export async function listRecentDecisions(db: Queryable, query: { orgId: Id; use
 
 const str = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
-/** the audience of a decision's events: its conversation (D11: only its members) and the person reported to */
 export function decisionAudience(d: AgentDecision): Audience {
   const users = { users: [d.principalId] };
   return d.channelId ? [{ channel: d.channelId }, users] : users;
 }
 
-/**
- * Store an agent decision of a decide-and-report run and emit `agent.decision.recorded`.
- * Refused for runs in `ask` mode and for `irreversible` choices (those wait for a person).
- */
 export async function recordDecision(ctx: ModuleContext, input: { runId: Id; decision: AgentDecisionInput }, deps: { git?: ReviewGit } = {}): Promise<AgentDecision> {
   const { db } = ctx;
   const parsed = agentDecisionInputSchema.safeParse(input.decision);
@@ -251,8 +225,6 @@ export async function recordDecision(ctx: ModuleContext, input: { runId: Id; dec
     const [old] = await db<{ orgId: Id }[]>`SELECT org_id FROM agent_run_decisions WHERE id = ${d.supersedes}`;
     if (!old || old.orgId !== run.orgId) throw badRequest(sm('invalidAgentDecision'));
   }
-  // the checkpoint: the caller's turn / step attempt when it knows them, else the run's current
-  // turn; the worktree snapshot and the review version always come from the server
   const id = randomUUID();
   const git = deps.git ?? reviewGitFor(ctx);
   const point = await decisionCheckpoint(ctx, git, { runId: run.id, orgId: run.orgId, decisionId: id });
@@ -307,18 +279,6 @@ async function insertDecision(
   });
 }
 
-/**
- * Where the work was at the decision: the run's current turn, the open result review (D28) of its
- * worktree and its latest version, and a snapshot of the worktree on the hidden ref
- * `refs/hive/decisions/<decision id>` (the same plumbing as result versions: a temporary index and
- * a commit only that ref points to; the branch, index and files stay untouched).
- *
- * Only runs with a start snapshot (`agent_runs.start_commit`) get one: server runs in a task
- * worktree (`ResultReviews.beginRun`) and, since PLQ-572, device runs in a mapped repository
- * (`ResultReviews.beginDeviceRun`; the snapshot and the ref are made on the device). Runs without a
- * git worktree get none (`worktreeRef` stays empty). A failing snapshot (an offline device) never
- * blocks the decision.
- */
 async function decisionCheckpoint(
   ctx: ModuleContext,
   git: ReviewGit,
@@ -326,7 +286,6 @@ async function decisionCheckpoint(
 ): Promise<{ turn: number; worktree: Pick<AgentDecisionCheckpoint, 'worktreeRef' | 'reviewId' | 'version'>; cwd: string | null }> {
   const { db } = ctx;
   const [done] = await db<{ n: number }[]>`SELECT coalesce(max(turn), 0)::int AS n FROM agent_turn_usage WHERE run_id = ${input.runId}`;
-  // usage rows are written when a turn ends: the decision happens in the next one
   const turn = Math.min((done?.n ?? 0) + 1, 100_000);
   const checkpoint: Pick<AgentDecisionCheckpoint, 'worktreeRef' | 'reviewId' | 'version'> = {};
   const [run] = await db<{ startCommit: string | null; cwd: string | null }[]>`SELECT start_commit, cwd FROM agent_runs WHERE id = ${input.runId}`;

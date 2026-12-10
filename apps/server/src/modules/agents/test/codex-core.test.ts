@@ -10,19 +10,12 @@ import { writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 import { coreSupportsProvider } from '../runner.ts';
 
-/**
- * PLQ-427: a Codex agent on the server runs in the hive5-core daemon when the daemon announces the
- * `codex` feature: the session gets `provider: codex`, the executor's own CODEX_HOME and the run
- * MCP, and no Claude-only settings.
- */
-
 const REPO = resolve(import.meta.dirname, '../../../../../..');
 let t: TestApp;
 let member: AuthTokenResponse;
 let core: FakeCore;
 let base: string;
 let pluginsDir: string;
-// HIVE_CODEX_BIN is read by the codex plugin (not a server setting), so it stays in process.env
 const savedBin = process.env['HIVE_CODEX_BIN'];
 
 beforeAll(async () => {

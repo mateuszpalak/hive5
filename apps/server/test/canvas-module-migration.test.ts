@@ -5,8 +5,6 @@ import { createDb, type Db } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/** PLQ-640 (D86): migration 893 moves the org-level preview flag `channel-canvas` to the module switch. */
-
 describe('canvas module from the preview flag (893 canvas)', () => {
   let url: string;
   let db: Db;
@@ -34,7 +32,6 @@ describe('canvas module from the preview flag (893 canvas)', () => {
     const untouched = await org('no-flag');
     await db`INSERT INTO org_feature_flags (org_id, feature_id, enabled) VALUES
       (${flagOff}, 'channel-canvas', false), (${flagOn}, 'channel-canvas', true), (${already}, 'channel-canvas', false), (${untouched}, 'inbox', false)`;
-    // an admin already chose the module state: it wins over the old flag
     await db`INSERT INTO org_modules (org_id, module_id, enabled) VALUES (${already}, 'canvas', true)`;
 
     expect((await runMigrations(db, all)).applied).toEqual(['893_canvas_module_from_preview_flag']);
@@ -42,12 +39,9 @@ describe('canvas module from the preview flag (893 canvas)', () => {
     const state = await modules();
     expect(state.filter((r) => r.orgId === flagOff)).toEqual([{ orgId: flagOff, moduleId: 'canvas', enabled: false }]);
     expect(state.filter((r) => r.orgId === already)).toEqual([{ orgId: already, moduleId: 'canvas', enabled: true }]);
-    // no row = on (D86)
     expect(state.filter((r) => r.orgId === flagOn || r.orgId === untouched)).toEqual([]);
-    // the canvas flag rows are gone, other flags stay
     expect(await db`SELECT org_id, feature_id, enabled FROM org_feature_flags ORDER BY org_id`).toEqual([{ orgId: untouched, featureId: 'inbox', enabled: false }]);
 
-    // idempotent: a second run changes nothing
     await db.unsafe(target!.sql);
     expect(await modules()).toEqual(state);
   });

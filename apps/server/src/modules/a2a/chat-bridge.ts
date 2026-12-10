@@ -4,12 +4,9 @@ import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
 import { a2aOn } from './server.ts';
 
-/** `@[Name](user|agent:<uuid>)` markup written by the chat composer. */
 const MARKUP_RE = /@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi;
-/** plain `@slug` not preceded by a word char, `@`, `[` or `]`, not part of an e-mail address */
 const HANDLE_RE = /(^|[^\w@[\]])@([a-z0-9][a-z0-9-]{0,62})(?![\w-]*\]\()/gi;
 
-/** Plain `@slug` handles (lower-cased, unique, in order), ignoring code spans and markup. */
 export function findHandles(body: string): string[] {
   const clean = body
     .replace(/```[\s\S]*?```/g, ' ')
@@ -23,7 +20,6 @@ export function findHandles(body: string): string[] {
   return out;
 }
 
-/** Text sent to the remote agent: markup → `@Name`, the agent's own handle removed. */
 export function promptFromMessage(body: string, slug: string): string {
   const handle = new RegExp(`(^|[^\\w@[\\]])@${slug.replace(/[-]/g, '\\-')}(?![\\w-])[,:]?\\s*`, 'gi');
   return body
@@ -50,12 +46,6 @@ export function replyBody(name: string, task: RemoteAgentTask): string {
   }
 }
 
-/**
- * Chat ↔ remote agents: a user message with `@<slug>` of an enabled remote agent of the org is
- * sent to that agent (as the author) and the answer is posted in the message's thread. Follow-ups
- * in the same thread continue the remote A2A context (and answer `input-required` tasks).
- * Handles that are also Hive5 agent slugs are left to the chat module.
- */
 export function registerChatBridge(ctx: ModuleContext, remote: RemoteAgents): { idle(): Promise<void> } {
   const inflight = new Set<Promise<void>>();
 
@@ -108,7 +98,6 @@ export function registerChatBridge(ctx: ModuleContext, remote: RemoteAgents): { 
     if (!chat) return;
     const channel = await chat.getChannel(message.channelId);
     if (!channel || channel.archivedAt) return;
-    // PLQ-640 (D86): `@slug` of a remote agent does nothing while a2a is off in the org
     if (!(await a2aOn(ctx, channel.orgId))) return;
     const agents = ctx.services.optional('agents');
     for (const slug of handles.slice(0, 5)) {

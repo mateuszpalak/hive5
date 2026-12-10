@@ -15,18 +15,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 
-/**
- * PLQ-555 (D53): the egress allowlist of agent runs: the settings routes (admins write, members
- * read, strict validation), the project override, and what runs get: `isolation.network` for
- * hive5-core sessions (FakeCore), `RunnerJob.network` for devices, and a refusal wherever the
- * restriction cannot be enforced (an older daemon or device, the in-process runtime).
- *
- * PLQ-560: on by default (`restrictedBy: 'default'` for an org that never saved its settings),
- * with the run's MCP origin pinned (`mcpOrigins`); the default falls back to the direct network
- * (with a transcript line) where the executor cannot enforce it, an explicit restriction never does.
- */
-
-/** `isolation.network` of a server run: the allowlist plus the pinned local MCP origin */
 const serverNet = (allow: string[], includeDefaults = true) => ({ mode: 'proxy', includeDefaults, allow, mcpOrigins: [expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/)] });
 const said = (events: PersistedRunEvent[], text: string) => events.some((e) => e.type === 'thinking' && JSON.stringify(e).includes(text));
 
@@ -62,7 +50,6 @@ afterAll(async () => {
   await rm(catalogDir, { recursive: true, force: true });
 });
 
-/** A server whose runs execute in a FakeCore daemon. */
 async function coreServer(contractRevision?: number | null, capabilities?: readonly string[]) {
   const base = await mkdtemp(join(tmpdir(), 'hc-egress-'));
   const socketPath = join(base, 'core.sock');
@@ -85,7 +72,6 @@ async function coreServer(contractRevision?: number | null, capabilities?: reado
     HIVE_CATALOG_DIR: catalogDir,
     LOG_LEVEL: 'silent',
     HIVE_AGENT_RUNTIME: 'core',
-    // D60 (PLQ-573): server runs need the transitional server mode
     HIVE_LEGACY_SERVER_RUNTIME: '1',
     HIVE5_CORE_SOCKET: socketPath,
   });
@@ -148,7 +134,6 @@ describe('egress settings and server runs (hive5-core)', () => {
     const r = await run({});
     expect(r.run.status).toBe('succeeded');
     expect(r.start?.isolation?.network).toEqual(serverNet([]));
-    // the pinned origin is exactly the origin of the session's Hive5 MCP server
     const mcpUrl = (r.start?.agent?.mcpServers?.['hive'] as { url: string }).url;
     expect((r.start?.isolation?.network as { mcpOrigins: string[] }).mcpOrigins).toEqual([new URL(mcpUrl).origin]);
     expect(said(r.events, 'Network: only the allowlist (the default list;')).toBe(true);
@@ -186,7 +171,6 @@ describe('egress settings and server runs (hive5-core)', () => {
     const narrowed = await run({ projectId });
     expect(narrowed.start?.isolation?.network).toEqual(serverNet(['api.partner.example']));
 
-    // removing a default entry sends the full list without the daemon defaults
     await s.api('PUT', `/api/agents/egress/projects/${projectId}`, owner.token, { enforce: false, add: [], remove: ['*.github.com'] });
     const noDefaults = await run({ projectId });
     const net = noDefaults.start?.isolation?.network as { includeDefaults: boolean; allow: string[] };
@@ -195,7 +179,6 @@ describe('egress settings and server runs (hive5-core)', () => {
     expect(net.allow).toContain('registry.corp.example');
     expect(net.allow).not.toContain('*.github.com');
 
-    // another project keeps the org list; the listing shows the override
     expect((await run({ projectId: otherProjectId })).start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
     const listing = (await s.api<EgressSettingsResponse>('GET', '/api/agents/egress', member.token)).body;
     expect(listing.projects).toEqual([expect.objectContaining({ projectId, projectName: 'Shop', policy: { enforce: false, add: [], remove: ['*.github.com'] } })]);
@@ -254,10 +237,8 @@ describe('PLQ-562: network access per agent', () => {
     expect(said(r.events, 'Network: none (the agent')).toBe(true);
     expect(r.run.network).toMatchObject({ access: 'none', restricted: true, entries: claude.length });
 
-    // an org that switched the restriction off: the agent still narrows (an explicit restriction)
     await s.api('PUT', '/api/agents/egress', owner.token, { enforced: false, includeDefaults: true, allow: [] });
     expect((await runOf(agent.id)).start?.isolation?.network).toEqual(serverNet(claude, false));
-    // a project / org list without the provider: "none" never adds what the list removed
     await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: false, allow: ['claude.ai'] });
     expect((await runOf(agent.id)).start?.isolation?.network).toEqual(serverNet(['claude.ai'], false));
     await s.hive.db`DELETE FROM agent_egress_settings`;
@@ -270,7 +251,6 @@ describe('PLQ-562: network access per agent', () => {
     expect(refused.body.error?.code).toBe('agent_network_not_permitted');
     expect((await create(owner.token, { mode: 'allowlist_plus', extraDomains: ['10.0.0.1'] })).status).toBe(400);
     expect((await create(owner.token, { mode: 'everything', extraDomains: [] })).status).toBe(400);
-    // "allowlist + own domains" without domains widens nothing
     expect((await create(owner.token, { mode: 'allowlist_plus', extraDomains: [] })).status).toBe(201);
     const plain = (await create(owner.token, { mode: 'allowlist' })).body.agent;
     expect((await s.api('PATCH', `/api/agents/${plain.id}`, owner.token, { network: { mode: 'full', extraDomains: [] } })).status).toBe(403);
@@ -300,7 +280,6 @@ describe('PLQ-562: network access per agent', () => {
     expect(f.run.network).toMatchObject({ access: 'full', restricted: false });
     expect(said(f.events, 'Network: not restricted (the agent')).toBe(true);
 
-    // the admin withdraws both: runs fall back to the allowlist, editing other fields still works
     await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: true, allow: ['registry.corp.example'] });
     const down = await runOf(full.id);
     expect(down.start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
@@ -309,9 +288,7 @@ describe('PLQ-562: network access per agent', () => {
     expect((await runOf(plus.body.agent.id)).start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
     const edit = await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { name: 'Renamed', network: { mode: 'full', extraDomains: [] } });
     expect(edit.status).toBe(200);
-    // narrowing is always allowed
     expect((await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { network: { mode: 'none', extraDomains: [] } })).status).toBe(200);
-    // and widening back is refused again
     expect((await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { network: { mode: 'full', extraDomains: [] } })).status).toBe(403);
   });
 });
@@ -363,7 +340,6 @@ describe('a daemon that cannot enforce the allowlist', () => {
       await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: true, allow: ['registry.corp.example'] });
       const r = await runIn(s, owner.token);
       expect(r.run.status).toBe('succeeded');
-      // the MCP origin is 127.0.0.1: not a domain, so nothing joins the allowlist
       expect(r.start?.isolation?.network).toEqual({ mode: 'proxy', includeDefaults: true, allow: ['registry.corp.example'] });
     } finally {
       await s.close();
@@ -371,7 +347,6 @@ describe('a daemon that cannot enforce the allowlist', () => {
   });
 });
 
-/** A minimal device runner speaking the /ws/runner protocol v2. */
 class FakeDevice {
   readonly messages: RunnerServerMessage[] = [];
   ws!: WebSocket;

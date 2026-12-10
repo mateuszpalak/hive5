@@ -6,16 +6,11 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { ApprovalCenter, approvalClock } from '../approvals.ts';
 import type { AgentApproval, AgentRunDetails } from '../types.ts';
 
-/**
- * PLQ-561 part 8 (D57 answer c): "refuse after 15 minutes and continue" for tool approvals and
- * "Approve and finish". Time is a fake clock: the refusal timers are captured and fired by hand.
- */
-
 let t: TestApp;
 let pluginsDir: string;
-let ala: AuthTokenResponse; // first user: org owner (admin)
-let bartek: AuthTokenResponse; // member
-let cezary: AuthTokenResponse; // member
+let ala: AuthTokenResponse;
+let bartek: AuthTokenResponse;
+let cezary: AuthTokenResponse;
 let askingAgent = '';
 let fullAgent = '';
 
@@ -27,7 +22,6 @@ interface Timer {
 let timers: Timer[] = [];
 const realClock = { now: approvalClock.now, schedule: approvalClock.schedule };
 const live = () => timers.filter((x) => !x.cleared);
-/** fire every pending refusal timer (the 15 minutes pass) and let the effects settle */
 async function pass15Minutes(): Promise<void> {
   for (const timer of live()) {
     timer.cleared = true;
@@ -124,23 +118,18 @@ describe('refuse after 15 minutes and continue (PLQ-561 part 8)', { timeout: 30_
     expect(live()[0]!.ms).toBeGreaterThan(TOOL_APPROVAL_REFUSE_AFTER_MS - 5_000);
     expect(live()[0]!.ms).toBeLessThanOrEqual(TOOL_APPROVAL_REFUSE_AFTER_MS);
     await pass15Minutes();
-    // the second call is asked again (a new timer); a person answers it in time
     const second = await asked(runId);
     expect(second.id).not.toBe(first.id);
     expect((await decide(bartek.token, second.id, 'approve')).status).toBe(200);
     expect(await results(runId)).toEqual([false, true]);
 
-    // the refused approval: rejected, decided by nobody (never an approval, D5)
     const [row] = await t.db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE id = ${first.id}`;
     expect(row).toMatchObject({ status: 'rejected', decidedBy: null });
     expect(row!.comment).toContain('nobody answered within 15 minutes');
-    // the record the person sees, with "Approve and finish" still open
     const list = await refusals(runId);
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ approvalId: first.id, principalId: bartek.user.id, tool: 'Bash', title: 'Run command: npm install left-pad', finish: null });
-    // the transcript says so, and the person got a notification
     expect((await thinking(runId)).some((text) => text.includes('Nobody approved "Run command: npm install left-pad"'))).toBe(true);
-    // D11-style visibility: another member who may read the run sees the record, a person answering is still the asked one
     expect((await decide(bartek.token, first.id, 'approve')).status).toBe(400);
   });
 
@@ -177,7 +166,6 @@ describe('refuse after 15 minutes and continue (PLQ-561 part 8)', { timeout: 30_
     expect(live()).toHaveLength(1);
     const timer = timers[0]!;
     expect((await decide(bartek.token, approval.id, 'approve')).status).toBe(200);
-    // answering cleared the timer; even a late fire cannot change the decision
     expect(timer.cleared).toBe(true);
     timer.fn();
     await new Promise((r) => setTimeout(r, 50));
@@ -215,7 +203,6 @@ describe('refuse after 15 minutes and continue (PLQ-561 part 8)', { timeout: 30_
 
 describe('"Approve and finish" (PLQ-561 part 8)', { timeout: 30_000 }, () => {
   async function refusedRun(): Promise<{ runId: Id; refusalId: Id }> {
-    // (not `npm publish`: that is a stop rule and would keep waiting)
     const runId = await start(bartek.token, askingAgent, [bash('npm run seed')], longFlow({ toolApprovalPolicy: 'refuse_after_15m' }));
     await asked(runId);
     expect(live()).toHaveLength(1);
@@ -235,26 +222,21 @@ describe('"Approve and finish" (PLQ-561 part 8)', { timeout: 30_000 }, () => {
     const followUp = click.body.runId;
     expect(followUp).not.toBe(runId);
     expect(click.body.refusal.finish).toMatchObject({ by: { id: bartek.user.id }, runId: followUp });
-    // the same click again (a retry) returns the same turn; any other click gets 409
     const retry = await finish(bartek.token, refusalId, 'click-bartek-1');
     expect(retry.status).toBe(200);
     expect(retry.body.runId).toBe(followUp);
     expect((await finish(bartek.token, refusalId, 'click-bartek-2')).status).toBe(409);
-    // PLQ-607: an admin is not a participant of bartek's run and does not see its refused calls
     expect((await finish(ala.token, refusalId, 'click-ala-1')).status).toBe(404);
 
-    // the clicker runs and pays (D9), resuming the refused run's provider session
     const [row] = await t.db<{ actingUserId: Id; executorUserId: Id | null }[]>`SELECT acting_user_id, executor_user_id FROM agent_runs WHERE id = ${followUp}`;
     expect(row).toEqual({ actingUserId: bartek.user.id, executorUserId: null });
     const detail = await api<{ run: AgentRunDetails & { payer?: { userId: Id } } }>('GET', `/api/agents/runs/${followUp}`, bartek.token);
     expect(detail.body.run.payer?.userId).toBe(bartek.user.id);
-    // the turn repeats the call twice: the first is allowed once, the second asks a person again
     const again = await asked(followUp);
     expect(fakeState().sessions[session]!.resumeSessionId).toBe(original!.providerSessionId);
     expect(again.title).toBe('again Bash');
     expect((await decide(bartek.token, again.id, 'reject')).status).toBe(200);
     expect(await results(followUp)).toEqual([true, false]);
-    // the allowed use is recorded as an approval decided by the clicker
     const approvals = await t.db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE run_id = ${followUp} ORDER BY created_at`;
     expect(approvals[0]).toMatchObject({ status: 'approved', decidedBy: bartek.user.id, tool: 'Bash' });
     const [after] = await refusals(runId);
@@ -271,12 +253,10 @@ describe('"Approve and finish" (PLQ-561 part 8)', { timeout: 30_000 }, () => {
     expect(byToken.body.error?.key).toBe('approveAndFinishApiToken');
     const byOther = await finish(cezary.token, refusalId, 'click-cezary-1');
     expect([403, 404]).toContain(byOther.status);
-    // PLQ-607: an admin is not a participant of bartek's run: its refused calls are not theirs to see
     const byAdmin = await finish(ala.token, refusalId, 'click-ala-2');
     expect(byAdmin.status).toBe(404);
     expect(await runs()).toBe(before);
     expect((await refusals(runId))[0]!.finish).toBeNull();
-    // a reset session is gone too
     await t.db`UPDATE agents SET session_reset_at = now() WHERE id = ${askingAgent}`;
     expect((await finish(bartek.token, refusalId, 'click-bartek-3')).status).toBe(410);
     await t.db`UPDATE agents SET session_reset_at = NULL WHERE id = ${askingAgent}`;
@@ -285,7 +265,6 @@ describe('"Approve and finish" (PLQ-561 part 8)', { timeout: 30_000 }, () => {
 
   it('a refusal named by a run of someone who did not claim it grants nothing', async () => {
     const { refusalId } = await refusedRun();
-    // cezary's run names bartek's refusal (server-side option): not bound, the call asks a person
     const h = await runAgent(askingAgent, { prompt: `calls:${JSON.stringify([bash('npm run seed')])}`, actingUserId: cezary.user.id, approveOnce: refusalId });
     const approval = await asked(h.runId);
     expect(approval.status).toBe('pending');

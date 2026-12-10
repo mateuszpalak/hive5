@@ -18,9 +18,7 @@ describe('chunking', () => {
     const chunks = chunkText(paras.join('\n\n'), { maxChars: 600, overlap: 80 });
     expect(chunks.length).toBeGreaterThan(2);
     for (const c of chunks) expect(c.length).toBeLessThanOrEqual(600);
-    // every paragraph is present somewhere
     for (let i = 0; i < 12; i++) expect(chunks.some((c) => c.includes(`Akapit ${i} `))).toBe(true);
-    // the next chunk starts with the tail of the previous one
     const tail = chunks[0]!.slice(-40).split(' ').slice(1).join(' ');
     expect(chunks[1]!.startsWith(tail.slice(0, 10))).toBe(true);
   });
@@ -97,7 +95,6 @@ describe('reciprocal rank fusion', () => {
       { retriever: 'semantic', ids: ['b', 'a'] },
     ]);
     expect(fused[0]!.ranks.fulltext).toBe(1);
-    // a: 1/61 + 1/62, b: 1/62 + 1/61 → tie, both best rank 1 → first list order
     expect(fused.map((f) => f.id)).toEqual(['a', 'b']);
   });
 });
@@ -133,7 +130,6 @@ describe('Embedder', () => {
     const e = new Embedder(fake, { batchSize: 2 });
     await e.ensureLoaded();
     const passages = e.embedPassages(['a', 'b', 'c', 'd', 'e', 'f']);
-    // let the first batch start, then ask a query
     await new Promise((r) => setTimeout(r, 1));
     const q = e.embedQuery('pilne');
     const [vectors] = await Promise.all([passages, q]);
@@ -151,7 +147,7 @@ describe('Embedder', () => {
     expect(e.state).toBe('error');
     expect(e.lastError).toBe('brak sieci');
     await expect(e.embedPassages(['x'])).rejects.toThrow('brak sieci');
-    expect(fake.loads).toBe(1); // still within the backoff window
+    expect(fake.loads).toBe(1);
     now += 150;
     fake.failNextLoad = null;
     expect(await e.ensureLoaded()).toBe(true);

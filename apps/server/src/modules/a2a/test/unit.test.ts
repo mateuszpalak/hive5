@@ -77,7 +77,6 @@ describe('cards', () => {
     const b = summarizeCard(parseRemoteCard(legacy));
     expect(a).toEqual(b);
     expect(a).toMatchObject({ url: 'https://hive/a2a/org/qa', protocolVersion: '1.0', iconUrl: 'https://cdn/x.png' });
-    // a v0.3-only card (no embedded v1 interfaces) is translated by the SDK compat layer
     const { supportedInterfaces: _drop, ...pure } = legacy;
     expect(summarizeCard(parseRemoteCard(pure)).protocolVersion).toMatch(/^0\.3/);
   });

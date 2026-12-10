@@ -143,7 +143,6 @@ async function runsOf(id: Id): Promise<AutomationRunRecord[]> {
 }
 
 beforeAll(async () => {
-  // the test drives the poll loop and the catch-up itself
   t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
   const a = await t.login('owner@example.com', 'Ola');
   const b = await t.login('member@example.com', 'Marek');
@@ -172,7 +171,6 @@ describe('schedule catch-up (pure)', () => {
     const m = missedTicks(daily, since, now);
     expect(m.total).toBe(3);
     expect(m.slots.map((d) => d.toISOString())).toEqual(['2026-11-21T09:00:00.000Z', '2026-11-22T09:00:00.000Z', '2026-11-23T09:00:00.000Z']);
-    // a tick younger than the grace period belongs to the live scheduler
     expect(missedTicks(daily, since, new Date(Date.parse('2026-11-21T09:00:00Z') + CATCH_UP_GRACE_MS - 1)).total).toBe(0);
     expect(missedTicks(daily, now, now).total).toBe(0);
   });
@@ -222,7 +220,6 @@ describe('schedule catch-up', () => {
       trigger: { kind: 'schedule', preset: { type: 'daily', time: '09:00' }, timezone: 'UTC', ...(catchUp ? { catchUp } : {}) },
       actions: [{ kind: 'post_message', channelId, body: 'Digest {{scheduledAt}} {{catchUp.index}}/{{catchUp.of}}' }],
     });
-    // the server was down for three days
     await t.db`UPDATE automations SET schedule_anchor = ${'2026-11-20T09:00:00Z'}, last_fired_slot = NULL WHERE id = ${a.id}`;
     return a;
   }
@@ -238,7 +235,6 @@ describe('schedule catch-up', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ triggerKind: 'schedule', status: 'succeeded', triggerPayload: { scheduledAt: '2026-11-23T09:00:00.000Z', catchUp: { policy: 'once', missed: 3 } } });
     expect(posted.map((p) => p.body)).toEqual(['Digest 2026-11-23T09:00:00.000Z 1/1']);
-    // idempotent: the ticks are claimed
     expect((await engine().catchUp(a.id, now)).missed).toBe(0);
   });
 
@@ -297,7 +293,7 @@ describe('create_task reuses an open task', () => {
         payload: { issue: { id: '42', title: 'NPE' }, dedupeKey: `sentry:issue:42:${action}`, external: { kind: 'sentry', id: '42', url: 'https://sentry.io/i/42' } },
       });
     await fire('created');
-    await fire('unresolved'); // regression while the fix is in progress
+    await fire('unresolved');
     let runs = await runsOf(a.id);
     expect(runs.map((r) => r.status)).toEqual(['no_changes', 'succeeded']);
     expect(runs[0]!.steps.map((s) => s.status)).toEqual(['no_changes', 'skipped']);
@@ -309,7 +305,6 @@ describe('create_task reuses an open task', () => {
     expect(comments[0]!.body).toContain('The event happened again');
     expect(comments[0]!.body).toContain('https://sentry.io/i/42');
 
-    // the task got done, the error comes back → a new task
     const first = [...tasks.values()].find((x) => x.title === 'Error: NPE')!;
     tasks.set(first.id, { ...first, status: 'done' });
     await fire('regressed');
@@ -382,7 +377,6 @@ describe('polling without a public webhook URL', () => {
     expect(runs[0]).toMatchObject({ status: 'succeeded', triggerKind: 'webhook', triggerEvent: 'pull_request.opened', triggerPayload: { via: 'poll', projectId } });
     expect(posted.map((p) => p.body)).toEqual(['Nowy PR #2 (poll)']);
 
-    // the cursor persists: polling again does not fire again
     expect((await api<{ results: { fired: number }[] }>('POST', '/api/automations/integrations/github/poll')).body.results[0]!.fired).toBe(0);
   });
 
@@ -402,11 +396,9 @@ describe('polling without a public webhook URL', () => {
     expect(late.statusCode).toBe(202);
     expect(await runsOf(reviewer.id)).toHaveLength(1);
 
-    // webhook first …
     const early = await deliverWebhook(pr(3, '2026-11-22T10:00:00Z'));
     expect(early.statusCode).toBe(202);
     expect(await runsOf(reviewer.id)).toHaveLength(2);
-    // … then the same PR shows up in a poll
     pulls = [pr(3, '2026-11-22T10:00:00Z'), pr(2, '2026-11-21T10:00:00Z')];
     const polled = await api<{ results: { fired: number; skipped: number }[]; integration: IntegrationSummary }>('POST', '/api/automations/integrations/github/poll');
     expect(polled.body.results[0]).toMatchObject({ fired: 0, skipped: 1 });
@@ -421,7 +413,7 @@ describe('polling without a public webhook URL', () => {
     expect(res.body.results[0]!.error).toContain('Bad credentials');
     const p = res.body.integration.delivery.polling.pollers[0]!;
     expect(p.failures).toBe(1);
-    expect(Date.parse(p.nextPollAt!) - Date.now()).toBeGreaterThan(200_000); // 2 × 120 s
+    expect(Date.parse(p.nextPollAt!) - Date.now()).toBeGreaterThan(200_000);
     internals().integrations.fetchImpl = (async () => new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
   });
 
@@ -441,7 +433,6 @@ describe('polling without a public webhook URL', () => {
     expect(detail.body.poll).toMatchObject({ intervalSeconds: 600, cursor: null, scope: 'automation' });
     expect((await api('POST', `/api/automations/${a.id}/poll`, member.token)).status).toBe(403);
     expect((await api<{ ok: boolean; fired: number }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true, fired: 0 });
-    // after the baseline (PRs 2 and 3): PRs 4 and 5 are new and pass the filter, 1 does not
     pulls = [pr(5, '2026-11-24T10:00:00Z'), pr(4, '2026-11-23T12:00:00Z', 'x'), pr(1, '2026-11-23T11:00:00Z'), pr(3, '2026-11-22T10:00:00Z')];
     const fired = await api<{ fired: number }>('POST', `/api/automations/${a.id}/poll`);
     expect(fired.body.fired).toBe(2);
@@ -455,7 +446,6 @@ describe('polling without a public webhook URL', () => {
     ).toEqual(['Polled #4', 'Polled #5']);
     detail = await api('GET', `/api/automations/${a.id}`);
     expect(detail.body.poll.cursor).toBeTruthy();
-    // disabling the automation disables its poller
     await api('PATCH', `/api/automations/${a.id}`, owner.token, { enabled: false });
     const [row] = await t.db<{ enabled: boolean }[]>`SELECT enabled FROM automation_pollers WHERE automation_id = ${a.id}`;
     expect(row!.enabled).toBe(false);

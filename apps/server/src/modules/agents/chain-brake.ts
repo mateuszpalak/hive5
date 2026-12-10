@@ -18,23 +18,6 @@ import type { ModuleContext, Queryable, Localizable, ServerLocale } from '../../
 import { conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
 import { createWindowReader, DEFAULT_PROVIDER, type FiveHourReading } from './window-share.ts';
 
-/**
- * F12: the autonomy brake of agent ↔ agent chains (packages/contracts/src/limit-guard.ts).
- *
- * A chain is what agents do after one human message in a conversation: every agent reply that
- * mentions another agent starts more runs (chat `AgentRunner`). Before those runs start the chat
- * asks `check()`; when the chain already used its allowance (`maxRuns` agent-triggered runs, or
- * `maxFiveHourPercent` of the payer's 5-hour window since the agents started calling each other)
- * the runs are not started: a brake card waits for the payer (or an admin). "Continue (+N)" grants
- * N more runs (and as much of the window again) and the chat starts the waiting runs
- * (`agent.chain.continued`); "Stop the chain" ends it. Only runs paid by the same payer in the
- * same chain count (PLQ-414 `resolveRunPayer`: chat runs are paid by the human of the chain).
- *
- * PLQ-440: the window is the one of the provider of the agent that runs the turn (Claude or Codex,
- * D29). Each provider gets its own baseline the first time the chain starts one of its agents, and
- * its own share; a provider without a reading has an unknown share (never 0 %).
- */
-
 interface ChainRow {
   id: Id;
   orgId: Id;
@@ -43,9 +26,7 @@ interface ChainRow {
   payerId: Id;
   usedRuns: number;
   extraRuns: number;
-  /** per provider: the payer's 5-hour window when the chain first started one of its agents */
   startWindows: Record<string, FiveHourReading> | null;
-  /** per provider: "Continue (+N)" raised the allowed share by this much */
   extraPercents: Record<string, number> | null;
   status: 'active' | 'paused' | 'stopped';
 }
@@ -85,10 +66,8 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     return row ? { maxRuns: row.maxRuns, maxFiveHourPercent: row.maxFiveHourPercent } : { ...DEFAULT_AGENT_CHAIN_LIMITS };
   }
 
-  // PLQ-561 PR 7: the window readings are shared with the flow budget (window-share.ts)
   const { fiveHour, providersOf } = createWindowReader(db, deps.providers);
 
-  /** the chain's share of `provider`'s window since its baseline (null: unknown) and the allowed share */
   function share(chain: Pick<ChainRow, 'startWindows' | 'extraPercents'>, provider: string, now: FiveHourReading | null, limits: AgentChainLimits) {
     const start = chain.startWindows?.[provider];
     const used = now && start && typeof start.usedPercent === 'number' ? windowShareUsed({ usedPercent: Number(start.usedPercent), resetsAt: start.resetsAt ?? null }, now) : null;
@@ -135,7 +114,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
         .optional('chat')
         ?.getChannel(row.channelId)
         .catch(() => null) ?? Promise.resolve(null),
-      // the stored reading only: listing cards never calls the provider
       fiveHour(row.payerId, row.provider || DEFAULT_PROVIDER, { fetch: false }),
     ]);
     return {
@@ -178,7 +156,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     await ctx.bus.emit('agent.chain_brake.changed', { brake }, { audience: [{ channel: brake.channelId }, { users: [brake.payerId] }] });
   }
 
-  /** PLQ-485 (D42): title and body in the recipient's language */
   async function notify(userId: Id, n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
     const locale = await ctx.identity.localeOf(userId);
     const title = renderLocalizable(locale, n.title);
@@ -189,20 +166,13 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
   return {
     limitsFor,
 
-    /**
-     * Before the chat starts runs for agents mentioned by an agent reply: may they run now? When
-     * not, the runs wait on a brake card (created here) for the payer's decision.
-     */
     async check(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean; brake?: ChainBrake }> {
       if (!input.agentIds.length) return { allowed: true };
       const limits = await limitsFor(input.orgId, input.channelId);
-      // the window of the provider of each agent that would run the turn (PLQ-440)
       const providers = await providersOf(input.agentIds);
       const readings = new Map(await Promise.all(providers.map(async (p) => [p, await fiveHour(input.payerId, p)] as const)));
       const baselines: Record<string, FiveHourReading> = {};
       for (const [p, r] of readings) if (r) baselines[p] = { usedPercent: r.usedPercent, resetsAt: r.resetsAt };
-      // the chain's row is created when the agents start calling each other; each provider's 5-hour
-      // baseline is its first reading in the chain (`EXCLUDED || existing`: existing baselines win)
       const [chain] = await db<ChainRow[]>`
         INSERT INTO agent_chains (org_id, channel_id, chain_id, payer_id, start_windows)
         VALUES (${input.orgId}, ${input.channelId}, ${input.chainId}, ${input.payerId}, ${db.json(baselines as never)})
@@ -214,7 +184,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       if (chain.status === 'stopped') return { allowed: false };
       const allowedRuns = limits.maxRuns + chain.extraRuns;
       const shares = providers.map((p) => share(chain, p, readings.get(p) ?? null, limits));
-      // the provider furthest over its allowance brakes; otherwise the card reports the first one
       const over = shares.filter((x) => x.used !== null && x.used >= x.allowed).sort((a, b) => b.used! - b.allowed - (a.used! - a.allowed))[0];
       const shown = over ?? shares[0]!;
       const percentUsed = shown.used;
@@ -222,7 +191,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       const overPercent = Boolean(over);
       const n = input.agentIds.length;
       if (!overPercent) {
-        // reserve the runs atomically: parallel branches of the chain cannot overshoot together
         const [ok] = await db<{ usedRuns: number }[]>`
           UPDATE agent_chains SET used_runs = used_runs + ${n}, updated_at = now()
           WHERE id = ${chain.id} AND status = 'active' AND used_runs + ${n} <= ${allowedRuns} RETURNING used_runs`;
@@ -232,7 +200,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       const runCount = fresh?.usedRuns ?? chain.usedRuns;
       const overRuns = runCount + n > allowedRuns;
 
-      // another branch of the chain already waits, or the allowance is used up: this one waits too
       const [row] = await db<{ id: Id }[]>`
         INSERT INTO agent_chain_brakes (chain_row_id, org_id, channel_id, trigger_message_id, pending_agent_ids, reason, provider, run_count, allowed_runs, percent_used, allowed_percent, grant_runs)
         VALUES (${chain.id}, ${input.orgId}, ${input.channelId}, ${input.triggerMessageId}, ${input.agentIds}::uuid[], ${overPercent && !overRuns ? 'percent' : 'runs'}, ${shown.provider},
@@ -249,7 +216,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
           channel && (channel.kind === 'public' || channel.kind === 'private')
             ? sm('notify.chainWaitingIn', { channel: channel.name, agents: brake.pendingAgentNames.join(', ') })
             : sm('notify.chainWaiting', { agents: brake.pendingAgentNames.join(', ') }),
-        // `chainBrake=<id>`: the Notice Island shows the card from the link
         link: `/chat/${input.channelId}?chainBrake=${brake.id}`,
       });
       ctx.log.info({ chainId: input.chainId, runCount, allowedRuns, provider: shown.provider, percentUsed, allowedPercent }, 'agent chain braked');
@@ -266,11 +232,9 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
         WHERE chain_row_id = ${row.chainRowId} AND status = 'pending' RETURNING id, trigger_message_id, pending_agent_ids`;
       if (!pending.length) throw conflict(sm('decisionAlreadyMade'));
       if (action === 'continue') {
-        // N more agent runs from here, and as much of each provider's 5-hour window again
         const limits = await limitsFor(row.orgId, row.channelId);
         const [chain] = await db<ChainRow[]>`SELECT * FROM agent_chains WHERE id = ${row.chainRowId}`;
         const runCount = chain?.usedRuns ?? row.runCount;
-        // the runs that waited start now and take their share of the grant
         const waiting = pending.reduce((sum, p) => sum + p.pendingAgentIds.length, 0);
         const extras: Record<string, number> = { ...(chain?.extraPercents ?? {}) };
         for (const p of Object.keys(chain?.startWindows ?? {})) {

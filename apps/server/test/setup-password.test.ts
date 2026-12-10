@@ -7,8 +7,6 @@ import { hashPassword, isPasswordLongEnough, verifyPassword } from '../src/core/
 import { loadConfig } from '../src/core/config.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
-/** PLQ-523 (D50): one-time setup token, first admin with a password, password login. */
-
 const SETUP_TOKEN = 'hive_setup_test-token-0123456789abcdefghij';
 const PASSWORD = 'correct horse battery';
 const admin = { email: 'Admin@Example.com', name: 'Ada Admin', password: PASSWORD };
@@ -18,7 +16,6 @@ const expectError = (res: { statusCode: number; json: () => unknown; body: strin
   expect(apiErrorBodyStrictSchema.parse(res.json()).error.code).toBe(code);
 };
 
-/** each test gets its own client address, so the per-IP rate limit of one test does not leak into another */
 let ipSeq = 1;
 const nextIp = () => `10.0.0.${ipSeq++}`;
 
@@ -49,7 +46,6 @@ describe('first-admin setup with HIVE_SETUP_TOKEN', () => {
 
   it('rejects a password shorter than 12 characters', async () => {
     expectError(await setup({ ...admin, token: SETUP_TOKEN, password: 'short-pass1' }), 400, 'weak_password');
-    // 11 emoji are 22 UTF-16 units but 11 characters: still too short
     expectError(await setup({ ...admin, token: SETUP_TOKEN, password: '🐝'.repeat(11) }), 400, 'weak_password');
     expectError(await setup({ token: SETUP_TOKEN, email: 'not-an-email', name: 'X', password: PASSWORD }), 400, 'validation_failed');
     expect(await needsSetup(t)).toBe(true);
@@ -70,7 +66,6 @@ describe('first-admin setup with HIVE_SETUP_TOKEN', () => {
     expect(await needsSetup(t)).toBe(false);
     expect((await authConfig(t)).password).toBe(true);
 
-    // only a scrypt hash is stored; the setup token is written nowhere
     const [row] = await t.db<{ passwordHash: string }[]>`SELECT password_hash FROM users WHERE id = ${body.user.id}`;
     expect(row!.passwordHash).toMatch(/^scrypt\$/);
     expect(row!.passwordHash).not.toContain(PASSWORD);
@@ -108,7 +103,6 @@ describe('first-admin setup with HIVE_SETUP_TOKEN', () => {
     it('answers the same for a wrong password, an unknown e-mail and an account without a password', async () => {
       expectError(await login({ email: admin.email, password: 'wrong password!!' }), 401, 'invalid_credentials');
       expectError(await login({ email: 'nobody@example.com', password: PASSWORD }), 401, 'invalid_credentials');
-      // a Google / dev-login account has no password: password login never works for it
       await t.login('google-user@example.com');
       expectError(await login({ email: 'google-user@example.com', password: PASSWORD }), 401, 'invalid_credentials');
     });
@@ -125,7 +119,6 @@ describe('first-admin setup with HIVE_SETUP_TOKEN', () => {
         expectError(await login({ email: admin.email, password: `wrong password ${i}` }, ip), 401, 'invalid_credentials');
       }
       expectError(await login({ email: admin.email, password: PASSWORD }, ip), 429, 'rate_limited');
-      // another client is not affected
       expect((await login({ email: admin.email, password: PASSWORD })).statusCode).toBe(200);
     });
   });
@@ -149,7 +142,7 @@ describe('first-admin setup with a generated token', () => {
     const found = lines.join('').match(/hive_setup_[A-Za-z0-9_-]+/g) ?? [];
     expect(found).toHaveLength(1);
     const token = found[0]!;
-    expect(token).toHaveLength('hive_setup_'.length + 43); // 32 random bytes, base64url
+    expect(token).toHaveLength('hive_setup_'.length + 43);
     expect(await needsSetup(t)).toBe(true);
     const res = await t.app.inject({ method: 'POST', url: '/api/setup/admin', payload: { ...admin, token, client: 'desktop' }, remoteAddress: nextIp() });
     expect(res.statusCode, res.body).toBe(200);

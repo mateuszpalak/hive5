@@ -6,16 +6,9 @@ import { workflowsInternals } from './index.ts';
 import { FakeAgents, FakeChat, FakeTasks } from './test-fakes.ts';
 import type { WorkflowRunView } from './types.ts';
 
-/**
- * PLQ-608 (D66, PLQ-604 c1): every member sees that a workflow run exists and its status; the run
- * page (context, step outputs, artifacts) and the live topic `workflow.run:<id>` only its
- * participants: the starter, the workflow's author, people with a gate role and step executors.
- * Admins see status and error, never the content (d1). Real database, fake tasks / agents.
- */
-
 let t: TestApp;
 type U = { token: string; id: Id };
-let admin: U; // org owner, takes no part
+let admin: U;
 let author: U;
 let starter: U;
 let approver: U;
@@ -128,17 +121,14 @@ describe('workflow run participants (PLQ-608, D66)', () => {
       expect(row).toMatchObject({ id: run.id, status: 'blocked', restricted: true, context: {} });
     }
 
-    // the list follows a project; `none` = runs without a project
     const noProject = await t.app.inject({ method: 'GET', url: '/api/workflows/runs?projectId=none', headers: t.bearer(starter.token) });
     expect((noProject.json() as { runs: WorkflowRunView[] }).runs.some((r) => r.id === run.id)).toBe(false);
 
-    // only a participant adds an artifact
     const add = (u: U) => t.app.inject({ method: 'POST', url: `/api/workflows/runs/${run.id}/artifacts`, headers: t.bearer(u.token), payload: { name: 'notes', body: 'x' } });
     expect((await add(outsider)).statusCode).toBe(403);
     expect((await add(admin)).statusCode).toBe(403);
     expect((await add(starter)).statusCode).toBe(201);
 
-    // the dashboard: artifacts only for participants
     const dash = workflowsDashboard(workflowsInternals.get(t.services)!.ctx);
     const artifactsOf = async (u: U, role: string) =>
       (await dash.collect({ orgId, userId: u.id, role, projectId: null } as never)).activity?.filter((a) => a.kind === 'artifact' && a.link === `/workflows/runs/${run.id}`) ?? [];
@@ -146,7 +136,6 @@ describe('workflow run participants (PLQ-608, D66)', () => {
     expect(await artifactsOf(outsider, 'member')).toHaveLength(0);
     expect(await artifactsOf(admin, 'owner')).toHaveLength(0);
 
-    // whoever decided a gate takes part (and the decision's comment never goes to the whole org)
     const decided = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${run.id}/approvals/gate`, headers: t.bearer(approver.token), payload: { decision: 'approve', comment: 'ok' } });
     expect(decided.statusCode, decided.body).toBe(200);
     expect((decided.json() as Detail).restricted).toBeUndefined();
@@ -163,13 +152,11 @@ describe('workflow run participants (PLQ-608, D66)', () => {
     expect(await canSubscribe(assignee, run.id)).toBe(true);
     expect((await detail(run.id, outsider)).restricted).toBe(true);
 
-    // a task reassigned to someone else: the new assignee takes part too (live task lookup)
     const step = (await t.services.workflows.getRun(run.id))!.steps.find((s) => s.nodeId === 'todo')!;
     const taskId = (step.output as { taskId: string }).taskId;
     tasks.tasks.get(taskId)!.assignee = { kind: 'user', id: outsider.id };
     expect((await detail(run.id, outsider)).restricted).toBeUndefined();
 
-    // fail the run: admins see the error, other non-participants do not
     const fail = await t.app.inject({
       method: 'POST',
       url: `/api/workflows/runs/${run.id}/steps/todo/complete`,

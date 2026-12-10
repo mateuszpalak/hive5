@@ -4,14 +4,6 @@ import { conflict, sm } from '../../sdk.ts';
 import { RUNNER_SERVER } from './types.ts';
 import type { WorkspaceManager } from './workspace.ts';
 
-/**
- * PLQ-631 (D89): the agents module's part of deleting an archived project.
- * - refused (409) while a run of the project is queued, running or blocked;
- * - the project's permission, stop, network and autonomy rules are deleted;
- * - runs, reviews and worktree cleanups stay without the project (usage and cost stay with the runs);
- * - after the commit: the project's checkouts under <HIVE_DATA_DIR>/workspaces and its base clones
- *   under <HIVE_DATA_DIR>/repos are removed. A `path` repository is never deleted (only pruned).
- */
 export async function deleteProjectData(ctx: Pick<ModuleContext, 'identity'>, workspaces: WorkspaceManager, tx: Tx, project: Project): Promise<() => Promise<void>> {
   const [active] = await tx<{ id: string }[]>`
     SELECT id FROM agent_runs WHERE project_id = ${project.id} AND status IN ('queued', 'running', 'blocked') LIMIT 1`;

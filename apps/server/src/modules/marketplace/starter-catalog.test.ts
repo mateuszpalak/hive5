@@ -7,7 +7,6 @@ import { dependenciesOf } from './catalog.ts';
 import { isInstallable, planInstall } from './resolver.ts';
 import { REPO_ROOT } from './test-fixtures.ts';
 
-/** Validates the real starter catalog shipped in catalog/ (+ plugins/). */
 describe('starter catalog', async () => {
   const catalogDir = resolve(REPO_ROOT, 'catalog');
   const { index, errors } = await loadCatalog({ catalogDir, pluginsDir: resolve(REPO_ROOT, 'plugins') });
@@ -28,7 +27,6 @@ describe('starter catalog', async () => {
     expect(slugs('guideline')).toEqual(['git-pr', 'go', 'python', 'ruby', 'rust', 'typescript']);
     expect(slugs('workflow')).toEqual(['bugfix-sentry', 'code-review-pr', 'feature-delivery']);
     expect(slugs('automation')).toEqual(['daily-digest', 'pr-code-review', 'sentry-bugfix']);
-    // PLQ-427: the code plugin (plugins/codex) replaces the old "coming soon" listing
     expect(index.latest('provider', 'codex')).toMatchObject({ version: '0.1.0', manifest: { provider: { status: 'experimental' } } });
     expect(index.latest('provider', 'codex')?.codeDir).toBeTruthy();
   });
@@ -85,7 +83,6 @@ describe('starter catalog', async () => {
   it('feature delivery has the gates in the order of PLAN §6', async () => {
     const w = index.latest('workflow', 'feature-delivery')!;
     const file = workflowFileSchema.parse(JSON.parse(await readFile(join(w.dir, 'workflow.json'), 'utf8')));
-    // walk the "happy path" (approved / true edges)
     const path: string[] = [];
     let id = 'start';
     for (let i = 0; i < 50 && id; i++) {
@@ -116,7 +113,7 @@ describe('starter catalog', async () => {
     for (const item of items.filter(isInstallable)) {
       const deps = dependenciesOf(item);
       const needsMissingPlugin = deps.some((d) => d.kind === 'app' && !index.has('app', d.slug) && !index.has('provider', d.slug));
-      if (needsMissingPlugin) continue; // plugin code not in this checkout
+      if (needsMissingPlugin) continue;
       expect(() => planInstall(index, new Map(), { kind: item.kind, slug: item.slug }), `${item.kind}:${item.slug}`).not.toThrow();
     }
   });

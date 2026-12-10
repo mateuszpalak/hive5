@@ -73,7 +73,6 @@ describe('channel template helpers', () => {
 
 describe('template rendering details', () => {
   it('{{date}} is today in the creator’s time zone; defaults may use it', () => {
-    // 23:30 UTC on 26 Nov is already 27 Nov in Warsaw
     const now = new Date(Date.UTC(2026, 10, 26, 23, 30));
     expect(localDate(now, 'Europe/Warsaw')).toBe('2026-11-27');
     expect(localDate(now, 'America/New_York')).toBe('2026-11-26');
@@ -250,7 +249,6 @@ describe('"New channel from a template" API', () => {
     expect(res.body.items.map((i) => i.slug).sort()).toEqual(['inc', 'plain']);
     const all = await api<{ items: CatalogItemView[] }>('GET', '/api/marketplace/items', bob.token);
     expect(all.body.items.some((i) => i.kind === 'channel-template')).toBe(true);
-    // `channel-template` is a contract kind (MARKETPLACE_KINDS); the service lists it too
     expect((await t.services.marketplace.list({ orgId })).some((i) => i.kind === 'channel-template')).toBe(true);
     const detail = await api<{ item: { content: string; entry: string } }>('GET', '/api/marketplace/items/channel-template/inc', bob.token);
     expect(detail.body.item).toMatchObject({ entry: 'CANVAS.md', content: expect.stringContaining('{{owner}}') });
@@ -294,7 +292,6 @@ describe('"New channel from a template" API', () => {
 
     const channel = await t.services.chat.getChannel(r.channel.id);
     expect(channel).toMatchObject({ kind: 'public', topic: 'SEV-2: Awaria API' });
-    // TTL is applied when the chat module supports it (PLAN §15.1 p.5), otherwise reported
     if (channel?.ttlDays === 7) expect(r.ttlDays).toBe(7);
     else expect(r.warnings.join(' ')).toContain('channel lifetime');
     const members = await t.db<{ memberKind: string; memberId: string }[]>`SELECT member_kind, member_id FROM chat_channel_members WHERE channel_id = ${r.channel.id}`;

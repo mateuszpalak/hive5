@@ -1,13 +1,5 @@
 import type { JsonObject } from '@hive/contracts';
 
-/**
- * CI status of a commit on GitHub (PLAN §15.1 p.12: "required CI checks" on workflow gates).
- *
- * Read-only and server-side: uses the org's GitHub integration token (never sent to the client)
- * and merges the two GitHub mechanisms: check runs (GitHub Actions, apps) and commit statuses
- * (older CI integrations). A check name matches the check run `name` or the status `context`.
- */
-
 export type { CiCheck, CiCheckState, CiChecksQuery, CiChecksResult } from '@hive/contracts';
 import type { CiCheck, CiCheckState, CiChecksQuery, CiChecksResult } from '@hive/contracts';
 
@@ -39,10 +31,6 @@ export function commitStatusState(state: string): CiCheckState {
   return 'pending';
 }
 
-/**
- * Merge check runs and statuses by name. When the same name appears more than once (re-runs),
- * GitHub lists the newest first: the first entry wins.
- */
 export function mergeChecks(runs: readonly CheckRun[], statuses: readonly CommitStatus[]): CiCheck[] {
   const out = new Map<string, CiCheck>();
   for (const r of runs) {

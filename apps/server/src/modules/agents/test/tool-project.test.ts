@@ -6,14 +6,6 @@ import type { AgentRun } from '@hive/contracts';
 import type { AgentDetails } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-614 (PLQ-604 e2, D66): an agent run with a project (`agent_runs.project_id`) works only inside
- * it. The task tools (get_task, create_task, update_task) only touch that project's tasks;
- * post_message writes only in the run's own conversation, channels of that project and channels
- * without a project. A run without a project keeps the old behaviour. Real runs through the fake
- * provider ("tool:<name> <json>" calls the Hive5 tool), real chat module, fake tasks service.
- */
-
 let t: TestApp;
 let ala: AuthTokenResponse;
 let orgId: Id;
@@ -51,7 +43,6 @@ const fakeTasks = {
   },
 } as unknown as TasksService;
 
-/** run one Hive5 tool call in a run with this context; the tool result is the run's result */
 async function callTool(context: Record<string, unknown>, tool: string, input: unknown): Promise<{ run: AgentRun; error: boolean; text: string }> {
   const handle = await t.services.agents.runAgent(agent.id, { prompt: `tool:${tool} ${JSON.stringify(input)}`, actingUserId: ala.user.id, context: context as never });
   await handle.done;
@@ -109,7 +100,6 @@ describe('PLQ-614: agent tools stay inside the run project', () => {
     expect(other.error).toBe(true);
     expect(other.text).toContain('"Shop\\"');
     expect(updated).not.toContain(docsTask.id);
-    // the run's own task (taskId from the context) gives the run its project too
     const own = await callTool({ taskId: shopTask.id }, 'update_task', { status: 'in_review' });
     expect(own.run.projectId).toBe(shopId);
     expect(own.error).toBe(false);
@@ -121,7 +111,6 @@ describe('PLQ-614: agent tools stay inside the run project', () => {
     expect(other.error).toBe(true);
     expect(other.text).toContain('can create tasks only in that project');
     expect(created.map((c) => c.title)).not.toContain('Elsewhere');
-    // a channel run takes the channel's project as the default
     const own = await callTool({ channelId: shopChannel }, 'create_task', { title: 'Follow-up' });
     expect(own.error).toBe(false);
     expect(created.at(-1)).toMatchObject({ title: 'Follow-up', projectId: shopId });
@@ -140,7 +129,6 @@ describe('PLQ-614: agent tools stay inside the run project', () => {
     expect(await messagesIn(shopChannel)).toContain('shop update');
     expect(await messagesIn(openChannel)).toContain('open update');
     expect(await messagesIn(docsChannel)).not.toContain('docs update');
-    // the run's own conversation is always allowed, even when it is a channel of another project
     const own = await callTool({ projectId: shopId, channelId: docsChannel }, 'post_message', { body: 'reply here' });
     expect(own.error).toBe(false);
     const ownById = await callTool({ projectId: shopId, channelId: docsChannel }, 'post_message', { body: 'reply by id', channelId: docsChannel });
@@ -149,7 +137,6 @@ describe('PLQ-614: agent tools stay inside the run project', () => {
   });
 
   it('the Dashboard filters runs by the run project column, not only the context', async () => {
-    // a channel run has no projectId in its context: the column (from the channel) puts it in Shop
     const channelRun = await callTool({ channelId: shopChannel }, 'get_task', { taskId: shopTask.id });
     expect(channelRun.run.projectId).toBe(shopId);
     const activity = async (projectId: Id) => {

@@ -11,7 +11,6 @@ export interface SemanticSettings {
   updatedAt: IsoDate | null;
 }
 
-/** Why a query runs without the vector retriever. */
 export type SemanticUnavailable = 'server-disabled' | 'org-disabled' | 'not-ready';
 
 export type QueryVector = { ok: true; vector: string; minSimilarity: number } | { ok: false; reason: SemanticUnavailable };
@@ -19,13 +18,9 @@ export type QueryVector = { ok: true; vector: string; minSimilarity: number } | 
 export interface SemanticIndexOptions {
   config?: SemanticConfig;
   embedder?: EmbedderOptions;
-  /** sources per indexer pass */
   batchSize?: number;
-  /** idle re-check interval (also the retry interval after a model failure) */
   pollMs?: number;
-  /** min. time between two status events of one org */
   statusThrottleMs?: number;
-  /** wait this long for a query vector before falling back to full-text */
   queryTimeoutMs?: number;
 }
 
@@ -49,17 +44,10 @@ interface MemorySource {
 type Source = DocSource | MemorySource;
 
 const SETTINGS_TTL_MS = 15_000;
-/** a source whose embedding failed (while the model works) is skipped for this long */
 const FAILED_SOURCE_RETRY_MS = 30 * 60_000;
 
 export type SemanticIndex = ReturnType<typeof createSemanticIndex>;
 
-/**
- * Embedding index of the knowledge module: settings, background (re)indexing of documents and
- * memories into `knowledge_chunks`, query vectors and status. Stateless with respect to which
- * source needs work; that is always derived from `embed_hash` vs `knowledge_embedding_state`,
- * so edits made by any code path are picked up, and a restart simply continues.
- */
 export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log' | 'config'>, opts: SemanticIndexOptions = {}) {
   const { db, log } = ctx;
   const config = opts.config ?? semanticConfig(ctx.config, ctx.config.moduleEnv);
@@ -80,7 +68,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
   let again = false;
   let timer: NodeJS.Timeout | null = null;
   let wakeSleep: (() => void) | null = null;
-  /** further sources embedded when documents and memories are up to date (code index) */
   const extraIndexers: ((embedder: Embedder) => Promise<number>)[] = [];
 
   async function settings(orgId: Id): Promise<SemanticSettings> {
@@ -157,7 +144,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     return source.kind === 'doc' ? chunkDocument(source) : chunkMemory(source);
   }
 
-  /** Store chunks + state; false when the source disappeared meanwhile. */
   async function store(source: Source, chunks: Chunk[], vectors: Float32Array[]): Promise<boolean> {
     const docId = source.kind === 'doc' ? source.id : null;
     const memoryId = source.kind === 'memory' ? source.id : null;
@@ -186,16 +172,11 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
       });
       return true;
     } catch (err) {
-      // 23503 = foreign key violation: the doc/memory was deleted while we were embedding it
       if ((err as { code?: string }).code === '23503') return false;
       throw err;
     }
   }
 
-  /**
-   * Embed up to `limit` stale sources. Returns how many were processed; throws when the model is
-   * unavailable (the loop then waits for the next retry).
-   */
   async function indexBatch(limit = batchSize): Promise<number> {
     if (!embedder) return 0;
     const sources = await staleSources(limit);
@@ -208,7 +189,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
       try {
         vectors = await embedder.embedPassages(chunks.map((c) => c.embedText));
       } catch (err) {
-        // model down → stop the batch (retried later); otherwise skip just this source for a while
         if (err instanceof ModelUnavailableError || !embedder.ready) throw err;
         log.warn({ err, source: source.kind, id: source.id }, 'embedding a knowledge source failed; skipped for now');
         failedUntil.set(source.id, Date.now() + FAILED_SOURCE_RETRY_MS);
@@ -221,7 +201,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     return sources.length;
   }
 
-  /** One pass of the lower-priority indexers (only when documents and memories are done). */
   async function extraBatch(): Promise<number> {
     if (!embedder) return 0;
     for (const extra of extraIndexers) {
@@ -232,7 +211,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     return 0;
   }
 
-  /** Index until nothing is stale (tests, admin "rebuild"). Returns the number of processed sources. */
   async function drain(max = Infinity): Promise<number> {
     let total = 0;
     while (total < max && !stopped) {
@@ -260,7 +238,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
       }
       if (stopped) break;
       if (!idle || again) {
-        // yield between batches so queries and the event loop get their turn
         await new Promise((r) => setImmediate(r));
         continue;
       }
@@ -298,7 +275,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     await loop;
   }
 
-  /** Forget the index state of an org → everything is re-embedded in the background. */
   async function reindex(orgId: Id): Promise<void> {
     await db`DELETE FROM knowledge_embedding_state WHERE org_id = ${orgId}`;
     wake();
@@ -354,7 +330,6 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     }
   }
 
-  /** Register a lower-priority indexer (returns how many items it processed; 0 = nothing to do). */
   function addIndexer(fn: (embedder: Embedder) => Promise<number>): void {
     extraIndexers.push(fn);
   }

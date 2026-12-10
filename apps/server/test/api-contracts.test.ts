@@ -22,11 +22,6 @@ import {
 import { createTestApp, type TestApp } from './helpers.ts';
 import { writeFakePlugins } from './fake-provider.ts';
 
-/**
- * PLQ-422: the real server's responses parse with the `@hive/contracts` schemas the web client uses
- * (tsc checks the types with `satisfies`; this checks the actual JSON, dates and nulls included).
- */
-
 let t: TestApp;
 let pluginsDir: string;
 let ala: AuthTokenResponse;

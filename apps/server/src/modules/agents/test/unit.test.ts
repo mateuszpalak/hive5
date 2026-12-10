@@ -84,7 +84,6 @@ describe('system prompt', () => {
     const style = (p: string) => p.slice(p.indexOf('## Style'));
     expect(style(buildSystemPrompt(basePrompt({ replyLanguage: 'en' })))).toContain('Reply in English, unless the person writes to you in another language: then reply in that language.');
     expect(style(buildSystemPrompt(basePrompt({ replyLanguage: 'pl' })))).toContain('Reply in Polish, unless the person writes to you in another language: then reply in that language.');
-    // no person behind the run (webhook, event) or not threaded: English
     for (const p of [buildSystemPrompt(basePrompt()), buildSystemPrompt(basePrompt({ replyLanguage: null, user: null }))]) {
       expect(style(p)).toContain('Reply in English, unless');
       expect(p).not.toContain('Polish');
@@ -264,9 +263,7 @@ describe('git worktree workspaces', () => {
     expect(info).toMatchObject({ kind: 'worktree', branch: 'hive/task-3', cwd: join(root, 'data', 'workspaces', task.id) });
     expect(await readFile(join(info.cwd, 'README.md'), 'utf8')).toBe('hello');
     expect(git(['rev-parse', '--abbrev-ref', 'HEAD'], info.cwd)).toBe('hive/task-3');
-    // reused on the next run
     expect(await ws.forTask({ task, project: { id: '22222222-2222-2222-2222-222222222222', settings: { repoPath: repo } } })).toMatchObject({ cwd: info.cwd, branch: 'hive/task-3' });
-    // materialised skills don't show up in git status
     await mkdir(join(info.cwd, '.claude/skills/x'), { recursive: true });
     await writeFile(join(info.cwd, '.claude/skills/x/SKILL.md'), 'x');
     expect(git(['status', '--porcelain'], info.cwd)).toBe('');
@@ -303,7 +300,7 @@ describe('git worktree workspaces', () => {
     });
     expect(info.env).toEqual({ HIVE_GIT_TOKEN: 'ghp_secret' });
     const clone = calls.find((c) => c.args[0] === 'clone')!;
-    expect(clone.args.join(' ')).not.toContain('ghp_secret'); // never in the URL
+    expect(clone.args.join(' ')).not.toContain('ghp_secret');
     expect(clone.env?.['GIT_CONFIG_VALUE_0']).toContain(Buffer.from('x-access-token:ghp_secret').toString('base64'));
     const helper = calls.find((c) => c.args[0] === 'config')!;
     expect(helper.args.join(' ')).not.toContain('ghp_secret');
@@ -407,7 +404,6 @@ describe('hive tools', () => {
     const res = (await run('search_code', { query: 'charge', repo: 'payments' })) as { content: { results: { repo?: string }[] } };
     expect(calls['searchCode']![0]).toEqual([expect.objectContaining({ projectId: 'p1', repo: 'payments', query: 'charge' })]);
     expect(res.content.results[0]!.repo).toBe('payments');
-    // an id names its own project
     await run('search_code', { query: 'charge', repo: '11111111-2222-4333-8444-555555555555' });
     expect((calls['searchCode']![1] as unknown[])[0]).not.toHaveProperty('projectId');
     expect(await run('search_code', { query: 'charge', repo: 'nope' })).toMatchObject({ isError: true });
@@ -424,7 +420,6 @@ describe('hive tools', () => {
 
   it('PLQ-610: an agent memory from a DM waits for the person; from a channel it goes to the team', async () => {
     const before = calls['remember']?.length ?? 0;
-    // the shared fixture runs in channel c1: straight to the team, with the run as the source
     expect(await run('remember', { content: 'Deploys go through CI', about: 'agent' })).toEqual({ content: { remembered: { id: 'x', about: 'agent' } } });
     expect(calls['remember']![before]).toEqual([{ orgId: 'org', owner: { kind: 'agent', id: 'agent1' }, content: 'Deploys go through CI', tags: [], projectId: null, sourceRunId: 'r1' }]);
     const inPlace = (channelId: string) =>
@@ -445,7 +440,6 @@ describe('hive tools', () => {
         { orgId: 'org', owner: { kind: 'agent', id: 'agent1' }, content: 'Bob moves to Berlin', tags: [], projectId: 'p9', sourceRunId: 'r2', pendingFor: 'u1' },
       ]);
     }
-    // about=user in a DM is the person's own memory: never pending
     const remember = inPlace('dm1');
     await remember.handler(remember.inputSchema.parse({ content: 'Likes tea' }), { orgId: 'org', actingUserId: 'u1' });
     expect((calls['remember']!.at(-1) as unknown[])[0]).not.toHaveProperty('pendingFor');

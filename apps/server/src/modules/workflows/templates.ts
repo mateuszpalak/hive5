@@ -1,7 +1,6 @@
 import type { WorkflowEdge, WorkflowGraph, WorkflowNode } from '@hive/contracts';
 import { emptyGraph } from './graph.ts';
 
-/** Built-in starting points for the "new workflow" dialog (marketplace content comes from catalog/workflows). */
 export interface WorkflowTemplate {
   id: string;
   name: string;
@@ -137,7 +136,6 @@ const bugfix = chain(
   ],
   { close: { x: 320, y: 2 * DY + DY } },
 );
-// the linear chain connects needs-fix → fix unconditionally; make it the "true" branch
 for (const e of bugfix.edges) if (e.source === 'needs-fix' && e.target === 'fix') Object.assign(e, { condition: 'true', label: 'Yes' });
 
 const prReview = chain([

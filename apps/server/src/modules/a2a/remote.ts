@@ -22,19 +22,15 @@ import * as repo from './repo.ts';
 import type { SecretBox } from './secrets.ts';
 
 export interface RemoteAgentsOptions {
-  /** network access for cards and A2A calls (tests inject an in-process peer) */
   fetch: () => typeof fetch;
   box: SecretBox;
-  /** give up waiting for a remote task after this long (default 30 min) */
   taskTimeoutMs?: number;
-  /** polling interval bounds for non-streaming peers */
   pollMinMs?: number;
   pollMaxMs?: number;
 }
 
 type AuthInput = z.output<typeof createRemoteAgentBodySchema>['auth'];
 
-/** Classify an SDK/transport error into a remote agent status. */
 export function classifyError(err: unknown): { status: RemoteAgentStatus | null; message: string } {
   if (err instanceof CardFetchError) return { status: err.kind, message: err.message };
   if (err instanceof BlockedRequestError) return { status: 'unreachable', message: err.message };
@@ -59,14 +55,12 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', onAbort, { once: true });
   });
 
-/** Accumulates the remote task state from send results, stream events and polls. */
 class TaskTracker {
   state: A2ATaskState = 'submitted';
   taskId: string | null;
   contextId: string | null;
   statusText = '';
   readonly artifacts = new Map<string, Artifact>();
-  /** a direct Message reply (no task) */
   direct = false;
 
   constructor(taskId: string | null, contextId: string | null) {
@@ -159,10 +153,6 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
     }
   };
 
-  /**
-   * Authenticated fetch for a remote agent. `probe.authStatus` records a 401/403 answer: the SDK
-   * turns non-JSON-RPC HTTP errors into generic errors, so the status is kept on the side.
-   */
   const fetchFor = (auth: repo.StoredAuth, cardUrl: string, probe?: { authStatus: number | null }): typeof fetch => {
     let headers: Record<string, string>;
     try {
@@ -170,7 +160,6 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
     } catch {
       throw badRequest(sm('cannotReadSavedSecretRemoteAgent'));
     }
-    // credentials go only to the origin of the card URL the admin registered
     const origin = new URL(cardUrl).origin;
     const base = opts.fetch();
     const withAuth = withHeaders(base, headers);
@@ -202,7 +191,6 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       return repo.getRemoteAgent(ctx.db, id);
     },
 
-    /** Fetch the card (validates URL + credentials) and register the agent. Org admins only. */
     async create(orgId: Id, actingUserId: Id, rawBody: CreateRemoteAgentBody): Promise<RemoteAgent> {
       await assertAdmin(actingUserId, orgId);
       const body = createRemoteAgentBodySchema.parse(rawBody);
@@ -253,7 +241,6 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       if (!updated) throw notFound(sm('remoteAgentNotFound'));
       await emitAgent(updated, 'updated');
       await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'a2a.remote_agent.updated', target: id, data: { fields: Object.keys(body) } });
-      // new credentials → check them right away
       return body.auth ? api.refresh(id, actingUserId) : repo.toPublic(updated);
     },
 
@@ -270,7 +257,6 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       await ctx.audit({ orgId: existing.orgId, actor: { kind: 'user', id: actingUserId }, action: 'a2a.remote_agent.deleted', target: id, data: { name: existing.name } });
     },
 
-    /** Re-fetch the card; stores the new card or the failure status. Any org member may check. */
     async refresh(id: Id, actingUserId: Id): Promise<RemoteAgent> {
       const existing = await repo.getRemoteAgent(ctx.db, id);
       if (!existing) throw notFound(sm('remoteAgentNotFound'));
@@ -374,8 +360,6 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
             const p = ev.payload;
             update(p?.$case === 'statusUpdate' ? messageText(p.value.status?.message) : p?.$case === 'message' ? messageText(p.value) : undefined);
             await persist();
-            // the opening `task` event of a follow-up still carries the previous (input-required)
-            // state, so only status updates / messages end the stream early
             if (p?.$case !== 'task' && isSettled(tracker.state)) break;
           }
         } else {
@@ -385,7 +369,6 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
           update(tracker.statusText);
           await persist();
         }
-        // non-streaming peers (or a stream that ended early): poll until the task settles
         let wait = pollMin;
         while (!tracker.direct && !isSettled(tracker.state) && tracker.taskId) {
           await sleep(wait, signal);
@@ -444,7 +427,6 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       return row;
     },
 
-    /** Cancel a running remote task (acting user or org admin). */
     async cancel(taskId: Id, actingUserId: Id): Promise<RemoteAgentTask> {
       const task = await repo.getRemoteTask(ctx.db, taskId);
       if (!task) throw notFound(sm('remoteAgentTaskNotFound'));
@@ -455,12 +437,10 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       const ctl = running.get(taskId);
       if (ctl) {
         ctl.abort(new Error('Cancelled'));
-        // wait for send() to record the cancellation
         for (let i = 0; i < 100 && running.has(taskId); i++) await new Promise((r) => setTimeout(r, 20));
         return (await repo.getRemoteTask(ctx.db, taskId)) ?? task;
       }
       if (isTerminal(task.state)) return task;
-      // not running in this process (e.g. input-required, or after a restart): ask the peer
       const agent = await repo.getRemoteAgent(ctx.db, task.remoteAgentId);
       if (agent?.cardRaw && task.taskId) {
         try {

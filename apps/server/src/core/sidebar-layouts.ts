@@ -16,17 +16,6 @@ import type { EventBus } from './bus.ts';
 import type { Db } from './db.ts';
 import { writeAudit } from './audit.ts';
 
-/**
- * Idea U8: channel categories and agent groups in the section sidebar (see
- * `packages/contracts/src/sidebar-groups.ts` for the scope rules).
- *
- *   GET   /api/sidebar-layouts/:scope               the effective layout of the signed-in person
- *   PATCH /api/sidebar-layouts/:scope               { groups?, collapsed? } own layout
- *   PUT   /api/sidebar-layouts/:scope/org-default   { groups | null } org default (admin)
- *
- * Every change is sent as `sidebar.layout.changed` (own → the person's devices, default → the org).
- */
-
 interface Row {
   userId: Id | null;
   groups: SidebarGroup[] | null;
@@ -68,7 +57,6 @@ export async function registerSidebarLayoutRoutes(app: FastifyInstance, deps: { 
     const user = auth.user(req);
     const groups = body.groups === undefined ? undefined : body.groups === null ? null : normalizeSidebarGroups(body.groups);
     const collapsed = body.collapsed === undefined ? undefined : [...new Set(body.collapsed)];
-    // a missing field keeps what is stored (only the inserted row takes the defaults)
     await db`
       INSERT INTO sidebar_layouts (org_id, user_id, scope, groups, collapsed, updated_by)
       VALUES (${org.id}, ${user.id}, ${scope}, ${groups ? db.json(groups as never) : null}, ${db.json((collapsed ?? []) as never)}, ${user.id})

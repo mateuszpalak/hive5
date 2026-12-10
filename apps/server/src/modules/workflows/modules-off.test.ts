@@ -5,10 +5,6 @@ import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat } from './test-fakes.ts';
 import type { WorkflowRunView } from './types.ts';
 
-// PLQ-641 (D86): workflows turned off in an org: no new run starts (by hand, from an automation or
-// a task: 404 `module_off`), a run that already runs finishes, the pickers of other modules offer
-// no workflow, and turning it on again starts runs as before.
-
 let t: TestApp;
 let owner: { token: string; id: Id };
 let orgId: Id;
@@ -39,7 +35,6 @@ async function waitFor(runId: Id, pred: (r: WorkflowRunView) => boolean): Promis
 }
 
 const setModule = async (enabled: boolean) => expect((await api('PUT', `/api/orgs/${orgId}/modules/workflows`, { enabled })).statusCode).toBe(200);
-/** a start as an automation's "start workflow" action passes it */
 const automationStart = (workflowId: Id) =>
   t.services.workflows.startRun({ workflowId, orgId, startedBy: { kind: 'system' }, provenance: { kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false } });
 
@@ -52,7 +47,6 @@ beforeAll(async () => {
   orgId = (await t.identity.listOrgs(owner.id))[0]!.id;
   let calls = 0;
   agents.add(agentFixture(orgId, 'slow'), () => {
-    // the first run waits until the test lets it finish (it runs across the switch)
     if (calls++ > 0) return { result: 'ok' };
     return new Promise((resolve) => (release = () => resolve({ result: 'ok' })));
   });
@@ -80,12 +74,9 @@ describe('workflows turned off in an org (PLQ-641, D86)', () => {
     const manual = await api('POST', `/api/workflows/${workflowId}/runs`, {});
     expect(manual.statusCode).toBe(404);
     expect(manual.json<{ error: { code: string } }>().error.code).toBe('module_off');
-    // automations and tasks start through the service: refused with module_off as well
     await expect(automationStart(workflowId)).rejects.toMatchObject({ status: 404, code: 'module_off' });
-    // the tasks picker offers no workflow to start
     expect((await api('GET', '/api/tasks/workflows')).json()).toEqual({ available: false, listable: false, workflows: [] });
 
-    // the run that was already running goes on and finishes
     release();
     const done = await waitFor(runningId, (r) => r.status !== 'running');
     expect(done.status).toBe('succeeded');
@@ -98,7 +89,6 @@ describe('workflows turned off in an org (PLQ-641, D86)', () => {
     const res = await api('POST', `/api/workflows/${workflowId}/runs`, {});
     expect(res.statusCode, res.body).toBe(201);
     expect((await waitFor(res.json<{ run: { id: Id } }>().run.id, (r) => r.status !== 'running')).status).toBe('succeeded');
-    // an automation's start is accepted again (it then waits for the author's device, D60)
     expect((await automationStart(workflowId)).status).not.toBe('failed');
     expect(((await api('GET', '/api/tasks/workflows')).json() as { available: boolean }).available).toBe(true);
   });

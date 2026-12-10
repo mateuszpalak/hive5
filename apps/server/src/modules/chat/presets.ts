@@ -1,12 +1,5 @@
 import { REMINDER_MORNING_HOUR, type ReminderPreset } from '@hive/contracts';
 
-/**
- * Time-zone aware resolution of the "Remind me later" presets (PLAN §15.1 p.2) on the
- * server. The contracts' `reminderPresetTime` works in the local zone of the JS runtime (fine in
- * the browser); the server resolves presets in the person's IANA zone instead, so "tomorrow 9:00"
- * means 9:00 where the person lives, also across DST changes.
- */
-
 export const DEFAULT_REMINDER_TIME_ZONE = 'Europe/Warsaw';
 
 export function isValidTimeZone(tz: string): boolean {
@@ -21,12 +14,11 @@ export function isValidTimeZone(tz: string): boolean {
 
 interface WallClock {
   year: number;
-  month: number; // 1-12
+  month: number;
   day: number;
   hour: number;
   minute: number;
   second: number;
-  /** 0 = Sunday */
   weekday: number;
 }
 
@@ -52,7 +44,6 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
   return f;
 }
 
-/** Wall-clock parts of an instant in a zone. */
 export function wallClock(at: Date, timeZone: string): WallClock {
   const parts: Record<string, string> = {};
   for (const p of formatter(timeZone).formatToParts(at)) parts[p.type] = p.value;
@@ -67,40 +58,25 @@ export function wallClock(at: Date, timeZone: string): WallClock {
   };
 }
 
-/** Offset (ms) of the zone at an instant: wall clock − UTC. */
 function zoneOffset(at: Date, timeZone: string): number {
   const w = wallClock(at, timeZone);
   const asUtc = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
   return asUtc - Math.floor(at.getTime() / 1000) * 1000;
 }
 
-/**
- * The instant at which the wall clock in `timeZone` shows the given local date and time. In a
- * DST gap (the time does not exist) the result is shifted forward by the gap; in an overlap the
- * earlier instant wins.
- */
 export function zonedTime(timeZone: string, year: number, month: number, day: number, hour = 0, minute = 0): Date {
   const guess = Date.UTC(year, month - 1, day, hour, minute);
   let t = guess - zoneOffset(new Date(guess), timeZone);
-  // the offset at the candidate may differ (DST change between the guess and the candidate)
   const offset = zoneOffset(new Date(t), timeZone);
   if (guess - t !== offset) t = guess - offset;
   return new Date(t);
 }
 
-/** Add calendar days to a Y-M-D (pure date arithmetic, no zone). */
 function addDays(year: number, month: number, day: number, days: number): { year: number; month: number; day: number } {
   const d = new Date(Date.UTC(year, month - 1, day + days));
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
 }
 
-/**
- * When a preset fires for someone in `timeZone`:
- * - 20m / 1h / 3h:  relative to now
- * - tomorrow:       tomorrow 9:00 local time
- * - next_week:      next Monday 9:00 local time (a week ahead when today is Monday)
- * Returns null for `custom`.
- */
 export function resolveReminderPreset(preset: ReminderPreset, now: Date = new Date(), timeZone: string = DEFAULT_REMINDER_TIME_ZONE): Date | null {
   const tz = isValidTimeZone(timeZone) ? timeZone : DEFAULT_REMINDER_TIME_ZONE;
   switch (preset) {

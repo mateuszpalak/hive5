@@ -31,12 +31,9 @@ export function slugify(input: string): string {
 }
 
 export interface EnsuredMembership {
-  /** the user's first org and their role in it */
   org: Org;
   role: OrgRole;
-  /** true when this call created the org (first user of the server) */
   created: boolean;
-  /** memberships this call created (accepted invites, allowlist join) */
   joined: OrgMember[];
 }
 
@@ -47,14 +44,12 @@ export interface UpsertUserInput {
   googleSub?: string | null;
 }
 
-/** an expired status reads as none (F11): no sweep needed */
 const LIVE_STATUS = (t: string) =>
   `CASE WHEN ${t}status_expires_at <= now() THEN NULL ELSE ${t}status_emoji END AS status_emoji, ` +
   `CASE WHEN ${t}status_expires_at <= now() THEN '' ELSE ${t}status_text END AS status_text, ` +
   `CASE WHEN ${t}status_expires_at <= now() THEN NULL ELSE ${t}status_expires_at END AS status_expires_at`;
 const USER_COLS = `id, email, name, avatar_url, created_at, title, timezone, ${LIVE_STATUS('')}, avatar_custom`;
 
-/** PATCH /api/me/profile (validated by updateProfileBodySchema) */
 export interface ProfilePatch {
   name?: string;
   title?: string;
@@ -65,7 +60,6 @@ export interface ProfilePatch {
   avatarEmoji?: string | null;
 }
 
-/** Identity & org membership queries shared by auth and core routes. */
 export class Identity {
   readonly #db: Db;
   readonly #orgName: string;
@@ -104,14 +98,6 @@ export class Identity {
     });
   }
 
-  /**
-   * Make sure the user belongs to an org (PLQ-477). Valid pending invites for the user's e-mail are
-   * accepted first: the user joins each inviting org with the invited role. Without an invite and
-   * without a membership, `allowFallback` (the e-mail is on the server allowlist, or dev login)
-   * decides: the very first user creates the org and becomes its owner, later users join the
-   * oldest org as members, unless an admin removed them from it. Returns null when the user may
-   * not join any org. `joined` lists the memberships this call created.
-   */
   async ensureMembership(userId: Id, opts: { allowFallback: boolean }): Promise<EnsuredMembership | null> {
     return this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(${FIRST_USER_LOCK})`;
@@ -156,23 +142,16 @@ export class Identity {
     });
   }
 
-  /** PLQ-523: true once any account exists (the server is set up). */
   async hasUsers(): Promise<boolean> {
     const [row] = await this.#db<{ any: boolean }[]>`SELECT EXISTS (SELECT 1 FROM users) AS any`;
     return Boolean(row?.any);
   }
 
-  /** PLQ-523: true when at least one active account can sign in with a password. */
   async passwordLoginAvailable(): Promise<boolean> {
     const [row] = await this.#db<{ any: boolean }[]>`SELECT EXISTS (SELECT 1 FROM users WHERE password_hash IS NOT NULL AND disabled_at IS NULL) AS any`;
     return Boolean(row?.any);
   }
 
-  /**
-   * PLQ-523 (D50): create the first account of the server with a password, the org and the
-   * account's `owner` membership, in one transaction under the same lock as the first Google
-   * login. Returns null (nothing written) when any account already exists.
-   */
   async createFirstAdmin(input: { email: string; name: string; passwordHash: string }): Promise<{ user: User; membership: EnsuredMembership } | null> {
     const email = input.email.trim().toLowerCase();
     return this.#db.begin(async (tx) => {
@@ -193,7 +172,6 @@ export class Identity {
     });
   }
 
-  /** PLQ-523: the password hash of an active account with this e-mail (null: no account, disabled, or no password). */
   async passwordCredentials(email: string): Promise<{ userId: Id; passwordHash: string } | null> {
     const [row] = await this.#db<{ id: Id; passwordHash: string }[]>`
       SELECT id, password_hash FROM users
@@ -201,15 +179,10 @@ export class Identity {
     return row ? { userId: row.id, passwordHash: row.passwordHash } : null;
   }
 
-  /** PLQ-523: record a successful password login. */
   async touchLogin(userId: Id): Promise<void> {
     await this.#db`UPDATE users SET last_login_at = now() WHERE id = ${userId}`;
   }
 
-  /**
-   * PLQ-477: remove a person from an org and remember it (the allowlist fallback does not add them
-   * back). Returns the number of orgs they still belong to, or null when they were not a member.
-   */
   async removeMember(orgId: Id, userId: Id, removedBy: Id): Promise<{ remainingOrgs: number } | null> {
     return this.#db.begin(async (tx) => {
       const rows = await tx`DELETE FROM org_members WHERE org_id = ${orgId} AND user_id = ${userId} RETURNING user_id`;
@@ -253,11 +226,9 @@ export class Identity {
     return rows.map(({ orgId: o, userId, role, joinedAt, ...u }) => ({ orgId: o, userId, role, joinedAt, user: { id: userId, ...u } }));
   }
 
-  /** Apply a profile patch (fields left out stay as they are). */
   async updateProfile(userId: Id, patch: ProfilePatch): Promise<User | null> {
     const has = (k: keyof ProfilePatch) => Object.prototype.hasOwnProperty.call(patch, k);
     const db = this.#db;
-    // a new status without an expiry lasts until changed: an old expiry must not cut it short
     const newStatus = (has('statusText') || has('statusEmoji')) && !has('statusExpiresAt');
     const [u] = await db<User[]>`
       UPDATE users SET
@@ -280,10 +251,6 @@ export class Identity {
     return row?.settings ?? {};
   }
 
-  /**
-   * PLQ-485 (D42): the language the server writes to this person in (notifications, seeded names):
-   * `UserSettings.locale` through `serverLocaleOf`; English without a person or when unreadable.
-   */
   async localeOf(userId: Id | null | undefined): Promise<ServerLocale> {
     if (!userId) return 'en';
     try {
@@ -293,13 +260,6 @@ export class Identity {
     }
   }
 
-  /**
-   * Shallow-merge settings; keys set to null are removed. Retired keys are dropped from every write
-   * (PLQ-460: `dashboard.projectId`, the dashboard's old project filter; the top bar is the only
-   * project context, D36), so an older client cannot store them again. The merge is shallow, so
-   * dropping the key from the patch is enough (migration 025 removed it from stored settings). It is
-   * done here and not with jsonb `#-`, which fails when `dashboard` is an array.
-   */
   async updateSettings(userId: Id, rawPatch: Record<string, unknown>): Promise<UserSettings> {
     const patch = dropRetiredSettings(rawPatch);
     const [row] = await this.#db<{ settings: UserSettings }[]>`
@@ -324,12 +284,10 @@ export class Identity {
     return p ?? null;
   }
 
-  /** PLQ-451 (D36): the project's repositories, primary first, then by position. */
   async listProjectRepos(projectId: Id, db: Queryable = this.#db): Promise<ProjectRepo[]> {
     return listProjectRepos(db, projectId);
   }
 
-  /** Every repository of the org's active (not archived) projects. */
   async listOrgRepos(orgId: Id, db: Queryable = this.#db): Promise<ProjectRepo[]> {
     return listOrgRepos(db, orgId);
   }
@@ -339,10 +297,6 @@ export class Identity {
     return r ?? null;
   }
 
-  /**
-   * The repository with this GitHub name (owner/name, case-insensitive) in the org's active
-   * projects; a primary repository wins over an extra one, then the oldest project.
-   */
   async findRepoByGithub(orgId: Id, githubRepo: string): Promise<ProjectRepo | null> {
     const [r] = await this.#db.unsafe<ProjectRepo[]>(
       `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
@@ -353,11 +307,6 @@ export class Identity {
     return r ?? null;
   }
 
-  /**
-   * PLQ-457: the repositories with this GitHub name (case-insensitive) in the org's active
-   * projects, primary repositories first, then the oldest project. Usually one; a GitHub
-   * repository may be listed in several projects.
-   */
   async findReposByGithub(orgId: Id, githubRepo: string): Promise<ProjectRepo[]> {
     return this.#db.unsafe<ProjectRepo[]>(
       `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
@@ -367,7 +316,6 @@ export class Identity {
     );
   }
 
-  /** PLQ-457: the repositories with this Sentry project slug (case-insensitive), same order. */
   async findReposBySentry(orgId: Id, sentryProject: string): Promise<ProjectRepo[]> {
     return this.#db.unsafe<ProjectRepo[]>(
       `SELECT r.${REPO_COLS.split(', ').join(', r.')} FROM project_repos r JOIN projects p ON p.id = r.project_id
@@ -378,7 +326,6 @@ export class Identity {
   }
 }
 
-/** PLQ-460: `dashboard.projectId` is retired; drop it from a settings patch, keep everything else. */
 function dropRetiredSettings(patch: Record<string, unknown>): Record<string, unknown> {
   const dashboard = patch.dashboard;
   if (!dashboard || typeof dashboard !== 'object' || Array.isArray(dashboard) || !('projectId' in dashboard)) return patch;

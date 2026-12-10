@@ -6,17 +6,14 @@ import { buildCanvasTools } from './tools.ts';
 import type { CanvasPublishResult, CanvasRow, RevisionRow } from './types.ts';
 import './types.ts';
 
-/** Revisions kept per canvas (older ones are pruned on write). */
 export const CANVAS_REVISIONS_KEPT = 500;
 
 export type CanvasServiceImpl = CanvasService &
   Required<Pick<CanvasService, 'append' | 'restore' | 'listRevisions' | 'getRevision'>> & {
-    /** channel (non-DM) of the org, or 404 */
     channelOf(channelId: Id, orgId?: Id): Promise<Channel>;
     assertRead(userId: Id, channelId: Id, orgId?: Id): Promise<Channel>;
     assertWrite(userId: Id, channelId: Id, orgId?: Id): Promise<Channel>;
     canWrite(userId: Id, channelId: Id): Promise<boolean>;
-    /** PLQ-640 (D86): the canvas module is on in the org (the module switch, not the preview flag) */
     orgEnabled(orgId: Id): Promise<boolean>;
     publish(channelId: Id, input: { scope?: 'org' | 'project'; title?: string }, user: { id: Id }): Promise<CanvasPublishResult>;
   };
@@ -88,7 +85,6 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
     return channel;
   }
 
-  /** existing row or a fresh revision-0 row (created lazily; races resolved by the UNIQUE key) */
   async function ensureRow(channel: Channel, q: Queryable = db): Promise<CanvasRow> {
     const [existing] = await q<CanvasRow[]>`SELECT * FROM canvas_documents WHERE channel_id = ${channel.id}`;
     if (existing) return existing;
@@ -105,10 +101,6 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
     await bus.emit('canvas.updated', { canvas }, { audience });
   }
 
-  /**
-   * The single write path: lock the row, compare revisions, store the new revision. `compute`
-   * gets the locked current row and returns the new content (null = nothing to change).
-   */
   async function write(
     channel: Channel,
     actor: Actor,
@@ -232,9 +224,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
     async publish(channelId, input, user) {
       const knowledge = ctx.services.optional('knowledge');
       if (!knowledge) throw new HttpError(503, 'knowledge_unavailable', sm('knowledgeBaseNotAvailableServer'));
-      // publishing writes into the knowledge base: at least the right to edit the document (not archived)
       const channel = await assertWrite(user.id, channelId);
-      // PLQ-640 (D86): the knowledge module may be off in the org
       if ((await ctx.services.optional('modules')?.offIds(channel.orgId))?.includes('knowledge')) {
         throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'knowledge' }), { module: 'knowledge' });
       }
@@ -244,8 +234,6 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       const usable = existing && existing.scope.orgId === channel.orgId ? existing : null;
 
       const kind = input.scope ?? (usable ? (usable.scope.kind === 'project' ? 'project' : 'org') : channel.projectId ? 'project' : 'org');
-      // a private channel's document becomes readable for the whole org (or project); only the
-      // channel owner or an admin decides that
       if (
         channel.kind === 'private' &&
         !(await chat()
@@ -254,8 +242,6 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       ) {
         throw forbidden(sm('documentPrivateChannelPublishedChannelOwner'));
       }
-      // republishing overwrites the published document: `knowledge.write` (author = the caller)
-      // re-checks that the caller may edit it and refuses otherwise
       let scope: KnowledgeScope;
       if (kind === 'project') {
         const projectId = usable?.scope.kind === 'project' ? usable.scope.projectId : channel.projectId;

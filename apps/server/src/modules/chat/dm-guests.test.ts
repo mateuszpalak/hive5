@@ -6,11 +6,6 @@ import { answersAsGuest, asksPlanFirst, buildAgentPrompt, runWhereOf } from './a
 import { mentionMarkup } from './mentions.ts';
 import type { ChannelSummary } from './types.ts';
 
-/**
- * A 1:1 DM stays a 1:1: an agent @mentioned in a private conversation it is not part of answers
- * that turn as a guest (labelled, paid by the sender, private to the DM) and does not join.
- */
-
 let t: TestApp;
 let ala: { token: string; id: string };
 let bob: { token: string; id: string };
@@ -46,7 +41,6 @@ const members = async (token: string, channelId: string) =>
 const messages = async (token: string, channelId: string, conversation?: string) =>
   (await api<{ messages: Message[] }>('GET', `/channels/${channelId}/messages${conversation ? `?conversation=${conversation}` : ''}`, token)).body.messages;
 
-/** post and wait until every agent reply it triggered has finished */
 async function postAndSettle(token: string, channelId: string, body: string, replies: number, extra: Record<string, unknown> = {}) {
   let seen = 0;
   const all = new Promise<void>((resolve) => {
@@ -133,11 +127,9 @@ describe('guest agents in private conversations', () => {
     runs.length = 0;
     const trigger = await postAndSettle(ala.token, dm.id, `${atB} what do you think?`, 2);
 
-    // A (the DM's agent) and B (mentioned) both answered, both on Ala's account
     expect(runs.map((r) => r.agentId).sort()).toEqual([A_ID, B_ID].sort());
     expect(runs.every((r) => r.options.actingUserId === ala.id)).toBe(true);
     const bRun = runs.find((r) => r.agentId === B_ID)!;
-    // the guest's run belongs to this DM (private: admins see usage only, PLQ-414)
     expect(bRun.options.context).toMatchObject({ channelId: dm.id, conversationKey: `chat:${dm.id}:main` });
     expect(bRun.options.prompt).toContain('as a guest');
     expect(runs.find((r) => r.agentId === A_ID)!.options.prompt).not.toContain('as a guest');
@@ -148,17 +140,14 @@ describe('guest agents in private conversations', () => {
     const hostReply = list.find((m) => m.author.kind === 'agent' && m.author.id === A_ID)!;
     expect(hostReply.metadata['guest']).toBeUndefined();
 
-    // B did not join: members, kind and key are unchanged
     expect(await members(ala.token, dm.id)).toEqual([`agent:${A_ID}`, `user:${ala.id}`].sort());
     const after = (await api<{ channel: ChannelSummary }>('GET', `/channels/${dm.id}`, ala.token)).body.channel;
     expect(after.kind).toBe('dm');
 
-    // the next message is again only for A
     runs.length = 0;
     await postAndSettle(ala.token, dm.id, 'and now only to you', 1);
     expect(runs.map((r) => r.agentId)).toEqual([A_ID]);
 
-    // "Send a message" to A still opens this very 1:1; a 1:1 with B is its own conversation
     expect((await openDm(ala.token, [{ kind: 'agent', id: A_ID }])).id).toBe(dm.id);
     const withB = await openDm(ala.token, [{ kind: 'agent', id: B_ID }]);
     expect(withB.id).not.toBe(dm.id);
@@ -185,7 +174,6 @@ describe('guest agents in private conversations', () => {
     const reply = (await messages(ala.token, dm.id)).find((m) => m.author.id === B_ID)!;
     expect(reply.metadata).toMatchObject({ guest: true, invitedBy: bob.id, payerId: bob.id });
     expect(await members(ala.token, dm.id)).toEqual([`user:${ala.id}`, `user:${bob.id}`].sort());
-    // a plain message afterwards does not wake the agent
     runs.length = 0;
     await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'thanks' });
     await t.bus.idle();
@@ -200,7 +188,6 @@ describe('guest agents in private conversations', () => {
     ]);
     expect(group.kind).toBe('group_dm');
     expect(group.id).not.toBe(dm.id);
-    // in the group B is a member (group DMs: agents answer when mentioned); not a guest
     runs.length = 0;
     await postAndSettle(ala.token, group.id, `${atB} hi`, 1);
     expect(runs.map((r) => r.agentId)).toEqual([B_ID]);
@@ -223,13 +210,10 @@ describe('guest agents in private conversations', () => {
 describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.sql)', () => {
   it('turns them into the group DM they look like and frees the 1:1', async () => {
     const repair = await readFile(new URL('./migrations/107_chat_dm_mention_guests.sql', import.meta.url), 'utf8');
-    // the old behaviour: Bob's 1:1 with A, B joined by a mention: still `dm` under the 1:1 key
     const polluted = await openDm(bob.token, [{ kind: 'agent', id: A_ID }]);
     await t.db`INSERT INTO chat_channel_members (channel_id, member_kind, member_id) VALUES (${polluted.id}, 'agent', ${B_ID})`;
-    // …and a people-only 1:1 where the agent joined
     const people = await openDm(bob.token, [{ kind: 'user', id: ala.id }]);
     await t.db`INSERT INTO chat_channel_members (channel_id, member_kind, member_id) VALUES (${people.id}, 'agent', ${B_ID})`;
-    // a group DM someone left (members ⊂ key) is not touched
     const cid = await t.login('cid@example.com', 'Cid');
     const left = await openDm(bob.token, [
       { kind: 'user', id: ala.id },
@@ -240,13 +224,12 @@ describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.
     const historyBefore = (await messages(bob.token, polluted.id)).length;
 
     await t.db.unsafe(repair);
-    await t.db.unsafe(repair); // idempotent
+    await t.db.unsafe(repair);
 
     const fixed = (await api<{ channel: ChannelSummary }>('GET', `/channels/${polluted.id}`, bob.token)).body.channel;
     expect(fixed.kind).toBe('group_dm');
     expect(await members(bob.token, polluted.id)).toEqual([`agent:${A_ID}`, `agent:${B_ID}`, `user:${bob.id}`].sort());
     expect((await messages(bob.token, polluted.id)).length).toBe(historyBefore);
-    // "Send a message" to A now opens a fresh 1:1; the 3-way one is what "A + B" resolves to
     const fresh = await openDm(bob.token, [{ kind: 'agent', id: A_ID }]);
     expect(fresh.id).not.toBe(polluted.id);
     expect(fresh.kind).toBe('dm');
@@ -289,7 +272,6 @@ describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.
       ).id,
     ).toBe(group.id);
     expect((await openDm(dave.token, [{ kind: 'agent', id: A_ID }])).id).not.toBe(polluted.id);
-    // still in Dave's list
     const mine = (await api<{ channels: ChannelSummary[] }>('GET', '/channels', dave.token)).body.channels.map((c) => c.id);
     expect(mine).toEqual(expect.arrayContaining([polluted.id, group.id]));
   });

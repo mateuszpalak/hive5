@@ -1,10 +1,5 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
-/**
- * Credentials of remote A2A agents are stored as `{ "$enc": "v1.<iv>.<tag>.<ciphertext>" }`
- * (AES-256-GCM, key derived from SESSION_SECRET with HKDF, module-specific info string) and are
- * never returned by the API. Rotating SESSION_SECRET makes them unreadable (enter them again).
- */
 export interface Encrypted {
   $enc: string;
 }

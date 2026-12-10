@@ -5,12 +5,6 @@ import { basename, join } from 'node:path';
 import type { Db } from './db.ts';
 import type { Logger } from './logger.ts';
 
-/**
- * Migration numbering ranges. A migration file is `NNN_<module>_<description>.sql`
- * (e.g. `100_chat_init.sql`). Files are applied once, in global numeric order across all modules.
- * All pending migrations run in ONE transaction (all-or-nothing, so no CREATE INDEX CONCURRENTLY),
- * each inside a savepoint. Applied files are immutable (checksum verified).
- */
 export const MIGRATION_RANGES: Record<string, [number, number]> = {
   core: [0, 99],
   chat: [100, 199],
@@ -21,7 +15,6 @@ export const MIGRATION_RANGES: Record<string, [number, number]> = {
   automations: [600, 699],
   knowledge: [700, 799],
 };
-/** Modules without a reserved range must use 800-999. */
 export const EXTRA_RANGE: [number, number] = [800, 999];
 
 const FILE_RE = /^(\d{3})_([a-z0-9]+)_([a-z0-9_-]+)\.sql$/;
@@ -69,7 +62,6 @@ async function readDirMigrations(dir: string, owner: string): Promise<MigrationF
   return out;
 }
 
-/** Collect core migrations + `<modulesDir>/<module>/migrations/*.sql` in global order. */
 export async function collectMigrations(opts: { coreDir: string; modulesDir: string }): Promise<MigrationFile[]> {
   const all = await readDirMigrations(opts.coreDir, 'core');
   if (existsSync(opts.modulesDir)) {
@@ -87,7 +79,7 @@ export async function collectMigrations(opts: { coreDir: string; modulesDir: str
   return all.sort((a, b) => a.number - b.number);
 }
 
-const LOCK_KEY = 4_829_117; // arbitrary, stable advisory lock id
+const LOCK_KEY = 4_829_117;
 
 export interface MigrateResult {
   applied: string[];
@@ -105,7 +97,6 @@ export async function runMigrations(db: Db, migrations: MigrationFile[], log?: L
   const applied: string[] = [];
   let skipped = 0;
   await db.begin(async (tx) => {
-    // Serialize concurrent runners (several server instances / tests) for the whole run.
     await tx`SELECT pg_advisory_xact_lock(${LOCK_KEY})`;
     const rows = await tx<{ id: string; checksum: string }[]>`SELECT id, checksum FROM schema_migrations`;
     const done = new Map(rows.map((r) => [r.id, r.checksum]));

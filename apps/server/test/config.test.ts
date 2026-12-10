@@ -22,7 +22,6 @@ describe('database URL', () => {
   it('assembles the URL from HIVE_DATABASE_HOST and a password from the secrets file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'hive-cfg-'));
     const file = join(dir, 'secrets.env');
-    // the file's DATABASE_URL points at the host port; it must be ignored with HIVE_DATABASE_HOST
     writeFileSync(file, `POSTGRES_PASSWORD=0123456789abcdef0123\nDATABASE_URL=postgres://hive:old@127.0.0.1:5442/hive\nSESSION_SECRET=${prodSecret}\n`);
     const config = loadConfig({ NODE_ENV: 'production', HIVE_SECRETS_FILE: file, HIVE_DATABASE_HOST: 'hive-postgres:5432', DATABASE_URL: '' });
     expect(config.databaseUrl).toBe('postgres://hive:0123456789abcdef0123@hive-postgres:5432/hive');
@@ -82,7 +81,6 @@ describe('module settings (PLQ-530)', () => {
 
   it('parses the values like the modules did', () => {
     const m = (env: Record<string, string>) => loadConfig(env).modules;
-    // switches turn off only on exactly '0'
     expect(m({ HIVE_TEAM_BACKGROUND: '0', HIVE_AUTOMATIONS_BACKGROUND: 'false', HIVE_LIMIT_PAUSE: '0', HIVE_LIMIT_PAUSE_SWEEP: '0' })).toMatchObject({
       teamBackground: false,
       automationsBackground: true,

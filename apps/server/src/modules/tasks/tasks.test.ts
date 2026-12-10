@@ -189,7 +189,6 @@ describe('tasks', () => {
     expect(detail.activity.find((a) => a.kind === 'status_changed')!.data).toMatchObject({ from: 'backlog', to: 'in_progress', toName: 'In progress' });
     expect(detail.activity[1]!.actor).toEqual({ kind: 'user', id: member.id });
 
-    // no-op patch: no new activity
     await api('PATCH', `/${task.id}`, { status: 'in_progress' });
     const again = (await api('GET', `/${task.id}/activity`)).json() as { activity: TaskActivity[] };
     expect(again.activity).toHaveLength(5);
@@ -260,7 +259,6 @@ describe('tasks', () => {
         })
       ).statusCode,
     ).toBe(400);
-    // restore the default flow used by later tests
     await api('PUT', `/projects/${projectId}/columns`, {
       columns: [
         { key: 'backlog', name: 'Backlog' },
@@ -295,7 +293,6 @@ describe('tasks', () => {
     expect(task.context.conversation).toMatchObject({ channelId, messageId: rootMessageId, threadId: rootMessageId });
     expect(task.context.conversation!.transcript).toContain('error 500');
     expect(task.links).toEqual([{ kind: 'message', channelId, messageId: rootMessageId }]);
-    // not a member of the channel
     expect((await api('POST', '/from-conversation', { projectId, messageId: rootMessageId }, member.token)).statusCode).toBe(403);
   });
 
@@ -327,7 +324,6 @@ describe('tasks', () => {
       expect((d.task.context['agentRuns'] as { status: string }[])[0]!.status).toBe('succeeded');
       expect(d.activity.map((a) => a.kind)).toEqual(expect.arrayContaining(['agent_run_started', 'agent_run_finished']));
     });
-    // the bus fallback is idempotent
     await t.bus.emit('agent.run.finished', { runId, agentId, status: 'succeeded', result: 'Fixed in PR #12', error: null });
     await t.bus.idle();
     const d = (await api('GET', `/${task.id}`)).json() as { comments: TaskComment[] };
@@ -358,7 +354,6 @@ describe('tasks', () => {
     const provenance = { kind: 'webhook' as const, sourceId: 'sentry:1', onBehalfOfOwner: false };
     const task = await t.services.tasks.createTask({ orgId, projectId, title: 'From a webhook', startWorkflowId: workflowId, startWorkflowProvenance: provenance }, { kind: 'user', id: owner.id });
     expect(startRun).toHaveBeenCalledWith(expect.objectContaining({ workflowId, taskId: task.id, provenance }));
-    // without it the workflow derives the cause from `startedBy`
     startRun.mockClear();
     await t.services.tasks.createTask({ orgId, projectId, title: 'By hand', startWorkflowId: workflowId }, { kind: 'user', id: owner.id });
     expect(startRun.mock.calls[0]![0]).not.toHaveProperty('provenance');

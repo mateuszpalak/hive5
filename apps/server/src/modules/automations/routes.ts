@@ -28,7 +28,6 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
   const member = { preHandler: auth.requireOrgRole('member') };
   const admin = { preHandler: auth.requireOrgRole('admin') };
 
-  /** trigger payloads and step outputs may contain data only the owner could see */
   const canSeeRuns = (automation: { ownerId: Id }, userId: Id, role: string) => automation.ownerId === userId || roleAtLeast(role as OrgRole, 'admin');
   const redact = <T extends { triggerPayload: JsonObject; output: JsonObject | null; steps: unknown[] }>(run: T): T => ({
     ...run,
@@ -56,13 +55,11 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     return reply.status(201).send({ automation });
   });
 
-  /** Everything the editor needs for its pickers. Missing modules degrade to empty lists (null = unknown). */
   app.get('/options', member, async (req) => {
     const org = auth.org(req);
     const services = ctx.services;
     const agentsSvc = services.optional('agents');
     const workflowsSvc = services.optional('workflows');
-    // PLQ-641 (D86): workflows turned off in the org: no workflow to start (empty, not "unknown")
     const workflowsOff = Boolean((await services.optional('modules')?.offIds(org.id))?.includes('workflows'));
     const chatSvc = services.optional('chat');
     const agents = await optionalList(agentsSvc ? () => agentsSvc.listAgents(org.id) : undefined);
@@ -90,7 +87,6 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     };
   });
 
-  /** Preview a schedule: next fire times or a validation error. */
   app.post('/schedule-preview', member, async (req) => {
     const body = z.object({ preset: schedulePresetSchema, cron: z.string().max(120).optional(), timezone: z.string().max(64).optional() }).parse(req.body);
     let trigger;
@@ -111,7 +107,6 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     return { automation, poll: poll ? toPollState(poll) : null };
   });
 
-  /** Poll trigger: poll right now ("Check now"). */
   app.post('/:id/poll', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -173,7 +168,6 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
   app.get('/integrations', member, async (req) => {
     const org = auth.org(req);
     const list = await integrations.list(org.id);
-    // members see status only; settings/webhook URLs are for admins
     if (org.role === 'member') return { integrations: list.map((i) => ({ ...i, settings: {}, webhookUrl: '' })) };
     return { integrations: list };
   });
@@ -201,7 +195,6 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     return reply.status(204).send();
   });
 
-  /** Integration-wide polling (no public webhook URL needed): enable + interval. */
   app.put('/integrations/:slug/polling', admin, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);

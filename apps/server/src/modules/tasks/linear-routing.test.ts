@@ -35,13 +35,9 @@ describe('linear routing (PLQ-456, D36)', () => {
 
   it('lets the Linear project, then a label mapping decide when a team serves several projects', () => {
     const boards = [board('b-web', 'p-web', 'ENG'), board('b-plat', 'p-plat', 'eng')];
-    // ambiguous team, nothing else: not guessed
     expect(routeIssue(fields(), {}, projects, boards)).toBeNull();
-    // the Linear project linked in project settings decides; the board is that project's team board
     expect(routeIssue(fields({ linearProjectId: 'lp-plat' }), {}, projects, boards)).toEqual({ projectId: 'p-plat', boardId: 'b-plat', via: 'linear_project' });
-    // a mapping (label or project, resolved by the plugin) wins over everything else
     expect(routeIssue(fields({ linearProjectId: 'lp-plat', mappedProjectRefs: ['web'] }), {}, projects, boards)).toEqual({ projectId: 'p-web', boardId: 'b-web', via: 'mapping' });
-    // the fallback (defaultProject) decides last
     expect(routeIssue(fields({ fallbackProjectRefs: ['platforma'] }), {}, projects, boards)).toEqual({ projectId: 'p-plat', boardId: 'b-plat', via: 'fallback' });
   });
 
@@ -49,9 +45,7 @@ describe('linear routing (PLQ-456, D36)', () => {
     const boards = [board('b-main', 'p-plat', null, 'glowna'), { ...board('b-pay', 'p-plat', null, 'platnosci'), name: 'Płatności' }];
     expect(routeIssue(fields({ mappedProjectRefs: ['platforma/platnosci'] }), {}, projects, boards)).toMatchObject({ projectId: 'p-plat', boardId: 'b-pay' });
     expect(routeIssue(fields({ mappedProjectRefs: ['platforma/płatności'] }), {}, projects, boards)).toMatchObject({ boardId: 'b-pay' });
-    // unknown board → the project, its default board
     expect(routeIssue(fields({ mappedProjectRefs: ['platforma/nie-ma'] }), {}, projects, boards)).toMatchObject({ projectId: 'p-plat', boardId: null });
-    // unknown project → next rule
     expect(routeIssue(fields({ mappedProjectRefs: ['nie-ma'], fallbackProjectRefs: ['web'] }), {}, projects, boards)).toMatchObject({ projectId: 'p-web', via: 'fallback' });
   });
 
@@ -70,7 +64,6 @@ describe('linear routing (PLQ-456, D36)', () => {
     const legacy = { projectRefs: ['web', 'api', 'ops'], teamId: null, teamKey: null, linearProjectId: null };
     expect(splitRefs(legacy, { projectMapping: 'Website => web, * => api', defaultProject: 'ops' })).toEqual({ mapped: ['web'], fallback: ['api', 'ops'] });
     expect(splitRefs({ ...legacy, mappedProjectRefs: ['a'], fallbackProjectRefs: ['b'] }, {})).toEqual({ mapped: ['a'], fallback: ['b'] });
-    // with a legacy plugin a board linked to the team beats defaultProject
     const boards = [board('b-plat', 'p-plat', 'ENG')];
     expect(routeIssue({ projectRefs: ['web'], teamId: TEAM, teamKey: 'ENG', linearProjectId: null }, { defaultProject: 'web' }, projects, boards)).toMatchObject({
       projectId: 'p-plat',

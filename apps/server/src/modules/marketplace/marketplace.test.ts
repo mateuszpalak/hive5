@@ -67,7 +67,6 @@ beforeAll(async () => {
     changelog: [{ version: '1.0.0', notes: 'First version' }],
   });
   await fx.item('agent', 'needs-codex', '1.0.0', { dependencies: { apps: ['codex'] } });
-  // D74 fixtures: a member installs these; a provider stays admin only
   await fx.item('skill', 'meeting-notes', '1.0.0');
   await fx.item('app', 'llm-x', '0.1.0', { kind: 'provider', provider: {} });
   await fx.item('agent', 'needs-llm-x', '1.0.0', { dependencies: { apps: ['llm-x'] } });
@@ -89,7 +88,6 @@ beforeAll(async () => {
   );
 
   t = await createTestApp({ modules: ['marketplace'], env: { HIVE_CATALOG_DIR: fx.catalogDir, HIVE_PLUGINS_DIR: fx.pluginsDir } });
-  // only emitTrigger is used by the marketplace (other methods belong to the automations module)
   const automations: Pick<AutomationsService, 'emitTrigger'> = {
     async emitTrigger(input) {
       triggers.push(input);
@@ -145,7 +143,6 @@ describe('installations', () => {
   it('only signed-in organization members can install (D74: members, not only admins)', async () => {
     const anonymous = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', payload: { kind: 'skill', slug: 'perf-review' } });
     expect(anonymous.statusCode).toBe(401);
-    // the member path itself is covered in "D74: members install and manage their own installations"
   });
 
   it('plans and installs an agent with its skills and apps', async () => {
@@ -237,7 +234,6 @@ describe('installations', () => {
     expect(blocked.statusCode).toBe(409);
     expect((blocked.json() as { error: { message: string } }).error.message).toContain('Code Reviewer');
 
-    // explicitly installed skill survives the autoremove
     await t.app.inject({ method: 'POST', url: '/api/marketplace/installations', headers: h(owner.token), payload: { kind: 'skill', slug: 'review-checklist' } });
     const res = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/installations/agent/code-reviewer', headers: h(owner.token) });
     expect(res.statusCode).toBe(200);
@@ -446,7 +442,6 @@ describe('D74: members install and manage their own installations', () => {
     expect(read.statusCode).toBe(403);
     const write = await t.app.inject({ method: 'PATCH', url: '/api/marketplace/installations/app/gh', headers: h(member.token), payload: { settings: { token: 'x' } } });
     expect(write.statusCode).toBe(403);
-    // gh was reinstalled without settings after the uninstall above; the refused write stored nothing
     expect((await t.services.marketplace.getAppSettings({ orgId, slug: 'gh' }))?.['token']).toBeUndefined();
   });
 
@@ -468,7 +463,6 @@ describe('D74: members install and manage their own installations', () => {
   });
 
   it('a member cannot force-uninstall an item that other installed items still use', async () => {
-    // code-reviewer@1.1.0 (installed by the owner) needs perf-review; make the member its installer
     await t.db`UPDATE installations SET installed_by = ${member.user.id} WHERE org_id = ${orgId} AND kind = 'skill' AND slug = 'perf-review'`;
     const forced = await t.app.inject({ method: 'DELETE', url: '/api/marketplace/installations/skill/perf-review?force=1', headers: h(member.token) });
     expect(forced.statusCode).toBe(403);

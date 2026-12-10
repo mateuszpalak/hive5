@@ -22,13 +22,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { ReviewGit } from '../review-git.ts';
 
-/**
- * PLQ-572 (D60 i1; D28, D52, D57): result reviews of device runs. The fake device below speaks
- * /ws/runner v2 with feature `result_snapshots` and answers `review.git` the way Hive5 Core does,
- * with the server's own git plumbing on a local repository (the Rust side is covered by
- * `crates/hive5-core/tests/runner.rs` and `src/review_git.rs`).
- */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -62,7 +55,6 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 
 const local = new ReviewGit();
 
-/** what Hive5 Core answers to `review.git` (crates/hive5-core/src/review_git.rs), for the test repository */
 async function answer(req: DeviceReviewRequest): Promise<unknown> {
   const { cwd } = req;
   switch (req.op) {
@@ -105,7 +97,6 @@ async function answer(req: DeviceReviewRequest): Promise<unknown> {
   }
 }
 
-/** A protocol v2 device with `result_snapshots`. `evil` answers every request with garbage. */
 class Device {
   readonly messages: RunnerServerMessage[] = [];
   readonly asked: DeviceReviewRequest[] = [];
@@ -187,7 +178,6 @@ async function deviceAgent(): Promise<{ device: RegisterDeviceResponse; agent: A
   return { device, agent };
 }
 
-/** One device run: the device snapshots the repository (as Hive5 Core does), the "agent" edits files, the run ends. */
 async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<void>, opts: { snapshot?: 'taken' | 'unsupported' } = {}): Promise<string> {
   const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the payment', projectId })).body.run.id;
   const start = await dev.next('run.start', (m) => m.job.runId === runId);
@@ -199,7 +189,6 @@ async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<v
     const commit = await local.commit(repo, { tree: snap.tree, parent: snap.head, message: 'Hive5: state before the agent turn', ref: `refs/hive/runs/${runId}` });
     dev.send({ t: 'run.snapshot', runId, cwd: repo, commit, head: snap.head, branch: 'main' });
     await waitFor(async () => (await t.db<{ startCommit: string | null }[]>`SELECT start_commit FROM agent_runs WHERE id = ${runId}`)[0]?.startCommit === commit);
-    // D80: the snapshot's branch is the run's branch (the Agents sidebar shows it)
     expect((await t.db<{ branch: string | null }[]>`SELECT branch FROM agent_runs WHERE id = ${runId}`)[0]?.branch).toBe('main');
   }
   await edit();
@@ -221,7 +210,6 @@ describe('result reviews of device runs (PLQ-572)', () => {
       await writeFile(join(repo, 'src', 'new.ts'), 'export {};\n');
     });
     const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
-    // the run's worktree is the device repository; its start snapshot is dropped once the version is recorded
     const row = await waitFor(async () => (await t.db<{ cwd: string; startCommit: string | null }[]>`SELECT cwd, start_commit FROM agent_runs WHERE id = ${runId}`).find((r) => !r.startCommit));
     expect(row.cwd).toBe(`device:${device.device.id}:${repo}`);
     expect(got).toMatchObject({ status: 'pending', latestVersion: 1, branch: 'main', canDecide: true });
@@ -230,12 +218,10 @@ describe('result reviews of device runs (PLQ-572)', () => {
       ['src/pay.ts', 'modified'],
     ]);
     expect(got.versions[0]).toMatchObject({ additions: 2, deletions: 1, runId });
-    // the versions live on hidden refs on the device; the branch, index and files are untouched
     expect(git(['rev-parse', 'HEAD'], repo)).toBe(head);
     expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${got.id}`], repo).split('\n')).toEqual([`refs/hive/results/${got.id}/base`, `refs/hive/results/${got.id}/v1`]);
     expect(git(['for-each-ref', 'refs/hive/runs'], repo)).toBe('');
 
-    // the same diff a server review shows (the UI does not know where the run ran)
     const diff = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${got.id}/diff?version=1`, owner.token);
     expect(diff.status).toBe(200);
     expect(reviewDiffResponseSchema.safeParse(diff.body).success).toBe(true);
@@ -244,13 +230,11 @@ describe('result reviews of device runs (PLQ-572)', () => {
       { kind: 'del', oldNo: 2, newNo: null, text: 'export const b = 2;' },
       { kind: 'add', oldNo: null, newNo: 2, text: 'export const b = 3;' },
     ]);
-    // the live "File changes" panel of the run works the same way
     const live = await api<{ worktree: RunWorktree }>('GET', `/api/agents/runs/${runId}/worktree`, owner.token);
     expect(live.body.worktree).toMatchObject({ available: true, base: 'review', reviewId: got.id });
 
     const accepted = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 });
     expect(accepted.status).toBe(200);
-    // files changed on the device after acceptance: the commit is refused
     await writeFile(join(repo, 'README.md'), 'changed by hand\n');
     expect((await api('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 })).status).toBe(409);
     await writeFile(join(repo, 'README.md'), 'hello\n');
@@ -263,7 +247,6 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(git(['rev-parse', 'main'], remote)).toBe(merged.body.review.merge!.commitSha);
     expect(git(['log', '-1', '--format=%s', 'HEAD'], repo)).toContain('result v1 (accepted by Ola Owner)');
     expect(git(['status', '--porcelain'], repo)).toBe('');
-    // the push on the device never carries a server secret (the device uses its own git credentials)
     const push = dev.asked.find((a) => a.op === 'push');
     expect(push).toEqual({ op: 'push', branch: 'main', cwd: repo });
     await dev.close();
@@ -279,7 +262,6 @@ describe('result reviews of device runs (PLQ-572)', () => {
     const review = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
     expect(review.latestVersion).toBe(1);
 
-    // an invalid answer is never used
     dev.evil = true;
     const bad = await api<{ error: { message: string } }>('GET', `/api/agents/reviews/${review.id}/diff?version=1`, owner.token);
     expect(bad.status).toBe(410);
@@ -291,7 +273,6 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(deviceReviewResultSchemas.commit.safeParse({ sha: 'HEAD~1' }).success).toBe(false);
     dev.evil = false;
 
-    // offline: the review stays, its diff waits for the device
     await dev.close();
     await waitFor(
       async () => (await api<{ devices: { id: string; online: boolean }[] }>('GET', '/api/runners/devices', owner.token)).body.devices.find((d) => d.id === device.device.id)?.online === false,
@@ -310,7 +291,6 @@ describe('result reviews of device runs (PLQ-572)', () => {
     const { device, agent } = await deviceAgent();
     const dev = new Device();
     await dev.connect(device.token, ['seq', 'resume', 'approvals', 'steer', 'repo_paths']);
-    // an older device never sends `run.snapshot`; one that does anyway is ignored
     const runId = await deviceRun(dev, agent, async () => writeFile(join(repo, 'README.md'), 'old device\n'), { snapshot: 'unsupported' });
     const [row] = await t.db<{ cwd: string | null; startCommit: string | null }[]>`SELECT cwd, start_commit FROM agent_runs WHERE id = ${runId}`;
     expect(row).toEqual({ cwd: null, startCommit: null });

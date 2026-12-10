@@ -10,8 +10,6 @@ import { createTestDatabase, dropDatabase } from '../../../test/test-db.ts';
 import { boardSlugFromName, statusOnBoard } from './board.ts';
 import type { TaskActivity, TaskBoard, TaskColumn } from './types.ts';
 
-/** PLQ-452 (D36): boards in Tasks: migration, REST, moving tasks between boards. */
-
 describe('board helpers', () => {
   it('derives unique slugs and maps statuses onto another board', () => {
     expect(boardSlugFromName('Zespół Płatności')).toBe('zespol-platnosci');
@@ -38,7 +36,6 @@ describe('boards migration (405)', () => {
     const all = await collectMigrations({ coreDir: join(SERVER_SRC, 'core/migrations'), modulesDir: join(SERVER_SRC, 'modules') });
     const isNew = (id: string) => id === '405_tasks_boards';
     expect(all.filter((m) => isNew(m.id))).toHaveLength(1);
-    // 405 and every later tasks migration (they build on task_boards)
     const later = (id: string) => id >= '405' && id < '500';
     await runMigrations(
       db,
@@ -79,14 +76,11 @@ describe('boards migration (405)', () => {
       { number: 41, status: 'qa', boardId: main },
       { number: 42, status: 'done', boardId: main },
     ]);
-    // numbering stays per project
     expect((await db<{ lastNumber: number }[]>`SELECT last_number FROM task_counters WHERE project_id = ${used}`)[0]!.lastNumber).toBe(42);
-    // the per-project unique key is gone: a second board can reuse column keys
     const [other] = await db<{ id: string }[]>`INSERT INTO task_boards (org_id, project_id, name, slug, position) VALUES (${orgId}, ${used}, 'Bugi', 'bugi', 1) RETURNING id`;
     await db`INSERT INTO task_columns (org_id, project_id, board_id, key, name) VALUES (${orgId}, ${used}, ${other!.id}, 'todo', 'Do zrobienia')`;
     await expect(db`INSERT INTO task_columns (org_id, project_id, board_id, key, name) VALUES (${orgId}, ${used}, ${other!.id}, 'todo', 'Jeszcze raz')`).rejects.toThrow();
 
-    // idempotent: running the SQL again changes nothing
     const before = await db`SELECT id, project_id, is_default FROM task_boards ORDER BY id`;
     await db.unsafe(all.find((m) => isNew(m.id))!.sql);
     expect(await db`SELECT id, project_id, is_default FROM task_boards ORDER BY id`).toEqual(before);
@@ -146,7 +140,6 @@ describe('boards API', () => {
     expect((await api('POST', `/projects/${projectId}/boards`, { name: 'Inna', slug: 'zespol-platnosci' })).statusCode).toBe(409);
     expect((await api('POST', `/projects/${projectId}/boards`, { name: '' })).statusCode).toBe(400);
 
-    // custom columns on the second board do not touch the first
     const cols = await api('PUT', `/projects/${projectId}/columns?boardId=${pay.id}`, {
       columns: [{ key: 'todo', name: 'Do zrobienia' }, { name: 'QA' }, { key: 'done', name: 'Gotowe', isDone: true }],
     });
@@ -160,7 +153,6 @@ describe('boards API', () => {
     expect((await api('POST', '', { projectId, title: 'x', boardId: pay.id, status: 'in_review' })).statusCode).toBe(400);
     expect((await api('POST', '', { projectId, title: 'x', boardId: randomUUID() })).statusCode).toBe(400);
 
-    // copy columns from another board
     const copy = await api('POST', `/projects/${projectId}/boards`, { name: 'Bugi', copyColumnsFrom: pay.id });
     const bugs = (copy.json() as { board: TaskBoard }).board;
     expect((await view(`?board=${bugs.id}`)).columns.map((c) => c.key)).toEqual(['todo', 'qa', 'done']);
@@ -177,7 +169,6 @@ describe('boards API', () => {
     expect((await create({ title: 'Domyślna' })).boardId).toBe(bugs.id);
     await api('PATCH', `/projects/${projectId}/boards/${main.id}`, { isDefault: true });
 
-    // "All boards": every task, the union of columns, columns per board
     const everything = await view('?board=all');
     expect(everything.board).toBeNull();
     expect(everything.tasks.map((x) => x.title)).toEqual(expect.arrayContaining(['Płatność kartą', 'Na głównej', 'Domyślna']));
@@ -208,10 +199,8 @@ describe('boards API', () => {
     expect(detail.columns.map((c) => c.key)).toEqual(['todo', 'qa', 'done']);
     expect(detail.boards).toHaveLength(3);
     expect(detail.activity.find((a) => a.kind === 'board_changed')!.data).toMatchObject({ from: main.id, to: pay.id, fromName: 'Main', toName: 'Zespół Płatności' });
-    // explicit status on the target board
     const back = await api('PATCH', `/${task.id}`, { boardId: main.id, status: 'in_review' });
     expect((back.json() as { task: Task }).task).toMatchObject({ boardId: main.id, status: 'in_review' });
-    // move within the board validates against the task's board
     expect((await api('POST', `/${task.id}/move`, { status: 'qa' })).statusCode).toBe(400);
     const otherProject = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 'Obcy' } });
     const foreign = (await api('GET', `/projects/${(otherProject.json() as { project: { id: string } }).project.id}/board`)).json() as BoardView;
@@ -226,14 +215,12 @@ describe('boards API', () => {
     expect((await api('DELETE', `/projects/${projectId}/boards/${bugs.id}`, undefined, member)).statusCode).toBe(403);
     const res = await api('DELETE', `/projects/${projectId}/boards/${bugs.id}?moveTo=${main.id}`);
     expect(res.statusCode, res.body).toBe(200);
-    // "Błąd" and "Domyślna" (created while this board was the default)
     expect(res.json()).toMatchObject({ moved: 2, to: { id: main.id } });
     const after = ((await api('GET', `/${bug.id}`)).json() as { task: Task }).task;
     expect(after).toMatchObject({ boardId: main.id, status: 'backlog', number: bug.number });
     const left = (await view('?board=all')).boards;
     expect(left.map((b) => b.slug).sort()).toEqual(['glowna', 'zespol-platnosci']);
 
-    // deleting the default board makes the target the default
     const pay = left.find((b) => b.slug === 'zespol-platnosci')!;
     await api('DELETE', `/projects/${projectId}/boards/${main.id}`);
     const only = (await view()).board!;

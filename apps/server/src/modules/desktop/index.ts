@@ -3,15 +3,8 @@ import { z } from 'zod';
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { createManifestSource, newerUpdate, pickUpdate, previewManifestUrl, UPDATE_CHANNELS } from './updates.ts';
 
-/** D86: core module, always on (Tauri updater endpoint) */
 export const manifest = { id: 'desktop', optional: false, requires: [] } satisfies ModuleManifestInput;
 
-/**
- * Desktop module: the Tauri updater endpoint (PLAN §1/§12). Public on purpose: the updater
- * requests carry no session; artifacts are verified by the app with the signer public key.
- *
- *   GET /api/desktop/updates/:target/:arch/:currentVersion[?channel=stable|preview] → 200 manifest | 204 no update
- */
 export async function register(ctx: ModuleContext): Promise<void> {
   const source = createManifestSource({
     url: ctx.config.desktopUpdateManifestUrl,

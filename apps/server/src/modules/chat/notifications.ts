@@ -14,20 +14,8 @@ import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, sm } from '../../sdk.ts';
 import type { ChatNotificationHints, ThreadSubscriptionInfo } from './types.ts';
 
-/**
- * PLAN §15.1 p.6: quiet notifications by default: per-channel levels, thread follow / mute
- * (with auto-follow), workflow attribution mentions that are not mentions, and the activity
- * tracker behind `activeElsewhere`.
- */
-
-// activity (activeElsewhere)
-
 const MAX_CLIENTS_PER_USER = 20;
 
-/**
- * Last activity per user and client (a browser tab / desktop window / phone app, identified by an
- * opaque id the client generates). In memory: a restart only forgets the last 2 minutes.
- */
 export class ActivityTracker {
   readonly #byUser = new Map<Id, Map<string, number>>();
   readonly #windowMs: number;
@@ -42,11 +30,9 @@ export class ActivityTracker {
     clients.delete(clientId);
     clients.set(clientId, at);
     this.#prune(userId, clients, at);
-    // keep the most recent ones only (Map keeps insertion order: oldest first)
     while (clients.size > MAX_CLIENTS_PER_USER) clients.delete(clients.keys().next().value!);
   }
 
-  /** clients of the user active within the window, most recent first */
   activeClients(userId: Id, now: number = Date.now()): string[] {
     const clients = this.#byUser.get(userId);
     if (!clients) return [];
@@ -59,7 +45,6 @@ export class ActivityTracker {
     return { activeElsewhere: activeClientIds.length > 0, activeClientIds };
   }
 
-  /** drop stale entries of every user (periodic) */
   sweep(now: number = Date.now()): void {
     for (const [userId, clients] of this.#byUser) this.#prune(userId, clients, now);
   }
@@ -70,15 +55,8 @@ export class ActivityTracker {
   }
 }
 
-// automatic (attribution) mentions
-
 const AUTOMATION_METADATA_KEYS = ['workflowRunId', 'automationId', 'automationRunId'] as const;
 
-/**
- * Users whose mentions in this post are attribution only (PLAN §15.1 p.6): a workflow or
- * automation message tagging its owner / starter (`onBehalfOf`), plus explicit
- * `metadata.autoMentionUserIds` of non-human posts. People never produce auto mentions.
- */
 export function autoMentionUserIds(input: Pick<PostMessageInput, 'author' | 'metadata' | 'onBehalfOf'>): Set<Id> {
   const out = new Set<Id>();
   if (input.author.kind === 'user') return out;
@@ -95,12 +73,9 @@ export function markAutoMentions(mentions: Mention[], autoIds: ReadonlySet<Id>):
   return mentions.map((m) => (m.kind === 'user' && autoIds.has(m.id.toLowerCase()) ? { ...m, auto: true } : m));
 }
 
-/** mentions that count for notifications / unread counters */
 export function realUserMentions(mentions: readonly Mention[]): Id[] {
   return mentions.filter((m) => m.kind === 'user' && !m.auto).map((m) => m.id);
 }
-
-// levels & thread subscriptions
 
 interface SubscriptionRow {
   threadId: Id;
@@ -130,7 +105,6 @@ export class ChatNotificationPrefs {
     return this.#ctx.db;
   }
 
-  /** explicit levels of the channel's user members (absent = default for the kind) */
   async levels(channelId: Id, db: Queryable = this.#db): Promise<Map<Id, ChannelNotificationLevel>> {
     const rows = await db<{ memberId: Id; notificationLevel: ChannelNotificationLevel }[]>`
       SELECT member_id, notification_level FROM chat_channel_members
@@ -138,7 +112,6 @@ export class ChatNotificationPrefs {
     return new Map(rows.map((r) => [r.memberId, r.notificationLevel]));
   }
 
-  /** Set (or reset with null) my level; requires membership. */
   async setLevel(userId: Id, channelId: Id, kind: ChannelKind, level: ChannelNotificationLevel | null): Promise<ChannelNotificationLevel> {
     const res = await this.#db`
       UPDATE chat_channel_members SET notification_level = ${level}
@@ -161,7 +134,6 @@ export class ChatNotificationPrefs {
     return row ? { state: row.state, explicit: row.explicit } : { state: 'none', explicit: false };
   }
 
-  /** An explicit choice of the person (never overridden by auto-follow). */
   async setThread(userId: Id, channelId: Id, threadId: Id, state: ThreadSubscriptionState): Promise<ThreadSubscription> {
     const [row] = await this.#db<SubscriptionRow[]>`
       INSERT INTO chat_thread_subscriptions (thread_id, user_id, channel_id, state, explicit)
@@ -173,10 +145,6 @@ export class ChatNotificationPrefs {
     return subscription;
   }
 
-  /**
-   * Auto-follow (PLAN §15.1 p.6): people who post in a thread, are mentioned in it or started it.
-   * Existing rows (explicit choices, earlier auto-follows) are left alone.
-   */
   async autoFollow(channelId: Id, threadId: Id, userIds: Iterable<Id>, db: Queryable = this.#db): Promise<ThreadSubscription[]> {
     const ids = [...new Set(userIds)];
     if (!ids.length) return [];

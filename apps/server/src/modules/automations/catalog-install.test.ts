@@ -5,12 +5,6 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { automationsInternals } from './index.ts';
 import type { AutomationDef } from './types.ts';
 
-/**
- * End to end with the real catalog: install the "New Sentry error → task + bugfix" starter
- * automation, fill in its settings in the marketplace, send a signed Sentry webhook and get a task
- * plus a bugfix workflow run.
- */
-
 let t: TestApp;
 let token: string;
 let orgId: string;
@@ -46,12 +40,10 @@ describe('marketplace automation settings', () => {
     expect(installed.status, JSON.stringify(installed.body)).toBe(201);
     await t.bus.idle();
 
-    // created disabled, flagged as needing configuration
     const before = await automation();
     expect(before.enabled).toBe(false);
     expect(before.configMissing).toEqual(['Project where the tasks are created']);
 
-    // settings come from automation.json (project picker + agent slug)
     const fields = await api<{ fields: { key: string; type: string; required: boolean }[] }>('GET', '/api/marketplace/installations/automation/sentry-bugfix/settings');
     expect(fields.status).toBe(200);
     expect(fields.body.fields).toEqual(
@@ -69,7 +61,6 @@ describe('marketplace automation settings', () => {
     expect(after.configMissing).toEqual([]);
     expect(after.actions[0]).toMatchObject({ kind: 'create_task', projectId });
 
-    // the Sentry integration (webhook secret) and a signed webhook
     const integ = await api('PUT', '/api/automations/integrations/sentry', { enabled: true, settings: { authToken: 'sntrys_x', org: 'acme', webhookSecret: secret } });
     expect(integ.status, JSON.stringify(integ.body)).toBe(200);
     const issue = { id: '9001', shortId: 'BACKEND-1', title: 'TypeError in getUser', level: 'error', web_url: 'https://acme.sentry.io/issues/9001/', count: '3', project: { slug: 'backend' } };

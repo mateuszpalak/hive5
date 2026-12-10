@@ -7,21 +7,8 @@ import { automationInputSchema } from './schemas.ts';
 import type { AutomationsCore } from './service.ts';
 import type { AutomationActionDef, AutomationInput, AutomationTriggerDef } from './types.ts';
 
-/**
- * Marketplace automations (`catalog/automations/<slug>/<ver>/automation.json`, format owned by the
- * marketplace module) become real automations when installed:
- * - `{{settings.<key>}}` is filled with the installation settings (or the setting's default),
- * - an automation with a missing required setting is created disabled,
- * - updates / settings changes re-sync it, uninstall deletes it.
- */
-
 const isPlainObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/**
- * Shape of a catalog `automation.json`. The trigger is only checked to be an object here: it may
- * hold `{{settings.…}}` placeholders, and the filled-in result is validated by
- * `automationInputSchema` before anything is stored.
- */
 const catalogAutomationFileSchema = z.object({
   trigger: z.custom<AutomationTriggerDef>(isPlainObject, 'trigger must be an object'),
   actions: z.array(z.looseObject({ id: z.string().optional(), kind: z.string() })),
@@ -40,7 +27,6 @@ const catalogAutomationFileSchema = z.object({
 export type CatalogAutomationFile = z.infer<typeof catalogAutomationFileSchema>;
 type CatalogAction = CatalogAutomationFile['actions'][number];
 
-/** Parse the text of a catalog `automation.json`; a malformed file is an error message, never a throw. */
 export function parseCatalogAutomationFile(text: string): { ok: true; file: CatalogAutomationFile } | { ok: false; message: string } {
   let raw: unknown;
   try {
@@ -56,10 +42,6 @@ export function parseCatalogAutomationFile(text: string): { ok: true; file: Cata
   return { ok: true, file: parsed.data };
 }
 
-/**
- * The part of an installed automation's manifest the bridge reads. The marketplace validated the
- * manifest at install time, but `InstalledItem.manifest` is a plain JSON object to us.
- */
 const catalogAutomationManifestSchema = z.looseObject({
   name: z.string().optional(),
   description: z.string().optional(),
@@ -68,7 +50,6 @@ const catalogAutomationManifestSchema = z.looseObject({
 
 export type CatalogAutomationManifest = z.infer<typeof catalogAutomationManifestSchema>;
 
-/** Read the manifest fields the bridge uses; an unexpected shape is an error message, never a throw. */
 export function readCatalogAutomationManifest(manifest: unknown): { ok: true; manifest: CatalogAutomationManifest } | { ok: false; message: string } {
   const parsed = catalogAutomationManifestSchema.safeParse(manifest);
   if (parsed.success) return { ok: true, manifest: parsed.data };
@@ -144,7 +125,6 @@ function convertAction(a: CatalogAction): AutomationActionDef | null {
   }
 }
 
-/** Convert a catalog file + installation settings into an automation input. */
 export function fromCatalogFile(file: CatalogAutomationFile, settings: JsonObject, meta: { name: string; description: string; slug: string }): { input: AutomationInput; missing: string[] } {
   const values: Record<string, Json> = {};
   for (const s of file.settings ?? []) {
@@ -173,7 +153,6 @@ export class CatalogBridge {
     this.#service = service;
   }
 
-  /** bus.onAny listener for marketplace events. */
   async onEvent(type: string, payload: unknown): Promise<void> {
     if (type === 'marketplace.installed' || type === 'marketplace.updated' || type === 'marketplace.settings.updated') {
       const installation = (payload as { installation?: Installation }).installation;
@@ -184,7 +163,6 @@ export class CatalogBridge {
     }
   }
 
-  /** Startup: create automations for installed catalog items that have none yet. */
   async syncAll(): Promise<void> {
     const marketplace = this.#ctx.services.optional('marketplace');
     if (!marketplace) return;
@@ -241,7 +219,6 @@ export class CatalogBridge {
     const existing = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);
     try {
       if (existing) {
-        // it was off only because settings were missing → completing them switches it on
         const enable = enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
         await this.#service.update(
           existing.id,

@@ -15,8 +15,6 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** PLQ-433 "Plan first" (D35): read-only until a person approves the plan, on every path. */
-
 let t: TestApp;
 let pluginsDir: string;
 let ala: AuthTokenResponse;
@@ -138,7 +136,6 @@ describe('plan-first runs', () => {
     const run = await chatTurn(ch, agent.id, ala.user.id, 'plan fix the validation');
 
     const v1 = await pendingPlan(run.runId);
-    // parked once the turn ended: blocked, and the decision notification points at the card (Notice Island: `plan=<id>`)
     await waitFor(async () => notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?plan=${v1.id}`));
     expect(v1).toMatchObject({ version: 1, status: 'pending', source: 'exit_plan_mode', agentId: agent.id, actingUserId: ala.user.id });
     expect(v1.markdown).toContain('# Plan v1');
@@ -147,25 +144,19 @@ describe('plan-first runs', () => {
     expect(parked).toMatchObject({ status: 'blocked', planPhase: 'planning' });
     expect(agentRunDetailsSchema.safeParse(parked).success).toBe(true);
 
-    // the first turn ran read-only in the provider's plan mode, with the instructions appended
     expect(fakeState().sessions[0]).toMatchObject({ permissionMode: 'read_only', planMode: true });
     expect(fakeState().prompts[0]).toContain('"Plan first" mode');
-    // nothing with side effects ran: Bash was refused without asking anybody, post_message refused itself
     expect(fakeState().tried).toEqual(['bash:false,post:refused']);
     expect(posted).toEqual([]);
     expect(await approvalsOf(run.runId)).toEqual([]);
 
-    // a correction mid-wait is not steered in (the chat queues it); only the person behind the run or an admin decide
     await expect(
       (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'and this too', { id: ala.user.id, name: 'Ala' }),
     ).rejects.toMatchObject({ code: 'run_paused' });
-    // PLQ-607: a reader of the conversation is not a participant of the run: its plan is not theirs to see
     expect((await api('POST', `/api/agents/plans/${v1.id}/decide`, bartek.token, { action: 'approve', version: 1 })).status).toBe(404);
-    // an agent (personal API token: scripts, MCP, agents) can never approve a plan
     const apiToken = await t.auth.createApiToken(ala.user.id, 'agent');
     expect((await api('POST', `/api/agents/plans/${v1.id}/decide`, apiToken.token, { action: 'approve', version: 1 })).status).toBe(403);
 
-    // "Revise the plan": the feedback goes to the same session, still read-only
     const revise = await api<{ plan: RunPlan }>('POST', `/api/agents/plans/${v1.id}/decide`, ala.token, { action: 'revise', version: 1, feedback: 'Add tests' });
     expect(revise.status).toBe(200);
     expect(revise.body.plan).toMatchObject({ status: 'revision_requested', feedback: 'Add tests', decidedBy: { id: ala.user.id, name: 'Ala' } });
@@ -175,10 +166,8 @@ describe('plan-first runs', () => {
     expect(fakeState().sessions[1]!.resumeSessionId).toMatch(/^fake-session-/);
     expect(fakeState().prompts[1]).toContain('Add tests');
     expect(fakeState().tried).toEqual(['bash:false,post:refused', 'bash:false,post:refused']);
-    // a decision about an older version is refused
     expect((await api('POST', `/api/agents/plans/${v2.id}/decide`, ala.token, { action: 'approve', version: 1 })).status).toBe(409);
 
-    // "Approve the plan": the same session goes on with the agent's own permissions (ask_first here)
     const approve = await api<{ plan: RunPlan }>('POST', `/api/agents/plans/${v2.id}/decide`, ala.token, { action: 'approve', version: 2 });
     expect(approve.status).toBe(200);
     expect(approve.body.plan).toMatchObject({ status: 'approved', version: 2, decidedBy: { id: ala.user.id } });
@@ -195,7 +184,6 @@ describe('plan-first runs', () => {
     expect(posted).toEqual(['done']);
     expect((await runOf(run.runId)).planPhase).toBe('approved');
 
-    // the approval stays on record: who, when, which version
     const history = await plansOf(run.runId);
     expect(history.map((p) => [p.version, p.status])).toEqual([
       [1, 'revision_requested'],
@@ -212,7 +200,6 @@ describe('plan-first runs', () => {
       const run = await runAgent(agent.id, { prompt: 'plan check', actingUserId: ala.user.id, context: { planFirst: true } });
       const plan = await pendingPlan(run.runId);
       expect(plan.source).toBe(via === 'tool' ? 'submit_plan' : 'exit_plan_mode');
-      // a "full" agent: still nothing ran before the plan was approved
       expect(fakeState().tried?.at(-1)).toBe('bash:false,post:refused');
       expect((await api<{ plan: RunPlan }>('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'reject', version: 1, reason: 'Not now' })).body.plan).toMatchObject({
         status: 'rejected',
@@ -221,7 +208,6 @@ describe('plan-first runs', () => {
       expect(await run.done).toMatchObject({ status: 'cancelled', error: 'Plan rejected: Not now' });
       expect(await approvalsOf(run.runId)).toEqual([]);
     }
-    // a permission rule never lets anything through while planning either: no approval row, no rule use
     expect((await t.db`SELECT 1 FROM agent_approvals WHERE rule_id IS NOT NULL`).length).toBe(0);
   });
 
@@ -268,10 +254,8 @@ describe('plan-first runs', () => {
       from: plan.agentName,
       ref: { planId: plan.id, runId: run.runId, agentId: agent.id, version: '1' },
     });
-    // it waits for the person behind the run, not for everybody who can read the conversation
     expect((await api<Dash>('GET', '/api/dashboard', bartek.token)).body.decisions.some((d) => d.kind === 'plan')).toBe(false);
 
-    // Inbox: an agent's decision that needs action, decided in place (`decisionKind: plan`)
     type Inbox = { items: { kind: string; needsAction: boolean; from: { kind: string; name: string } | null; reply: { kind: string; ref?: Record<string, string> }; tags: string[] }[] };
     expect((await api('PUT', '/api/me/features/inbox', ala.token, { enabled: true })).status).toBe(200);
     const inbox = await api<Inbox>('GET', '/api/dashboard/inbox', ala.token);
@@ -280,7 +264,6 @@ describe('plan-first runs', () => {
     expect(item).toMatchObject({ kind: 'decision', needsAction: true, from: { kind: 'agent', name: plan.agentName }, reply: { ref: { decisionKind: 'plan', version: '1' } } });
     expect(item!.tags).toContain('agent_activity');
 
-    // once decided it is gone
     await api('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'reject', version: 1 });
     await run.done;
     expect((await api<Dash>('GET', '/api/dashboard', ala.token)).body.decisions.some((d) => d.kind === 'plan')).toBe(false);
@@ -325,7 +308,6 @@ describe('plan-first runs', () => {
     const run = await api<{ error: { code: string } }>('POST', `/api/agents/${other.id}/runs`, ala.token, { prompt: 'x', planFirst: true });
     expect(run.body.error.code).toBe('plan_first_unsupported');
 
-    // the agent page / form read it back (PLQ-422 schemas)
     const detail = await api<{ agent: unknown }>('GET', `/api/agents/${agent.id}`, ala.token);
     expect(agentDetailsSchema.safeParse(detail.body.agent).success).toBe(true);
   });

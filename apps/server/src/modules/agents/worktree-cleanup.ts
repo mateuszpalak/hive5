@@ -22,23 +22,6 @@ import type { ModuleContext, Localizable } from '../../sdk.ts';
 import { conflict, forbidden, notFound, sm, renderLocalizable } from '../../sdk.ts';
 import { defaultGit, type GitRunner, type WorkspaceManager } from './workspace.ts';
 
-/**
- * PLQ-437: after a pull request from an agent's branch (`hive/task-<n>`, `hive/run-<id>`) is
- * merged on GitHub, its server worktree is removed (`auto`), offered for removal (`ask`, the
- * default) or left alone (`never`), per the organisation's "remove worktree after merge"
- * setting. The branch always stays.
- *
- * Trigger: `integration.event` from the GitHub app (`pull_request.closed` with `merged: true`),
- * i.e. a webhook verified with the org's secret. The payload is data: it only selects candidate
- * worktrees of the same org whose checked-out branch is the PR's head branch and whose
- * repository (D36: the run's or task's project repository) is the PR's repository. Nothing is removed automatically when something could be
- * lost: changed files, a HEAD that is not part of the merged PR, or an agent working there; then
- * the people who ran agents in the worktree (and admins) decide.
- *
- * Devices are not tracked: device runs work in the person's own checkout, and the detached
- * worktrees a device creates for parallel runs are removed when the run ends (hive5-core).
- */
-
 const ACTIVE_RUN_STATUSES = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 const BRANCH_RE = /^[\w./-]{1,200}$/;
@@ -54,7 +37,6 @@ const mergedPullSchema = z.object({
   }),
 });
 
-/** `owner/name` of a GitHub URL (https or ssh), lower-cased; null for anything else */
 export function githubRepoOf(url: string | null | undefined): string | null {
   if (!url) return null;
   const m = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url.trim());
@@ -117,10 +99,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     return repo && repo.projectId === project.id ? repo : null;
   }
 
-  /**
-   * the GitHub repository an agent worktree belongs to: its D36 repository, else the project's
-   * legacy settings, the GitHub mapping, then the worktree's origin
-   */
   async function repoOfWorktree(orgId: Id, project: Project | null, repo: ProjectRepo | null, cwd: string): Promise<string | null> {
     if (repo) {
       if (repo.githubRepo && GITHUB_REPO_RE.test(repo.githubRepo)) return repo.githubRepo.toLowerCase();
@@ -151,7 +129,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     return task?.title ?? null;
   }
 
-  /** server agent worktrees of the org (from the latest run that worked in each of them) */
   async function candidates(orgId: Id): Promise<Candidate[]> {
     const rows = await db<{ cwd: string; taskId: string | null; projectId: string | null; repoId: string | null }[]>`
       SELECT DISTINCT ON (cwd) cwd, context ->> 'taskId' AS task_id, context ->> 'projectId' AS project_id, repo_id::text AS repo_id
@@ -168,7 +145,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
 
   async function blockersOf(cwd: string, headSha: string | null): Promise<WorktreeCleanupBlocker[]> {
     const blockers: WorktreeCleanupBlocker[] = [];
-    // core.fsmonitor off: repository config must not run programs on the server
     const status = await git(['-c', 'core.fsmonitor=false', 'status', '--porcelain', '--untracked-files=normal'], cwd).catch(() => null);
     if (status === null || status.trim()) blockers.push('dirty');
     const head = await git(['rev-parse', '--verify', 'HEAD^{commit}'], cwd).catch(() => '');
@@ -199,7 +175,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     return rows.map((r) => r.userId);
   }
 
-  /** PLQ-485 (D42): each person gets the notification in their own language */
   async function notify(userIds: Id[], n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
     for (const userId of new Set(userIds)) {
       const locale = await ctx.identity.localeOf(userId);
@@ -272,7 +247,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
   return {
     mode,
 
-    /** `integration.event` from the GitHub app: a merged PR's head branch → matching agent worktrees */
     async onIntegrationEvent(ev: { orgId: Id; app: string; event: string; payload: JsonObject }): Promise<number> {
       if (ev.app !== 'github' || ev.event !== 'pull_request.closed') return 0;
       const parsed = mergedPullSchema.safeParse(ev.payload);
@@ -302,7 +276,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
         if (project && project.orgId !== ev.orgId) continue;
         const projRepo = await projectRepo(repoId, project);
         if ((await repoOfWorktree(ev.orgId, project, projRepo, c.cwd)) !== repo) continue;
-        // a redelivered webhook (or the same PR seen again) does not reopen a decided worktree
         const [decided] = await db<{ id: Id }[]>`
           SELECT id FROM agent_worktree_cleanups
           WHERE org_id = ${ev.orgId} AND workspace = ${c.cwd} AND lower(repo) = ${repo} AND pull_number = ${pull.number} AND status <> 'pending'
@@ -362,7 +335,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
       return onMerge;
     },
 
-    /** "Remove worktree" / "Keep" by a person who ran agents there, or an admin */
     async decide(orgId: Id, id: Id, viewer: { userId: Id; role: OrgRole | null }, action: 'remove' | 'keep'): Promise<WorktreeCleanup> {
       const [row] = await SELECT(db`WHERE c.id = ${id} AND c.org_id = ${orgId}`);
       if (!row || !viewer.role || (!roleAtLeast(viewer.role, 'admin') && !row.notifyUserIds.includes(viewer.userId))) throw notFound(sm('worktreeCleanupNotFound'));
@@ -373,7 +345,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
         if (await activeRun(row.workspace)) throw conflict(sm('agentWorkingWorktreeNowTryAgain'));
         const result = await remove(row);
         if (!result.ok) {
-          // stays pending with the reason: the person can fix it and try again, or keep it
           await db`UPDATE agent_worktree_cleanups SET error = ${result.error} WHERE id = ${id} AND status = 'pending'`;
           throw conflict(sm('couldNotRemoveWorktree', { error: result.error }));
         }
@@ -397,13 +368,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
 
 const cleanupIdParam = z.object({ cleanupId: z.string().uuid('Invalid identifier') });
 
-/**
- * PLQ-437 routes (mounted at /api/agents):
- * - `GET /worktree-cleanups`: the setting and the cleanups the viewer may see (admins: all;
- *   others: those of worktrees they ran agents in)
- * - `PUT /worktree-cleanups/settings {onMerge}`: the on-merge setting (admins)
- * - `POST /worktree-cleanups/:id/remove` · `POST /worktree-cleanups/:id/keep`: the decision
- */
 export function registerWorktreeCleanupRoutes(ctx: ModuleContext, cleanups: WorktreeCleanups): void {
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };

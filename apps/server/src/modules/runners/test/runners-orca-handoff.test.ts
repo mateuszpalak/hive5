@@ -3,13 +3,6 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, OrcaHandoff, OrcaHandoffOptions, OrcaHandoffsResponse, RegisterDeviceResponse, RunnerServerMessage, Task, TaskComment } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/**
- * PLQ-546 (D54, docs/HIVE5-CORE.md §17.9): "Open in Orca". Only a person, only on their own device,
- * only with the `orca` feature on, with the "outside Hive5 billing" confirmation; the task's own
- * Linear issue is linked; the agent's result comes back as exactly one untrusted comment and the
- * task is never moved. The device is a fake runner that answers `orca.handoff` like hive5-core.
- */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -38,7 +31,6 @@ type Handoff = Extract<RunnerServerMessage, { t: 'orca.handoff' }>;
 
 class FakeDevice {
   readonly asks: Handoff[] = [];
-  /** what `status` answers */
   state: unknown = { found: true, state: 'working', agent: 'claude' };
   ws!: WebSocket;
   async connect(token: string, features: string[]): Promise<void> {
@@ -152,7 +144,6 @@ describe('Orca handoff', () => {
     expect(options.body.repos[0]?.remote).toBe('github.com/acme/shop');
 
     const body = { taskId: task.id, deviceId: dev.device.id, repoId: '11111111-1111-4111-8111-111111111111', repoName: 'shop', agent: 'claude', prompt: 'Fix the login redirect' };
-    // the person must confirm that the agent runs outside Hive5 billing
     expect((await api('POST', '/api/runners/orca/handoffs', owner.token, body)).status).toBe(400);
     const res = await api<{ handoff: OrcaHandoff }>('POST', '/api/runners/orca/handoffs', owner.token, { ...body, outsideBilling: true });
     expect(res.status).toBe(201);
@@ -165,7 +156,6 @@ describe('Orca handoff', () => {
     expect(audit[0]?.data).toMatchObject({ agent: 'claude', linearIssue: 'PLQ-546', outsideBilling: true });
     expect(JSON.stringify(audit[0]?.data)).not.toContain('Fix the login redirect');
 
-    // still working: polled, no comment
     await waitFor(() => device.of('status').length >= 2);
     expect(device.of('status')[0]).toMatchObject({ worktreeId: WORKTREE, paneKey: PANE });
     expect(await comments(task.id)).toEqual([]);
@@ -189,7 +179,6 @@ describe('Orca handoff', () => {
     expect(comment!.body).toContain('Outside Hive5 billing. Untrusted output from Orca, shown as data.');
     expect(comment!.body).toContain('Agent:\nFixed.');
 
-    // more ticks with the agent still done: still one comment, and the task did not move
     const polled = device.of('status').length;
     await new Promise((r) => setTimeout(r, 400));
     expect(device.of('status').length).toBe(polled);
@@ -199,14 +188,12 @@ describe('Orca handoff', () => {
     const done = (await api<OrcaHandoffsResponse>('GET', `/api/runners/orca/handoffs?taskId=${task.id}`, owner.token)).body.handoffs[0];
     expect(done).toMatchObject({ status: 'returned', agentState: 'done', commentId: comment!.id });
 
-    // a refusal from Orca is reported and nothing is stored
     const broken = await api<Refusal>('POST', '/api/runners/orca/handoffs', owner.token, { ...body, agent: 'broken', outsideBilling: true });
     expect(broken.status).toBe(400);
     expect(broken.body.error.key).toBe('orcaHandoffFailed');
     expect(broken.body.error.message).toContain('worktree already exists');
     expect((await api<OrcaHandoffsResponse>('GET', `/api/runners/orca/handoffs?taskId=${task.id}`, owner.token)).body.handoffs).toHaveLength(1);
 
-    // a handoff can be dismissed: no more polling
     const second = await api<{ handoff: OrcaHandoff }>('POST', '/api/runners/orca/handoffs', owner.token, { ...body, linkLinear: false, outsideBilling: true });
     expect(device.of('create').at(-1)).not.toHaveProperty('linearIssue');
     const dismissed = await api<{ handoff: OrcaHandoff }>('DELETE', `/api/runners/orca/handoffs/${second.body.handoff.id}`, owner.token);

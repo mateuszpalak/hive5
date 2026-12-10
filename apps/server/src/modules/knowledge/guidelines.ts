@@ -25,12 +25,6 @@ function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
-/**
- * Materialize installed (enabled) marketplace guidelines of an org as read-only org-scope
- * guideline documents (source = 'marketplace'), so they are searchable, linkable and part of
- * `guidelinesFor`. Uninstalled/disabled ones are removed. Cheap when nothing changed (compares
- * installed versions before touching files).
- */
 export async function syncMarketplaceGuidelines(ctx: ModuleContext, orgId: Id): Promise<GuidelineChange[]> {
   const marketplace = ctx.services.optional('marketplace');
   if (!marketplace) return [];

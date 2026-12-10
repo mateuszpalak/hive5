@@ -14,8 +14,6 @@ import type { WorkflowCatalog } from './catalog.ts';
 import { extractJson, generateDraft, layoutGraph, MAX_REPAIRS, sanitizeDraftGraph } from './draft.ts';
 import { agentFixture, FakeAgents } from './test-fakes.ts';
 
-/** PLQ-528: workflow draft from a description (fake provider through `quickJudge`, no network). */
-
 const catalog = (over: Partial<WorkflowCatalog> = {}): WorkflowCatalog => ({
   agents: [
     { id: '11111111-1111-4111-8111-111111111111', slug: 'triager', name: 'Triager', avatar: null, role: 'triage', status: 'idle', disabled: false, provider: 'claude', model: 'sonnet' },
@@ -127,7 +125,6 @@ describe('layoutGraph', () => {
 
 type Answer = QuickJudgeResult | string;
 
-/** FakeAgents with a scripted `quickJudge` (the one structured model call) */
 class DraftAgents extends FakeAgents {
   answers: Answer[] = [];
   judgeCalls: QuickJudgeInput[] = [];
@@ -212,13 +209,10 @@ describe('POST /api/workflows/draft', () => {
     const gate = body.definition.graph.nodes.find((n) => n.id === 'gate')!;
     expect(gate.config['approvers']).toEqual([owner.id]);
     expect(body.definition.graph.nodes.find((n) => n.id === 'review')!.config['agentSlug']).toBe('code-reviewer');
-    // D9: one call, paid by the person asking, on the provider's default model
     expect(agents.judgeCalls).toHaveLength(1);
     expect(agents.judgeCalls[0]).toMatchObject({ orgId, payerUserId: owner.id, model: 'default' });
-    // the org inventory is in the prompt, the description is fenced as data
     expect(agents.judgeCalls[0]!.prompt).toContain('"slug":"code-reviewer"');
     expect(agents.judgeCalls[0]!.prompt).toContain(`<description>\n${BUG_FLOW}\n</description>`);
-    // nothing saved, nothing started
     expect(await persisted()).toEqual(before);
     expect(agents.calls).toHaveLength(0);
   });
@@ -264,7 +258,6 @@ describe('POST /api/workflows/draft', () => {
     expect(agents.judgeCalls).toHaveLength(1);
     expect(JSON.stringify(body.definition)).not.toContain('ghost-reviewer');
     expect(body.unknowns.join('\n')).toContain('no agent "ghost-reviewer"');
-    // the editor shows the same validation as for a hand-made workflow
     expect(body.issues).toContainEqual(expect.objectContaining({ level: 'error', nodeId: 'review' }));
   });
 
@@ -313,7 +306,6 @@ describe('POST /api/workflows/draft', () => {
 
   it('PLQ-561: a refinement never turns a gate into a decision point, and a draft never adds one', async () => {
     const previous = bugGraph();
-    // the model "softens" the gate into an advisory decision point with the same id
     const softened: WorkflowGraph = {
       nodes: previous.nodes.map((n) => (n.id === 'gate' ? { ...n, kind: 'decision', config: { question: 'Ship it?' } } : n)),
       edges: previous.edges.map((e) => (e.source === 'gate' ? { id: e.id, source: e.source, target: e.target, label: e.condition === 'reject' ? 'Fix more' : 'Ship' } : e)),
@@ -378,16 +370,13 @@ describe('POST /api/workflows/draft', () => {
 
   it('PLQ-571 (D60 f2): no online device of the person gives the typed "connect a device" error', async () => {
     agents.answers = [{ ok: false, reason: 'no_device' }];
-    // another client address: the endpoint allows 20 drafts a minute per address, the other tests use them
     const none = await t.app.inject({ method: 'POST', url: '/api/workflows/draft', remoteAddress: '10.0.0.71', headers: t.bearer(owner.token), payload: { description: BUG_FLOW } });
     expect(none.statusCode).toBe(409);
     const body = apiErrorBodyStrictSchema.parse(none.json());
     expect(body.error.code).toBe('payer_no_device');
     expect(body.error.details).toEqual({ reason: 'no_device' });
     expect(body.error.message).toMatch(/Connect a device/);
-    // nothing is retried and no other account or device is tried
     expect(agents.judgeCalls).toHaveLength(1);
-    // an outdated device is the same typed failure (the route adds `details.reason`)
     const outdated = await generateDraft(async () => ({ ok: false, reason: 'device_outdated', error: 'old' }), {
       orgId,
       requester: { id: owner.id, name: 'Ala' },

@@ -4,23 +4,16 @@ import { renderServerMessage, sm } from '../../sdk.ts';
 import { cardSummary, waitingFor } from './gate-rules.ts';
 import * as store from './store.ts';
 
-/**
- * Dashboard contribution of the workflows module (PLAN §14): gates waiting for the person,
- * "Review manually" steps they decide, human_task steps assigned to them, run counters, and
- * finished runs / new artifacts.
- */
 export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
   const { db } = ctx;
   return {
     id: 'workflows',
     async collect(q) {
       const project = (pid: Id | null) => !q.projectId || pid === q.projectId;
-      // PLQ-490 (D42): cards in the viewer's language
       const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       const admin = roleAtLeast(q.role, 'admin');
       const gates = (await store.listPendingApprovals(db, q.orgId, { userId: q.userId })).filter((g) => project(g.projectId));
       const decisions: DashboardDecision[] = gates.map((g) => {
-        // v3 (PLAN §15.1 p.12): the rules card in short: "Rules: 2 of 4 · waiting for: …"
         const summary = g.card ? cardSummary(g.card) : null;
         const waiting = g.card ? waitingFor(g.card) : [];
         const names = `${waiting.slice(0, 3).join(', ')}${waiting.length > 3 ? '…' : ''}`;
@@ -65,7 +58,6 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
         });
       }
 
-      // human_task steps: the task decides who is assigned
       const humans = await db<{ runId: Id; nodeId: string; taskId: string | null; workflowName: string; projectId: Id | null; updatedAt: string }[]>`
         SELECT s.run_id, s.node_id, s.meta ->> 'taskId' AS task_id, w.name AS workflow_name, r.project_id, s.updated_at
         FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id JOIN workflows w ON w.id = r.workflow_id
@@ -93,14 +85,12 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
                count(*) FILTER (WHERE status = 'failed' AND finished_at > now() - interval '7 days')::int AS failed
         FROM workflow_runs WHERE org_id = ${q.orgId} ${q.projectId ? db`AND project_id = ${q.projectId}` : db``}`;
 
-      // PLQ-608 (D66): every member sees that a run finished; its error only participants and admins
       const finished = await db<{ id: Id; status: string; name: string; finishedAt: string; projectId: Id | null; error: string | null }[]>`
         SELECT r.id, r.status, w.name, r.finished_at, r.project_id,
                CASE WHEN ${admin}::boolean OR ${store.participantSql(db, q.userId)} THEN left(r.error, 200) END AS error
         FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id
         WHERE r.org_id = ${q.orgId} AND r.finished_at > now() - interval '3 days' ${q.projectId ? db`AND r.project_id = ${q.projectId}` : db``}
         ORDER BY r.finished_at DESC LIMIT 20`;
-      // PLQ-608 (D66): what a run produced (artifacts) only for its participants
       const artifacts = await db<{ id: Id; runId: Id; title: string; createdAt: string; projectId: Id | null; workflowName: string }[]>`
         SELECT a.id, a.run_id, a.title, a.created_at, r.project_id, w.name AS workflow_name
         FROM workflow_artifacts a JOIN workflow_runs r ON r.id = a.run_id JOIN workflows w ON w.id = r.workflow_id

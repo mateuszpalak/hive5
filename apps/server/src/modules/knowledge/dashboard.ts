@@ -9,7 +9,6 @@ const TYPE_LABEL: Record<string, ServerMessage> = {
   artifact: sm('card.knowledge.artifact'),
 };
 
-/** Dashboard contribution of the knowledge module (PLAN §14): new / changed decisions, PRDs and artifacts (org + project scope). */
 export function knowledgeDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'knowledge',

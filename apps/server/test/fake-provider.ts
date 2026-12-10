@@ -3,29 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProviderSessionOptions } from '@hive/plugin-sdk';
 
-/**
- * A fake `claude` provider plugin for server tests (no CLI, no network). Behaviour is driven by
- * the prompt and by `globalThis.__fakeClaude`:
- *   "tool:<name> <json>"  → calls the Hive5 tool and reports the result
- *   lines "write:<path> <json string>" → writes those files into the session's cwd (PLQ-429)
- *   "approve"             → asks for a tool approval and answers with the decision
- *   "calls:<json>"        → asks for approval of each `{tool, input, title}` ("{cwd}" = workspace); result = JSON booleans
- *   "…tool `<name>` with the input <json>." (an "Approve and finish" turn) → asks twice for that call; result = JSON booleans
- *   "wait"                → runs until cancelled
- *   "fail"                → reports an error
- *   "long"                → many tool steps (40 ms apart) until done or interrupted (F7 pause)
- */
-
 export interface FakeClaudeState {
   connected: boolean;
   sessions: (ProviderSessionOptions & { configDir: string })[];
   prompts: string[];
   loggedOut: string[];
-  /** PLQ-433: what each plan-first turn tried (`bash:<approved>,post:<ok|refused>`) */
   tried?: string[];
-  /** PLQ-433: force how the plan is handed over (default: by the prompt) */
   planVia?: 'callback' | 'tool' | 'exit';
-  /** PLQ-433: the command a plan-first turn tries (default `npm test`) */
   planBash?: string;
 }
 
@@ -217,10 +201,6 @@ export default defineProviderPlugin((host) => ({
 }));
 `;
 
-/**
- * Create a plugins dir with the fake provider (it can plan first, PLQ-433); returns the directory
- * for HIVE_PLUGINS_DIR. `withoutPlanMode` adds providers with the same code that cannot (Codex-like).
- */
 export async function writeFakePlugins(opts: { withoutPlanMode?: string[] } = {}): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'hive-agents-plugins-'));
   for (const slug of opts.withoutPlanMode ?? []) {
@@ -253,7 +233,6 @@ export async function writeFakePlugins(opts: { withoutPlanMode?: string[] } = {}
   return root;
 }
 
-/** Add a newer version (same code): for the provider update test. */
 export async function addFakeVersion(root: string, version: string): Promise<void> {
   const dir = join(root, 'claude', version);
   await mkdir(dir, { recursive: true });

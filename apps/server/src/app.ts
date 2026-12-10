@@ -34,26 +34,17 @@ import type { PreviewFeatureDescriptor } from '@hive/contracts';
 
 export const VERSION: string = (JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 
-/** Origins of the Tauri webview (desktop & mobile): always allowed for CORS. */
 export const TAURI_ORIGINS = ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
-/** Vite dev server origins (the Tauri window loads them in `desktop:dev`); allowed outside production. */
 export const DEV_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
-/**
- * Methods allowed cross-origin. @fastify/cors defaults to GET,HEAD,POST, which made every PUT/PATCH/DELETE
- * from the desktop app fail its preflight (the webview reports that as a network error).
- */
 export const CORS_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 export interface BuildOptions {
   config: HiveConfig;
   log?: Logger;
-  /** inject a fake Google client in tests */
   google?: GoogleOAuth | null;
-  /** load only these modules (default: all); [] = none */
   modules?: string[];
   modulesDir?: string;
   migrate?: boolean;
-  /** preview feature descriptors (default: preview-features.json at the repo root) */
   previewFeatures?: PreviewFeatureDescriptor[];
 }
 
@@ -88,12 +79,10 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     if (res.applied.length) log.info({ applied: res.applied.length }, 'migrations applied');
   }
 
-  // typed as the base logger so the instance is FastifyInstance with the default logger type
   const fastifyLog: FastifyBaseLogger = log;
   const app = Fastify({
     loggerInstance: fastifyLog,
-    // only the configured hop(s) may set X-Forwarded-For (rate limits and audit IPs rely on req.ip)
-    trustProxy: config.trustProxy as string, // boolean | number | 'ip,cidr,…': all accepted by proxy-addr
+    trustProxy: config.trustProxy as string,
     bodyLimit: 10 * 1024 * 1024,
   });
 
@@ -104,7 +93,6 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const auth = createAuthApi(sessions, identity);
   const features = createFeaturesService({ db, identity, descriptors: opts.previewFeatures ?? loadPreviewFeatures(undefined, log) });
   services.provide('features', features);
-  // PLQ-636 (D86): manifests are set by loadModules; until then the list is empty
   const orgModules = createModulesService({ db, bus });
   services.provide('modules', orgModules);
   const hub = new WsHub(bus, identity, log.child({ component: 'ws' }));
@@ -112,15 +100,12 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   await plugins.scan();
   const google = opts.google !== undefined ? opts.google : config.google.enabled ? createGoogleOAuth({ clientId: config.google.clientId, clientSecret: config.google.clientSecret }) : null;
 
-  // Core audience resolvers (chat registers "channel").
   bus.registerAudienceResolver('org', (orgId) => identity.orgMemberIds(orgId));
   bus.registerAudienceResolver('project', async (projectId) => {
     const project = await identity.getProject(projectId);
     return project ? identity.orgMemberIds(project.orgId) : [];
   });
-  // Users may always subscribe to their own topic: "user:<id>".
   bus.registerTopicAuthorizer('user', (userId, topic) => topic === `user:${userId}`);
-  // Org-wide topics: "org:<orgId>".
   bus.registerTopicAuthorizer('org', async (userId, topic) => (await identity.getOrgRole(userId, topic.slice(4))) !== null);
 
   await app.register(cookie, { secret: config.sessionSecret });
@@ -153,10 +138,8 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   });
 
   const invites = new OrgInvites(db);
-  // PLQ-523 (D50): a server without users accepts the first admin with a one-time setup token
   const setupToken = (await identity.hasUsers()) ? SetupToken.none() : SetupToken.forFreshServer(config.setupToken, log);
   await registerAuthRoutes(app, { config, db, sessions, identity, invites, bus, hub, google, setupToken, log, version: VERSION });
-  // PLQ-631 (D89): modules register what they remove when an archived project is deleted
   const projectDeletion = new ProjectDeletion(log.child({ component: 'project-deletion' }));
   await registerCoreRoutes(app, { db, auth, identity, invites, sessions, bus, hub, version: VERSION, serverUrl: config.baseUrl, support: config.support, projectDeletion });
   await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });

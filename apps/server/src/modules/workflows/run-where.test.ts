@@ -6,14 +6,6 @@ import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat, FakeTasks } from './test-fakes.ts';
 import type { WorkflowRunView } from './types.ts';
 
-/**
- * PLQ-574 (D60, b2 with b1, a1): event / schedule / webhook starts run on the author's device chosen
- * in "Where to run", only with a working sandbox and the network restriction, still without owner
- * authority (D5). Without one: wait up to 24 h (missed schedule occurrences fold into one), then
- * blocked with a Notice Island entry for the author. Devices are fakes (FakeRunners): sandboxed,
- * unsandboxed and offline; the agent never runs anywhere real (FakeAgents).
- */
-
 let t: TestApp;
 let author: { token: string; id: Id };
 let other: { token: string; id: Id };
@@ -52,12 +44,10 @@ async function waitFor(runId: Id, pred: (r: WorkflowRunView) => boolean): Promis
 const work = (run: WorkflowRunView) => run.steps.filter((s) => s.nodeId === 'work').sort((a, b) => b.attempt - a.attempt)[0]!;
 const hold = (run: WorkflowRunView) => (work(run).output ?? {})['runnerHold'] as Record<string, unknown> | undefined;
 const blocked = (r: WorkflowRunView) => r.status === 'blocked';
-/** the run as `GET /api/workflows/runs` lists it (no steps there) */
 const listed = async (runId: Id) =>
   ((await t.app.inject({ method: 'GET', url: '/api/workflows/runs?status=blocked', headers: t.bearer(author.token) })).json() as { runs: WorkflowRunView[] }).runs.find((r) => r.id === runId);
 const succeeded = (r: WorkflowRunView) => r.status === 'succeeded';
 
-/** a webhook start, as an automation passes it (the author pays, no owner authority) */
 const webhookStart = (workflowId: Id) =>
   t.services.workflows.startRun({ workflowId, orgId, startedBy: { kind: 'system' }, provenance: { kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false } });
 
@@ -116,7 +106,6 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
   it('no device at all: blocked at once (a1), never the server', async () => {
     const run = await waitFor((await webhookStart(await createWorkflow(graph('sandboxed')))).id, blocked);
     expect(hold(run)).toMatchObject({ state: 'blocked', reason: 'no_device' });
-    // PLQ-578 (D15): nobody has to decide anything, so the run chip is not "Waiting for a decision"
     expect(run.deviceHold).toBe('blocked');
     expect((await listed(run.id))?.deviceHold).toBe('blocked');
   });
@@ -132,7 +121,6 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     expect(deadline - before).toBeGreaterThanOrEqual(24 * 3600_000 - 1000);
     expect(deadline - before).toBeLessThanOrEqual(24 * 3600_000 + 5000);
     expect(agents.callsFor('offline')).toHaveLength(0);
-    // a waiting step tells nobody yet (only blocked does)
     expect(notifications.filter((x) => x.n.link === `/workflows/runs/${run.id}`)).toHaveLength(0);
     expect(run.deviceHold).toBe('waiting');
     expect((await listed(run.id))?.deviceHold).toBe('waiting');
@@ -175,7 +163,6 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     await runners.online(t.bus, chosen.id);
     await waitFor(started.id, succeeded);
     expect(agents.callsFor('chosen').at(-1)!.options.runnerTarget).toBe(`device:${chosen.id}`);
-    // "any of mine" again
     expect((await put(author.token, null)).json().workflow.runWhere).toBeNull();
   });
 
@@ -192,7 +179,6 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     expect(third.id).toBe(first.id);
     const run = (await t.services.workflows.getRun(first.id)) as WorkflowRunView;
     expect(hold(run)).toMatchObject({ state: 'waiting', coalesced: 2 });
-    // another schedule source is not folded
     const elsewhere = await t.services.workflows.startRun({
       workflowId: id,
       orgId,
@@ -203,7 +189,6 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     await runners.online(t.bus, device.id);
     await waitFor(first.id, succeeded);
     await waitFor(elsewhere.id, succeeded);
-    // the folded occurrences ran once (one run per source)
     expect(agents.callsFor('schedule').filter((c) => c.options.context?.workflowRunId === first.id)).toHaveLength(1);
   });
 
@@ -216,11 +201,9 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     let run = await waitFor(started.id, (r) => hold(r)?.['state'] === 'blocked');
     expect(hold(run)).toMatchObject({ state: 'blocked', reason: 'timeout' });
     expect(notifications.some((x) => x.users.includes(author.id) && x.n.link === `/workflows/runs/${started.id}` && x.n.kind === 'approval')).toBe(true);
-    // the device coming online later does not start a blocked step by itself
     await runners.online(t.bus, device.id);
     run = await waitFor(started.id, blocked);
     expect(agents.callsFor('expiry')).toHaveLength(0);
-    // another person may not retry; the author may
     const retry = (token: string) => t.app.inject({ method: 'POST', url: `/api/workflows/runs/${started.id}/steps/work/retry-runner`, headers: t.bearer(token) });
     expect((await retry(other.token)).statusCode).toBe(403);
     expect((await retry(author.token)).statusCode).toBe(200);

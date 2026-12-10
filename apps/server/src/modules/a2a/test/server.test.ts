@@ -8,7 +8,6 @@ import { markInterruptedTasks } from '../repo.ts';
 import { createFakeAgents } from './fakes.ts';
 import { injectFetch } from './fake-peer.ts';
 
-/** Hive5 agents published as A2A servers: cards, auth, JSON-RPC v1.0 + v0.3, streaming, cancel. */
 let t: TestApp;
 let fakeAgents: Awaited<ReturnType<typeof createFakeAgents>>;
 let orgId: Id;
@@ -86,7 +85,6 @@ describe('publishing', () => {
       securitySchemes: { hiveToken: { httpAuthSecurityScheme: { scheme: 'Bearer' } } },
       version: '1.4.0',
     });
-    // not published → 404; unknown org → 404
     expect((await t.app.inject({ method: 'GET', url: `/a2a/${orgSlug}/secret/.well-known/agent-card.json` })).statusCode).toBe(404);
     expect((await t.app.inject({ method: 'GET', url: `/a2a/missing/code-reviewer/.well-known/agent-card.json` })).statusCode).toBe(404);
   });
@@ -110,11 +108,6 @@ describe('publishing', () => {
   });
 });
 
-/**
- * The desktop app's webview (origin tauri://localhost) calls the server cross-origin with a bearer token.
- * Before CORS allowed PUT, the preflight failed and the toggle in Settings → A2A agents showed
- * "No connection to the Hive5 server".
- */
 describe('publish toggle from the desktop app', () => {
   const ORIGIN = 'tauri://localhost';
   let agent: Agent;
@@ -240,7 +233,6 @@ describe('JSON-RPC endpoint', () => {
       expect((await card()).statusCode).toBe(404);
       const send = await rpc(endpoint(), legacySend('while off'), t.bearer(member.apiToken));
       expect(send.statusCode).toBe(404);
-      // the same answer as an unknown agent: a caller does not learn that the module is off
       expect(send.json()).toMatchObject({ error: { code: -32601, message: 'Published agent not found' } });
       expect(fakeAgents.runs.length).toBe(runsBefore);
       const api = await t.app.inject({ method: 'GET', url: '/api/a2a/exposures', headers: t.bearer(owner.token) });

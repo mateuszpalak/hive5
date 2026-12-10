@@ -7,12 +7,6 @@ import { DEFAULT_FLOW_BUDGET, type AgentDecision, type AuthTokenResponse, type H
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-561 (D57) part 2: `request_decision` and `ask_choices` decide in a "Decide and report" run
- * (fake provider, real DB), record the decision with its checkpoint and, for a server worktree,
- * a snapshot on `refs/hive/decisions/<id>` in a real temporary git repository.
- */
-
 let t: TestApp;
 let pluginsDir: string;
 let root: string;
@@ -96,10 +90,8 @@ describe('PLQ-561 part 2: the tools decide in "Decide and report"', () => {
     expect(view.decisions).toHaveLength(1);
     const d = view.decisions[0]!;
     expect(d).toMatchObject({ id: out['decision_id'], source: 'request_decision', chosenKey: 'A', status: 'decided', impact: 'reversible', principalId: ala.user.id, payerId: ala.user.id });
-    // no worktree: no snapshot; the turn is known
     expect(d.checkpoint).toEqual({ turn: 1 });
     expect(recorded.map((e) => e.decision.id)).toEqual([d.id]);
-    // the system prompt and the tool descriptions explain the mode
     const session = fakeState().sessions.at(-1)! as { systemPrompt: string; tools: { name: string; description: string }[] };
     expect(session.systemPrompt).toContain('**Decide and report** mode');
     expect(session.systemPrompt).toContain('irreversible');
@@ -153,7 +145,6 @@ describe('PLQ-561 part 2: the tools decide in "Decide and report"', () => {
     const task = { id: crypto.randomUUID(), number: 3, title: 'Task 3', description: '', status: 'todo', orgId: (await t.identity.listOrgs(ala.user.id))[0]!.id, projectId } as unknown as Task;
     tasks.set(task.id, task);
     const context = { taskId: task.id, projectId };
-    // turn 1 (ask mode) leaves uncommitted work and result version v1
     const first = await runAgent({ prompt: `write:src/new.ts ${JSON.stringify('export const n = 1;\n')}`, actingUserId: ala.user.id, context });
     await first.done;
     await t.bus.idle();
@@ -170,11 +161,9 @@ describe('PLQ-561 part 2: the tools decide in "Decide and report"', () => {
     const [review] = await t.db<{ id: Id }[]>`SELECT id FROM agent_result_reviews WHERE workspace = ${cwd}`;
     expect(d.checkpoint).toEqual({ turn: 1, worktreeRef: ref, reviewId: review!.id, version: 1 });
     expect(recorded[0]!.decision.checkpoint.worktreeRef).toBe(ref);
-    // the snapshot has the uncommitted file, on top of the branch head, kept out of every branch
     expect(git(['show', `${ref}:src/new.ts`], cwd)).toBe('export const n = 1;');
     expect(git(['rev-parse', `${ref}^`], cwd)).toBe(headBefore);
     expect(git(['branch', '--contains', ref], cwd)).toBe('');
-    // nothing changed for the agent
     expect(git(['rev-parse', 'HEAD'], cwd)).toBe(headBefore);
     expect(git(['status', '--porcelain'], cwd)).toBe(statusBefore);
   });

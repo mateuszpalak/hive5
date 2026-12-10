@@ -8,12 +8,6 @@ import { a2aOn } from './server.ts';
 
 const MODULE_OFF = 'Remote A2A agents are turned off in this organization.';
 
-/**
- * Agent tools for delegating to remote A2A agents, added to a run by the agents module through
- * `ctx.services.a2a.agentTools(orgId)` (server-only declaration merging in service.ts). The runner
- * leaves them out while the a2a module is off in the org; the handlers re-check the switch, since
- * it may change during a run (PLQ-640, D86).
- */
 export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId: Id): ToolDefinition[] {
   const list = defineTool({
     name: 'list_remote_agents',

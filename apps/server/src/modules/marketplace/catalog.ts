@@ -8,21 +8,16 @@ import { channelTemplateProblems, readVerifiedCatalogManifest, type CatalogManif
 import { automationFileSchema, extraWorkflowDeps, validateSkillMd, workflowFileSchema } from './formats.ts';
 import { entryFile, isCodeKind, itemKey, KIND_DIRS, type CatalogKind } from './kinds.ts';
 
-/** One immutable version of a marketplace item. */
 export interface CatalogVersion {
   kind: CatalogKind;
   slug: string;
   version: string;
   manifest: CatalogManifest;
-  /** raw manifest.json (for extension fields the shared schema does not know yet) */
   raw: unknown;
-  /** directory with the item's files */
   dir: string;
   sha256: string;
   source: 'builtin' | 'org';
-  /** app/provider: directory with loadable code (plugins/<slug>/<version>), null = listing only */
   codeDir: string | null;
-  /** org items only */
   orgItemId?: string;
 }
 
@@ -32,15 +27,12 @@ export interface CatalogLoadError {
 }
 
 export interface DependencyRef {
-  /** kind of the referenced item; `app` refs may resolve to a provider */
   kind: CatalogKind;
   slug: string;
   range: string;
-  /** "skills" | "apps" | … as written in the manifest */
   field: 'skills' | 'apps' | 'agents' | 'guidelines' | 'workflows' | 'automations';
 }
 
-/** Declared dependencies of a version (manifest.dependencies ∪ agent.skills/apps ∪ dependencies.workflows). */
 export function dependenciesOf(v: Pick<CatalogVersion, 'manifest' | 'raw'>): DependencyRef[] {
   const m = v.manifest;
   const out = new Map<string, DependencyRef>();
@@ -48,7 +40,6 @@ export function dependenciesOf(v: Pick<CatalogVersion, 'manifest' | 'raw'>): Dep
     const [slug = '', range = '*'] = ref.split('@');
     const key = `${kind}:${slug}`;
     const prev = out.get(key);
-    // an explicit range wins over the implicit "*" from agent.skills/apps
     if (!prev || prev.range === '*') out.set(key, { kind, slug, range, field });
   };
   for (const r of m.dependencies.skills) add('skills', 'skill', r);
@@ -61,7 +52,6 @@ export function dependenciesOf(v: Pick<CatalogVersion, 'manifest' | 'raw'>): Dep
     for (const a of m.agent.apps) add('apps', 'app', a);
   }
   if (m.kind === 'channel-template') {
-    // agents added to the channel and pinned workflows / automations are installed with the template
     for (const a of m.channelTemplate.agents) add('agents', 'agent', a);
     for (const w of m.channelTemplate.workflows) add('workflows', 'workflow', w);
     for (const a of m.channelTemplate.automations) add('automations', 'automation', a);
@@ -69,7 +59,6 @@ export function dependenciesOf(v: Pick<CatalogVersion, 'manifest' | 'raw'>): Dep
   return [...out.values()];
 }
 
-/** In-memory index of catalog versions (builtin and/or org). */
 export class CatalogIndex {
   readonly #byKey = new Map<string, CatalogVersion[]>();
 
@@ -83,7 +72,6 @@ export class CatalogIndex {
     for (const list of this.#byKey.values()) list.sort((a, b) => semver.rcompare(a.version, b.version));
   }
 
-  /** all versions, newest first */
   versions(kind: CatalogKind, slug: string): CatalogVersion[] {
     return this.#byKey.get(itemKey(kind, slug)) ?? [];
   }
@@ -100,7 +88,6 @@ export class CatalogIndex {
     return this.#byKey.has(itemKey(kind, slug));
   }
 
-  /** latest version of every item (optionally of one kind) */
   latestAll(kind?: CatalogKind): CatalogVersion[] {
     const out: CatalogVersion[] = [];
     for (const list of this.#byKey.values()) {
@@ -114,7 +101,6 @@ export class CatalogIndex {
     return [...this.#byKey.values()].flat();
   }
 
-  /** New index with additional entries (versions already present are kept). */
   with(extra: Iterable<CatalogVersion>): CatalogIndex {
     return new CatalogIndex([...this.all(), ...extra]);
   }
@@ -125,7 +111,6 @@ async function subdirs(dir: string): Promise<string[]> {
   return (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name);
 }
 
-/** Validate the content files of a version (entry exists, workflow/automation/skill format). Throws with a Polish message. */
 export async function validateContent(manifest: CatalogManifest, readFileText: (path: string) => Promise<string | null>): Promise<void> {
   if (manifest.kind === 'channel-template') {
     const entry = manifest.channelTemplate.canvas?.entry;
@@ -166,21 +151,11 @@ async function readVersionDir(dir: string): Promise<{ manifest: CatalogManifest;
     const file = await resolveItemFile(dir, p);
     if (file.ok) return readFile(file.path, 'utf8');
     if (file.reason === 'missing') return null;
-    // the caller skips this version and logs the message
     throw new Error(`${p} is not a file inside the item directory (${file.reason})`);
   });
   return { manifest, raw, sha256 };
 }
 
-/**
- * Load the built-in marketplace:
- * - `catalog/<kind>s/<slug>/<version>/` (agents, skills, workflows, automations, guidelines; apps/
- *   and providers/ hold listings for code plugins)
- * - `plugins/<slug>/<version>/` code plugins (app/provider). When a plugin has code versions they
- *   replace the catalog listing of the same slug; listings without code (e.g. "coming soon")
- *   stay visible but have `codeDir: null`.
- * Invalid versions are reported in `errors` and skipped.
- */
 export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string }): Promise<{ index: CatalogIndex; errors: CatalogLoadError[] }> {
   const errors: CatalogLoadError[] = [];
   const listings: CatalogVersion[] = [];
@@ -228,7 +203,6 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
 const TEXT_EXT = /\.(md|markdown|txt|json|ya?ml|toml|ts|js|mjs|py|sh|rb|go|rs|sql|html|css)$/i;
 const MAX_TEXT_FILE = 256 * 1024;
 
-/** Text files of a version dir (for the detail view); manifest.json included, binaries skipped. */
 export async function readTextFiles(dir: string, root = dir): Promise<{ path: string; size: number; content: string | null }[]> {
   if (!existsSync(dir)) return [];
   const out: { path: string; size: number; content: string | null }[] = [];

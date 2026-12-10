@@ -6,7 +6,6 @@ import { isAllowedNativeRedirect, safeReturnTo } from '../src/core/auth/routes.t
 import { isEmailAllowed } from '../src/core/config.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
-/** Fake Google: the "code" is a key into a table of identities. */
 function fakeGoogle(identities: Record<string, GoogleIdentity>) {
   const seen: { codeVerifier: string; nonce: string; redirectUri: string }[] = [];
   const client: GoogleOAuth = {
@@ -41,7 +40,7 @@ describe('auth helpers', () => {
     expect(isAllowedNativeRedirect('hive5://auth')).toBe(true);
     expect(isAllowedNativeRedirect('http://127.0.0.1:53111/callback')).toBe(true);
     expect(isAllowedNativeRedirect('http://localhost:9000/')).toBe(true);
-    expect(isAllowedNativeRedirect('http://127.0.0.1/')).toBe(false); // port required
+    expect(isAllowedNativeRedirect('http://127.0.0.1/')).toBe(false);
     expect(isAllowedNativeRedirect('https://evil.example/cb')).toBe(false);
     expect(isAllowedNativeRedirect('http://127.0.0.1.evil.example:80/')).toBe(false);
     expect(isAllowedNativeRedirect('javascript:alert(1)')).toBe(false);
@@ -115,7 +114,6 @@ describe('dev login, sessions and guards', () => {
   it('requireOrgRole: members create projects without a repository (D76), admins with one', async () => {
     const denied = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member.token), payload: { name: 'Nope', settings: { githubRepo: 'acme/nope' } } });
     expect(denied.statusCode).toBe(403);
-    // an admin route still refuses a member
     const orgId = (await t.app.inject({ url: '/api/me', headers: t.bearer(member.token) })).json().orgs[0].id;
     expect((await t.app.inject({ url: `/api/orgs/${orgId}/invites`, headers: t.bearer(member.token) })).statusCode).toBe(403);
     const created = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Sklep Internetowy' } });
@@ -194,7 +192,6 @@ describe('dev login, sessions and guards', () => {
     expect(first.statusCode).toBe(200);
     expect(first.json().settings.lastSeenRelease).toBe('0.2.0');
     for (const bad of ['latest', 'v0.3.0', '0.3', 3, { v: '0.3.0' }]) expect((await patch(bad)).statusCode, JSON.stringify(bad)).toBe(400);
-    // an older build (or a stale tab) cannot move it back, and null does not clear it
     expect((await patch('0.1.9')).json().settings.lastSeenRelease).toBe('0.2.0');
     expect((await patch('0.2.0-preview.1')).json().settings.lastSeenRelease).toBe('0.2.0');
     expect((await patch(null)).json().settings.lastSeenRelease).toBe('0.2.0');
@@ -210,7 +207,6 @@ describe('dev login, sessions and guards', () => {
     const next = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { theme: 'light', dashboard: { projectId: 'p-old', widgets: [] } } });
     expect(next.json().settings.dashboard).toEqual({ widgets: [] });
     expect(next.json().settings.theme).toBe('light');
-    // a dashboard value that is not an object is stored as before, not a server error
     const odd = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: [1] } });
     expect(odd.statusCode).toBe(200);
     expect(odd.json().settings.dashboard).toEqual([1]);
@@ -301,7 +297,6 @@ describe('Google OAuth flow', () => {
     const cb = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}` });
     expect(cb.statusCode).toBe(302);
     expect(cb.headers.location).toBe('/chat');
-    // the server-side verifier matches the challenge sent to Google
     const sent = google.seen.at(-1)!;
     expect(createHash('sha256').update(sent.codeVerifier).digest('base64url')).toBe(location.searchParams.get('code_challenge'));
     expect(sent.redirectUri).toBe('http://localhost:3560/auth/google/callback');
@@ -328,11 +323,9 @@ describe('Google OAuth flow', () => {
 
     const wrong = await t.app.inject({ method: 'POST', url: '/auth/exchange', payload: { code, verifier: randomBytes(32).toString('base64url') } });
     expect(wrong.statusCode).toBe(401);
-    // a failed attempt burns the code (no brute forcing of verifiers)
     const after = await t.app.inject({ method: 'POST', url: '/auth/exchange', payload: { code, verifier } });
     expect(after.statusCode).toBe(401);
 
-    // fresh login with the right verifier succeeds; omitting it fails
     const second = await start(`client=desktop&redirect=${encodeURIComponent('hive5://auth')}&challenge=${challenge}`);
     const cb2 = await t.app.inject({ url: `/auth/google/callback?code=code-jan&state=${second.state}` });
     const code2 = new URL(/href="(hive5:\/\/auth[^"]+)"/.exec(cb2.body)![1]!.replace(/&amp;/g, '&')).searchParams.get('code')!;
@@ -342,7 +335,6 @@ describe('Google OAuth flow', () => {
   });
 
   it('desktop loopback: redirects to 127.0.0.1 with code; exchange works once', async () => {
-    // native flows without a PKCE challenge are refused (codes could be intercepted)
     const noPkce = await t.app.inject({ url: `/auth/google/start?client=desktop&redirect=${encodeURIComponent('http://127.0.0.1:53111/cb')}` });
     expect(noPkce.statusCode).toBe(400);
     const verifier = randomBytes(32).toString('base64url');

@@ -137,7 +137,6 @@ describe('MCP /mcp', () => {
     expect(missingScope.isError).toBe(true);
     await client.close();
 
-    // REST sees the doc authored by the user (shared org brain)
     const doc = await t.services.knowledge.get(id);
     expect(doc?.author).toEqual({ kind: 'user', id: userId });
   });

@@ -29,7 +29,6 @@ import { changelogSince, dependentsOf, isInstallable, orphans, planInstall, reso
 import { createSecretBox, publicSettings, revealSettings } from './secrets.ts';
 import type { AppHandle, CatalogItemDetail, CatalogItemView, DependencyView, InstallationView, InstallResult, PlanStepView, UninstallResult } from './types.ts';
 
-/** Row of the `installations` table (camelCase). */
 export interface InstallationRow {
   id: Id;
   orgId: Id;
@@ -57,36 +56,24 @@ interface OrgVersionRow {
 }
 
 export type MarketplaceServiceImpl = Omit<MarketplaceService, 'list' | 'install' | 'uninstall' | 'getInstalled' | 'getInstalledItem' | 'update' | 'updateSettings'> & {
-  // contract methods (kinds of `MarketplaceKind`; without a kind filter channel templates are left out)
   list(input: { orgId: Id; kind?: CatalogKind; query?: string }): Promise<CatalogItem[]>;
   install(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id }): Promise<Installation>;
   uninstall(input: { orgId: Id; kind: CatalogKind; slug: string; actingUserId: Id }): Promise<void>;
   getInstalled(input: { orgId: Id; kind?: CatalogKind }): Promise<Installation[]>;
   getInstalledItem(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<(Omit<InstalledItem, 'installation'> & { installation: InstallationView }) | null>;
-  /** every kind, including channel templates (REST API) */
   listAll(input: { orgId: Id; kind?: CatalogKind; query?: string }): Promise<CatalogItemView[]>;
-  /** builtin catalog (reloaded from disk on demand) */
   catalog(): Promise<{ index: CatalogIndex; errors: CatalogLoadError[]; loadedAt: string }>;
   reloadCatalog(): Promise<{ items: number; errors: CatalogLoadError[] }>;
-  /** builtin + the org's published items */
   orgIndex(orgId: Id): Promise<CatalogIndex>;
-  /**
-   * `actor` (a person through the REST API, D74): refuses a plan that installs or updates a kind
-   * the actor's role may not install (providers: admins). Without it the caller is trusted.
-   */
   installWithPlan(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id; actor?: MarketplaceActor }): Promise<InstallResult>;
   update(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id; actor?: MarketplaceActor }): Promise<InstallResult>;
-  /** `actor` (D74): only the installer or an admin uninstalls; `force` past dependents is admin only. */
   uninstallDetailed(input: { orgId: Id; kind: CatalogKind; slug: string; actingUserId: Id; force?: boolean; actor?: MarketplaceActor }): Promise<UninstallResult>;
-  /** who installed an item (null when it is not installed); `installedBy` is null when that user is gone */
   installer(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<{ installedBy: Id | null } | null>;
   listInstalled(input: { orgId: Id; kind?: CatalogKind }): Promise<InstallationView[]>;
   setEnabled(input: { orgId: Id; kind: CatalogKind; slug: string; enabled: boolean; actingUserId: Id }): Promise<InstallationView>;
-  /** `readerId` (a non-admin, D74): a channel setting must be a channel this person can read */
   updateSettings(input: { orgId: Id; kind: CatalogKind; slug: string; patch: Record<string, Json | undefined>; actingUserId: Id; readerId?: Id }): Promise<InstallationView>;
   testConnection(input: { orgId: Id; slug: string }): Promise<{ ok: boolean; message: string }>;
   settingsFields(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<SettingsField[]>;
-  /** directory where a published org item version is materialized */
   orgItemDir(orgId: Id, kind: CatalogKind, slug: string, version: string): string;
   materializeOrgVersion(orgId: Id, row: OrgVersionRow): Promise<string>;
 };
@@ -101,7 +88,6 @@ export function matchesQuery(v: CatalogVersion, query: string): boolean {
   return terms.every((t) => hay.includes(t));
 }
 
-/** Installation as the shared contract types it (`MarketplaceKind` includes `channel-template`). */
 export const asInstallation = (view: InstallationView): Installation => view;
 
 function mapResolveError(err: unknown): never {
@@ -189,7 +175,6 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
   async function orgIndex(orgId: Id, q: Queryable = db): Promise<CatalogIndex> {
     const { index } = await catalog();
     const own = await orgVersions(orgId, q);
-    // builtin wins for a (kind, slug) that exists in both (org slugs are checked on create)
     return index.with(own.filter((v) => !index.has(v.kind, v.slug)));
   }
 
@@ -241,7 +226,6 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       installed,
       updateAvailable: installed?.updateAvailable ?? false,
       installable: isInstallable(latest),
-      // PLQ-637: a built-in app (no plugin code) is served by the server itself
       codeAvailable: isCodeKind(m.kind) ? latest.codeDir !== null || (m.kind === 'app' && m.app.builtin) : null,
     };
   }
@@ -260,10 +244,6 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
 
   type Change = { type: 'installed'; row: InstallationRow } | { type: 'updated'; row: InstallationRow; fromVersion: string };
 
-  /**
-   * D74: a person installs or updates only the items their role allows, dependencies included
-   * (providers and admin-only items such as Tailscale: admins, PLQ-637).
-   */
   function assertPlanAllowed(steps: PlanStep[], actor: MarketplaceActor | undefined) {
     if (!actor) return;
     const refused = steps.find((s) => s.action !== 'keep' && !canInstallMarketplaceItem(actor.role, s));
@@ -342,12 +322,9 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     if (entry?.codeDir && entry.manifest.kind === 'app') {
       try {
         return (await ctx.plugins.getApp(slug, entry.version)).settingsFields;
-      } catch {
-        /* fall through */
-      }
+      } catch {}
     }
     if (entry && entry.manifest.kind === 'automation') {
-      // automation.json `settings` (project / channel pickers, strings …) filled in after installing
       try {
         const dir = await dirFor(orgId, entry);
         const path = await itemFile(dir, entry.manifest.automation.entry, entry);
@@ -381,7 +358,6 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     return m;
   }
 
-  /** A manifest-named file inside the item dir (PLQ-521); null when missing or refused (refusals are logged). */
   async function itemFile(dir: string, name: string, item: { kind: CatalogKind; slug: string; version: string }): Promise<string | null> {
     const file = await resolveItemFile(dir, name);
     if (file.ok) return file.path;
@@ -563,7 +539,6 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         const dependents = dependentsOf(index, rows, target);
         if (dependents.length && force && actor && !roleAtLeast(actor.role, 'admin')) throw forbidden(sm('onlyAdminForceUninstall'));
         if (dependents.length && !force) {
-          // PLQ-490: the names only (a list of several kinds cannot carry translated kind labels)
           throw conflict(sm('catalogItemUsedBy', { items: dependents.map((d) => `"${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}"`).join(', ') }), {
             dependents: dependents.map((d) => ({ kind: d.kind, slug: d.slug, version: d.version })),
           });
@@ -686,7 +661,6 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
             const chat = ctx.services.optional('chat');
             const channel = chat && typeof value === 'string' ? await chat.getChannel(value).catch(() => null) : null;
             if (!channel || channel.orgId !== orgId || channel.kind === 'dm' || channel.kind === 'group_dm') throw badRequest(sm('chooseChannelOrganization', { label: field.label }));
-            // D74: a member who configures their own automation picks only channels they can read
             if (readerId && !(await chat!.canRead(readerId, channel.id))) throw badRequest(sm('channelNotReadable', { label: field.label }));
             next[key] = value;
             break;

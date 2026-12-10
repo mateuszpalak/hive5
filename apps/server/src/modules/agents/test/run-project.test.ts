@@ -5,12 +5,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-609 (PLQ-604 e2, g1): a run carries its project (`agent_runs.project_id`, migration 284):
- * set when it starts from the run's own project, the task's, the workflow run's or the channel's
- * project; run lists filter by it (`?projectId=<id>` / `none`); the migration backfills old runs.
- */
-
 let t: TestApp;
 let ala: AuthTokenResponse;
 let orgId: Id;
@@ -61,7 +55,6 @@ describe('PLQ-609: the project of a run', () => {
   it('is set at start and run lists filter by it', async () => {
     const own = await startAndWait({ projectId: docsId });
     const fromChannel = await startAndWait({ channelId: shopChannelId });
-    // the run's own project wins over the channel's
     const both = await startAndWait({ projectId: docsId, channelId: shopChannelId });
     const none = await startAndWait({});
     expect(own.projectId).toBe(docsId);
@@ -74,7 +67,6 @@ describe('PLQ-609: the project of a run', () => {
     expect(runIds(await list(`?projectId=${shopId}`))).toEqual([fromChannel.id]);
     expect(runIds(await list('?projectId=none'))).toEqual([none.id]);
     expect(runIds(await list('')).length).toBe(4);
-    // the agent's own run history takes the same filter
     const agentRuns = await api<{ runs: AgentRunDetails[] }>('GET', `/api/agents/${agent.id}/runs?projectId=${shopId}`, ala.token);
     expect(runIds(agentRuns.body.runs)).toEqual([fromChannel.id]);
 
@@ -97,7 +89,7 @@ describe('PLQ-609: the project of a run', () => {
 
     const sql = await readFile(new URL('../migrations/284_agents_run_project.sql', import.meta.url), 'utf8');
     await t.db.unsafe(sql);
-    await t.db.unsafe(sql); // idempotent
+    await t.db.unsafe(sql);
 
     const rows = await t.db<{ id: Id; projectId: Id | null }[]>`SELECT id, project_id FROM agent_runs WHERE id = ANY(${[ownCtx, channelCtx, foreignCtx, garbage]}::uuid[])`;
     const byId = new Map(rows.map((r) => [r.id, r.projectId]));

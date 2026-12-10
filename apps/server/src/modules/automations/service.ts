@@ -10,14 +10,11 @@ import { scheduleFromPreset, nextRuns, type Scheduler } from './schedule.ts';
 import type { AutomationPatch } from './schemas.ts';
 import type { AutomationActionDef, AutomationDef, AutomationInput, AutomationTriggerDef } from './types.ts';
 
-/** Integration sources that may be referenced even before the plugin is present. */
 const KNOWN_SOURCES = new Set(['github', 'sentry', 'linear']);
 
 export interface AutomationsCore extends AutomationsService {
   update(id: Id, patch: AutomationPatch, actingUserId: Id): Promise<AutomationDef>;
-  /** actingUserId null = system (catalog uninstall), no permission check */
   remove(id: Id, actingUserId: Id | null): Promise<void>;
-  /** throws 403 unless the user may modify the automation (current owner or org admin) */
   assertCanEdit(automation: AutomationDef, userId: Id): Promise<void>;
   withNextRun(automation: AutomationDef): AutomationDef;
 }
@@ -49,7 +46,6 @@ export function createAutomationsService(deps: {
     if (input.projectId) {
       const project = await ctx.identity.getProject(input.projectId);
       if (!project || project.orgId !== orgId) throw badRequest(sm('projectDoesNotBelongOrganization'));
-      // PLQ-631 (D89): nothing new is put into an archived project
       if (project.archivedAt) throw projectArchived();
     }
     if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest(sm('ownerMustMemberOrganization'));
@@ -67,7 +63,6 @@ export function createAutomationsService(deps: {
       }
       const channelRef = action.kind === 'post_message' ? action.channelId : action.kind === 'run_agent' ? (action.postToChannelId ?? '') : '';
       if (/^[0-9a-f-]{36}$/i.test(channelRef)) {
-        // the owner must be able to post there (templated ids are re-checked when the action runs)
         const chat = ctx.services.optional('chat');
         const channel = chat ? await chat.getChannel(channelRef).catch(() => null) : null;
         if (!chat || !channel || channel.orgId !== orgId || !(await chat.canWrite(effectiveOwnerId, channelRef))) {
@@ -85,10 +80,6 @@ export function createAutomationsService(deps: {
     }
   }
 
-  /**
-   * PLQ-574 (D60, b2, c1): "Where to run" names a device of the automation's owner (or none = any
-   * of the owner's online devices). Stored without 'my-device' (null is the default).
-   */
   async function checkRunWhere(orgId: Id, ownerId: Id, runWhere: string | null | undefined): Promise<string | null | undefined> {
     if (runWhere === undefined) return undefined;
     if (runWhere === null || runWhere === 'my-device') return null;
@@ -155,7 +146,6 @@ export function createAutomationsService(deps: {
         actions: patch.actions ?? current.actions,
       };
       await validateRefs(current.orgId, { ...merged, ownerId: patch.ownerId }, patch.ownerId ?? current.ownerId);
-      // a new owner does not move the device (D60): only a "Where to run" sent now is checked
       const runWhere = await checkRunWhere(current.orgId, patch.ownerId ?? current.ownerId, patch.runWhere);
       const updated = await repo.update(id, {
         ...(runWhere !== undefined ? { runWhere } : {}),
@@ -189,8 +179,6 @@ export function createAutomationsService(deps: {
     async assertCanEdit(automation, userId) {
       const r = await role(userId, automation.orgId);
       if (!r) throw forbidden(sm('notMemberOrganization'));
-      // not the creator: after an admin hands the automation to someone else, it runs on *their*
-      // account (agents, memories); only the current owner or an admin may change or run it
       if (automation.ownerId === userId || roleAtLeast(r, 'admin')) return;
       throw forbidden(sm('onlyAutomationOwnerAdminChange'));
     },
@@ -220,7 +208,6 @@ export function createAutomationsService(deps: {
       const settings = raw.settings;
       const repos = Array.isArray(settings['repos']) ? (settings['repos'] as { projectId?: unknown; repo?: unknown }[]) : [];
       const mapped = repos.find((r) => r.projectId === projectId && typeof r.repo === 'string');
-      // PLQ-451: the project's primary repository (mirrored into settings.githubRepo for older readers)
       const primary = mapped ? null : (await ctx.identity.listProjectRepos(projectId)).find((r) => r.primary && r.githubRepo);
       const project = mapped || primary ? null : await ctx.identity.getProject(projectId);
       const repo = (mapped?.repo as string | undefined) ?? primary?.githubRepo ?? (typeof project?.settings.githubRepo === 'string' ? project.settings.githubRepo : null);
@@ -232,8 +219,6 @@ export function createAutomationsService(deps: {
       const raw = await integrations.rawSettings(orgId, 'github').catch(() => null);
       if (!raw || !raw.enabled) return { configured: false, repo: query.repo ?? null, ref: query.ref ?? null, checks: [] };
       let repo = query.repo ?? null;
-      // PLQ-457 (D36): a project repository names the GitHub repository (never a repository of
-      // another org or, with a project, of another project)
       if (!repo && query.repoId) {
         const r = await ctx.identity.getProjectRepo(query.repoId);
         if (r && r.orgId === orgId && (!query.projectId || r.projectId === query.projectId)) repo = r.githubRepo;

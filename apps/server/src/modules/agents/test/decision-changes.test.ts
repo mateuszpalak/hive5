@@ -29,17 +29,15 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { DecisionChanges, decisionChangeMessage } from '../decision-changes.ts';
 import { HttpError, type ModuleContext } from '../../../sdk.ts';
 
-/** PLQ-561 PR 4 (D57): "Change to…" on an agent decision: who, first click wins, the clicker pays, what the agent gets. */
-
 let t: TestApp;
 let pluginsDir: string;
 let root: string;
 let repoDir: string;
 let projectId = '';
-let ala: AuthTokenResponse; // org owner (admin)
-let bartek: AuthTokenResponse; // member: starts the runs (the person decisions are reported to)
-let cezary: AuthTokenResponse; // member
-let dorota: AuthTokenResponse; // member
+let ala: AuthTokenResponse;
+let bartek: AuthTokenResponse;
+let cezary: AuthTokenResponse;
+let dorota: AuthTokenResponse;
 let orgId = '';
 let agentId = '';
 
@@ -54,7 +52,6 @@ const fakeChat = {
     const c = channels.get(id);
     return Boolean(c && (c.kind === 'public' || c.members.includes(userId)));
   },
-  // a read-only public channel: only its members write
   canWrite: async (userId: string, id: string) => Boolean(channels.get(id)?.members.includes(userId)),
   postMessage: async (input: { channelId: string; threadId?: string | null }) => ({ id: crypto.randomUUID(), channelId: input.channelId, threadId: input.threadId ?? null }),
   ensureDirectChannel: async () => ({ channelId: crypto.randomUUID() }),
@@ -121,12 +118,10 @@ const longFlow = (by: Id) => ({
   via: 'app',
 });
 
-/** a decide-and-report run of bartek (optionally in a conversation) */
 async function longRun(prompt: string, context: Record<string, unknown> = {}, by: AuthTokenResponse = bartek): Promise<Handle> {
   return agents().runAgent(agentId, { prompt, actingUserId: by.user.id, context, longFlow: longFlow(by.user.id) });
 }
 
-/** a run started by a chat message of `author` in `ch` (acting user = the author) */
 async function chatRun(ch: Channel, author: AuthTokenResponse, body: string): Promise<Handle> {
   const m = {
     id: crypto.randomUUID(),
@@ -233,12 +228,10 @@ describe('who may change a decision', () => {
     const byToken = await change(token.token, d.id, { key: 'B' });
     expect(byToken.status).toBe(403);
     expect(byToken.body.error?.key).toBe('agentDecisionAppOnly');
-    // the org owner is not a member of the DM: the decision does not exist for them
     expect((await change(ala.token, d.id, { key: 'B' })).status).toBe(404);
     expect((await change(dorota.token, d.id, { key: 'B' })).status).toBe(404);
     expect((await decisionNow(d.id, h.runId)).status).toBe('decided');
 
-    // the other DM member could have answered: they may change it
     const ok = await change(cezary.token, d.id, { key: 'B' });
     expect(ok.status).toBe(200);
     expect(ok.body.payer).toEqual({ id: cezary.user.id, name: 'Cezary' });
@@ -250,7 +243,6 @@ describe('who may change a decision', () => {
     const h = await chatRun(ch, bartek, 'hi');
     await settled(h);
     const d1 = await decide(h.runId);
-    // the agent's reply is a channel message, the work behind it (its decisions) is not
     expect((await change(dorota.token, d1.id, { key: 'B' })).status).toBe(404);
     expect((await change(cezary.token, d1.id, { key: 'B' })).status).toBe(404);
     expect((await change(ala.token, d1.id, { key: 'B' })).status).toBe(404);
@@ -277,7 +269,6 @@ describe('who may change a decision', () => {
     const h = await longRun('hi', { taskId: task.id });
     await settled(h);
     const d = await decide(h.runId);
-    // the org sees that a task run ran, not its decisions
     expect((await change(cezary.token, d.id, { key: 'B' })).status).toBe(404);
     expect((await change(ala.token, d.id, { key: 'B' })).status).toBe(404);
     const own = await change(bartek.token, d.id, { key: 'B' });
@@ -308,9 +299,7 @@ describe('who may change a decision', () => {
 
 describe('first click wins, the same request id returns the same result', () => {
   it('a second click gets 409 with who changed it; a replay is idempotent; a reused request id is refused', async () => {
-    // a group DM: cezary reads the run too (PLQ-607: a public channel's readers do not)
     const ch = channel('group_dm', [bartek.user.id, cezary.user.id]);
-    // the run still works (and takes no steering): the change waits, so it is in flight for a while
     const h = await chatRun(ch, bartek, 'wait');
     await waitFor(async () => (await runRow(h.runId)).status === 'running');
     const d = await decide(h.runId);
@@ -326,7 +315,6 @@ describe('first click wins, the same request id returns the same result', () => 
     expect(second.body.error?.code).toBe('decision_already_changed');
     expect(second.body.error?.details?.change?.by?.id).toBe(bartek.user.id);
     expect(second.body.error?.details?.change?.key).toBe('B');
-    // somebody else's request id never returns their result
     expect((await change(cezary.token, d.id, { key: 'B', requestId })).status).toBe(409);
 
     await api('POST', `/api/agents/runs/${h.runId}/cancel`, bartek.token);
@@ -336,7 +324,6 @@ describe('first click wins, the same request id returns the same result', () => 
       return x.revisionRunId ? x : null;
     });
     await settled(agents().getHandle(applying.revisionRunId!)!);
-    // exactly one revision run for the two identical clicks
     const runs = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_runs WHERE context ->> 'resumeRunId' = ${h.runId}`;
     expect(runs[0]!.n).toBe(1);
     const again = await change(bartek.token, d.id, { key: 'B', requestId });
@@ -362,7 +349,6 @@ describe('the person who clicks pays (D9)', () => {
     expect(limited.status).toBe(409);
     expect(limited.body.error?.code).toBe('limit_exhausted');
     expect((await decisionNow(d.id, h.runId)).status).toBe('decided');
-    // bartek's limit is free, but bartek did not click: no fallback to his account
     const before = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_runs`;
     expect(before[0]!.n).toBeGreaterThan(0);
 
@@ -408,7 +394,6 @@ describe('what the agent does', () => {
       ['change_requested', 'applying'],
       ['applying', 'applied'],
     ]);
-    // PLQ-561 PR 7 hook: the revision is a run of the same flow, switched on by the clicker, no second plan stop
     const [flow] = await t.db<
       { flowId: Id; enabledBy: Id; planFirstAtStart: boolean }[]
     >`SELECT flow_id, enabled_by, plan_first_at_start FROM agent_run_long_flow WHERE run_id = ${res.body.revisionRunId}`;
@@ -429,16 +414,13 @@ describe('what the agent does', () => {
     const res = await change(bartek.token, d.id, { key: 'B' });
     expect(res.status).toBe(200);
     await settled(agents().getHandle(res.body.revisionRunId!)!);
-    // one more run of the same flow, with the flow's "Resume after reset" choice carried over
     expect((await svc.getFlowBudget(flowId))!.usage.runs).toBe(2);
     const [row] = await t.db<{ resumeAfterReset: boolean }[]>`SELECT resume_after_reset FROM agent_run_long_flow WHERE run_id = ${res.body.revisionRunId}`;
     expect(row!.resumeAfterReset).toBe(true);
-    // with a budget of 2 runs, the flow cannot start a third: the revision used one
     await t.db`UPDATE agent_flow_budgets SET budget = jsonb_set(budget, '{maxRuns}', '2') WHERE flow_id = ${flowId}`;
     const after = await svc.checkFlowBudget({ orgId, flowId, payerId: bartek.user.id, budget: { ...DEFAULT_FLOW_BUDGET } });
     expect(after.allowed).toBe(false);
     expect(after.flow.status).toBe('parked');
-    // parked on its budget: a change waits for "Continue" / "End", it never starts silently
     const d2 = await decide(h.runId);
     const runsBefore = (await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_runs`)[0]!.n;
     const parked = await change(bartek.token, d2.id, { key: 'B' });
@@ -483,7 +465,6 @@ describe('what the agent does', () => {
     await settled(agents().getHandle(applying.revisionRunId!)!);
     expect((await decisionNow(d.id, h.runId)).status).toBe('applied');
     expect((await runRow(applying.revisionRunId!)).actingUserId).toBe(bartek.user.id);
-    // the replay reports the delivery the change got in the end
     const replay = await change(bartek.token, d.id, { key: 'B', requestId: applying.change!.requestId });
     expect(replay.body).toMatchObject({ replayed: true, revisionRunId: applying.revisionRunId });
   });
@@ -508,7 +489,6 @@ describe('what the agent does', () => {
     expect((await decisionNow(d.id, h.runId)).status).toBe('applying');
     await api('POST', `/api/agents/runs/${h.runId}/cancel`, bartek.token);
     await settled(h);
-    // a cancelled run did not apply it
     const after = await decisionNow(d.id, h.runId);
     expect(after.status).toBe('failed');
     expect(after.change?.error).toBeTruthy();
@@ -541,7 +521,6 @@ describe('what the agent does', () => {
     const first = await change(bartek.token, d.id, { key: 'B' });
     await settled(agents().getHandle(first.body.revisionRunId!)!);
     expect((await decisionNow(d.id, h.runId)).status).toBe('applied');
-    // the choice in force is B now
     expect((await change(bartek.token, d.id, { key: 'B' })).body.error?.key).toBe('decisionChangeSameOption');
     const second = await change(bartek.token, d.id, { key: 'C', text: 'smaller' });
     expect(second.status).toBe(200);
@@ -554,7 +533,6 @@ describe('what the agent does', () => {
       ['new', 'applied'],
     ]);
     expect(fakeState().prompts.at(-1)).toContain('from B (luxon) to C (dayjs)');
-    // the old record cannot be changed any more: 409 names the newer one
     const old = await change(bartek.token, d.id, { key: 'A' });
     expect(old.status).toBe(409);
     expect(old.body.error?.details).toMatchObject({ decisionId: d.id, status: 'superseded', supersededBy: second.body.decision.id });
@@ -656,13 +634,11 @@ describe('a workflow decision point: a revision run of the workflow (PLQ-561 par
     const d = await decide(h.runId, { source: 'workflow_node', workflowNodeId: 'pick-lib' });
     expect(d.workflowRunId).toBe(workflowRunId);
 
-    // the flow still runs: 409 with the workflow's answer, the claim is undone (the next click may try)
     const refused = await change(bartek.token, d.id, { key: 'B' });
     expect(refused.status).toBe(409);
     expect(refused.body.error?.code).toBe('workflow_run_running');
     expect((await decisionNow(d.id, h.runId)).status).toBe('decided');
 
-    // "Stop the current run and start the revision from step X?" yes
     const requestId = crypto.randomUUID();
     const res = await change(bartek.token, d.id, { key: 'B', text: 'luxon has time zones', requestId, stopRunning: true });
     expect(res.status).toBe(200);
@@ -686,13 +662,11 @@ describe('a workflow decision point: a revision run of the workflow (PLQ-561 par
     const applying = await decisionNow(d.id, h.runId);
     expect(applying).toMatchObject({ status: 'applying', revisionWorkflowRunId: revisionId, change: { key: 'B', delivery: 'workflow_revision' } });
 
-    // the same click again: the same answer, no second revision
     const replay = await change(bartek.token, d.id, { key: 'B', requestId, stopRunning: true });
     expect(replay.status).toBe(200);
     expect(replay.body).toMatchObject({ replayed: true, delivery: 'workflow_revision', revisionWorkflowRunId: revisionId });
     expect(calls.filter((c) => c.requestId === requestId)).toHaveLength(1);
 
-    // the revision run ends: the decision is applied
     const finished = { ...revisions.get(requestId)!, status: 'succeeded' } as WorkflowRun;
     await t.bus.emit('workflow.run.updated', { run: finished });
     await t.bus.idle();

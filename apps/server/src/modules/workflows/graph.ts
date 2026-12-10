@@ -14,39 +14,6 @@ import {
 } from '@hive/contracts';
 import { checkExpression } from './expression.ts';
 
-/**
- * Workflow graph format = `WorkflowGraph` from @hive/contracts:
- *
- *   nodes: { id, kind: start|end|agent|approval|condition|action|human_task, label, position: {x,y}, config }
- *   edges: { id, source, target, condition?, label? }
- *
- * For compatibility with hand-written / catalog JSON we also accept `type` instead of `kind` and
- * `data` instead of `config` (React-Flow style); `normalizeGraph` converts them.
- *
- * Node `config` per kind (all strings may use `{{variables}}`):
- *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, provider?, model? (PLQ-539: the run's provider and model; checked by the agents module), reviewers? (PLQ-540 / PLQ-541: [ReviewerSpec], up to 3; [] = none; absent = the agent's setting; 2+ = one run per reviewer, findings merged), authorStep? (node id whose run wrote the code), runner? (server | my-device | device:<id>), artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
- *   approval:   { approvers: Id[] | 'project_admins' | 'org_admins' | 'starter', criteria, requiredArtifacts?: string[],
- *                 mode?: 'any' | 'all', onReject?: 'route' | 'fail', title?,
- *                 v3 rules card: requiredRoles?: OrgRole[], requiredUsers?: Id[], requiredChecks?: string[],
- *                 independentReview?: boolean, ciRepo?, ciRef?, ciPullNumber? (default: from the run context) }
- *   condition:  { expression }
- *   action:     { action: 'github.comment' | 'hive.post_message' | …, params: {…}, retries?, artifact? }
- *   human_task: { title?, instruction, assignee?: Actor | 'starter', projectId?, doneStatuses?: string[] }
- *   decision:   { question, agentSlug? | agentId? (default: the agent of the step that led here), context? }
- *               PLQ-561 (D57): advisory decision point. Its options are its outgoing edges (2-6, each
- *               labelled; edge conditions are ignored). An agent recommends one with a reason; in
- *               `ask` mode a person picks it on the run page, in "Decide and report" mode the
- *               recommendation is taken and recorded as an agent decision. Never a gate (D7).
- *   start:      {}
- *   end:        { outcome?: 'succeeded' | 'failed', message? }
- *   any node:   { join?: 'all' | 'any' }   (how to merge several incoming edges; default all)
- *
- * Edge `condition`: empty = always. Shorthands: from approval nodes `approve` / `reject`
- * (an edge without condition leaving an approval is the approve path); from condition nodes
- * `true` / `false`; `else` = taken when no sibling edge is taken. Anything else is an expression
- * evaluated with the source step's output (`output`, `decision`, `result`, `comment` + run scope).
- */
-
 export const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task', 'decision'] as const satisfies readonly WorkflowNodeKind[];
 
 const idSchema = z.string().trim().min(1).max(80);
@@ -102,7 +69,6 @@ export const graphSchema = z.preprocess(
   (raw) => {
     if (!raw || typeof raw !== 'object') return raw;
     const g = raw as Record<string, unknown>;
-    // allow { graph: { nodes, edges } } wrappers (catalog workflow.json with metadata)
     const inner = g['graph'] && typeof g['graph'] === 'object' && !Array.isArray(g['nodes']) ? (g['graph'] as Record<string, unknown>) : g;
     return {
       nodes: Array.isArray(inner['nodes']) ? inner['nodes'].map(normalizeRawNode) : inner['nodes'],
@@ -115,7 +81,6 @@ export const graphSchema = z.preprocess(
   }),
 );
 
-/** Parse & normalize unknown JSON into a WorkflowGraph (throws ZodError). */
 export function normalizeGraph(raw: unknown): WorkflowGraph {
   const g = graphSchema.parse(raw);
   return {
@@ -140,8 +105,6 @@ export function emptyGraph(): WorkflowGraph {
   };
 }
 
-// Edge condition shorthands
-
 export type EdgeConditionKind =
   { kind: 'option' } | { kind: 'always' } | { kind: 'else' } | { kind: 'decision'; decision: 'approve' | 'reject' } | { kind: 'bool'; value: boolean } | { kind: 'expression'; expression: string };
 
@@ -151,9 +114,7 @@ const TRUE_WORDS = new Set(['true', 'tak', 'yes', 'prawda']);
 const FALSE_WORDS = new Set(['false', 'nie', 'no', 'fałsz', 'falsz']);
 const ELSE_WORDS = new Set(['else', 'inaczej', 'default', 'w przeciwnym razie']);
 
-/** Classify an edge condition given the kind of its source node. */
 export function classifyEdge(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: WorkflowNodeKind): EdgeConditionKind {
-  // every edge leaving a decision point is one of its options (taken when it is the one chosen)
   if (sourceKind === 'decision') return { kind: 'option' };
   const raw = (edge.condition ?? '').trim();
   const word = raw.toLowerCase();
@@ -170,8 +131,6 @@ export function classifyEdge(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: 
   return { kind: 'expression', expression: raw };
 }
 
-// Decision points (PLQ-561, D57)
-
 export interface DecisionOption {
   key: ChoiceKey;
   label: string;
@@ -179,11 +138,6 @@ export interface DecisionOption {
   target: string;
 }
 
-/**
- * The options of a decision node: its outgoing edges in graph order, lettered A-F. The label is
- * the edge's label, else the target node's label. More than six edges: only the first six count
- * (validation reports it as an error).
- */
 export function decisionOptions(graph: WorkflowGraph, nodeId: string): DecisionOption[] {
   const labels = new Map(graph.nodes.map((n) => [n.id, n.label || n.id]));
   return graph.edges
@@ -197,7 +151,6 @@ export interface GraphIndex {
   nodes: Map<string, WorkflowNode>;
   incoming: Map<string, WorkflowEdge[]>;
   outgoing: Map<string, WorkflowEdge[]>;
-  /** edges closing a cycle (DFS back edges): loops such as "rejected → back to implementation" */
   backEdges: Set<string>;
   startIds: string[];
 }
@@ -221,7 +174,6 @@ export function indexGraph(graph: WorkflowGraph): GraphIndex {
   }
   const startIds = graph.nodes.filter((n) => n.kind === 'start').map((n) => n.id);
 
-  // iterative DFS: start nodes first, then any unvisited node (so every cycle gets a back edge)
   const backEdges = new Set<string>();
   const state = new Map<string, 'visiting' | 'done'>();
   const roots = [...startIds, ...graph.nodes.map((n) => n.id)];
@@ -251,7 +203,6 @@ export function indexGraph(graph: WorkflowGraph): GraphIndex {
   return idx;
 }
 
-/** Nodes reachable from `from` following forward (non-back) edges, including `from`. */
 export function forwardReachable(idx: GraphIndex, from: string): Set<string> {
   const seen = new Set<string>([from]);
   const queue = [from];
@@ -266,7 +217,6 @@ export function forwardReachable(idx: GraphIndex, from: string): Set<string> {
   return seen;
 }
 
-/** Nodes reachable from start nodes following any edge. */
 export function reachableFromStart(idx: GraphIndex): Set<string> {
   const seen = new Set<string>(idx.startIds);
   const queue = [...idx.startIds];
@@ -292,7 +242,6 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
-/** Structural + config checks. Errors block starting a run; warnings are shown in the editor. */
 export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
   const issues: GraphIssue[] = [];
   const ids = new Set<string>();
@@ -336,7 +285,6 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
         if (str(c['runner']) && !/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/.test(str(c['runner']))) {
           issues.push({ level: 'error', nodeId: n.id, message: `Node "${name}": invalid runner (server, my-device or device:<id>)` });
         }
-        // PLQ-540 / PLQ-541 (D52): up to 3 reviewers, each a model or "different from the author"
         if (c['reviewers'] !== undefined) {
           const list = c['reviewers'];
           if (!Array.isArray(list) || list.length > MAX_REVIEWERS || !list.every((r) => reviewerSpecSchema.safeParse(r).success)) {
@@ -414,17 +362,13 @@ export function hasErrors(issues: GraphIssue[]): boolean {
   return issues.some((i) => i.level === 'error');
 }
 
-// approval gate protection
-
 export interface ApprovalChange {
   nodeId: string;
   label: string;
-  /** removed = the gate is gone (or changed kind); changed = protected fields / routing differ */
   change: 'removed' | 'changed';
   fields: string[];
 }
 
-/** Gate settings only an admin may change: who approves, how many, against which criteria. */
 const PROTECTED_APPROVAL_FIELDS = ['approvers', 'mode', 'minApprovals', 'criteria', 'requiredArtifacts', 'rules'] as const;
 
 function approvalField(config: Record<string, unknown>, key: (typeof PROTECTED_APPROVAL_FIELDS)[number]): string {
@@ -444,7 +388,6 @@ function approvalField(config: Record<string, unknown>, key: (typeof PROTECTED_A
     case 'requiredArtifacts':
       return JSON.stringify(Array.isArray(v) ? [...v.map(String)].sort() : []);
     case 'rules': {
-      // v3 gate rules on the node (PLAN §15.1 p.12) and the commit whose CI they check
       const rules = workflowRulesFromConfig(config);
       return JSON.stringify({
         roles: [...(rules.requiredRoles ?? [])].sort(),
@@ -466,11 +409,6 @@ function gateRouting(graph: WorkflowGraph, nodeId: string): string {
   );
 }
 
-/**
- * Approval gates of `prev` that `next` removes or weakens (approvers, mode, min approvals,
- * criteria, required artifacts or the decision routing). New gates are not listed: adding a gate
- * only adds control.
- */
 export function approvalChanges(prev: WorkflowGraph, next: WorkflowGraph): ApprovalChange[] {
   const out: ApprovalChange[] = [];
   const nextNodes = new Map(next.nodes.map((n) => [n.id, n]));

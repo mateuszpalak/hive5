@@ -22,8 +22,6 @@ import { quoteOf, rangeTouched } from '../diff-comments.ts';
 import { parseHunks } from '../review-git.ts';
 import type { AgentDetails } from '../types.ts';
 
-/** PLQ-431: line comments on result versions and on the live worktree, sent to the agent. */
-
 let t: TestApp;
 let owner: AuthTokenResponse;
 let member: AuthTokenResponse;
@@ -63,10 +61,6 @@ function newTask(n: number): Task {
   return task;
 }
 
-/**
- * PLQ-607: a run's content (its result review, diffs and line comments) is for its participants
- * only. The owner and the reviewer work in one group DM, so both read the owner's task runs (D11).
- */
 function groupDmOfOwnerAndReviewer(): string {
   const id = crypto.randomUUID();
   const members = [owner.user.id, member.user.id];
@@ -133,33 +127,27 @@ describe('line comments on a result version', () => {
     const created = await api<{ comment: DiffComment }>('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 2, end: 3, body: 'b should stay 2, remove c' });
     expect(created.status).toBe(201);
     expect(diffCommentResponseSchema.safeParse(created.body).success).toBe(true);
-    // the quote comes from the server's diff, not from the client
     expect(created.body.comment).toMatchObject({ version: 1, runId: run1, state: 'draft', quote: 'export const b = 3;\nexport const c = 4;', outdated: false, author: { id: member.user.id } });
     const deleted = await api<{ comment: DiffComment }>('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'old', start: 2, end: 2, body: 'why removed?' });
     expect(deleted.body.comment.quote).toBe('export const b = 2;');
     const stays = await api<{ comment: DiffComment }>('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'a is fine' });
 
-    // lines that are not in the change, an unknown version, an inverted range
     expect((await api('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 40, end: 41, body: 'x' })).status).toBe(400);
     expect((await api('POST', base, member.token, { version: 1, path: 'src/nope.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(400);
     expect((await api('POST', base, member.token, { version: 9, path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(404);
     expect((await api('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 3, end: 2, body: 'x' })).status).toBe(400);
-    // a personal API token (script, MCP, agent) does not write comments for the agent
     const apiToken = await t.auth.createApiToken(member.user.id, 'script');
     expect((await api('POST', base, apiToken.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(403);
 
-    // drafts are private to their author
     expect((await api<{ comments: DiffComment[] }>('GET', base, owner.token)).body.comments).toEqual([]);
     const mine = await api<{ comments: DiffComment[] }>('GET', base, member.token);
     expect(diffCommentsResponseSchema.safeParse(mine.body).success).toBe(true);
     expect(mine.body.comments.map((c) => c.id)).toEqual([created.body.comment.id, deleted.body.comment.id, stays.body.comment.id]);
-    // only the author edits or removes a draft
     expect((await api('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, owner.token, { body: 'someone else' })).status).toBe(404);
     const edited = await api<{ comment: DiffComment }>('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, member.token, { body: 'b = 2, no c' });
     expect(edited.body.comment.body).toBe('b = 2, no c');
     expect((await api('DELETE', `/api/agents/diff-comments/${deleted.body.comment.id}`, member.token)).status).toBe(204);
 
-    // "Send" from the composer: the person's text + the comment tokens → one next turn (D28: caller pays)
     const revise = await api<{ review: ResultReview; runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, member.token, {
       version: 1,
       feedback: `Fix according to the comments.\n${write('src/pay.ts', 'export const a = 1;\nexport const b = 2;\n')}`,
@@ -177,21 +165,17 @@ describe('line comments on a result version', () => {
     expect(prompt).not.toContain('a is fine');
 
     const after = (await api<{ comments: DiffComment[] }>('GET', base, owner.token)).body.comments;
-    // the sent comment is visible to everyone who reads the review; it changed in v2 → outdated
     expect(after).toHaveLength(1);
     expect(after[0]).toMatchObject({ id: created.body.comment.id, state: 'sent', sentVia: 'turn', sentRunId: revise.body.runId, outdated: true, version: 1 });
     const memberView = (await api<{ comments: DiffComment[] }>('GET', base, member.token)).body.comments;
-    // line 1 did not change between v1 and v2
     expect(memberView.find((c) => c.id === stays.body.comment.id)).toMatchObject({ state: 'draft', outdated: false });
     const v2 = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, owner.token)).body.review;
     expect(v2.latestVersion).toBe(2);
     expect(v2.versions[1]!.feedback).toContain('Line comments: src/pay.ts:2–3');
 
-    // a sent comment is not edited or sent again
     expect((await api('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, member.token, { body: 'x' })).status).toBe(409);
     const again = await api('POST', `/api/agents/reviews/${review.id}/revise`, member.token, { version: 2, commentIds: [created.body.comment.id] });
     expect(again.status).toBe(409);
-    // comments alone are enough to ask for a revision; nothing at all is not
     expect((await api('POST', `/api/agents/reviews/${review.id}/revise`, member.token, { version: 2 })).status).toBe(400);
   });
 });
@@ -202,7 +186,6 @@ describe('live worktree changes', () => {
     const task = newTask(12);
     const run1 = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 10;\nexport const b = 2;\n'));
     const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${run1}`)[0]!.cwd;
-    // a change in the worktree after the version (another tool, a person)
     await writeFile(join(cwd, 'src', 'extra.ts'), 'export const extra = true;\n');
 
     const detail = await api<{ worktree?: boolean }>('GET', `/api/agents/runs/${run1}`, owner.token);
@@ -220,12 +203,10 @@ describe('live worktree changes', () => {
     expect(c.status).toBe(201);
     expect(c.body.comment).toMatchObject({ version: null, reviewId: null, quote: 'export const extra = true;', outdated: false });
 
-    // the file changes under the comment → outdated
     await writeFile(join(cwd, 'src', 'extra.ts'), 'export const extra = false;\n');
     expect((await api<{ comments: DiffComment[] }>('GET', `/api/agents/runs/${run1}/comments`, owner.token)).body.comments[0]!.outdated).toBe(true);
     await writeFile(join(cwd, 'src', 'extra.ts'), 'export const extra = true;\n');
 
-    // idle run with a review: "Send to the agent" is the review's next turn
     const sent = await api<{ mode: string; runId: string; comments: DiffComment[] }>('POST', `/api/agents/runs/${run1}/comments/send`, owner.token, {
       commentIds: [c.body.comment.id],
       text: write('src/extra.ts', ''),
@@ -249,7 +230,6 @@ describe('live worktree changes', () => {
     expect(live.body.worktree).toMatchObject({ available: false, files: [] });
     expect(live.body.worktree.reason).toContain('git');
     expect((await api('POST', `/api/agents/runs/${handle.runId}/comments`, owner.token, { path: 'a', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(410);
-    // another person may not read someone else's private run (no channel, not shared)
     expect((await api('GET', `/api/agents/runs/${handle.runId}/worktree`, member.token)).status).toBe(404);
   });
 });

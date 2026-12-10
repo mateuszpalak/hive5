@@ -1,13 +1,8 @@
 import type { ProviderInfo } from '@hive/contracts';
 import { badRequest, sm } from '../../sdk.ts';
 
-/** Claude CLI accepts full model ids (`claude-…`) next to the aliases in the manifest. */
 const CLAUDE_MODEL_ID = /^claude-[a-z0-9.-]+$/;
 
-/**
- * The provider exists and can run, and the model is one of its models (or a full Claude model id).
- * Shared by the agent settings and per-run overrides (PLQ-539). Throws HTTP 400.
- */
 export function assertProviderModel(providers: ProviderInfo[], provider: string, model: string | null | undefined): ProviderInfo {
   const info = providers.find((p) => p.id === provider);
   if (!info) throw badRequest(sm('unknownProviderNamed', { provider }));
@@ -18,11 +13,6 @@ export function assertProviderModel(providers: ProviderInfo[], provider: string,
   return info;
 }
 
-/**
- * PLQ-539: provider and model of one run. Without overrides the agent's own settings are used
- * unchanged (not re-validated, as before). A provider override without a model takes that
- * provider's first (recommended) model; an override is always checked against the manifest.
- */
 export async function resolveRunModel(input: {
   agent: { provider: string; model: string };
   provider?: string | undefined;

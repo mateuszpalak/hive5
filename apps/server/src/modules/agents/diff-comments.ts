@@ -20,16 +20,6 @@ import { ReviewGit, ReviewGitError, reviewGitFor } from './review-git.ts';
 import { followUpContext, type PromptComment, type ResultReviews, type ReviewActor, type ReviseRequest } from './reviews.ts';
 import type { AgentRunDetails } from './types.ts';
 
-/**
- * PLQ-431 line comments (see `packages/contracts/src/diff-comments.ts`).
- *
- * Comments are written on a result version of a review or on the live changes of a run's
- * worktree. The quoted lines come from the server's own diff (never from the client), so a
- * comment always names lines that really were in the change. A draft belongs to its author;
- * the composer sends drafts: through "Revise" on a review (`ResultReviews.revise`), as a steer of
- * the run in progress, as the run's next turn, or (from the chat composer) as a chat message.
- */
-
 interface CommentRow {
   id: Id;
   orgId: Id;
@@ -61,13 +51,10 @@ const MAX_COMMENTS_PER_TARGET = 500;
 type Anchor = DiffLineRange;
 
 export interface DiffCommentsDeps {
-  /** a steer of the run in progress (throws `not_steerable` when the run takes none) */
   steer(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;
-  /** the run's next turn when its worktree has no review */
   start(request: ReviseRequest): Promise<{ runId: Id }>;
 }
 
-/** Lines `start..end` of one side of a file in its hunks: the quote of a comment (null: not in the diff). */
 export function quoteOf(hunks: readonly DiffHunk[], anchor: Pick<Anchor, 'side' | 'start' | 'end'>): string | null {
   const lines: string[] = [];
   for (const hunk of hunks)
@@ -78,11 +65,6 @@ export function quoteOf(hunks: readonly DiffHunk[], anchor: Pick<Anchor, 'side' 
   return lines.length ? boundQuote(lines) : null;
 }
 
-/**
- * Did the lines `start..end` of the old side of `hunks` change? Used with the diff from the
- * commented snapshot to the state now: a deleted line inside the range, or lines inserted between
- * two lines of it.
- */
 export function rangeTouched(hunks: readonly DiffHunk[], start: number, end: number): boolean {
   for (const hunk of hunks) {
     let lastOld = hunk.oldStart - 1;
@@ -123,10 +105,6 @@ export class DiffComments {
     return run;
   }
 
-  /**
-   * the run's worktree: a server git repository, or (PLQ-572) the device repository the device took
-   * the run's snapshot in (`device:<id>:<path>`); other device runs have none on record
-   */
   #localCwd(run: AgentRunDetails): string | null {
     if (!run.cwd) return null;
     if (run.runner.startsWith('device:') !== Boolean(parseDeviceWorkspace(run.cwd))) return null;
@@ -146,7 +124,6 @@ export class DiffComments {
     return { base: snap.head, kind: 'head', reviewId: null, latestVersion: null };
   }
 
-  /** The live changes of a run's worktree (the "File changes" panel). */
   async worktree(runId: Id, viewer: ReviewActor, orgId: Id): Promise<RunWorktree> {
     const run = await this.#readableRun(runId, viewer, orgId);
     const checkedAt = new Date().toISOString();
@@ -177,7 +154,6 @@ export class DiffComments {
         >`SELECT ${db.unsafe(COLS)} FROM agent_diff_comments WHERE run_id = ${where.runId} AND version IS NULL AND (state = 'sent' OR author_id = ${viewerId}) ORDER BY created_at LIMIT ${MAX_COMMENTS_PER_TARGET}`;
   }
 
-  /** Comments of a review (every version); drafts only the viewer's own. */
   async listForReview(reviewId: Id, viewer: ReviewActor, orgId: Id): Promise<DiffComment[]> {
     const review = await this.#reviews.access(reviewId, viewer.id, orgId);
     if (!review) throw notFound(sm('resultReviewNotFound'));
@@ -186,7 +162,6 @@ export class DiffComments {
     return this.#toWire(rows, review.workspace, latest ? { tree: latest.commitSha, version: latest.version } : null);
   }
 
-  /** Comments on the live changes of a run's worktree. */
   async listForRun(runId: Id, viewer: ReviewActor, orgId: Id): Promise<DiffComment[]> {
     const run = await this.#readableRun(runId, viewer, orgId);
     const rows = await this.#rows({ runId }, viewer.id);
@@ -195,10 +170,6 @@ export class DiffComments {
     return this.#toWire(rows, cwd, now ? { tree: now.tree, version: null } : null);
   }
 
-  /**
-   * Wire form with `outdated`: the commented lines changed between the comment's snapshot and
-   * `now` (the latest version, or the worktree as it is). Comments on that same state are current.
-   */
   async #toWire(rows: CommentRow[], cwd: string | null, now: { tree: string; version: number | null } | null): Promise<DiffComment[]> {
     const names = await repo.userNames(
       this.#ctx.db,
@@ -209,7 +180,6 @@ export class DiffComments {
       const key = `${from}\0${path}`;
       let found = diffs.get(key);
       if (!found) {
-        // PLQ-572: an offline device says nothing about the lines (not "outdated")
         found =
           cwd && now ? this.#git.pathHunks(cwd, from, now.tree, path).catch((err: unknown) => (err instanceof ReviewGitError && err.code === 'device-unavailable' ? [] : null)) : Promise.resolve(null);
         diffs.set(key, found);
@@ -336,10 +306,6 @@ export class DiffComments {
     await this.#ctx.db`DELETE FROM agent_diff_comments WHERE id = ${id} AND state = 'draft'`;
   }
 
-  /**
-   * The sender's drafts among `ids` that belong to `scope` (a review: its versions and the live
-   * comments of its worktree; a run: its live comments), with `outdated`, in the order given.
-   */
   async drafts(ids: readonly Id[], actor: ReviewActor, orgId: Id, scope: { reviewId: Id; workspace: string } | { runId: Id }): Promise<DiffComment[]> {
     if (!ids.length) return [];
     const { db } = this.#ctx;
@@ -368,11 +334,6 @@ export class DiffComments {
       WHERE id = ANY(${[...ids]}::uuid[]) AND author_id = ${authorId} AND state = 'draft'`;
   }
 
-  /**
-   * The worktree panel's composer: while the run works, a steer (if the run takes steers); after
-   * it, the next turn; through "Revise" when the worktree has a review with a version (same
-   * session, caller pays, acceptance withdrawn), else a resumed turn of the same run.
-   */
   async sendForRun(
     runId: Id,
     actor: ReviewActor,
@@ -410,7 +371,6 @@ export class DiffComments {
 
     const started = await this.#deps.start({
       agentId: run.agentId,
-      // D9 / PLQ-414: the person who sends the comments runs (and pays for) the turn
       actingUserId: actor.id,
       prompt: diffCommentsMessage(input.text, comments),
       context: followUpContext(run),
@@ -420,7 +380,6 @@ export class DiffComments {
     return done('turn', started.runId);
   }
 
-  /** The chat composer sent the comment tokens in a message of the sender: record them as sent. */
   async markSentViaChat(actor: ReviewActor, orgId: Id, input: { commentIds: Id[]; chatMessageId: Id }): Promise<void> {
     this.#assertHuman(actor);
     const chat = this.#ctx.services.optional('chat');

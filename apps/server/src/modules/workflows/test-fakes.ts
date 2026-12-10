@@ -1,7 +1,3 @@
-/**
- * In-memory fakes of other modules' services for workflow engine tests (no network, no LLM).
- * Not imported by production code.
- */
 import type {
   Actor,
   Agent,
@@ -83,7 +79,6 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
   cancelled: Id[] = [];
   reattached: Id[] = [];
   behaviour: Record<string, AgentBehaviour> = {};
-  /** PLQ-541: set by a test to answer the findings judge (absent = unavailable) */
   quickJudge?: AgentsService['quickJudge'];
 
   add(agent: Agent, behaviour: AgentBehaviour): Agent {
@@ -97,7 +92,6 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     return this.calls.filter((c) => c.agentId === agent?.id);
   }
 
-  /** idempotency key → handle (a second runAgent with the key re-attaches) */
   byKey = new Map<string, AgentRunHandle>();
 
   async runAgent(agentId: Id, options: RunAgentOptions): Promise<AgentRunHandle> {
@@ -145,9 +139,6 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     const handle: AgentRunHandle = {
       runId,
       agentId,
-      // like the real run manager: the run's provider / model (PLQ-539 overrides), a concrete
-      // reviewer (PLQ-540) or, for "different from the author", the first of FAKE_PROVIDERS that
-      // no other reviewer of the review took yet (PLQ-541)
       ...fakeRunModel(options, agent),
       events: (async function* () {
         for (const e of events) yield e;
@@ -176,7 +167,6 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     return handle;
   }
 
-  /** finish a hanging agent run (simulates a run that survived a server restart) */
   finish(runId: Id, result: string): void {
     this.#finishers.get(runId)?.({ runId, status: 'succeeded', result, error: null });
   }
@@ -195,7 +185,6 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     return this.runs.get(runId) ?? null;
   }
 
-  /** PLQ-561 PR 7: flow budget checks of workflow steps (`budgetAllowed` false parks the flow) */
   budgetAllowed = true;
   budgetChecks: Parameters<NonNullable<AgentsService['checkFlowBudget']>>[0][] = [];
   async checkFlowBudget(input: Parameters<NonNullable<AgentsService['checkFlowBudget']>>[0]): Promise<FlowBudgetCheck> {
@@ -204,7 +193,6 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     return { allowed: this.budgetAllowed, flow: { flowId: input.flowId, status: this.budgetAllowed ? 'active' : 'parked', stop: this.budgetAllowed ? null : { hits } } } as unknown as FlowBudgetCheck;
   }
 
-  /** PLQ-561: decisions recorded by decision points (like the agents module: only decide-and-report runs) */
   decisions: { id: Id; runId: Id; flowId: Id; decision: AgentDecisionInput }[] = [];
   async recordDecision(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision> {
     const call = this.calls.find((c) => c.runId === input.runId);
@@ -355,9 +343,7 @@ export type FakeCheck = (input: Record<string, unknown>, key: string) => { statu
 export class FakeMarketplace implements Pick<MarketplaceService, 'list' | 'install' | 'uninstall' | 'getInstalled' | 'getInstalledItem'> {
   actions: { app: string; action: string; input: JsonObject }[] = [];
   failNext = 0;
-  /** next N calls never return (simulates a crash while the integration call is in flight) */
   hangNext = 0;
-  /** `actionChecks` of the fake app plugins, keyed by action name ("github.comment") */
   checks: Record<string, FakeCheck> = {};
   checkCalls: { action: string; key: string }[] = [];
   async runAppAction(input: { orgId: Id; action: string; input: unknown }): Promise<JsonObject> {
@@ -399,7 +385,6 @@ export class FakeMarketplace implements Pick<MarketplaceService, 'list' | 'insta
   async getInstalled() {
     return [];
   }
-  /** null = let the workflows module normalize the raw workflow.json itself */
   async getWorkflowGraph(): Promise<null> {
     return null;
   }

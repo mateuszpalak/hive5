@@ -24,8 +24,6 @@ import { repoChoiceOptions, repoFromAnswer } from '../repo-routing.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 import { projectRepoSource, runBranchName, WorkspaceManager } from '../workspace.ts';
 
-/** PLQ-453 (D36): repository routing of agent runs, per-repository workspaces, the repository map. */
-
 const git = (args: string[], cwd: string) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
 
@@ -109,9 +107,7 @@ describe('per-repository workspaces', () => {
     expect(info).toMatchObject({ kind: 'worktree', branch: 'hive/task-5', cwd: join(root, 'data', 'workspaces', task.id) });
     expect(existsSync(join(info.cwd, 'payments.txt'))).toBe(true);
     expect(existsSync(join(root, 'data', 'repos', b.id, '.git'))).toBe(true);
-    // the same repository: the worktree is reused
     expect((await ws.forTask({ task, project, repo: b })).cwd).toBe(info.cwd);
-    // the task's repository changed: the old worktree is not silently reused
     await expect(ws.forTask({ task, project, repo: a })).rejects.toThrow(/different repository/);
   });
 
@@ -249,7 +245,6 @@ describe('repository routing of server runs', () => {
     await handle?.done;
     return (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${started.body.run.id}`)).body.run;
   };
-  // a worktree shares its base clone's config, so this is the base clone's origin
   const originOf = (cwd: string) => git(['remote', 'get-url', 'origin'], cwd);
 
   beforeAll(async () => {
@@ -297,7 +292,6 @@ describe('repository routing of server runs', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ asker: { kind: 'agent', id: agent.id, onBehalfOf: owner.user.id }, addressee: null, channelId: null });
     expect(requests[0]!.options.map((o) => o.label)).toEqual(['gateway (gateway)', 'payments (payments)']);
-    // B = the second candidate (primary first: gateway was added first)
     const chosen = repo('payments');
     expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', task.id));
     expect(existsSync(join(done.cwd!, 'payments.txt'))).toBe(true);
@@ -306,7 +300,6 @@ describe('repository routing of server runs', () => {
     const session = fakeState().sessions.at(-1) as { systemPrompt?: string };
     expect(session.systemPrompt).toContain('**(you work here)**');
 
-    // the next run of the task does not ask again
     const again = await run({ taskId: task.id, projectId });
     expect(again.cwd).toBe(done.cwd);
     expect(requests).toHaveLength(1);
@@ -322,7 +315,6 @@ describe('repository routing of server runs', () => {
     const tsk = await run({ taskId: viaTask.id });
     expect(existsSync(join(tsk.cwd!, 'payments.txt'))).toBe(true);
 
-    // the run's repository wins and a run without a task gets its own worktree
     const r = await run({ repoId: repo('gateway').id });
     expect(r.cwd).toBe(join(t.config.dataDir, 'workspaces', 'runs', r.id));
     expect(existsSync(join(r.cwd!, 'gateway.txt'))).toBe(true);

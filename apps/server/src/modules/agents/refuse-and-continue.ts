@@ -8,35 +8,16 @@ import * as repo from './repo.ts';
 import { followUpContext } from './reviews.ts';
 import type { AgentApproval, AgentRunDetails } from './types.ts';
 
-/**
- * PLQ-561 part 8 (D57 answer c): "refuse after 15 minutes and continue" for tool approvals.
- *
- * - A run whose long-flow settings say `refuse_after_15m` gets a timer on every **tool** approval
- *   that goes to a person. Nobody answered in 15 minutes → the approval is refused (`rejected`,
- *   decided by nobody), the agent is told nobody was available and looks for another way, and the
- *   refusal is recorded here (`agent_tool_refusals`) and reported (transcript, notification, the
- *   run page). The default `wait` changes nothing.
- * - **Stop rules (D33, D58) always wait**: they never get the timer. `request_approval` (the agent
- *   asking a person to approve something) waits too: the option is about tool calls.
- * - A refusal only narrows what the run does; it is never an approval (D5).
- * - "Approve and finish": the person the run asked (or an admin), in an app session, starts the
- *   next turn of the same provider session on their own limit (D9, answer b) where exactly that
- *   call is allowed once. The first click wins (409 after). When the session cannot be continued
- *   the click is refused with the reason and nothing is started.
- */
-
 const AGENT_MESSAGE = (minutes: number) =>
   `Nobody was available to approve this call within ${minutes} minutes, so it was refused. Do not repeat it in this run. ` +
   'Find another way to reach the goal without it, or finish what you can and say clearly in your final answer which step still needs this call. ' +
   'A person can approve it later ("Approve and finish").';
 
-/** The timer to put on a tool approval of this run, or null (policy `wait`, no long flow, a stop rule). */
 export async function refusalFor(
   db: Queryable,
   input: { runId: Id; kind: 'tool' | 'request'; stopRule: boolean; askedAt?: number },
   onRefused: (approval: AgentApproval, waitedMs: number) => Promise<void>,
 ): Promise<RefuseWhenUnanswered | null> {
-  // stop rules always wait for a person (D33, D57); so does the agent's own request_approval
   if (input.stopRule || input.kind !== 'tool') return null;
   const longFlow = await getRunLongFlow(db, input.runId);
   if (longFlow?.toolApprovalPolicy !== 'refuse_after_15m') return null;
@@ -119,7 +100,6 @@ export async function listRefusals(db: Queryable, runId: Id): Promise<ToolRefusa
   return rows.map(view);
 }
 
-/** Stable JSON (sorted keys) without the free-text `description` the agent adds to a call. */
 function callKey(tool: string | null | undefined, input: unknown): string {
   const stable = (v: unknown): string => {
     if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
@@ -135,10 +115,6 @@ function callKey(tool: string | null | undefined, input: unknown): string {
   return `${tool ?? ''}\u0000${stable(top)}`;
 }
 
-/**
- * Bind a claimed refusal to the follow-up run "Approve and finish" started. Only the person who
- * claimed it, and only once: a refusal named by anyone else is ignored.
- */
 export async function bindFinishRun(db: Queryable, refusalId: Id, input: { runId: Id; actingUserId: Id }): Promise<boolean> {
   const rows = await db`
     UPDATE agent_tool_refusals SET finish_run_id = ${input.runId}
@@ -147,10 +123,6 @@ export async function bindFinishRun(db: Queryable, refusalId: Id, input: { runId
   return rows.length > 0;
 }
 
-/**
- * The one allowed use of "Approve and finish" in this run: the same tool with the same input as
- * the refused call (the call's free-text `description` aside). Used at most once (atomic).
- */
 export async function takeGrant(db: Queryable, runId: Id, call: { tool: string | null | undefined; input: unknown }): Promise<ToolRefusal | null> {
   const rows = await db<RefusalRow[]>`${SELECT(db)} WHERE f.finish_run_id = ${runId} AND f.grant_used_at IS NULL`;
   const key = callKey(call.tool, call.input);
@@ -176,21 +148,16 @@ export async function approveAndFinish(
   const row = await getRow(db, input.refusalId);
   const run = row ? await repo.getRun(db, row.runId) : null;
   const role = row ? await ctx.identity.getOrgRole(input.user.id, row.orgId) : null;
-  // D11: only people who may read the run see that the refusal exists
   if (!row || !run || !role || !(await deps.readable(input.user.id, run))) throw notFound(sm('toolRefusalNotFound'));
   if (input.user.client === 'api') throw forbidden(sm('approveAndFinishApiToken'));
-  // the same people who could have answered the approval (approvals route)
   if (row.principalId !== input.user.id && !roleAtLeast(role, 'admin')) throw forbidden(sm('approveAndFinishNotAllowed'));
-  // a retry of the same click returns what it started
   if (row.finishAt) {
     if (row.finishBy === input.user.id && row.finishRequestId === input.requestId && row.finishRunId) return { refusal: view(row), runId: row.finishRunId };
     throw conflict(sm('approveAndFinishTaken'));
   }
   if (ACTIVE.has(run.status)) throw conflict(sm('approveAndFinishRunActive'));
-  // the next turn of the same session, on the clicker's account (D9): without one, say so and start nothing
   const session = await repo.findRunSession(db, run.id, { agentId: run.agentId, executorId: input.user.id, provider: run.provider });
   if (!session) throw new HttpError(410, 'gone', sm('approveAndFinishSessionGone'));
-  // the first click wins
   const claimed = await db`
     UPDATE agent_tool_refusals SET finish_by = ${input.user.id}, finish_at = now(), finish_request_id = ${input.requestId}
     WHERE id = ${row.id} AND finish_at IS NULL RETURNING id`;
@@ -205,7 +172,6 @@ export async function approveAndFinish(
       approveOnce: row.id,
     });
   } catch (err) {
-    // nothing started (e.g. the clicker's limit is used up): the click can be tried again
     await db`UPDATE agent_tool_refusals SET finish_by = NULL, finish_at = NULL, finish_request_id = NULL WHERE id = ${row.id} AND finish_run_id IS NULL`;
     throw err;
   }
@@ -222,10 +188,6 @@ function finishPrompt(row: RefusalRow): string {
   ].join('\n');
 }
 
-/**
- * - `GET /runs/:runId/tool-refusals`: the run's refused calls (same visibility as the run, D11)
- * - `POST /tool-refusals/:refusalId/finish {requestId}`: "Approve and finish"
- */
 export function registerToolRefusalRoutes(ctx: ModuleContext, deps: { start: FinishDeps['start'] }): void {
   const { app, auth, db } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };

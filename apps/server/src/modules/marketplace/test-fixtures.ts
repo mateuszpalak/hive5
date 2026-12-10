@@ -4,13 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { KIND_DIRS, type CatalogKind } from './kinds.ts';
 
-/** apps/server/src/modules/marketplace → repo root */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 
-/**
- * Temporary catalog + plugins dirs for tests. Created under <repo>/data/test so code plugins can
- * resolve workspace packages (zod, @hive/plugin-sdk) from the repo's node_modules.
- */
 export interface Fixture {
   root: string;
   catalogDir: string;

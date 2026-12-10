@@ -1,22 +1,6 @@
 import { OPEN_QUESTIONS_ANSWERED_DAYS, OPEN_QUESTIONS_WINDOW_DAYS, type Id, type IsoDate, type OpenQuestion } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
-/**
- * U5: before an agent asks a person something, it should know what other agents already asked them
- * open questions (last 7 days) and recently answered ones (2 days). Sources: choice cards and "?"
- * messages in the chat (`chat.agentQuestionsFor`) and `request_approval` prompts.
- *
- * Privacy (PLQ-414 / DM privacy): `viewerId` is the acting user of the run that will read the list.
- * Chat questions come only from conversations the viewer can read; an approval counts only when
- * its run's conversation is readable by the viewer, or (for runs without a conversation) when
- * the viewer is the person asked (their own approvals, as in the Inbox).
- *
- * The list is read in a conversation too (`runChannelId`): when that conversation has other people
- * than the viewer (a channel, a DM with a colleague), questions from DMs and private channels stay
- * out (except those asked in that very conversation) so the agent cannot repeat the viewer's
- * private exchanges where others read along.
- */
-
 const DAY = 24 * 60 * 60 * 1000;
 export const MAX_OPEN_QUESTIONS = 12;
 
@@ -77,8 +61,6 @@ export async function listOpenQuestions(
     readable.set(channelId, res);
     return res;
   };
-  // who else reads the conversation the list is used in
-  // (anyone in the org may open a public channel; a private one or a DM counts its people)
   const runChannel = input.runChannelId && chat ? await chat.getChannel(input.runChannelId).catch(() => null) : null;
   const sharedRun = runChannel ? runChannel.kind === 'public' || (await chat!.getChannelUserIds(runChannel.id).catch(() => [] as Id[])).some((u) => u !== input.viewerId) : false;
   const shareable = (q: Pick<OpenQuestion, 'private' | 'channelId'>): boolean => !sharedRun || q.private === false || (q.channelId !== null && q.channelId === input.runChannelId);
@@ -112,7 +94,6 @@ export async function listOpenQuestions(
       private: isPrivate,
     });
   }
-  // open ones first, then the newest
   const kept = out.filter(shareable);
   kept.sort((x, y) => Number(x.answered) - Number(y.answered) || toTime(y.askedAt) - toTime(x.askedAt));
   return kept.slice(0, limit);
@@ -125,7 +106,6 @@ function clip(s: string, max = 120): string {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;
 }
 
-/** "2 h ago", "yesterday", "3 days ago": the prompt reads relative times better than ISO */
 export function agoText(iso: IsoDate, now: Date = new Date()): string {
   const min = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000));
   if (min < 1) return 'a moment ago';
@@ -136,7 +116,6 @@ export function agoText(iso: IsoDate, now: Date = new Date()): string {
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
-/** Compact list for the run prompt (one line per question). */
 export function openQuestionsText(questions: OpenQuestion[], opts: { selfAgentId: Id; now?: Date }): string {
   const KIND: Record<OpenQuestion['kind'], string> = { choice: 'choice card', approval: 'approval request', message: 'message' };
   return questions

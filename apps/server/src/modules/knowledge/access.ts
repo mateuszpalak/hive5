@@ -1,28 +1,10 @@
 import { roleAtLeast, type Actor, type Id, type KnowledgeDocType, type OrgRole } from '@hive/contracts';
 import type { DocSource, ScopeKind } from './types.ts';
 
-/**
- * Scope-based access control for knowledge documents (pure functions, unit tested).
- *
- * Read:
- *   - org / project docs: every org member and every agent of the org
- *   - user (private) docs: only the owner, or an agent acting on the owner's behalf
- *   - agent docs (agent memory): the agent itself and org members (transparency)
- * Write:
- *   - org / project docs: members and agents; guidelines (rules) need an admin and are never
- *     writable by agents (they are injected into every agent's instructions)
- *   - user docs: the owner (or an agent acting for them)
- *   - agent docs: the agent itself or an org admin
- *   - marketplace-sourced docs are read-only (managed by installing/uninstalling)
- * Delete: author, scope owner or org admin (never marketplace-sourced docs).
- */
-
 export interface Viewer {
   actor: Actor;
   orgId: Id;
-  /** org role when actor is a user (null = not a member) */
   role: OrgRole | null;
-  /** agents acting on behalf of a user */
   actingUserId?: Id | undefined;
 }
 
@@ -59,7 +41,6 @@ export function canRead(doc: ScopeTarget, v: Viewer): boolean {
   }
 }
 
-/** May the viewer create a doc of `type` in the scope (or change an existing doc into it)? */
 export function canWriteScope(target: ScopeTarget, type: KnowledgeDocType, v: Viewer): boolean {
   if (target.orgId !== v.orgId || !isMember(v)) return false;
   const { actor } = v;
@@ -97,16 +78,9 @@ export function canDelete(doc: DocTarget, v: Viewer): boolean {
   return false;
 }
 
-/**
- * Parameters for the SQL visibility predicate (see service.ts `visibleSql`), equivalent to
- * `canRead` for all docs of the viewer's org.
- */
 export interface Visibility {
-  /** see every scope (system) */
   all: boolean;
-  /** private docs of these users are visible */
   userIds: Id[];
-  /** agent docs: 'all' or these agent ids */
   agentIds: Id[] | 'all';
 }
 
@@ -118,7 +92,6 @@ export function visibility(v: Viewer): Visibility | null {
   return { all: false, userIds: v.actingUserId ? [v.actingUserId] : [], agentIds: [actor.id] };
 }
 
-/** May the viewer read/write memories of `owner`? (users: own; agents: own; admins can read agent memories) */
 export function canAccessMemories(owner: { kind: 'user' | 'agent'; id: Id }, v: Viewer, mode: 'read' | 'write'): boolean {
   if (!isMember(v)) return false;
   const { actor } = v;

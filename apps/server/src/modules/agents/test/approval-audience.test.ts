@@ -5,17 +5,8 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { redactApproval } from '../approvals.ts';
 
-/**
- * PLQ-616 (D66): a tool approval carries the call's input (the command, the file content), which
- * is run content. The events with the input go to the run's participants only; the people who may
- * decide it (admins, D5 / D17 unchanged) and the readers of the conversation get the same event
- * without the input and the detail; nobody else in the org hears about it. Admins list approvals
- * of other people's runs (`?all=1`) without the input, and "Always allow" options stay with the deciders.
- */
-
 let t: TestApp;
 let pluginsDir: string;
-/** ala: org owner (admin) · bartek: starts the runs · cezary: reads the channel · eryk: another member */
 let ala: AuthTokenResponse;
 let bartek: AuthTokenResponse;
 let cezary: AuthTokenResponse;
@@ -42,7 +33,6 @@ function channel(kind: Channel['kind'], members: string[]): string {
   return id;
 }
 
-/** every WebSocket frame of an approval event, per user */
 const frames: { userId: Id; type: string; approval: AgentApproval }[] = [];
 
 async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
@@ -107,10 +97,8 @@ describe('approval events (PLQ-616)', () => {
     expect(receivers(approval.id, 'agent.approval.requested', false)).toEqual([ala.user.id, cezary.user.id].sort());
     const redacted = framesOf(approval.id, 'agent.approval.requested').find((f) => f.userId === ala.user.id)!.approval;
     expect(redacted).toMatchObject({ id: approval.id, tool: 'Bash', title: 'Run command: ls', input: null, detail: '', risk: { level: 'low' } });
-    // eryk is in the org, but neither takes part, may decide, nor reads the channel
     expect(framesOf(approval.id, 'agent.approval.requested').some((f) => f.userId === eryk.user.id)).toBe(false);
 
-    // the admin still decides (D5, D17 unchanged); the answer carries no input
     const decided = await api<{ approval: AgentApproval }>('POST', `/api/agents/approvals/${approval.id}`, ala.token, { decision: 'approve' });
     expect(decided.status).toBe(200);
     expect(decided.body.approval).toMatchObject({ status: 'approved', decidedBy: ala.user.id, input: null, detail: '' });
@@ -135,7 +123,6 @@ describe('approval events (PLQ-616)', () => {
     expect(receivers(approval.id, 'agent.approval.requested', false)).toEqual([ala.user.id, eryk.user.id].sort());
     expect(framesOf(approval.id, 'agent.approval.requested').some((f) => f.userId === cezary.user.id)).toBe(false);
 
-    // the card in the DM: its members read the run, so they see the input (D11); the admin does not
     const card = async (token: string) => (await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${dm}`, token)).body.approvals.find((a) => a.id === approval.id);
     expect((await card(eryk.token))?.input).toEqual({ command: 'ls' });
     expect((await card(bartek.token))?.input).toEqual({ command: 'ls' });
@@ -155,16 +142,13 @@ describe('approval routes (PLQ-616)', () => {
     expect(asAdmin).toMatchObject({ id: approval.id, tool: 'Bash', title: 'Run command: ls', input: null, detail: '', risk: { level: 'low' } });
     const own = (await api<List>('GET', '/api/agents/approvals', bartek.token)).body.approvals.find((a) => a.id === approval.id);
     expect(own?.input).toEqual({ command: 'ls' });
-    // a member who is not an admin: `all=1` changes nothing, only their own approvals
     expect((await api<List>('GET', '/api/agents/approvals?all=1', eryk.token)).body.approvals.some((a) => a.id === approval.id)).toBe(false);
 
-    // the channel card: readers and the admin see it without the input, the participant with it
     const card = async (token: string) => (await api<List>('GET', `/api/agents/approvals/channel/${ch}`, token)).body.approvals.find((a) => a.id === approval.id);
     expect((await card(bartek.token))?.input).toEqual({ command: 'ls' });
     expect(await card(cezary.token)).toMatchObject({ input: null, detail: '' });
     expect(await card(ala.token)).toMatchObject({ input: null, detail: '' });
 
-    // "Always allow" options name the command: only for the people who may decide (unchanged, PLQ-428)
     expect((await api('GET', `/api/agents/approvals/${approval.id}/rule-options`, bartek.token)).status).toBe(200);
     expect((await api('GET', `/api/agents/approvals/${approval.id}/rule-options`, ala.token)).status).toBe(200);
     expect((await api('GET', `/api/agents/approvals/${approval.id}/rule-options`, cezary.token)).status).toBe(403);
@@ -194,7 +178,6 @@ describe('approval routes (PLQ-616)', () => {
     } satisfies AgentApproval;
     const r: AgentApproval = redactApproval<AgentApproval>(a);
     expect(r).toMatchObject({ id: 'a', tool: 'Bash', title: 'Run command: rm -rf build', input: null, detail: '' });
-    // the risk chips are computed from the input before it is dropped
     expect(r.risk?.traits).toContain('irreversible');
   });
 });

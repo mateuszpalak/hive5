@@ -10,8 +10,6 @@ import { createLogger } from '../../../core/logger.ts';
 import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** HIVE5-CORE.md §10.4: a device keeps running across a hive-server restart and the new process adopts the run. */
-
 let config: HiveConfig;
 let databaseUrl: string;
 let pluginsDir: string;
@@ -99,7 +97,6 @@ describe('device runs across a server restart', () => {
     await dev.next('run.ack', (m) => m.seq === 2);
     await waitFor(async () => (await runOf(runId)).approvals.length === 1);
 
-    // hive-server restarts; the device keeps the run and reconnects
     await hive.close();
     await start();
     expect((await runOf(runId)).run.status).toBe('blocked');
@@ -107,7 +104,6 @@ describe('device runs across a server restart', () => {
     dev = await connect(device.token, [{ runId, lastSeq: 2 }]);
     const resume = await dev.next('run.resume', (m) => m.runId === runId);
     expect(resume).toMatchObject({ action: 'resume', lastSeq: 2 });
-    // the approval is asked again (new request) and decided by the requester
     const blocked = await waitFor(async () => {
       const r = await runOf(runId);
       return r.approvals.length === 1 && r.run.status === 'blocked' ? r : null;

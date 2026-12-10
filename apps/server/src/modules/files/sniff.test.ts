@@ -47,7 +47,6 @@ describe('imageSize', () => {
   it('reads PNG, GIF and JPEG headers', () => {
     expect(imageSize(PNG_1x2, 'image/png')).toEqual({ width: 1, height: 2 });
     expect(imageSize(text('GIF89a\x03\x00\x04\x00'), 'image/gif')).toEqual({ width: 3, height: 4 });
-    // SOI, APP0 (len 4), SOF0 (len 11): height 0x0102, width 0x0304
     const jpeg = bytes(0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, 0x01, 0x02, 0x03, 0x04, 3, 0, 0, 0);
     expect(imageSize(jpeg, 'image/jpeg')).toEqual({ width: 0x0304, height: 0x0102 });
     expect(imageSize(bytes(0xff, 0xd8), 'image/jpeg')).toBeNull();

@@ -20,7 +20,6 @@ describe('EventBus (in-process)', () => {
     bus.onAny((type) => void seen.push(`any:${type}`));
     let release!: () => void;
     bus.on('task.created', () => new Promise<void>((r) => (release = r)));
-    // a slow listener never blocks the emitter
     await expect(Promise.race([bus.emit('task.created', task('t1')).then(() => 'emitted'), new Promise((r) => setTimeout(() => r('blocked'), 200))])).resolves.toBe('emitted');
     release();
     await bus.idle();
@@ -151,7 +150,6 @@ describe('WebSocket hub', () => {
     ala = { token: a.token, id: a.user.id };
     jan = { token: j.token, id: j.user.id };
     orgId = ((await t.app.inject({ url: '/api/me', headers: t.bearer(a.token) })).json() as Me).orgs[0]!.id;
-    // stand-in for the chat module's channel resolver
     t.bus.registerAudienceResolver('channel', async (id) => (id === 'general' ? [ala.id, jan.id] : [ala.id]));
   });
   afterAll(async () => {
@@ -164,7 +162,6 @@ describe('WebSocket hub', () => {
     expect(res.statusCode).toBe(200);
     const health = serverHealthSchema.parse(res.json());
     expect(health).toMatchObject({ ok: true, contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] });
-    // PLQ-466: no support contact configured → the field is absent
     expect(health.support).toBeUndefined();
   });
 
@@ -188,7 +185,6 @@ describe('WebSocket hub', () => {
     j.send({ t: 'presence', status: 'away' });
     await expect(a.next('presence', (m) => m.userId === jan.id && m.status === 'away')).resolves.toBeTruthy();
 
-    // org audience reaches both; users audience only the target
     await t.bus.emit('project.created', { project: { id: 'p1' } as never }, { audience: { org: orgId } });
     await expect(a.next('event', (m) => m.type === 'project.created')).resolves.toBeTruthy();
     await expect(j.next('event', (m) => m.type === 'project.created')).resolves.toBeTruthy();
@@ -218,7 +214,6 @@ describe('WebSocket hub', () => {
     await j.next('hello');
     a.send({ t: 'typing', channelId: 'general' });
     await expect(j.next('typing', (m) => m.userId === ala.id)).resolves.toMatchObject({ channelId: 'general', threadId: null });
-    // jan is not a member of "secret" → his typing there is ignored
     j.send({ t: 'typing', channelId: 'secret' });
     await new Promise((r) => setTimeout(r, 100));
     expect(a.messages.some((m) => m.t === 'typing' && m.channelId === 'secret')).toBe(false);
@@ -226,7 +221,7 @@ describe('WebSocket hub', () => {
 
   it('answers ping and reports bad messages', async () => {
     const a = connect(ala.token);
-    a.send({ t: 'ping', id: '42' }); // sent before hello: buffered during auth
+    a.send({ t: 'ping', id: '42' });
     await expect(a.next('pong')).resolves.toMatchObject({ id: '42' });
     a.send({ t: 'wat' });
     await expect(a.next('error')).resolves.toMatchObject({ code: 'bad_message' });

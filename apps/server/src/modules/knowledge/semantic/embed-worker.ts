@@ -1,15 +1,3 @@
-/**
- * Worker thread that runs the embedding model (`@huggingface/transformers`, ONNX on CPU), so
- * tokenization and inference never block the server's event loop.
- *
- * Protocol (parent → worker):
- *   { type: 'load' }                       load the model (download into cacheDir on first use)
- *   { type: 'embed', id, texts }           → { type: 'result', id, dims, data } | { type: 'error', id, message }
- * worker → parent:
- *   { type: 'ready', dimensions } | { type: 'load-error', message }
- *
- * Kept free of imports from the rest of the server (it runs in its own isolate).
- */
 import { parentPort, workerData } from 'node:worker_threads';
 
 interface WorkerInit {
@@ -17,7 +5,6 @@ interface WorkerInit {
   cacheDir: string;
   dtype: string;
   allowRemote: boolean;
-  /** ONNX intra-op threads (0 = runtime default: all cores) */
   threads: number;
 }
 
@@ -49,7 +36,6 @@ async function load(): Promise<Extractor> {
     device: 'cpu',
     ...(init.threads > 0 ? { session_options: { intraOpNumThreads: init.threads, interOpNumThreads: 1 } } : {}),
   });
-  // interop: the library types tensor data as any typed array; feature-extraction returns float32
   return pipe as Extractor;
 }
 

@@ -3,20 +3,6 @@ import type { ModuleContext } from '../../sdk.ts';
 import { conflict, sm } from '../../sdk.ts';
 import { TERMINAL_RUN_STATUSES } from './status.ts';
 
-/**
- * PLQ-638 (D88): the content of the runs of a deleted chat conversation tab goes with it.
- *
- * Removed: the prompt, result, error, the working directory, the provider job and sessions, the
- * transcript (`agent_run_events`), approvals (and the tool refusals behind them), plans,
- * decisions, diff comments, shares, run tokens, and a status line the run set. Kept: the run row
- * with its agent, people, status, times, provider and model, and its `agent_turn_usage` rows, so
- * usage and cost stay visible to admins (D11). The context keeps only where the run belongs (the
- * DM channel, so it stays a private run, the project, the trigger), not the conversation.
- *
- * A run that has not finished blocks the delete (409) before anything changes: the person stops
- * it first. Runs on a device get "End" (their resume window closes and the device removes the
- * session and scratch folder, D67), best effort.
- */
 export async function eraseConversationRuns(ctx: ModuleContext, input: { orgId: Id; conversationId: Id }): Promise<{ runs: number }> {
   const runs = await ctx.db<{ id: Id; status: string; runner: string; resumeReleasedAt: string | null }[]>`
     SELECT id, status, runner, resume_released_at FROM agent_runs
