@@ -227,12 +227,6 @@
       "ChannelCanvas": 271
     }
   },
-  "apps/web/src/modules/chat/ChannelView.tsx": {
-    "lines": 737,
-    "functions": {
-      "ChannelView": 660
-    }
-  },
   "apps/web/src/modules/chat/components/ChoiceCard.tsx": {
     "functions": {
       "ChoiceCard": 236
