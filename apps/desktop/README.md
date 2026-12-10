@@ -131,6 +131,23 @@ Notes:
 - **Updates**: the in-app updater installs `.deb` files, so it cannot update a pacman install.
   Update by installing a newer package with `sudo pacman -U`.
 
+## Release workflow (`.github/workflows/release.yml`)
+
+- A tag `v*` (`git tag v0.1.0 && git push origin v0.1.0`) builds the app for macOS (Apple Silicon and
+  Intel), Windows and Linux, each with the hive5-core sidecar, and attaches the bundles, the plain
+  hive5-core binaries, the Arch package and `SHA256SUMS.txt` to a **draft** GitHub Release that is
+  published by hand. A red run means: do not publish the draft.
+- Gates: the tag must equal the one app version (D77: `apps/desktop/package.json`,
+  `tauri.conf.json`, `Cargo.toml`, `apps/web/package.json`); with the Apple secrets the macOS app
+  must pass `codesign --verify` (and Gatekeeper / stapler when notarized).
+- Secrets: `TAURI_SIGNING_PRIVATE_KEY` (+ empty `..._PASSWORD`), optional `APPLE_CERTIFICATE`,
+  `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`,
+  `APPLE_TEAM_ID` (signing and notarization). Optional variable `HIVE_UPDATER_ENDPOINT` (see below).
+- The `server-image` jobs build `apps/server/Dockerfile` natively on amd64 and arm64 and push one
+  multi-arch `ghcr.io/mateuszpalak/hive5-server:<version>` (and `:latest` for a stable tag); only
+  they get `packages: write`. The static runner binaries behind https://hive5.run/runner.sh come
+  from `packaging/core/release.sh`, not from this workflow.
+
 ## Auto-update
 
 - The updater public key is in `src-tauri/tauri.conf.json` → `plugins.updater.pubkey`. The private

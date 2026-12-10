@@ -9,6 +9,7 @@ Where the details live:
 | document | what it is |
 |---|---|
 | [`docs/decisions.md`](docs/decisions.md) | numbered owner decisions `D1…Dn` (date, context, decision, consequences, PRs) |
+| [`docs/decision-map.md`](docs/decision-map.md) | which files implement which decision (D91: code carries no comments) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | engineering contract: modules, services, events, DB, migrations, tests |
 | [`docs/PLAN.md`](docs/PLAN.md) | product spec, §1–§15 |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | design rules for `apps/web/src/styles.css` and `apps/web/src/ui/*` |
@@ -50,6 +51,15 @@ Where the details live:
   hyphen in ranges. `npm run check:em-dash` (part of `npm run check` and CI) fails on one outside
   applied migrations and published (non-latest) plugin / catalog versions; a new plugin or catalog
   version must be clean.
+- No comments in code (D91): TS/JS, Rust (doc comments too), CSS, shell, YAML and TOML describe
+  themselves. Put what a comment would say into a name, a type, a named constant or a test; a
+  security or decision reason goes into one line of the module README or the docs, citing `Dn`
+  (which files implement which decision: `docs/decision-map.md`). Allowed: licence / attribution
+  notices (§8), tool directives (`eslint-disable…` with a reason, `@ts-expect-error`, triple-slash
+  references, shebangs, `prettier-ignore`, `# shellcheck disable=…`, Rust `// SAFETY:`), and Rust
+  doc comments that generate the published JSON Schema / OpenRPC (`JsonSchema`) or the
+  `hive5-core --help` text (clap). `npm run check:comments` (part of `npm run check`) fails on
+  anything else; `node scripts/check-comments.ts --fix` removes it.
 - UI language (D42): every UI string goes through an i18n catalog (`defineMessages` from `@/shell`
   / `@/lib/i18n`) with both `en` and `pl` entries, no em dash; dates and numbers through the locale
   helpers in `@/lib/i18n`, never a hard-coded `'pl-PL'`. Polish wording follows the glossary in
@@ -214,7 +224,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 | Rust dependencies | `cargo deny --manifest-path <crate>/Cargo.toml --config deny.toml --locked check` (policy: `deny.toml`) |
 | end to end | `npm run smoke` against a fresh DB with `ALLOW_DEV_LOGIN=1` (see `docs/ARCHITECTURE.md`) |
 
-- `npm run check` = em dash check + typecheck + lint + format check + `npm run test:unit` (the web and packages
+- `npm run check` = em dash check + comment check + typecheck + lint + format check + `npm run test:unit` (the web and packages
   vitest projects; server tests need Postgres and are not in it). `npm run format` / `npm run lint:fix`
   fix what they can. Prettier skips Markdown, HTML, Rust and the integrity-hashed `plugins/*/<version>/`
   and `catalog/` (`.prettierignore`).
@@ -224,7 +234,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
   `src/sdk.ts` (tests may use `app.ts`/`core`, never another module; shared fixtures live in
   `apps/server/test/`); `@hive/contracts` imports only `zod`. Need something from the app in a web
   module? Export it from `apps/web/src/shell.ts`.
-- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check, typecheck, build, `npm test` on pgvector
+- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check, typecheck, build, `npm test` on pgvector
   Postgres, `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
   Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a
