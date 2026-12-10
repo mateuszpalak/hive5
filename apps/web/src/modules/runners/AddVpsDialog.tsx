@@ -2,9 +2,9 @@ import { useEffect, useMemo, useReducer, useState } from 'react';
 import { Copy, Server } from 'lucide-react';
 import { buildRunnerPairCommand, type Device } from '@hive/contracts';
 import { formatTime, platform } from '@/shell';
-import { Badge, Button, cn, Dialog, Disclosure, Field, Input, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, cn, Dialog, Disclosure, Field, Input, Switch, toast } from '@/ui';
 import { addVpsReducer, deviceNameFrom, installCommandBody, pairedDevice, sshAddressFor, validatePick, vpsCandidates, type PickForm } from './add-vps';
-import { HostKeyChoice, InstallProgress, ProblemBox, problemText, useSshInstall } from './ssh-install';
+import { problemText, sshStepView, StatusLine, useSshInstall } from './ssh-install';
 import { useDevices, useMembers } from './api';
 import { pairCodeMessages } from './pair-code.messages';
 import { PairByCodeSteps } from './PairByCode';
@@ -104,6 +104,7 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
   const busy = state.kind === 'installing' || state.kind === 'probing' || state.kind === 'trusting' || state.kind === 'minting';
   const finished = device?.online === true;
 
+  const ssh = sshStepView(state, { dispatch, cancelInstall, canRetry: desktop });
   let body: React.ReactNode;
   let footer: React.ReactNode;
   if (codeDevice) {
@@ -231,53 +232,9 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
         </Button>
       </>
     );
-  } else if (state.kind === 'probing' || state.kind === 'trusting' || state.kind === 'minting') {
-    const text =
-      state.kind === 'probing'
-        ? state.afterTrust
-          ? t('probe.login', { host: state.host })
-          : t('probe.scanning', { host: state.host })
-        : state.kind === 'trusting'
-          ? t('key.trusting')
-          : t('mint.working');
-    body = (
-      <p className="flex items-center gap-2 text-sm text-muted" role="status">
-        <Spinner className="size-4" />
-        {text}
-      </p>
-    );
-    footer = null;
-  } else if (state.kind === 'confirmKey') {
-    body = <HostKeyChoice state={state} dispatch={dispatch} />;
-    footer = (
-      <Button variant="ghost" onClick={() => dispatch({ type: 'back' })}>
-        {t('back')}
-      </Button>
-    );
-  } else if (state.kind === 'installing') {
-    body = <InstallProgress state={state} />;
-    footer = (
-      <Button variant="outline" loading={state.cancelling} onClick={cancelInstall}>
-        {t('install.cancel')}
-      </Button>
-    );
-  } else if (state.kind === 'problem') {
-    body = <ProblemBox problem={state.problem} />;
-    footer = (
-      <>
-        <Button variant="ghost" onClick={() => dispatch({ type: 'back' })}>
-          {t('back')}
-        </Button>
-        {state.host && desktop && (
-          <Button variant="outline" onClick={() => state.host && dispatch({ type: 'connect', host: state.host })}>
-            {t('retry')}
-          </Button>
-        )}
-        <Button variant="primary" onClick={() => dispatch({ type: 'wantCommand' })}>
-          {t('problem.showCommand')}
-        </Button>
-      </>
-    );
+  } else if (ssh) {
+    body = ssh.body;
+    footer = ssh.actions;
   } else if (state.kind === 'command') {
     const cmd = state.install;
     body = (
@@ -289,7 +246,7 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
         <p className="text-xs text-muted">
           {t('command.once', { time: formatTime(cmd.pairingToken.expiresAt) })} {cmd.tailscaleAuthKey || cmd.args.tailscaleAuthKey ? t('command.authKey') : ''}
         </p>
-        <WaitingLine text={device ? t('wait.offline', { name: device.name }) : t('wait.command')} />
+        <StatusLine text={device ? t('wait.offline', { name: device.name }) : t('wait.command')} />
       </div>
     );
     footer = (
@@ -308,7 +265,7 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
       </>
     );
   } else {
-    body = <WaitingLine text={device ? t('wait.offline', { name: device.name }) : t('wait.installed')} />;
+    body = <StatusLine text={device ? t('wait.offline', { name: device.name }) : t('wait.installed')} />;
     footer = (
       <Button variant="primary" onClick={onClose}>
         {t('close')}
@@ -352,15 +309,6 @@ function CommandBox({ command }: { command: string }) {
         <Copy className="size-4" />
       </Button>
     </div>
-  );
-}
-
-function WaitingLine({ text }: { text: string }) {
-  return (
-    <p className="flex items-center gap-2 text-sm text-muted" role="status">
-      <Spinner className="size-4" />
-      {text}
-    </p>
   );
 }
 

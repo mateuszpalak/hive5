@@ -310,9 +310,8 @@ export interface LocalSessionsResponse {
   devices: DeviceLocalSessions[];
 }
 
-export interface LocalSessionScreenResponse {
-  text: string;
-}
+export const localSessionScreenResponseSchema = z.looseObject({ text: z.string() });
+export type LocalSessionScreenResponse = z.infer<typeof localSessionScreenResponseSchema>;
 
 export type LocalLiveMode = 'observe' | 'control';
 export const LOCAL_LIVE_MODES = ['observe', 'control'] as const satisfies readonly LocalLiveMode[];
