@@ -1,4 +1,4 @@
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import { registerOrcaHandoffs } from './orca-handoff.ts';
 import { tokenBox } from './pairing.ts';
 import { registerClaudeSessionRoutes } from './routes/claude-sessions.ts';
@@ -12,12 +12,13 @@ import { registerRunnerSocket } from './routes/socket.ts';
 import { createRunnersRuntime } from './runtime.ts';
 import { createRunnersService } from './service.ts';
 import { registerTailscale } from './tailscale-routes.ts';
+import { runnersSettings, type RunnersContext } from './settings.ts';
 
 export type { RunnersServiceImpl } from './service.ts';
 
-export const manifest = { id: 'runners', optional: false, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'runners', optional: false, requires: [], settings: runnersSettings } satisfies ModuleManifestInput;
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: RunnersContext): Promise<void> {
   const rt = createRunnersRuntime(ctx);
   const service = createRunnersService(rt);
   ctx.services.provide('runners', service);

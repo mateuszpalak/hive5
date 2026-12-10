@@ -1,4 +1,4 @@
-import type { ModuleContext } from '../../sdk.ts';
+import type { KnowledgeContext } from './settings.ts';
 import { canAccessMemories } from './access.ts';
 import { createCodeIndex } from './code/index.ts';
 import type { SemanticIndex } from './semantic/index.ts';
@@ -19,7 +19,7 @@ export type { SearchResult } from './service/search.ts';
 
 export type Knowledge = ReturnType<typeof createKnowledgeService>;
 
-export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticIndex | null = null) {
+export function createKnowledgeService(ctx: KnowledgeContext, semantic: SemanticIndex | null = null) {
   const deps = createKnowledgeDeps(ctx, semantic);
   const docSearch = createDocSearch(deps);
   const writer = createDocWriter(deps);

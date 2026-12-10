@@ -1,9 +1,9 @@
 import type { Actor, CodeRepoStatus, Id, IsoDate, ProjectRepo } from '@hive/contracts';
-import type { ModuleContext } from '../../../sdk.ts';
+import type { KnowledgeContext } from '../settings.ts';
 import type { Viewer } from '../access.ts';
 import type { SemanticIndex } from '../semantic/index.ts';
 import { CODE_CHUNKER_VERSION } from './chunker.ts';
-import { codeIndexConfig, type CodeIndexConfig } from './config.ts';
+import type { CodeIndexConfig } from './config.ts';
 import { CodeMirror, repoSourceOf, validBranch, type RepoSource } from './git.ts';
 
 export interface CodeIndexOptions {
@@ -14,7 +14,7 @@ export interface CodeIndexOptions {
 
 export type ResolveViewer = (actor: Actor, orgId: Id, actingUserId?: Id) => Promise<Viewer>;
 
-export type CodeCtx = Pick<ModuleContext, 'db' | 'bus' | 'log' | 'config' | 'services' | 'identity'>;
+export type CodeCtx = Pick<KnowledgeContext, 'db' | 'bus' | 'log' | 'config' | 'services' | 'identity' | 'settings'>;
 
 export interface RepoRow {
   repoId: Id;
@@ -50,7 +50,7 @@ export function createCodeDeps(ctx: CodeCtx, semantic: SemanticIndex | null, opt
     db,
     log: ctx.log,
     semantic,
-    config: opts.config ?? codeIndexConfig(ctx.config.moduleEnv),
+    config: opts.config ?? ctx.settings.codeIndex,
     mirror: new CodeMirror(ctx.config.dataDir),
     indexKey: semantic?.indexKey ?? '',
     sourceVersion: `#c${CODE_CHUNKER_VERSION}`,

@@ -1,5 +1,5 @@
 import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type LimitPauseReason, type Message, type PayerBlockReason } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ChatContext } from './settings.ts';
 import { systemI18n, type Chat, type ChatMessage } from './service.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 import { renderTranscript } from './transcript.ts';
@@ -201,7 +201,7 @@ interface Turn {
 }
 
 export class AgentRunner {
-  readonly #ctx: ModuleContext;
+  readonly #ctx: ChatContext;
   readonly #chat: Chat;
   readonly #active = new Map<Id, ActiveRun>();
   readonly #finishing = new Set<Id>();
@@ -210,10 +210,10 @@ export class AgentRunner {
   readonly #batchMs: number;
   #closed = false;
 
-  constructor(ctx: ModuleContext, chat: Chat, options: { batchMs?: number } = {}) {
+  constructor(ctx: ChatContext, chat: Chat, options: { batchMs?: number } = {}) {
     this.#ctx = ctx;
     this.#chat = chat;
-    this.#batchMs = options.batchMs ?? batchWindow(ctx.config.modules.chatBatchMs, ctx.config.env === 'test');
+    this.#batchMs = options.batchMs ?? batchWindow(ctx.settings.batchMs, ctx.config.env === 'test');
   }
 
   async targetsFor(message: Message): Promise<{ agentIds: Id[]; actingUserId: Id | null; depth: number }> {
