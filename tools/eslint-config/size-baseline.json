@@ -255,12 +255,6 @@
       "WorkflowEngine.startRun": 121
     }
   },
-  "apps/server/src/modules/workflows/executors.ts": {
-    "lines": 1063,
-    "functions": {
-      "agentExecutor": 129
-    }
-  },
   "apps/server/src/modules/workflows/gate-rules.ts": {
     "functions": {
       "evaluateGate": 163
@@ -461,14 +455,8 @@
       "Editor": 577
     }
   },
-  "packages/contracts/src/domain.ts": {
-    "lines": 709
-  },
   "packages/contracts/src/permission-rules.ts": {
     "lines": 603
-  },
-  "packages/contracts/src/runners.ts": {
-    "lines": 739
   },
   "packages/contracts/src/server-messages.en.ts": {
     "lines": 883

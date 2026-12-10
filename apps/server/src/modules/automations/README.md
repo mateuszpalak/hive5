@@ -12,7 +12,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   The module is skipped until `index.ts` exists.
 - Routes: `ctx.app` is mounted at **`/api/automations`**.
 - Migrations: `migrations/NNN_automations_<opis>.sql`, numbers **600-699**.
-- Services: provides `automations` (AutomationsService): interfaces in `packages/contracts/src/services.ts`.
+- Services: provides `automations` (AutomationsService): interfaces in `packages/contracts/src/services/automations.ts`.
 - Events: `automation.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
 - Web: /automations; nav Automations (40).

@@ -1,4 +1,4 @@
-import type { Id } from './domain.ts';
+import type { Id } from './primitives.ts';
 
 export interface QuickJudgeInput {
   orgId: Id;

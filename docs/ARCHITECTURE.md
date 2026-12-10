@@ -187,8 +187,8 @@ with `resolveRunRunner` (below, PLQ-573).
 
 ### Runners (PLAN §4a)
 
-`packages/contracts/src/runners.ts` defines `Runner` (`start(job, sink) → { steer, interrupt }`), the
-`RunnerJob` a runner receives and the `/ws/runner` protocol. The agents module prepares every run
+`packages/contracts/src/runner-jobs.ts` defines `Runner` (`start(job, sink) → { steer, interrupt }`) and the
+`RunnerJob` a runner receives; `runner-protocol.ts` holds the `/ws/runner` protocol. The agents module prepares every run
 (instructions, guidelines, memories, tools) and executes it through a runner: `ServerRunner`
 (provider session in this process) or a device runner from the `runners` service. Runs whose device
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
@@ -255,10 +255,10 @@ a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
 
 ### v2 modules and shared types
 
-Contracts: `runners.ts` (protocol v2, `RunnerSink.approval/progress`, orphan adoption, pairing),
+Contracts: `runner-jobs.ts`, `runner-protocol.ts`, `runner-pairing.ts` (protocol v2, `RunnerSink.approval/progress`, orphan adoption, pairing),
 `attachments.ts` (uploads + `FilesService` run input), `search.ts` (semantic/hybrid,
 `SemanticStatus`), `a2a.ts` (remote agents, `ExposedAgentView`, mentionables), `core.ts`;
-`domain.ts` has `needs_review`, idempotency/dedupe keys and the `poll` automation trigger.
+`workflows.ts` and `automations.ts` have `needs_review`, idempotency/dedupe keys and the `poll` automation trigger.
 Plugin SDK: `AppPlugin.actionChecks` (did an action with this idempotency key happen?) and
 `AppPlugin.pollers` (polling instead of webhooks). Cross-module hooks:
 
@@ -400,8 +400,8 @@ Agent tool calls pass `SandboxGuard` (plugin `claude`): only the run's workspace
 1. **Stay in your directories.** Shared code (`apps/server/src/core`, `apps/server/src/app.ts`,
    `packages/contracts`, `packages/plugin-sdk`, `apps/web/src/{app,ui,lib,platform}`, root configs)
    changes only together with every module that uses it. Something another module needs (a wire
-   type, an event, a service method) goes into **`packages/contracts`** (`domain.ts`, `modules.ts`,
-   `events.ts`, `services.ts`), never a private copy in the module. Write down real gaps in your
+   type, an event, a service method) goes into **`packages/contracts`** (a domain file such as `tasks.ts`, `modules.ts`,
+   `events.ts`, `services/<module>.ts`), never a private copy in the module. Write down real gaps in your
    module README.
 2. **No `npm install`.** Every dependency is already installed at the root (see `package.json` of
    each workspace). Use what is there.
@@ -705,7 +705,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 
 ### Services (cross-module calls)
 
-Interfaces: `packages/contracts/src/services.ts` (`ChatService`, `AgentsService`,
+Interfaces: `packages/contracts/src/services/<module>.ts`, `HiveServices` in `services/registry.ts` (`ChatService`, `AgentsService`,
 `ProvidersService`, `MarketplaceService`, `TasksService`, `WorkflowsService`, `AutomationsService`,
 `KnowledgeService`); their wire types (task columns/comments/activity, agent details/approvals,
 workflow artifacts, pickers …) are in `packages/contracts/src/modules.ts`. Provide yours in

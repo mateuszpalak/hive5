@@ -20,7 +20,8 @@ import {
   type LongFlowRequest,
   type RunProvenance,
 } from '@hive/contracts';
-import { artifactSpec, describeEvent, extractJsonBlock, type ExecContext } from './executors.ts';
+import type { ExecContext } from './executors/context.ts';
+import { artifactSpec, describeEvent, extractJsonBlock } from './executors/output.ts';
 import type { StepOutcome } from './types.ts';
 
 export interface ReviewCarry {

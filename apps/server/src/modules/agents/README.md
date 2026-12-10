@@ -12,7 +12,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   The module is skipped until `index.ts` exists.
 - Routes: `ctx.app` is mounted at **`/api/agents`**.
 - Migrations: `migrations/NNN_agents_<opis>.sql`, numbers **200-299**.
-- Services: provides `agents` (AgentsService) and `providers` (ProvidersService, on top of `ctx.plugins.getProvider()`): interfaces in `packages/contracts/src/services.ts`.
+- Services: provides `agents` (AgentsService) and `providers` (ProvidersService, on top of `ctx.plugins.getProvider()`): interfaces in `packages/contracts/src/services/agents.ts`.
 - Events: `agent.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
 - Web: /agents, sidebar: Agents (30) with status dots; settings panel "AI accounts".

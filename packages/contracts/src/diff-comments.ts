@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 import type { DiffLineRange, ResultFileDiff, ResultPerson } from './result-review.ts';
 import { conforms, idSchema, isoDateSchema, tolerantEnum } from './wire-schema.ts';
 
