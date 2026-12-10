@@ -21,7 +21,7 @@ import {
   Signpost,
   Hourglass,
 } from 'lucide-react';
-import { riskFromRef, type ConversationResponse, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
+import { conversationResponseSchema, inboxReadAllResponseSchema, inboxResponseSchema, riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, isTypingEvent, matchesMedia, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
@@ -105,7 +105,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
     queryKey: inboxKey(org.id, filter, projectId),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      api.get<InboxResponse>('/api/dashboard/inbox', {
+      api.get('/api/dashboard/inbox', inboxResponseSchema, {
         query: { filter, projectId, before: pageParam, limit: 50 },
       }),
     getNextPageParam: (last) => last.nextBefore,
@@ -182,11 +182,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
   }, [items, selected, selectedId, select, setState, router]);
 
   const readAll = useMutation({
-    mutationFn: () =>
-      api.post<{ marked: number }>('/api/dashboard/inbox/read-all', {
-        filter,
-        projectId,
-      }),
+    mutationFn: () => api.post('/api/dashboard/inbox/read-all', { filter, projectId }, inboxReadAllResponseSchema),
     onSuccess: (r) => {
       toast.success(r.marked ? t('inbox.markedRead', { count: r.marked }) : t('inbox.allRead'));
       void invalidateInbox(qc, org.id);
@@ -570,7 +566,7 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
   const conv = useQuery({
     queryKey: key,
     queryFn: () =>
-      api.get<ConversationResponse>('/api/dashboard/inbox/conversation', {
+      api.get('/api/dashboard/inbox/conversation', conversationResponseSchema, {
         query: { channelId, threadId },
       }),
   });

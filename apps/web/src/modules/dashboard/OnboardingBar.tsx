@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { CircleCheck, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
-import { reopenOnboardingFlowPatch, type Id, type OrgMembersResponse } from '@hive/contracts';
+import { orgMembersResponseSchema, openedDmResponseSchema, reopenOnboardingFlowPatch, type Id } from '@hive/contracts';
 import { agentTeamTemplate, api, coreKeys, openNewAgent, useAgentList, useChatChannels, useProviderConnected, useSession } from '@/shell';
 import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
 import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
@@ -18,7 +18,7 @@ function useOnboardingFacts() {
   const claude = useProviderConnected('claude');
   const agents = useAgentList();
   const channels = useChatChannels();
-  const members = useQuery({ queryKey: coreKeys.members(org.id), staleTime: 60_000, queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
+  const members = useQuery({ queryKey: coreKeys.members(org.id), staleTime: 60_000, queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema) });
   const loading = claude.isLoading || agents.isLoading || channels.isLoading || members.isLoading;
   const list = agents.data ?? [];
   return {
@@ -103,7 +103,7 @@ function useOpenDm() {
   const go = useGo();
   return async (agentId: Id) => {
     try {
-      const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [{ kind: 'agent', id: agentId }] });
+      const { channel } = await api.post('/api/chat/dms', { members: [{ kind: 'agent', id: agentId }] }, openedDmResponseSchema);
       go(`/chat/${channel.id}`);
     } catch (err) {
       toast.error(dashboardMessages.t('onboarding.openFailed'), { description: (err as Error).message });
