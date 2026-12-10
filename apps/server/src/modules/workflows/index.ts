@@ -1,7 +1,7 @@
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
-import { registerRoutes } from './routes.ts';
+import { registerRoutes } from './routes/index.ts';
 import { isRunParticipant } from './participants.ts';
 import { createWorkflowsModule } from './service.ts';
 import * as store from './store.ts';
