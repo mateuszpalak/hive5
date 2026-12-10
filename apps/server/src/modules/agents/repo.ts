@@ -133,6 +133,20 @@ export async function getAgentBySlug(db: Queryable, orgId: Id, slug: string): Pr
   return row ? toAgent(row, false) : null;
 }
 
+/**
+ * PLQ-629: the active agent made from catalog template `template`, if the team already has one.
+ * Agents from the "New agent" dialog carry the template in `source_slug`; older ones only kept its
+ * slug, so an agent whose slug is the template's slug counts too. A marketplace agent wins, then the oldest.
+ */
+export async function findAgentFromTemplate(db: Queryable, orgId: Id, template: string): Promise<AgentDetails | null> {
+  const [row] = await db<AgentRow[]>`
+    SELECT * FROM agents
+    WHERE org_id = ${orgId} AND archived_at IS NULL AND (source_slug = ${template} OR slug = ${template})
+    ORDER BY (source = 'marketplace') DESC, created_at ASC
+    LIMIT 1`;
+  return row ? toAgent(row, false) : null;
+}
+
 /** Unique slug in the org: base, base-2, base-3 … */
 export async function uniqueSlug(db: Queryable, orgId: Id, wanted: string, excludeId?: Id): Promise<string> {
   const base = (slugify(wanted) || 'agent').slice(0, 56);

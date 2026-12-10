@@ -29,7 +29,7 @@ import * as repo from './repo.ts';
 import type { DiffComments } from './diff-comments.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
-import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
+import { agentCreateExtrasSchema, agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
 import { guardSettingsOf } from './guards.ts';
 import { saveRejectionLesson, type LessonScope } from './lessons.ts';
 import { lessonNotifier } from './learning.ts';
@@ -151,7 +151,9 @@ export function registerRoutes(
 
   app.post('/', member, async (req, reply) => {
     const org = auth.org(req);
-    const agent = await service.createAgent(org.id, req.body as never, auth.user(req).id);
+    // PLQ-629: an agent made from a catalog template remembers it; a second one from it needs `copy: true`
+    const { template, copy } = agentCreateExtrasSchema.parse(req.body ?? {});
+    const agent = await service.createAgent(org.id, req.body as never, auth.user(req).id, template ? { source: 'custom', sourceSlug: template, copy: copy === true } : undefined);
     return reply.status(201).send({ agent } satisfies AgentResponse);
   });
 

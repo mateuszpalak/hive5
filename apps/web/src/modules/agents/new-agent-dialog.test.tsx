@@ -45,6 +45,10 @@ const detail = (slug: string, name: string, role: string) => ({
   orgItemId: null,
 });
 
+/** agents already in the team (GET /api/agents) */
+let teamAgents: { id: string; slug: string; name: string; sourceSlug: string | null; source: string; avatar: null; status: string }[] = [];
+const teamAgent = (id: string, slug: string, name: string, sourceSlug: string | null, source = 'custom') => ({ id, slug, name, sourceSlug, source, avatar: null, status: 'idle' });
+
 const navigate = vi.fn();
 const updateSettings = vi.fn(async () => undefined);
 let created = 0;
@@ -60,6 +64,7 @@ const get = vi.fn(async (url: string): Promise<unknown> => {
     const c = catalog.find(([s]) => s === m[1])!;
     return { item: detail(c[0], c[1], c[2]) };
   }
+  if (url === '/api/agents') return { agents: teamAgents };
   if (url === '/api/agents/options')
     return {
       providers: [
@@ -110,6 +115,7 @@ function renderDialog(request: Parameters<typeof NewAgentDialog>[0]['request'], 
 
 beforeEach(() => {
   created = 0;
+  teamAgents = [];
   navigate.mockReset();
   post.mockClear();
   updateSettings.mockClear();
@@ -139,7 +145,8 @@ describe('NewAgentDialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Nazwa'), { target: { value: 'Recenzent' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Utwórz i napisz' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/chat/$channelId', params: { channelId: 'dm1' } }));
-    expect(post).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ name: 'Recenzent', role: 'Recenzuje kod', instructions: '# Code Reviewer', model: 'opus' }));
+    expect(post).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ name: 'Recenzent', role: 'Recenzuje kod', instructions: '# Code Reviewer', model: 'opus', template: 'code-reviewer' }));
+    expect(post.mock.calls[0]![1]).not.toHaveProperty('copy');
     expect(post).toHaveBeenCalledWith('/api/chat/dms', { members: [{ kind: 'agent', id: 'a1' }] });
     const patch = (updateSettings.mock.calls[0] as unknown as [{ agentSetup: Record<string, unknown> }])[0];
     expect(Object.keys(patch.agentSetup)).toEqual(['old', 'a1']);
@@ -173,5 +180,65 @@ describe('NewAgentDialog', () => {
     expect(post).toHaveBeenCalledWith('/api/chat/dms', { members: [{ kind: 'agent', id: 'a1' }] });
     const patch = (updateSettings.mock.calls[0] as unknown as [{ agentSetup: Record<string, unknown> }])[0];
     expect(Object.keys(patch.agentSetup)).toEqual(['old', 'a1', 'a2', 'a3', 'a4']);
+  });
+
+  // PLQ-629: the owner got @code-reviewer-2 and @product-discovery-2 without asking for copies
+  it('team template: members the team already has (from the dialog or the marketplace) start unticked; one click creates once', async () => {
+    teamAgents = [
+      teamAgent('x1', 'code-reviewer', 'Code Reviewer', null),
+      teamAgent('x2', 'discovery', 'Discovery', 'product-discovery'),
+      teamAgent('x3', 'qa-tester', 'QA Tester', 'qa-tester', 'marketplace'),
+    ];
+    renderDialog({ team: 'product' });
+    const dialog = screen.getByRole('dialog', { name: 'Zespół produktowy' });
+    const members = await within(dialog).findByRole('list', { name: 'Agenty w zespole' });
+    const create = await within(dialog).findByRole('button', { name: 'Utwórz zespół · 2' });
+    for (const name of ['Code Reviewer', 'Product Discovery', 'QA Tester']) expect((within(members).getByRole('checkbox', { name: `Dodaj: ${name}` }) as HTMLInputElement).checked).toBe(false);
+    expect(within(members).getAllByText('W zespole')).toHaveLength(3);
+    await waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(create);
+    fireEvent.click(create);
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    const bodies = post.mock.calls.filter(([u]) => u === '/api/agents').map(([, b]) => b);
+    expect(bodies.map((b) => [b['name'], b['template'], b['copy']])).toEqual([
+      ['Tech Planner', 'tech-planner', undefined],
+      ['Implementer', 'implementer', undefined],
+    ]);
+  });
+
+  it('team template: ticking a member the team has again is a deliberate copy', async () => {
+    teamAgents = [teamAgent('x1', 'code-reviewer', 'Code Reviewer', 'code-reviewer')];
+    renderDialog({ team: 'product' });
+    const dialog = screen.getByRole('dialog', { name: 'Zespół produktowy' });
+    const members = await within(dialog).findByRole('list', { name: 'Agenty w zespole' });
+    await within(dialog).findByRole('button', { name: 'Utwórz zespół · 4' });
+    fireEvent.click(within(members).getByRole('checkbox', { name: 'Dodaj: Code Reviewer' }));
+    const create = await within(dialog).findByRole('button', { name: 'Utwórz zespół · 5' });
+    await waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(create);
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    const reviewer = post.mock.calls.find(([u, b]) => u === '/api/agents' && b['template'] === 'code-reviewer');
+    expect(reviewer?.[1]).toMatchObject({ copy: true });
+  });
+
+  it('a template the team already has opens that agent; another copy only on request', async () => {
+    teamAgents = [teamAgent('x1', 'code-reviewer', 'Code Reviewer', null)];
+    const onClose = renderDialog({});
+    const list = await screen.findByRole('list', { name: 'Szablony agentów' });
+    await waitFor(() => expect(within(list).getAllByText('W zespole')).toHaveLength(1));
+    fireEvent.click(within(list).getByText('Code Reviewer'));
+    const already = await screen.findByRole('dialog', { name: 'Code Reviewer jest już w zespole' });
+    expect(within(already).getByText(/@code-reviewer\./)).toBeTruthy();
+    fireEvent.click(within(already).getByRole('button', { name: 'Otwórz: Code Reviewer' }));
+    expect(navigate).toHaveBeenCalledWith({ to: '/agents/$agentId', params: { agentId: 'x1' } });
+    expect(onClose).toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+    cleanup();
+
+    renderDialog({ template: 'code-reviewer' });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Code Reviewer jest już w zespole' })).getByRole('button', { name: 'Utwórz kolejną kopię' }));
+    const customize = await screen.findByRole('dialog', { name: 'Dopasuj: Code Reviewer' });
+    fireEvent.click(within(customize).getByRole('button', { name: 'Utwórz i napisz' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ name: 'Code Reviewer', template: 'code-reviewer', copy: true })));
   });
 });
