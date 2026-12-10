@@ -23,7 +23,7 @@ import {
   type RunLongFlow,
   type ToolApprovalPolicy,
 } from '@hive/contracts';
-import { badRequest, forbidden, HttpError, notFound, sm, type ModuleContext, type Queryable } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, sm, type Db, type ModuleContext, type Queryable } from '../../sdk.ts';
 import * as repo from './repo.ts';
 import { reviewGitFor, type ReviewGit } from './review-git.ts';
 
@@ -246,7 +246,7 @@ export async function recordDecision(ctx: ModuleContext, input: { runId: Id; dec
 }
 
 async function insertDecision(
-  db: Queryable,
+  db: Db,
   input: {
     id: Id;
     run: { id: Id; orgId: Id; agentId: Id; actingUserId: Id };
