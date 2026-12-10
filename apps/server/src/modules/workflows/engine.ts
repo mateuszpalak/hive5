@@ -21,7 +21,7 @@ import type {
 } from '@hive/contracts';
 import { expiredRunnerHold, parseRunnerHold, toJson, toJsonObject, workflowStepIdempotencyKey, type RunnerHold } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, HttpError, notFound, renderServerMessage, sm } from '../../sdk.ts';
+import { badRequest, conflict, createKeyedLock, forbidden, HttpError, notFound, renderServerMessage, sm } from '../../sdk.ts';
 import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBlock, notifyRunnerBlocked, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
 import { decisionOptions, hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
@@ -128,7 +128,7 @@ export function startInputs(graph: WorkflowGraph): { key: string; label: string;
 
 export class WorkflowEngine {
   readonly #ctx: ModuleContext;
-  readonly #locks = new Map<Id, Promise<unknown>>();
+  readonly #locks = createKeyedLock<Id>();
   readonly #active = new Map<Id, ActiveStep>();
   readonly #inflight = new Set<Promise<unknown>>();
   readonly #executors = new Set<Promise<unknown>>();
@@ -150,20 +150,9 @@ export class WorkflowEngine {
     return p;
   }
 
-  #withLock<T>(runId: Id, fn: () => Promise<T>): Promise<T> {
-    const prev = this.#locks.get(runId) ?? Promise.resolve();
-    const next = prev.catch(() => {}).then(fn);
-    const settled = next.catch(() => {});
-    this.#locks.set(runId, settled);
-    void settled.then(() => {
-      if (this.#locks.get(runId) === settled) this.#locks.delete(runId);
-    });
-    return next;
-  }
-
   async idle(): Promise<void> {
     while (this.#inflight.size || this.#locks.size) {
-      await Promise.allSettled([...this.#inflight, ...this.#locks.values()]);
+      await Promise.allSettled([...this.#inflight, ...this.#locks.pending()]);
     }
   }
 
@@ -388,7 +377,7 @@ export class WorkflowEngine {
     });
     if (taskId) void this.#track(this.#linkRunToTask(taskId, run.id));
     await this.#emit(run, { steps: [], run: true }, def.name);
-    await this.#track(this.#withLock(run.id, () => this.#advanceLocked(run.id)));
+    await this.#track(this.#locks.run(run.id, () => this.#advanceLocked(run.id)));
     return (await this.view(run.id, def.name))!;
   }
 
@@ -414,7 +403,7 @@ export class WorkflowEngine {
   }
 
   advance(runId: Id): Promise<void> {
-    return this.#track(this.#withLock(runId, () => this.#advanceLocked(runId)));
+    return this.#track(this.#locks.run(runId, () => this.#advanceLocked(runId)));
   }
 
   async #advanceLocked(runId: Id): Promise<void> {
@@ -566,7 +555,7 @@ export class WorkflowEngine {
   async completeStep(stepId: Id, outcome: StepOutcome): Promise<void> {
     const step = await store.getStep(this.#ctx.db, stepId);
     if (!step) return;
-    await this.#track(this.#withLock(step.runId, () => this.#completeLocked(stepId, outcome)));
+    await this.#track(this.#locks.run(step.runId, () => this.#completeLocked(stepId, outcome)));
   }
 
   async #completeLocked(stepId: Id, outcome: StepOutcome): Promise<void> {
@@ -794,7 +783,7 @@ export class WorkflowEngine {
     const who = user?.name ?? input.actingUserId;
     const comment = input.comment?.trim() || null;
     const orgId = await this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const run = await store.getRunRow(this.#ctx.db, input.runId);
         if (!run) throw notFound(sm('runNotFound'));
         if (TERMINAL.has(run.status)) throw conflict(sm('runAlreadyFinished'));
@@ -1060,7 +1049,7 @@ export class WorkflowEngine {
     const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
     let emitted: { run: RunRow; card: GateCard } | null = null;
     const decided = await this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
           const { run, step, approval } = await this.#lockGate(tx, input.runId, input.nodeId);
           const role = env.members.roles.get(input.actingUserId) ?? (await this.#ctx.auth.getOrgRole(input.actingUserId, run.orgId));
@@ -1135,7 +1124,7 @@ export class WorkflowEngine {
     const ownerId = input.onBehalfOfOwner === false ? null : (agent.ownerId ?? agent.authorId ?? null);
     const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
     const res = await this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const out = await this.#ctx.db.begin(async (tx) => {
           const { run, step, approval } = await this.#lockGate(tx, input.runId, input.nodeId);
           const opinion: AgentOpinion = { agentId: agent.id, agentName: agent.name, ownerId, decision: input.decision, comment, at: now() };
@@ -1206,7 +1195,7 @@ export class WorkflowEngine {
   async #gateChange(runId: Id, nodeId: string, env: GateEnv, change: (approval: WorkflowApproval) => { checklist?: ChecklistItem[] }): Promise<void> {
     let emitted: { run: RunRow; card: GateCard; changed: boolean } | null = null;
     await this.#track(
-      this.#withLock(runId, async () => {
+      this.#locks.run(runId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
           const { run, step, approval } = await this.#lockGate(tx, runId, nodeId);
           const patch = change(approval);
@@ -1309,7 +1298,7 @@ export class WorkflowEngine {
     const comment = input.comment?.trim() || null;
     const output: JsonObject = { ...(step.output ?? {}), completedBy: input.actingUserId, completedByName: user?.name ?? null, comment };
     await this.#track(
-      this.#withLock(input.runId, () =>
+      this.#locks.run(input.runId, () =>
         this.#completeLocked(
           step.id,
           input.failed
@@ -1327,7 +1316,7 @@ export class WorkflowEngine {
     const user = await this.#ctx.identity.getUser(input.actingUserId);
     const who = user?.name ?? input.actingUserId;
     await this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const prepared = await this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
           if (!run) throw notFound(sm('runNotFound'));
@@ -1395,7 +1384,7 @@ export class WorkflowEngine {
     const user = await this.#ctx.identity.getUser(input.actingUserId);
     const who = user?.name ?? input.actingUserId;
     const orgId = await this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const prepared = await this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
           if (!run) throw notFound(sm('runNotFound'));
@@ -1532,7 +1521,7 @@ export class WorkflowEngine {
   async cancelRun(input: { runId: Id; actingUserId: Id | null; reason?: string }): Promise<WorkflowRunView> {
     const toAbort: Id[] = [];
     await this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
           if (!run) throw notFound(sm('runNotFound'));
@@ -1565,7 +1554,7 @@ export class WorkflowEngine {
       return;
     }
     await this.#track(
-      this.#withLock(input.workflowRunId, async () => {
+      this.#locks.run(input.workflowRunId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, input.workflowRunId, { forUpdate: true });
           if (!run || TERMINAL.has(run.status)) return null;
@@ -1632,7 +1621,7 @@ export class WorkflowEngine {
     for (const h of await store.runnerHeldSteps(this.#ctx.db)) {
       const blocked = expiredRunnerHold(parseRunnerHold(h.hold), at);
       if (!blocked) continue;
-      const res = await this.#withLock(h.runId, () =>
+      const res = await this.#locks.run(h.runId, () =>
         this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, h.runId, { forUpdate: true });
           const step = await store.getStep(tx, h.stepId);
@@ -1675,7 +1664,7 @@ export class WorkflowEngine {
 
   async #restartHeldStep(runId: Id, nodeId: string, opts: { reason: string; log: string; carry: JsonObject; only: 'waiting' | 'any' }): Promise<boolean> {
     return this.#track(
-      this.#withLock(runId, async () => {
+      this.#locks.run(runId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, runId, { forUpdate: true });
           if (!run || TERMINAL.has(run.status)) return null;
@@ -1699,7 +1688,7 @@ export class WorkflowEngine {
 
   async resumePayerBlockedStep(input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {
     return this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
           if (!run || TERMINAL.has(run.status)) return null;
@@ -1726,7 +1715,7 @@ export class WorkflowEngine {
 
   async skipReviewer(input: { runId: Id; nodeId: string; index: number; actingUserId: Id }): Promise<void> {
     await this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
           if (!run || TERMINAL.has(run.status)) throw conflict(sm('reviewerNotWaiting'));
@@ -1767,7 +1756,7 @@ export class WorkflowEngine {
 
   async retryRun(input: { runId: Id; actingUserId: Id }): Promise<WorkflowRunView> {
     await this.#track(
-      this.#withLock(input.runId, async () => {
+      this.#locks.run(input.runId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
           const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
           if (!run) throw notFound(sm('runNotFound'));
@@ -1840,7 +1829,7 @@ export class WorkflowEngine {
     const ids = await store.activeRunIds(this.#ctx.db);
     for (const runId of ids) {
       await this.#track(
-        this.#withLock(runId, async () => {
+        this.#locks.run(runId, async () => {
           const latest = await store.latestSteps(this.#ctx.db, runId);
           const run = await store.getRunRow(this.#ctx.db, runId);
           if (!run) return;

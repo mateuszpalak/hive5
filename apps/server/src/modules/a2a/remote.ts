@@ -19,7 +19,7 @@ import { authHeaders, createRemoteClient, withHeaders } from './client.ts';
 import { BlockedRequestError } from './net-guard.ts';
 import { fromSdkState, isSettled, isTerminal, mergeArtifact, messageText, outputText, storeArtifact, userMessage } from './mapping.ts';
 import * as repo from './repo.ts';
-import type { SecretBox } from './secrets.ts';
+import type { SecretBox } from '../../sdk.ts';
 
 export interface RemoteAgentsOptions {
   fetch: () => typeof fetch;

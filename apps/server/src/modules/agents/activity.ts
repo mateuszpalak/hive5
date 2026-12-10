@@ -1,5 +1,6 @@
 import { diffLines } from 'diff';
 import {
+  clipText,
   renderServerMessage,
   sm,
   type AgentActivityRow,
@@ -49,10 +50,7 @@ function shortPath(path: string, cwd: string | null): string {
   return p.length > 120 ? `…${p.slice(-119)}` : p;
 }
 
-function clip(text: string, max = 120): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
-}
+const clip = (text: string, max: number): string => clipText(text, max, { collapseWhitespace: true, trim: true });
 
 function outputText(output: unknown): string {
   if (typeof output === 'string') return output;

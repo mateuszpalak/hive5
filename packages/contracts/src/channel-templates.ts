@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MARKETPLACE_KINDS, type Id } from './domain.ts';
 import { itemPathSchema } from './item-path.ts';
+import type { CanvasDocument } from './canvas.ts';
 
 export const CHANNEL_TEMPLATE_KIND = 'channel-template' as const;
 export type ChannelTemplateKind = typeof CHANNEL_TEMPLATE_KIND;
@@ -81,4 +82,55 @@ export interface ChannelPin {
   refId: Id | null;
   label: string;
   position: number;
+}
+
+export type ChannelPinView = ChannelPin;
+
+export interface TemplateVariableView extends ChannelTemplateVariable {
+  builtin: boolean;
+}
+
+export interface ChannelTemplateView {
+  slug: string;
+  name: string;
+  description: string;
+  icon: string | null;
+  source: 'builtin' | 'org';
+  latestVersion: string;
+  installedVersion: string | null;
+  enabled: boolean;
+  type: ChannelTemplateType;
+  visibility: 'public' | 'private';
+  namePattern: string;
+  topic: string;
+  ttlDays: number | null;
+  variables: TemplateVariableView[];
+  canvas: { title: string; body: string } | null;
+  agents: { slug: string; name: string }[];
+  workflows: { slug: string; name: string }[];
+  automations: { slug: string; name: string }[];
+}
+
+export interface TemplateInstanceView {
+  slug: string;
+  version: string;
+  name: string;
+  icon: string | null;
+  createdAt: string;
+}
+
+export interface RenderedTemplate {
+  channelName: string;
+  topic: string;
+  canvas: { title: string; body: string } | null;
+  missing: string[];
+}
+
+export interface CreateFromTemplateResult {
+  channel: { id: Id; name: string };
+  canvas: CanvasDocument | null;
+  pins: ChannelPinView[];
+  agents: { slug: string; id: Id | null }[];
+  ttlDays: number | null;
+  warnings: string[];
 }

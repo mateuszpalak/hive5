@@ -173,6 +173,21 @@ describe('tasks', () => {
     expect((await api('GET', `/${randomUUID()}`)).statusCode).toBe(404);
   });
 
+  it('answers 400 validation_failed for malformed route params', async () => {
+    const task = await createTask({ title: 'Params' });
+    const requests: ['GET' | 'PATCH' | 'DELETE', string][] = [
+      ['GET', '/not-a-uuid'],
+      ['GET', '/projects/not-a-uuid/board'],
+      ['PATCH', `/projects/${projectId}/boards/not-a-uuid`],
+      ['DELETE', `/${task.id}/comments/not-a-uuid`],
+    ];
+    for (const [method, url] of requests) {
+      const res = await api(method, url, method === 'PATCH' ? { name: 'x' } : undefined);
+      expect(res.statusCode, url).toBe(400);
+      expect((res.json() as { error: { code: string } }).error.code, url).toBe('validation_failed');
+    }
+  });
+
   it('updates fields, records activity and emits events', async () => {
     const task = await createTask({ title: 'To update' });
     const updated = t.bus.waitFor('task.updated', (p) => p.task.id === task.id);

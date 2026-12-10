@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, Json, JsonObject, MarketplaceService } from '@hive/contracts';
 import type { AppContext, AppPlugin, AppManifest, SettingsField, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
 import { badRequest, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
-import { SecretBox } from './crypto.ts';
+import { JsonSecretBox } from './crypto.ts';
 import { clampInterval, DEFAULT_POLL_INTERVAL_SECONDS, pollersOf, toPollerStatus, type PollersRepo, type SeenEvents } from './polling.ts';
 import type { ActionCheckResult, IntegrationDelivery, IntegrationSummary } from './types.ts';
 
@@ -44,7 +44,7 @@ function isSet(v: unknown): boolean {
 
 export class Integrations {
   readonly #ctx: ModuleContext;
-  readonly #box: SecretBox;
+  readonly #box: JsonSecretBox;
   readonly #emit: IntegrationEmit;
   fetchImpl: typeof fetch = (...args) => globalThis.fetch(...args);
   #pollers: PollersRepo | null = null;
@@ -57,7 +57,7 @@ export class Integrations {
 
   constructor(ctx: ModuleContext, emit: IntegrationEmit) {
     this.#ctx = ctx;
-    this.#box = new SecretBox(ctx.config.sessionSecret);
+    this.#box = new JsonSecretBox(ctx.config.sessionSecret);
     this.#emit = emit;
   }
 
