@@ -2,6 +2,9 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  a2aCardPreviewResponseSchema,
+  a2aExposureResponseSchema,
+  a2aExposuresResponseSchema,
   agentApprovalsResponseSchema,
   canvasDocumentResponseSchema,
   canvasPublishResponseSchema,
@@ -44,6 +47,7 @@ import {
   handoffsResponseSchema,
   meResponseSchema,
   orgMembersResponseSchema,
+  remoteAgentsResponseSchema,
   serverHealthSchema,
   teamLimitsResponseSchema,
   teamSettingsResponseSchema,
@@ -89,7 +93,7 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({
-    modules: ['chat', 'agents', 'team', 'runners', 'tasks', 'files', 'canvas', 'knowledge'],
+    modules: ['chat', 'agents', 'team', 'runners', 'tasks', 'files', 'canvas', 'knowledge', 'a2a'],
     env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
   });
   ala = await t.login('ala@contracts.test', 'Ala');
@@ -210,5 +214,13 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(teamSettingsResponseSchema, await send('PUT', '/api/team/settings', { visibility: 'org' }));
     expectContract(teamLimitsResponseSchema, await get('/api/team/limits'));
     expectContract(handoffsResponseSchema, await get('/api/team/handoffs'));
+  });
+  it('a2a exposures and remote agents', async () => {
+    const created = await send('POST', '/api/agents', { name: 'Wystawiony', permissions: 'ask_first' });
+    const agentId = agentResponseSchema.parse(created).agent.id;
+    expectContract(a2aExposuresResponseSchema, await get('/api/a2a/exposures'));
+    expectContract(a2aExposureResponseSchema, await send('PUT', `/api/a2a/exposures/${agentId}`, { enabled: true }));
+    expectContract(a2aCardPreviewResponseSchema, await get(`/api/a2a/exposures/${agentId}/card`));
+    expectContract(remoteAgentsResponseSchema, await get('/api/a2a/remote-agents'));
   });
 });

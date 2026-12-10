@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chatChannelsResponseSchema } from '@hive/contracts';
+import { chatChannelsResponseSchema, knowledgeSearchResponseSchema } from '@hive/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -81,7 +81,8 @@ beforeAll(() => {
 beforeEach(() => {
   localStorage.clear();
   nav.pathname = '/dashboard';
-  http.get.mockImplementation(async (path: string, opts?: { query?: Record<string, unknown> }) => {
+  http.get.mockImplementation(async (path: string, ...rest: unknown[]) => {
+    const opts = rest.at(-1) as { query?: Record<string, unknown> } | undefined;
     if (path === '/api/chat/channels') return { channels };
     if (path === '/api/chat/directory') return directory;
     if (path === '/api/workflows') return { workflows: [{ id: 'w1', name: 'Wydanie wersji', slug: 'release', description: '' }] };
@@ -169,7 +170,7 @@ describe('⌘K palette', () => {
     expect(await screen.findByText('Jak wdrażać')).toBeTruthy();
     expect(await screen.findByText('Naprawić wdrożenie')).toBeTruthy();
     expect(screen.getByText('SKLE-12 · Sklep')).toBeTruthy();
-    expect(http.get).toHaveBeenCalledWith('/api/knowledge/search', { query: { q: 'wdroż', limit: 6 } });
+    expect(http.get).toHaveBeenCalledWith('/api/knowledge/search', knowledgeSearchResponseSchema, { query: { q: 'wdroż', limit: 6 } });
     fireEvent.click(screen.getByText('Jak wdrażać'));
     expect(nav.push).toHaveBeenCalledWith('/knowledge/doc/d1');
   });
