@@ -223,7 +223,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/`: `index.ts`, `live.ts`
 - `apps/server/src/modules/runners/test/`: `runners-herdr-live-lease.test.ts`, `runners-herdr-live.test.ts`, `runners-orca.test.ts`, `runners-rex.test.ts`
 - `apps/web/src/modules/runners/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `rex.ts`
-- `crates/hive5-core/src/`: `daemon.rs`
+- `crates/hive5-core/src/daemon/`: `attach.rs`, `mod.rs`
 - `crates/hive5-core/src/workspace/`: `herdr_live.rs`, `orca.rs`, `orca_live.rs`, `rex.rs`
 - `crates/hive5-core/tests/`: `herdr.rs`, `orca.rs`, `runner.rs`
 - `packages/contracts/src/`: `local-sessions.ts`, `server-contract.ts`
