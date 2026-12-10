@@ -23,7 +23,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `executors/runner-hold.ts` | placing a step on a runner (`stepRunner`, `parkForRunner`) and the zod codec `runnerHoldJson` between a `RunnerHold` and the JSON stored in a step's output and meta |
 | `store.ts` | SQL (tables `workflows`, `workflow_versions`, `workflow_runs`, `workflow_steps`, `workflow_approvals`, `workflow_artifacts`) |
 | `service.ts` | `WorkflowsService` + definitions CRUD + marketplace import |
-| `routes.ts` | REST under `/api/workflows` |
+| `routes/` | REST under `/api/workflows`, one file per resource (`index.ts` registers them) |
 | `templates.ts` | built-in starting templates (Empty, Agent + approval, Feature delivery, Bugfix from Sentry, Code review PR) |
 | `catalog.ts` | what a workflow in the org can reference (agents, members, actions, remote agents): `GET /catalog` and the draft inventory |
 | `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
