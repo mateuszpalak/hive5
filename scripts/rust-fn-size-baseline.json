@@ -1,6 +1,4 @@
 {
-  "crates/hive5-core/src/agent/codex.rs::spawn": 146,
-  "crates/hive5-core/src/agent/mod.rs::spawn": 233,
   "crates/hive5-core/src/daemon.rs::load_sessions": 136,
   "crates/hive5-core/src/daemon.rs::start_session_with": 247,
   "crates/hive5-core/src/isolation.rs::network_options": 139,
