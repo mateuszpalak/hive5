@@ -15,7 +15,9 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `expression.ts` | safe expression language for conditions (tokenizer + Pratt parser, no `eval`, no prototype access) |
 | `template.ts` | `{{expr | filter}}` rendering (`default`, `json`, `upper`, `lower`, `trim`, `join`, `truncate`), `renderDeep` keeps raw types for whole-value placeholders |
 | `planner.ts` | pure scheduling: readiness/joins, dead-path elimination (skips), edge evaluation, loop bodies |
-| `engine.ts` | `WorkflowEngine`: start, advance, complete, approvals, human tasks, artifacts, cancel, retry, `recover()` |
+| `engine.ts` | `WorkflowEngine`: the facade the service and the tests use; each method delegates to `engine/` |
+| `engine/core.ts` | `EngineCore`: the engine state (per-run locks, active steps, in-flight work, graph cache, log buffers, CI cache, timers), run events, `view`, `buildScope` |
+| `engine/<domain>.ts` | the engine functions, each taking the `EngineCore`: `start.ts` (start a run), `advance.ts` (plan and launch executors), `complete.ts` (apply a step outcome, review and choice notifications), `gates.ts` (approval gates), `manual.ts` (choices, human tasks, manual results, reviews, skipped reviewers, linked tasks), `lifecycle.ts` (artifacts, cancel, retry, flow budget), `revision.ts` (revision runs), `runner-holds.ts` (steps waiting for a device, through the `runnerHold` codec), `recovery.ts` (`recover()` after a restart) |
 | `executors.ts` | the executor table `EXECUTORS` (`satisfies Record<WorkflowNodeKind, Executor>`), `renderInput` and the re-exports the engine uses |
 | `executors/<kind>.ts` | one node executor per file: `agent.ts` (via `agents.runAgent`, remote A2A agents), `action.ts` (marketplace / app plugin / `builtin-actions.ts` `hive.*`), `approval.ts`, `human-task.ts`, `condition.ts`, `decision.ts`, `start.ts`, `end.ts`; shared parts in `context.ts`, `output.ts`, `step-setup.ts`, `actors.ts`, `util.ts` |
 | `executors/runner-hold.ts` | placing a step on a runner (`stepRunner`, `parkForRunner`) and the zod codec `runnerHoldJson` between a `RunnerHold` and the JSON stored in a step's output and meta |

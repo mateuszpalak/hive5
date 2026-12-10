@@ -14,11 +14,6 @@
       "count": 1
     }
   },
-  "apps/server/src/modules/workflows/engine.ts": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "apps/server/src/modules/workflows/test-fakes.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
