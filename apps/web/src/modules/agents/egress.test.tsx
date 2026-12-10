@@ -1,3 +1,4 @@
+import { egressOrgResponseSchema, egressProjectResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -74,7 +75,13 @@ describe('Settings > Agent network (PLQ-555)', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Restrict agents to the allowlist' }));
     expect(screen.getByText(/a run that cannot be restricted does not start/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/egress', { enforced: true, includeDefaults: true, allow: ['*.corp.example'], agentExtraDomains: false, agentFullAccess: false }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/api/agents/egress',
+        { enforced: true, includeDefaults: true, allow: ['*.corp.example'], agentExtraDomains: false, agentFullAccess: false },
+        egressOrgResponseSchema,
+      ),
+    );
   });
 
   it('narrows a project and previews what its runs may reach', async () => {
@@ -92,7 +99,9 @@ describe('Settings > Agent network (PLQ-555)', () => {
     expect(screen.getByText('What this project’s runs may reach')).toBeTruthy();
     expect(screen.getByText('35 entries')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!);
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/egress/projects/p1', { enforce: true, add: ['api.partner.example'], remove: ['github.com', 'nothing.example'] }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/api/agents/egress/projects/p1', { enforce: true, add: ['api.partner.example'], remove: ['github.com', 'nothing.example'] }, egressProjectResponseSchema),
+    );
   });
 
   it('removes an override', async () => {

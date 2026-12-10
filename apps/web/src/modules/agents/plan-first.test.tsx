@@ -1,3 +1,4 @@
+import { runPlanResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -59,7 +60,7 @@ describe('PlanCard', () => {
     expect(screen.getByText('Czeka na Ciebie').closest('[data-tone]')?.getAttribute('data-tone')).toBe('waiting');
     expect(screen.getByText('Plan do akceptacji: wersja 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Zatwierdź plan' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'approve', version: 2 }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'approve', version: 2 }, runPlanResponseSchema));
   });
 
   it('„Popraw plan” needs feedback and sends it with the version', async () => {
@@ -69,14 +70,14 @@ describe('PlanCard', () => {
     expect(send.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Co poprawić w planie'), { target: { value: '  Najpierw testy  ' } });
     fireEvent.click(send);
-    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'revise', feedback: 'Najpierw testy', version: 2 }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'revise', feedback: 'Najpierw testy', version: 2 }, runPlanResponseSchema));
   });
 
   it('„Odrzuć” takes an optional reason', async () => {
     wrap(<PlanCard plan={plan} />);
     fireEvent.click(screen.getByRole('button', { name: 'Odrzuć…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Odrzuć plan' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'reject', version: 2 }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'reject', version: 2 }, runPlanResponseSchema));
   });
 
   it('someone else sees the plan but no buttons; an admin decides', () => {
@@ -148,11 +149,11 @@ describe('PlanDecisionSlot (Dashboard / Inbox, PLQ-438)', () => {
     const onDecided = vi.fn();
     wrap(<PlanDecisionSlot decision={{ kind: 'plan', ref: { planId: plan.id, runId: 'r1', version: '2' } }} onDecided={onDecided} />);
     expect(await screen.findByText('Plan do akceptacji: wersja 2')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}`);
+    expect(get).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}`, runPlanResponseSchema);
     fireEvent.click(screen.getByRole('button', { name: 'Popraw plan…' }));
     fireEvent.change(screen.getByLabelText('Co poprawić w planie'), { target: { value: 'Najpierw testy' } });
     fireEvent.click(screen.getByRole('button', { name: 'Wyślij uwagi' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'revise', feedback: 'Najpierw testy', version: 2 }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}/decide`, { action: 'revise', feedback: 'Najpierw testy', version: 2 }, runPlanResponseSchema));
     await waitFor(() => expect(onDecided).toHaveBeenCalled());
   });
 

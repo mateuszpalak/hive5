@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { providerStatusResponseSchema } from './org.ts';
+import { providerStatusResponseSchema } from './agents-providers.ts';
 import { orcaHandoffsResponseSchema, tailscaleStatusSchema } from './runner-integrations.ts';
-import { devicesResponseSchema, localSessionsResponseSchema, pairingPollResponseSchema } from './runners.ts';
+import { devicesResponseSchema } from './runner-devices.ts';
+import { localSessionsResponseSchema, pairingPollResponseSchema } from './runners.ts';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const AT = '2026-12-10T10:00:00.000Z';

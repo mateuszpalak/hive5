@@ -1,7 +1,18 @@
 import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
-import { effectiveEgress, parseEgressEntry, type EgressOrgPolicy, type EgressProjectOverride, type EgressProjectPolicy, type EgressSettingsResponse, type Id } from '@hive/contracts';
+import {
+  egressOrgResponseSchema,
+  egressProjectResponseSchema,
+  egressSettingsResponseSchema,
+  effectiveEgress,
+  parseEgressEntry,
+  type EgressOrgPolicy,
+  type EgressProjectOverride,
+  type EgressProjectPolicy,
+  type EgressSettingsResponse,
+  type Id,
+} from '@hive/contracts';
 import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
 import { egressMessages } from './egress.messages';
@@ -15,7 +26,7 @@ export function useEgressSettings() {
   const supported = useServerCapability('egress-allowlist') !== false;
   return {
     supported,
-    query: useQuery({ queryKey: egressKeys.settings(org.id), enabled: supported, queryFn: () => api.get<EgressSettingsResponse>('/api/agents/egress') }),
+    query: useQuery({ queryKey: egressKeys.settings(org.id), enabled: supported, queryFn: () => api.get('/api/agents/egress', egressSettingsResponseSchema) }),
   };
 }
 
@@ -147,7 +158,7 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
   useEffect(() => setDraft(data.org), [data.org]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.org);
   const save = useMutation({
-    mutationFn: (org: EgressOrgPolicy) => api.put<{ org: EgressOrgPolicy }>('/api/agents/egress', org),
+    mutationFn: (org: EgressOrgPolicy) => api.put('/api/agents/egress', org, egressOrgResponseSchema),
     onSuccess: () => {
       toast.success(t('saved'));
       invalidate();
@@ -239,7 +250,7 @@ function ProjectOverrideDialog({ data, target, free, onClose }: { data: EgressSe
   const base = useMemo(() => effectiveEgress({ ...data.org, enforced: true }, null).entries, [data.org]);
   const eff = effectiveEgress(data.org, draft);
   const save = useMutation({
-    mutationFn: (policy: EgressProjectPolicy) => api.put<{ project: EgressProjectOverride }>(`/api/agents/egress/projects/${projectId}`, policy),
+    mutationFn: (policy: EgressProjectPolicy) => api.put(`/api/agents/egress/projects/${projectId}`, policy, egressProjectResponseSchema),
     onSuccess: () => {
       toast.success(t('savedProject'));
       invalidate();

@@ -1,3 +1,4 @@
+import { approvalDecisionResponseSchema, permissionRuleOptionsResponseSchema, permissionRuleResponseSchema, permissionRulesResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -131,13 +132,15 @@ describe('„Zawsze pozwalaj na…” on the approval card', () => {
     const exact = await screen.findByRole('radio', { name: /npm test -- --watch=false/ });
     expect(exact).toHaveProperty('checked', true);
     expect(screen.getByText(/dokładnie to polecenie/)).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/api/agents/approvals/ap1/rule-options');
+    expect(get).toHaveBeenCalledWith('/api/agents/approvals/ap1/rule-options', permissionRuleOptionsResponseSchema);
 
     fireEvent.click(screen.getByRole('radio', { name: /npm test …/ }));
     fireEvent.click(screen.getByRole('radio', { name: /Wszystkie agenty w tym projekcie/ }));
     expect(screen.queryByText(/Także w przebiegach innych osób/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Zatwierdź i zapamiętaj/ }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve', rule: { key: 'bash_prefix:npm test', scope: 'project' } }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve', rule: { key: 'bash_prefix:npm test', scope: 'project' } }, approvalDecisionResponseSchema),
+    );
     await waitFor(() => expect(onDecided).toHaveBeenCalledWith('approve'));
   });
 
@@ -151,7 +154,11 @@ describe('„Zawsze pozwalaj na…” on the approval card', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Także w przebiegach innych osób/ }));
     fireEvent.click(screen.getByRole('button', { name: /Zatwierdź i zapamiętaj/ }));
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve', rule: { key: 'bash_exact:npm test -- --watch=false', scope: 'agent', forEveryone: true } }),
+      expect(post).toHaveBeenCalledWith(
+        '/api/agents/approvals/ap1',
+        { decision: 'approve', rule: { key: 'bash_exact:npm test -- --watch=false', scope: 'agent', forEveryone: true } },
+        approvalDecisionResponseSchema,
+      ),
     );
   });
 
@@ -197,14 +204,14 @@ describe('„Reguły zgód” lists', () => {
     expect(screen.getByText(/użyta 3×/)).toBeTruthy();
     expect(screen.getByText(/jeszcze nie użyta/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Usuń regułę npm test …' }));
-    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/permission-rules/rule1'));
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/permission-rules/rule1', permissionRuleResponseSchema));
   });
 
   it('the agent card asks for this agent’s rules and shows an empty state', async () => {
     rules = [];
     wrap(<AgentPermissionRulesCard agentId="ag1" />);
     expect(await screen.findByText(/Brak reguł: agent pyta/)).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/api/agents/permission-rules', { query: { agentId: 'ag1' } });
+    expect(get).toHaveBeenCalledWith('/api/agents/permission-rules', permissionRulesResponseSchema, { query: { agentId: 'ag1' } });
   });
 
   it('tells about old servers in Settings and hides the agent card', () => {
