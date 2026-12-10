@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Id, IsoDate, UserSettings } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { UserSettings } from './user-settings.ts';
 
 export type AgentReplyStyle = 'simple' | 'technical';
 export const AGENT_REPLY_STYLES = ['simple', 'technical'] as const satisfies readonly AgentReplyStyle[];

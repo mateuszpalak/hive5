@@ -1,6 +1,8 @@
 # Server module: `chat`
 
-Chat like a chat app (PLAN §3). Code: `index.ts` (registration), `service.ts` (logic + `ChatService`),
+Chat like a chat app (PLAN §3). Code: `index.ts` (registration), `service.ts` (`createChat`: composes the
+`ChatService` from the per-domain factories in `service/`: `access`, `channels`, `members`, `messages`, `notify`,
+`search`, with shared rows and SQL in `service/core.ts`),
 `agent-runner.ts` (agent turns and streaming), `actions.ts` ("Create task from conversation", "Save to
 knowledge"), `routes.ts` (HTTP), `attachments.ts` + `attachment-routes.ts` (attachments), `mentions.ts`,
 `transcript.ts`, `types.ts` (contract extensions).
@@ -279,10 +281,10 @@ Code: `conversations.ts`, migration `106_chat_conversations.sql`.
   `RunAgentOptions.attachments` (images as image blocks, files in the workspace, `RunnerJob.attachments`).
 - Agents cannot attach files to their replies themselves yet (uploads are per user).
 - `ChatService.reminders` and `ChatService.createChannel` are declared in `types.ts` (declaration
-  merging): to be moved to `packages/contracts/src/services.ts`; the `activeElsewhere` /
+  merging): to be moved to `packages/contracts/src/services/chat.ts`; the `activeElsewhere` /
   `activeClientIds` notification fields: to `HiveNotification`.
 - `files` in `HiveServices` is declared by `modules/files/types.ts` (declaration merging):
-  to be moved to `packages/contracts/src/services.ts`.
+  to be moved to `packages/contracts/src/services/registry.ts`.
 
 ## Agent ↔ agent chains (F12) and orphan replies (F7)
 

@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { PROJECT_REPO_ROLES, PROJECT_REPO_SOURCE_KINDS, type Id, type IsoDate, type Me, type OrgMember, type Project, type ProjectRepo, type ProjectRepoSourceKind, type User } from './domain.ts';
+import { PROJECT_REPO_ROLES, PROJECT_REPO_SOURCE_KINDS, type Project, type ProjectRepo, type ProjectRepoSourceKind } from './projects.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { Me } from './user-settings.ts';
+import type { OrgMember, User } from './identity.ts';
 import { statusExpiresAtSchema } from './statuses.ts';
 
 export const sessionClientSchema = z.enum(['web', 'desktop', 'mobile', 'api']);

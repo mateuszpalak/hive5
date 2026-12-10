@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export const SIDEBAR_GROUP_SCOPES = ['channels', 'agents'] as const;
 export type SidebarGroupScope = (typeof SIDEBAR_GROUP_SCOPES)[number];

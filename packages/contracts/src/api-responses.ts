@@ -2,26 +2,13 @@ import { z } from 'zod';
 import { reviewerSpecsSchema } from './code-review.ts';
 import { AGENT_NETWORK_MODES, type AgentNetworkSetting, type AgentRunNetwork } from './agent-network.ts';
 import type { AuthConfigResponse, MeResponse } from './api.ts';
-import type {
-  Actor,
-  AgentRunContext,
-  AgentRunEvent,
-  Attachment,
-  JsonObject,
-  KnowledgeScopeRef,
-  Mention,
-  Message,
-  OrgWithRole,
-  ProviderLimits,
-  Reaction,
-  RunProvenance,
-  RunStatus,
-  Channel,
-  TokenUsage,
-  User,
-  UserSettings,
-  AgentInvocationPolicy,
-} from './domain.ts';
+import type { Actor, OrgWithRole, User } from './identity.ts';
+import type { AgentRunContext, AgentRunEvent, RunProvenance, RunStatus, TokenUsage } from './runs.ts';
+import type { Attachment, Mention, Message, Reaction, Channel } from './chat.ts';
+import type { JsonObject } from './primitives.ts';
+import type { KnowledgeScopeRef, AgentInvocationPolicy } from './agents.ts';
+import type { ProviderLimits } from './providers.ts';
+import type { UserSettings } from './user-settings.ts';
 import type { AgentApproval, AgentApprovalChatRef, AgentDetails, AgentRunDetails, PersistedRunEvent } from './modules.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';

@@ -134,9 +134,6 @@
       "registerRoutes": 325
     }
   },
-  "apps/server/src/modules/chat/service.ts": {
-    "lines": 1303
-  },
   "apps/server/src/modules/dashboard/inbox-routes.ts": {
     "functions": {
       "registerInbox": 312
@@ -209,13 +206,6 @@
       "registerRoutes": 266
     }
   },
-  "apps/server/src/modules/tasks/service.ts": {
-    "lines": 1076,
-    "functions": {
-      "createTasksService": 981,
-      "createTasksService > updateTask": 130
-    }
-  },
   "apps/server/src/modules/team/service.ts": {
     "functions": {
       "createTeamService": 457
@@ -239,12 +229,6 @@
       "WorkflowEngine.#completeLocked > this.#ctx.db.begin()": 135,
       "WorkflowEngine.startRevision": 132,
       "WorkflowEngine.startRun": 121
-    }
-  },
-  "apps/server/src/modules/workflows/executors.ts": {
-    "lines": 1063,
-    "functions": {
-      "agentExecutor": 129
     }
   },
   "apps/server/src/modules/workflows/gate-rules.ts": {
@@ -447,14 +431,8 @@
       "Editor": 577
     }
   },
-  "packages/contracts/src/domain.ts": {
-    "lines": 709
-  },
   "packages/contracts/src/permission-rules.ts": {
     "lines": 603
-  },
-  "packages/contracts/src/runners.ts": {
-    "lines": 739
   },
   "packages/contracts/src/server-messages.en.ts": {
     "lines": 883
