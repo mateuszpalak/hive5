@@ -319,7 +319,6 @@
     }
   },
   "apps/web/src/modules/agents/AgentGroups.tsx": {
-    "lines": 602,
     "functions": {
       "AgentGroups": 217
     }
