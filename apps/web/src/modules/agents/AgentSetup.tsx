@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Circle, CircleCheck, ListChecks, Plug, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { AgentSetupState, AgentSetupStep } from '@hive/contracts';
-import { useSession, type AgentDmSlotProps } from '@/shell';
+import { matchesMedia, useSession, type AgentDmSlotProps } from '@/shell';
 import { Button, cn, Dialog, ListRow, Spinner, Textarea, toast } from '@/ui';
 import { defaultValues, PermissionsField, Picker, WhereFields } from './AgentForm';
 import { useAgent, useAgentOptions, useSaveAgent } from './api';
@@ -25,8 +25,6 @@ export function useAgentSetup(agent: AgentDetails | null | undefined) {
   return { state, steps, progress: setupProgress(steps), update };
 }
 
-const narrow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639px)').matches;
-
 export function AgentSetupDmCard({ agentId, focusComposer }: AgentDmSlotProps) {
   const { data } = useAgent(agentId);
   if (!data?.agent) return null;
@@ -36,7 +34,7 @@ export function AgentSetupDmCard({ agentId, focusComposer }: AgentDmSlotProps) {
 export function AgentSetupCard({ agent, onFirstTask, className }: { agent: AgentDetails; onFirstTask: () => void; className?: string }) {
   const { state, steps, progress, update } = useAgentSetup(agent);
   const [editing, setEditing] = useState<AgentSetupStep | null>(null);
-  const [collapsed, setCollapsed] = useState<boolean>(() => state?.collapsed ?? narrow());
+  const [collapsed, setCollapsed] = useState<boolean>(() => state?.collapsed ?? matchesMedia('(max-width: 639px)'));
   if (!state || state.dismissed) return null;
   const toggle = () => {
     setCollapsed(!collapsed);

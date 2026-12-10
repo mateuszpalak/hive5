@@ -79,7 +79,9 @@ describe('HoldButton', () => {
   });
 
   it('uses a confirm step instead of holding under reduced motion', () => {
-    const mm = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({ matches: q.includes('reduce'), media: q }) as MediaQueryList);
+    const mm = vi
+      .spyOn(window, 'matchMedia')
+      .mockImplementation((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     const onConfirm = vi.fn();
     render(
       <HoldButton onConfirm={onConfirm} confirmLabel="Na pewno">
