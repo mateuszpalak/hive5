@@ -1,7 +1,5 @@
-#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
-#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! Agent sessions end to end: daemon binary + fake claude (stream-json, steer, interrupt,
-//! permission tool via `hive5-core mcp-permission`, --resume, crashes, daemon restarts).
+#![cfg(unix)]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
@@ -34,7 +32,6 @@ async fn turn_streams_events_and_finishes() {
     assert_eq!(fin["data"]["result"], "Echo: Hi");
     assert_eq!(fin["data"]["turn"], 1);
     assert!(fin["data"]["claudeSessionId"].is_string());
-    // seqs strictly increasing
     let seqs: Vec<u64> = events.iter().map(|e| e["seq"].as_u64().unwrap()).collect();
     assert!(seqs.windows(2).all(|w| w[0] < w[1]));
 
@@ -47,7 +44,6 @@ async fn turn_streams_events_and_finishes() {
     let acked = c.call("session.ack", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(acked["session"]["status"], "idle");
 
-    // the CLI was spawned with the documented flags and an allowlisted env
     let inv = d.fake_invocations();
     let argv: Vec<String> = serde_json::from_value(inv[0]["argv"].clone()).unwrap();
     for flag in ["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config"] {
@@ -58,14 +54,12 @@ async fn turn_streams_events_and_finishes() {
     assert_eq!(argv[pos("--model") + 1], "fake-model");
     assert!(argv[pos("--disallowedTools") + 1].contains("AskUserQuestion"));
     assert!(argv[pos("--allowedTools") + 1].contains("Read"));
-    // repository settings (hooks, permission rules) are never loaded by default
     assert_eq!(argv[pos("--setting-sources") + 1], "user");
     let env: Vec<String> = serde_json::from_value(inv[0]["env"].clone()).unwrap();
     assert!(env.contains(&"HIVE5_CORE_SESSION_ID".to_string()));
     assert!(env.contains(&"CLAUDE_CODE_ENTRYPOINT".to_string()));
     assert!(!env.iter().any(|k| k == "HIVE5_CORE_LOG"), "daemon-only variables must not leak: {env:?}");
 
-    // second turn reuses the same process
     let r = c.call("session.send", json!({"sessionId": sid, "text": "second"})).await.unwrap();
     assert_eq!(r["turn"], 2);
     let fin = wait_event(&mut c, T, finished(&sid)).await;
@@ -102,11 +96,9 @@ async fn steer_queue_and_interrupt() {
     subscribe(&mut c, json!({})).await;
     let sid = start_agent(&mut c, &d, json!({"prompt": "slow:1.5", "permissionMode": "full"})).await;
     wait_event(&mut c, T, |e| is(e, "agent.event", &sid)).await;
-    // steer: delivered into the running turn
     let r = c.call("session.send", json!({"sessionId": sid, "text": "add something", "mode": "steer"})).await.unwrap();
     assert_eq!(r["turn"], 1);
     assert_eq!(r["queued"], false);
-    // queue: held until the turn ends
     let r = c.call("session.send", json!({"sessionId": sid, "text": "in order", "mode": "queue"})).await.unwrap();
     assert_eq!(r["queued"], true);
     assert_eq!(r["session"]["agent"]["queued"], 1);
@@ -127,7 +119,6 @@ async fn steer_queue_and_interrupt() {
     let st = wait_event(&mut c, T, |e| is(e, "session.status", &sid) && e["data"]["status"] == "idle").await;
     assert_eq!(st["data"]["reason"], "interrupted");
 
-    // send with mode interrupt: interrupts, then runs the message
     c.call("session.send", json!({"sessionId": sid, "text": "slow:20"})).await.unwrap();
     wait_event(&mut c, T, |e| is(e, "agent.event", &sid)).await;
     let r = c.call("session.send", json!({"sessionId": sid, "text": "instead", "mode": "interrupt"})).await.unwrap();
@@ -140,8 +131,6 @@ async fn steer_queue_and_interrupt() {
 
 #[tokio::test]
 async fn steer_after_cli_step_continues_the_turn() {
-    // the CLI finishes its step before it sees the steered message (it queues it): the Hive5
-    // turn must continue until the steered message was answered
     let d = TestDaemon::start().await;
     let mut c = d.client().await;
     subscribe(&mut c, json!({})).await;
@@ -153,7 +142,6 @@ async fn steer_after_cli_step_continues_the_turn() {
     assert_eq!(fin["data"]["turn"], 1);
     assert_eq!(fin["data"]["status"], "succeeded");
     assert_eq!(fin["data"]["result"], "Echo: i jeszcze to");
-    // usage of both CLI steps is summed
     assert_eq!(fin["data"]["usage"]["inputTokens"], 20.0);
 }
 
@@ -174,7 +162,6 @@ async fn ask_first_approvals() {
     let s = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(s["session"]["pendingApprovals"].as_array().unwrap().len(), 1);
     let rid = a["requestId"].as_str().unwrap().to_string();
-    // allow with a modified input
     c.call(
         "session.approve",
         json!({"sessionId": sid, "requestId": rid, "decision": "allow", "updatedInput": {"command": "npm test -- --ci"}, "decidedBy": "u1"}),
@@ -188,13 +175,11 @@ async fn ask_first_approvals() {
     assert!(tr["data"]["event"]["output"].as_str().unwrap().contains("--ci"));
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "allowed");
-    // twice → already_decided; unknown → approval_not_found
     let e = rpc_err(c.call("session.approve", json!({"sessionId": sid, "requestId": rid, "decision": "allow"})).await);
     assert_eq!(e.reason, ErrorReason::AlreadyDecided);
     let e = rpc_err(c.call("session.approve", json!({"sessionId": sid, "requestId": "ap_nope", "decision": "allow"})).await);
     assert_eq!(e.reason, ErrorReason::ApprovalNotFound);
 
-    // deny with a message
     c.call("session.send", json!({"sessionId": sid, "text": "tool:Write:/etc/x"})).await.unwrap();
     let req = wait_event(&mut c, T, |e| is(e, "approval.requested", &sid)).await;
     assert_eq!(req["data"]["approval"]["title"], "Write file /etc/x");
@@ -204,7 +189,6 @@ async fn ask_first_approvals() {
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "denied: Not allowed");
 
-    // interrupt while blocked → approval cancelled, Claude gets a deny
     c.call("session.send", json!({"sessionId": sid, "text": "tool:Bash:rm -rf build"})).await.unwrap();
     wait_event(&mut c, T, |e| is(e, "approval.requested", &sid)).await;
     c.call("session.interrupt", json!({"sessionId": sid})).await.unwrap();
@@ -225,12 +209,10 @@ async fn permission_modes_full_and_read_only() {
     let ro = start_agent(&mut c, &d, json!({"prompt": "tool:Bash:make", "permissionMode": "read_only"})).await;
     let fin = wait_event(&mut c, T, |e| e["type"] == "agent.turn.finished" && e["sessionId"] == ro.as_str()).await;
     assert_eq!(fin["data"]["result"], "denied: Read-only mode");
-    // read_only removes write built-ins from the CLI entirely
     let inv = d.fake_invocations();
     let argv: Vec<String> = serde_json::from_value(inv[1]["argv"].clone()).unwrap();
     let dis = &argv[argv.iter().position(|a| a == "--disallowedTools").unwrap() + 1];
     assert!(dis.contains("Bash") && dis.contains("Write"));
-    // extra allowed tools skip the prompt in ask_first
     let extra = start_agent(&mut c, &d, json!({"prompt": "tool:Bash:ls", "permissionMode": "ask_first", "allowedTools": ["Bash"]})).await;
     let fin = wait_event(&mut c, T, |e| e["type"] == "agent.turn.finished" && e["sessionId"] == extra.as_str()).await;
     assert_eq!(fin["data"]["result"], "allowed");
@@ -257,7 +239,6 @@ async fn failed_turn_and_crash_resume() {
     assert_eq!(s["session"]["lifecycle"], "suspended");
     let csid = s["session"]["agent"]["claudeSessionId"].as_str().unwrap().to_string();
 
-    // next send respawns with --resume
     c.call("session.send", json!({"sessionId": sid, "text": "go on"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["status"], "succeeded");
@@ -269,8 +250,6 @@ async fn failed_turn_and_crash_resume() {
 
 #[tokio::test]
 async fn resume_of_a_missing_session_starts_a_new_one() {
-    // PLQ-622: `--resume` of a session this device does not have (another device or account, an
-    // expired one): the turn goes on in a new session, once, instead of failing
     let d = TestDaemon::start().await;
     let mut c = d.client().await;
     subscribe(&mut c, json!({})).await;
@@ -289,7 +268,6 @@ async fn resume_of_a_missing_session_starts_a_new_one() {
     assert!(argvs[0].windows(2).any(|w| w[0] == "--resume" && w[1] == "missing-1"));
     assert!(!argvs[1].iter().any(|a| a == "--resume"), "{:?}", argvs[1]);
 
-    // the next message resumes the new session
     c.call("session.send", json!({"sessionId": sid, "text": "again"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
@@ -326,7 +304,6 @@ async fn daemon_restart_recovers_turns() {
             seen_rec && seen_plain
         })
         .await;
-        // queued message survives the restart
         c.call("session.send", json!({"sessionId": plain, "text": "from the queue", "mode": "queue"})).await.unwrap();
         let st = c.call("server.status", json!({})).await.unwrap();
         assert_eq!(st["sessions"]["working"], 2);
@@ -334,15 +311,9 @@ async fn daemon_restart_recovers_turns() {
         (rec, plain, head)
     };
     d.crash();
-    // orphaned fake claude processes are cleaned up on restart; start again
     d.spawn().await;
     let mut c = d.client().await;
-    // replay from before the crash: seq continues, nothing is lost
     subscribe(&mut c, json!({"fromSeq": head})).await;
-    // The daemon recovers sessions in directory order, which depends on the filesystem (hash
-    // order on ext4), so the events of `rec` and `plain` interleave in any order. Only the order
-    // within one session is guaranteed: collect until both sessions are done, then check each
-    // session's own sequence.
     let (mut rec_done, mut plain_done) = (false, false);
     let events = collect_until(&mut c, T, |e| {
         rec_done |= is(e, "agent.turn.finished", &rec) && e["data"]["status"] == "succeeded";
@@ -380,7 +351,6 @@ async fn daemon_restart_recovers_turns() {
     let s = c.call("session.get", json!({"sessionId": plain})).await.unwrap();
     assert_eq!(s["session"]["lifecycle"], "suspended");
     assert_eq!(s["session"]["agent"]["queued"], 1);
-    // the queued message is delivered with the next turn
     c.call("session.send", json!({"sessionId": plain, "text": "now"})).await.unwrap();
     let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &plain)).await;
     assert!(fin["data"]["result"].as_str().unwrap().starts_with("Echo: now"));
@@ -412,7 +382,6 @@ async fn graceful_stop_suspends_and_restart_resumes() {
         c.call("server.stop", json!({"drain": true, "timeoutSec": 20})).await.unwrap();
         let stopping = wait_event(&mut c, T, |e| e["type"] == "server.stopping").await;
         assert_eq!(stopping["data"]["reason"], "stop");
-        // drained: the turn finishes before the daemon goes away
         let fin = wait_event(&mut c, T, finished(&sid)).await;
         assert_eq!(fin["data"]["status"], "succeeded");
         sid
@@ -445,12 +414,10 @@ async fn kill_and_remove() {
     assert_eq!(ex["data"]["reason"], "killed");
     let e = rpc_err(c.call("session.send", json!({"sessionId": sid, "text": "x"})).await);
     assert_eq!(e.reason, ErrorReason::SessionExited);
-    // exited sessions are listed only on request
     let l = c.call("session.list", json!({})).await.unwrap();
     assert!(!l["sessions"].as_array().unwrap().iter().any(|s| s["id"] == sid.as_str()));
     let l = c.call("session.list", json!({"includeExited": true})).await.unwrap();
     assert!(l["sessions"].as_array().unwrap().iter().any(|s| s["id"] == sid.as_str()));
-    // kill again is idempotent; remove deletes the state dir
     let r = c.call("session.kill", json!({"sessionId": sid, "remove": true})).await.unwrap();
     assert!(r["session"].is_null());
     wait_event(&mut c, T, |e| is(e, "session.removed", &sid)).await;
@@ -507,8 +474,6 @@ async fn start_validation_labels_and_idempotency() {
     assert_eq!(e.reason, ErrorReason::MaxSessions);
 }
 
-/// Hive5 PLAN §15.1 p.4: guard hooks installed through `--settings` and run by the CLI as
-/// `hive5-core hook` commands (the fake CLI runs the hooks like the real one).
 #[tokio::test]
 async fn guard_hooks_keep_the_agent_on_task() {
     let d = TestDaemon::start().await;
@@ -521,33 +486,27 @@ async fn guard_hooks_keep_the_agent_on_task() {
     });
     let sid = start_agent(&mut c, &d, json!({"prompt": "todo:never", "permissionMode": "full", "settingSources": [], "guards": guards})).await;
     let fin = wait_event(&mut c, T, finished(&sid)).await;
-    // bounded: the Stop hook objects at most maxPerPrompt times per prompt
     assert_eq!(fin["data"]["result"], "Done (objections: 3)");
 
-    // a new prompt resets the counter; finishing the list lets the agent stop
     c.call("session.send", json!({"sessionId": sid, "text": "todo:fix"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "Done (objections: 1)");
 
-    // reply guard: a turn without an answer is sent back
     c.call("session.send", json!({"sessionId": sid, "text": "silent"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "Reply after a reminder (1)");
 
-    // after compaction the task, criteria and TODO state come back
     c.call("session.send", json!({"sessionId": sid, "text": "compact"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     let text = fin["data"]["result"].as_str().unwrap();
     assert!(text.contains("Fix the payments") && text.contains("Acceptance criteria") && text.contains("- [x] Step 2"), "{text}");
 
-    // the settings file is a flag source: repository settings stay off
     let argv: Vec<String> = serde_json::from_value(d.fake_invocations()[0]["argv"].clone()).unwrap();
     let pos = |f: &str| argv.iter().position(|a| a == f).unwrap();
     assert_eq!(argv[pos("--setting-sources") + 1], "");
     let settings: Value = serde_json::from_str(&std::fs::read_to_string(&argv[pos("--settings") + 1]).unwrap()).unwrap();
     assert!(settings["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap().contains(" hook --config "));
 
-    // no guards → no settings file
     let other = start_agent(&mut c, &d, json!({"prompt": "Hi", "permissionMode": "full"})).await;
     wait_event(&mut c, T, finished(&other)).await;
     let argv: Vec<String> = serde_json::from_value(d.fake_invocations()[1]["argv"].clone()).unwrap();
@@ -618,7 +577,6 @@ async fn bwrap_sandbox_hides_the_host() {
     c.call("session.send", json!({"sessionId": sid, "text": format!("exists:{}", d.path("visible.txt").display())})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "yes");
-    // the permission relay works from inside the sandbox
     c.call("session.send", json!({"sessionId": sid, "text": "tool:Bash:make"})).await.unwrap();
     let mut c2 = d.client().await;
     subscribe(&mut c2, json!({"types": ["approval.requested"], "fromSeq": 0})).await;
@@ -628,7 +586,6 @@ async fn bwrap_sandbox_hides_the_host() {
     assert_eq!(fin["data"]["result"], "allowed");
 }
 
-/// Opt-in: the real Claude Code CLI with the local login (`HIVE5_CORE_REAL_CLAUDE=1`).
 #[tokio::test]
 async fn real_claude_trivial_prompt() {
     if std::env::var("HIVE5_CORE_REAL_CLAUDE").ok().as_deref() != Some("1") {
@@ -648,8 +605,6 @@ async fn real_claude_trivial_prompt() {
     assert!(fin["data"]["claudeSessionId"].is_string());
     assert!(events.iter().any(|e| e["type"] == "agent.event" && e["data"]["event"]["type"] == "usage"));
 
-    // ask_first: the real CLI calls our permission tool through hive5-core mcp-permission
-    // (read-only shell commands such as a bare `echo` are auto-allowed by the CLI itself)
     let sid = start_agent(&mut c, &d, json!({"prompt": "Use the Bash tool to run exactly: echo hive5-core-ok > hive-ok.txt, then reply with the single word done.", "permissionMode": "ask_first", "model": std::env::var("HIVE5_CORE_REAL_CLAUDE_MODEL").unwrap_or_else(|_| "haiku".into())})).await;
     let mut asked = false;
     let fin = loop {

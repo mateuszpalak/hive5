@@ -1,7 +1,3 @@
-//! Global event journal (docs/HIVE5-CORE.md §4.4, §8.1): seq-numbered events in NDJSON segments
-//! (`journal/000000000001.ndjson`, 10 000 events each), the last seq in `journal/seq`, a small
-//! in-memory cache of recent events for cheap replays, retention by count and age.
-
 use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Seek, SeekFrom, Write};
@@ -68,7 +64,6 @@ impl Journal {
         let mut j = Self { dir: dir.to_path_buf(), opts, seq: seq_file, segments, writer: None, current_count: 0, cache: VecDeque::new(), unsynced: 0 };
         if let Some(last) = j.segments.last().cloned() {
             let (events, valid_len) = read_segment(&last.path)?;
-            // truncate a torn last line
             let len = fs::metadata(&last.path)?.len();
             if valid_len < len {
                 let f = fs::OpenOptions::new().write(true).open(&last.path)?;
@@ -89,12 +84,10 @@ impl Journal {
         Ok(j)
     }
 
-    /// Last assigned seq (0 = none yet).
     pub fn head_seq(&self) -> u64 {
         self.seq
     }
 
-    /// Oldest seq still in the journal (head + 1 when the journal is empty).
     pub fn oldest_seq(&self) -> u64 {
         match self.segments.first() {
             Some(s) => s.first,
@@ -142,7 +135,6 @@ impl Journal {
         Ok(())
     }
 
-    /// Drop whole old segments beyond `max_events` / older than `max_age` (never the current one).
     fn apply_retention(&mut self) {
         let now = SystemTime::now();
         while self.segments.len() > 1 {
@@ -165,7 +157,6 @@ impl Journal {
         }
     }
 
-    /// Run age-based retention (called periodically).
     pub fn maintain(&mut self) {
         self.apply_retention();
     }
@@ -174,7 +165,6 @@ impl Journal {
         store::write_atomic(&self.dir.join("seq"), format!("{}\n", self.seq).as_bytes(), 0o600)
     }
 
-    /// fsync the current segment and persist the seq counter.
     pub fn sync(&mut self) -> io::Result<()> {
         if let Some(w) = self.writer.as_mut() {
             w.sync_data()?;
@@ -183,8 +173,6 @@ impl Journal {
         self.write_seq()
     }
 
-    /// Events with `seq > from_seq` that satisfy `pred`. Err(oldest) when `from_seq` is older
-    /// than the journal keeps (replay gap).
     pub fn replay(&self, from_seq: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, u64> {
         let oldest = self.oldest_seq();
         if from_seq + 1 < oldest {
@@ -222,8 +210,6 @@ impl Drop for Journal {
     }
 }
 
-/// Parse a segment; returns events and the byte length of the valid prefix (a torn or corrupt
-/// last line is excluded).
 fn read_segment(path: &Path) -> io::Result<(Vec<CoreEvent>, u64)> {
     let f = File::open(path)?;
     let mut reader = BufReader::new(f);
@@ -237,7 +223,7 @@ fn read_segment(path: &Path) -> io::Result<(Vec<CoreEvent>, u64)> {
             break;
         }
         if line.last() != Some(&b'\n') {
-            break; // torn
+            break;
         }
         match serde_json::from_slice::<CoreEvent>(&line[..line.len() - 1]) {
             Ok(e) => events.push(e),
@@ -266,7 +252,6 @@ mod tests {
                 let e = j.append(Some("s1"), "agent.event", json!({"i": i})).unwrap();
                 assert_eq!(e.seq, i + 1);
             }
-            // cache holds only 2 → replay from disk
             let all = j.replay(0, |_| true).unwrap();
             assert_eq!(all.iter().map(|e| e.seq).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5, 6, 7]);
             let tail = j.replay(5, |_| true).unwrap();
@@ -274,7 +259,6 @@ mod tests {
             let filtered = j.replay(0, |e| e.data["i"].as_u64().unwrap() % 2 == 0).unwrap();
             assert_eq!(filtered.len(), 4);
         }
-        // torn line at the end is truncated on restart; seq continues
         let last = fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ndjson")).max().unwrap();
         let mut f = fs::OpenOptions::new().append(true).open(&last).unwrap();
         f.write_all(b"{\"seq\":99,\"ts\":\"x\"").unwrap();

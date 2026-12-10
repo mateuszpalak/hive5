@@ -1,12 +1,5 @@
-#![cfg(target_os = "linux")] // cgroup v2 limits exist on Linux only
-#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! Per-session cgroup v2 limits (§9.5, PLQ-552). The backends need a host that offers them, so
-//! these tests detect it and skip (with a note on stderr) otherwise:
-//! - `systemd_scope_*`: `systemd-run --user --scope` must work for the test user;
-//! - `delegated_*`: run that test alone inside a delegated cgroup and say so, e.g.
-//!   `systemd-run --user --scope -p Delegate=yes -- env HIVE5_CORE_TEST_DELEGATED=1 <test binary> delegated`
-//!   (moves the processes of that scope into a `daemon` leaf, which is what a unit gets too; one
-//!   delegated cgroup belongs to one daemon, so the other tests must not run in the same scope).
+#![cfg(target_os = "linux")]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
@@ -21,13 +14,10 @@ fn limits_config() -> Value {
     json!({"isolation": {"cgroup": {"memoryMb": 512, "cpuPercent": 50, "maxProcesses": 100}}})
 }
 
-/// The user bus exactly as the daemon finds it (`hive5_core::cgroup::user_bus_env`), as a
-/// `DBUS_SESSION_BUS_ADDRESS` for the daemon (the harness drops `XDG_RUNTIME_DIR`), when
-/// `systemd-run --user --scope` works with only that environment. None: skip.
 fn scope_bus() -> Option<String> {
     let uid = nix::unistd::geteuid().as_raw();
     if uid == 0 {
-        return None; // a root daemon never uses systemd-run --user
+        return None;
     }
     let env: std::collections::HashMap<String, String> = std::env::vars().collect();
     let bus = hive5_core::cgroup::user_bus_env(&env, uid, |p| p.exists())?;
@@ -50,7 +40,6 @@ fn scope_bus() -> Option<String> {
     ok.then_some(address)
 }
 
-/// The cgroup v2 path of a process (`/sys/fs/cgroup/...`) once it contains `needle`.
 async fn cgroup_of(pid: u64, needle: &str) -> PathBuf {
     let mut last = String::new();
     for _ in 0..200 {
@@ -83,8 +72,6 @@ async fn wait_gone(p: &std::path::Path) {
     panic!("cgroup {} still exists", p.display());
 }
 
-/// The environment of a session process once its program runs (the file can briefly be empty
-/// during an exec).
 async fn environ_of(pid: u64) -> String {
     let mut environ = String::new();
     for _ in 0..200 {
@@ -110,7 +97,7 @@ async fn session_pid(c: &mut hive5_core::client::Client, sid: &str) -> u64 {
 
 #[tokio::test]
 async fn cgroup_off_reports_none() {
-    let d = TestDaemon::start().await; // the harness sets HIVE5_CORE_CGROUP=off
+    let d = TestDaemon::start().await;
     let mut c = d.client().await;
     let st = c.call("server.status", json!({})).await.unwrap();
     assert_eq!(st["isolation"]["cgroup"], "none");
@@ -121,8 +108,6 @@ async fn cgroup_off_reports_none() {
 
 #[tokio::test]
 async fn unavailable_backend_is_reported() {
-    // systemd mode with a bus that does not exist: no backend, a reason and a notice when limits
-    // are asked for (as root: no systemd-run --user at all, also a reason)
     let mut d = TestDaemon::start().await;
     d.crash();
     d.extra_env.push(("HIVE5_CORE_CGROUP".into(), "systemd".into()));
@@ -133,7 +118,7 @@ async fn unavailable_backend_is_reported() {
     assert_eq!(st["isolation"]["cgroup"], "none");
     assert!(st["isolation"]["cgroupReason"].as_str().is_some_and(|r| r.contains("systemd-run")), "{st}");
     if nix::unistd::geteuid().is_root() {
-        return; // a root daemon starts agents only with a run-as uid (run_as.rs covers those)
+        return;
     }
     let r = c
         .call(
@@ -164,8 +149,6 @@ async fn systemd_scope_limits_and_cleanup() {
     let st = c.call("server.status", json!({})).await.unwrap();
     assert_eq!(st["isolation"]["cgroup"], "systemd_scope", "{st}");
 
-    // terminal: the shell runs in its own scope with the limits, the bus variables are gone again
-    // and the egress proxy variables (§9.7) still reach it through systemd-run and env
     let r = c
         .call(
             "session.start",
@@ -179,8 +162,6 @@ async fn systemd_scope_limits_and_cleanup() {
     let pid = session_pid(&mut c, &sid).await;
     let cg = cgroup_of(pid, &format!("hive5-{sid}-")).await;
     assert_limits(&cg);
-    // the same pid is systemd-run, then env, then the shell: read the environment of the shell
-    // (during an exec the file can briefly be empty)
     let mut environ = String::new();
     for _ in 0..200 {
         let is_shell = std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|e| e.file_name().is_some_and(|n| n.to_string_lossy().ends_with("sh")));
@@ -193,14 +174,12 @@ async fn systemd_scope_limits_and_cleanup() {
     assert!(!environ.contains("DBUS_SESSION_BUS_ADDRESS=") && !environ.contains("XDG_RUNTIME_DIR="), "{environ}");
     assert!(environ.contains("HTTPS_PROXY=http://127.0.0.1:") && environ.contains("ALL_PROXY=socks5h://127.0.0.1:"), "{environ}");
 
-    // agent: same through the claude spawn path
     let r = c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"prompt": "Hi", "permissionMode": "full"}})).await.unwrap();
     let aid = r["session"]["id"].as_str().unwrap().to_string();
     let apid = session_pid(&mut c, &aid).await;
     let acg = cgroup_of(apid, &format!("hive5-{aid}-")).await;
     assert_limits(&acg);
 
-    // the session ends: its scope is stopped and collected
     c.call("session.kill", json!({"sessionId": sid, "remove": true})).await.unwrap();
     wait_gone(&cg).await;
     c.call("session.kill", json!({"sessionId": aid})).await.unwrap();
@@ -249,8 +228,6 @@ async fn delegated_limits_and_cleanup() {
     wait_gone(&tcg).await;
 }
 
-/// PLQ-551 inside a PLQ-552 scope: systemd-run → env → `hive5-core sandbox-exec` → bwrap (with
-/// the seccomp fd) → `egress-bridge` → the agent, all in the session's scope with its limits.
 #[tokio::test]
 async fn systemd_scope_wraps_the_network_less_sandbox() {
     let Some(bus) = scope_bus() else {

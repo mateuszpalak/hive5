@@ -1,8 +1,3 @@
-//! `codex app-server` notifications → Hive5 agent events (docs/HIVE5-CORE.md §6.7). Mirrors
-//! `plugins/codex/0.1.0/events.ts`: tool names follow Claude Code's (Bash, Edit, Write,
-//! WebSearch, `mcp__<server>__<tool>`), so approval titles, risk chips and the work block need no
-//! Codex special case.
-
 use serde_json::{json, Map, Value};
 
 use crate::types::{AgentEvent, ProviderLimitWindow, ProviderLimits, TokenUsage};
@@ -26,7 +21,6 @@ fn clip(text: &str) -> String {
     }
 }
 
-/// `(path, kind)` of a fileChange item (`kind` = add | delete | update).
 pub fn file_changes(item: &Value) -> Vec<(String, String)> {
     item.get("changes")
         .and_then(Value::as_array)
@@ -43,7 +37,6 @@ pub fn file_changes(item: &Value) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// Hive5 tool name + input of a Codex item that is a tool call.
 pub fn tool_call(item: &Value) -> Option<(String, Value)> {
     match s(item, "type") {
         "commandExecution" => Some(("Bash".into(), json!({"command": s(item, "command"), "cwd": s(item, "cwd")}))),
@@ -114,7 +107,6 @@ fn tool_result(item: &Value) -> Option<(Value, bool)> {
 
 const WINDOWS: &[(f64, &str, &str)] = &[(300.0, "five_hour", "Session (5 hours)"), (10080.0, "seven_day", "Week")];
 
-/// Codex rate-limit snapshot → Hive5 windows; a window Codex does not report stays unknown.
 pub fn normalize_rate_limits(snapshot: &Value, prev: Option<&ProviderLimits>) -> ProviderLimits {
     let mut windows: Vec<ProviderLimitWindow> = match prev {
         Some(p) => p.windows.clone(),
@@ -141,7 +133,6 @@ pub fn normalize_rate_limits(snapshot: &Value, prev: Option<&ProviderLimits>) ->
     ProviderLimits { provider: "codex".into(), windows, fetched_at: now_iso(), stale: false }
 }
 
-/// `TokenUsageBreakdown` → Hive5 usage (cached input reported apart, as Claude's).
 pub fn token_usage(b: &Value) -> TokenUsage {
     let cached = n(b, "cachedInputTokens");
     TokenUsage {
@@ -153,7 +144,6 @@ pub fn token_usage(b: &Value) -> TokenUsage {
     }
 }
 
-/// Polish message of a failed turn (`TurnError`).
 pub fn turn_error(e: &Value) -> String {
     let info = e.get("codexErrorInfo");
     let kind = match info {
@@ -171,10 +161,8 @@ pub fn turn_error(e: &Value) -> String {
     }
 }
 
-/// End of a turn as reported by `turn/completed`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnEnd {
-    /// succeeded | failed | cancelled
     pub status: &'static str,
     pub error: Option<String>,
 }
@@ -185,7 +173,6 @@ pub struct CodexMapper {
     pub result: Option<String>,
     pub usage: Option<TokenUsage>,
     pub error: Option<String>,
-    /// items of the running turn (approvals refer to them by id)
     pub items: Map<String, Value>,
     pub limits: Option<ProviderLimits>,
 }
@@ -371,7 +358,6 @@ mod tests {
         let AgentEvent::RateLimit { limits } = &r.events[0] else { panic!("rate limit") };
         assert_eq!(limits.windows[0].used_percent, Some(12.0));
         assert_eq!(limits.windows[1].used_percent, None, "unknown stays unknown, never 0");
-        // the same snapshot again is not reported twice
         assert!(m
             .map("account/rateLimits/updated", &json!({"rateLimits": {"primary": {"usedPercent": 12, "windowDurationMins": 300, "resetsAt": 1800000000}}}))
             .events

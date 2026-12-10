@@ -1,21 +1,3 @@
-//! Helper modes of the hive5-core binary around a bubblewrap session (docs/HIVE5-CORE.md §9.4,
-//! §9.8, PLQ-551). Both run as the session's user, never inside the daemon process:
-//!
-//! - `hive5-core sandbox-exec --seccomp <profile> -- bwrap …` (outside the sandbox) writes the
-//!   seccomp program of the profile into a pipe and `exec`s bwrap with `--seccomp <fd>` added.
-//!   A helper process instead of an fd inherited from the daemon: the daemon is multi-threaded
-//!   (an inheritable fd would leak into other children) and terminals are spawned by portable-pty,
-//!   which closes every fd above stderr before `exec`.
-//! - `hive5-core egress-bridge --socket <path> --listen 127.0.0.1:<port> -- <program> …` (inside
-//!   the sandbox, in its own network namespace that only has `lo`) listens on the loopback port
-//!   the session's `HTTP(S)_PROXY` / `ALL_PROXY` point at and copies every connection to the
-//!   daemon's egress proxy through its bind-mounted unix socket, then runs the program and exits
-//!   with its status. The proxy itself (allowlist, address checks) stays in the daemon.
-//!   `--forward <listen>=<host:port>` (PLQ-560) adds a listener for one of the session's own MCP
-//!   servers on the host's loopback (`http://127.0.0.1:<port>/mcp/run`, which clients reach
-//!   directly because loopback is on `NO_PROXY`): every connection to `<listen>` inside the sandbox
-//!   becomes `CONNECT <host:port>` to the same proxy, which lets exactly that origin through.
-
 use std::ffi::OsString;
 use std::io;
 use std::net::{SocketAddr, TcpListener};
@@ -23,38 +5,23 @@ use std::path::{Path, PathBuf};
 
 use crate::seccomp::Profile;
 
-/// Where a proxy session's egress socket is bind-mounted inside the sandbox.
 pub const SANDBOX_EGRESS_SOCKET: &str = "/run/hive5-core/egress.sock";
-/// The loopback port the bridge listens on inside the sandbox's network namespace (private to
-/// the session, so a fixed port does not collide with other sessions).
 pub const SANDBOX_PROXY_PORT: u16 = 3128;
-/// Connections the bridge forwards at the same time (the proxy allows 256 per session).
 #[cfg(unix)]
 const MAX_BRIDGED: usize = 256;
 
-/// Exit code of a helper that could not start the program (like `env` / `timeout`).
 pub const EXIT_CANNOT_START: u8 = 125;
 
-/// What the daemon passes to `bwrap_argv` to wrap a session in the helpers.
 #[derive(Debug, Clone, Default)]
 pub struct Helpers {
-    /// the hive5-core binary (None: no helpers, e.g. in unit tests)
     pub exe: Option<PathBuf>,
-    /// the session's egress socket on the host (`network.mode: proxy`); bind-mounted at
-    /// [`SANDBOX_EGRESS_SOCKET`] and bridged to [`SANDBOX_PROXY_PORT`]
     pub egress_socket: Option<PathBuf>,
-    /// seccomp profile (None: no filter)
     pub seccomp: Option<Profile>,
-    /// Seatbelt (§9.10): the loopback port of the session's egress proxy (`network.mode: proxy`)
     pub egress_port: Option<u16>,
-    /// Seatbelt: the daemon's state dir (other sessions' files), never readable
     pub state_dir: Option<PathBuf>,
-    /// Seatbelt: the session may use the login keychain of its `HOME` (Claude Code on macOS)
     pub keychain: bool,
 }
 
-/// `sandbox-exec`: `exec` `argv` (bwrap and its arguments) with `--seccomp <fd>` inserted after
-/// the program. Returns only on failure.
 pub fn sandbox_exec(profile: Profile, argv: &[OsString]) -> u8 {
     match exec_with_seccomp(profile, argv) {
         Ok(never) => match never {},
@@ -73,7 +40,6 @@ fn exec_with_seccomp(profile: Profile, argv: &[OsString]) -> io::Result<std::con
 
     let (bin, rest) = argv.split_first().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no program"))?;
     let prog = crate::seccomp::program(profile).ok_or_else(|| io::Error::other("seccomp filters are not supported on this architecture"))?;
-    // the read end must survive exec (no CLOEXEC), the write end is closed before it
     let (read, write) = nix::unistd::pipe().map_err(io::Error::from)?;
     {
         let mut w = std::fs::File::from(write);
@@ -91,12 +57,9 @@ fn exec_with_seccomp(_profile: Profile, _argv: &[OsString]) -> io::Result<std::c
     Err(io::Error::other("seccomp filters exist only on Linux"))
 }
 
-/// `--forward <listen>=<host:port>`: a loopback address inside the sandbox tunnelled to one MCP
-/// origin through the egress proxy (PLQ-560).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Forward {
     pub listen: SocketAddr,
-    /// `host:port` / `[v6]:port` as the proxy's `CONNECT` takes it
     pub target: String,
 }
 
@@ -114,10 +77,6 @@ impl std::str::FromStr for Forward {
     }
 }
 
-/// `egress-bridge`: listen on `listen` (and on every `forwards` address), forward every
-/// connection to the unix socket `socket`, run `argv` and return its exit code (128 + signal when
-/// it was killed). A forward that cannot listen is reported and skipped: the program still runs,
-/// it only cannot reach that MCP server.
 pub fn egress_bridge(socket: &Path, listen: SocketAddr, forwards: &[Forward], argv: &[OsString]) -> u8 {
     let Some((bin, rest)) = argv.split_first() else {
         eprintln!("hive5-core egress-bridge: no program");
@@ -171,18 +130,15 @@ fn exit_code(status: std::process::ExitStatus) -> u8 {
     1
 }
 
-/// Connections bridged at the same time, over all listeners.
 type Active = std::sync::Arc<std::sync::atomic::AtomicUsize>;
 
-/// `target`: tunnel each connection to this `host:port` with `CONNECT` first (a forward);
-/// `None`: copy it as it is (the proxy listener).
 #[cfg(unix)]
 fn accept_loop(listener: TcpListener, socket: PathBuf, target: Option<String>, active: Active) {
     use std::sync::atomic::Ordering;
     for conn in listener.incoming() {
         let Ok(tcp) = conn else { continue };
         if active.load(Ordering::Relaxed) >= MAX_BRIDGED {
-            continue; // dropped: the client sees a closed connection
+            continue;
         }
         active.fetch_add(1, Ordering::Relaxed);
         let (socket, target, active) = (socket.clone(), target.clone(), active.clone());
@@ -196,16 +152,13 @@ fn accept_loop(listener: TcpListener, socket: PathBuf, target: Option<String>, a
 #[cfg(not(unix))]
 fn accept_loop(_listener: TcpListener, _socket: PathBuf, _target: Option<String>, _active: Active) {}
 
-/// Longest `CONNECT` answer head the bridge reads from the proxy.
 #[cfg(unix)]
 const MAX_CONNECT_ANSWER: usize = 8 * 1024;
 
-/// Ask the proxy for a tunnel to `target`; Ok when it answered `200`.
 #[cfg(unix)]
 fn open_tunnel(unix: &mut std::os::unix::net::UnixStream, target: &str) -> io::Result<()> {
     use std::io::{Read, Write};
     unix.write_all(format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n").as_bytes())?;
-    // byte by byte: nothing after the head may be consumed (it belongs to the tunnel)
     let mut head = Vec::new();
     let mut b = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
@@ -222,7 +175,6 @@ fn open_tunnel(unix: &mut std::os::unix::net::UnixStream, target: &str) -> io::R
     }
 }
 
-/// Copy both directions until each side has closed its half (after a `CONNECT` to `target`).
 #[cfg(unix)]
 fn bridge(tcp: std::net::TcpStream, socket: &Path, target: Option<&str>) -> io::Result<()> {
     use std::net::Shutdown;
@@ -254,7 +206,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let sock = dir.path().join("e.sock");
         let upstream = UnixListener::bind(&sock).unwrap();
-        // an echo server that upper-cases what it reads, standing in for the proxy
         std::thread::spawn(move || {
             let (mut s, _) = upstream.accept().unwrap();
             let mut buf = Vec::new();
@@ -279,7 +230,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let sock = dir.path().join("e.sock");
         let upstream = UnixListener::bind(&sock).unwrap();
-        // a proxy that accepts the first CONNECT (and echoes the tunnel upper-cased), refuses the second
         std::thread::spawn(move || {
             for n in 0..2 {
                 let (mut s, _) = upstream.accept().unwrap();
@@ -309,7 +259,6 @@ mod tests {
         let mut out = String::new();
         c.read_to_string(&mut out).unwrap();
         assert_eq!(out, "POST /MCP/RUN", "only the tunnel's bytes reach the client");
-        // refused: the client gets a closed connection, never the proxy's answer
         let mut c = std::net::TcpStream::connect(addr).unwrap();
         let mut out = Vec::new();
         let _ = c.read_to_end(&mut out);

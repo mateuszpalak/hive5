@@ -1,7 +1,4 @@
-//! `hive5-core pair` with a one-time pairing token (PLQ-506): one POST to
-//! `/api/runners/pairing-tokens/redeem` with the token in the Authorization header, the device
-//! token stored in `runner.token`, the runner enabled, mappings stored; a rejected token is exit 4.
-#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -12,7 +9,6 @@ use tokio::net::TcpListener;
 
 const GOOD: &str = "hive_rpt_good-token-0123456789abcdefghij";
 
-/// A one-request-at-a-time HTTP server: answers redeem calls, records what it got.
 async fn server() -> (String, tokio::task::JoinHandle<Vec<(String, String)>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -75,7 +71,6 @@ async fn pairs_with_a_one_time_token() {
     let repo = tempfile::tempdir().unwrap();
     let st = state.path().join("core");
 
-    // token on stdin (never in argv), mappings stored after pairing
     let out = tokio::task::spawn_blocking({
         let (url, st, repo) = (url.clone(), st.clone(), repo.path().to_path_buf());
         move || {
@@ -111,7 +106,6 @@ async fn pairs_with_a_one_time_token() {
     assert_eq!(cfg["name"], "vps-1 (server)");
     assert_eq!(cfg["projects"]["proj-1"], repo.path().display().to_string());
 
-    // the same token again (single use on the server: here a wrong one) → exit 4, state kept
     let out = tokio::task::spawn_blocking({
         let (url, st) = (url.clone(), st.clone());
         move || {
@@ -128,11 +122,9 @@ async fn pairs_with_a_one_time_token() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("rejected the pairing token"));
     assert_eq!(std::fs::read_to_string(st.join("runner.token")).unwrap().trim(), "hive_dev_devicetoken");
 
-    // not a pairing token at all: refused locally (exit 1, nothing sent)
     let out = bin().args(["--state-dir", st.to_str().unwrap(), "pair", "--server", &url]).env("HIVE5_PAIRING_TOKEN", "hive_dev_wrong-kind").output().unwrap();
     assert_eq!(out.status.code(), Some(1));
 
-    // `runner --no-start` stores mappings and exits without starting the daemon
     let out =
         bin().args(["--state-dir", st.to_str().unwrap(), "runner", "--no-start", "--repo"]).arg(format!("repo-1={}", repo.path().display())).output().unwrap();
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));

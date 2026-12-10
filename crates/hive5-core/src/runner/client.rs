@@ -1,6 +1,3 @@
-//! `/ws/runner` client (protocol v2 with v1 fallback): connection, reconnect with backoff,
-//! job → session mapping, session events → run messages with per-run seq and outbox.
-
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,13 +27,9 @@ const TEXT_COALESCE: Duration = Duration::from_millis(50);
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_DOWNLOAD: usize = 25 * 1024 * 1024;
-/// PLQ-617: how often kept worktrees are checked for the end of their resume window
 const KEPT_SWEEP_EVERY: Duration = Duration::from_secs(5);
-/// PLQ-617: the longest resume window a job may ask for (the longest choice is 7 days)
 const MAX_RESUME_WINDOW_MS: u64 = 8 * 24 * 3_600_000;
 
-/// Log what the server announced about its REST/WS contract (PLQ-421 / PLQ-424). A mismatch is
-/// a warning only: the runner protocol (`protocol` / `features`) is what the runner relies on.
 fn log_server_contract(hello: &Value) {
     match crate::protocol::server_contract(hello) {
         ServerContract::Same { capabilities } => {
@@ -65,7 +58,6 @@ struct JobProject {
     name: Option<String>,
 }
 
-/// PLQ-455 (D36): the repository the server routed the run to (`RunnerJob.repo`)
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JobRepo {
@@ -73,14 +65,11 @@ struct JobRepo {
     project_id: Option<String>,
     name: Option<String>,
     slug: Option<String>,
-    /// "owner/repo" on GitHub: guards the project-key fallback against another working copy
     github_repo: Option<String>,
     #[serde(default)]
     primary: bool,
 }
 
-/// "owner/repo" (lowercase) of a GitHub remote URL (`https://github.com/o/r(.git)`,
-/// `git@github.com:o/r.git`, `ssh://git@github.com/o/r`); None for any other host.
 fn github_slug(url: &str) -> Option<String> {
     let url = url.trim();
     let rest = url.strip_prefix("git@github.com:").or_else(|| url.split_once("github.com/").map(|(_, r)| r))?;
@@ -94,8 +83,6 @@ fn github_slug(url: &str) -> Option<String> {
     Some(format!("{owner}/{name}").to_lowercase())
 }
 
-/// The `origin` URL of the git repository at `path`, read from `.git/config` (no process); None
-/// when it is not a plain checkout or has no origin.
 fn origin_url(path: &str) -> Option<String> {
     let config = std::fs::read_to_string(std::path::Path::new(path).join(".git").join("config")).ok()?;
     let mut in_origin = false;
@@ -114,15 +101,6 @@ fn origin_url(path: &str) -> Option<String> {
     None
 }
 
-/// Where a job's working copy is on this device (PLQ-455, D36). The server routes the repository;
-/// the device never picks one itself. A routed repository maps through `repos`, and only the
-/// project's primary repository falls back to the old per-project key. Without a routed
-/// repository the project key is used, as before. `Ok(None)` = no mapping configured;
-/// `Err` = a routed repository has no local path.
-///
-/// The primary repository can change after a device mapped the project (D36). The fallback is
-/// therefore refused when the project path is a GitHub checkout of another repository than the
-/// routed one (`origin_of` reads its `origin`), so an agent never works in the wrong repository.
 fn mapped_path(
     projects: &BTreeMap<String, String>,
     repos: &BTreeMap<String, String>,
@@ -189,7 +167,6 @@ struct Job {
     project_id: Option<String>,
     resume_session_id: Option<String>,
     project: Option<JobProject>,
-    /// PLQ-455: routed repository (feature `repo_paths`)
     repo: Option<JobRepo>,
     workspace: Option<String>,
     mcp: Option<JobMcp>,
@@ -197,32 +174,16 @@ struct Job {
     max_turns: Option<u32>,
     system_prompt_mode: Option<SystemPromptMode>,
     idempotency_key: Option<String>,
-    /// server-provided message for resuming a turn a daemon restart interrupted; without it the
-    /// run ends `interrupted` and waits for the person's "Continue" on the server (PLQ-436)
     recovery_prompt: Option<String>,
-    /// `claude_session`: work in the directory the resumed Claude Code conversation was started
-    /// in (an imported CLI conversation, §18) instead of a project mapping
     cwd_source: Option<String>,
-    /// guard hooks (Hive5 PLAN §15.1 p.4)
     guards: Option<crate::types::GuardSpec>,
-    /// PLQ-555 (feature `egress_proxy`): the session's `isolation.network` (the egress allowlist, §9.7);
-    /// with feature `egress_mcp` (PLQ-560) its `mcpOrigins` pin the origin of `mcp.url`
     network: Option<crate::types::NetworkPolicy>,
-    /// PLQ-554 (D53): the device's sandbox settings; absent (older servers) = on, no extra paths
     sandbox: Option<crate::runner::sandbox::JobSandbox>,
-    /// PLQ-617 (feature `resume_window`, D67 c1): how long a parallel run's worktree stays after
-    /// the run ends (the payer's resume window); absent or 0 = removed at once, as before
     resume_window_ms: Option<u64>,
-    /// PLQ-617: this job continues that run in the same session: it works in the worktree the run
-    /// kept, when there is one (otherwise where any job of its project works)
     continues_run_id: Option<String>,
-    /// PLQ-595 (feature `private_retention`, D11, D67 c1): the run belongs to a private
-    /// conversation (DM / group DM): it works in the conversation's own scratch folder and its
-    /// content on the device (session, scratch folder, worktree) goes when its resume window ends
     private_conversation: Option<JobPrivateConversation>,
 }
 
-/// PLQ-595: `RunnerJob.privateConversation`
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JobPrivateConversation {
@@ -236,9 +197,7 @@ enum Outcome {
 
 struct StartDone {
     run_id: String,
-    /// the session id and the sandbox it got (`bwrap` | `seatbelt` | `none`)
     result: Result<(String, String), (&'static str, String)>,
-    /// PLQ-572: the worktree snapshot taken before the session started (`run.snapshot`)
     snapshot: Option<(String, crate::review_git::StartSnapshot)>,
 }
 
@@ -253,49 +212,30 @@ struct Runner {
     protocol: u32,
     ws_tx: Option<mpsc::UnboundedSender<Message>>,
     pending_text: HashMap<String, (String, Instant)>,
-    /// runs whose session is still being started: their session events wait here until
-    /// `run.accepted` is sent, so the server never sees a run message before the acceptance
     starting: HashMap<String, Vec<Arc<CoreEvent>>>,
     start_tx: mpsc::UnboundedSender<StartDone>,
     dirty: bool,
-    /// the server takes `local.sessions` (herdr import, §17)
     local_sessions: bool,
-    /// the server may ask for the device's Claude Code conversations (§18)
     claude_sessions: bool,
-    /// the server relays live views / typing for herdr sessions (`local.attach`, §17.8)
     local_live: bool,
-    /// the server takes Orca's sessions (`local.sessions` with `source: "orca"`, §17.9)
     local_orca: bool,
-    /// the server takes Rex's sessions (`local.sessions` with `source: "rex"`, §17.10)
     local_rex: bool,
-    /// the server relays live views of Orca terminals (`local_sessions_orca_live`, PLQ-545)
     local_orca_live: bool,
-    /// the server hands tasks to Orca when a person asks (`orca.handoff`, PLQ-546)
     orca_handoff: bool,
-    /// the server keeps result reviews of device runs (`run.snapshot`, `review.git`, PLQ-572)
     result_snapshots: bool,
-    /// PLQ-576: the server takes `device.providers` (this device's provider logins)
     provider_status: bool,
-    /// PLQ-589: the server drives a provider login on this device (`provider.login.*`, §10.10)
     provider_login: bool,
-    /// PLQ-617: the server sends resume windows and `run.release` (§10.3)
     resume_window: bool,
-    /// PLQ-595: the server marks runs of private conversations (`job.privateConversation`)
     private_retention: bool,
-    /// the provider login running on this device (at most one; it ends with the connection)
     logins: Arc<crate::provider_login::Logins>,
-    /// server attach id → daemon live attachment id (owner `runner`)
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
 
-/// One tool's switches from `device.settings`: `integrations.<tool>` (servers since PLQ-543), else
-/// the top-level `<tool>` field older servers send (herdr only).
 fn device_settings_for(msg: &Value, tool: &str) -> Option<crate::workspace::IntegrationSettings> {
     let parse = |v: &Value| serde_json::from_value::<crate::workspace::IntegrationSettings>(v.clone()).ok();
     msg.get("integrations").and_then(|i| i.get(tool)).and_then(parse).or_else(|| msg.get(tool).and_then(parse))
 }
 
-/// owner of the live herdr attachments the server asked for
 const LIVE_OWNER: &str = "runner";
 
 pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection) {
@@ -347,7 +287,6 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         live: Arc::default(),
     };
     r.update_active();
-    // PLQ-617: windows that ended while the daemon was down
     r.sweep_kept();
     let mut backoff = Duration::from_secs(1);
     let mut parked: Option<(&'static str, Option<String>)> = None;
@@ -357,7 +296,6 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
             break;
         }
         if let Some((state, err)) = parked.clone() {
-            // no reconnects (unauthorized / revoked / replaced): keep recording run events
             r.shared.set_state(state, err);
             tokio::select! {
                 Some(ev) = bus_rx.recv() => r.on_event(&ev).await,
@@ -447,7 +385,6 @@ impl Runner {
             }
             let _ = sink.close().await;
         });
-        // server hello first
         let hello = tokio::time::timeout(HELLO_TIMEOUT, async {
             while let Some(m) = stream.next().await {
                 match m {
@@ -531,13 +468,11 @@ impl Runner {
                 "resume_window",
                 "private_retention"
             ]);
-            // PLQ-554: what a job with the sandbox on gets here (the device page shows it)
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
             mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
         } else {
-            // a v1 server cannot resume: runs it does not know any more are abandoned
             let ids: Vec<String> = self.runs.runs.keys().cloned().collect();
             for id in ids {
                 self.abandon(&id).await;
@@ -556,11 +491,8 @@ impl Runner {
         self.send_rex_sessions();
         let mut ping = tokio::time::interval(PING_EVERY);
         ping.tick().await;
-        // PLQ-576: the provider logins right away (the first tick), then every 15 minutes
         let mut providers = tokio::time::interval(crate::provider_status::REPORT_EVERY);
-        // PLQ-617: kept worktrees whose resume window ended
         let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
-        // PLQ-587: and whenever `providers.report` asks (the desktop app just signed in)
         let shared = self.shared.clone();
         let outcome = loop {
             let flush_at = self.pending_text.values().map(|(_, at)| *at).min();
@@ -601,9 +533,7 @@ impl Runner {
             self.save_if_dirty();
         };
         self.ws_tx = None;
-        // a provider login belongs to this connection: nobody can finish it once the server is gone
         self.logins.cancel_all();
-        // live herdr views belong to this connection: the server forgets them when it drops
         self.d.herdr_live.close_owner(LIVE_OWNER);
         self.live.lock().unwrap_or_else(|e| e.into_inner()).clear();
         drop(tx);
@@ -611,8 +541,6 @@ impl Runner {
         outcome
     }
 
-    /// PLQ-576 (§10.9): this device's provider logins → server, off the event loop (the CLI may
-    /// take a while); the task holds the sender only until it answers (at most 20 s)
     fn report_providers(&self) {
         let (d, tx) = (self.d.clone(), self.ws_tx.clone());
         tokio::spawn(async move {
@@ -622,7 +550,6 @@ impl Runner {
         });
     }
 
-    /// herdr sessions of this computer → server (snapshot, §17)
     fn send_local_sessions(&self) {
         if !self.local_sessions {
             return;
@@ -631,7 +558,6 @@ impl Runner {
         self.send(json!({"t": "local.sessions", "source": crate::herdr::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
     }
 
-    /// Orca sessions of this computer → server (snapshot, §17.9); only to servers that know Orca
     fn send_orca_sessions(&self) {
         if !self.local_orca {
             return;
@@ -641,7 +567,6 @@ impl Runner {
         self.send(json!({"t": "local.sessions", "source": crate::workspace::orca::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
     }
 
-    /// Rex sessions of this computer → server (snapshot, §17.10); only to servers that know Rex
     fn send_rex_sessions(&self) {
         if !self.local_rex {
             return;
@@ -673,7 +598,6 @@ impl Runner {
         self.shared.set_active(self.runs.runs.values().filter(|r| !r.finished).count() as u32);
     }
 
-    /// Send a run message: v2 assigns the per-run seq and records it in the outbox first.
     fn emit_run(&mut self, run_id: &str, mut msg: Value) -> Option<u64> {
         let v2 = self.protocol >= 2;
         let run = self.runs.runs.get_mut(run_id)?;
@@ -705,7 +629,6 @@ impl Runner {
         }
         let Some(run_id) = self.run_of(ev) else { return };
         if let Some(held) = self.starting.get_mut(&run_id) {
-            // the session's first events can overtake its `StartDone`: hold them until accepted
             held.push(ev.clone());
             return;
         }
@@ -756,7 +679,7 @@ impl Runner {
                 let status = ev.data.get("status").and_then(Value::as_str).unwrap_or("failed");
                 let interrupted = status == "interrupted";
                 if interrupted && self.runs.runs.get(&run_id).is_some_and(|r| r.recovery) {
-                    return; // the recovery turn follows and reports run.done
+                    return;
                 }
                 let status = match status {
                     "succeeded" => "succeeded",
@@ -771,7 +694,6 @@ impl Runner {
                     "usage": ev.data.get("usage").cloned().unwrap_or(Value::Null),
                 });
                 if interrupted {
-                    // PLQ-436: no recovery turn; the server parks the run until "Continue"
                     msg["reason"] = json!("restart");
                 }
                 self.finish_run(&run_id, msg, ev.session_id.clone());
@@ -847,7 +769,6 @@ impl Runner {
                     }
                 }
             }
-            // PLQ-617 (§10.3): "End": the run's resume window ends now
             "run.release" => self.release_kept(&run_id),
             "run.interrupt" => {
                 if let Some(sid) = session_of(self) {
@@ -916,8 +837,6 @@ impl Runner {
                     self.cfg.herdr = h;
                     self.d.refresh_herdr_settings();
                 }
-                // Orca (§17.9): only the import exists so far (PLQ-544); a server that does not
-                // name Orca leaves it as it was
                 if let Some(o) = device_settings_for(&v, crate::workspace::orca::ID).filter(|_| v.get("integrations").is_some()) {
                     let mut cfg = RunnerConfig::load(&self.d.paths);
                     if cfg.orca != o {
@@ -929,8 +848,6 @@ impl Runner {
                     self.cfg.orca = o;
                     self.d.refresh_orca_settings();
                 }
-                // Rex (§17.10, PLQ-547): export and import; a server that does not name Rex leaves
-                // it as it was
                 if let Some(x) = device_settings_for(&v, crate::workspace::rex::ID).filter(|_| v.get("integrations").is_some()) {
                     let mut cfg = RunnerConfig::load(&self.d.paths);
                     if cfg.rex != x {
@@ -982,9 +899,6 @@ impl Runner {
         }
     }
 
-    /// `local.attach` / `local.input` / `local.resize` / `local.detach` (§17.8, §17.9): a person's
-    /// live view of (and typing into) a herdr session or an Orca terminal (`orca:` ids, PLQ-545),
-    /// relayed by the owner's server.
     fn on_live(&self, t: &str, v: &Value) {
         use crate::herdr_live::{LiveEvent, LiveMode};
         let attach_id = v.get("attachId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1022,7 +936,6 @@ impl Runner {
                         }
                     };
                     let opened = if session_id.starts_with("rex:") {
-                        // Rex (§17.10): a polled screen and `rex send`, only to servers that know Rex
                         if !rex {
                             return send(
                                 json!({"t": "local.attach.result", "attachId": attach_id, "error": "This server does not relay Rex sessions", "reason": "invalid_params"}),
@@ -1051,7 +964,6 @@ impl Runner {
                         let Some(ev) = rx.recv().await else { break None };
                         match ev {
                             LiveEvent::Output(mut data) => {
-                                // coalesce what is already there (one message ≤ 64 KiB)
                                 let mut end = None;
                                 while data.len() < 64 * 1024 {
                                     match rx.try_recv() {
@@ -1109,9 +1021,6 @@ impl Runner {
         }
     }
 
-    /// `orca.handoff` (§17.9, PLQ-546, D54): a person hands a task over to Orca (`options`,
-    /// `create`) or the server looks for the handed-off agent's result (`status`). Answered off the
-    /// event loop with `orca.handoff.result`.
     fn on_orca_handoff(&self, v: &Value) {
         use crate::workspace::orca_handoff;
         let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1147,8 +1056,6 @@ impl Runner {
         });
     }
 
-    /// `judge.start` (§10.7, PLQ-571): one tool-less model turn on this device's login, answered
-    /// off the event loop with `judge.result` (the answer or an error with a `code`).
     fn on_judge(&self, v: &Value) {
         let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
         if request_id.is_empty() || request_id.len() > 100 {
@@ -1173,10 +1080,6 @@ impl Runner {
         });
     }
 
-    /// `provider.login.start` / `complete` / `cancel` (§10.10, PLQ-589): the owner signs this
-    /// device in to a provider from Hive5. Only the sign-in URL goes out (`provider.login.url`) and
-    /// only the claude.ai code comes in; the credentials stay on the device. The outcome is one
-    /// `provider.login.done`, then (on success) the provider report of §10.9.
     fn on_provider_login(&self, t: &str, v: &Value) {
         use crate::provider_login::{done_error, valid_login_id, Code, LoginError};
         let login_id = v.get("loginId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1200,7 +1103,6 @@ impl Runner {
                         };
                         let _ = tx2.send(Message::Text(msg.to_string().into()));
                         if outcome.is_ok() && report {
-                            // the server sees the new login at once (§10.9)
                             tokio::spawn(async move {
                                 if let Some(msg) = crate::provider_status::report(&d2).await {
                                     let _ = tx2.send(Message::Text(msg.to_string().into()));
@@ -1217,7 +1119,6 @@ impl Runner {
             "provider.login.complete" => {
                 let code = v.get("code").and_then(Value::as_str).unwrap_or("");
                 if let Err(e) = self.logins.complete(&login_id, code) {
-                    // a code that never reached the CLI ends the login: the owner starts again
                     if e.code != Code::NotWaiting {
                         self.logins.cancel(&login_id);
                     }
@@ -1232,9 +1133,6 @@ impl Runner {
         }
     }
 
-    /// `review.git` (§10.8, PLQ-572): a git operation of a result review in one of this device's
-    /// mapped repositories (never another directory), answered off the event loop with
-    /// `review.git.result`.
     fn on_review_git(&self, v: &Value) {
         let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
         if !self.result_snapshots || request_id.is_empty() || request_id.len() > 100 {
@@ -1262,7 +1160,6 @@ impl Runner {
         });
     }
 
-    /// `claude.list` / `claude.read` (§18): read-only, answered off the event loop.
     fn on_claude_request(&self, t: &str, v: &Value) {
         let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
         if !self.claude_sessions || request_id.is_empty() || request_id.len() > 100 {
@@ -1305,7 +1202,6 @@ impl Runner {
         if let Some(r) = self.runs.runs.remove(run_id) {
             if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).map(|s| s.lock().info.lifecycle != Lifecycle::Exited).unwrap_or(false);
-                // PLQ-595: an abandoned run of a private conversation leaves no session behind
                 if alive || r.private {
                     let _ = self.d.kill(&sid, None, r.private).await;
                 }
@@ -1328,7 +1224,7 @@ impl Runner {
                 self.reject(&run_id, "duplicate", "This run has already been executed on the device".into());
             } else if !self.starting.contains_key(&run_id) {
                 self.send(json!({"t": "run.accepted", "runId": run_id}));
-            } // else: `run.accepted` follows once its session has started
+            }
             return;
         }
         if let Some(key) = job.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
@@ -1349,7 +1245,6 @@ impl Runner {
         let project_id = job.project.as_ref().map(|p| p.id.clone()).or(job.project_id.clone());
         let mut project_path: Option<String> = None;
         let from_claude = job.cwd_source.as_deref() == Some("claude_session");
-        // PLQ-595 (D11): a run of a private conversation; its own scratch folder, when it gets one
         let private = self.private_retention && job.private_conversation.is_some() && !from_claude;
         let mut private_scratch: Option<String> = None;
         let claude_cwd = if from_claude {
@@ -1379,7 +1274,6 @@ impl Runner {
             }
         };
         let cwd = if let Some(dir) = claude_cwd {
-            // the conversation lives in its folder: `--resume` finds it only there (never a worktree)
             let path = dir.to_string_lossy().into_owned();
             if self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(path.as_str())) {
                 self.reject(
@@ -1412,8 +1306,6 @@ impl Runner {
                 }
                 None if job.workspace.as_deref() == Some("none") || project_id.is_none() => {
                     let shared_dir = self.d.paths.scratch().join(sanitize_name(&job.agent_id));
-                    // PLQ-595: a private conversation works in its own folder (never the agent's
-                    // folder other conversations use), unless its provider session began there
                     let dir = match job.private_conversation.as_ref().filter(|_| private) {
                         Some(pc) if !self.resumes_in(&job, &shared_dir) => {
                             let own = self.d.paths.scratch().join("private").join(sanitize_name(&pc.channel_id)).join(sanitize_name(&job.agent_id));
@@ -1435,11 +1327,7 @@ impl Runner {
                 }
             }
         };
-        // PLQ-617: a same-session continuation of a parallel run works on in the worktree that run
-        // kept for its resume window (the provider finds its session only in that folder)
         let resumed = if from_claude { None } else { self.take_kept(job.continues_run_id.as_deref(), project_path.as_deref()) };
-        // two runs must never edit the same working copy at once: a run that shares its project
-        // with an active run works in its own git worktree (or waits when the dir is no repo)
         let shared = !from_claude
             && resumed.is_none()
             && project_path.as_ref().is_some_and(|pp| self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(pp.as_str())));
@@ -1475,8 +1363,6 @@ impl Runner {
         self.starting.insert(run_id.clone(), Vec::new());
         self.dirty = true;
         self.update_active();
-        // PLQ-572 (D28, D60 i1): a run in a mapped repository itself (not a parallel run's
-        // temporary worktree, not an imported conversation's folder) gets a start snapshot
         let snapshot = self.result_snapshots && !from_claude && worktree.is_none() && mapped.is_some() && job.workspace.as_deref() != Some("none");
         let d = self.d.clone();
         let tx = self.start_tx.clone();
@@ -1514,12 +1400,6 @@ impl Runner {
         });
     }
 
-    /// Remove what a finished run left on disk: downloaded attachments and its git worktree (whose
-    /// state is kept on a hidden ref first, PLQ-611). With a resume window (`keep`, PLQ-617) the
-    /// worktree stays until the window ends, `run.release` comes or a continuation takes it over.
-    /// PLQ-595 (D11): a run of a private conversation is kept for its window even without a
-    /// worktree; when the window ends (or at once, without one) its hive5-core session (state,
-    /// transcript, logs) and its private scratch folder go too.
     fn cleanup_run(&mut self, run_id: &str, kill_session: Option<String>, keep: bool) {
         let d = self.d.clone();
         let downloads = d.paths.downloads().join(sanitize_name(run_id));
@@ -1545,7 +1425,6 @@ impl Runner {
             );
             self.dirty = true;
         } else if state.private {
-            // no window (none asked, or the start failed): the content goes now
             remove_session = true;
             scratch = self.scratch_to_remove(run_id, state.scratch.as_deref());
         }
@@ -1565,9 +1444,6 @@ impl Runner {
         });
     }
 
-    /// PLQ-595: the private scratch folder `run_id` worked in, moved out of the way now (so a run
-    /// that starts next in the same conversation gets a fresh folder) when no active run and no
-    /// other kept run of the conversation uses it; the moved folder is then removed in the background.
     fn scratch_to_remove(&self, run_id: &str, scratch: Option<&str>) -> Option<PathBuf> {
         let dir = scratch?;
         let in_use = self.runs.runs.values().any(|r| r.run_id != run_id && !r.finished && r.scratch.as_deref() == Some(dir))
@@ -1588,10 +1464,6 @@ impl Runner {
         }
     }
 
-    /// PLQ-617: the worktree `run_id` kept for its resume window, taken over by a continuation in
-    /// the same repository (it is no longer kept: the continuation's own end decides about it).
-    /// PLQ-595: a private run's session goes now (the continuation has its own); its scratch
-    /// folder is the continuation's too.
     fn take_kept(&mut self, run_id: Option<&str>, project_path: Option<&str>) -> Option<PathBuf> {
         let id = run_id?;
         let k = self.runs.kept.get(id)?;
@@ -1610,7 +1482,6 @@ impl Runner {
         Some(PathBuf::from(k.worktree))
     }
 
-    /// PLQ-617: `run.release` ("End"): the run's resume window ends now.
     fn release_kept(&mut self, run_id: &str) {
         if let Some(k) = self.runs.kept.remove(run_id) {
             self.dirty = true;
@@ -1619,7 +1490,6 @@ impl Runner {
         }
     }
 
-    /// PLQ-617: kept worktrees whose resume window ended are saved on their ref and removed.
     fn sweep_kept(&mut self) {
         let now = now_ms();
         let due: Vec<String> = self.runs.kept.iter().filter(|(_, k)| k.until_ms <= now).map(|(id, _)| id.clone()).collect();
@@ -1628,9 +1498,6 @@ impl Runner {
         }
     }
 
-    /// PLQ-595: a private conversation that began before it had its own scratch folder: its
-    /// provider session (Claude) lives in `dir`, the agent's shared folder, and `--resume` finds it
-    /// only there. Without a readable session file (another provider, run-as homes) it is not.
     fn resumes_in(&self, job: &Job, dir: &std::path::Path) -> bool {
         let Some(id) = job.resume_session_id.as_deref().filter(|id| crate::claude_history::valid_session_id(id)) else {
             return false;
@@ -1641,8 +1508,6 @@ impl Runner {
         canon(&cwd) == canon(dir)
     }
 
-    /// The session of a job started (or not): `run.accepted` goes out before any message of the
-    /// run (§10.3), then the session events that arrived in the meantime, in their order.
     async fn on_start_done(&mut self, done: StartDone) {
         let held = self.starting.remove(&done.run_id).unwrap_or_default();
         match done.result {
@@ -1651,9 +1516,7 @@ impl Runner {
                     r.session_id = Some(sid);
                 }
                 self.dirty = true;
-                // PLQ-554: the sandbox the session actually got (the run page shows it)
                 self.send(json!({"t": "run.accepted", "runId": done.run_id, "sandbox": sandbox}));
-                // PLQ-572: where the result review of the run starts (the server keeps the review)
                 if let Some((cwd, s)) = &done.snapshot {
                     self.send(json!({"t": "run.snapshot", "runId": done.run_id, "cwd": cwd, "commit": s.commit, "head": s.head, "branch": s.branch}));
                 }
@@ -1673,9 +1536,6 @@ impl Runner {
     }
 }
 
-/// The session's idempotency key: the job's execution key. A run continued after a pause (95 %
-/// limit, flow budget, restart) is a new execution of the same run id; keyed by the run id it would
-/// get the first execution's session back (killed when that turn ended) and never start.
 fn session_idempotency_key(job: &Job) -> String {
     job.idempotency_key.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| job.run_id.clone())
 }
@@ -1723,7 +1583,6 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
     if let Some(m) = &job.mcp {
         mcp.insert("hive".to_string(), json!({"type": "http", "url": m.url, "headers": {"Authorization": format!("Bearer {}", m.token)}}));
     }
-    // PLQ-554 (D53): the sandbox is on by default; the device's extra paths and the notices
     let roots = d.workspace_roots();
     let home = d.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
     let (isolation, notices) = crate::runner::sandbox::plan(
@@ -1738,7 +1597,6 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         },
     );
     let spec = AgentSessionSpec {
-        // Codex runs use the device user's own Codex login (~/.codex)
         provider: job.provider.clone().filter(|p| p == crate::agent::PROVIDER_CODEX),
         prompt: Some(job.prompt.clone()),
         attachments: Some(attachments),
@@ -1759,7 +1617,6 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         labels: Some(labels),
         cwd: cwd.to_string_lossy().into_owned(),
         env: None,
-        // the sandbox (PLQ-554) and the job's egress allowlist (PLQ-555)
         isolation: Some(IsolationOptions { network: job_isolation(job).and_then(|o| o.network), ..isolation }),
         idempotency_key: Some(session_idempotency_key(job)),
         agent: Some(spec),
@@ -1771,13 +1628,10 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
     }
 }
 
-/// The isolation a job asks for: only its network policy (PLQ-555); everything else stays the
-/// daemon's default, as for jobs without one.
 fn job_isolation(job: &Job) -> Option<crate::types::IsolationOptions> {
     job.network.clone().map(|n| crate::types::IsolationOptions { network: Some(crate::types::NetworkOption::Policy(n)), ..Default::default() })
 }
 
-/// `judge.result.code` of a failed judge job (`packages/contracts/src/runners.ts`)
 fn judge_code(e: &RpcError) -> &'static str {
     match e.reason {
         ErrorReason::InvalidProvider => "unsupported",
@@ -1793,8 +1647,6 @@ fn rpc_message(e: &RpcError) -> String {
     e.message.clone()
 }
 
-/// HTTP client for attachment downloads: no redirects (a signed link never needs one, and a
-/// redirect must not carry the request elsewhere).
 fn download_client() -> anyhow::Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
         .user_agent(format!("hive5-core/{}", crate::types::VERSION))
@@ -1803,8 +1655,6 @@ fn download_client() -> anyhow::Result<reqwest::Client> {
         .build()?)
 }
 
-/// Resolve an attachment URL against the configured server: relative paths, or absolute URLs
-/// with exactly the server's scheme, host and port. Returns (url, needs the device token).
 pub(crate) fn attachment_url(server: &str, raw: &str) -> anyhow::Result<(reqwest::Url, bool)> {
     let base = reqwest::Url::parse(server).map_err(|e| anyhow::anyhow!("invalid server address: {e}"))?;
     let url = if raw.starts_with('/') && !raw.starts_with("//") {
@@ -1819,7 +1669,6 @@ pub(crate) fn attachment_url(server: &str, raw: &str) -> anyhow::Result<(reqwest
     if url.scheme() != base.scheme() || url.host_str() != base.host_str() || url.port_or_known_default() != base.port_or_known_default() {
         anyhow::bail!("address outside the Hive5 server");
     }
-    // signed attachment links authorize themselves; the long-lived device token is not sent
     let signed = url.path().starts_with("/api/chat/attachments/") && url.query_pairs().any(|(k, _)| k == "sig");
     Ok((url, !signed))
 }
@@ -1855,26 +1704,21 @@ async fn download(client: &reqwest::Client, server: &str, token: &str, a: &JobAt
     Ok(path)
 }
 
-/// The directory a `review.git` request names, when it is one of the mapped repositories
-/// (`projects` / `repos` of runner.json, compared canonical); anything else is refused.
 fn review_cwd(cwd: &str, mapped: &[String]) -> Option<PathBuf> {
     let want = crate::review_git::canonical(cwd)?;
     mapped.iter().filter_map(|m| crate::review_git::canonical(m)).find(|m| *m == want)
 }
 
-/// unix time in milliseconds (the end of a resume window survives a daemon restart)
 fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// PLQ-617: the end of a kept worktree's window: its state on `refs/hive/runs/<runId>`, then removed.
 fn spawn_finish_kept(d: Arc<Daemon>, run_id: String, k: KeptRun, scratch: Option<PathBuf>) {
     tokio::spawn(async move {
         if k.has_worktree() {
             tracing::info!(run = %run_id, "runner: the resume window ended; the worktree is saved and removed");
             finish_worktree(std::path::Path::new(&k.project_path), std::path::Path::new(&k.worktree), &run_id).await;
         }
-        // PLQ-595 (D11): a private conversation's run leaves no session and no scratch folder
         if let Some(sid) = k.session_id.as_deref().filter(|_| k.private) {
             tracing::info!(run = %run_id, "runner: the resume window of a private conversation's run ended; its session is removed");
             let _ = d.kill(sid, None, true).await;
@@ -1885,7 +1729,6 @@ fn spawn_finish_kept(d: Arc<Daemon>, run_id: String, k: KeptRun, scratch: Option
     });
 }
 
-/// `git worktree add --detach <wt> HEAD` in the mapped repository.
 async fn add_worktree(repo: &std::path::Path, wt: &std::path::Path) -> anyhow::Result<()> {
     if let Some(parent) = wt.parent() {
         std::fs::create_dir_all(parent)?;
@@ -1906,13 +1749,8 @@ async fn add_worktree(repo: &std::path::Path, wt: &std::path::Path) -> anyhow::R
     Ok(())
 }
 
-/// The end of a parallel run's temporary worktree (PLQ-611, §10.3): what it holds (commits on its
-/// detached HEAD, uncommitted and untracked files) goes on `refs/hive/runs/<runId>` in the shared
-/// repository, then the worktree is removed. When that cannot be saved the worktree stays on disk
-/// (a warning names it): nothing the agent wrote is deleted unsaved. Returns the saved commit.
 async fn finish_worktree(repo: &std::path::Path, wt: &std::path::Path, run_id: &str) -> Option<String> {
     if !wt.exists() {
-        // never created (`git worktree add` failed): only the registration may need pruning
         remove_worktree(repo, wt).await;
         return None;
     }
@@ -1975,7 +1813,6 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
-    /// PLQ-611: a parallel run's worktree is removed only after its changes are on a hidden ref
     #[tokio::test]
     async fn a_parallel_run_worktree_is_removed_only_after_its_changes_are_kept() {
         let dir = tempfile::tempdir().unwrap();
@@ -1997,14 +1834,12 @@ mod tests {
         assert_eq!(git(&repo, &["show", "refs/hive/runs/run-1:a.txt"]), "two");
         assert_eq!(git(&repo, &["show", "refs/hive/runs/run-1:b.txt"]), "untracked");
 
-        // an untouched worktree leaves no ref behind
         let clean = dir.path().join("worktrees").join("run-2");
         add_worktree(&repo, &clean).await.unwrap();
         assert_eq!(finish_worktree(&repo, &clean, "run-2").await, None);
         assert!(!clean.exists());
         assert!(git(&repo, &["for-each-ref", "refs/hive/runs/run-2"]).is_empty());
 
-        // what cannot be saved is not deleted
         let broken = dir.path().join("worktrees").join("run-3");
         add_worktree(&repo, &broken).await.unwrap();
         std::fs::write(broken.join("c.txt"), "unsaved work\n").unwrap();
@@ -2012,7 +1847,6 @@ mod tests {
         assert_eq!(finish_worktree(&repo, &broken, "run-3").await, None);
         assert!(broken.join("c.txt").exists(), "the worktree stays on disk");
 
-        // a worktree that was never created is only pruned
         assert_eq!(finish_worktree(&repo, &dir.path().join("worktrees").join("run-4"), "run-4").await, None);
     }
 
@@ -2054,14 +1888,11 @@ mod tests {
         let projects = BTreeMap::from([("p1".to_string(), "/old".to_string())]);
         let mut primary = repo("r1", true);
         primary.github_repo = Some("acme/payments".into());
-        // the project path is a checkout of the former primary repository: never used for the new one
         let err = mapped_path(&projects, &BTreeMap::new(), Some("p1"), Some(&primary), |_| Some("git@github.com:acme/gateway.git".into())).unwrap_err();
         assert!(err.contains("acme/gateway") && err.contains("Repo r1"), "{err}");
-        // the same repository, or an origin that is not on GitHub / unreadable, keeps the fallback
         let same = mapped_path(&projects, &BTreeMap::new(), Some("p1"), Some(&primary), |_| Some("https://github.com/ACME/payments".into()));
         assert_eq!(same, Ok(Some("/old".into())));
         assert_eq!(mapped_path(&projects, &BTreeMap::new(), Some("p1"), Some(&primary), |_| None), Ok(Some("/old".into())));
-        // an explicit repository path is the user's choice and is not checked
         let repos = BTreeMap::from([("r1".to_string(), "/mine".to_string())]);
         assert_eq!(mapped_path(&projects, &repos, Some("p1"), Some(&primary), |_| Some("git@github.com:acme/gateway.git".into())), Ok(Some("/mine".into())));
     }
@@ -2070,16 +1901,12 @@ mod tests {
     fn repo_paths_with_project_fallback() {
         let projects = BTreeMap::from([("p1".to_string(), "/old".to_string())]);
         let repos = BTreeMap::from([("r2".to_string(), "/payments".to_string())]);
-        // a mapped repository wins
         assert_eq!(mp(&projects, &repos, Some("p1"), Some(&repo("r2", false))), Ok(Some("/payments".into())));
-        // the primary repository falls back to the old project key
         assert_eq!(mp(&projects, &repos, Some("p1"), Some(&repo("r1", true))), Ok(Some("/old".into())));
         assert_eq!(mp(&projects, &repos, None, Some(&repo("r1", true))), Ok(Some("/old".into())), "the repository names its project");
-        // any other repository never borrows the project path
         let err = mp(&projects, &repos, Some("p1"), Some(&repo("r3", false))).unwrap_err();
         assert!(err.contains("Repo r3"), "{err}");
         assert!(mp(&BTreeMap::new(), &repos, Some("p1"), Some(&repo("r1", true))).is_err());
-        // no routed repository: the project key as before PLQ-455
         assert_eq!(mp(&projects, &repos, Some("p1"), None), Ok(Some("/old".into())));
         assert_eq!(mp(&projects, &repos, Some("p9"), None), Ok(None));
         assert_eq!(mp(&projects, &repos, None, None), Ok(None));
@@ -2101,7 +1928,6 @@ mod tests {
         assert_eq!(p.include_defaults, Some(false));
         assert_eq!(p.mcp_origins, None);
         assert!(iso.sandbox.is_none() && iso.run_as_key.is_none() && iso.required.is_none(), "only the network changes");
-        // PLQ-560 (feature egress_mcp): the server pins the origin of the job's MCP URL
         let mut pinned = json!({"runId": "r", "agentId": "a", "orgId": "o", "actingUserId": "u", "prompt": "p"});
         pinned["network"] = json!({"mode": "proxy", "includeDefaults": true, "mcpOrigins": ["https://hive.tail1.ts.net"]});
         let job: Job = serde_json::from_value(pinned).unwrap();

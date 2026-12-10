@@ -1,7 +1,5 @@
-#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
-#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! herdr integration (docs/HIVE5-CORE.md §17) against a fake herdr: a unix socket speaking
-//! herdr's NDJSON API and a fake `herdr` binary that records `pane report-agent` calls.
+#![cfg(unix)]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
@@ -16,7 +14,6 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 type Calls = Arc<Mutex<Vec<(String, Value)>>>;
 
-/// Fake herdr server at `<dir>/xdg/herdr/herdr.sock` (where the test daemon looks).
 fn fake_herdr(d: &TestDaemon) -> Calls {
     let dir = d.dir.path().join("xdg/herdr");
     std::fs::create_dir_all(&dir).unwrap();
@@ -78,7 +75,6 @@ async fn off_by_default_and_silent_without_herdr() {
     let st = c.call("herdr.status", json!({})).await.unwrap();
     assert_eq!(st["herdr"]["settings"], json!({"export": false, "import": false}));
     assert_eq!(st["herdr"]["available"], false);
-    // turned on, but no herdr on this machine: no sessions, a readable reason
     c.call("herdr.configure", json!({"export": true, "import": true})).await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     let s = c.call("herdr.sessions", json!({})).await.unwrap();
@@ -95,11 +91,9 @@ async fn exports_sessions_and_imports_herdr_agents() {
     let d = TestDaemon::start().await;
     let calls = fake_herdr(&d);
     let mut c = d.client().await;
-    // the device setting (runner.json); config.json `herdr` would enable it locally instead
     c.call("herdr.configure", json!({"export": true, "import": true})).await.unwrap();
     let sid = start_terminal(&mut c, &d, "Agent Ali").await;
 
-    // export: one tab in a new "Hive5" workspace, replacing its shell tab, running hive5-core attach
     let apply = wait_for(|| calls.lock().unwrap().iter().find(|(m, _)| m == "layout.apply").map(|(_, p)| p.clone())).await;
     assert_eq!(apply["tab_id"], "w2:t1");
     assert_eq!(apply["tab_label"], "Agent Ali");
@@ -111,7 +105,6 @@ async fn exports_sessions_and_imports_herdr_agents() {
     let create = calls.lock().unwrap().iter().find(|(m, _)| m == "workspace.create").map(|(_, p)| p.clone()).unwrap();
     assert_eq!(create["label"], "Hive5");
 
-    // import: herdr's agent pane is a local session
     let sessions = {
         let mut got = Value::Null;
         for _ in 0..100 {
@@ -135,7 +128,6 @@ async fn exports_sessions_and_imports_herdr_agents() {
     assert_eq!(st["herdr"]["exported"], 1);
     assert_eq!(st["herdr"]["imported"], 1);
 
-    // the export happens once per session
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(calls.lock().unwrap().iter().filter(|(m, _)| m == "layout.apply").count(), 1);
 
@@ -155,7 +147,6 @@ fn fake_herdr_bin(dir: &Path) -> (PathBuf, PathBuf) {
     (bin, log)
 }
 
-/// `hive5-core attach` inside a herdr pane reports the session to the pane and releases it on exit.
 #[tokio::test]
 async fn attach_reports_state_to_its_herdr_pane() {
     let d = TestDaemon::start().await;
@@ -179,21 +170,15 @@ async fn attach_reports_state_to_its_herdr_pane() {
     assert!(first.contains("pane report-agent w1:p9 --source hive5 --agent Hive5 --state "), "{first}");
     assert!(first.contains(&format!("--agent-session-id {sid}")), "{first}");
     assert!(!first.contains(" -- hive5-core"), "no resume argv when hive5-core is not on PATH: {first}");
-    // the session ends → attach exits and releases the pane
     c.call("session.kill", json!({"sessionId": sid, "signal": "KILL"})).await.unwrap();
     let status = tokio::time::timeout(T, attach.wait()).await.expect("attach exits").unwrap();
     assert!(status.success());
     let all = std::fs::read_to_string(&log).unwrap();
-    // reports are fire-and-forget, so their lines may land in any order; herdr orders them by
-    // `--seq` (it drops a report whose seq is not higher), so the release must carry the highest one
     let seq_of = |l: &str| l.split_whitespace().skip_while(|w| *w != "--seq").nth(1).and_then(|n| n.parse::<u64>().ok()).unwrap();
     let release = all.lines().find(|l| l.starts_with("pane release-agent w1:p9 --source hive5 --agent Hive5 --seq")).unwrap_or_else(|| panic!("{all}"));
     assert!(all.lines().all(|l| seq_of(l) <= seq_of(release)), "{all}");
 }
 
-/// Fake herdr core at `<dir>/st/herdr-core/default/default.sock`, where the Herdr app's core
-/// listens (`$XDG_STATE_HOME/herdr-core/<session>/<session>.sock`). JSON-RPC 2.0, numeric ids;
-/// it knows none of the herdr TUI's methods (`agent.list` → unknown_method, like hc 0.1.22).
 fn fake_hc(d: &TestDaemon) -> Calls {
     let dir = d.dir.path().join("st/herdr-core/default");
     std::fs::create_dir_all(&dir).unwrap();
@@ -252,7 +237,6 @@ fn fake_hc(d: &TestDaemon) -> Calls {
     calls
 }
 
-/// The product owner's setup: the Herdr app (herdr-core 0.1.22) and no `~/.config/herdr` at all.
 #[tokio::test]
 async fn works_with_herdr_core_of_the_herdr_app() {
     let d = TestDaemon::start().await;
@@ -261,7 +245,6 @@ async fn works_with_herdr_core_of_the_herdr_app() {
     c.call("herdr.configure", json!({"export": true, "import": true})).await.unwrap();
     let sid = start_terminal(&mut c, &d, "Agent Ali").await;
 
-    // export: an hc terminal in the Hive5 space, running hive5-core attach
     let run = wait_for(|| calls.lock().unwrap().iter().find(|(m, _)| m == "terminal.run").map(|(_, p)| p.clone())).await;
     let argv = run["argv"].as_array().unwrap();
     assert!(argv[0].as_str().unwrap().ends_with("hive5-core"));
@@ -271,7 +254,6 @@ async fn works_with_herdr_core_of_the_herdr_app() {
     assert_eq!(run["env"]["HIVE5_CORE_SOCKET"], json!(d.socket));
     assert!(run["cwd"].as_str().unwrap().ends_with("/ws"), "{run}");
 
-    // import: hc's reporting terminal is a local session; shells and our own export are not
     let sessions = {
         let mut got = Value::Null;
         for _ in 0..100 {
@@ -296,7 +278,6 @@ async fn works_with_herdr_core_of_the_herdr_app() {
     let read = calls.lock().unwrap().iter().find(|(m, _)| m == "terminal.read").map(|(_, p)| p.clone()).unwrap();
     assert_eq!(read["terminal"], "t5t");
 
-    // status names what was found
     let h = wait_for_status(&mut c, |h| h["exported"] == 1).await;
     assert_eq!(h["available"], true);
     assert_eq!(h["exportTarget"], "hc");
@@ -305,10 +286,8 @@ async fn works_with_herdr_core_of_the_herdr_app() {
     assert!(h["probes"][0]["socket"].as_str().unwrap().ends_with("herdr-core/default/default.sock"));
     assert_eq!(h["imported"], 1);
     assert_eq!(h["lastError"], Value::Null, "{h}");
-    // never the herdr TUI's methods on an hc socket
     assert!(!calls.lock().unwrap().iter().any(|(m, _)| m == "agent.list" || m == "layout.apply"));
 
-    // once per session
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(calls.lock().unwrap().iter().filter(|(m, _)| m == "terminal.run").count(), 1);
 }
@@ -324,7 +303,6 @@ async fn wait_for_status(c: &mut hive5_core::client::Client, f: impl Fn(&Value) 
     panic!("status condition not met");
 }
 
-/// Without any herdr the status says where it looked.
 #[tokio::test]
 async fn status_names_the_searched_sockets() {
     let d = TestDaemon::start().await;
@@ -338,7 +316,6 @@ async fn status_names_the_searched_sockets() {
     assert_eq!(h["probes"], json!([]));
 }
 
-/// `hive5-core attach` inside an hc terminal (`HC_TERMINAL_ID`) reports with OSC 7501 on its output.
 #[tokio::test]
 async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
     let d = TestDaemon::start().await;
@@ -356,7 +333,6 @@ async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
         .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    // base64("Agent Ali") = QWdlbnQgQWxp
     let text = wait_for(|| std::fs::read(&out).ok().map(|b| String::from_utf8_lossy(&b).into_owned()).filter(|t| t.contains("\x1b]7501;"))).await;
     assert!(text.contains(":app=hive5:title=QWdlbnQgQWxp\x07"), "{text:?}");
     assert!(text.contains("\x1b]2;Agent Ali\x07"), "{text:?}");
@@ -365,7 +341,6 @@ async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
     assert!(status.success());
 }
 
-/// hc frames: `[channel u32 LE][kind u8][len u32 LE][payload]` (herdr-core `wire.rs`)
 fn hc_frame(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
     let mut out = channel.to_le_bytes().to_vec();
     out.push(kind);
@@ -384,8 +359,6 @@ async fn read_hc_frame(r: &mut (impl tokio::io::AsyncRead + Unpin)) -> Option<(u
     Some((u32::from_le_bytes([h[0], h[1], h[2], h[3]]), h[4], p))
 }
 
-/// Fake herdr core with the framed `terminal.attach` of hc 0.1.22: one blocked agent (`t5t`); a
-/// stream starts with a first paint and echoes what a non-observer types (`seen` records frames).
 fn fake_hc_live(d: &TestDaemon) -> Calls {
     let dir = d.dir.path().join("st/herdr-core/default");
     std::fs::create_dir_all(&dir).unwrap();
@@ -410,7 +383,6 @@ fn fake_hc_live(d: &TestDaemon) -> Calls {
                         "hello" => {
                             json!({"generation": 1, "version": "0.1.22", "core": {"id": "c0", "name": "mac"}, "framed": framed, "methods": [], "features": []})
                         }
-                        // the pane's size before anyone controls it (100×30)
                         "terminal.get" => json!({"address": "t5t", "state": "live", "cols": 100, "rows": 30}),
                         "terminal.list" => json!({"machines": [], "terminals": [
                             {"address": "t5t", "state": "live", "cwd": "/repo", "status": {"app": "claude-code", "state": "blocked", "title": "May I delete the file?", "kind": "permission"}, "labels": {}}
@@ -421,12 +393,10 @@ fn fake_hc_live(d: &TestDaemon) -> Calls {
                     if !framed {
                         continue;
                     }
-                    // framed from here on: terminal.attach on channel 0, then the stream on 5
                     let Some((0, 0, payload)) = read_hc_frame(&mut r).await else { return };
                     let att: Value = serde_json::from_slice(&payload).unwrap();
                     calls.lock().unwrap().push(("terminal.attach".into(), att["params"].clone()));
                     let observe = att["params"]["observe"] == true;
-                    // a controlling viewer's size becomes the terminal's (hc's active-viewer rule)
                     let (cols, rows) = if observe { (json!(100), json!(30)) } else { (att["params"]["cols"].clone(), att["params"]["rows"].clone()) };
                     let reply = json!({"jsonrpc": "2.0", "id": att["id"], "result": {"channel": 5, "terminal": {"address": "t5t", "cols": cols, "rows": rows}, "resize_notifications": true, "automatic_input": true}});
                     w.write_all(&hc_frame(0, 0, reply.to_string().as_bytes())).await.unwrap();
@@ -472,8 +442,6 @@ fn decoded(n: &Value) -> String {
     String::from_utf8(base64::engine::general_purpose::STANDARD.decode(n["dataBase64"].as_str().unwrap()).unwrap()).unwrap()
 }
 
-/// The owner watches a blocked herdr core agent live, takes control and answers it; an observer
-/// can never type; ids herdr did not report are refused; switching the import off ends the view.
 #[tokio::test]
 async fn live_view_and_typing_with_herdr_core() {
     let d = TestDaemon::start().await;
@@ -482,17 +450,14 @@ async fn live_view_and_typing_with_herdr_core() {
     let caps = c.call("server.hello", json!({"client": {"name": "t", "version": "1"}, "protocol": 1})).await.unwrap();
     assert!(caps["capabilities"].as_array().unwrap().contains(&json!("herdr-live")));
 
-    // nothing is reachable before the import is on
     let off = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t"})).await.err().unwrap();
     assert!(format!("{off}").contains("herdr_unavailable"), "{off}");
     c.call("herdr.configure", json!({"import": true})).await.unwrap();
     wait_for_status(&mut c, |h| h["imported"] == 1).await;
 
-    // an id herdr did not report (an arbitrary pane) is refused
     let err = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t1"})).await.err().unwrap();
     assert!(format!("{err}").contains("session_not_found"), "{err}");
 
-    // observe: the first paint arrives, typing is refused
     let a = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t", "mode": "observe", "cols": 80, "rows": 24})).await.unwrap();
     assert_eq!(a["flavor"], "core");
     assert_eq!(a["mode"], "observe");
@@ -511,7 +476,6 @@ async fn live_view_and_typing_with_herdr_core() {
     c.call("herdr.detach", json!({"attachmentId": aid})).await.unwrap();
     wait_for(|| calls.lock().unwrap().iter().any(|(m, _)| m == "frame 2").then_some(())).await;
 
-    // control: the person types the answer (Enter included); the agent echoes it
     let a = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t", "mode": "control", "cols": 120, "rows": 40})).await.unwrap();
     assert_eq!(a["resizable"], true);
     let aid = a["attachmentId"].as_str().unwrap().to_string();
@@ -522,19 +486,16 @@ async fn live_view_and_typing_with_herdr_core() {
     c.call("herdr.resize", json!({"attachmentId": aid, "cols": 132, "rows": 43})).await.unwrap();
     let last = calls.lock().unwrap().iter().rfind(|(m, _)| m == "terminal.attach").map(|(_, p)| p.clone()).unwrap();
     assert_eq!((last["observe"].clone(), last["cols"].clone(), last["rows"].clone()), (json!(false), json!(120), json!(40)));
-    // too much at once is refused before it reaches herdr
     let big = "x".repeat(hive5_core::herdr_live::MAX_INPUT_BYTES + 1);
     let err = c.call("herdr.input", json!({"attachmentId": aid, "data": big})).await.err().unwrap();
     assert!(format!("{err}").contains("invalid_params"), "{err}");
 
-    // the owner switches the import off: the view ends
     c.call("herdr.configure", json!({"import": false})).await.unwrap();
     let det = next_of(&mut c, "session.detached").await;
     assert_eq!(det, json!({"attachmentId": aid, "sessionId": "herdr:hc:t5t", "reason": "removed"}));
     let typed: Vec<String> = calls.lock().unwrap().iter().filter(|(m, _)| m == "frame 0").map(|(_, p)| p.as_str().unwrap().to_string()).collect();
     assert_eq!(typed, ["t\r"], "only what the person typed reached herdr");
     assert!(calls.lock().unwrap().iter().any(|(m, p)| m == "frame 3" && *p == json!([132, 43])), "the resize reached herdr");
-    // ending the view gave the pane its own size back (100×30) before closing (D38)
     wait_for(|| calls.lock().unwrap().iter().filter(|(m, _)| m == "frame 2").nth(1).map(|_| ())).await;
     let frames: Vec<(String, Value)> = calls.lock().unwrap().iter().filter(|(m, _)| m.starts_with("frame ")).cloned().collect();
     let close = frames.iter().rposition(|(m, _)| m == "frame 2").expect("closed");
@@ -545,8 +506,6 @@ fn frames_of(calls: &Calls, from: usize) -> Vec<(String, Value)> {
     calls.lock().unwrap()[from..].iter().filter(|(m, _)| m.starts_with("frame ")).cloned().collect()
 }
 
-/// D38: a phone keeps the pane's size (`keepSize`, never resized); a viewer whose connection goes
-/// away without detaching still gives the size back.
 #[tokio::test]
 async fn control_keeps_or_restores_the_pane_size() {
     let d = TestDaemon::start().await;
@@ -555,7 +514,6 @@ async fn control_keeps_or_restores_the_pane_size() {
     c.call("herdr.configure", json!({"import": true})).await.unwrap();
     wait_for_status(&mut c, |h| h["imported"] == 1).await;
 
-    // keepSize: attach with the pane's own size, resizes are ignored, nothing to restore
     let a = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t", "mode": "control", "cols": 40, "rows": 20, "keepSize": true})).await.unwrap();
     assert_eq!((a["cols"].clone(), a["rows"].clone(), a["resizable"].clone()), (json!(100), json!(30), json!(false)));
     let att = calls.lock().unwrap().iter().rfind(|(m, _)| m == "terminal.attach").map(|(_, p)| p.clone()).unwrap();
@@ -570,7 +528,6 @@ async fn control_keeps_or_restores_the_pane_size() {
     wait_for(|| frames_of(&calls, mark).iter().any(|(m, _)| m == "frame 2").then_some(())).await;
     assert!(!frames_of(&calls, mark).iter().any(|(m, _)| m == "frame 3"), "a kept size is never resized: {:?}", frames_of(&calls, mark));
 
-    // a controlling viewer that vanishes (connection closed) still restores the size
     let mut c2 = d.client().await;
     let mark = calls.lock().unwrap().len();
     c2.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t", "mode": "control", "cols": 120, "rows": 40})).await.unwrap();

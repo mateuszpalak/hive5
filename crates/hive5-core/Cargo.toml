@@ -51,10 +51,6 @@ nix = { version = "0.29", features = ["user", "fs", "dir", "signal", "process", 
 [dev-dependencies]
 tempfile = "3"
 
-# Lints (PLQ-426). `cargo clippy --all-targets -- -D warnings` in CI turns every warning into an
-# error. unsafe is denied crate-wide and allowed only in the FFI modules (fork/exec, flock,
-# rlimits, the Windows pipe DACL) where each block carries a `// SAFETY:` comment.
-# unwrap/expect are allowed in tests (clippy.toml).
 [lints.rust]
 unsafe_code = "deny"
 

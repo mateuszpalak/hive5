@@ -1,6 +1,3 @@
-//! stdin messages for the Claude CLI (docs/HIVE5-CORE.md §6.2): user turns with inline images and
-//! file attachments, and interrupt control requests.
-
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
@@ -17,7 +14,6 @@ pub fn is_inline_image(mime: &str, size: usize) -> bool {
     INLINE_TYPES.contains(&mime.to_ascii_lowercase().as_str()) && size <= MAX_INLINE_IMAGE
 }
 
-/// File name safe for the attachments dir: no separators / control chars / leading dots.
 pub fn sanitize_name(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let cleaned: String =
@@ -36,7 +32,6 @@ pub fn sanitize_name(name: &str) -> String {
     out
 }
 
-/// Read an attachment's bytes (`path` confined by `allowed`, or inline base64).
 fn attachment_bytes(a: &AttachmentInput, allowed: &dyn Fn(&Path) -> bool) -> RpcResult<Vec<u8>> {
     if let Some(b64) = &a.data_base64 {
         if b64.len() > MAX_ATTACHMENT * 4 / 3 + 4 {
@@ -68,8 +63,6 @@ fn attachment_bytes(a: &AttachmentInput, allowed: &dyn Fn(&Path) -> bool) -> Rpc
     std::fs::read(&canon).map_err(|e| RpcError::invalid_params(e.to_string()))
 }
 
-/// Content blocks of one user message. Non-image files are copied into
-/// `<cwd>/.hive/attachments/<turn>/` and listed at the end of the text.
 pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, turn: u32, allowed: &dyn Fn(&Path) -> bool) -> RpcResult<Vec<Value>> {
     let mut images = Vec::new();
     let mut files: Vec<PathBuf> = Vec::new();
@@ -79,7 +72,6 @@ pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, tur
             images.push(json!({"type": "image", "source": {"type": "base64", "media_type": a.mime_type.to_ascii_lowercase(), "data": base64::engine::general_purpose::STANDARD.encode(&bytes)}}));
             continue;
         }
-        // one component per join: the path listed for the agent uses the platform's separator only
         let dir = cwd.join(".hive").join("attachments").join(turn.to_string());
         std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
         let mut name = sanitize_name(&a.name);
@@ -105,7 +97,6 @@ pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, tur
     Ok(blocks)
 }
 
-/// One stream-json user message line (with our uuid, echoed back by `--replay-user-messages`).
 pub fn user_message_line(content: Vec<Value>, uuid: &str, claude_session_id: Option<&str>) -> String {
     let msg = json!({
         "type": "user",

@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# End-to-end test of "Read the setup token over SSH" (PLQ-585): the desktop app's Rust code
-# (vps_probe / vps_trust_host / vps_read_setup_token, without the webview) against a throwaway
-# Docker-in-Docker container with sshd, running fake Hive5 server containers in two compose
-# projects: an installer-style /opt/hive5 (token in .env) and a repository-checkout style project
-# (no token configured: the server logs one). Covers root, sudo -n, the docker group, sudo with a
-# password, several servers, --dir, an admin that already exists, and a stopped server.
-#
-#   apps/desktop/src-tauri/scripts/e2e-setup-token-ssh.sh
-#
-# Needs docker (privileged containers) with the images docker:dind and node:26-bookworm-slim, and
-# ssh, ssh-keygen and ssh-agent. Touches nothing but the container it starts. Never point the
-# test at a real server: it reads that server's setup token.
-#
-# Environment: DOCKER (default docker), HIVE5_E2E_PORT (local ssh port, default 2299).
 # shellcheck disable=SC2016 # the in_c scripts expand inside the container
 set -euo pipefail
 
@@ -34,7 +20,6 @@ trap cleanup EXIT
 pass=0
 ok() { pass=$((pass + 1)); echo "  ok - $*"; }
 in_c() { $docker exec "$c" sh -c "$1"; }
-# put <local file> <path in the container>
 put() { $docker exec -i "$c" sh -c 'cat >"$1"' put "$2" <"$1"; }
 
 echo "== throwaway host $c (ssh on 127.0.0.1:$port)"
@@ -63,8 +48,6 @@ in_c '
   /usr/sbin/sshd
 '
 
-# a stand-in for hive-server: the token the way the real one picks it (env, secrets file, else a
-# new one logged), and GET /api/setup until /data/admin exists
 cat >"$work/server.js" <<'EOF'
 const fs = require('node:fs');
 const http = require('node:http');
@@ -95,7 +78,6 @@ services:
     volumes:
       - ./server.js:/srv/server.js:ro
 EOF
-# the repository's compose file: no HIVE_SETUP_TOKEN in the environment, the .env as a secrets file
 cat >"$work/docker-compose.yml" <<EOF
 services:
   hive-server:
@@ -129,7 +111,6 @@ agent_pid=$SSH_AGENT_PID
 ssh-add -q "$work/id"
 (cd "$crate" && cargo test --locked --quiet --lib --no-run >/dev/null 2>&1)
 
-# one scenario: the user, the install directory, what to expect
 scenario() {
   local name=$1 user=$2 dir=$3 expect=$4
   if (cd "$crate" && HIVE5_E2E_HOST="$user@127.0.0.1:$port" HIVE5_E2E_FINGERPRINT="$fingerprint" HIVE5_E2E_KNOWN_HOSTS="$work/known_hosts" \

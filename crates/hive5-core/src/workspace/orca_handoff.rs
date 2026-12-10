@@ -1,22 +1,3 @@
-//! Handing a Hive5 task over to Orca and reading its result back (PLQ-546, D54,
-//! docs/HIVE5-CORE.md §17.9).
-//!
-//! A **person** clicks "Open in Orca" on a task; the server asks this device (runner message
-//! `orca.handoff`) and the device runs, with the `orca` CLI:
-//!
-//! - `options`: `orca repo list` + `orca agent installed`, so the person can pick the repository
-//!   (only this computer's) and the agent;
-//! - `create`: `orca worktree create --repo id:<repo> --name=<name> --no-parent --agent=<agent>
-//!   --prompt=<prompt> [--linear-issue=<KEY-1>]`; the repository and the agent must be ones the two
-//!   lists above name, so a caller cannot reach any other selector;
-//! - `status`: `orca agent list --worktree id:<worktree id>` (the agent the handoff started, found by
-//!   its pane key) and, once it is `done`, `orca agent read orca_session_id:<id> --limit 40`.
-//!
-//! The agent runs on the person's own accounts in Orca, **outside Hive5 billing** (D9 does not apply,
-//! D54). Hive5 never approves Orca's prompts or gates (D5), never types into the agent and never
-//! closes or moves the task: the result only becomes a comment, on the server. What Orca answers is
-//! **data**: checked, stripped of control characters and size-bounded here, and shown as text.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -24,29 +5,23 @@ use serde_json::{json, Value};
 
 use super::orca::{self, clean, LOCAL_HOST};
 
-/// creating a worktree runs git and starts the agent: far slower than a read
 pub const CREATE_TIMEOUT: Duration = Duration::from_secs(60);
 pub const MAX_PROMPT: usize = 8000;
 const MAX_NAME: usize = 48;
 const MAX_REPOS: usize = 100;
 const MAX_AGENTS: usize = 40;
-/// transcript entries read back (Orca allows at most 100)
 const READ_LIMIT: &str = "40";
-/// characters kept per transcript entry and in total
 const MAX_ENTRY: usize = 4000;
 const MAX_TRANSCRIPT: usize = 20_000;
 
-/// An id Orca issued for a repository (a uuid): letters, digits, `-`, `_`.
 pub fn valid_repo_id(s: &str) -> bool {
     s.len() <= 64 && s.starts_with(|c: char| c.is_ascii_alphanumeric()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// An agent id as `orca agent installed` names it (`claude`, `codex`, `gemini-cli` …).
 pub fn valid_agent_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && !s.starts_with(['-', '.'])
 }
 
-/// A Linear issue key (`PLQ-546`): team key, dash, number.
 pub fn valid_linear_issue(s: &str) -> bool {
     let Some((team, num)) = s.split_once('-') else { return false };
     let team_ok = (1..=10).contains(&team.len())
@@ -56,25 +31,21 @@ pub fn valid_linear_issue(s: &str) -> bool {
     team_ok && num_ok
 }
 
-/// `<repo id>::<absolute path>`, as `orca worktree create` returns it.
 pub fn valid_worktree_id(s: &str) -> bool {
     let Some((repo, path)) = s.split_once("::") else { return false };
     valid_repo_id(repo) && s.len() <= 1100 && Path::new(path).is_absolute() && !path.chars().any(char::is_control)
 }
 
-/// `<tab id>:<leaf id>`, how Orca names an agent's pane.
 pub fn valid_pane_key(s: &str) -> bool {
     let Some((tab, leaf)) = s.split_once(':') else { return false };
     let part = |p: &str| !p.is_empty() && p.len() <= 80 && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     part(tab) && part(leaf)
 }
 
-/// An Orca session id (a uuid).
 fn valid_session_id(s: &str) -> bool {
     s.len() <= 80 && s.starts_with(|c: char| c.is_ascii_alphanumeric()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
-/// The worktree (and branch) name: lowercase letters, digits and dashes, at most 48 characters.
 pub fn worktree_name(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars().flat_map(char::to_lowercase) {
@@ -95,14 +66,11 @@ pub fn worktree_name(s: &str) -> String {
     }
 }
 
-/// The prompt as a person wrote it: no NUL or other control characters but newlines and tabs,
-/// at most [`MAX_PROMPT`] characters.
 pub fn clean_prompt(s: &str) -> String {
     let kept: String = s.chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').collect();
     crate::util::truncate_chars(kept.trim(), MAX_PROMPT)
 }
 
-/// What a person asked for (the server checked it, this checks it again).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateRequest {
     pub repo_id: String,
@@ -137,9 +105,6 @@ impl CreateRequest {
         Ok(req)
     }
 
-    /// The argv after `orca` (without `--json`). Every value goes in as `--flag=value`, so a
-    /// prompt that starts with `-` is never read as a flag; `--no-parent` keeps Orca from guessing
-    /// a parent worktree from the daemon's folder.
     pub fn args(&self) -> Vec<String> {
         let mut a = vec![
             "worktree".to_string(),
@@ -157,8 +122,6 @@ impl CreateRequest {
     }
 }
 
-/// `repo list` + `agent installed` → `{repos: [{id, name, path, remote}], agents: [{id, name, default}]}`:
-/// only this computer's git repositories.
 pub fn map_options(repos: &Value, agents: &Value) -> Value {
     let empty = Vec::new();
     let repos: Vec<Value> = repos
@@ -192,8 +155,6 @@ pub fn map_options(repos: &Value, agents: &Value) -> Value {
     json!({"repos": repos, "agents": agents})
 }
 
-/// `worktree create` result → what the server keeps: `{worktreeId, worktreePath, branch, name,
-/// paneKey, linearIssue}`.
 pub fn parse_created(r: &Value) -> Result<Value, String> {
     let wt = r.get("worktree").ok_or("Orca did not say which worktree it created")?;
     let id = wt.get("id").and_then(Value::as_str).filter(|i| valid_worktree_id(i)).ok_or("Orca returned an unexpected worktree id")?;
@@ -205,8 +166,6 @@ pub fn parse_created(r: &Value) -> Result<Value, String> {
     Ok(json!({"worktreeId": id, "worktreePath": path, "branch": branch, "name": name, "paneKey": pane, "linearIssue": linear}))
 }
 
-/// The agent a handoff started among `agent list --worktree` results: the one in its pane, else the
-/// only one there (an Orca older than the launch receipt does not name the pane).
 pub fn pick_agent<'a>(list: &'a Value, pane_key: Option<&str>) -> Option<&'a Value> {
     let agents: Vec<&Value> =
         list.get("agents").and_then(Value::as_array)?.iter().filter(|a| a.get("hostId").and_then(Value::as_str).is_none_or(|h| h == LOCAL_HOST)).collect();
@@ -221,8 +180,6 @@ pub fn pick_agent<'a>(list: &'a Value, pane_key: Option<&str>) -> Option<&'a Val
     }
 }
 
-/// `agent read` → `[{role, text}]`: messages only, control characters out (newlines kept), each
-/// entry and the whole bounded (the newest entries are kept).
 pub fn transcript(read: &Value) -> (Vec<Value>, bool) {
     let empty = Vec::new();
     let entries = read.get("entries").and_then(Value::as_array).unwrap_or(&empty);
@@ -265,15 +222,12 @@ pub fn transcript(read: &Value) -> (Vec<Value>, bool) {
     (out, cut)
 }
 
-/// The repositories and agents a person can hand a task to.
 pub async fn options(program: &Path) -> Result<Value, String> {
     let repos = orca::call(program, &["repo", "list"]).await?;
     let agents = orca::call(program, &["agent", "installed"]).await?;
     Ok(map_options(&repos, &agents))
 }
 
-/// Create the worktree with the agent and its prompt. The repository and the agent are checked
-/// against what Orca lists first.
 pub async fn create(program: &Path, req: &CreateRequest) -> Result<Value, String> {
     let opts = options(program).await?;
     let has =
@@ -289,8 +243,6 @@ pub async fn create(program: &Path, req: &CreateRequest) -> Result<Value, String
     parse_created(&orca::call_with(program, &args, CREATE_TIMEOUT).await?)
 }
 
-/// Where the handed-off agent is: `{found, state, agent, title, sessionId}` and, once it is `done`,
-/// `transcript` (bounded) and `truncated`.
 pub async fn status(program: &Path, worktree_id: &str, pane_key: Option<&str>) -> Result<Value, String> {
     if !valid_worktree_id(worktree_id) {
         return Err("Invalid Orca worktree".into());
@@ -318,7 +270,6 @@ pub async fn status(program: &Path, worktree_id: &str, pane_key: Option<&str>) -
             out["transcript"] = json!(entries);
             out["truncated"] = json!(cut);
         } else if let Some(last) = agent.get("lastAssistantMessage").and_then(Value::as_str) {
-            // no session id yet: the last answer Orca lists is all there is
             let (entries, cut) = transcript(&json!({"entries": [{"role": "assistant", "text": last}]}));
             out["transcript"] = json!(entries);
             out["truncated"] = json!(cut);

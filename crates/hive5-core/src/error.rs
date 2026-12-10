@@ -1,5 +1,3 @@
-//! JSON-RPC errors with Hive5 Core's application codes (docs/HIVE5-CORE.md §3).
-
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -65,18 +63,15 @@ pub enum ErrorReason {
     ShuttingDown,
     HerdrUnavailable,
     RunnerNotConfigured,
-    // PLQ-427: `codex` not found / `agent.provider` other than claude, codex
     CodexNotFound,
     InvalidProvider,
     ClaudeUnavailable,
-    // PLQ-470: input to a herdr pane arrives faster than the per-attachment limit
     RateLimited,
     #[serde(other)]
     Unknown,
 }
 
 impl ErrorReason {
-    /// Every reason, in declaration order (the OpenRPC `ErrorReason` enum).
     pub const ALL: &'static [ErrorReason] = &[
         Self::ParseError,
         Self::InvalidRequest,
@@ -167,7 +162,6 @@ impl ErrorReason {
         }
     }
 
-    /// Parse a wire string; anything unknown is [`ErrorReason::Unknown`].
     pub fn from_wire(s: &str) -> Self {
         Self::ALL.iter().copied().find(|r| r.as_str() == s).unwrap_or(Self::Unknown)
     }
@@ -179,7 +173,6 @@ impl std::fmt::Display for ErrorReason {
     }
 }
 
-/// An error answered to a JSON-RPC request: `{code, message, data: {reason, ...extra}}`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RpcError {
     pub code: i64,
@@ -266,7 +259,6 @@ impl RpcError {
         Self::new(code::FORBIDDEN_PATH, ErrorReason::CwdForbidden, message)
     }
 
-    /// Parse an `error` object of a JSON-RPC response (client side).
     pub fn from_json(v: &Value) -> Self {
         let code = v.get("code").and_then(Value::as_i64).unwrap_or(code::INTERNAL);
         let message = v.get("message").and_then(Value::as_str).unwrap_or("error").to_string();

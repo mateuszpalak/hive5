@@ -1,6 +1,3 @@
-//! One client connection's outbound side: an ordered line queue (responses and notifications)
-//! with a byte counter used for backpressure (docs/HIVE5-CORE.md §3).
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -11,7 +8,6 @@ use tokio::sync::mpsc;
 use crate::error::RpcError;
 use crate::rpc::framing::encode_line;
 
-/// Outbound buffer cap per connection.
 pub const OUTBOUND_CAP: usize = 16 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -52,7 +48,6 @@ impl ConnHandle {
         self.queued.load(Ordering::Relaxed)
     }
 
-    /// Called by the writer after a line went out.
     pub fn sent(&self, bytes: usize) {
         self.queued.fetch_sub(bytes, Ordering::Relaxed);
     }
@@ -74,7 +69,6 @@ impl ConnHandle {
         true
     }
 
-    /// Send unless the outbound buffer would exceed `cap` (false = dropped).
     pub fn send_capped(&self, line: String, cap: usize) -> bool {
         if self.queued_bytes() + line.len() > cap {
             return false;
@@ -102,7 +96,6 @@ impl ConnHandle {
         self.send_line(Self::notification_line(method, params))
     }
 
-    /// Flush what is queued, then close the socket.
     pub fn close(&self) {
         if !self.closed.swap(true, Ordering::Relaxed) {
             let _ = self.tx.send(Outbound::Close);

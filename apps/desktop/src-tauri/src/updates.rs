@@ -1,12 +1,3 @@
-//! App auto-update (D23). The update manifest comes from the Hive5 server the user configured at
-//! first run (`<server>/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}`, which proxies
-//! the GitHub release's `latest.json`), so the endpoint is chosen at runtime. A build-time
-//! override (`plugins.updater.endpoints`, set by release.yml from `HIVE_UPDATER_ENDPOINT`) wins
-//! when present. Bundles are always verified against `plugins.updater.pubkey`.
-//!
-//! Update channel (PLQ-436, "Update channel"): `preview` adds `?channel=preview`, so the server
-//! also serves preview builds (`latest-preview.json`); a build-time endpoint has no channel.
-
 use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
@@ -14,15 +5,11 @@ use tokio::sync::Mutex;
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::{AppUpdateInfo, UpdateChannel};
 
-/// Path of the server's updater proxy, with the placeholders the updater fills in.
 const SERVER_UPDATES_PATH: &str = "api/desktop/updates/{{target}}/{{arch}}/{{current_version}}";
 
-/// The update found by the last check, installed by [`install`].
 #[derive(Default)]
 pub struct PendingUpdate(Mutex<Option<Update>>);
 
-/// Updater endpoint of a configured server URL (https only; loopback http is allowed in debug
-/// builds for a local server).
 pub fn server_endpoint(server_url: &str, channel: UpdateChannel) -> CommandResult<Url> {
     let mut base = Url::parse(server_url.trim()).map_err(|_| CommandError::invalid("Invalid server address"))?;
     let loopback = matches!(base.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
@@ -43,7 +30,6 @@ pub fn server_endpoint(server_url: &str, channel: UpdateChannel) -> CommandResul
     Ok(endpoint)
 }
 
-/// True when the build carries its own updater endpoints (build-time override).
 fn has_configured_endpoints<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.config().plugins.0.get("updater").and_then(|u| u.get("endpoints")).and_then(|e| e.as_array()).is_some_and(|e| !e.is_empty())
 }

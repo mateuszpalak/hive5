@@ -1,7 +1,5 @@
-#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
-#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! Runner mode against a tiny `/ws/runner` test server: protocol v2 (seq, ack, approvals,
-//! resume after reconnect), rejections, v1 fallback and close codes.
+#![cfg(unix)]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
@@ -35,7 +33,6 @@ impl Server {
         format!("http://127.0.0.1:{}", self.port)
     }
 
-    /// Accept one runner connection; returns the socket and the Authorization header.
     async fn accept(&self) -> (Ws, String) {
         let (tcp, _) = tokio::time::timeout(Duration::from_secs(20), self.listener.accept()).await.expect("runner connects").unwrap();
         let auth = Arc::new(Mutex::new(String::new()));
@@ -118,7 +115,6 @@ async fn handshake(server: &Server, protocol: u32) -> (Ws, Value) {
     (ws, hello)
 }
 
-/// Hive5 PLAN §15.1 p.4: the job's guard hooks reach the device's Claude Code session.
 #[tokio::test]
 async fn job_guards_install_hooks_on_the_device() {
     let d = TestDaemon::start().await;
@@ -160,7 +156,6 @@ async fn v2_run_with_approval_and_ack() {
     assert!(req["detail"].as_str().unwrap().contains("cargo test"));
     let st = c.call("runner.status", json!({})).await.unwrap();
     assert_eq!(st["runner"]["activeRuns"], 1);
-    // the session runs in the mapped project with the run MCP server
     let l = c.call("session.list", json!({"labels": {"hive.runId": run}})).await.unwrap();
     let s = &l["sessions"][0];
     assert_eq!(s["cwd"], json!(std::fs::canonicalize(d.path("repo")).unwrap()));
@@ -178,12 +173,10 @@ async fn v2_run_with_approval_and_ack() {
     assert_eq!(done["result"], "allowed");
     assert!(done["providerSessionId"].is_string());
     assert_eq!(done["usage"]["inputTokens"], 10.0);
-    // per-run seq: 1, 2, 3 … without gaps across all seq'd messages
     let mut all: Vec<Value> = vec![req.clone()];
     all.extend(msgs.iter().cloned());
     let seqs: Vec<u64> = all.iter().filter_map(|m| m["seq"].as_u64()).collect();
     assert!(seqs.windows(2).all(|w| w[1] == w[0] + 1), "{seqs:?}");
-    // events: text deltas are coalesced, tool events forwarded
     assert!(msgs.iter().any(|m| m["t"] == "run.event" && m["event"]["type"] == "tool_result"));
     assert!(msgs.iter().any(|m| m["t"] == "run.event" && m["event"]["type"] == "text_delta"));
     let outbox = d.state.join("runner/outbox").join(format!("{run}.ndjson"));
@@ -198,14 +191,11 @@ async fn v2_run_with_approval_and_ack() {
     assert!(!outbox.exists(), "acked outbox is removed");
     let st = c.call("runner.status", json!({})).await.unwrap();
     assert_eq!(st["runner"]["activeRuns"], 0);
-    // the session was ended after run.done (state kept)
     tokio::time::sleep(Duration::from_millis(300)).await;
     let g = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(g["session"]["lifecycle"], "exited");
 
-    // a repeated job with the same runId is a duplicate
     send(&mut ws, json!({"t": "run.start", "job": job(&run, "x", Some("p1"), "full", server.port)})).await;
-    // run was forgotten after the ack → idempotency on the session level returns the old session
     let m = recv(&mut ws).await;
     assert!(m["t"] == "run.accepted" || m["t"] == "run.rejected", "{m}");
 
@@ -218,8 +208,6 @@ async fn session_cwd(c: &mut hive5_core::client::Client, run: &str) -> Value {
     c.call("session.list", json!({"labels": {"hive.runId": run}, "includeExited": true})).await.unwrap()["sessions"][0]["cwd"].clone()
 }
 
-/// PLQ-455 (D36): a routed repository maps through `repos`; only the primary repository falls
-/// back to the old project key, any other one is rejected instead of borrowing the project path.
 #[tokio::test]
 async fn repository_paths_with_project_fallback() {
     let d = TestDaemon::start().await;
@@ -238,19 +226,16 @@ async fn repository_paths_with_project_fallback() {
         j
     };
 
-    // a mapped repository
     let r = uuid();
     send(&mut ws, json!({"t": "run.start", "job": with_repo(&r, "r2", false)})).await;
     recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == r.as_str()).await;
     assert_eq!(session_cwd(&mut c, &r).await, json!(std::fs::canonicalize(&payments).unwrap()));
 
-    // the primary repository without its own path uses the project key
     let r = uuid();
     send(&mut ws, json!({"t": "run.start", "job": with_repo(&r, "r1", true)})).await;
     recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == r.as_str()).await;
     assert_eq!(session_cwd(&mut c, &r).await, json!(std::fs::canonicalize(d.path("repo")).unwrap()));
 
-    // another repository without a path is rejected
     let r = uuid();
     send(&mut ws, json!({"t": "run.start", "job": with_repo(&r, "r3", false)})).await;
     let m = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
@@ -258,7 +243,6 @@ async fn repository_paths_with_project_fallback() {
     assert_eq!(m["code"], "no_project_mapping");
     assert!(m["message"].as_str().unwrap().contains("No local path for repository Repo r3"), "{m}");
 
-    // a null path removes the mapping
     let r = c.call("runner.configure", json!({"server": server.url(), "deviceToken": "hive_dev_test", "repos": {"r2": null}, "enable": false})).await.unwrap();
     assert_eq!(r["runner"]["repos"], json!({}));
     assert!(r["runner"]["projects"]["p1"].is_string(), "the project mapping stays");
@@ -269,13 +253,11 @@ async fn status_reports_the_concurrent_run_limit() {
     let d = TestDaemon::start().await;
     let server = Server::new().await;
     let mut c = d.client().await;
-    // not configured yet: the default
     let r = c.call("runner.status", json!({})).await.unwrap();
     assert_eq!(r["runner"]["maxConcurrentRuns"], 2);
     let mut c = configure(&d, &server, json!({"maxConcurrentRuns": 1})).await;
     let r = c.call("runner.status", json!({})).await.unwrap();
     assert_eq!(r["runner"]["maxConcurrentRuns"], 1);
-    // out of range is clamped; leaving it out keeps the stored value
     let r = c.call("runner.configure", json!({"server": server.url(), "deviceToken": "hive_dev_test", "maxConcurrentRuns": 500})).await.unwrap();
     assert_eq!(r["runner"]["maxConcurrentRuns"], 64);
     let r = c.call("runner.configure", json!({"server": server.url(), "deviceToken": "hive_dev_test", "enable": false})).await.unwrap();
@@ -302,7 +284,6 @@ async fn rejections_steer_and_interrupt() {
     send(&mut ws, json!({"t": "run.start", "job": j})).await;
     assert_eq!(recv(&mut ws).await["code"], "unsupported");
 
-    // scratch workspace (no project) + steer
     let slow = uuid();
     send(&mut ws, json!({"t": "run.start", "job": job(&slow, "slow:2", None, "full", server.port)})).await;
     assert_eq!(recv(&mut ws).await["t"], "run.accepted");
@@ -310,7 +291,6 @@ async fn rejections_steer_and_interrupt() {
     send(&mut ws, json!({"t": "run.start", "job": job(&uuid(), "x", None, "full", server.port)})).await;
     let m = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
     assert_eq!(m.last().unwrap()["code"], "busy");
-    // duplicate while alive → accepted again
     send(&mut ws, json!({"t": "run.start", "job": job(&slow, "slow:2", None, "full", server.port)})).await;
     recv_until(&mut ws, |m| m["t"] == "run.accepted").await;
     send(&mut ws, json!({"t": "run.steer", "runId": slow, "text": "hurry up"})).await;
@@ -337,7 +317,6 @@ async fn reconnect_resumes_from_outbox() {
     assert_eq!(recv(&mut ws).await["t"], "run.accepted");
     let first = recv_until(&mut ws, |m| m["t"] == "run.event").await;
     let first_seq = first.last().unwrap()["seq"].as_u64().unwrap();
-    // server goes away (e.g. deploy) while the run continues on the device
     drop(ws);
     tokio::time::sleep(Duration::from_millis(300)).await;
     let st = c.call("runner.status", json!({})).await.unwrap();
@@ -354,7 +333,6 @@ async fn reconnect_resumes_from_outbox() {
     assert!(seqs.windows(2).all(|w| w[1] == w[0] + 1), "{seqs:?}");
     assert_eq!(msgs.last().unwrap()["status"], "succeeded");
 
-    // abandon: the server gave up → the runner kills the session
     let run2 = uuid();
     send(&mut ws, json!({"t": "run.start", "job": job(&run2, "slow:30", None, "full", server.port)})).await;
     recv_until(&mut ws, |m| m["t"] == "run.event" && m["runId"] == run2.as_str()).await;
@@ -370,7 +348,6 @@ async fn reconnect_resumes_from_outbox() {
     }
     assert!(ok, "abandoned run's session is killed");
 
-    // 4403 revoked → no reconnect
     ws.close(Some(CloseFrame { code: CloseCode::from(4403), reason: "revoked".into() })).await.unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
     let st = c.call("runner.status", json!({})).await.unwrap();
@@ -404,7 +381,6 @@ async fn unauthorized_close_and_cli_runner() {
     let st = c.call("runner.status", json!({})).await.unwrap();
     assert_eq!(st["runner"]["state"], "unauthorized");
     assert!(st["runner"]["lastError"].as_str().unwrap().contains("token"));
-    // the config survives in runner.json / runner.token (0600)
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(d.state.join("runner.token")).unwrap().permissions().mode() & 0o777, 0o600);
     let r = c.call("runner.disable", json!({"forget": true})).await.unwrap();
@@ -412,11 +388,6 @@ async fn unauthorized_close_and_cli_runner() {
     assert!(!d.state.join("runner.token").exists());
 }
 
-/// herdr (docs/HIVE5-CORE.md §17): a server announcing `local_sessions` gets the device's herdr
-/// snapshot after the hello; `device.settings` turns the integration on and is persisted;
-/// PLQ-554 (D53): without `isolation.sandbox` in config.json a runner job gets the platform's
-/// sandbox; the hello says what that is, `run.accepted` what the session got, and the run starts
-/// with notices (sandbox off, extra paths that could not be added).
 #[tokio::test]
 async fn device_sandbox_default_settings_and_notices() {
     let d = TestDaemon::start_with(json!({"isolation": {}})).await;
@@ -438,7 +409,6 @@ async fn device_sandbox_default_settings_and_notices() {
             .collect()
     };
 
-    // switched off by the owner: no sandbox and a notice saying so
     let run = uuid();
     let mut j = job(&run, "hello", None, "full", server.port);
     j["sandbox"] = json!({"enabled": false, "readPaths": [], "writePaths": []});
@@ -447,8 +417,6 @@ async fn device_sandbox_default_settings_and_notices() {
     assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": "none"}));
     assert!(thinking(&msgs).iter().any(|t| t.starts_with("Sandbox off")), "{msgs:?}");
 
-    // on (the default): the session gets the platform's sandbox when it works; a missing extra
-    // path is reported, not fatal
     let run = uuid();
     let mut j = job(&run, "hello", None, "full", server.port);
     j["sandbox"] = json!({"enabled": true, "readPaths": ["/nonexistent/hive5-data"], "writePaths": []});
@@ -464,7 +432,6 @@ async fn device_sandbox_default_settings_and_notices() {
     }
 }
 
-/// `local.read` answers with an error while the import is off.
 #[tokio::test]
 async fn local_sessions_and_device_settings() {
     let d = TestDaemon::start().await;
@@ -496,8 +463,6 @@ async fn local_sessions_and_device_settings() {
     let saved: Value = serde_json::from_slice(&std::fs::read(d.state.join("runner.json")).unwrap()).unwrap();
     assert_eq!(saved["herdr"], json!({"export": true, "import": true}));
 
-    // PLQ-543: servers send the switches per tool in `integrations` (and `herdr` for older
-    // devices); `integrations` wins
     send(&mut ws, json!({"t": "device.settings", "herdr": {"export": true, "import": true}, "integrations": {"herdr": {"export": false, "import": true}}}))
         .await;
     for _ in 0..100 {
@@ -510,9 +475,6 @@ async fn local_sessions_and_device_settings() {
     assert_eq!(st["herdr"]["settings"], json!({"export": false, "import": true}));
 }
 
-/// PLQ-544 (§17.9): a server announcing `local_sessions_orca` turns the Orca import on with
-/// `device.settings` (`integrations.orca`) and gets the agents of a fake `orca` CLI, built from
-/// recorded output; `local.read` shows one terminal's screen. Only read-only commands reach the CLI.
 #[tokio::test]
 async fn orca_sessions_are_imported_and_read_through_the_cli() {
     let fake = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_orca.sh");
@@ -532,7 +494,6 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
     let hello = recv(&mut ws).await;
     assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions_orca")));
     assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions_orca_live")));
-    // off by default: an empty Orca snapshot next to herdr's, and the CLI is never started
     let first = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "orca").await.pop().unwrap();
     assert_eq!(first, json!({"t": "local.sessions", "source": "orca", "available": false, "sessions": [], "error": null, "version": null}));
     send(&mut ws, json!({"t": "local.read", "requestId": "rq0", "sessionId": "orca:local:term_25e1785c-2e01-455a-84a7-60ab1c48f10f"})).await;
@@ -570,12 +531,10 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
     send(&mut ws, json!({"t": "local.read", "requestId": "rq1", "sessionId": "orca:local:term_25e1785c-2e01-455a-84a7-60ab1c48f10f", "lines": 3})).await;
     let r = recv_until(&mut ws, |m| m["t"] == "local.read.result").await.pop().unwrap();
     assert_eq!(r["text"], "  2. No, and tell Claude what to do differently\n\n  esc to cancel", "{r}");
-    // an id the import did not find never reaches the CLI
     send(&mut ws, json!({"t": "local.read", "requestId": "rq2", "sessionId": "orca:local:term_00000000-0000-4000-8000-000000000000"})).await;
     let gone = recv_until(&mut ws, |m| m["t"] == "local.read.result").await.pop().unwrap();
     assert!(gone["error"].as_str().unwrap().contains("No such Orca session"), "{gone}");
 
-    // PLQ-545 (D38): a live view of the terminal; only a `control` view types, with the person's keys
     send(&mut ws, json!({"t": "local.attach", "attachId": "lo_1", "sessionId": "orca:local:term_25e1785c-2e01-455a-84a7-60ab1c48f10f", "mode": "observe"}))
         .await;
     let res = recv_until(&mut ws, |m| m["t"] == "local.attach.result").await.pop().unwrap();
@@ -597,7 +556,6 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
         assert!(std::time::Instant::now() < deadline, "the keys never reached orca");
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
-    // an id the import did not find gets no view
     send(&mut ws, json!({"t": "local.attach", "attachId": "lo_3", "sessionId": "orca:local:term_00000000-0000-4000-8000-000000000000", "mode": "control"}))
         .await;
     let bad = recv_until(&mut ws, |m| m["t"] == "local.attach.result" && m["attachId"] == "lo_3").await.pop().unwrap();
@@ -620,9 +578,7 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
     assert!(calls.lines().any(|l| l.starts_with("terminal read")));
     assert_eq!(calls.lines().filter(|l| l.starts_with("terminal send")).count(), 1, "only the control view typed");
 
-    // switching the import off forgets the sessions at once and ends the live view
     send(&mut ws, switches(false)).await;
-    // both arrive, in either order
     let (mut ended, mut emptied) = (None, false);
     let _ = recv_until(&mut ws, |m| {
         if m["t"] == "local.detached" && m["attachId"] == "lo_2" {
@@ -637,9 +593,6 @@ async fn orca_sessions_are_imported_and_read_through_the_cli() {
     assert_eq!(ended, Some(json!("removed")));
 }
 
-/// PLQ-546 (§17.9, D54): a server announcing `orca_handoff` asks the device for Orca's
-/// repositories and agents, hands a task over (`worktree create` with the agent and prompt) and
-/// reads the result back; a server without the feature gets no answer and the CLI never runs.
 #[tokio::test]
 async fn a_task_is_handed_to_orca_only_for_a_server_with_the_feature() {
     let fake = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_orca.sh");
@@ -651,7 +604,6 @@ async fn a_task_is_handed_to_orca_only_for_a_server_with_the_feature() {
     let server = Server::new().await;
     let _c = configure(&d, &server, json!({})).await;
 
-    // an older server: the request is ignored
     let (mut ws, _) = server.accept().await;
     send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions"]})).await;
     let hello = recv(&mut ws).await;
@@ -681,7 +633,6 @@ async fn a_task_is_handed_to_orca_only_for_a_server_with_the_feature() {
     let status = recv_until(&mut ws, |m| m["t"] == "orca.handoff.result" && m["requestId"] == "h3").await.pop().unwrap();
     assert_eq!(status["result"]["state"], "done", "{status}");
     assert_eq!(status["result"]["transcript"].as_array().unwrap().len(), 2);
-    // a request the device cannot check gets an error, not a call
     send(&mut ws, json!({"t": "orca.handoff", "requestId": "h4", "op": "create", "repoId": "path:/etc", "name": "x", "agent": "claude", "prompt": "p"})).await;
     let bad = recv_until(&mut ws, |m| m["t"] == "orca.handoff.result" && m["requestId"] == "h4").await.pop().unwrap();
     assert_eq!(bad["error"], "Invalid Orca repository");
@@ -689,10 +640,6 @@ async fn a_task_is_handed_to_orca_only_for_a_server_with_the_feature() {
     assert_eq!(calls.lines().filter(|l| l.starts_with("worktree create")).count(), 1, "{calls}");
 }
 
-/// PLQ-547 (§17.10): a server announcing `local_sessions_rex` turns the Rex import on with
-/// `device.settings` (`integrations.rex`) and gets the agents of a fake `rex` CLI (synthetic
-/// answers: no real Rex); `local.read` captures one block, `local.attach` polls it live and a
-/// person's keys go to `rex send`; switching the import off ends the view and forgets the sessions.
 #[tokio::test]
 async fn rex_sessions_are_imported_read_and_watched_through_the_cli() {
     let fake = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_rex.sh");
@@ -703,7 +650,6 @@ async fn rex_sessions_are_imported_read_and_watched_through_the_cli() {
     std::fs::create_dir_all(&state).unwrap();
     d.extra_env.push(("FAKE_REX_LOG".into(), log.to_string_lossy().into_owned()));
     d.extra_env.push(("FAKE_REX_STATE".into(), state.to_string_lossy().into_owned()));
-    // a daemon started inside a Rex block: its own REX_* never reach the calls (the fake refuses them)
     d.extra_env.push(("REX_BLOCK".into(), "block:feed".into()));
     d.spawn().await;
     let server = Server::new().await;
@@ -716,7 +662,6 @@ async fn rex_sessions_are_imported_read_and_watched_through_the_cli() {
     .await;
     let hello = recv(&mut ws).await;
     assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions_rex")));
-    // off by default: an empty Rex snapshot, and the CLI is never started
     let first = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["source"] == "rex").await.pop().unwrap();
     assert_eq!(first, json!({"t": "local.sessions", "source": "rex", "available": false, "sessions": [], "error": null, "version": null}));
     assert!(!log.exists(), "nothing runs while the integration is off");
@@ -765,7 +710,6 @@ async fn rex_sessions_are_imported_read_and_watched_through_the_cli() {
     }
     assert_eq!(std::fs::read(&sent).unwrap(), b"1\r");
 
-    // switching the import off ends the live view and forgets the sessions at once
     send(&mut ws, switches(false)).await;
     let (mut ended, mut off) = (None, None);
     while ended.is_none() || off.is_none() {
@@ -787,14 +731,9 @@ async fn rex_sessions_are_imported_read_and_watched_through_the_cli() {
     }
 }
 
-/// PLQ-436 (§18): a server announcing `claude_sessions` lists and reads the device's Claude Code
-/// conversations through the runner (read-only), and a job with `cwdSource: claude_session`
-/// resumes one in the folder it was started in. An interrupted turn without a recovery prompt is
-/// reported as `run.done {reason: restart}` (covered by the agent tests' interrupted turns).
 #[tokio::test]
 async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
     let mut d = TestDaemon::start().await;
-    // the Claude Code history comes from the test dir, never the developer's ~/.claude
     d.crash();
     let claude_dir = d.dir.path().join("claude").to_string_lossy().into_owned();
     d.extra_env.push(("CLAUDE_CONFIG_DIR".into(), claude_dir));
@@ -815,7 +754,6 @@ async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
 
     let server = Server::new().await;
     let mut c = configure(&d, &server, json!({})).await;
-    // locally, without the server
     let local = c.call("claude.sessions", json!({})).await.unwrap();
     assert_eq!(local["sessions"][0]["id"], id);
     assert_eq!(local["sessions"][0]["title"], "Fix the tests");
@@ -850,7 +788,6 @@ async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
     let argv: Vec<&str> = last["argv"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     assert!(argv.windows(2).any(|w| w == ["--resume", id]), "{argv:?}");
 
-    // a conversation the device does not have is refused, not run somewhere else
     let run2 = uuid();
     let mut j2 = job(&run2, "Finish", None, "full", server.port);
     j2["resumeSessionId"] = json!("1b5a6a51-6f0e-4a4e-9d2b-3c1f2f6b7a10");
@@ -861,7 +798,6 @@ async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
     assert_eq!(std::fs::read(&file).unwrap(), before, "the session file is never modified by Hive5");
 }
 
-/// Servers without `local_sessions` never get the new messages.
 #[tokio::test]
 async fn no_local_sessions_for_older_servers() {
     let d = TestDaemon::start().await;
@@ -876,14 +812,10 @@ async fn no_local_sessions_for_older_servers() {
     }
 }
 
-/// PLQ-470 (§17.8): a server announcing `local_sessions_live` relays a person's live view of a
-/// herdr TUI agent and their typing (`local.attach` → `local.output`, `local.input` →
-/// `pane.send_text`); the TUI keeps its own size (`resizable: false`).
 #[tokio::test]
 async fn live_herdr_view_and_typing_through_the_server() {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let d = TestDaemon::start().await;
-    // fake herdr TUI where the test daemon looks (`$XDG_CONFIG_HOME/herdr/herdr.sock`)
     let dir = d.dir.path().join("xdg/herdr");
     std::fs::create_dir_all(&dir).unwrap();
     let listener = tokio::net::UnixListener::bind(dir.join("herdr.sock")).unwrap();
@@ -949,7 +881,6 @@ async fn live_herdr_view_and_typing_through_the_server() {
     assert!(decode(&echo).contains("Allow? t"), "{}", decode(&echo));
     assert_eq!(sent.lock().unwrap().as_slice(), ["t\r"]);
 
-    // an id the device did not report is refused; input for an unknown view says it is gone
     send(&mut ws, json!({"t": "local.attach", "attachId": "la_2", "sessionId": "herdr:default:w9:p9", "mode": "control"})).await;
     let bad = recv_until(&mut ws, |m| m["t"] == "local.attach.result").await.pop().unwrap();
     assert_eq!(bad["reason"], "session_not_found", "{bad}");
@@ -962,7 +893,6 @@ async fn live_herdr_view_and_typing_through_the_server() {
     assert_eq!(sent.lock().unwrap().as_slice(), ["t\r"], "nothing typed after the detach");
 }
 
-/// A server without `local_sessions_live` cannot open a live view (older servers keep the preview).
 #[tokio::test]
 async fn no_live_view_without_the_feature() {
     let d = TestDaemon::start().await;
@@ -979,8 +909,6 @@ async fn no_live_view_without_the_feature() {
     }
 }
 
-/// PLQ-571 (§10.7): the server asks the device for one tool-less model turn (`judge.start`); the
-/// answer comes back as `judge.result` by its request id, an error with a `code`.
 #[tokio::test]
 async fn judge_jobs_answer_by_request_id() {
     let d = TestDaemon::start().await;
@@ -1034,8 +962,6 @@ async fn review(ws: &mut Ws, id: &str, req: Value) -> Value {
     recv_until(ws, |m| m["t"] == "review.git.result" && m["requestId"] == id).await.pop().unwrap()
 }
 
-/// PLQ-576 (§10.9, D60): a server announcing `provider_status` gets this device's provider logins
-/// (`device.providers`) right after the hello; a server without it gets none.
 #[tokio::test]
 async fn provider_logins_reported_to_the_server() {
     let d = TestDaemon::start().await;
@@ -1048,16 +974,12 @@ async fn provider_logins_reported_to_the_server() {
     let report = recv_until(&mut ws, |m| m["t"] == "device.providers").await.pop().unwrap();
     assert_eq!(report["providers"], json!([{"id": "claude", "loggedIn": true, "email": "fake@example.com", "plan": "max"}]));
 
-    // PLQ-587: `providers.report` (after a desktop login) sends the report again right away
     let res = c.call("providers.report", json!({})).await.unwrap();
     assert_eq!(res, json!({"requested": true}));
     let again = recv_until(&mut ws, |m| m["t"] == "device.providers").await.pop().unwrap();
     assert_eq!(again["providers"], report["providers"]);
 }
 
-/// PLQ-589 (§10.10, D64 f1 4a): the owner signs the device in from Hive5. The CLI runs in a PTY on
-/// the device; only the sign-in URL goes out and only the code comes in; one login at a time,
-/// cancel, a wrong code; the credentials stay on the device and the new login is reported.
 #[tokio::test]
 async fn provider_login_driven_by_the_server() {
     let d = TestDaemon::start().await;
@@ -1071,14 +993,12 @@ async fn provider_login_driven_by_the_server() {
     let mut seen: Vec<Value> = vec![];
     let fake_url = "https://claude.ai/oauth/authorize?code=true&client_id=fake&state=FAKESTATE";
 
-    // a start hands out the manual sign-in URL (never the localhost callback given to $BROWSER)
     send(&mut ws, json!({"t": "provider.login.start", "loginId": "l1", "provider": "claude"})).await;
     let url = recv_until(&mut ws, |m| m["t"] == "provider.login.url").await.pop().unwrap();
     assert_eq!(url["loginId"], "l1");
     assert_eq!(url["url"], fake_url);
     assert!(url["expiresAt"].as_str().unwrap().ends_with('Z'));
 
-    // one login at a time: a new start cancels the waiting one
     send(&mut ws, json!({"t": "provider.login.start", "loginId": "l2", "provider": "claude"})).await;
     let msgs = recv_until(&mut ws, |m| m["t"] == "provider.login.url").await;
     let first = msgs.iter().find(|m| m["t"] == "provider.login.done" && m["loginId"] == "l1").cloned();
@@ -1089,13 +1009,11 @@ async fn provider_login_driven_by_the_server() {
     };
     assert_eq!(first["code"], "cancelled", "{first}");
 
-    // a wrong code: the CLI refuses it and the login ends
     send(&mut ws, json!({"t": "provider.login.complete", "loginId": "l2", "code": "bad-code"})).await;
     let refused = recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "l2").await.pop().unwrap();
     assert_eq!(refused["ok"], false);
     assert_eq!(refused["code"], "refused", "{refused}");
 
-    // the right code (as pasted, with whitespace): done, then the provider report right away
     send(&mut ws, json!({"t": "provider.login.start", "loginId": "l3", "provider": "claude"})).await;
     seen.extend(recv_until(&mut ws, |m| m["t"] == "provider.login.url").await);
     send(&mut ws, json!({"t": "provider.login.complete", "loginId": "l3", "code": "  good-code#state \n"})).await;
@@ -1105,10 +1023,8 @@ async fn provider_login_driven_by_the_server() {
     seen.extend(recv_until(&mut ws, |m| m["t"] == "device.providers").await);
     let creds = std::fs::read_to_string(d.fake_state.join("credentials.json")).unwrap();
     assert!(creds.contains("FAKE-SECRET-ACCESS"));
-    // the credentials never left the device
     assert!(seen.iter().all(|m| !m.to_string().contains("FAKE-SECRET")), "{seen:?}");
 
-    // cancel, and messages for a login that is not running
     send(&mut ws, json!({"t": "provider.login.start", "loginId": "l4", "provider": "claude"})).await;
     recv_until(&mut ws, |m| m["t"] == "provider.login.url").await;
     send(&mut ws, json!({"t": "provider.login.cancel", "loginId": "l4"})).await;
@@ -1120,13 +1036,10 @@ async fn provider_login_driven_by_the_server() {
     send(&mut ws, json!({"t": "provider.login.start", "loginId": "l5", "provider": "codex"})).await;
     let unsupported = recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "l5").await.pop().unwrap();
     assert_eq!(unsupported["code"], "unsupported");
-    // nothing of a login is left in the state dir
     let left = std::fs::read_dir(d.state.join("login")).map(|r| r.count()).unwrap_or(0);
     assert_eq!(left, 0);
 }
 
-/// A server without `provider_login` cannot start one (an older server never sends it; a message
-/// anyway is ignored).
 #[tokio::test]
 async fn no_provider_login_without_the_feature() {
     let d = TestDaemon::start().await;
@@ -1138,9 +1051,6 @@ async fn no_provider_login_without_the_feature() {
     assert!(answer.is_err(), "{answer:?}");
 }
 
-/// PLQ-572 (§10.8, D60 i1): a server announcing `result_snapshots` gets the worktree snapshot taken
-/// before the run (`run.snapshot`, after `run.accepted`), drives versions, bounded diffs and the
-/// accepted commit with `review.git` in the mapped repository, and never in any other directory.
 #[tokio::test]
 async fn result_snapshots_on_the_device() {
     let d = TestDaemon::start().await;
@@ -1173,7 +1083,6 @@ async fn result_snapshots_on_the_device() {
     let start = snap["commit"].as_str().unwrap().to_string();
     assert_eq!(git_in(&repo, &["rev-parse", &format!("refs/hive/runs/{run}")]), start);
 
-    // the agent's turn changed the worktree: the server records a version and reads its diff
     std::fs::write(repo.join("pay.ts"), "export const a = 2;\n").unwrap();
     let now = review(&mut ws, "r1", json!({"op": "snapshot", "cwd": cwd})).await;
     let tree = now["result"]["tree"].as_str().unwrap().to_string();
@@ -1190,13 +1099,11 @@ async fn result_snapshots_on_the_device() {
     assert!(patches["result"]["patches"][0]["patch"].as_str().unwrap().contains("+export const a = 2;"));
     assert_eq!(git_in(&repo, &["rev-parse", "HEAD"]), head, "the branch stays where it was");
 
-    // accepted: the version becomes the next commit of the checked-out branch
     let done = review(&mut ws, "r5", json!({"op": "commitToBranch", "cwd": cwd, "tree": tree, "message": "Agent: result v1 (accepted by Ola)"})).await;
     assert_eq!(done["result"]["branch"], "main");
     assert_eq!(git_in(&repo, &["rev-parse", "HEAD"]), done["result"]["sha"].as_str().unwrap());
     assert!(git_in(&repo, &["status", "--porcelain"]).is_empty());
 
-    // anything but a mapped repository, or a ref outside refs/hive, is refused
     let other = d.path("other");
     std::fs::create_dir_all(&other).unwrap();
     git_in(&other, &["init", "-q"]);
@@ -1205,14 +1112,12 @@ async fn result_snapshots_on_the_device() {
     let refused = review(&mut ws, "r7", json!({"op": "updateRef", "cwd": cwd, "ref": "refs/heads/main", "sha": head})).await;
     assert!(refused["error"].as_str().unwrap().contains("refs/hive"), "{refused}");
 
-    // the daemon method does the same for local clients (inside the workspace roots)
     let local = c.call("review.git", json!({"op": "branch", "cwd": cwd})).await.unwrap();
     assert_eq!(local["branch"], "main");
     let err = c.call("review.git", json!({"op": "branch", "cwd": "/"})).await.unwrap_err();
     assert!(err.to_string().contains("outside") || err.to_string().contains("not a git"), "{err}");
 }
 
-/// A server without `result_snapshots` gets no `run.snapshot` and no answer to `review.git`.
 #[tokio::test]
 async fn no_snapshot_for_older_servers() {
     let d = TestDaemon::start().await;
@@ -1246,7 +1151,6 @@ async fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
     panic!("timed out waiting: {what}");
 }
 
-/// A repository with one commit, a busy run holding it and a connection announcing `features`.
 async fn parallel_setup(d: &TestDaemon, server: &Server, name: &str, features: Value) -> (Ws, hive5_core::client::Client, std::path::PathBuf, String) {
     let repo = d.path(name);
     std::fs::create_dir_all(&repo).unwrap();
@@ -1257,16 +1161,12 @@ async fn parallel_setup(d: &TestDaemon, server: &Server, name: &str, features: V
     send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": features})).await;
     let hello = recv(&mut ws).await;
     assert!(hello["features"].as_array().unwrap().contains(&json!("resume_window")));
-    // a long run holds the repository: the next one gets a temporary worktree
     let busy = uuid();
     send(&mut ws, json!({"t": "run.start", "job": job(&busy, "slow:60", Some("p1"), "full", server.port)})).await;
     recv_until(&mut ws, |m| m["t"] == "run.accepted" && m["runId"] == busy.as_str()).await;
     (ws, c, repo, busy)
 }
 
-/// PLQ-617 (D67 c1): a parallel run's worktree stays for its resume window; a same-session
-/// continuation works on in it; `run.release` ("End") saves it on the ref and removes it at once;
-/// a window that ends by itself does the same.
 #[tokio::test]
 async fn a_parallel_run_keeps_its_worktree_for_the_resume_window() {
     let d = TestDaemon::start().await;
@@ -1283,7 +1183,6 @@ async fn a_parallel_run_keeps_its_worktree_for_the_resume_window() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(wt.join("notes.txt").is_file(), "the worktree stays for the window");
 
-    // "Add an instruction" in the same session: the continuation works in the kept worktree
     let cont = uuid();
     let mut j = job(&cont, "exists:notes.txt", Some("p1"), "full", server.port);
     j["resumeWindowMs"] = json!(3_600_000);
@@ -1293,13 +1192,11 @@ async fn a_parallel_run_keeps_its_worktree_for_the_resume_window() {
     assert_eq!(done.last().unwrap()["result"], "yes");
     assert_eq!(session_cwd(&mut c, &cont).await, json!(std::fs::canonicalize(&wt).unwrap()));
 
-    // "End": the window of the continuation (which now owns the worktree) ends at once
     send(&mut ws, json!({"t": "run.release", "runId": cont})).await;
     wait_until("the released worktree is removed", || !wt.exists()).await;
     assert_eq!(git_in(&repo, &["show", &format!("refs/hive/runs/{cont}:notes.txt")]), "hello");
     assert!(!git_in(&repo, &["worktree", "list"]).contains(&par));
 
-    // a window that ends by itself
     let short = uuid();
     let mut j = job(&short, "write:short.txt \"bye\"", Some("p1"), "full", server.port);
     j["resumeWindowMs"] = json!(1);
@@ -1313,7 +1210,6 @@ async fn a_parallel_run_keeps_its_worktree_for_the_resume_window() {
     recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == busy.as_str()).await;
 }
 
-/// PLQ-617: a server without `resume_window` keeps today's behaviour: the worktree goes at once.
 #[tokio::test]
 async fn no_resume_window_for_older_servers() {
     let d = TestDaemon::start().await;
@@ -1332,12 +1228,10 @@ async fn no_resume_window_for_older_servers() {
     recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == busy.as_str()).await;
 }
 
-/// The sessions of a run (exited ones too): empty once the session was removed.
 async fn run_sessions(c: &mut hive5_core::client::Client, run: &str) -> usize {
     c.call("session.list", json!({"labels": {"hive.runId": run}, "includeExited": true})).await.unwrap()["sessions"].as_array().unwrap().len()
 }
 
-/// A connection announcing `features`; returns the socket and a client of the daemon.
 async fn private_setup(d: &TestDaemon, server: &Server, features: Value) -> (Ws, hive5_core::client::Client) {
     let c = configure(d, server, json!({"maxConcurrentRuns": 3})).await;
     let (mut ws, _) = server.accept().await;
@@ -1347,7 +1241,6 @@ async fn private_setup(d: &TestDaemon, server: &Server, features: Value) -> (Ws,
     (ws, c)
 }
 
-/// A DM job (`privateConversation`) with a resume window, run to its end.
 async fn private_run(ws: &mut Ws, server: &Server, channel: &str, prompt: &str, window_ms: u64) -> String {
     let id = uuid();
     let mut j = job(&id, prompt, None, "full", server.port);
@@ -1359,10 +1252,6 @@ async fn private_run(ws: &mut Ws, server: &Server, channel: &str, prompt: &str, 
     id
 }
 
-/// PLQ-595 (D11, D67 c1): a DM run works in its conversation's own scratch folder; its session
-/// (state, transcript, logs) and that folder stay for the resume window and go on `run.release`
-/// or when the window ends; a folder another run of the conversation still keeps stays until the
-/// last one goes. A run outside a private conversation keeps today's retention.
 #[tokio::test]
 async fn a_private_conversation_run_leaves_nothing_after_its_window() {
     let d = TestDaemon::start().await;
@@ -1370,7 +1259,6 @@ async fn a_private_conversation_run_leaves_nothing_after_its_window() {
     let (mut ws, mut c) = private_setup(&d, &server, json!(["seq", "resume", "approvals", "resume_window", "private_retention"])).await;
     let own = d.state.join("scratch").join("private").join("ch-dm").join("a1");
 
-    // the run's window is open: session and folder stay ("Add an instruction" in the same session)
     let first = private_run(&mut ws, &server, "ch-dm", "write:plan.md \"monday\"", 3_600_000).await;
     assert_eq!(session_cwd(&mut c, &first).await, json!(std::fs::canonicalize(&own).unwrap()));
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -1378,7 +1266,6 @@ async fn a_private_conversation_run_leaves_nothing_after_its_window() {
     assert_eq!(run_sessions(&mut c, &first).await, 1, "the session stays for the window");
     assert!(!d.state.join("scratch").join("a1").join("plan.md").exists(), "never in the agent's shared folder");
 
-    // "End": the session and the folder go at once
     send(&mut ws, json!({"t": "run.release", "runId": first})).await;
     wait_until("the released DM folder is removed", || !own.exists()).await;
     for _ in 0..50 {
@@ -1389,7 +1276,6 @@ async fn a_private_conversation_run_leaves_nothing_after_its_window() {
     }
     assert_eq!(run_sessions(&mut c, &first).await, 0, "the released DM session is removed");
 
-    // two runs of one conversation: the later window ends while the earlier still keeps the folder
     let long = private_run(&mut ws, &server, "ch-dm", "write:b.md \"b\"", 3_600_000).await;
     let short = private_run(&mut ws, &server, "ch-dm", "write:a.md \"a\"", 1).await;
     for _ in 0..80 {
@@ -1404,7 +1290,6 @@ async fn a_private_conversation_run_leaves_nothing_after_its_window() {
     send(&mut ws, json!({"t": "run.release", "runId": long})).await;
     wait_until("the last run's folder is removed", || !own.exists()).await;
 
-    // a window that ends by itself, with nothing else in the conversation
     let alone = private_run(&mut ws, &server, "ch-solo", "write:c.md \"c\"", 1).await;
     let solo = d.state.join("scratch").join("private").join("ch-solo").join("a1");
     wait_until("the expired DM folder is removed", || !solo.exists()).await;
@@ -1416,19 +1301,16 @@ async fn a_private_conversation_run_leaves_nothing_after_its_window() {
     }
     assert_eq!(run_sessions(&mut c, &alone).await, 0);
 
-    // a run outside a private conversation: today's retention (session kept, shared folder kept)
     let open = uuid();
     let mut j = job(&open, "write:team.md \"x\"", None, "full", server.port);
     j["resumeWindowMs"] = json!(1);
     send(&mut ws, json!({"t": "run.start", "job": j})).await;
     recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == open.as_str()).await;
-    tokio::time::sleep(Duration::from_secs(6)).await; // past a sweep
+    tokio::time::sleep(Duration::from_secs(6)).await;
     assert_eq!(run_sessions(&mut c, &open).await, 1);
     assert!(d.state.join("scratch").join("a1").join("team.md").is_file());
 }
 
-/// PLQ-595: a private conversation's run without a window (none asked) removes its session and
-/// folder at once; a server without `private_retention` keeps today's behaviour.
 #[tokio::test]
 async fn private_retention_without_a_window_and_for_older_servers() {
     let d = TestDaemon::start().await;
@@ -1453,7 +1335,7 @@ async fn private_retention_without_a_window_and_for_older_servers() {
     send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "resume_window"]})).await;
     recv(&mut ws).await;
     let id = private_run(&mut ws, &server, "ch-old", "write:y.md \"y\"", 1).await;
-    tokio::time::sleep(Duration::from_secs(6)).await; // past a sweep
+    tokio::time::sleep(Duration::from_secs(6)).await;
     assert_eq!(run_sessions(&mut c, &id).await, 1, "the session follows today's retention");
     assert!(d.state.join("scratch").join("a1").join("y.md").is_file(), "the agent's folder as before");
     assert!(!d.state.join("scratch").join("private").exists());

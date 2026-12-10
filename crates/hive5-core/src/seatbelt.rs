@@ -1,60 +1,25 @@
-//! macOS Seatbelt sandbox (docs/HIVE5-CORE.md §9.10, PLQ-553, D53): an SBPL profile generated per
-//! session and applied with `/usr/bin/sandbox-exec -p <profile> -D<KEY>=<path> … -- <program> …`.
-//!
-//! The profile follows the bubblewrap sandbox (§9.4): the system is readable, the user's home,
-//! other users' homes, external volumes and the daemon's state dir are not (only file metadata
-//! stays visible, so paths still resolve), the session's `cwd`, config dirs and `writablePaths`
-//! are read-write, and the network is the session's network mode: `direct` keeps it, `proxy`
-//! allows only the loopback port of the session's egress proxy (§9.7), `none` allows nothing.
-//! Paths reach the profile as `-D` parameters (`(param "WRITE_0")`), never spliced into the
-//! profile text, so a path cannot change the rules.
-//!
-//! This module only builds strings; it compiles and is unit-tested on every platform. Running it
-//! needs macOS (`probe`, which applies the generated profiles once at startup, PLQ-554).
-
 use std::path::{Path, PathBuf};
 
-/// The system's `sandbox-exec` (never looked up in PATH: a client must not choose it).
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
-/// The session's network under Seatbelt (`isolation.network`, §9.7).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Network {
-    /// the host network as it is (the default `direct` mode)
     #[default]
     Direct,
-    /// only the loopback port of the session's egress proxy; `None` = the proxy is not running,
-    /// so there is no network at all (fails closed)
     Proxy(Option<u16>),
-    /// no network
     None,
 }
 
-/// What one session may touch. Paths should be canonical (`/private/var/…`, not `/var/…`):
-/// Seatbelt matches resolved paths; [`canonical`] does that.
 #[derive(Debug, Clone, Default)]
 pub struct Spec {
-    /// reads of file contents (and directory listings) refused below these, except below
-    /// `read_only` and `writable`
     pub deny_read: Vec<PathBuf>,
-    /// readable even below a `deny_read` entry (the program, the hive5-core binary)
     pub read_only: Vec<PathBuf>,
-    /// read-write (cwd, writablePaths, config dirs, the session's exchange dir, the temp dirs)
     pub writable: Vec<PathBuf>,
     pub network: Network,
-    /// `proxy` mode (PLQ-560): loopback ports of the session's own MCP servers it may connect to
-    /// directly (`http://127.0.0.1:<port>` is on `NO_PROXY`); nothing else on loopback
     pub mcp_ports: Vec<u16>,
-    /// the home whose login keychain the session may use (Claude Code keeps its login there on
-    /// macOS); `None` = no keychain access
     pub keychain_home: Option<PathBuf>,
 }
 
-/// Mach services every session may look up: user and group lookups, logging, preferences,
-/// notifications, temp dirs, file events, power assertions and certificate trust. Deliberately
-/// missing: LaunchServices (`open` would start apps outside the sandbox), Apple Events (scripting
-/// other apps), the pasteboard, the window server, TCC and `nsurlsessiond` (downloads done by a
-/// daemon outside the sandbox).
 pub const MACH_SERVICES: &[&str] = &[
     "com.apple.system.opendirectoryd.libinfo",
     "com.apple.system.opendirectoryd.membership",
@@ -75,18 +40,10 @@ pub const MACH_SERVICES: &[&str] = &[
     "com.apple.FontObjectsServer",
 ];
 
-/// Mach services for sessions with a network (`direct`, `proxy`): network path evaluation and
-/// certificate revocation checks. `direct` also gets the DNS resolver.
 pub const MACH_SERVICES_NETWORK: &[&str] = &["com.apple.networkd", "com.apple.ocspd"];
 
-/// Mach services of the login keychain (Security framework, `/usr/bin/security`). The security
-/// agent (the password prompt UI) is not among them: an item whose access list does not already
-/// allow the caller cannot be unlocked by a prompt from inside the sandbox.
 pub const MACH_SERVICES_KEYCHAIN: &[&str] = &["com.apple.SecurityServer", "com.apple.securityd.xpc"];
 
-/// `path` resolved like Seatbelt sees it (`/var` → `/private/var`, symlinks resolved). A path that
-/// does not exist yet keeps its name below the resolved parent (`~/.config/claude` before the CLI
-/// creates it); without any existing parent it is returned as it is.
 pub fn canonical(path: &Path) -> PathBuf {
     if let Ok(c) = std::fs::canonicalize(path) {
         return c;
@@ -97,7 +54,6 @@ pub fn canonical(path: &Path) -> PathBuf {
     }
 }
 
-/// `Ok` when `sandbox-exec` applies `profile` with `params` to `/usr/bin/true`, else its error.
 fn try_profile(bin: &Path, profile: &str, params: &[(String, String)]) -> Result<(), String> {
     let mut cmd = std::process::Command::new(bin);
     cmd.arg("-p").arg(profile);
@@ -118,10 +74,6 @@ fn try_profile(bin: &Path, profile: &str, params: &[(String, String)]) -> Result
     Err(if err.is_empty() { format!("exit status {}", out.status) } else { err })
 }
 
-/// Profiles of every shape a session can get (each network mode, with and without the keychain),
-/// for the startup probe: PLQ-554 makes Seatbelt the desktop default before it has been run on
-/// every macOS version, so a profile the system's `sandbox-exec` refuses must turn the sandbox
-/// off (with a notice per run) instead of failing every run.
 pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
     let tmp = canonical(Path::new("/tmp"));
     let base = Spec {
@@ -134,15 +86,12 @@ pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
     };
     vec![
         Spec { keychain_home: home.map(Path::to_path_buf), ..base.clone() },
-        // PLQ-560: a proxy session with a loopback MCP port
         Spec { network: Network::Proxy(Some(9)), mcp_ports: vec![10], ..base.clone() },
         Spec { network: Network::Proxy(None), ..base.clone() },
         Spec { network: Network::None, ..base },
     ]
 }
 
-/// The usable `sandbox-exec` (probed once at startup; macOS only), or why Seatbelt is off.
-/// The probe applies the generated profiles ([`probe_specs`]), not just a trivial one.
 pub fn probe_reason() -> Result<PathBuf, String> {
     if !cfg!(target_os = "macos") {
         return Err("Seatbelt is macOS only".into());
@@ -163,12 +112,10 @@ pub fn probe_reason() -> Result<PathBuf, String> {
     Ok(bin)
 }
 
-/// The usable `sandbox-exec` (probed once at startup; macOS only).
 pub fn probe() -> Option<PathBuf> {
     probe_reason().ok()
 }
 
-/// `sandbox-exec -p <profile> -D… -- <argv…>`.
 pub fn argv(sandbox_exec: &Path, spec: &Spec, program: &[String]) -> Vec<String> {
     let (profile, params) = profile(spec);
     let mut a = vec![sandbox_exec.to_string_lossy().into_owned(), "-p".into(), profile];
@@ -178,9 +125,6 @@ pub fn argv(sandbox_exec: &Path, spec: &Spec, program: &[String]) -> Vec<String>
     a
 }
 
-/// A regular expression matching `path` and every name that starts with it (`~/.claude.json`,
-/// `~/.claude.json.tmp.123`, `~/.claude.json.backup`), as an SBPL raw string `#"…"`. `None` when
-/// the path holds a `"` (a raw string cannot carry it; the entry then stays a plain subpath).
 fn prefix_regex(path: &Path) -> Option<String> {
     let s = path.to_string_lossy();
     if s.contains('"') {
@@ -252,7 +196,6 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
         line(&format!("(deny file-read-data file-read-xattr (require-all (require-any {}) {}))", deny.join(" "), except.join(" ")));
     }
     let mut writes: Vec<String> = write.clone();
-    // a config file (`~/.claude.json`) is rewritten through siblings (`.tmp.*`, `.backup`, `.lock`)
     for w in spec.writable.iter().filter(|w| !w.is_dir()) {
         if let Some(r) = prefix_regex(w) {
             writes.push(format!("(regex {r})"));
@@ -269,14 +212,12 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
     }
 
     line("; network");
-    // unix sockets of the session (permission relay, egress socket) live in its writable dirs
     if !write.is_empty() {
         line(&format!("(allow network-outbound network-bind network-inbound {})", write.join(" ")));
     }
     match spec.network {
         Network::Direct => line("(allow network*)"),
         Network::Proxy(port) => {
-            // servers of the session itself may listen on loopback; outbound only to the proxy
             line("(allow network-bind network-inbound (local ip \"localhost:*\"))");
             if let Some(port) = port {
                 line(&format!("(allow network-outbound (remote ip \"localhost:{port}\"))"));
@@ -321,7 +262,6 @@ mod tests {
         assert_eq!(param(&params, "READ_0"), "/Users/me/.local/bin");
         assert_eq!(param(&params, "KEYCHAIN_0"), "/Users/me/Library/Keychains");
         assert_eq!(param(&params, "SECURITY_PLIST"), "/Users/me/Library/Preferences/com.apple.security.plist");
-        // balanced parentheses (outside the raw strings, which hold none here)
         let depth = p.chars().fold(0i32, |d, c| d + i32::from(c == '(') - i32::from(c == ')'));
         assert_eq!(depth, 0, "{p}");
     }
@@ -335,7 +275,6 @@ mod tests {
         for k in ["READ_0", "WRITE_0", "WRITE_1", "KEYCHAIN_0"] {
             assert!(deny.contains(&format!("(require-not (subpath (param \"{k}\")))")), "{k}: {deny}");
         }
-        // without denied dirs there is no deny rule at all
         let (p, _) = profile(&Spec { deny_read: vec![], ..spec() });
         assert!(!p.contains("(deny file-read-data"));
     }
@@ -345,7 +284,6 @@ mod tests {
         let (p, _) = profile(&spec());
         let w = p.lines().find(|l| l.starts_with("(allow file-write*")).expect("write rule");
         assert!(w.contains("(subpath (param \"WRITE_0\"))") && w.contains("(subpath (param \"WRITE_1\"))"), "{w}");
-        // a file entry also covers its siblings (atomic rewrites)
         assert!(w.contains(r#"(regex #"^/Users/me/\.claude\.json")"#), "{w}");
         assert!(w.contains("(literal \"/dev/null\")"));
         assert!(!p.contains("(allow file-write*)\n"), "never every path");
@@ -366,7 +304,6 @@ mod tests {
         assert!(!proxy.contains("com.apple.dnssd.service"), "the proxy resolves names");
         assert!(proxy.contains("com.apple.networkd"));
 
-        // PLQ-560: the loopback ports of the session's own MCP servers, nothing else on loopback
         let mcp = profile(&Spec { mcp_ports: vec![8787, 52011], ..spec() }).0;
         assert!(mcp.contains("(allow network-outbound (remote ip \"localhost:8787\"))"), "{mcp}");
         assert_eq!(mcp.matches("remote ip \"localhost:52011\"").count(), 1, "the proxy port once");
@@ -380,7 +317,6 @@ mod tests {
             assert!(!closed.contains("com.apple.networkd") && !closed.contains("com.apple.dnssd.service"));
             assert!(closed.contains("(local ip \"localhost:*\")"));
         }
-        // unix sockets only in the session's writable dirs
         let s = rules(Network::None);
         assert!(s.contains("(allow network-outbound network-bind network-inbound (subpath (param \"WRITE_0\"))"));
     }
@@ -455,7 +391,6 @@ mod tests {
         let nets: Vec<Network> = specs.iter().map(|s| s.network).collect();
         assert_eq!(nets, vec![Network::Direct, Network::Proxy(Some(9)), Network::Proxy(None), Network::None]);
         assert_eq!(specs[0].keychain_home.as_deref(), Some(Path::new("/Users/me")));
-        // every rule kind appears in at least one probed profile
         let all: String = specs.iter().map(|s| profile(s).0).collect();
         for needle in ["(deny file-read-data", "(allow file-write*", "(regex #", "com.apple.SecurityServer", "(remote ip \"localhost:9\")", "(allow network*)"]
         {

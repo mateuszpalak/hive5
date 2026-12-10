@@ -1,8 +1,5 @@
-#![cfg(unix)] // the fake rex CLI is a POSIX shell script
-#![allow(clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
-//! The Rex adapter (docs/HIVE5-CORE.md §17.10, PLQ-547) against a fake `rex` CLI whose answers are
-//! SYNTHETIC (`tests/fixtures/rex/`, see `tests/fake_rex.sh`): no real Rex took part. The daemon
-//! end to end (runner, `device.settings`, `local.read`, `local.attach`) is in `runner.rs`.
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,7 +13,6 @@ fn fake() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_rex.sh")
 }
 
-/// A launcher for the fake in `mode`, logging every call to `<dir>/calls.log`, state in `<dir>`.
 fn launcher(dir: &Path, mode: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let p = dir.join(format!("rex-{mode}"));
@@ -75,7 +71,6 @@ async fn a_running_rex_is_probed_listed_and_read() {
     assert_eq!(text, "   2. No, and tell Claude what to do differently\n\n   esc to cancel");
     assert!(w.read("rex:local:--help", None).await.unwrap_err().contains("Invalid"));
 
-    // the probe is not repeated on every pass while Rex answers
     let _ = pass(&mut w, IMPORT, Vec::new).await;
     let log = calls(dir.path());
     assert_eq!(log.lines().filter(|l| *l == "server status --json").count(), 1, "{log}");
@@ -160,12 +155,10 @@ async fn hive5_sessions_open_once_in_a_rex_session_of_their_own() {
             "window new -s session:01a10cf3-2655-7e48-9b9c-43dd6612bef6 --focus=false -c /repo Docs [s_2] -- /opt/hive/hive5-core --socket /s/hive5-core.sock --state-dir /s attach s_2 --control --json",
         ]
     );
-    // a second pass opens nothing (a window the person closes stays closed)
     let out = pass(&mut w, EXPORT, || vec![cand("s_1", "Fix login"), cand("s_2", "Docs")]).await;
     assert_eq!(out.exported, 2);
     assert_eq!(calls(dir.path()).lines().filter(|l| l.starts_with("new ") || l.starts_with("window new")).count(), 2);
 
-    // after a daemon restart: the "Hive5" session exists, its `[s_existing]` window counts as shown
     let mut again = RexWorkspace::new(env(&program), Some(cmd()));
     let out = pass(&mut again, EXPORT, || vec![cand("s_existing", "Fix session"), cand("s_3", "New")]).await;
     assert_eq!((out.error, out.exported), (None, 2));
@@ -204,13 +197,10 @@ async fn a_live_view_polls_the_block_and_types_only_on_control() {
     assert_eq!(std::fs::read(&sent).unwrap(), b"1\r", "the person's keys reach `rex send` on stdin");
     live.detach("runner", &info.attachment_id).unwrap();
 
-    // watch-only views never type
     let (info, _rx) = rex::attach_live(&hub, &live, &env(&program), CLAUDE, req(LiveMode::Observe), "runner").await.unwrap();
     assert!(live.input("runner", &info.attachment_id, b"x".to_vec()).unwrap_err().message.contains("watch-only"));
-    // the import switched off ends every Rex view
     assert_eq!(live.close_source("rex:"), 1);
 
-    // only ids the import found, and a block that is gone ends the view
     assert!(rex::attach_live(&hub, &live, &env(&program), "rex:local:00000000", req(LiveMode::Observe), "runner").await.is_err());
     let gone = launcher(dir.path(), "gone");
     assert!(rex::attach_live(&hub, &live, &env(&gone), CLAUDE, req(LiveMode::Observe), "runner").await.unwrap_err().message.contains("gone"));

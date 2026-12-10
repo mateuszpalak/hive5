@@ -1,6 +1,3 @@
-//! Runner mode (docs/HIVE5-CORE.md §10): the daemon connects to Hive5's `/ws/runner` with a
-//! device token and executes server jobs as local agent sessions.
-
 pub mod client;
 pub mod outbox;
 pub mod pairing;
@@ -23,25 +20,18 @@ use crate::util::now_iso;
 pub const RUNNER_PROTOCOL: u32 = 2;
 pub const DEFAULT_MAX_RUNS: u32 = 2;
 
-/// `<state>/runner.json`
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunnerConfig {
     pub server: Option<String>,
     pub device_id: Option<String>,
     pub name: Option<String>,
-    /// project id → local path: before PLQ-455 the only mapping, now the fallback for the
-    /// project's primary repository (D36)
     pub projects: BTreeMap<String, String>,
-    /// PLQ-455 (D36): project repository id → local path
     pub repos: BTreeMap<String, String>,
     pub max_concurrent_runs: Option<u32>,
     pub enabled: bool,
-    /// herdr opt-in of this device, as last sent by the server (`device.settings`, §17)
     pub herdr: crate::herdr::HerdrSettings,
-    /// Orca opt-in of this device, as last sent by the server (`device.settings`, §17.9)
     pub orca: crate::workspace::IntegrationSettings,
-    /// Rex opt-in of this device, as last sent by the server (`device.settings`, §17.10)
     pub rex: crate::workspace::IntegrationSettings,
 }
 
@@ -67,7 +57,6 @@ pub fn write_token(paths: &Paths, token: &str) -> std::io::Result<()> {
     store::write_private(&paths.runner_token(), format!("{token}\n").as_bytes())
 }
 
-/// `wss://host/ws/runner` from the server base URL (`https://host`).
 pub fn ws_url(server: &str) -> RpcResult<String> {
     let s = server.trim().trim_end_matches('/');
     let rest = if let Some(r) = s.strip_prefix("https://") {
@@ -86,10 +75,8 @@ pub fn ws_url(server: &str) -> RpcResult<String> {
     }
 }
 
-/// Shared, observable runner state.
 pub struct RunnerShared {
     pub info: Mutex<CoreRunnerInfo>,
-    /// `providers.report` (PLQ-587): send `device.providers` now, not at the next 15-minute tick
     pub report_providers: tokio::sync::Notify,
 }
 
@@ -131,14 +118,10 @@ impl RunnerHandle {
         let _ = self.stop.send(true);
     }
 
-    /// Ask the connection to report this device's provider logins now (`providers.report`, e.g.
-    /// right after the desktop app signed in to Claude). Asked while offline, it adds at most one
-    /// extra report after the next hello (which reports on its first tick anyway).
     pub fn report_providers(&self) {
         self.shared.report_providers.notify_one();
     }
 
-    /// Runner info when no runner task is running.
     pub fn info_from_disk(paths: &Paths) -> CoreRunnerInfo {
         let cfg = RunnerConfig::load(paths);
         let max_concurrent_runs = cfg.max_runs();
@@ -157,7 +140,6 @@ fn project_roots(cfg: &RunnerConfig) -> Vec<PathBuf> {
     cfg.projects.values().chain(cfg.repos.values()).map(PathBuf::from).collect()
 }
 
-/// Start the runner task (replacing a running one).
 pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let cfg = RunnerConfig::load(&d.paths);
     d.set_extra_roots(project_roots(&cfg));
@@ -184,7 +166,6 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     Ok(info)
 }
 
-/// Boot: start the runner when `--runner` was given and runner.json is enabled.
 pub fn start_if_enabled(d: &Arc<Daemon>) {
     let cfg = RunnerConfig::load(&d.paths);
     d.set_extra_roots(project_roots(&cfg));
@@ -209,8 +190,6 @@ pub struct ConfigureParams {
     pub name: Option<String>,
 }
 
-/// Merge `id → path | null` into a mapping: paths must be existing absolute directories (stored
-/// canonical), null removes the entry. `what` names the mapping in the error ("projektu").
 fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Option<String>>, what: &str) -> RpcResult<()> {
     for (id, path) in patch {
         if id.trim().is_empty() || id.len() > 100 {

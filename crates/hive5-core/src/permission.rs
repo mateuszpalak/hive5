@@ -1,9 +1,3 @@
-//! Ask-first approvals (docs/HIVE5-CORE.md §6.4):
-//! - the daemon side: a per-session permission socket accepting only `permission.request`
-//!   (it can ask, never approve),
-//! - `hive5-core mcp-permission --socket PATH`: the stdio MCP server Claude Code calls through
-//!   `--permission-prompt-tool mcp__hive5_core__approve`.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -21,15 +15,10 @@ use crate::types::{MAX_LINE_BYTES, VERSION};
 
 pub const MCP_PROTOCOL: &str = "2025-06-18";
 
-/// Socket path of a session: `<session dir>/permission.sock`, or (when that would not fit
-/// into `sun_path`) a short name in the first candidate directory that fits: next to the
-/// daemon socket, `$XDG_RUNTIME_DIR/hive5-core`, `/tmp/hive5-core-<uid>` (all created 0700).
 pub fn socket_path(d: &Daemon, s: &Session) -> PathBuf {
     session_socket_path(d, s, "permission.sock", "sock")
 }
 
-/// A per-session socket `<exchange dir>/<file>`, or `<short id>.<short_ext>` in the first
-/// candidate directory that fits `sun_path` (see [`socket_path`]; the egress proxy uses it too).
 pub fn session_socket_path(d: &Daemon, s: &Session, file: &str, short_ext: &str) -> PathBuf {
     let p = d.exchange_dir(s).join(file);
     if p.as_os_str().len() <= MAX_SOCKET_PATH {
@@ -45,8 +34,6 @@ pub fn session_socket_path(d: &Daemon, s: &Session, file: &str, short_ext: &str)
     }
     #[cfg(unix)]
     dirs.push(PathBuf::from(format!("/tmp/hive5-core-{}", nix::unistd::geteuid().as_raw())));
-    // a candidate is only used when it is (or can be made) a private dir owned by us: shared
-    // locations like /tmp could have been created by another local user
     dirs.into_iter()
         .filter(|dir| dir.join(&short).as_os_str().len() <= MAX_SOCKET_PATH)
         .find(|dir| crate::store::ensure_owned_private_dir(dir).is_ok())
@@ -54,7 +41,6 @@ pub fn session_socket_path(d: &Daemon, s: &Session, file: &str, short_ext: &str)
         .unwrap_or(p)
 }
 
-/// Bind the session's permission socket and serve it until the task is aborted.
 #[cfg(unix)]
 pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, uid: Option<u32>) -> std::io::Result<(PathBuf, tokio::task::JoinHandle<()>)> {
     use std::os::unix::fs::PermissionsExt;
@@ -63,7 +49,6 @@ pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, uid: Option<u32>) -> std:
     let exchange = d.exchange_dir(s);
     if let Some(parent) = path.parent() {
         if parent == exchange.as_path() && uid.is_some() {
-            // srun/<id>: prepared by the daemon (root:<uid group> 0750)
             std::fs::create_dir_all(parent)?;
         } else {
             crate::store::ensure_owned_private_dir(parent)?;
@@ -72,7 +57,6 @@ pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, uid: Option<u32>) -> std:
     let _ = std::fs::remove_file(&path);
     let listener = tokio::net::UnixListener::bind(&path)?;
     if let Some(uid) = uid {
-        // owner stays the daemon (the uid cannot chmod/replace it); the uid's group may connect
         nix::unistd::chown(&path, None, Some(nix::unistd::Gid::from_raw(uid))).map_err(std::io::Error::from)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660))?;
     } else {
@@ -96,7 +80,6 @@ pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, uid: Option<u32>) -> std:
     Ok((path, task))
 }
 
-/// One client of a session's permission endpoint: only `permission.request` is served.
 async fn serve_permission_stream<R, W>(d: Arc<Daemon>, sid: String, r: R, mut w: W)
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
@@ -130,8 +113,6 @@ where
     }
 }
 
-/// Windows: a per-session named pipe (owner-only DACL); the "path" handed to
-/// `hive5-core mcp-permission --socket` is the pipe name.
 #[cfg(windows)]
 pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, _uid: Option<u32>) -> std::io::Result<(PathBuf, tokio::task::JoinHandle<()>)> {
     let name = format!(r"\\.\pipe\hive5-core-perm-{}", s.id.trim_start_matches("s_"));
@@ -152,8 +133,6 @@ pub fn serve_session(_d: Arc<Daemon>, s: &Arc<Session>, _uid: Option<u32>) -> st
     Ok((s.dir.join("permission.sock"), tokio::spawn(async {})))
 }
 
-// stdio MCP server
-
 fn tool_definition() -> Value {
     json!({
         "name": "approve",
@@ -170,7 +149,6 @@ fn tool_definition() -> Value {
     })
 }
 
-/// Ask the daemon over the permission socket; any failure is a deny (deny by default).
 pub async fn ask_daemon(socket: &Path, tool: &str, input: &Value, tool_use_id: Option<&str>) -> Value {
     let deny = |m: &str| json!({"behavior": "deny", "message": m});
     {
@@ -195,7 +173,6 @@ pub async fn ask_daemon(socket: &Path, tool: &str, input: &Value, tool_use_id: O
     }
 }
 
-/// Handle one MCP request; `None` for notifications.
 pub async fn handle_mcp(socket: &Path, msg: &Value) -> Option<Value> {
     let id = msg.get("id").cloned()?;
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
@@ -224,7 +201,6 @@ pub async fn handle_mcp(socket: &Path, msg: &Value) -> Option<Value> {
     Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
 }
 
-/// `hive5-core mcp-permission --socket PATH`: stdio MCP server (NDJSON on stdin/stdout).
 pub async fn run_mcp_stdio(socket: PathBuf) -> anyhow::Result<()> {
     let stdin = tokio::io::stdin();
     let mut lines = BufReader::new(stdin).lines();
@@ -242,7 +218,6 @@ pub async fn run_mcp_stdio(socket: PathBuf) -> anyhow::Result<()> {
         let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
         let tx = tx.clone();
         let socket = socket.clone();
-        // tool calls may wait for a human for a long time: handle them concurrently
         tokio::spawn(async move {
             if let Some(resp) = handle_mcp(&socket, &msg).await {
                 let _ = tx.send(encode_line(&resp));

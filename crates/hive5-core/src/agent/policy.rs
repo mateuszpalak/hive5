@@ -1,12 +1,8 @@
-//! Tool permission policy for Hive5 permission modes (port of
-//! `plugins/claude/0.1.0/permissions.ts`, docs/HIVE5-CORE.md §6.1) and approval titles.
-
 use serde_json::Value;
 
 use crate::types::PermissionMode;
 use crate::util::truncate_chars;
 
-/// Claude Code built-ins without side effects. WebFetch is deliberately absent (exfiltration).
 pub const READ_ONLY_BUILTINS: &[&str] = &[
     "Read",
     "Glob",
@@ -23,15 +19,11 @@ pub const READ_ONLY_BUILTINS: &[&str] = &[
     "ReadMcpResourceTool",
 ];
 
-/// Built-ins that need an interactive human in the CLI; there is none in Hive5.
 pub const INTERACTIVE_BUILTINS: &[&str] = &["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"];
 
-/// Built-ins removed entirely from read-only sessions.
 pub const WRITE_BUILTINS: &[&str] = &["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "KillShell", "Task", "Agent"];
 
-/// The permission prompt tool Claude Code calls (`--permission-prompt-tool`).
 pub const PERMISSION_TOOL: &str = "mcp__hive5_core__approve";
-/// Reserved MCP server name of the daemon's permission server.
 pub const PERMISSION_SERVER: &str = "hive5_core";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +50,6 @@ pub fn decide(mode: PermissionMode, tool: &str, extra_allowed: &[String]) -> Dec
     }
 }
 
-/// `--allowedTools` value: read-only built-ins + the spec's extra tools.
 pub fn allowed_tools(extra: &[String]) -> Vec<String> {
     let mut out: Vec<String> = READ_ONLY_BUILTINS.iter().map(|s| s.to_string()).collect();
     for t in extra {
@@ -69,7 +60,6 @@ pub fn allowed_tools(extra: &[String]) -> Vec<String> {
     out
 }
 
-/// `--disallowedTools` value: interactive built-ins (+ write built-ins in read_only) + extra.
 pub fn disallowed_tools(mode: PermissionMode, extra: &[String]) -> Vec<String> {
     let mut out: Vec<String> = INTERACTIVE_BUILTINS.iter().map(|s| s.to_string()).collect();
     if mode == PermissionMode::ReadOnly {
@@ -83,7 +73,6 @@ pub fn disallowed_tools(mode: PermissionMode, extra: &[String]) -> Vec<String> {
     out
 }
 
-/// Short description of a tool call (≤ 300 chars), same rules as `describeToolCall`.
 pub fn describe_tool_call(tool: &str, input: &Value) -> String {
     let s = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let title = match tool {
@@ -99,7 +88,6 @@ pub fn describe_tool_call(tool: &str, input: &Value) -> String {
     truncate_chars(&title, 300)
 }
 
-/// `mcp__<server>__<tool>` → (server, tool). The server part may contain single underscores.
 pub fn parse_mcp_tool(name: &str) -> Option<(String, String)> {
     let rest = name.strip_prefix("mcp__")?;
     let idx = rest.find("__")?;
@@ -110,7 +98,6 @@ pub fn parse_mcp_tool(name: &str) -> Option<(String, String)> {
     Some((server.to_string(), tool.to_string()))
 }
 
-/// Approval detail: pretty JSON of the input (≤ 20 000 chars).
 pub fn approval_detail(input: &Value) -> String {
     truncate_chars(&serde_json::to_string_pretty(input).unwrap_or_default(), 20_000)
 }

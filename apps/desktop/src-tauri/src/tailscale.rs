@@ -1,14 +1,3 @@
-//! Tailscale on this computer (PLQ-533): `tailscale status --json` of the local client, so the
-//! "Add VPS" dialog can offer the machines of the user's tailnet without a Tailscale account or API
-//! key in Hive5.
-//!
-//! - The CLI runs with a direct argv (no shell), stdin closed, a timeout and bounded output.
-//! - GUI apps on macOS do not inherit the shell's PATH; the App Store / standalone app's CLI is
-//!   `/Applications/Tailscale.app/Contents/MacOS/Tailscale` (the app binary acts as the CLI when it
-//!   gets arguments).
-//! - A missing CLI is `installed: false`, a daemon that does not answer is `running: false` with a
-//!   `detail`: neither is an error.
-
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -17,13 +6,10 @@ use serde::Deserialize;
 use crate::ipc::{TailscalePeer, TailscaleStatus};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
-/// `tailscale status --json` of a large tailnet is a few hundred KiB
 const MAX_OUTPUT: u64 = 4 * 1024 * 1024;
-/// peers listed at most
 const MAX_PEERS: usize = 2000;
 const MACOS_APP_CLI: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 
-/// The CLI: `tailscale` on PATH and the usual install locations, then the macOS app's binary.
 pub fn find_tailscale() -> Option<PathBuf> {
     let mut extra: Vec<PathBuf> = Vec::new();
     if cfg!(target_os = "macos") {
@@ -85,7 +71,6 @@ impl RawPeer {
     }
 }
 
-/// `installed: true` status from the CLI's stdout. Peers that do not parse are skipped.
 pub fn parse_status(stdout: &str) -> Result<TailscaleStatus, String> {
     let raw: RawStatus = serde_json::from_str(stdout).map_err(|e| format!("unexpected tailscale status output: {e}"))?;
     let backend_state = non_empty(&raw.backend_state);
@@ -126,13 +111,11 @@ fn not_running(detail: Option<String>) -> TailscaleStatus {
     }
 }
 
-/// The local Tailscale client's view of the tailnet.
 pub async fn status() -> TailscaleStatus {
     let Some(bin) = find_tailscale() else {
         return TailscaleStatus { installed: false, ..not_running(None) };
     };
     match crate::vps::run_capture(&bin, &["status".into(), "--json".into()], None, TIMEOUT, MAX_OUTPUT).await {
-        // `tailscale status` exits non-zero when logged out or stopped but still prints its JSON
         Ok(out) => match parse_status(&out.stdout) {
             Ok(status) => status,
             Err(e) => not_running(Some(crate::vps::tail_lines(&out.stderr, &[], 3).unwrap_or(e))),
@@ -145,7 +128,6 @@ pub async fn status() -> TailscaleStatus {
 mod tests {
     use super::*;
 
-    /// shape of a real `tailscale status --json` (1.9x), names and addresses made up
     const FIXTURE: &str = r#"{
   "Version": "1.96.2-t1234567-gabcdef",
   "TUN": true,
@@ -180,7 +162,6 @@ mod tests {
         assert_eq!(me.name, "laptop");
         assert_eq!(me.dns_name.as_deref(), Some("laptop.tail0000.ts.net"));
         assert!(me.tags.is_empty());
-        // online first, then by name; the unparsable entry is skipped
         let names: Vec<&str> = s.peers.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["box", "vps-1", "old-mac"]);
         let vps = &s.peers[1];
@@ -211,7 +192,6 @@ mod tests {
         assert_eq!(v["peers"][1]["ips"][0], "100.64.0.2");
     }
 
-    /// The real local client (read only): `cargo test real_tailscale -- --ignored --nocapture`
     #[tokio::test]
     #[ignore = "needs a local tailscale client"]
     async fn real_tailscale_status() {

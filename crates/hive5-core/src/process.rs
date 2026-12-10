@@ -1,6 +1,3 @@
-//! Daemon process bootstrap: single-instance lock, daemonizing, upgrade take-over, logging,
-//! signal handling and the main serve loop (docs/HIVE5-CORE.md §2.2).
-
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -31,7 +28,6 @@ pub mod exit {
     pub const UNAUTHORIZED: i32 = 4;
 }
 
-/// Compare dotted versions (`0.2.10` > `0.2.9`).
 pub fn version_ge(a: &str, b: &str) -> bool {
     let parse = |s: &str| s.split(['.', '-']).take(3).map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
     parse(a) >= parse(b)
@@ -61,7 +57,6 @@ fn try_lock(file: &File) -> bool {
     file.try_lock().is_ok()
 }
 
-/// Readiness channel of a daemonized process (unix: the write end of a pipe to the parent).
 #[cfg(unix)]
 type Ready = std::os::fd::OwnedFd;
 #[cfg(not(unix))]
@@ -105,7 +100,6 @@ impl std::io::Write for LockedFile<'_> {
     }
 }
 
-/// Entry point of `hive5-core daemon`. Returns the process exit code.
 pub fn run_daemon(args: DaemonArgs) -> i32 {
     if let Err(e) = store::ensure_private_dir(&args.paths.state) {
         eprintln!("hive5-core: cannot create the state directory {}: {e}", args.paths.state.display());
@@ -154,7 +148,6 @@ pub fn run_daemon(args: DaemonArgs) -> i32 {
         }
         #[cfg(not(unix))]
         {
-            // no fork: start a detached copy in the foreground and wait until it answers
             drop(lock);
             return spawn_detached(&args.paths);
         }
@@ -209,7 +202,6 @@ fn take_over(paths: &Paths, lock: &File) -> TakeOver {
             TakeOver::Failed("the previous instance did not exit".into())
         }
         None => {
-            // locked but not answering: starting up or hung; wait a little
             for _ in 0..50 {
                 if try_lock(lock) {
                     return TakeOver::Acquired;
@@ -221,8 +213,6 @@ fn take_over(paths: &Paths, lock: &File) -> TakeOver {
     }
 }
 
-/// Double fork + setsid; the original process waits until the daemon reports ready and exits.
-/// Returns the write end of the readiness pipe in the daemon process.
 #[cfg(unix)]
 fn daemonize(paths: &Paths) -> Result<Option<std::os::fd::OwnedFd>, i32> {
     use nix::unistd::{fork, setsid, ForkResult};
@@ -272,8 +262,6 @@ fn daemonize(paths: &Paths) -> Result<Option<std::os::fd::OwnedFd>, i32> {
     }
 }
 
-/// Windows: `hive5-core daemon` without `--foreground` runs a detached copy of itself
-/// (`--foreground`, no console window) and returns once its named pipe answers.
 #[cfg(windows)]
 fn spawn_detached(paths: &Paths) -> i32 {
     use std::os::windows::process::CommandExt;
@@ -366,13 +354,11 @@ async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<Ready>) -> i3
     #[cfg(not(unix))]
     let notified = ready.is_some();
     if !notified && args.foreground {
-        // tests and supervisors may wait for this line
         eprintln!("hive5-core ready {}", args.paths.socket.display());
     }
     spawn_maintenance(d.clone());
     spawn_signals(d.clone());
     crate::rpc::server::serve(d.clone(), listener).await;
-    // shutdown requested: give clients a moment to receive their responses
     tokio::time::sleep(Duration::from_millis(100)).await;
     let _ = std::fs::remove_file(&args.paths.socket);
     let _ = std::fs::remove_file(args.paths.daemon_json());

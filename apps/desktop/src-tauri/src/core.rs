@@ -1,19 +1,3 @@
-//! Hive5 Core sidecar (docs/HIVE5-CORE.md §12): the bundled `hive5-core` daemon runs the user's
-//! agent sessions locally (own Claude login and limits, local repositories) and (when the user
-//! shares this device) executes Hive5 runs as a device runner.
-//!
-//! - On start the app reuses a running daemon (socket answers `server.hello` with a version ≥
-//!   the bundled one) or spawns `hive5-core daemon --runner` (it daemonizes and keeps running after
-//!   the app quits unless "Keep running in the background after closing the app" is off → `server.stop {drain}`).
-//! - One JSON-RPC connection (NDJSON over the unix socket / named pipe) with a subscription to
-//!   all events; events reach the web UI as `core://event`, terminal bytes as
-//!   `core://terminal-output`, connection changes as `core://state`.
-//! - The device token lives in the OS keychain (`runner.deviceToken`) and is handed to the daemon
-//!   with `runner.configure`.
-//! - The webview never names a daemon method (PLQ-423): each method it needs has its own typed
-//!   Tauri command (`commands.rs`), and the connection only sends [`Method`]s, the allow-list of
-//!   everything this app ever asks the daemon.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -40,14 +24,9 @@ const SETTINGS_FILE: &str = "core-settings.json";
 const MAX_LINE: usize = 8 * 1024 * 1024;
 const CONNECTION_LOST: &str = "The connection to Hive5 Core was lost";
 
-/// Bounds on what the webview may pass through to the daemon.
 const MAX_ID_LEN: usize = 128;
 const MAX_TERMINAL_INPUT: usize = 64 * 1024;
 
-/// Every daemon method this app sends: the allow-list (HIVE5-CORE.md §12). The webview reaches
-/// only the ones a command in `commands.rs` wraps; `runner.configure` (device token from the
-/// keychain), `session.start` (terminal only, the webview never picks the command) and
-/// `server.stop` are sent by Rust code with parameters Rust builds itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
     ServerHello,
@@ -123,8 +102,6 @@ impl Method {
     }
 }
 
-// paths (same rules as `defaultSocketPath` in packages/hive5-core-client)
-
 fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
 }
@@ -163,7 +140,6 @@ pub fn default_socket_path() -> PathBuf {
     default_state_dir().join("run").join("hive5-core.sock")
 }
 
-/// Directories where CLIs like `claude` live but which GUI apps (macOS Finder launch) lack on PATH.
 fn extra_bin_dirs() -> Vec<PathBuf> {
     let h = home_dir();
     let mut v = vec![h.join(".local").join("bin"), h.join(".claude").join("local"), h.join(".npm-global").join("bin"), h.join(".bun").join("bin")];
@@ -181,7 +157,6 @@ fn extra_bin_dirs() -> Vec<PathBuf> {
     v
 }
 
-/// PATH for the daemon and the claude CLI: the app's PATH plus the usual install locations.
 pub fn augmented_path() -> String {
     let sep = if cfg!(windows) { ";" } else { ":" };
     let mut parts: Vec<String> = std::env::var("PATH").unwrap_or_default().split(sep).filter(|s| !s.is_empty()).map(String::from).collect();
@@ -208,7 +183,6 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// The bundled sidecar (next to the app executable), then $HIVE5_CORE_BIN, then PATH.
 pub fn sidecar_path() -> Option<PathBuf> {
     if let Some(p) = env_nonempty("HIVE5_CORE_BIN").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
@@ -229,15 +203,12 @@ pub fn claude_path() -> Option<PathBuf> {
     env_nonempty("HIVE_CLAUDE_BIN").map(PathBuf::from).filter(|p| p.is_file()).or_else(|| find_on_path("claude"))
 }
 
-/// "hive5-core 0.2.0 (protocol 1)" → (0, 2, 0)
 pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
     let token = text.split_whitespace().find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()))?;
     let core = token.split(['-', '+']).next()?;
     let mut it = core.split('.').map(|p| p.parse::<u64>().ok());
     Some((it.next()??, it.next().flatten().unwrap_or(0), it.next().flatten().unwrap_or(0)))
 }
-
-// settings (keep the daemon running after the app quits)
 
 fn settings_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join(SETTINGS_FILE))
@@ -306,7 +277,6 @@ async fn open_stream(socket: &Path) -> std::io::Result<(Box<dyn tokio::io::Async
 
 #[cfg(windows)]
 async fn open_stream(socket: &Path) -> std::io::Result<(Box<dyn tokio::io::AsyncRead + Send + Unpin>, Box<dyn tokio::io::AsyncWrite + Send + Unpin>)> {
-    // ERROR_PIPE_BUSY (231): every pipe instance is taken right now; retry briefly
     let mut attempt = 0;
     let c = loop {
         match tokio::net::windows::named_pipe::ClientOptions::new().open(socket) {
@@ -322,7 +292,6 @@ async fn open_stream(socket: &Path) -> std::io::Result<(Box<dyn tokio::io::Async
     Ok((Box::new(r), Box::new(w)))
 }
 
-/// Open a connection, say hello, subscribe to all events and forward them to the webview.
 async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
     let (reader, mut writer) = open_stream(socket).await.map_err(|e| e.to_string())?;
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
@@ -386,7 +355,6 @@ async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
         return Err("Incompatible Hive5 Core protocol version".into());
     }
     let conn = Conn { hello, ..conn };
-    // live events for the UI (devices panel, local sessions, approvals)
     conn.call(Method::EventsSubscribe, json!({})).await.map_err(|e| e.message().to_string())?;
     Ok(conn)
 }
@@ -409,8 +377,6 @@ fn forward_notification(app: &AppHandle, msg: &Value) {
     }
 }
 
-/// Decode a daemon reply into the type the UI expects; a mismatch is a protocol error, not a
-/// silently half-filled object.
 fn decode<T: DeserializeOwned>(method: Method, value: Value) -> CommandResult<T> {
     serde_json::from_value(value).map_err(|e| CommandError::protocol(format!("Unexpected Hive5 Core response to {}: {e}", method.as_str())))
 }
@@ -443,7 +409,6 @@ impl CoreManager {
         }
     }
 
-    /// Connect to a running daemon or start the bundled one.
     pub async fn ensure(&self, app: &AppHandle) -> CommandResult<Arc<Conn>> {
         if let Some(c) = self.current().await {
             return Ok(c);
@@ -460,7 +425,6 @@ impl CoreManager {
                 let running = conn.hello.get("version").and_then(Value::as_str).and_then(parse_version);
                 match (running, bundled_version) {
                     (Some(r), Some(b)) if r < b => {
-                        // older daemon (app was updated): drain it and start the bundled one
                         log::info!("hive5-core {r:?} is older than the bundled {b:?}, upgrading");
                         let _ = conn.call(Method::ServerStop, json!({"drain": true, "timeoutSec": 60})).await;
                         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -496,13 +460,11 @@ impl CoreManager {
         }
     }
 
-    /// One allow-listed daemon call, connecting first when needed.
     async fn call(&self, app: &AppHandle, method: Method, params: Value) -> CommandResult<Value> {
         let conn = self.ensure(app).await?;
         conn.call(method, params).await
     }
 
-    /// Stop the daemon (drain = let running turns finish first).
     pub async fn stop(&self, drain: bool) -> CommandResult<()> {
         let Some(conn) = self.current().await else { return Ok(()) };
         conn.call(Method::ServerStop, json!({"drain": drain, "timeoutSec": 60})).await?;
@@ -520,7 +482,6 @@ fn binary_version(bin: &Path) -> Option<(u64, u64, u64)> {
     parse_version(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// `hive5-core daemon --runner`: it detaches itself and outlives the app.
 fn spawn_daemon(bin: &Path) -> Result<(), String> {
     let mut cmd = std::process::Command::new(bin);
     cmd.args(["daemon", "--runner"])
@@ -540,14 +501,11 @@ fn spawn_daemon(bin: &Path) -> Result<(), String> {
         cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
     }
     let mut child = cmd.spawn().map_err(|e| format!("Could not start hive5-core: {e}"))?;
-    // unix: the parent exits right after daemonizing; reap it
     std::thread::spawn(move || {
         let _ = child.wait();
     });
     Ok(())
 }
-
-// local Claude Code login (`claude auth status --json`)
 
 pub fn parse_claude_status(raw: &str) -> Result<LocalClaudeStatus, String> {
     let v: Value = serde_json::from_str(raw.trim()).map_err(|e| format!("Unexpected response of claude auth status: {e}"))?;
@@ -595,22 +553,14 @@ pub async fn claude_status() -> LocalClaudeStatus {
     }
 }
 
-// "Log in to Claude" on this computer (PLQ-587, PLQ-581 4b)
-
-/// The only argv `claude_login` runs: the webview passes nothing (no generic shell channel).
 pub const CLAUDE_LOGIN_ARGS: [&str; 2] = ["auth", "login"];
-/// How long the browser sign-in may take before the CLI is stopped.
 pub const CLAUDE_LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 pub const CLAUDE_MISSING: &str = "Claude Code CLI (claude) not found: install it with npm install -g @anthropic-ai/claude-code";
-/// Output kept for an error message (the tail of stdout + stderr).
 const LOGIN_OUTPUT_TAIL: usize = 4096;
 
-/// Stops the running login (`claude_login_cancel`); `Some` while one runs, so there is at most one.
 static CLAUDE_LOGIN: std::sync::Mutex<Option<(u64, oneshot::Sender<()>)>> = std::sync::Mutex::new(None);
 static CLAUDE_LOGIN_ID: AtomicU64 = AtomicU64::new(0);
 
-/// Run `claude auth login` of this computer: the CLI opens the system browser and waits for the
-/// sign-in. Credentials stay where the CLI keeps them (D60); nothing of them passes through here.
 pub async fn claude_login() -> CommandResult<()> {
     let bin = claude_path().ok_or_else(|| CommandError::io(CLAUDE_MISSING))?;
     let (tx, rx) = oneshot::channel();
@@ -630,7 +580,6 @@ pub async fn claude_login() -> CommandResult<()> {
     result
 }
 
-/// Stop a running `claude_login` (the CLI is killed); false when none runs.
 pub fn claude_login_cancel() -> bool {
     match CLAUDE_LOGIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
         Some((_, tx)) => tx.send(()).is_ok(),
@@ -638,16 +587,12 @@ pub fn claude_login_cancel() -> bool {
     }
 }
 
-/// One `claude auth login` with a deadline and a cancel signal; the child is killed when either
-/// fires. Output is read only for the error message (its last line, without URLs).
 pub async fn run_claude_login(bin: &Path, limit: Duration, cancel: oneshot::Receiver<()>) -> CommandResult<()> {
     use std::process::Stdio;
     use tokio::io::AsyncReadExt;
     let mut cmd = tokio::process::Command::new(bin);
     cmd.args(CLAUDE_LOGIN_ARGS).env("PATH", augmented_path()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| CommandError::io(format!("Could not start claude auth login: {e}")))?;
-    // read both pipes in the background: the browser the CLI opens may inherit them and keep them
-    // open, so the exit of the CLI, not the end of its output, ends the wait
     let tail = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
     let readers: Vec<_> =
         [child.stdout.take().map(|o| Box::new(o) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|e| Box::new(e) as _)]
@@ -684,7 +629,6 @@ pub async fn run_claude_login(bin: &Path, limit: Duration, cancel: oneshot::Rece
             return Err(CommandError::io("Claude login cancelled"));
         }
     };
-    // give the readers a moment for the last lines, then stop them
     for r in readers {
         let _ = tokio::time::timeout(Duration::from_millis(500), r).await;
     }
@@ -699,8 +643,6 @@ pub async fn run_claude_login(bin: &Path, limit: Duration, cancel: oneshot::Rece
     })
 }
 
-/// The last non-empty output line for an error message: at most 200 characters, control
-/// characters removed, and nothing with a URL in it (an OAuth URL carries its state).
 fn login_error_detail(output: &str) -> Option<String> {
     let line = output.lines().map(str::trim).rfind(|l| !l.is_empty())?;
     if line.contains("://") {
@@ -710,9 +652,6 @@ fn login_error_detail(output: &str) -> Option<String> {
     (!clean.is_empty()).then_some(clean)
 }
 
-/// Ask a running Hive5 Core to report this device's provider logins to the server now
-/// (`providers.report`). Best effort: no daemon connection, or a daemon older than the method,
-/// means the next regular report (at most 15 minutes) carries the new login.
 pub async fn report_providers(mgr: &CoreManager) {
     if let Some(conn) = mgr.current().await {
         if let Err(e) = conn.call(Method::ProvidersReport, Value::Null).await {
@@ -721,9 +660,6 @@ pub async fn report_providers(mgr: &CoreManager) {
     }
 }
 
-// typed daemon calls (one per method the web UI uses)
-
-/// A session / attachment id from the webview: non-empty, short, no control characters.
 fn checked_id<'a>(what: &str, id: &'a str) -> CommandResult<&'a str> {
     if id.is_empty() || id.len() > MAX_ID_LEN || id.chars().any(char::is_control) {
         return Err(CommandError::invalid(format!("Invalid id ({what})")));
@@ -772,13 +708,11 @@ pub async fn herdr_configure(app: &AppHandle, mgr: &CoreManager, settings: Devic
     Ok(reply.herdr)
 }
 
-/// Live sessions (exited ones only when asked).
 pub async fn list_sessions(app: &AppHandle, mgr: &CoreManager, include_exited: bool) -> CommandResult<Vec<LocalCoreSession>> {
     let reply: SessionsReply = decode(Method::SessionList, mgr.call(app, Method::SessionList, json!({"includeExited": include_exited})).await?)?;
     Ok(reply.sessions)
 }
 
-/// Transcript (markdown) of an agent session, or the screen text of a terminal.
 pub async fn read_transcript(app: &AppHandle, mgr: &CoreManager, session_id: &str) -> CommandResult<String> {
     let params = json!({"sessionId": checked_id("session", session_id)?, "format": "transcript"});
     let reply: TextReply = decode(Method::SessionRead, mgr.call(app, Method::SessionRead, params).await?)?;
@@ -795,7 +729,6 @@ pub async fn detach(app: &AppHandle, mgr: &CoreManager, attachment_id: &str) -> 
     Ok(())
 }
 
-/// A person's answer to a tool approval of a local session (`decidedBy: desktop`).
 pub async fn approve(app: &AppHandle, mgr: &CoreManager, session_id: &str, request_id: &str, decision: ApprovalDecision) -> CommandResult<LocalCoreSession> {
     let params = json!({
         "sessionId": checked_id("session", session_id)?,
@@ -807,7 +740,6 @@ pub async fn approve(app: &AppHandle, mgr: &CoreManager, session_id: &str, reque
     Ok(reply.session)
 }
 
-/// Keystrokes for a terminal this app controls (the daemon checks the controller).
 pub async fn terminal_input(app: &AppHandle, mgr: &CoreManager, session_id: &str, data: &str) -> CommandResult<()> {
     if data.len() > MAX_TERMINAL_INPUT {
         return Err(CommandError::invalid("Too many characters at once"));
@@ -821,8 +753,6 @@ pub async fn terminal_resize(app: &AppHandle, mgr: &CoreManager, session_id: &st
     mgr.call(app, Method::TerminalResize, params).await?;
     Ok(())
 }
-
-// runner (device token in the keychain)
 
 pub fn validate_repo_path(path: &str) -> CommandResult<()> {
     let p = Path::new(path);
@@ -874,9 +804,6 @@ pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerC
     Ok(reply.runner)
 }
 
-/// Start a terminal session with the user's default shell in a local directory. The webview never
-/// chooses the command (only `session.start` with `kind: terminal`, no `terminal.command`); the
-/// daemon confines `cwd` to its workspace roots (mapped project repositories).
 pub async fn start_terminal(app: &AppHandle, mgr: &CoreManager, input: TerminalStartInput) -> CommandResult<LocalCoreSession> {
     validate_repo_path(&input.cwd)?;
     let name = input.name.unwrap_or_else(|| "Terminal".into()).chars().take(80).collect::<String>();
@@ -920,14 +847,10 @@ pub fn has_token() -> bool {
     matches!(load_token(), Ok(Some(_)))
 }
 
-/// App start: connect (or start the daemon) and re-enable the runner when the device is shared.
 pub async fn on_app_start(app: AppHandle) {
     let mgr = app.state::<CoreManager>();
-    if sidecar_path().is_none() {
-        // dev builds without the sidecar: try an already running daemon only
-        if connect(&app, &default_socket_path()).await.is_err() {
-            return;
-        }
+    if sidecar_path().is_none() && connect(&app, &default_socket_path()).await.is_err() {
+        return;
     }
     if let Err(e) = mgr.ensure(&app).await {
         log::warn!("hive5-core unavailable: {e}");
@@ -942,7 +865,6 @@ pub async fn on_app_start(app: AppHandle) {
             }
         }
     }
-    // reconnect when the daemon restarts (upgrade, crash)
     tauri::async_runtime::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(5)).await;
@@ -954,7 +876,6 @@ pub async fn on_app_start(app: AppHandle) {
     });
 }
 
-/// App quit: stop the daemon unless it should keep running in the background.
 pub async fn on_app_exit(app: &AppHandle) {
     let s = load_settings(app);
     let mgr = app.state::<CoreManager>();
@@ -992,7 +913,6 @@ mod tests {
         assert!(parse_claude_status("Not logged in").is_err());
     }
 
-    /// A fake `claude` CLI (PLQ-587): a shell script that records its argv and runs `body`.
     #[cfg(unix)]
     fn fake_claude(dir: &Path, body: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
@@ -1060,7 +980,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A browser the CLI starts may keep its output pipes open: the exit of the CLI ends the wait.
     #[cfg(unix)]
     #[tokio::test]
     async fn claude_login_does_not_wait_for_inherited_pipes() {
@@ -1079,8 +998,6 @@ mod tests {
         assert!(err.message().starts_with("Could not start claude auth login"), "{err:?}");
     }
 
-    /// The complete list of daemon methods this app can send. Adding one is a security decision
-    /// (HIVE5-CORE.md §12): it must come with its own typed command in `commands.rs`.
     #[test]
     fn allow_lists_methods() {
         let names: Vec<&str> = Method::ALL.iter().map(|m| m.as_str()).collect();
@@ -1106,8 +1023,6 @@ mod tests {
                 "providers.report",
             ]
         );
-        // herdr screens reach the web UI only through the owner's server; arbitrary input and
-        // sessions with a webview-chosen command are not reachable
         for forbidden in ["herdr.read", "session.send", "session.kill", "session.update", "rpc.discover"] {
             assert!(!names.contains(&forbidden), "{forbidden}");
         }

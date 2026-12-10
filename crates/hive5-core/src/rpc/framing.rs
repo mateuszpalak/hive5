@@ -1,6 +1,3 @@
-//! NDJSON framing: one JSON message per `\n`-terminated line, max line length enforced while
-//! reading (a too-long line is never buffered completely).
-
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 
 #[derive(Debug, thiserror::Error)]
@@ -22,8 +19,6 @@ impl<R: AsyncBufRead + Unpin> LineReader<R> {
         Self { inner, max, buf: Vec::new() }
     }
 
-    /// Next line without the terminator (a trailing `\r` is stripped). `Ok(None)` at EOF; a
-    /// final unterminated line is returned as a line.
     pub async fn next_line(&mut self) -> Result<Option<Vec<u8>>, FrameError> {
         loop {
             let available = self.inner.fill_buf().await?;
@@ -62,7 +57,6 @@ fn finish(mut line: Vec<u8>) -> Vec<u8> {
     line
 }
 
-/// Serialize one message as an NDJSON line.
 #[expect(clippy::expect_used, reason = "a serde_json::Value always serializes")]
 pub fn encode_line(v: &serde_json::Value) -> String {
     let mut s = serde_json::to_string(v).expect("json values always serialize");

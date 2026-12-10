@@ -1,23 +1,3 @@
-//! Read the one-time setup token of a Hive5 server over SSH (PLQ-585, part of PLQ-581, D64): the
-//! first-admin form after "Connect to a server" fills the token without anybody copying it.
-//!
-//! The SSH rules are the ones of `vps.rs` (and reuse its code): the host is validated
-//! ([`Target::parse`]), its key must be one the user confirmed before (`vps_probe` /
-//! `vps_trust_host`, `StrictHostKeyChecking=yes`), login only with keys (`BatchMode=yes`, no
-//! passwords), root only through `sudo -n` (a user in the `docker` group needs no sudo).
-//!
-//! **A fixed remote command.** What runs on the host is [`remote_command`]: a short `sh` script that
-//! stores `server.sh` (the copy this app was built with, [`SERVER_SH`], sent on ssh's stdin, so it
-//! needs neither curl nor the network and cannot be swapped by a download) in a private temp dir
-//! and runs `server.sh --print-setup-token [--dir DIR]`. The only value from the webview is the
-//! optional install directory, validated strictly ([`validate_dir`]) and single-quoted.
-//! `server.sh` prints the token only while the server still waits for its first admin
-//! (`/api/setup` says `needsSetup`), and nothing else on stdout.
-//!
-//! **The token never leaves this path.** It is taken from stdout ([`parse_token`]), returned to the
-//! webview only (which puts it straight into the form, never on screen or the clipboard), and never
-//! logged; error details have any `hive_setup_...` value masked ([`crate::vps::redact`]).
-
 use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
@@ -25,16 +5,12 @@ use std::time::Duration;
 use crate::error::{CommandError, CommandResult, VpsErrorCode};
 use crate::vps::{self, shell_quote, vps_err, Target, EXIT_SUDO_MISSING, EXIT_SUDO_PASSWORD, MARKER, NEWLINE_ESCAPE};
 
-/// `apps/landing/public/server.sh` as this app was built with it (served as https://hive5.run/server.sh)
 pub const SERVER_SH: &str = include_str!("../../../landing/public/server.sh");
 
-/// ssh connect + `docker exec` + reading the log; the script itself has no network step
 pub const READ_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_OUTPUT: u64 = 64 * 1024;
-/// lines of stderr kept for an error message
 const DETAIL_LINES: usize = 4;
 
-/// exit codes of `server.sh --print-setup-token` (see its header)
 const EXIT_USAGE: i32 = 2;
 const EXIT_NO_SERVER: i32 = 3;
 const EXIT_ALREADY_SET_UP: i32 = 4;
@@ -44,14 +20,10 @@ const EXIT_NOT_READY: i32 = 7;
 
 const SETUP_PREFIX: &str = "hive_setup_";
 
-/// `hive_setup_` + 22-189 letters, digits, `_` or `-`: what the server accepts (PLQ-523) and
-/// `server.sh` checks before printing.
 pub fn valid_setup_token(t: &str) -> bool {
     t.strip_prefix(SETUP_PREFIX).is_some_and(|r| (22..=189).contains(&r.len()) && r.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
 }
 
-/// The install directory (`--dir` of server.sh): absolute, at most 255 characters of letters,
-/// digits and `/ . _ + @ -`, no `..` part. Returned without a trailing slash.
 pub fn validate_dir(raw: &str) -> CommandResult<String> {
     let dir = raw.trim();
     let ok = dir.starts_with('/')
@@ -65,8 +37,6 @@ pub fn validate_dir(raw: &str) -> CommandResult<String> {
     Ok(if trimmed.is_empty() { "/".into() } else { trimmed.into() })
 }
 
-/// The POSIX sh script run on the host. Root, or a user who reaches Docker, runs server.sh
-/// directly; anybody else through `sudo -n` (a password prompt is never answered).
 pub fn remote_script(dir: Option<&str>) -> String {
     let dir_arg = dir.map(|d| format!(" --dir {}", shell_quote(d))).unwrap_or_default();
     format!(
@@ -92,13 +62,10 @@ $S sh \"$d/server.sh\" --print-setup-token{dir_arg}
     )
 }
 
-/// The remote command ssh sends: the script under `sh -c`, whatever the login shell.
 pub fn remote_command(dir: Option<&str>) -> String {
     format!("sh -c {}", shell_quote(&remote_script(dir)))
 }
 
-/// The token on stdout: the one line that is a setup token (marker lines are skipped). None when
-/// there is none, or more than one different one.
 pub fn parse_token(stdout: &str) -> Option<String> {
     let mut found: Option<&str> = None;
     for line in stdout.lines().map(str::trim).filter(|l| !l.starts_with(MARKER)) {
@@ -112,7 +79,6 @@ pub fn parse_token(stdout: &str) -> Option<String> {
     found.map(str::to_string)
 }
 
-/// The error for a run that did not end with a token.
 pub fn read_failure(code: Option<i32>, stdout: &str, stderr: &str) -> CommandError {
     let detail = vps::tail_lines(stderr, &[], DETAIL_LINES).unwrap_or_else(|| "no output".into());
     let marker = stdout.lines().filter_map(|l| l.trim().strip_prefix(MARKER)).find_map(|m| match m {
@@ -143,7 +109,6 @@ pub fn read_failure(code: Option<i32>, stdout: &str, stderr: &str) -> CommandErr
     }
 }
 
-/// Run `bin args` (ssh in the app; `sh` in tests) with server.sh on stdin and take the token.
 pub async fn run_read(bin: &Path, args: &[OsString], timeout: Duration) -> CommandResult<String> {
     let out = vps::run_capture(bin, args, Some(SERVER_SH.as_bytes().to_vec()), timeout, MAX_OUTPUT).await.map_err(|e| match e {
         CommandError::Timeout { message } => vps_err(VpsErrorCode::Timeout, message),
@@ -155,8 +120,6 @@ pub async fn run_read(bin: &Path, args: &[OsString], timeout: Duration) -> Comma
     }
 }
 
-/// Read the setup token of the Hive5 server on `host` (`[user@]host[:port]`, its key trusted
-/// before), optionally of the install in `dir`.
 pub async fn read_setup_token(host: &str, dir: Option<String>, app_known_hosts: &Path) -> CommandResult<String> {
     let target = Target::parse(host)?;
     let dir = dir.filter(|d| !d.trim().is_empty()).map(|d| validate_dir(&d)).transpose()?;
@@ -165,7 +128,6 @@ pub async fn read_setup_token(host: &str, dir: Option<String>, app_known_hosts: 
     log::info!("ssh: reading the setup token of the Hive5 server on {}", target.display());
     let result = run_read(&bin, &args, READ_TIMEOUT).await;
     match &result {
-        // never the token itself
         Ok(_) => log::info!("ssh: read the setup token of the server on {}", target.display()),
         Err(e) => log::warn!("ssh: reading the setup token on {} failed: {}", target.display(), vps::redact(e.message(), &[])),
     }
@@ -267,8 +229,6 @@ mod tests {
         assert!(!err.message().contains("0123456789abcdef"), "{}", err.message());
     }
 
-    /// The real script through a real `sh`, with a fake `docker` on PATH: the token comes back,
-    /// and the exit codes of server.sh become the error codes.
     #[cfg(unix)]
     #[tokio::test]
     async fn reads_the_token_through_sh() {
@@ -283,7 +243,6 @@ mod tests {
         .unwrap();
         std::fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
-        // `sh -c <script>` stands in for ssh's remote side; the environment is passed through `env`
         let run = |needs: &str| {
             let args: Vec<OsString> = vec![
                 format!("PATH={path}").into(),
@@ -306,13 +265,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// End to end over a real ssh against a throwaway host (scripts/e2e-setup-token-ssh.sh starts
-    /// one and runs this once per scenario): confirm the host key, log in, read the token. Never
-    /// point it at a real server.
-    ///
-    /// HIVE5_E2E_HOST `user@host:port`; HIVE5_E2E_FINGERPRINT the host key to confirm;
-    /// HIVE5_E2E_KNOWN_HOSTS the app's known_hosts file for the test; HIVE5_E2E_DIR the optional
-    /// install directory; HIVE5_E2E_EXPECT `sha256:<hex of the token>` or `error:<code>`.
     #[tokio::test]
     #[ignore = "needs a throwaway SSH host: apps/desktop/src-tauri/scripts/e2e-setup-token-ssh.sh"]
     async fn e2e_reads_the_token_over_ssh() {

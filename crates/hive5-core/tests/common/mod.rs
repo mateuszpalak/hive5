@@ -1,5 +1,3 @@
-//! Integration test harness: runs the real `hive5-core daemon` binary against a fake `claude`.
-
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -24,7 +22,6 @@ pub struct TestDaemon {
     pub fake_log: PathBuf,
     child: Option<Child>,
     extra_config: Value,
-    /// extra environment of the next spawn (e.g. CLAUDE_CONFIG_DIR for the §18 tests)
     pub extra_env: Vec<(String, String)>,
 }
 
@@ -33,7 +30,6 @@ impl TestDaemon {
         Self::start_with(json!({})).await
     }
 
-    /// `extra` is merged into config.json.
     pub async fn start_with(extra: Value) -> Self {
         let dir = tempfile::Builder::new().prefix("hc").tempdir_in("/tmp").unwrap();
         let state = dir.path().join("st");
@@ -54,8 +50,6 @@ impl TestDaemon {
             "workspaceRoots": [self.workspace],
             "claudePath": fake_claude(),
             "agentIdleTimeoutSec": 0,
-            // runner jobs would otherwise get the platform's sandbox (PLQ-554); the fake CLI keeps
-            // its state outside the session's cwd. Sandbox tests set their own `isolation`.
             "isolation": {"sandbox": "none"},
             "env": {"allow": ["FAKE_CLAUDE_STATE", "FAKE_CLAUDE_LOG"], "set": {"FAKE_CLAUDE_STATE": self.fake_state, "FAKE_CLAUDE_LOG": self.fake_log}},
         });
@@ -83,10 +77,8 @@ impl TestDaemon {
             .env_remove("HIVE5_CORE_SOCKET")
             .env_remove("HIVE5_CORE_STATE_DIR")
             .env_remove("HIVE5_CORE_CONFIG")
-            // no cgroup limits unless a test asks for them (extra_env HIVE5_CORE_CGROUP)
             .env("HIVE5_CORE_CGROUP", "off")
             .envs(self.extra_env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-            // herdr discovery stays inside the test dir (never the developer's own herdr)
             .env("XDG_CONFIG_HOME", self.dir.path().join("xdg"))
             .env("XDG_STATE_HOME", self.dir.path().join("st"))
             .env_remove("XDG_RUNTIME_DIR")
@@ -119,7 +111,6 @@ impl TestDaemon {
         Client::connect(&self.socket, "test").await.unwrap()
     }
 
-    /// SIGKILL the daemon (crash).
     pub fn crash(&mut self) {
         if let Some(mut c) = self.child.take() {
             let _ = c.kill();
@@ -127,7 +118,6 @@ impl TestDaemon {
         }
     }
 
-    /// Wait for the daemon process to exit.
     pub async fn wait_exit(&mut self, timeout: Duration) -> Option<i32> {
         let deadline = std::time::Instant::now() + timeout;
         while std::time::Instant::now() < deadline {
@@ -168,13 +158,11 @@ impl Drop for TestDaemon {
     }
 }
 
-/// Subscribe to everything (optionally from a seq) and return the subscription id.
 pub async fn subscribe(c: &mut Client, params: Value) -> String {
     let r = c.call("events.subscribe", params).await.unwrap();
     r["subscriptionId"].as_str().unwrap().to_string()
 }
 
-/// Wait for an `event` notification matching `pred`.
 pub async fn wait_event(c: &mut Client, timeout: Duration, mut pred: impl FnMut(&Value) -> bool) -> Value {
     let fut = async {
         loop {
@@ -187,7 +175,6 @@ pub async fn wait_event(c: &mut Client, timeout: Duration, mut pred: impl FnMut(
     tokio::time::timeout(timeout, fut).await.expect("event within timeout")
 }
 
-/// Collect events until `pred` matches (inclusive).
 pub async fn collect_until(c: &mut Client, timeout: Duration, mut pred: impl FnMut(&Value) -> bool) -> Vec<Value> {
     let mut out = Vec::new();
     let fut = async {
