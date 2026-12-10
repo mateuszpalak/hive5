@@ -41,6 +41,7 @@ export * from './device-review.ts';
 export * from './orca-handoff.ts';
 export * from './attachments.ts';
 export * from './search.ts';
+export * from './schemas/knowledge.ts';
 export * from './a2a.ts';
 export * from './core.ts';
 export * from './team.ts';
