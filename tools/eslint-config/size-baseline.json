@@ -411,7 +411,7 @@
   },
   "apps/web/src/modules/runners/AddVpsDialog.tsx": {
     "functions": {
-      "AddVpsDialog": 262
+      "AddVpsDialog": 219
     }
   },
   "apps/web/src/modules/runners/HerdrLiveView.tsx": {
@@ -421,7 +421,7 @@
   },
   "apps/web/src/modules/runners/HostRunner.tsx": {
     "functions": {
-      "HostRunnerInstall": 252
+      "HostRunnerInstall": 214
     }
   },
   "apps/web/src/modules/runners/ThisDevice.tsx": {
@@ -469,7 +469,7 @@
     "lines": 603
   },
   "packages/contracts/src/runners.ts": {
-    "lines": 740
+    "lines": 739
   },
   "packages/contracts/src/server-messages.en.ts": {
     "lines": 883

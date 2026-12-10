@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Device, DeviceLocalSessions } from '@hive/contracts';
+import { localSessionScreenResponseSchema, type Device, type DeviceLocalSessions } from '@hive/contracts';
 
 const h = vi.hoisted(() => {
   const state = { rex: false, capability: true as boolean | null };
@@ -148,7 +148,7 @@ describe('RexSessionPage', () => {
     respond();
     wrap(<RexSessionPage />);
     expect((await screen.findByTestId('rex-screen')).textContent).toContain('Do you want to proceed?');
-    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions/d1/screen?source=rex&sessionId=rex%3Alocal%3A01a10d99-0c06&lines=200');
+    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions/d1/screen?source=rex&sessionId=rex%3Alocal%3A01a10d99-0c06&lines=200', localSessionScreenResponseSchema);
     expect(screen.getByText('czeka na Ciebie').closest('[data-tone]')?.getAttribute('data-tone')).toBe('waiting');
     expect(screen.getByText('tylko podgląd')).toBeTruthy();
     expect(screen.getByText(/Odpowiedz agentowi w Rex/)).toBeTruthy();
