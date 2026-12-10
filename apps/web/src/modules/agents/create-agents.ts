@@ -1,8 +1,7 @@
-import { agentResponseSchema } from '@hive/contracts';
+import { agentResponseSchema, openDmResponseSchema } from '@hive/contracts';
 import { useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Id } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import { agentKeys, toAgentBody } from './api';
 import { startSetups } from './agent-setup';
@@ -49,7 +48,7 @@ export function useCreateAgents() {
         ),
       ).catch(() => undefined);
       try {
-        const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [{ kind: 'agent', id: created[0]!.id }] });
+        const { channel } = await api.post('/api/chat/dms', { members: [{ kind: 'agent', id: created[0]!.id }] }, openDmResponseSchema);
         void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } });
       } catch {
         void navigate({ to: '/agents/$agentId', params: { agentId: created[0]!.id } });
