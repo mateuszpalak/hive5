@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id } from './domain.ts';
+import type { Id } from './primitives.ts';
 
 export const MODULE_ID_RE = /^[a-z][a-z0-9-]{1,48}$/;
 export const moduleIdSchema = z.string().regex(MODULE_ID_RE, 'module id: lowercase letters, digits and hyphens');

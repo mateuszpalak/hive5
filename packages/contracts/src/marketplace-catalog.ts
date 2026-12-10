@@ -1,4 +1,5 @@
-import type { Id, Installation, IsoDate, JsonObject } from './domain.ts';
+import type { Id, IsoDate, JsonObject } from './primitives.ts';
+import type { Installation } from './marketplace.ts';
 import type { MarketplaceKindV3 } from './channel-templates.ts';
 
 export type CatalogKind = MarketplaceKindV3;

@@ -32,7 +32,7 @@ tasks remove the duplicates; this document says **what** the top bar should pick
 | place | what it holds | cardinality today |
 |---|---|---|
 | `projects` (core, `001_core_init.sql`) | `name`, `slug`, `description`, `settings jsonb`, `archived_at` | org → N projects |
-| `projects.settings` (`ProjectSettings`, `packages/contracts/src/domain.ts`) | `githubRepo`, `defaultBranch`, `linearTeamId`, `linearProjectId`, `sentryProject`; not described in the type but read: `repoPath`, `repoUrl` | **1 repository, 1 Linear team, 1 Linear project, 1 Sentry project** per project |
+| `projects.settings` (`ProjectSettings`, `packages/contracts/src/projects.ts`) | `githubRepo`, `defaultBranch`, `linearTeamId`, `linearProjectId`, `sentryProject`; not described in the type but read: `repoPath`, `repoUrl` | **1 repository, 1 Linear team, 1 Linear project, 1 Sentry project** per project |
 | `task_columns`, `task_counters`, `tasks` (tasks, `400_tasks_init.sql`) | kanban columns, number counter, tasks; index `tasks_board_idx (project_id, status, position)` | **1 board = 1 project** (columns and numbering per project) |
 | `chat_channels.project_id` | a channel can belong to a project (`ON DELETE SET NULL`) | channel → 0..1 project |
 | `workflows.project_id`, `workflow_runs.project_id`, `workflow_gate_rules.project_id` | workflows and gate rules per org / project | 0..1 project |

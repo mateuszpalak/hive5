@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Actor, Id, IsoDate } from './domain.ts';
+import type { Actor } from './identity.ts';
+import type { Id, IsoDate } from './primitives.ts';
 import type { ApiErrorCode } from './api-errors.ts';
 
 export const CANVAS_MAX_BYTES = 256 * 1024;

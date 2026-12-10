@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { IsoDate, UserSettings } from './domain.ts';
+import type { IsoDate } from './primitives.ts';
+import type { UserSettings } from './user-settings.ts';
 
 export const ONBOARDING_FLOW_VERSION = 1;
 
