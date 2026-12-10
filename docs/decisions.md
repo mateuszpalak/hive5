@@ -2719,3 +2719,39 @@ follows in code and product), **links**.
   devices (a running daemon with a higher version would otherwise be reused). Tests that pinned old
   plugin versions test 0.1.0 and its English texts.
 - **Links:** PLQ-642, D37, D45, D77.
+
+## D91 (2026-12-10) Code carries no comments; it describes itself
+
+- **Context:** PLQ-644, the owner (2026-12-10): comments are not needed, the code has to describe
+  itself. A first pass (#327) removed noise comments; this removes the rest, before the PLQ-643
+  refactor.
+- **Decision:**
+  - **No comments** in TypeScript / JavaScript, Rust (including `///` and `//!` doc comments), CSS,
+    shell scripts, YAML and TOML. What a comment said goes into a name, a type, a named constant or
+    a test; a reason that has to stay (security, a decision) goes into one line of the module
+    README or the docs and cites the decision (`Dn`).
+  - **Allowed kinds**, nothing else: licence and attribution notices (AGENTS.md §8); tool
+    directives (`eslint-disable…` with its reason, `/* global … */`, `@ts-expect-error`,
+    triple-slash references, shebangs, `prettier-ignore`, `# shellcheck disable=…`, Rust
+    `// SAFETY:` comments that clippy `undocumented_unsafe_blocks` requires, the `# vX` version note
+    Dependabot keeps next to a pinned action SHA); Rust doc comments that are product output: the
+    descriptions in the published JSON Schema / OpenRPC of the runner protocol (items deriving
+    `JsonSchema`) and the `hive5-core --help` text (clap `Parser` / `Args` / `Subcommand` /
+    `ValueEnum`).
+  - **Out of scope:** applied SQL migrations (checksummed), Markdown, catalog content (prompts are
+    content), HTML, generated files (`apps/web/src/platform/bindings.ts`), ignore files,
+    Dockerfile and PKGBUILD.
+  - **Enforced** by `npm run check:comments` (`scripts/check-comments.ts`, part of `npm run check`):
+    it parses TS/JS with the TypeScript API and lexes Rust, CSS, shell, YAML and TOML, and fails on
+    any comment outside the allowed kinds; `node scripts/check-comments.ts --fix` removes them.
+    Rust is covered by the same script, so no separate clippy lint.
+  - **Empty `catch {}`** is allowed by ESLint (`no-empty` with `allowEmptyCatch`): it says "ignored on
+    purpose" without a comment.
+  - **Decision traceability:** `docs/decision-map.md` lists which files implement which decision
+    (generated from the removed comments that cited one); the removed comments stay in the git
+    history of the PLQ-644 change.
+- **Consequences:** the desktop bindings (`apps/web/src/platform/bindings.ts`) are regenerated
+  without the JSDoc that came from Rust doc comments. Shell scripts whose `--help` printed their
+  header comment print the same text from a `print_help` heredoc. The code plugins' files changed
+  and their `manifest.sha256` was recomputed (pre-release, D90).
+- **Links:** PLQ-644, PLQ-643, #327, D90.

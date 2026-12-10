@@ -1,0 +1,708 @@
+# Decision map
+
+Which files implement which owner decision (`docs/decisions.md`). Generated once by PLQ-644 (D91)
+from the code comments that cited a decision before comments were removed; the comments themselves
+are in the git history of that change. Keep it current by hand: when a change implements or moves
+a decision, add or move the path here.
+
+## D5: Agent safeguards: an agent never replaces a required human approval
+
+- `apps/server/src/modules/agents/`: `approvals.ts`, `autonomy.ts`, `limit-routes.ts`, `permission-rules.ts`, `refuse-and-continue.ts`
+- `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `refuse-and-continue.test.ts`
+- `apps/server/src/modules/automations/`: `engine.ts`, `run-where.test.ts`
+- `apps/server/src/modules/runners/`: `orca-handoff.ts`
+- `apps/server/src/modules/workflows/`: `decide-and-report.test.ts`, `draft.ts`, `engine.ts`, `executors.ts`, `routes.ts`, `run-where.test.ts`
+- `crates/hive5-core/src/workspace/`: `orca_handoff.rs`
+- `packages/contracts/src/`: `agent-decisions.ts`, `agent-network.ts`, `tool-refusals.ts`, `workflow-draft.ts`
+
+## D7: Workflow gates are decided only on their run page
+
+- `apps/server/src/modules/workflows/`: `draft.ts`, `engine.ts`, `graph.ts`, `revision.ts`, `routes.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`, `domain.ts`, `workflow-draft.ts`
+
+## D9: Shared agent, the caller pays; no silent fallback
+
+- `apps/server/src/modules/agents/`: `access.ts`, `continue-run.ts`, `decision-changes.ts`, `diff-comments.ts`, `flow-budget.ts`, `index.ts`, `providers.ts`, `refuse-and-continue.ts`, `reviews.ts`, `runner-choice.ts`, `runner.ts`
+- `apps/server/src/modules/agents/test/`: `active-runs.test.ts`, `device-routing.test.ts`, `refuse-and-continue.test.ts`
+- `apps/server/src/modules/runners/`: `index.ts`, `orca-handoff.ts`
+- `apps/server/src/modules/team/`: `modules-off.test.ts`, `service.ts`
+- `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`
+- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `agent-decisions.tsx`, `continue-run.tsx`, `start-flow.tsx`
+- `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
+- `apps/web/src/modules/workflows/`: `DescribeWorkflowDialog.tsx`, `RunPage.tsx`
+- `crates/hive5-core/src/workspace/`: `orca_handoff.rs`
+- `packages/contracts/src/`: `agent-decisions.ts`, `api-responses.ts`, `code-review.ts`, `domain.ts`, `run-continue.ts`, `run-runner.ts`, `run-where.ts`, `runners.ts`, `services.ts`, `tool-refusals.ts`, `workflow-draft.ts`
+- `scripts/`: `e2e-smoke.ts`
+
+## D10: Agent memory: new entries shared, old ones private to the owner
+
+- `apps/server/src/modules/agents/`: `tools.ts`
+- `apps/server/src/modules/agents/test/`: `v3.test.ts`
+
+## D11: DM privacy: admins see usage and cost, never content
+
+- `apps/server/src/modules/agents/`: `access.ts`, `continue-run.ts`, `conversation-erase.ts`, `decide-and-report.ts`, `decision-changes.ts`, `decision-report.ts`, `refuse-and-continue.ts`, `reviews.ts`, `routes.ts`, `run-shares.ts`, `runner.ts`
+- `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `conversation-delete.test.ts`, `decision-inbox.test.ts`, `diff-comments.test.ts`, `private-retention.test.ts`, `refuse-and-continue.test.ts`, `reviews.test.ts`, `run-shares.test.ts`
+- `apps/server/src/modules/chat/`: `conversations.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`
+- `apps/web/src/modules/agents/`: `agent-decisions.tsx`, `run-share.tsx`
+- `apps/web/src/modules/chat/panel/`: `ConversationMembers.tsx`
+- `apps/web/src/modules/runners/`: `DevicesPanel.tsx`
+- `crates/hive5-core/src/`: `protocol.rs`
+- `crates/hive5-core/src/runner/`: `client.rs`, `outbox.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `packages/contracts/src/`: `agent-decisions.ts`, `core-contract.ts`, `run-shares.ts`, `runners.ts`, `services.ts`
+
+## D12: herdr integration, opt-in per device, both directions
+
+- `apps/server/src/modules/runners/test/`: `runners-herdr-experimental.test.ts`, `runners-orca.test.ts`
+- `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`
+- `crates/hive5-core/src/workspace/`: `mod.rs`
+- `packages/contracts/src/`: `features.ts`, `runners.ts`
+
+## D14: A mentioned agent answers a DM as a guest; DM membership is identity
+
+- `apps/server/src/modules/chat/`: `conversations.ts`
+- `apps/web/src/modules/chat/`: `ChannelView.tsx`, `format.ts`
+- `apps/web/src/modules/chat/panel/`: `ConversationMembers.tsx`
+
+## D15: Design: state in a chip, amber only for "waiting on a person", three control heights
+
+- `apps/server/src/modules/agents/`: `decision-report.ts`
+- `apps/server/src/modules/agents/test/`: `decision-inbox.test.ts`
+- `apps/server/src/modules/dashboard/`: `inbox-sources.ts`
+- `apps/server/src/modules/workflows/`: `run-where.test.ts`
+- `apps/web/src/app/`: `DeviceWait.tsx`
+- `apps/web/src/app/first-run/`: `LocalStep.tsx`
+- `apps/web/src/app/review-findings/`: `ReviewFindingsPanel.tsx`
+- `apps/web/src/modules/agents/`: `ActivityView.tsx`, `AgentPage.tsx`, `RunPage.tsx`, `RunWhere.tsx`, `agent-decisions.tsx`, `network.tsx`
+- `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `AutomationEditor.tsx`
+- `apps/web/src/modules/canvas/`: `ChannelCanvas.tsx`
+- `apps/web/src/modules/dashboard/`: `AgentsWidget.tsx`, `CountersWidget.tsx`, `DecisionsWidget.tsx`, `InboxView.tsx`, `LocalSessions.tsx`
+- `apps/web/src/modules/knowledge/`: `SemanticSettingsPanel.tsx`
+- `apps/web/src/modules/marketplace/`: `ContentView.tsx`, `MarketplacePage.tsx`
+- `apps/web/src/modules/runners/`: `OrcaHandoffPanel.tsx`, `ProviderLogin.tsx`, `herdr-live.ts`
+- `apps/web/src/modules/workflows/`: `LongFlowSettings.tsx`, `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `meta.ts`, `run-status-badge.test.tsx`
+- `apps/web/src/ui/`: `AvatarStack.tsx`
+- `packages/contracts/src/`: `domain.ts`, `run-where.ts`
+
+## D16: Lessons: owner → shared, anyone else → suggestion
+
+- `apps/server/src/modules/agents/`: `tools.ts`
+- `apps/server/src/modules/agents/test/`: `v3.test.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`
+
+## D17: Tool approvals in chat: who decides, what others see, hold-to-confirm
+
+- `apps/server/src/modules/agents/`: `approvals.ts`
+- `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`
+- `apps/server/src/modules/workflows/`: `draft.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`, `workflow-draft.ts`
+
+## D18: Channel router without @mention is opt-in, off by default
+
+- `crates/hive5-core/src/`: `judge.rs`
+
+## D19: Limit pause at 95 % and the agent chain brake
+
+- `apps/server/src/modules/agents/`: `decision-report.ts`, `flow-budget.ts`, `window-share.ts`
+- `apps/server/src/modules/agents/test/`: `flow-budget.test.ts`
+- `apps/web/src/app/`: `DecideAndReport.tsx`
+- `apps/web/src/modules/agents/`: `flow-budget.tsx`
+- `packages/contracts/src/`: `agent-decisions.ts`, `services.ts`
+
+## D23: Desktop updates are served through the Hive5 server proxy
+
+- `.github/workflows/`: `release.yml`
+- `apps/desktop/src-tauri/src/`: `updates.rs`
+- `apps/web/src/platform/`: `index.ts`
+
+## D24: Closed error codes on the wire (HTTP API and Hive5 Core)
+
+- `apps/server/src/modules/runners/`: `tailscale-routes.ts`
+- `apps/server/src/modules/workflows/`: `draft.ts`
+
+## D25: "Always allow…": permission rules from a tool approval
+
+- `apps/server/src/modules/agents/`: `autonomy.ts`, `stop-rules.ts`
+- `packages/contracts/src/`: `autonomy.ts`
+- `scripts/`: `e2e-smoke.ts`
+
+## D27: Typed Tauri commands; no generic daemon passthrough from the webview
+
+- `apps/desktop/src-tauri/src/`: `vps.rs`
+
+## D28: Agent results are reviewed by version; commit only after acceptance
+
+- `apps/server/src/modules/agents/`: `continue-run.ts`, `decide-and-report.ts`, `decision-changes.ts`, `repo.ts`, `reviews.ts`, `runner.ts`
+- `apps/server/src/modules/agents/test/`: `device-reviews.test.ts`, `diff-comments.test.ts`
+- `apps/web/src/app/review-findings/`: `ReviewFindingsPanel.tsx`
+- `apps/web/src/modules/agents/`: `continue-run.tsx`
+- `apps/web/src/modules/agents/review/`: `CodeReview.tsx`, `ResultReviewPanel.tsx`, `code-review.test.tsx`
+- `apps/web/src/modules/workflows/`: `RunPage.tsx`
+- `crates/hive5-core/src/`: `review_git.rs`
+- `crates/hive5-core/src/runner/`: `client.rs`
+- `packages/contracts/src/`: `agent-decisions.ts`, `code-review-view.ts`, `device-review.ts`, `diff-comments.ts`, `domain.ts`, `result-review.ts`, `run-continue.ts`
+
+## D29: Codex is the second agent provider, driven by `codex app-server`
+
+- `apps/server/src/modules/agents/`: `chain-brake.ts`
+
+## D30: Decision requests and scoped decision tokens
+
+- `apps/server/src/modules/agents/`: `decision-changes.ts`
+- `scripts/`: `e2e-smoke.ts`
+
+## D31: Restarts wait for "Continue"; Claude Code CLI conversations are imported read-only
+
+- `packages/contracts/src/`: `agent-decisions.ts`
+
+## D32: Autonomy levels Ask / Auto / Full with scoped overrides; stops always win
+
+- `apps/server/src/modules/agents/`: `autonomy.ts`
+- `apps/web/src/modules/agents/`: `agent-decisions.tsx`
+- `packages/contracts/src/`: `agent-decisions.ts`, `autonomy.ts`
+- `scripts/`: `e2e-smoke.ts`
+
+## D33: Stop rules: dangerous commands always wait for a person
+
+- `apps/server/src/modules/agents/`: `refuse-and-continue.ts`
+- `crates/hive5-core/src/agent/`: `codex.rs`
+- `packages/contracts/src/`: `agent-decisions.ts`, `tool-refusals.ts`
+- `plugins/codex/0.1.0/`: `session.ts`
+- `scripts/`: `e2e-smoke.ts`
+
+## D34: Line comments reach the agent through the composer
+
+- `packages/contracts/src/`: `agent-decisions.ts`
+
+## D35: "Plan first": read-only until a person approves the plan
+
+- `apps/server/src/modules/agents/`: `dashboard.ts`, `decision-changes.ts`, `decision-report.ts`, `plan-routes.ts`, `plan-tools.ts`, `plans.ts`
+- `apps/server/src/modules/agents/test/`: `plan-first.test.ts`
+- `apps/web/src/app/`: `DecideAndReport.tsx`
+- `apps/web/src/modules/agents/`: `plan-first.tsx`
+- `packages/contracts/src/`: `agent-decisions.ts`, `permission-rules.ts`, `plan-first.ts`
+- `scripts/`: `e2e-smoke.ts`
+
+## D36: Project model: project = product, boards = streams of work, 0..N repositories
+
+- `apps/server/src/core/`: `identity.ts`, `project-repos.ts`
+- `apps/server/src/modules/agents/`: `permission-rules.ts`, `prompt.ts`, `repo-routing.ts`, `runner.ts`, `tools.ts`, `types.ts`, `workspace.ts`, `worktree-cleanup.ts`
+- `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `repo-routing.test.ts`
+- `apps/server/src/modules/automations/`: `engine.ts`, `integrations.ts`, `service.ts`
+- `apps/server/src/modules/chat/`: `actions.ts`, `routes.ts`
+- `apps/server/src/modules/knowledge/`: `index.ts`, `routes.ts`
+- `apps/server/src/modules/knowledge/code/`: `code.test.ts`, `git.ts`, `index.ts`
+- `apps/server/src/modules/runners/test/`: `runners-repo-paths.test.ts`
+- `apps/server/src/modules/tasks/`: `board.ts`, `boards.test.ts`, `linear-bridge.ts`, `linear-routing.ts`, `linear.test.ts`, `repos.test.ts`, `service.ts`
+- `apps/server/src/modules/workflows/`: `gate-rules.ts`, `gates.ts`, `types.ts`
+- `apps/server/test/`: `code-index-per-repo-migration.test.ts`, `dashboard-project-migration.test.ts`, `linear-boards-migration.test.ts`, `permission-rules-repo-migration.test.ts`, `project-repos.test.ts`, `repo-sentry-migration.test.ts`
+- `apps/web/src/app/`: `EditProjectDialog.tsx`, `PickProjectState.tsx`, `ProjectRepos.tsx`, `project-repos.ts`, `project-scope.tsx`, `use-project-repos.ts`
+- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `composer-context.tsx`, `permission-rules.tsx`
+- `apps/web/src/modules/automations/`: `IntegrationsPanel.tsx`
+- `apps/web/src/modules/chat/`: `types.ts`
+- `apps/web/src/modules/chat/dialogs/`: `CreateTaskDialog.tsx`, `task-board.ts`
+- `apps/web/src/modules/knowledge/`: `RulesPage.tsx`
+- `apps/web/src/modules/runners/`: `ThisDevice.tsx`, `api.ts`, `repo-paths.ts`
+- `apps/web/src/modules/tasks/`: `Sidebar.tsx`, `TaskDrawer.tsx`, `TasksPage.tsx`, `api.ts`, `boards.tsx`, `dialogs.tsx`, `logic.ts`, `module.tsx`, `project-context.test.tsx`, `repos.tsx`, `types.ts`, `view.ts`
+- `crates/hive5-core/src/runner/`: `client.rs`, `mod.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `packages/contracts/src/`: `core.ts`, `dashboard.ts`, `domain.ts`, `events.ts`, `gates.ts`, `modules.ts`, `permission-rules.ts`, `repo-routing.ts`, `runners.ts`, `search.ts`, `server-contract.ts`, `services.ts`, `worktree-cleanup.ts`
+- `packages/hive5-core-client/src/`: `protocol.ts`
+- `plugins/linear/0.1.0/`: `mapping.ts`
+
+## D38: herdr sessions are interactive in Hive5: live view and the owner's typing
+
+- `apps/server/src/modules/runners/`: `index.ts`, `live.ts`
+- `apps/server/src/modules/runners/test/`: `runners-herdr-live-lease.test.ts`, `runners-herdr-live.test.ts`, `runners-orca.test.ts`, `runners-rex.test.ts`
+- `apps/web/src/modules/runners/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `rex.ts`
+- `crates/hive5-core/src/`: `daemon.rs`
+- `crates/hive5-core/src/workspace/`: `herdr_live.rs`, `orca.rs`, `orca_live.rs`, `rex.rs`
+- `crates/hive5-core/tests/`: `herdr.rs`, `orca.rs`, `runner.rs`
+- `packages/contracts/src/`: `runners.ts`, `server-contract.ts`
+- `packages/hive5-core-client/src/`: `protocol.ts`
+
+## D40: The chain brake's 15 % rule counts the window of the agent's provider
+
+- `apps/server/src/modules/agents/`: `flow-budget.ts`, `window-share.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`
+
+## D41: Org invites from Settings; removed members stay out
+
+- `apps/server/src/core/auth/`: `routes.ts`
+
+## D42: The app speaks English and Polish; English is the base and default
+
+- `apps/desktop/src-tauri/src/`: `error.rs`, `i18n.rs`
+- `apps/server/src/`: `sdk.ts`
+- `apps/server/src/core/`: `errors.ts`, `identity.ts`
+- `apps/server/src/modules/agents/`: `activity.ts`, `chain-brake.ts`, `flow-budget.ts`, `learning.ts`, `prompt.ts`, `runner.ts`, `worktree-cleanup.ts`
+- `apps/server/src/modules/automations/`: `engine.ts`
+- `apps/server/src/modules/chat/`: `actions.ts`, `dashboard.ts`, `reminders.ts`, `service.ts`
+- `apps/server/src/modules/dashboard/`: `locale.ts`
+- `apps/server/src/modules/tasks/`: `board.ts`, `index.ts`, `service.ts`
+- `apps/server/src/modules/team/`: `index.ts`, `service.ts`, `team.test.ts`
+- `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `executors.ts`
+- `apps/server/test/`: `cards-i18n.test.ts`, `server-messages.test.ts`
+- `apps/web/src/`: `shell.ts`
+- `apps/web/src/lib/`: `api-errors.test.ts`, `api-errors.ts`, `api.ts`, `query.ts`, `server.messages.ts`
+- `apps/web/src/modules/agents/`: `format.ts`
+- `apps/web/src/platform/`: `index.ts`
+- `packages/contracts/src/`: `agents-v3.ts`, `api.ts`, `dashboard.ts`, `inbox.ts`, `server-messages.en.ts`, `server-messages.pl.ts`, `server-messages.ts`
+
+## D44: One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons
+
+- `apps/web/src/`: `module-api.ts`
+- `apps/web/src/app/`: `Shell.tsx`, `Sidebar.tsx`
+
+## D45: Polish: an agent is not a person, the plural is "agenty"
+
+- `apps/landing/src/i18n/`: `pl.ts`
+
+## D46: The herdr integration is experimental: opt-in in Settings → Experimental, off by default
+
+- `apps/server/src/modules/runners/`: `index.ts`
+- `apps/server/src/modules/runners/test/`: `runners-herdr-experimental.test.ts`, `runners-herdr-live-lease.test.ts`, `runners-herdr-live.test.ts`, `runners-herdr.test.ts`
+- `apps/server/test/`: `features.test.ts`
+- `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
+- `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `DevicesPanel.tsx`, `HerdrLivePage.tsx`, `herdr-gate.test.tsx`, `herdr-live.ts`
+- `crates/hive5-core/src/workspace/`: `herdr.rs`, `mod.rs`
+- `packages/contracts/src/`: `features.ts`, `runners.ts`
+
+## D48: Runners on a VPS: one-time admin tokens, the device belongs to the admin
+
+- `apps/desktop/src-tauri/src/`: `ipc.rs`
+- `apps/server/src/modules/runners/`: `host-runner.ts`
+- `packages/contracts/src/`: `runner-install.ts`, `runners.ts`
+
+## D49: Landing page languages are separate URLs, no automatic language redirect
+
+- `apps/landing/`: `build.ts`
+
+## D50: First run: connect, run locally or on a VPS; first admin by e-mail + password with a one-time setup token
+
+- `apps/server/src/`: `app.ts`
+- `apps/server/src/core/`: `config.ts`, `identity.ts`
+- `apps/server/src/core/auth/`: `passwords.ts`, `routes.ts`, `setup.ts`
+- `apps/server/src/modules/runners/`: `host-runner.ts`
+- `apps/server/test/`: `setup-password.test.ts`
+- `apps/web/src/app/`: `FirstRunPage.tsx`, `LoginPage.tsx`
+- `apps/web/src/app/first-run/`: `AdminSetupForm.tsx`, `ChoiceStep.tsx`, `PasswordLoginForm.tsx`, `first-run.test.tsx`, `messages.ts`
+- `apps/web/src/lib/`: `auth.ts`
+- `packages/contracts/src/`: `api-errors.ts`, `api.ts`
+
+## D51: Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys
+
+- `apps/server/src/modules/runners/`: `index.ts`, `tailscale-routes.ts`, `tailscale.ts`
+- `apps/server/src/modules/runners/test/`: `runners-tailscale-marketplace.test.ts`, `runners-tailscale.test.ts`
+- `apps/web/src/modules/runners/`: `TailscaleSettings.tsx`, `module.tsx`, `vps-api.ts`
+- `packages/contracts/src/`: `api-errors.ts`, `marketplace-permissions.ts`, `server-contract.ts`, `tailscale.ts`
+
+## D52: Code review with another model than the author: "different from the author" rule, per-provider limits, one payer
+
+- `apps/server/src/modules/agents/`: `repo.ts`, `reviews.ts`, `routes.ts`, `runner.ts`, `service.ts`, `types.ts`
+- `apps/server/src/modules/agents/test/`: `device-reviews.test.ts`, `reviews.test.ts`
+- `apps/server/src/modules/workflows/`: `engine.ts`, `executors.ts`, `graph.ts`, `multi-review.ts`, `routes.ts`
+- `apps/web/src/`: `shell.ts`
+- `apps/web/src/app/review-findings/`: `ReviewFindingsPanel.tsx`, `messages.ts`, `review-findings.test.tsx`
+- `apps/web/src/modules/agents/`: `ReviewModelField.tsx`, `RunPage.tsx`, `module.tsx`, `review-model.test.tsx`, `types.ts`
+- `apps/web/src/modules/agents/review/`: `CodeReview.tsx`, `ResultReviewPanel.tsx`, `code-review.test.tsx`
+- `apps/web/src/modules/workflows/`: `ConfigPanel.tsx`, `RunPage.tsx`
+- `crates/hive5-core/src/`: `judge.rs`, `review_git.rs`
+- `packages/contracts/src/`: `agents-v3.ts`, `code-review-merge.test.ts`, `code-review-merge.ts`, `code-review-view.test.ts`, `code-review-view.ts`, `code-review.test.ts`, `code-review.ts`, `device-review.ts`, `domain.ts`, `result-review.ts`, `services.ts`
+
+## D53: Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later
+
+- `apps/server/src/modules/agents/`: `egress.ts`, `index.ts`, `routes.ts`, `runner.ts`
+- `apps/server/src/modules/agents/test/`: `agents.test.ts`, `core-runtime.test.ts`, `egress.test.ts`
+- `apps/server/src/modules/runners/`: `index.ts`, `repo.ts`
+- `apps/server/src/modules/runners/test/`: `runners-sandbox.test.ts`
+- `apps/web/src/app/`: `module-provided.tsx`
+- `apps/web/src/modules/agents/`: `RunWhere.tsx`, `ServerSandbox.tsx`, `egress.tsx`, `module.tsx`
+- `apps/web/src/modules/runners/`: `SandboxSettings.tsx`, `api.ts`, `sandbox.messages.ts`, `sandbox.test.tsx`, `sandbox.ts`
+- `crates/hive5-core/src/`: `config.rs`, `seatbelt.rs`, `seccomp.rs`
+- `crates/hive5-core/src/egress/`: `mod.rs`
+- `crates/hive5-core/src/runner/`: `client.rs`, `sandbox.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `packages/contracts/src/`: `device-sandbox.test.ts`, `egress.ts`, `modules.ts`, `run-runner.ts`, `runners.ts`, `server-contract.ts`
+
+## D54: External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default
+
+- `apps/server/src/modules/runners/`: `hub.ts`, `index.ts`, `orca-handoff.ts`
+- `apps/server/src/modules/runners/test/`: `runners-orca-handoff.test.ts`, `runners-orca.test.ts`, `runners-rex.test.ts`
+- `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
+- `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `DevicesPanel.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `module.tsx`, `orca-handoff.messages.ts`, `orca-handoff.test.tsx`, `orca.test.tsx`, `orca.ts`, `rex.test.tsx`, `rex.ts`
+- `apps/web/src/modules/tasks/`: `comment-body.test.tsx`
+- `crates/hive5-core/src/runner/`: `client.rs`
+- `crates/hive5-core/src/workspace/`: `mod.rs`, `orca.rs`, `orca_handoff.rs`, `orca_live.rs`, `rex.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `packages/contracts/src/`: `features.ts`, `orca-handoff.test.ts`, `orca-handoff.ts`, `runners.ts`, `server-contract.ts`
+
+## D55: Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin
+
+- `apps/server/src/core/`: `server-mode.ts`
+- `apps/web/src/modules/agents/`: `network.tsx`
+
+## D57: "Decide and report" for very long flows: the agent picks its recommended option, people review and change it on a click
+
+- `apps/server/src/modules/agents/`: `approvals.ts`, `decide-and-report.ts`, `decision-changes.ts`, `decision-report.ts`, `flow-budget.ts`, `index.ts`, `limit-routes.ts`, `prompt.ts`, `refuse-and-continue.ts`, `routes.ts`, `runner.ts`, `service.ts`, `tools.ts`, `types.ts`, `window-share.ts`
+- `apps/server/src/modules/agents/test/`: `decide-and-report.test.ts`, `decide-tools.test.ts`, `decision-changes.test.ts`, `decision-inbox.test.ts`, `device-reviews.test.ts`, `flow-budget.test.ts`, `refuse-and-continue.test.ts`
+- `apps/server/src/modules/workflows/`: `decide-and-report.test.ts`, `draft.ts`, `engine.ts`, `executors.ts`, `graph.ts`, `index.ts`, `long-flow.test.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`, `service.ts`, `store.ts`, `types.ts`
+- `apps/web/src/`: `module-api.ts`, `shell.ts`
+- `apps/web/src/app/`: `DecideAndReport.tsx`, `decide-and-report.messages.ts`, `decide-and-report.test.tsx`
+- `apps/web/src/app/notice-island/`: `store.ts`
+- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `RunPage.tsx`, `agent-decisions.tsx`, `decisions.messages.ts`, `flow-budget.messages.ts`, `flow-budget.tsx`, `limit-guard.tsx`, `module.tsx`, `start-flow.messages.ts`, `start-flow.tsx`, `tool-refusals.tsx`
+- `apps/web/src/modules/dashboard/`: `CountersWidget.tsx`, `InboxView.tsx`, `inbox-logic.ts`, `logic.ts`
+- `apps/web/src/modules/workflows/`: `ConfigPanel.tsx`, `DecisionBox.tsx`, `LongFlowSettings.tsx`, `RunPage.tsx`, `StartRunDialog.tsx`, `WorkflowEditor.tsx`, `api.ts`, `decide-and-report.test.tsx`, `graph-utils.ts`
+- `crates/hive5-core/src/`: `review_git.rs`
+- `packages/contracts/src/`: `agent-decisions.ts`, `api-errors.ts`, `dashboard.ts`, `device-review.ts`, `domain.ts`, `events.ts`, `flow-budget.test.ts`, `inbox.ts`, `limit-guard.ts`, `server-contract.ts`, `services.ts`, `tool-refusals.ts`
+- `scripts/`: `e2e-smoke.ts`
+
+## D58: Merging a pull request and pushing to the default branch are stop rules
+
+- `apps/server/src/modules/agents/`: `refuse-and-continue.ts`, `stop-rules.ts`
+- `packages/contracts/src/`: `permission-rules.ts`, `tool-refusals.ts`
+
+## D59: The sidebar lists only sections; a section's sub-pages and views are tabs on its screen (Chat and Tasks keep their entity lists)
+
+- `apps/web/src/`: `module-api.ts`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `Shell.tsx`, `Sidebar.tsx`, `shell-fixes.test.ts`
+- `apps/web/src/app/support/`: `SupportPage.tsx`
+- `apps/web/src/modules/agents/`: `AgentGroups.tsx`, `tabs.tsx`
+- `apps/web/src/modules/automations/`: `AutomationsPage.tsx`, `views.ts`
+- `apps/web/src/modules/dashboard/`: `DashboardPage.tsx`, `LimitsWidget.tsx`, `tab.ts`
+- `apps/web/src/modules/files/`: `FilesPage.tsx`, `files.test.tsx`, `tabs.tsx`
+- `apps/web/src/modules/knowledge/`: `DocsPage.tsx`, `components.tsx`, `tree.tsx`
+- `apps/web/src/modules/marketplace/`: `tabs.tsx`
+- `apps/web/src/modules/team/`: `TeamLimitsLink.tsx`, `module.tsx`
+- `apps/web/src/ui/`: `NavTabs.tsx`
+
+## D60: Agents run only on the payer's own runners; the server coordinates and syncs
+
+- `/`: `docker-compose.yml`
+- `apps/desktop/src-tauri/src/`: `core.rs`
+- `apps/landing/public/`: `compose.yml`
+- `apps/server/src/`: `sdk.ts`
+- `apps/server/src/core/`: `config.ts`, `server-mode.ts`
+- `apps/server/src/modules/agents/`: `continue-run.ts`, `decision-changes.ts`, `index.ts`, `providers.ts`, `quick-judge.ts`, `repo.ts`, `review-git.ts`, `reviews.ts`, `routes.ts`, `runner-choice.ts`, `runner.ts`, `types.ts`
+- `apps/server/src/modules/agents/test/`: `continue-run.test.ts`, `core-runtime.test.ts`, `device-reviews.test.ts`, `device-routing.test.ts`, `egress.test.ts`, `provider-logins.test.ts`, `quick-judge-device.test.ts`, `quick-judge.test.ts`, `runner-choice.test.ts`, `runners.test.ts`, `server-runtime-off.test.ts`
+- `apps/server/src/modules/automations/`: `automations.test.ts`, `engine.ts`, `index.ts`, `provenance.test.ts`, `provenance.ts`, `repo.ts`, `run-where.test.ts`, `schemas.ts`, `service.ts`, `types.ts`
+- `apps/server/src/modules/chat/`: `agent-runner.ts`, `index.ts`, `routes.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `index.ts`, `repo.ts`
+- `apps/server/src/modules/runners/test/`: `runners-provider-login.test.ts`
+- `apps/server/src/modules/team/`: `service.ts`
+- `apps/server/src/modules/workflows/`: `decide-and-report.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `executors.ts`, `gates.test.ts`, `index.ts`, `modules-off.test.ts`, `routes.ts`, `run-where.test.ts`, `service.ts`, `store.ts`
+- `apps/server/test/`: `fake-runners.ts`, `helpers.ts`
+- `apps/web/src/`: `module-api.ts`, `shell.ts`
+- `apps/web/src/app/`: `DeviceWait.tsx`, `LoginPage.tsx`, `devices.messages.ts`, `module-provided.tsx`, `offer-host-runner.ts`
+- `apps/web/src/app/first-run/`: `VpsStep.tsx`
+- `apps/web/src/app/onboarding/`: `steps.ts`
+- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `AgentPage.tsx`, `AiAccountsPanel.tsx`, `OnboardingAiStep.tsx`, `RunPage.tsx`, `RunWhere.tsx`, `ServerSandbox.tsx`, `WorkBlock.tsx`, `ai-accounts.test.tsx`, `api.ts`, `composer-context.tsx`, `continue-run.tsx`, `module.tsx`, `network.tsx`, `profile.messages.ts`, `server-mode.test.tsx`
+- `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `AutomationEditor.tsx`, `logic.ts`, `types.ts`
+- `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
+- `apps/web/src/modules/dashboard/`: `DashboardPage.tsx`, `LimitsWidget.test.tsx`, `LimitsWidget.tsx`
+- `apps/web/src/modules/runners/`: `AddDevice.tsx`, `DevicesPanel.tsx`, `HostRunner.tsx`, `ProviderLogin.tsx`, `RunnerSelect.tsx`, `add-device.messages.ts`, `add-vps.ts`, `api.ts`, `host-runner.messages.ts`, `module.tsx`, `runner-select.test.tsx`
+- `apps/web/src/modules/workflows/`: `RunPage.tsx`, `RunWhereSettings.tsx`, `RunsList.tsx`, `WorkflowEditor.tsx`, `api.ts`, `graph-utils.ts`, `meta.ts`, `run-status-badge.test.tsx`
+- `crates/hive5-core/src/`: `judge.rs`, `provider_login.rs`, `provider_status.rs`, `review_git.rs`
+- `crates/hive5-core/src/runner/`: `client.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `deploy/`: `compose.yml`
+- `docker/`: `hive-entrypoint.sh`
+- `packages/contracts/src/`: `agent-network.ts`, `api-errors.ts`, `api-responses.ts`, `device-review.ts`, `domain.ts`, `modules.ts`, `payer.ts`, `quick-judge.ts`, `run-continue.ts`, `run-runner.ts`, `run-where.ts`, `runners.ts`, `server-messages.en.ts`, `server-messages.pl.ts`, `services.ts`, `team.ts`
+- `scripts/`: `e2e-smoke.ts`
+
+## D61: No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel
+
+- `apps/web/src/`: `module-api.ts`
+- `apps/web/src/app/`: `Shell.tsx`, `command-palette.test.tsx`, `top-bar-slots.tsx`
+- `apps/web/src/app/profile/`: `PersonProfile.tsx`
+- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `AgentProfileSlot.tsx`, `module.tsx`
+- `apps/web/src/modules/automations/`: `AutomationDetail.tsx`
+- `apps/web/src/modules/chat/`: `ChannelView.tsx`, `header-menu.tsx`, `profile-panel.ts`
+- `apps/web/src/modules/chat/components/`: `ChatProfileDialog.tsx`, `ProfileLink.tsx`
+- `apps/web/src/modules/chat/panel/`: `ChannelOptions.tsx`, `fields.tsx`
+- `apps/web/src/modules/chat/people/`: `PeoplePage.tsx`
+- `apps/web/src/modules/dashboard/`: `CustomizePanel.tsx`, `DashboardPage.tsx`
+- `apps/web/src/modules/knowledge/`: `DocDetails.tsx`, `DocPage.tsx`
+- `apps/web/src/modules/marketplace/`: `ItemPage.tsx`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `TasksPage.tsx`
+- `apps/web/src/modules/workflows/`: `RunPage.tsx`, `WorkflowEditor.tsx`
+
+## D63: One form pattern: actions in the header, one primary, Delete in "…", a leave guard, no shortcut hints
+
+- `apps/web/src/app/`: `SettingsPage.tsx`, `leave-guard.tsx`
+- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `NewAgentPage.tsx`, `egress.test.tsx`, `egress.tsx`, `limit-guard.tsx`, `new-agent.test.tsx`, `stop-rules.test.tsx`, `stop-rules.tsx`
+- `apps/web/src/modules/automations/`: `AutomationEditor.tsx`
+- `apps/web/src/modules/chat/decisions/`: `DecisionTokensCard.tsx`, `decision-tokens.test.tsx`
+- `apps/web/src/modules/knowledge/`: `DocEditorPage.tsx`, `MemoryPage.tsx`
+- `apps/web/src/modules/marketplace/`: `ItemPage.tsx`, `OrgItemEditor.tsx`
+- `apps/web/src/modules/marketplace/templates/`: `NewChannelFromTemplate.tsx`
+- `apps/web/src/modules/workflows/`: `WorkflowEditor.tsx`
+- `apps/web/src/ui/`: `FormHeader.tsx`, `form-header.test.tsx`
+
+## D64: Setup without copying secrets: SSH from the desktop app is the trust anchor, a setup link as fallback, pairing and provider login without a pasted secret
+
+- `apps/desktop/src-tauri/src/`: `commands.rs`, `error.rs`, `ipc.rs`, `server_ssh.rs`, `setup_token_ssh.rs`
+- `apps/landing/public/`: `runner.sh`, `server.sh`
+- `apps/landing/src/`: `installers.test.ts`
+- `apps/server/src/modules/runners/`: `host-runner.ts`, `hub.ts`, `index.ts`
+- `apps/server/src/modules/runners/test/`: `runners-host-claim.test.ts`, `runners-provider-login.test.ts`
+- `apps/web/src/app/`: `FirstRunPage.tsx`, `LoginPage.tsx`
+- `apps/web/src/app/first-run/`: `SshSetupTokenDialog.tsx`, `VpsSshInstall.tsx`, `VpsStep.tsx`, `consume-setup-link.ts`, `setup-token.ts`, `ssh-setup-token.ts`, `vps-ssh-install.ts`
+- `apps/web/src/modules/runners/`: `AddVpsDialog.tsx`, `HostRunner.tsx`, `PairByCode.tsx`, `ProviderLogin.tsx`, `pair-code.messages.ts`, `provider-login.messages.ts`
+- `apps/web/src/platform/`: `index.ts`, `vps.ts`
+- `crates/hive5-core/src/`: `provider_login.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `packages/contracts/src/`: `device-login.test.ts`, `runner-install.ts`, `runners.ts`
+- `packaging/core/`: `test-server-host-runner.sh`, `test-setup-no-secrets.sh`
+
+## D65: One default for where a person's runs go: the preferred device; a device is chosen only per start
+
+- `apps/server/src/modules/automations/`: `engine.ts`, `provenance.test.ts`, `schemas.ts`, `types.ts`
+- `apps/server/src/modules/chat/`: `agent-runner.ts`
+- `apps/server/src/modules/workflows/`: `executors.ts`, `gates.test.ts`
+- `apps/web/src/app/`: `module-provided.tsx`, `runner-label.tsx`
+- `apps/web/src/lib/`: `composer-options.ts`
+- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `composer-context.tsx`
+- `apps/web/src/modules/runners/`: `RunnerSelect.tsx`, `runner-select.messages.ts`, `runner-select.test.tsx`
+
+## D66: Run content belongs to its participants; work is split by project, knowledge stays shared
+
+- `apps/server/src/modules/agents/`: `access.ts`, `approvals.ts`, `dashboard.ts`, `index.ts`, `reviews.ts`, `routes.ts`, `run-shares.ts`, `runner.ts`, `tool-project.ts`, `tools.ts`
+- `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `continue-run.test.ts`, `payer.test.ts`, `run-participants.test.ts`, `run-shares.test.ts`, `tool-project.test.ts`
+- `apps/server/src/modules/knowledge/`: `routes.ts`, `service.ts`
+- `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `index.ts`, `participants.test.ts`, `participants.ts`, `routes.ts`, `store.ts`
+- `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`, `RunPage.tsx`, `run-share.messages.ts`, `run-share.tsx`
+- `apps/web/src/modules/workflows/`: `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `api.ts`, `run-private.test.ts`, `types.ts`
+- `packages/contracts/src/`: `agents-v3.ts`, `domain.ts`, `result-review.ts`, `run-shares.ts`, `services.ts`
+
+## D67: Continue a finished run: a new linked run, the caller pays; "End by itself" or "Wait for me"
+
+- `apps/server/src/modules/agents/`: `continue-run.ts`, `conversation-erase.ts`, `index.ts`, `repo.ts`, `reviews.ts`, `runner-choice.ts`, `runner.ts`, `types.ts`
+- `apps/server/src/modules/agents/test/`: `continue-run.test.ts`, `private-retention.test.ts`, `resume-window.test.ts`, `reviews.test.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`
+- `apps/server/src/modules/tasks/`: `routes.ts`
+- `apps/web/src/app/notice-island/`: `store.ts`
+- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `RunEndPanel.tsx`, `RunPage.tsx`, `WorkBlock.tsx`, `continue-run.test.tsx`, `continue-run.tsx`, `continue.messages.ts`, `module.tsx`, `run-end-panel.test.tsx`
+- `apps/web/src/modules/dashboard/`: `InboxView.tsx`
+- `apps/web/src/modules/runners/`: `DevicesPanel.tsx`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `dialogs.tsx`, `messages.ts`
+- `crates/hive5-core/src/runner/`: `client.rs`, `outbox.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `packages/contracts/src/`: `domain.ts`, `modules.ts`, `run-continue.ts`, `runners.ts`, `server-contract.ts`, `services.ts`
+
+## D68: a code editor / a chat app density and type: system UI font, Nunito only for brand moments, a theme-following sidebar, flat surfaces with alpha strokes, colours unchanged
+
+- `apps/web/src/`: `styles.css`
+- `apps/web/src/app/onboarding/`: `StepFrame.tsx`
+- `apps/web/src/modules/dashboard/`: `DashboardGrid.tsx`
+- `apps/web/src/modules/files/`: `FilesPage.tsx`
+- `apps/web/src/modules/knowledge/`: `DocsPage.tsx`
+- `apps/web/src/modules/marketplace/`: `components.tsx`
+- `apps/web/src/modules/tasks/`: `TaskCard.tsx`
+- `apps/web/src/modules/workflows/`: `FlowNode.tsx`
+- `apps/web/src/ui/`: `Badge.tsx`, `Button.tsx`, `Input.tsx`, `cn.ts`
+
+## D69: Section tabs and filter choices are pills; row-shaped data is a grouped list; a section's header keeps one width on every tab
+
+- `apps/web/src/app/`: `SettingsPage.tsx`, `settings-page.test.tsx`
+- `apps/web/src/app/profile/`: `PersonPage.tsx`, `PersonProfile.tsx`
+- `apps/web/src/app/support/`: `SupportPage.tsx`
+- `apps/web/src/modules/a2a/`: `A2APanel.tsx`
+- `apps/web/src/modules/agents/`: `ActivityView.tsx`, `AgentForm.tsx`, `AgentPage.tsx`, `AgentProfileSlot.tsx`, `AgentSetup.tsx`, `AiAccountsPanel.tsx`, `RunEndPanel.tsx`, `UsagePanel.tsx`, `ai-accounts.test.tsx`, `autonomy.tsx`, `egress.tsx`, `learning.tsx`, `permission-rules.tsx`, `stop-rules.tsx`, `worktree-cleanup.tsx`
+- `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `AutomationEditor.tsx`, `AutomationsPage.tsx`, `IntegrationsPanel.tsx`, `components.tsx`
+- `apps/web/src/modules/chat/components/`: `ChatProfileDialog.tsx`
+- `apps/web/src/modules/chat/decisions/`: `DecisionTokensCard.tsx`, `decision-tokens.test.tsx`
+- `apps/web/src/modules/chat/people/`: `PeoplePage.tsx`
+- `apps/web/src/modules/dashboard/`: `AgentsWidget.tsx`, `CountersWidget.tsx`, `DashboardGrid.tsx`, `DashboardPage.tsx`, `DecisionsWidget.tsx`, `InboxView.tsx`, `LimitsWidget.tsx`, `LocalSessions.tsx`, `RecapWidget.tsx`, `V3Widgets.tsx`
+- `apps/web/src/modules/files/`: `FilesPage.tsx`, `files.test.tsx`
+- `apps/web/src/modules/knowledge/`: `DocsPage.tsx`, `HistoryPanel.tsx`, `McpPage.tsx`, `MemoryPage.tsx`, `RulesPage.tsx`, `components.tsx`
+- `apps/web/src/modules/marketplace/`: `ContentView.tsx`, `ItemPage.tsx`, `MarketplacePage.tsx`, `components.tsx`
+- `apps/web/src/modules/runners/`: `DevicesPanel.tsx`, `ThisDevice.tsx`
+- `apps/web/src/modules/tasks/`: `Board.tsx`, `TaskDrawer.tsx`, `boards.tsx`, `dialogs.tsx`
+- `apps/web/src/modules/team/`: `TeamPage.tsx`
+- `apps/web/src/modules/workflows/`: `GateRulesSettings.tsx`, `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `WorkflowsPage.tsx`
+- `apps/web/src/ui/`: `List.tsx`, `NavTabs.tsx`, `Tabs.tsx`
+
+## D70: The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field
+
+- `apps/web/src/`: `styles.css`
+- `apps/web/src/app/`: `DeviceWait.tsx`
+- `apps/web/src/modules/agents/`: `AgentSetup.tsx`, `ApprovalCard.tsx`, `RunPage.tsx`, `WorkBlock.tsx`, `continue-run.tsx`, `learning.tsx`
+- `apps/web/src/modules/chat/`: `ChannelView.tsx`
+- `apps/web/src/modules/chat/appearance/`: `appearance.css`, `appearance.ts`
+- `apps/web/src/modules/chat/components/`: `AttachMenu.tsx`, `Composer.tsx`, `ComposerHints.tsx`, `ConversationStateBar.tsx`, `DaySeparator.tsx`, `ImportedConversationBar.tsx`, `MessageItem.tsx`, `tools-placement.ts`
+- `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DecisionsWidget.tsx`, `OnboardingBar.tsx`
+- `apps/web/src/modules/runners/`: `AddDevice.tsx`
+- `apps/web/src/modules/tasks/`: `CommentBody.tsx`, `TaskDrawer.tsx`
+- `apps/web/src/modules/workflows/`: `DecisionBox.tsx`, `GateDecision.tsx`, `RunPage.tsx`
+- `apps/web/src/ui/`: `ComposerField.tsx`
+- `packages/contracts/src/`: `chat-appearance.ts`
+
+## D71: Pinned agents on top of the chat sidebar, conversation rows with a preview, quiet counters and sentence-case headings
+
+- `apps/server/src/core/`: `core-routes.ts`
+- `apps/server/src/modules/chat/`: `service.ts`
+- `apps/web/src/app/`: `SidebarFilters.tsx`, `pinned-agents.tsx`
+- `apps/web/src/lib/`: `plain-text.ts`
+- `apps/web/src/modules/agents/`: `AgentGroups.tsx`, `AgentPage.tsx`
+- `apps/web/src/modules/chat/`: `ChatRealtime.tsx`, `PinnedAgents.tsx`, `Sidebar.tsx`, `module.tsx`, `sidebar-rows.tsx`, `welcome-art.ts`
+- `apps/web/src/ui/`: `Avatar.tsx`, `mascots.ts`
+- `packages/contracts/src/`: `api-responses.ts`, `chat-sidebar.ts`, `domain.ts`
+
+## D72: A chat layout saved as Flat before the appearance had a version moves to Bubbles once
+
+- `apps/server/test/`: `chat-layout-migration.test.ts`
+- `apps/web/src/modules/chat/appearance/`: `appearance.ts`
+- `packages/contracts/src/`: `chat-appearance.ts`, `domain.ts`
+
+## D73: The landing page follows the app's design language
+
+- `apps/landing/`: `build.ts`
+
+## D74: Members install from the Marketplace and create their own items
+
+- `apps/server/src/modules/marketplace/`: `marketplace.test.ts`, `routes.ts`, `service.ts`, `template-channels.ts`
+- `apps/web/src/modules/marketplace/`: `ItemPage.tsx`, `OnboardingAgentsStep.tsx`, `api.ts`, `item-page.test.tsx`, `permissions.ts`
+- `apps/web/src/modules/marketplace/templates/`: `NewChannelFromTemplate.tsx`
+- `packages/contracts/src/`: `marketplace-permissions.ts`
+
+## D75: The conversation header has a Members button; DMs have no details dialog
+
+- `apps/web/src/modules/chat/`: `ChannelView.tsx`, `header-menu.tsx`, `menus.test.tsx`
+- `apps/web/src/modules/chat/panel/`: `ChannelOptions.tsx`, `channel-options.test.tsx`
+
+## D76: First-run onboarding; every user ends it with a project
+
+- `apps/server/src/core/`: `core-routes.ts`
+- `apps/server/src/modules/tasks/`: `index.ts`
+- `apps/server/test/`: `onboarding-flow.test.ts`
+- `apps/web/src/`: `module-api.ts`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `Sidebar.tsx`, `session.tsx`
+- `apps/web/src/app/onboarding/`: `OnboardingGate.tsx`, `OnboardingPage.tsx`, `OnboardingSteps.tsx`, `messages.ts`, `steps.ts`, `use-onboarding-facts.ts`
+- `apps/web/src/modules/agents/`: `OnboardingAiStep.tsx`, `module.tsx`, `provides.ts`
+- `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
+- `apps/web/src/modules/marketplace/`: `OnboardingAgentsStep.tsx`, `module.tsx`
+- `apps/web/src/modules/runners/`: `OnboardingDeviceStep.tsx`, `module.tsx`, `provides.ts`
+- `packages/contracts/src/`: `domain.ts`, `onboarding-flow.test.ts`, `onboarding-flow.ts`
+
+## D77: "What's new" after an update: release notes in the repo, one app version, shown once per person per version
+
+- `.github/workflows/`: `release.yml`
+- `apps/server/src/core/`: `core-routes.ts`
+- `apps/server/test/`: `last-seen-release-migration.test.ts`
+- `apps/web/`: `vite.config.ts`, `vitest.config.ts`
+- `apps/web/src/app/`: `palette-data.ts`, `router.tsx`
+- `apps/web/src/app/support/`: `SupportPage.tsx`
+- `apps/web/src/app/whats-new/`: `WhatsNew.tsx`, `WhatsNewPage.tsx`, `messages.ts`, `release-meta.ts`, `releases.messages.ts`, `releases.ts`, `show.ts`, `version.ts`
+- `apps/web/src/ui/`: `Dialog.tsx`
+- `packages/contracts/src/`: `domain.ts`, `release.ts`
+
+## D78: Channel settings hold only the settings; list pages share one centred width; onboarding actions always in the footer
+
+- `apps/web/src/app/onboarding/`: `OnboardingPage.tsx`, `OnboardingSteps.tsx`
+- `apps/web/src/modules/chat/`: `header-menu.tsx`
+- `apps/web/src/modules/chat/panel/`: `ChannelOptions.tsx`, `channel-options.test.tsx`
+- `apps/web/src/modules/knowledge/`: `components.tsx`
+- `apps/web/src/modules/tasks/`: `TasksPage.tsx`
+
+## D79: Remove the channel router and the channel default board
+
+- `apps/web/src/modules/chat/dialogs/`: `create-task-board.test.tsx`
+- `packages/contracts/src/`: `server-contract.ts`
+
+## D80: The Agents section of the sidebar lists the active sessions on my devices, with their worktree
+
+- `apps/server/src/modules/agents/`: `access.ts`, `repo.ts`, `routes.ts`
+- `apps/server/src/modules/agents/test/`: `active-runs.test.ts`, `device-reviews.test.ts`
+- `apps/web/src/`: `module-api.ts`
+- `apps/web/src/app/`: `Sidebar.tsx`, `shell-fixes.test.ts`, `sidebar-parts.tsx`
+- `apps/web/src/modules/agents/`: `Realtime.tsx`, `SessionsSidebar.tsx`, `api.ts`, `module.tsx`, `sessions.messages.ts`, `sessions.ts`
+- `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `module.tsx`
+- `packages/contracts/src/`: `api-responses.ts`, `modules.ts`
+
+## D81: How many agents run at once on this computer is a setting of the desktop app
+
+- `apps/web/src/modules/runners/`: `ThisDevice.tsx`
+
+## D82: The agent controls live in the composer, like a chat app Build: "Plan" for one message, the autonomy level, the model
+
+- `apps/server/src/modules/chat/`: `agent-runner.ts`, `routes.ts`
+- `apps/web/src/`: `module-api.ts`
+- `apps/web/src/lib/`: `composer-options.ts`
+- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `composer-tools.tsx`, `composer.messages.ts`, `module.tsx`, `plan-first.tsx`
+- `apps/web/src/modules/chat/`: `ChannelView.tsx`, `useChatActions.ts`
+- `apps/web/src/modules/chat/components/`: `Composer.tsx`
+- `apps/web/src/modules/chat/panel/`: `ChannelOptions.tsx`
+- `apps/web/src/ui/`: `ComposerField.tsx`
+
+## D83: The composer's context row: the project, a repository and one of my devices, per conversation
+
+- `apps/server/src/modules/chat/`: `agent-runner.ts`, `routes.ts`
+- `apps/web/src/lib/`: `composer-options.ts`
+- `apps/web/src/modules/agents/`: `composer-context.tsx`, `composer.messages.ts`
+- `apps/web/src/modules/chat/`: `useChatActions.ts`
+
+## D84: The agent page's "Start a run" field looks like the chat composer
+
+- `apps/web/src/modules/agents/`: `AgentPage.tsx`, `autonomy.tsx`, `composer-context.tsx`, `composer-tools.tsx`
+
+## D85: Different Claude accounts on one person's devices are normal; limits belong to the account
+
+- `apps/server/src/modules/agents/`: `providers.ts`, `routes.ts`, `runner.ts`
+- `apps/web/src/modules/agents/`: `AiAccountsPanel.tsx`, `api.ts`, `composer-context.tsx`, `device-accounts.ts`
+- `packages/contracts/src/`: `services.ts`
+
+## D86: Optional modules are switched per org by an admin; Tailscale comes from the Marketplace, admin only
+
+- `apps/server/src/`: `app.ts`, `sdk.ts`
+- `apps/server/src/core/`: `modules.ts`, `org-modules.ts`, `ws.ts`
+- `apps/server/src/modules/a2a/`: `chat-bridge.ts`, `index.ts`, `server.ts`, `service.ts`, `tools.ts`
+- `apps/server/src/modules/agents/`: `index.ts`, `prompt.ts`, `runner.ts`, `tools.ts`
+- `apps/server/src/modules/agents/test/`: `modules-off-tools.test.ts`
+- `apps/server/src/modules/automations/`: `engine.ts`, `index.ts`, `modules-off.test.ts`, `polling.ts`, `routes.ts`, `webhooks.ts`
+- `apps/server/src/modules/canvas/`: `index.ts`, `routes.ts`, `service.ts`
+- `apps/server/src/modules/chat/`: `actions.ts`, `index.ts`
+- `apps/server/src/modules/dashboard/`: `index.ts`
+- `apps/server/src/modules/desktop/`: `index.ts`
+- `apps/server/src/modules/files/`: `index.ts`
+- `apps/server/src/modules/knowledge/`: `index.ts`, `mcp.ts`, `module-off.test.ts`
+- `apps/server/src/modules/knowledge/code/`: `index.ts`
+- `apps/server/src/modules/marketplace/`: `index.ts`, `template-channels.ts`
+- `apps/server/src/modules/runners/`: `index.ts`, `tailscale-routes.ts`
+- `apps/server/src/modules/runners/test/`: `runners-tailscale-marketplace.test.ts`
+- `apps/server/src/modules/tasks/`: `index.ts`, `routes.ts`
+- `apps/server/src/modules/team/`: `index.ts`, `modules-off.test.ts`, `service.ts`
+- `apps/server/src/modules/workflows/`: `engine.ts`, `index.ts`, `modules-off.test.ts`
+- `apps/server/test/`: `canvas-module-migration.test.ts`, `org-modules.test.ts`
+- `apps/web/src/`: `shell.ts`
+- `apps/web/src/app/`: `ModuleOffPage.tsx`, `ModulesPanel.tsx`, `SettingsPage.tsx`, `Shell.tsx`, `Sidebar.tsx`, `SidebarFilters.tsx`, `TopNav.tsx`, `module-provided.tsx`, `modules.messages.ts`, `modules.ts`, `palette-data.ts`, `router.tsx`
+- `apps/web/src/app/onboarding/`: `use-onboarding-facts.ts`
+- `apps/web/src/lib/`: `api.ts`, `org-modules.ts`, `provides.ts`, `slots.ts`, `ws.ts`
+- `apps/web/src/modules/runners/`: `TailscaleSettings.tsx`
+- `packages/contracts/src/`: `api-errors.ts`, `events.ts`, `marketplace-permissions.ts`, `org-modules.ts`, `server-contract.ts`, `services.ts`, `tailscale.ts`
+- `packages/plugin-sdk/src/`: `manifest.ts`
+
+## D88: A conversation with an agent can be deleted, only by the person alone in it
+
+- `apps/server/src/modules/agents/`: `conversation-erase.ts`, `service.ts`
+- `apps/server/src/modules/agents/test/`: `conversation-delete.test.ts`
+- `apps/server/src/modules/chat/`: `conversations.ts`, `routes.ts`
+- `apps/web/src/modules/chat/`: `ChannelView.tsx`, `ChatRealtime.tsx`, `api.ts`
+- `apps/web/src/modules/chat/components/`: `ConversationTabs.tsx`
+- `packages/contracts/src/`: `events.ts`, `services.ts`
+
+## D89: Archived projects are read-only; an admin deletes an archived project for good
+
+- `apps/server/src/`: `app.ts`, `sdk.ts`
+- `apps/server/src/core/`: `core-routes.ts`, `errors.ts`, `modules.ts`, `project-deletion.ts`
+- `apps/server/src/modules/agents/`: `index.ts`, `project-delete.ts`, `workspace.ts`
+- `apps/server/src/modules/automations/`: `index.ts`, `service.ts`
+- `apps/server/src/modules/chat/`: `index.ts`, `service.ts`
+- `apps/server/src/modules/knowledge/`: `index.ts`, `service.ts`
+- `apps/server/src/modules/tasks/`: `index.ts`, `routes.ts`
+- `apps/server/src/modules/workflows/`: `index.ts`, `routes.ts`
+- `apps/server/test/`: `project-delete.test.ts`
+- `apps/web/src/app/`: `ProjectLifecycle.tsx`, `Sidebar.tsx`, `session.tsx`
+- `packages/contracts/src/`: `api-errors.ts`, `events.ts`, `server-contract.ts`
