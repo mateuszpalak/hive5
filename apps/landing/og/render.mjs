@@ -1,8 +1,4 @@
 /* global document -- page.evaluate callbacks run in the browser */
-// Renders the link-sharing card (og:image, PLQ-508) from card.html with Playwright.
-//   node apps/landing/og/render.mjs   -> apps/landing/public/img/og.jpg (1200x630 JPEG)
-// Uses the landing page's self-hosted brand font (public/fonts, Nunito), so it needs no network.
-// Uses Playwright's Chromium, or the installed Google Chrome when Playwright's browser is missing.
 import { chromium } from 'playwright';
 import { statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,7 +9,7 @@ const out = join(here, '../public/img/og.jpg');
 const W = 1200;
 const H = 630;
 const QUALITY = 82;
-const LIMIT = 300 * 1024; // link previews fetch the image on demand; keep it small
+const LIMIT = 300 * 1024;
 
 const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
 try {

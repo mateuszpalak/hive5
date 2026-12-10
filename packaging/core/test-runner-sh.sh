@@ -1,26 +1,4 @@
 #!/usr/bin/env bash
-# End-to-end test of apps/landing/public/runner.sh (PLQ-506) in containers against a running
-# throwaway Hive5 server: install + pairing with a one-time token + the systemd service, re-run,
-# upgrade, a rejected token, uninstall (keep / purge), a tampered checksum, and an installation
-# without systemd (--no-start) on the other CPU architecture, and pairing without any secret
-# (device code, approved through the API as the approve screen does, PLQ-586).
-#
-#   HIVE5_TEST_SERVER=http://127.0.0.1:3591 packaging/core/test-runner-sh.sh <dist dir>
-#
-# <dist dir> is what packaging/core/release.sh wrote ($HIVE5_DIST/core: LATEST + <release>/).
-# The server must be a throwaway one with ALLOW_DEV_LOGIN=1 and a fresh database (the first
-# dev login becomes the org owner, who mints the pairing tokens). Never point it at a real server.
-#
-# Environment:
-#   HIVE5_TEST_SERVER            the server as this machine reaches it (default http://127.0.0.1:3591)
-#   HIVE5_TEST_SERVER_IN_DOCKER  the same server as a container reaches it
-#                                (default: HIVE5_TEST_SERVER with host.docker.internal)
-#   HIVE5_TEST_MIRROR_PORT       port of the local download mirror (default 3592)
-#   HIVE5_TEST_DOCKER_NETWORK    a docker network for the test containers instead of reaching the
-#                                host (for a host whose firewall drops container -> host traffic):
-#                                the mirror then runs as a container on it, and the server must be
-#                                reachable on it too (set HIVE5_TEST_SERVER_IN_DOCKER)
-#   DOCKER                       docker command (default docker)
 # shellcheck disable=SC2015,SC2001 # `A && ok || die` pairs; indented output
 set -euo pipefail
 
@@ -59,21 +37,20 @@ ok() { pass=$((pass + 1)); echo "  ok - $*"; }
 die() { echo "  FAIL - $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
-# --- server: an admin and pairing tokens ---------------------------------------------------------
 curl -fsS "$server/api/health" >/dev/null || die "the test server $server does not answer"
 admin=$(curl -fsS -X POST "$server/auth/dev-login" -H 'content-type: application/json' -d '{"email":"runner-e2e@example.com","name":"Runner E2E","client":"desktop"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
-mint() { # [name] -> token on stdout
+mint() {
   local body='{}'
   [[ -n "${1:-}" ]] && body="{\"name\":\"$1\"}"
   curl -fsS -X POST "$server/api/runners/pairing-tokens" -H "authorization: Bearer $admin" -H 'content-type: application/json' -d "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])'
 }
-device_online() { # <name> -> "true" / "false" / "" (no such device)
+device_online() {
   curl -fsS "$server/api/runners/devices" -H "authorization: Bearer $admin" | python3 -c '
 import json, sys
 ds = [d for d in json.load(sys.stdin)["devices"] if d["name"] == sys.argv[1]]
 print(str(ds[-1]["online"]).lower() if ds else "")' "$1"
 }
-wait_online() { # <name> <want true|false>
+wait_online() {
   for _ in $(seq 1 40); do
     [[ "$(device_online "$1")" == "$2" ]] && return 0
     sleep 0.5
@@ -81,7 +58,6 @@ wait_online() { # <name> <want true|false>
   return 1
 }
 
-# --- download mirror: <mirror>/download/core/... --------------------------------------------------
 mkdir -p "$work/mirror/download"
 cp -R "$dist" "$work/mirror/download/core"
 if [[ -n "$net" ]]; then
@@ -98,7 +74,6 @@ fi
 for _ in $(seq 1 20); do mirror_get >/dev/null 2>&1 && break; sleep 0.25; done
 mirror_get >/dev/null || die "mirror did not start"
 
-# --- images ---------------------------------------------------------------------------------------
 step "images"
 cat >"$work/Dockerfile.systemd" <<'EOF'
 FROM debian:bookworm
@@ -114,7 +89,6 @@ EOF
 $docker build -q -t hive5-runner-e2e-systemd -f "$work/Dockerfile.systemd" "$work" >/dev/null
 ok "debian:bookworm image with systemd, git, bubblewrap"
 
-# --- systemd container (native architecture) ------------------------------------------------------
 c=hive5-runner-e2e-$$
 containers+=("$c")
 $docker run -d --name "$c" --privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock \
@@ -152,7 +126,6 @@ grep -i 'hive5-runner' <<<"$verify" && die "systemd-analyze verify complained" |
 { [[ "$(in_c ps -o user= -p "$(in_c systemctl show -p MainPID --value hive5-runner)")" == hive5 ]]; } || die "daemon runs as hive5"; ok "daemon runs as hive5"
 wait_online e2e-vps true && ok "device 'e2e-vps' is online on the server (paired, /ws/runner connected)" || die "device not online"
 
-# bubblewrap inside the unit's sandboxing (same properties as the unit)
 props=()
 while IFS= read -r l; do props+=(-p "$l"); done < <(grep -E '^(NoNewPrivileges|CapabilityBoundingSet|ProtectSystem|PrivateTmp|ProtectControlGroups|ProtectKernelModules|RestrictRealtime|RestrictSUIDSGID|LockPersonality|RestrictAddressFamilies|User|Group|UMask)=' <<<"$unit")
 if in_c systemd-run --wait --pipe --quiet "${props[@]}" bwrap --die-with-parent --unshare-all --share-net --ro-bind / / --dev /dev --proc /proc true; then
@@ -206,10 +179,8 @@ step "uninstall --purge"
 out=$(in_c sh /runner.sh --uninstall --purge 2>&1) || { echo "$out"; die "purge failed"; }
 { in_c test ! -e /var/lib/hive5 && ! in_c id hive5 >/dev/null 2>&1; } || die "state and user removed"; ok "state and user removed"
 
-# --- no systemd, other architecture, token from the environment ---------------------------------
 other=linux/amd64
 [[ "$arch" == x86_64 ]] && other=linux/arm64
-# the other architecture runs emulated; without emulation in this docker, use the native one
 if ! $docker run --rm --platform "$other" ubuntu:24.04 true >/dev/null 2>&1; then
   echo "  note - no emulation for $other in this docker: the no-systemd install runs on the native architecture"
   other=$([[ "$arch" == x86_64 ]] && echo linux/amd64 || echo linux/arm64)
@@ -227,9 +198,7 @@ grep -qF "$token2" <<<"$out" && die "token printed" || ok "token never printed"
 { $docker exec "$c2" test -f /etc/systemd/system/hive5-runner.service; } || die "unit written (not started)"; ok "unit written (not started)"
 { grep -q 'Missing: the Claude Code CLI' <<<"$out" && grep -q 'Missing: git' <<<"$out" && grep -q 'bubblewrap is missing' <<<"$out"; } || die "explains the missing claude, git, bubblewrap (nothing installed without --install-deps)"; ok "explains the missing claude, git, bubblewrap (nothing installed without --install-deps)"
 $docker exec "$c2" sh -c 'command -v git || command -v bwrap' >/dev/null && die "dependencies were installed without --install-deps" || true
-# the token's name wins over --name
 { $docker exec "$c2" grep -q '"name": "e2e-ubuntu"' /var/lib/hive5/core/runner.json; } || die "device name from the token"; ok "device name from the token"
-# start the daemon the way the unit does, check that the server sees it
 $docker exec -d "$c2" runuser -u hive5 -- env -i HOME=/var/lib/hive5 HIVE5_CORE_STATE_DIR=/var/lib/hive5/core PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/hive5-core daemon --foreground --runner
 wait_online e2e-ubuntu true && ok "device online with the unit's ExecStart" || die "ubuntu device not online"
 
@@ -238,8 +207,6 @@ c4=hive5-runner-e2e-code-$$
 containers+=("$c4")
 $docker run -d --name "$c4" "${net_args[@]}" -v "$script:/runner.sh:ro" ubuntu:24.04 sleep infinity >/dev/null
 $docker exec "$c4" sh -c 'apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends curl ca-certificates >/dev/null'
-# the browser's command is `curl -fsSL .../runner.sh | sudo sh -s -- --server URL [--name N]`: the
-# script arrives on stdin, as here (root in the container, so no sudo)
 # shellcheck disable=SC2016 # expanded inside the container
 $docker exec -d -e HIVE5_BASE_URL="$mirror_in" -e SERVER="$server_in" "$c4" \
   sh -c 'cat /runner.sh | sh -s -- --server "$SERVER" --name e2e-code --no-start >/tmp/pair.log 2>&1; echo $? >/tmp/pair.exit'
@@ -255,7 +222,6 @@ echo "$log" | sed 's/^/    | /'
 { grep -q 'approve this machine in Hive5' <<<"$log"; } || die "runner.sh asks to approve in Hive5"; ok "runner.sh asks to approve in Hive5 (code $code)"
 { grep -qE "(Approve in Hive5: |open:).*/settings\?tab=devices&pair=$code" <<<"$log" || grep -qF "pair=$code" <<<"$log"; } || die "the approve link carries the code"; ok "the approve link carries the code"
 grep -qE 'hive_(rpt|dev|pair)_' <<<"$log" && die "a token was printed" || ok "no token in the output"
-# what the approve screen shows: name, system, requesting address
 info=$(curl -fsS "$server/api/runners/pairings/$code" -H "authorization: Bearer $admin")
 python3 -c '
 import json, sys
@@ -263,7 +229,6 @@ p = json.loads(sys.argv[1])["pairing"]
 assert p["name"] == "e2e-code" and p["os"] == "Linux" and p["status"] == "pending" and p["requesterIp"], p
 print("    | approve screen: %s, %s, hive5-core %s, from %s" % (p["name"], p["os"], p["runnerVersion"], p["requesterIp"]))' "$info" || die "pairing details"
 ok "the approve screen gets name, OS and the requester address"
-# approving needs a signed-in person
 anon=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$server/api/runners/pairings/approve" -H 'content-type: application/json' -d "{\"userCode\":\"$code\"}")
 [[ "$anon" == 401 || "$anon" == 403 ]] && ok "approving without a session is refused ($anon)" || die "anonymous approve answered $anon"
 curl -fsS -X POST "$server/api/runners/pairings/approve" -H "authorization: Bearer $admin" -H 'content-type: application/json' \

@@ -1,9 +1,4 @@
-# cargo-deny policy for the Rust crates (crates/hive5-core and apps/desktop/src-tauri; each is its
-# own workspace, CI runs `cargo deny --manifest-path <crate>/Cargo.toml check --config deny.toml`).
-# Docs: https://embarkstudios.github.io/cargo-deny/
-
 [graph]
-# the targets we ship (release.yml matrix); keeps platform-only crates of other OSes out of the checks
 targets = [
   "aarch64-apple-darwin",
   "x86_64-apple-darwin",
@@ -15,19 +10,13 @@ all-features = false
 [advisories]
 version = 2
 db-urls = ["https://github.com/rustsec/advisory-db"]
-# vulnerabilities always fail; unmaintained/unsound crates fail when they are direct or transitive
-# dependencies of our workspaces. Add an entry here (with the reason and a follow-up issue) when
-# an advisory has no fixed release yet and does not affect us.
 unmaintained = "workspace"
 yanked = "deny"
 ignore = [
-  # { id = "RUSTSEC-0000-0000", reason = "…, tracked in PLQ-…" },
 ]
 
 [licenses]
 version = 2
-# permissive licenses plus MPL-2.0 (file-level copyleft; cssparser/selectors pulled in by Tauri, used
-# unmodified). Anything else (GPL, AGPL, unknown) must be reviewed before it is added.
 allow = [
   "MIT",
   "MIT-0",
@@ -45,20 +34,16 @@ allow = [
   "Zlib",
 ]
 confidence-threshold = 0.9
-# one allow-list for both crates: a license only one of them uses is not an error
 unused-allowed-license = "allow"
 
 [licenses.private]
-# our own crates (publish = false) are Apache-2.0 like the rest of the repo (LICENSE) and are checked too
 ignore = false
 
 [bans]
-# duplicate versions are common in the Tauri tree (windows-sys, syn, …): report, don't fail
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 highlight = "all"
-# native TLS stays out: both crates use rustls (hive5-core: webpki roots; desktop: the platform verifier)
 deny = [
   { name = "openssl", reason = "use rustls" },
   { name = "openssl-sys", reason = "use rustls" },

@@ -6,7 +6,6 @@ const PKG = 'arch/hive5-0.1.0-1-x86_64.pkg.tar.zst';
 const pkgBytes = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) % 256);
 const uploaded = new Date('2026-11-30T10:00:00Z');
 
-/** Fake R2 bucket: an in-memory map with R2's head/get(range) semantics. */
 function fakeBucket(files: Record<string, Uint8Array | string> = {}) {
   const store = new Map(Object.entries(files).map(([k, v]) => [k, typeof v === 'string' ? new TextEncoder().encode(v) : v]));
   const calls: { op: 'head' | 'get'; key: string; range?: { offset: number; length: number } }[] = [];

@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Run the hive5-core tests that need a root daemon (per-session uids, docs/HIVE5-CORE.md §9) inside
-# a throwaway container, the same setup as production (docker/hive-entrypoint.sh).
-#
-#   scripts/core-root-test.sh            # tests/run_as.rs (+ any extra cargo test args)
-#
-# Uses the rust:1-bookworm image (also the Dockerfile's build stage); the target dir lives in a
-# named docker volume so nothing root-owned ends up in the checkout.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 docker_cmd() {
