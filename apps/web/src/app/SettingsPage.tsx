@@ -25,7 +25,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
-import { reopenOnboardingFlowPatch, type ApiTokenInfo, type OrgMembersResponse, type OrgRole, type Project, type ProjectsResponse, type ThemePreference } from '@hive/contracts';
+import { reopenOnboardingFlowPatch, type ApiTokenInfo, type OrgMembersResponse, type OrgRole, type Project, type ThemePreference } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
@@ -64,6 +64,7 @@ import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard }
 import { useSession } from './session';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { EditProjectDialog } from './EditProjectDialog';
+import { ArchivedProjects } from './ProjectLifecycle';
 import { InviteDialog, PendingInvites } from './OrgInvites';
 import { FirstRunPage } from './FirstRunPage';
 import { ExperimentalPanel } from './ExperimentalPanel';
@@ -331,58 +332,51 @@ function ProjectsPanel() {
   const { t } = settingsMessages.useT();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
-  const all = useQuery({
-    queryKey: [...coreKeys.projects(org.id), 'with-archived'],
-    queryFn: () => api.get<ProjectsResponse>('/api/projects?archived=1'),
-    enabled: isAdmin && showArchived,
-  });
-  const list = showArchived && all.data ? all.data.projects : projects;
   return (
-    <ListSection
-      title={t('projects.title')}
-      description={isAdmin ? t('projects.description') : undefined}
-      actions={
-        isAdmin && (
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={() => setShowArchived((v) => !v)}>
-              {showArchived ? t('projects.hideArchived') : t('projects.showArchived')}
-            </Button>
+    <>
+      <ListSection
+        title={t('projects.title')}
+        description={isAdmin ? t('projects.description') : undefined}
+        actions={
+          isAdmin && (
             <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
               {t('projects.new')}
             </Button>
-          </div>
-        )
-      }
-    >
-      {list.length === 0 ? (
-        <ListEmpty>{t('projects.empty')}</ListEmpty>
-      ) : (
-        <ListGroup>
-          {list.map((p) => {
-            const row = {
-              leading: <FolderKanban className="text-muted" aria-hidden />,
-              title: p.name,
-              titleExtra: p.archivedAt ? <Badge>{t('projects.archived')}</Badge> : undefined,
-              description:
-                [p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null]
-                  .filter(Boolean)
-                  .join(' · ') || t('projects.noRepo'),
-              meta: (
-                <>
-                  <code className="hidden text-subtle sm:block">{p.slug}</code>
-                  {isAdmin && <Pencil className="size-4 text-subtle" aria-hidden />}
-                </>
-              ),
-            };
-            return isAdmin ? <ListRow key={p.id} {...row} onClick={() => setEditing(p)} /> : <ListRow key={p.id} {...row} />;
-          })}
-        </ListGroup>
-      )}
-      <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
-      <EditProjectDialog project={editing} onClose={() => setEditing(null)} />
-    </ListSection>
+          )
+        }
+      >
+        {projects.length === 0 ? (
+          <ListEmpty>{t('projects.empty')}</ListEmpty>
+        ) : (
+          <ListGroup>
+            {projects.map((p) => {
+              const row = {
+                leading: <FolderKanban className="text-muted" aria-hidden />,
+                title: p.name,
+                description: projectSummary(p) || t('projects.noRepo'),
+                meta: (
+                  <>
+                    <code className="hidden text-subtle sm:block">{p.slug}</code>
+                    {isAdmin && <Pencil className="size-4 text-subtle" aria-hidden />}
+                  </>
+                ),
+              };
+              return isAdmin ? <ListRow key={p.id} {...row} onClick={() => setEditing(p)} /> : <ListRow key={p.id} {...row} />;
+            })}
+          </ListGroup>
+        )}
+        <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
+        <EditProjectDialog project={editing} onClose={() => setEditing(null)} />
+      </ListSection>
+      {isAdmin && <ArchivedProjects orgId={org.id} />}
+    </>
   );
+}
+
+function projectSummary(p: Project): string {
+  return [p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /**

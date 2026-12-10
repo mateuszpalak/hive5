@@ -14,7 +14,7 @@ import type {
   SearchMode,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, projectArchived, sm } from '../../sdk.ts';
 import { canAccessMemories, canDelete, canEdit, canRead, canWriteScope, visibility, type Viewer, type Visibility } from './access.ts';
 import { syncMarketplaceGuidelines } from './guidelines.ts';
 import { HEADLINE_OPTIONS, cleanSnippet, excerpt, mergeLinks, normalizeTags, prefixTsQuery, renderGuidelines } from './text.ts';
@@ -221,11 +221,18 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     });
   }
 
+  /** PLQ-631 (D89): a document of an archived project is neither changed, moved out nor deleted */
+  async function assertDocWritable(row: { projectId: Id | null }): Promise<void> {
+    if (row.projectId && (await ctx.identity.getProject(row.projectId))?.archivedAt) throw projectArchived();
+  }
+
   async function validateScope(scope: KnowledgeScope): Promise<void> {
     if (!UUID_RE.test(scope.orgId)) throw badRequest(sm('invalidOrganization'));
     if (scope.kind === 'project') {
       const project = UUID_RE.test(scope.projectId) ? await ctx.identity.getProject(scope.projectId) : null;
       if (!project || project.orgId !== scope.orgId) throw badRequest(sm('projectDoesNotExistOrganization'));
+      // PLQ-631 (D89): an archived project's documents are read-only
+      if (project.archivedAt) throw projectArchived();
     } else if (scope.kind === 'user') {
       if (!UUID_RE.test(scope.userId) || !(await ctx.auth.getOrgRole(scope.userId, scope.orgId))) throw badRequest(sm('userNotMemberOrganization'));
     } else if (scope.kind === 'agent') {
@@ -457,6 +464,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         if (input.id) {
           const existing = await loadRow(tx, input.id, true);
           if (!existing || !canRead(existing, viewer)) throw notFound(sm('documentDoesNotExist'));
+          await assertDocWritable(existing);
           if (!canEdit(existing, viewer)) {
             throw forbidden(existing.source === 'marketplace' ? sm('marketplaceGuidelinesReadOnly') : sm('noPermissionEditDocument'));
           }
@@ -533,6 +541,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       const viewer = await resolveViewer(input.actor, row.orgId, input.actingUserId);
       if (!canRead(row, viewer)) throw notFound(sm('documentDoesNotExist'));
       if (!canDelete(row, viewer)) throw forbidden(row.source === 'marketplace' ? sm('uninstallGuidelinesInMarketplace') : sm('noPermissionDeleteDocument'));
+      await assertDocWritable(row);
       await db`DELETE FROM knowledge_docs WHERE id = ${row.id}`;
       const doc = toDoc(row);
       await emitDoc(doc, 'deleted');

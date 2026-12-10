@@ -762,6 +762,7 @@ export function createCodeIndex(
     requestSync,
     refreshForGithubRepo,
     onProjectReposChanged,
+    pruneMirrors,
     ensureRows,
     resolveRepoRef,
     sync,

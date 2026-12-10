@@ -34,15 +34,18 @@ import type { AuthApi } from './auth/guards.ts';
 import type { SessionStore } from './auth/sessions.ts';
 import type { EventBus } from './bus.ts';
 import type { Db } from './db.ts';
-import { badRequest, conflict, forbidden, notFound } from './errors.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound, projectArchived } from './errors.ts';
 import { slugify, type Identity } from './identity.ts';
 import type { OrgInvites } from './invites.ts';
 import { writeAudit } from './audit.ts';
 import { ProjectRepos, type RepoChange } from './project-repos.ts';
+import type { ProjectDeletion } from './project-deletion.ts';
 import type { WsHub } from './ws.ts';
 
 const PROJECT_COLS = 'id, org_id, name, slug, description, settings, created_at, archived_at';
 const uuid = z.string().uuid();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export interface CoreRoutesDeps {
   db: Db;
@@ -58,12 +61,33 @@ export interface CoreRoutesDeps {
   serverUrl: string;
   /** PLQ-466: public support contact from HIVE_SUPPORT_URL / HIVE_SUPPORT_EMAIL (empty = none) */
   support?: SupportContact;
+  /** PLQ-631 (D89): the modules' parts of deleting a project */
+  projectDeletion?: ProjectDeletion;
 }
 
 /** Core REST API: /api/health, /api/me, /api/orgs (members, invites), /api/projects, /api/audit. */
 export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesDeps): Promise<void> {
   const { db, auth, identity, invites, sessions, bus, hub, serverUrl } = deps;
   const projectRepos = new ProjectRepos(db);
+
+  /**
+   * PLQ-631 (D89): an archived project is read-only. Every write to a project-scoped route (a
+   * `:projectId` path parameter in any module, the core `/api/projects/:id/...` sub-resources) is
+   * refused with 409 `project_archived`; reads stay allowed. Archiving, restoring and deleting the
+   * project itself (`/api/projects/:id`) are not sub-resources. Only for members of the project's
+   * org: anyone else gets the route's own answer.
+   */
+  app.addHook('preHandler', async (req) => {
+    if (!WRITE_METHODS.has(req.method) || !req.user) return;
+    const params = (req.params ?? {}) as Record<string, unknown>;
+    const route = req.routeOptions.url ?? '';
+    const raw = params['projectId'] ?? (route.startsWith('/api/projects/:id/') ? params['id'] : undefined);
+    if (typeof raw !== 'string' || !UUID_RE.test(raw)) return;
+    const project = await identity.getProject(raw);
+    if (!project?.archivedAt) return;
+    if (!(await identity.getOrgRole(req.user.id, project.orgId))) return;
+    throw projectArchived();
+  });
   /** a repository change also changes the project (legacy settings mirror) */
   const announceRepos = async (change: RepoChange) => {
     await bus.emit('project.updated', { project: change.project }, { audience: { org: change.project.orgId } });
@@ -314,6 +338,34 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     await bus.emit('project.updated', { project }, { audience: { org: existing.orgId } });
     if (change) await bus.emit('project.repos.updated', { orgId: existing.orgId, projectId: id, repos: change.repos }, { audience: { org: existing.orgId } });
     return { project };
+  });
+
+  /**
+   * PLQ-631 (D89): delete an archived project for good (admins). Each module removes or unlinks its
+   * own data in the same transaction (`ctx.onProjectDelete`): tasks, knowledge documents, the code
+   * index and rules go; channels, workflows, runs and automations stay without the project; usage
+   * and cost stay. Clones and worktrees on disk are removed after the commit. Audited without content.
+   */
+  app.delete('/api/projects/:id', { preHandler: auth.requireUser }, async (req) => {
+    const id = uuid.parse((req.params as { id: string }).id);
+    const existing = await identity.getProject(id);
+    if (!existing) throw notFound();
+    const user = auth.user(req);
+    await auth.assertOrgRole(user.id, existing.orgId, 'admin');
+    const notArchived = () => new HttpError(409, 'project_not_archived', sm('projectNotArchived'));
+    if (!existing.archivedAt) throw notArchived();
+    const afterCommit = await db.begin(async (tx) => {
+      const [locked] = await tx<{ archivedAt: string | null }[]>`SELECT archived_at FROM projects WHERE id = ${id} FOR UPDATE`;
+      if (!locked) throw notFound();
+      if (!locked.archivedAt) throw notArchived();
+      const after = deps.projectDeletion ? await deps.projectDeletion.run(tx, existing) : null;
+      await tx`DELETE FROM projects WHERE id = ${id}`;
+      return after;
+    });
+    await writeAudit(db, { orgId: existing.orgId, actor: { kind: 'user', id: user.id }, action: 'project.deleted', target: id, ip: req.ip });
+    await bus.emit('project.deleted', { orgId: existing.orgId, projectId: id }, { audience: { org: existing.orgId } });
+    if (afterCommit) await afterCommit();
+    return { ok: true };
   });
 
   /** the project of a repository route, after the caller's role check */

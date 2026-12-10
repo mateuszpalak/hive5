@@ -76,6 +76,14 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (def && !def.archivedAt) await store.setArchived(ctx.db, def.id, true);
   });
 
+  // PLQ-631 (D89): deleting an archived project: workflows and their runs stay without the project;
+  // the project's gate rules are deleted
+  ctx.onProjectDelete(async (tx, project) => {
+    await tx`DELETE FROM workflow_gate_rules WHERE project_id = ${project.id}`;
+    await tx`UPDATE workflows SET project_id = NULL WHERE project_id = ${project.id}`;
+    await tx`UPDATE workflow_runs SET project_id = NULL WHERE project_id = ${project.id}`;
+  });
+
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(workflowsDashboard(ctx));
     // durable engine: continue runs interrupted by a restart

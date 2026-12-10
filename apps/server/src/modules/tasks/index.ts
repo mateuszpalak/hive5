@@ -62,6 +62,15 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await linear.handleIntegrationEvent(ev);
   });
 
+  // PLQ-631 (D89): deleting an archived project removes its tasks (comments and history go with
+  // them), boards, columns and the task counter
+  ctx.onProjectDelete(async (tx, project) => {
+    await tx`DELETE FROM tasks WHERE project_id = ${project.id}`;
+    await tx`DELETE FROM task_columns WHERE project_id = ${project.id}`;
+    await tx`DELETE FROM task_boards WHERE project_id = ${project.id}`;
+    await tx`DELETE FROM task_counters WHERE project_id = ${project.id}`;
+  });
+
   ctx.onReady(() => {
     ctx.services.optional('dashboard')?.register(tasksDashboard(ctx.db));
     if (ctx.config.modules.tasksLinearScheduler) linear.start();

@@ -75,6 +75,9 @@ export function githubAuthEnv(token: string | null | undefined): Record<string, 
 export const GITHUB_CREDENTIAL_HELPER = '!f() { test "$1" = get && test -n "$HIVE_GIT_TOKEN" && echo username=x-access-token && echo "password=$HIVE_GIT_TOKEN"; }; f';
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+/** where checkouts live, relative to workspaces/ (task and run ids are uuids; never `agents/…`, the scratch directories) */
+const UUID_SEGMENT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const CHECKOUT_PATH = new RegExp(`^(?:users/${UUID_SEGMENT}/)?(?:runs/)?${UUID_SEGMENT}$`);
 
 export function taskBranchName(task: { id: Id; number?: number | null }): string {
   return task.number ? `hive/task-${task.number}` : `hive/task-${task.id.slice(0, 8)}`;
@@ -320,6 +323,27 @@ export class WorkspaceManager {
     const src = repoSource(project);
     if (src?.kind === 'path') return src.path;
     return SAFE_ID.test(project.id) ? join(this.reposRoot, project.id) : null;
+  }
+
+  /**
+   * PLQ-631 (D89): remove a deleted project's files: its checkouts (task and run worktrees or
+   * private clones, only at the places this manager makes them: workspaces/<id>,
+   * workspaces/runs/<id>, workspaces/users/<user>/<id>, workspaces/users/<user>/runs/<id>) and its
+   * base clones (repos/<repoId>, the legacy repos/<projectId>). Agent scratch directories are kept.
+   * A `path` repository is used in place, so it is never deleted: only its stale worktrees pruned.
+   */
+  async removeProjectFiles(input: { projectId: Id; repoIds: Id[]; checkouts: string[]; pathRepos: string[] }): Promise<void> {
+    for (const dir of new Set(input.checkouts)) {
+      const rel = relative(this.root, resolve(dir));
+      if (!CHECKOUT_PATH.test(rel.split(sep).join('/'))) continue;
+      await rm(join(this.root, rel), { recursive: true, force: true });
+    }
+    for (const id of new Set([...input.repoIds, input.projectId])) {
+      if (SAFE_ID.test(id)) await rm(join(this.reposRoot, id), { recursive: true, force: true });
+    }
+    for (const repo of new Set(input.pathRepos)) {
+      if (isAbsolute(repo) && existsSync(repo)) await this.#git(['worktree', 'prune'], repo).catch(() => '');
+    }
   }
 
   /**

@@ -2644,3 +2644,40 @@ follows in code and product), **links**.
   agent memories written from the conversation (D66), handoffs that quote it, and result review
   snapshots in a repository stay; a follow-up decides about them.
 - **Links:** PLQ-638, D9, D11, D14, D66, D67.
+
+<a id="d89"></a>
+## D89 (2026-12-10) Archived projects are read-only; an admin deletes an archived project for good
+
+- **Context:** PLQ-631: there was no way to delete a project, and archiving was hidden in
+  Settings > Projects > edit. Archived projects disappeared from pickers but stayed writable through
+  the API. The owner chose option A with a permanent delete (2026-12-10).
+- **Decision:**
+  - **Archive** is reversible: admins archive the current project from the top bar's project menu
+    (with a confirmation) or from the project's edit dialog. Archived projects are listed in
+    Settings > Projects > **Archived** with **Restore** and **Delete**.
+  - An archived project is **read-only**: every write to a project-scoped route (a `:projectId`
+    path parameter, `/api/projects/:id/...`, tasks of the project, project documents, putting a
+    channel, workflow or automation into it) is refused with 409 `project_archived` and a clear
+    message (en + pl). Reads stay allowed. Archiving, restoring and deleting the project itself are
+    not affected.
+  - **Delete** is permanent and only for an **archived** project, by an **admin or owner**, with the
+    project name typed to confirm in the web. `DELETE /api/projects/:id` answers 409
+    `project_not_archived` for an active project and 409 while a run of the project is in progress.
+  - Deleted: the project's tasks (with comments and history), boards and columns, knowledge
+    documents, the rules switches, the code index, the permission, stop, network and autonomy
+    rules, gate rules, the project's repositories, and the repository clones and worktrees under
+    `HIVE_DATA_DIR` (a `path` repository on the server is never deleted, only pruned).
+  - Kept, without the project link (nulled): channels, workflows and their runs, agent runs,
+    automations. **Usage and cost stay.** Agent memories keep their plain project id as a note of
+    origin.
+  - Each module removes its own data through `ctx.onProjectDelete` (one transaction with the
+    project row; files after the commit), never through another module's files. The delete is
+    audited as `project.deleted` with the project id only (no name or content) and announced with
+    the event `project.deleted` (ids only).
+- **Consequences:** `ModuleContext.onProjectDelete`, `projectArchived()` in the server SDK, API error
+  codes `project_archived` and `project_not_archived`, server capability `project-delete`, event
+  `project.deleted`. No migration (the existing foreign keys already cascade or null; the modules
+  now do it explicitly). Follow-ups: automations whose actions name the deleted project (e.g.
+  "create a task in project X") are not rewritten and fail at run time until edited.
+- **Links:** PLQ-631, D9, D24, D36, D76, D86.
+

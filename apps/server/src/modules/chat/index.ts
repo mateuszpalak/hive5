@@ -78,6 +78,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerDecisionRoutes(ctx, chat, chat.decisions, new DecisionTokens(ctx, chat));
   await registerAttachmentRoutes(ctx, chat.attachments);
 
+  // PLQ-631 (D89): deleting an archived project: its channels stay, without the project
+  ctx.onProjectDelete(async (tx, project) => {
+    await tx`UPDATE chat_channels SET project_id = NULL WHERE project_id = ${project.id}`;
+  });
+
   // unposted uploads expire, unreferenced blobs are swept
   let gcTimer: NodeJS.Timeout | null = null;
   let firstGc: NodeJS.Timeout | null = null;
