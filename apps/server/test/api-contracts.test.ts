@@ -2,6 +2,9 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  a2aCardPreviewResponseSchema,
+  a2aExposureResponseSchema,
+  a2aExposuresResponseSchema,
   agentApprovalsResponseSchema,
   agentDetailResponseSchema,
   agentResponseSchema,
@@ -9,18 +12,50 @@ import {
   agentRunResponseSchema,
   agentRunsResponseSchema,
   agentsResponseSchema,
+  agentChainSettingsResponseSchema,
+  agentFeedbackSummarySchema,
+  autoDecisionsResponseSchema,
+  autonomyViewSchema,
+  chainBrakesResponseSchema,
+  continueRunPreviewSchema,
+  egressSettingsResponseSchema,
+  instructionProposalsResponseSchema,
+  limitPausesResponseSchema,
+  permissionRulesResponseSchema,
+  planFirstChannelResponseSchema,
+  runDecisionsResponseSchema,
+  runLimitPauseResponseSchema,
+  runPlansResponseSchema,
+  runToolRefusalsResponseSchema,
+  stopRulesListingSchema,
+  worktreeCleanupListingSchema,
+  agentOptionsResponseSchema,
+  agentsRuntimeResponseSchema,
+  agentUsageResponseSchema,
   authConfigResponseSchema,
+  catalogItemResponseSchema,
+  devicesResponseSchema,
+  knowledgeMemoriesResponseSchema,
+  orgMembersResponseSchema,
+  providerLimitsResponseSchema,
+  providersResponseSchema,
+  providerStatusResponseSchema,
+  runActivityResponseSchema,
+  runUsageResponseSchema,
+  runWorkSummariesResponseSchema,
+  serverLoginsResponseSchema,
   chatChannelsResponseSchema,
   chatMessagesPageSchema,
   handoffsResponseSchema,
   meResponseSchema,
+  remoteAgentsResponseSchema,
   serverHealthSchema,
   teamLimitsResponseSchema,
   teamSettingsResponseSchema,
   type AuthTokenResponse,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from './helpers.ts';
-import { writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from './fake-provider.ts';
 
 let t: TestApp;
 let pluginsDir: string;
@@ -44,8 +79,12 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 }
 
 beforeAll(async () => {
+  fakeState();
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
+  t = await createTestApp({
+    modules: ['chat', 'agents', 'team', 'runners', 'a2a', 'knowledge', 'marketplace'],
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
+  });
   ala = await t.login('ala@contracts.test', 'Ala');
 });
 
@@ -88,10 +127,77 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(agentApprovalsResponseSchema, await get('/api/agents/approvals'));
   });
 
+  it('agent providers, usage, activity and pickers', async () => {
+    const created = agentResponseSchema.parse(await send('POST', '/api/agents', { name: 'Usage', permissions: 'ask_first' }));
+    const agentId = created.agent.id;
+    const runId = agentRunResponseSchema.parse(await send('POST', `/api/agents/${agentId}/runs`, { prompt: 'hi' })).run.id;
+    await t.bus.idle();
+    expectContract(agentOptionsResponseSchema, await get('/api/agents/options'));
+    expectContract(providersResponseSchema, await get('/api/agents/providers'));
+    expectContract(providerStatusResponseSchema, await get('/api/agents/providers/claude/status'));
+    expectContract(providerLimitsResponseSchema, await get('/api/agents/providers/claude/limits'));
+    expectContract(serverLoginsResponseSchema, await get('/api/agents/providers/server-logins'));
+    expectContract(agentsRuntimeResponseSchema, await get('/api/agents/runtime'));
+    expectContract(agentUsageResponseSchema, await get(`/api/agents/${agentId}/usage?days=30`));
+    expectContract(runUsageResponseSchema, await get(`/api/agents/runs/${runId}/usage`));
+    expectContract(runActivityResponseSchema, await get(`/api/agents/runs/${runId}/activity`));
+    const summaries = await get(`/api/agents/runs/summaries?ids=${runId}`);
+    expectContract(runWorkSummariesResponseSchema, summaries);
+    expect(runWorkSummariesResponseSchema.parse(summaries).summaries).toHaveLength(1);
+    await send('POST', '/api/runners/devices', { name: 'Laptop', os: 'linux' });
+    const devices = await get('/api/runners/devices');
+    expectContract(devicesResponseSchema, devices);
+    expect(devicesResponseSchema.parse(devices).devices).toHaveLength(1);
+    await send('POST', '/api/knowledge/memories', { content: 'Replies stay short' });
+    const memories = await get('/api/knowledge/memories');
+    expectContract(knowledgeMemoriesResponseSchema, memories);
+    expect(knowledgeMemoriesResponseSchema.parse(memories).memories.length).toBeGreaterThan(0);
+    expectContract(knowledgeMemoriesResponseSchema, await get(`/api/knowledge/memories?agentId=${agentId}&limit=50`));
+    expectContract(catalogItemResponseSchema, await get('/api/marketplace/items/agent/implementer'));
+    const me = meResponseSchema.parse(await get('/api/me'));
+    expectContract(orgMembersResponseSchema, await get(`/api/orgs/${me.orgs[0]!.id}/members`));
+  });
+
+  it('agent decisions, limits, plans and policies', async () => {
+    const agentId = agentResponseSchema.parse(await send('POST', '/api/agents', { name: 'Policies', permissions: 'ask_first' })).agent.id;
+    const runId = agentRunResponseSchema.parse(await send('POST', `/api/agents/${agentId}/runs`, { prompt: 'hi' })).run.id;
+    await t.bus.idle();
+    const channelId = chatChannelsResponseSchema.parse(await get('/api/chat/channels')).channels[0]!.id;
+    expectContract(runDecisionsResponseSchema, await get(`/api/agents/runs/${runId}/decisions`));
+    expectContract(runPlansResponseSchema, await get(`/api/agents/runs/${runId}/plans`));
+    expectContract(runPlansResponseSchema, await get(`/api/agents/plans/channel/${channelId}`));
+    expectContract(planFirstChannelResponseSchema, await get(`/api/agents/plan-first/channels/${channelId}`));
+    expectContract(runLimitPauseResponseSchema, await get(`/api/agents/runs/${runId}/limit-pause`));
+    expectContract(limitPausesResponseSchema, await get(`/api/agents/limit-pauses/channel/${channelId}`));
+    expectContract(chainBrakesResponseSchema, await get(`/api/agents/chain-brakes/channel/${channelId}`));
+    expectContract(agentChainSettingsResponseSchema, await get('/api/agents/chain-settings'));
+    expectContract(continueRunPreviewSchema, await get(`/api/agents/runs/${runId}/continue`));
+    expectContract(runToolRefusalsResponseSchema, await get(`/api/agents/runs/${runId}/tool-refusals`));
+    expectContract(autonomyViewSchema, await get(`/api/agents/autonomy?agent=${agentId}`));
+    expectContract(autoDecisionsResponseSchema, await get('/api/agents/autonomy/decisions?limit=50'));
+    expectContract(egressSettingsResponseSchema, await get('/api/agents/egress'));
+    await send('POST', '/api/agents/stop-rules', { label: 'No deploys', pattern: 'deploy prod' });
+    const stops = await get('/api/agents/stop-rules');
+    expectContract(stopRulesListingSchema, stops);
+    expect(stopRulesListingSchema.parse(stops).custom).toHaveLength(1);
+    expectContract(worktreeCleanupListingSchema, await get('/api/agents/worktree-cleanups'));
+    expectContract(permissionRulesResponseSchema, await get('/api/agents/permission-rules'));
+    expectContract(instructionProposalsResponseSchema, await get(`/api/agents/${agentId}/proposals?status=pending`));
+    expectContract(agentFeedbackSummarySchema, await get(`/api/agents/${agentId}/feedback?days=30`));
+  });
+
   it('team settings, limits and handoffs', async () => {
     expectContract(teamSettingsResponseSchema, await get('/api/team/settings'));
     expectContract(teamSettingsResponseSchema, await send('PUT', '/api/team/settings', { visibility: 'org' }));
     expectContract(teamLimitsResponseSchema, await get('/api/team/limits'));
     expectContract(handoffsResponseSchema, await get('/api/team/handoffs'));
+  });
+  it('a2a exposures and remote agents', async () => {
+    const created = await send('POST', '/api/agents', { name: 'Wystawiony', permissions: 'ask_first' });
+    const agentId = agentResponseSchema.parse(created).agent.id;
+    expectContract(a2aExposuresResponseSchema, await get('/api/a2a/exposures'));
+    expectContract(a2aExposureResponseSchema, await send('PUT', `/api/a2a/exposures/${agentId}`, { enabled: true }));
+    expectContract(a2aCardPreviewResponseSchema, await get(`/api/a2a/exposures/${agentId}/card`));
+    expectContract(remoteAgentsResponseSchema, await get('/api/a2a/remote-agents'));
   });
 });

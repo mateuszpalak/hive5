@@ -1,9 +1,26 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Actor, Id, Task, TaskLink, TaskPriority } from '@hive/contracts';
+import {
+  taskAssignAgentResponseSchema,
+  taskAssigneesResponseSchema,
+  taskBoardResponseSchema,
+  taskCommentResponseSchema,
+  taskDetailResponseSchema,
+  taskLinearStatusResponseSchema,
+  taskLinearSyncResponseSchema,
+  taskResponseSchema,
+  taskRunWorkflowResponseSchema,
+  taskWorkflowFallbackResponseSchema,
+  taskWorkflowOptionsResponseSchema,
+  type Actor,
+  type Id,
+  type Task,
+  type TaskLink,
+  type TaskPriority,
+} from '@hive/contracts';
 import { api, ApiError, useModuleEnabled, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
 import { inView, moveTaskLocally, upsertTask } from './logic';
-import type { AssigneesResponse, BoardResponse, BoardView, LinearStatus, TaskBoard, TaskColumn, TaskComment, TaskDetailResponse, WorkflowOption } from './types';
+import type { BoardResponse, BoardView, TaskDetailResponse, WorkflowOption } from './types';
 import { tasksMessages } from './messages';
 
 const { t: tr } = tasksMessages;
@@ -48,7 +65,7 @@ const errorToast = (title: string) => (err: unknown) => toast.error(title, { des
 export function useBoard(projectId: Id | null, view: BoardView | null) {
   return useQuery({
     queryKey: tasksKeys.board(projectId ?? 'none', view),
-    queryFn: () => api.get<BoardResponse>(`/api/tasks/projects/${projectId}/board`, view ? { query: { board: view } } : undefined),
+    queryFn: () => api.get(`/api/tasks/projects/${projectId}/board`, taskBoardResponseSchema, view ? { query: { board: view } } : undefined),
     enabled: !!projectId,
   });
 }
@@ -56,7 +73,7 @@ export function useBoard(projectId: Id | null, view: BoardView | null) {
 export function useTaskDetail(taskId: Id | null) {
   return useQuery({
     queryKey: tasksKeys.detail(taskId ?? 'none'),
-    queryFn: () => api.get<TaskDetailResponse>(`/api/tasks/${taskId}`),
+    queryFn: () => api.get(`/api/tasks/${taskId}`, taskDetailResponseSchema),
     enabled: !!taskId,
   });
 }
@@ -65,7 +82,7 @@ export function useAssignees() {
   const { org } = useSession();
   return useQuery({
     queryKey: tasksKeys.assignees(org.id),
-    queryFn: () => api.get<AssigneesResponse>('/api/tasks/assignees'),
+    queryFn: () => api.get('/api/tasks/assignees', taskAssigneesResponseSchema),
     staleTime: 60_000,
   });
 }
@@ -78,10 +95,10 @@ export function useWorkflowOptions(projectId: Id | null, enabled = true) {
     staleTime: 60_000,
     queryFn: async (): Promise<{ available: boolean; workflows: WorkflowOption[] }> => {
       const q = projectId ? { projectId } : undefined;
-      const res = await api.get<{ available: boolean; listable?: boolean; workflows: WorkflowOption[] }>('/api/tasks/workflows', q ? { query: q } : undefined);
+      const res = await api.get('/api/tasks/workflows', taskWorkflowOptionsResponseSchema, q ? { query: q } : undefined);
       if (!res.available || res.listable !== false) return { available: res.available, workflows: res.workflows };
       try {
-        const fallback = await api.get<{ workflows: { id: Id; name: string; description?: string; projectId?: Id | null }[] }>('/api/workflows', q ? { query: q } : undefined);
+        const fallback = await api.get('/api/workflows', taskWorkflowFallbackResponseSchema, q ? { query: q } : undefined);
         return {
           available: true,
           workflows: fallback.workflows.map((w) => ({ id: w.id, name: w.name, description: w.description ?? '', projectId: w.projectId ?? null })),
@@ -101,7 +118,7 @@ export function useLinearStatus() {
   const on = useModuleEnabled(LINEAR_MODULE);
   const query = useQuery({
     queryKey: tasksKeys.linear(org.id),
-    queryFn: async () => (await api.get<{ status: LinearStatus }>('/api/tasks/linear/status')).status,
+    queryFn: async () => (await api.get('/api/tasks/linear/status', taskLinearStatusResponseSchema)).status,
     staleTime: 60_000,
     enabled: on,
   });
@@ -120,7 +137,7 @@ function putTask(qc: QueryClient, task: Task): void {
 export function useCreateTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: CreateTaskBody) => api.post<{ task: Task }>('/api/tasks', body),
+    mutationFn: (body: CreateTaskBody) => api.post('/api/tasks', body, taskResponseSchema),
     onSuccess: ({ task }) => putTask(qc, task),
     onError: errorToast(tr('couldNotCreateTheTask')),
   });
@@ -129,7 +146,7 @@ export function useCreateTask() {
 export function useUpdateTask(task: Pick<Task, 'id' | 'projectId'>) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (patch: UpdateTaskBody) => api.patch<{ task: Task }>(`/api/tasks/${task.id}`, patch),
+    mutationFn: (patch: UpdateTaskBody) => api.patch(`/api/tasks/${task.id}`, patch, taskResponseSchema),
     onMutate: async (patch) => {
       const prevDetail = qc.getQueryData<TaskDetailResponse>(tasksKeys.detail(task.id));
       const prevBoard = qc.getQueriesData<BoardResponse>({ queryKey: tasksKeys.boards(task.projectId) });
@@ -154,7 +171,7 @@ export function useUpdateTask(task: Pick<Task, 'id' | 'projectId'>) {
 export function useMoveTask(projectId: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { taskId: Id; status: string; index: number }) => api.post<{ task: Task }>(`/api/tasks/${input.taskId}/move`, { status: input.status, index: input.index }),
+    mutationFn: (input: { taskId: Id; status: string; index: number }) => api.post(`/api/tasks/${input.taskId}/move`, { status: input.status, index: input.index }, taskResponseSchema),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: tasksKeys.boards(projectId) });
       const prev = qc.getQueriesData<BoardResponse>({ queryKey: tasksKeys.boards(projectId) });
@@ -172,7 +189,7 @@ export function useMoveTask(projectId: Id) {
 export function useDeleteTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (task: Pick<Task, 'id' | 'projectId'>) => api.delete<void>(`/api/tasks/${task.id}`),
+    mutationFn: (task: Pick<Task, 'id' | 'projectId'>) => api.delete(`/api/tasks/${task.id}`),
     onSuccess: (_res, task) => {
       patchBoard(qc, task.projectId, (tasks) => tasks.filter((t) => t.id !== task.id));
       qc.removeQueries({ queryKey: tasksKeys.detail(task.id) });
@@ -185,19 +202,19 @@ export function useCommentMutations(taskId: Id) {
   const qc = useQueryClient();
   const refresh = () => void qc.invalidateQueries({ queryKey: tasksKeys.detail(taskId) });
   const add = useMutation({
-    mutationFn: (body: string) => api.post<{ comment: TaskComment }>(`/api/tasks/${taskId}/comments`, { body }),
+    mutationFn: (body: string) => api.post(`/api/tasks/${taskId}/comments`, { body }, taskCommentResponseSchema),
     onSuccess: ({ comment }) => {
       qc.setQueryData<TaskDetailResponse>(tasksKeys.detail(taskId), (prev) => (prev && !prev.comments.some((c) => c.id === comment.id) ? { ...prev, comments: [...prev.comments, comment] } : prev));
     },
     onError: errorToast(tr('couldNotAddTheComment')),
   });
   const edit = useMutation({
-    mutationFn: (input: { id: Id; body: string }) => api.patch<{ comment: TaskComment }>(`/api/tasks/${taskId}/comments/${input.id}`, { body: input.body }),
+    mutationFn: (input: { id: Id; body: string }) => api.patch(`/api/tasks/${taskId}/comments/${input.id}`, { body: input.body }),
     onSuccess: refresh,
     onError: errorToast(tr('couldNotSaveTheComment')),
   });
   const remove = useMutation({
-    mutationFn: (id: Id) => api.delete<void>(`/api/tasks/${taskId}/comments/${id}`),
+    mutationFn: (id: Id) => api.delete(`/api/tasks/${taskId}/comments/${id}`),
     onSuccess: refresh,
     onError: errorToast(tr('couldNotDeleteTheComment')),
   });
@@ -208,7 +225,7 @@ export function useSetColumns(projectId: Id, boardId: Id | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { columns: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[]; moveTo?: string }) =>
-      api.put<{ columns: TaskColumn[] }>(`/api/tasks/projects/${projectId}/columns`, boardId ? { ...input, boardId } : input),
+      api.put(`/api/tasks/projects/${projectId}/columns`, boardId ? { ...input, boardId } : input),
     onSuccess: () => void qc.invalidateQueries({ queryKey: tasksKeys.boards(projectId) }),
     onError: errorToast(tr('couldNotSaveTheColumns')),
   });
@@ -219,23 +236,22 @@ export function useBoardMutations(projectId: Id) {
   const refresh = () => void qc.invalidateQueries({ queryKey: tasksKeys.boards(projectId) });
   const base = `/api/tasks/projects/${projectId}/boards`;
   const create = useMutation({
-    mutationFn: (body: BoardBody & { name: string; copyColumnsFrom?: Id | null }) => api.post<{ board: TaskBoard; boards: TaskBoard[] }>(base, body),
+    mutationFn: (body: BoardBody & { name: string; copyColumnsFrom?: Id | null }) => api.post(base, body),
     onSuccess: refresh,
     onError: errorToast(tr('couldNotCreateTheBoard')),
   });
   const update = useMutation({
-    mutationFn: (input: { boardId: Id; patch: BoardBody & { isDefault?: true } }) => api.patch<{ board: TaskBoard; boards: TaskBoard[] }>(`${base}/${input.boardId}`, input.patch),
+    mutationFn: (input: { boardId: Id; patch: BoardBody & { isDefault?: true } }) => api.patch(`${base}/${input.boardId}`, input.patch),
     onSuccess: refresh,
     onError: errorToast(tr('couldNotSaveTheBoard')),
   });
   const reorder = useMutation({
-    mutationFn: (boardIds: Id[]) => api.put<{ boards: TaskBoard[] }>(`${base}/order`, { boardIds }),
+    mutationFn: (boardIds: Id[]) => api.put(`${base}/order`, { boardIds }),
     onSuccess: refresh,
     onError: errorToast(tr('couldNotReorderTheBoards')),
   });
   const remove = useMutation({
-    mutationFn: (input: { boardId: Id; moveTo?: Id }) =>
-      api.delete<{ moved: number; to: TaskBoard; boards: TaskBoard[] }>(`${base}/${input.boardId}`, input.moveTo ? { query: { moveTo: input.moveTo } } : undefined),
+    mutationFn: (input: { boardId: Id; moveTo?: Id }) => api.delete(`${base}/${input.boardId}`, input.moveTo ? { query: { moveTo: input.moveTo } } : undefined),
     onSuccess: refresh,
     onError: errorToast(tr('couldNotDeleteTheBoard')),
   });
@@ -246,7 +262,7 @@ export function useAssignAgent(task: Pick<Task, 'id' | 'projectId'>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { agentId: Id; instruction?: string; run: boolean; runnerTarget?: string; repoId?: Id; waitForMe?: boolean }) =>
-      api.post<{ task: Task; runId: Id | null }>(`/api/tasks/${task.id}/assign-agent`, input),
+      api.post(`/api/tasks/${task.id}/assign-agent`, input, taskAssignAgentResponseSchema),
     onSuccess: ({ task: fresh, runId }) => {
       putTask(qc, fresh);
       void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });
@@ -259,7 +275,7 @@ export function useAssignAgent(task: Pick<Task, 'id' | 'projectId'>) {
 export function useRunWorkflow(task: Pick<Task, 'id' | 'projectId'>) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (workflowId: Id) => api.post<{ task: Task; runId: Id }>(`/api/tasks/${task.id}/run-workflow`, { workflowId }),
+    mutationFn: (workflowId: Id) => api.post(`/api/tasks/${task.id}/run-workflow`, { workflowId }, taskRunWorkflowResponseSchema),
     onSuccess: ({ task: fresh }) => {
       putTask(qc, fresh);
       void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });
@@ -273,7 +289,7 @@ export function useLinearSync() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
-    mutationFn: () => api.post<{ result: { created: number; updated: number; skipped: number; error: string | null }; status: LinearStatus }>('/api/tasks/linear/sync'),
+    mutationFn: () => api.post('/api/tasks/linear/sync', {}, taskLinearSyncResponseSchema),
     onSuccess: ({ result, status }) => {
       qc.setQueryData(tasksKeys.linear(org.id), status);
       void qc.invalidateQueries({ queryKey: ['tasks', 'board'] });

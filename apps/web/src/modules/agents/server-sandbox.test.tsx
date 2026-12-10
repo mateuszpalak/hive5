@@ -1,3 +1,4 @@
+import { agentsRuntimeResponseSchema } from '@hive/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -30,7 +31,7 @@ describe('server sandbox warning (PLQ-556, D53)', () => {
     show('server');
     expect((await screen.findByText('Bez sandboxa')).getAttribute('data-tone')).toBe('warning');
     expect(screen.getByTestId('server-sandbox-warning').textContent).toMatch(/runnerze VPS z sandboxem/);
-    expect(h.get).toHaveBeenCalledWith('/api/agents/runtime');
+    expect(h.get).toHaveBeenCalledWith('/api/agents/runtime', agentsRuntimeResponseSchema);
   });
 
   it('treats a server that does not report the sandbox (before PLQ-556) as unsandboxed', async () => {
