@@ -7,7 +7,7 @@ import { authHeaders, withHeaders } from '../client.ts';
 import { fromSdkState, isSettled, isTerminal, mergeArtifact, outputText, partsToText, runStatusToA2A, storeArtifact, textPart, toSdkState } from '../mapping.ts';
 import { classifyError } from '../remote.ts';
 import { parseStoredCardRaw } from '../repo.ts';
-import { createSecretBox } from '../secrets.ts';
+import { a2aSecretBox } from '../secrets.ts';
 
 describe('state mapping', () => {
   it('round-trips every A2A state through the SDK enum', () => {
@@ -115,7 +115,7 @@ describe('cards', () => {
 });
 
 describe('client helpers', () => {
-  const box = createSecretBox('test-secret-test-secret-test-secret-123');
+  const box = a2aSecretBox('test-secret-test-secret-test-secret-123');
 
   it('encrypts secrets and builds auth headers', () => {
     const enc = box.encrypt('tok');
@@ -124,7 +124,12 @@ describe('client helpers', () => {
     expect(authHeaders({ kind: 'bearer', secret: enc }, box)).toEqual({ authorization: 'Bearer tok' });
     expect(authHeaders({ kind: 'api_key', headerName: 'X-Key', secret: enc }, box)).toEqual({ 'X-Key': 'tok' });
     expect(authHeaders({ kind: 'bearer' }, box)).toEqual({});
-    expect(() => createSecretBox('other-secret-other-secret-other-sec').decrypt(enc)).toThrow();
+    expect(() => a2aSecretBox('other-secret-other-secret-other-sec').decrypt(enc)).toThrow();
+  });
+
+  it('decrypts a secret stored by the pre-PLQ-649 code', () => {
+    const stored = { $enc: 'v1.64POOQ_u2Fcv0hKt.zHbsTiDtxO-tGzqaEf5Q9w.EbFUju3zVVqngN-JWerOww' };
+    expect(a2aSecretBox('stored-ciphertext-fixture-secret-0123456789').decrypt(stored)).toBe('a2a-bearer-token');
   });
 
   it('adds headers without overriding the caller', async () => {

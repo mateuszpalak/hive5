@@ -10,8 +10,8 @@ import {
   type IsoDate,
   type RunnerPairingTokenCreated,
 } from '@hive/contracts';
-import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type ModuleContext, type Queryable } from '../../sdk.ts';
-import type { PairingTokensRepo, TokenBox } from './pairing.ts';
+import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type ModuleContext, type Queryable, type SecretBox } from '../../sdk.ts';
+import type { PairingTokensRepo } from './pairing.ts';
 
 const ONLINE_WINDOW_MS = 3 * HOST_RUNNER_POLL_INTERVAL_S * 1000;
 
@@ -110,7 +110,7 @@ const sha256Hex = (value: string) => createHash('sha256').update(value).digest('
 export function registerHostRunner(
   ctx: ModuleContext,
   deps: {
-    box: TokenBox;
+    box: SecretBox;
     pairingTokens: PairingTokensRepo;
     mintPairingToken: (input: { orgId: Id; userId: Id; ip: string | null; name: string | null; ttlMinutes: number; useAsMyDevice: boolean; via: 'host_claim' }) => Promise<RunnerPairingTokenCreated>;
   },

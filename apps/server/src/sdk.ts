@@ -21,3 +21,7 @@ export { slugify } from './core/identity.ts';
 export { randomToken, hmac } from './core/auth/tokens.ts';
 export { REPO_ROOT } from './core/config.ts';
 export { agentServerMode } from './core/server-mode.ts';
+export { createSecretBox, isEncrypted, SecretBoxFormatError } from './core/secret-box.ts';
+export type { Encrypted, SecretBox, SecretBoxFormat } from './core/secret-box.ts';
+export { createKeyedLock } from './core/keyed-lock.ts';
+export type { KeyedLock } from './core/keyed-lock.ts';

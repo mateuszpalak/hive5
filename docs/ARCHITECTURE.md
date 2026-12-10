@@ -867,7 +867,18 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
 - Marketplace content: `catalog/<kind>s/<slug>/<semver>/manifest.json`; `sha256` = `hashPluginDir(dir)`
   from `@hive/plugin-sdk/node` (all files except manifest.json).
 
-### Server tests
+### Shared server helpers
+
+- Secrets at rest: `createSecretBox(secret, info, format?)` from `sdk.ts` (AES-256-GCM). The default
+  format `hkdf-v1` derives the key with HKDF-SHA256 (salt `hive` unless given) and writes
+  `v1.iv.tag.ct`; `sha256-bare` (runner pairing and Tailscale credentials) keeps the older
+  `sha256("info:secret")` key and `iv.tag.ct`. `encrypt` / `decrypt` / `isEncrypted` use the
+  `{ $enc }` envelope stored in JSON columns. The `info` string of a module never changes: data
+  sealed with it must stay readable (each module tests a stored ciphertext).
+- Per-key serialisation: `createKeyedLock()` from `sdk.ts` runs work for the same key one after
+  another (a failure does not block the next one) and forgets a key once its queue is empty.
+
+
 
 ```ts
 import { afterAll, beforeAll, expect, it } from 'vitest';
