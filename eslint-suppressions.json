@@ -357,16 +357,6 @@
       "count": 5
     }
   },
-  "apps/web/src/modules/tasks/api.ts": {
-    "hive/api-response-schema": {
-      "count": 21
-    }
-  },
-  "apps/web/src/modules/tasks/palette.ts": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
   "apps/web/src/modules/team/SettingsPanel.tsx": {
     "hive/api-response-schema": {
       "count": 1

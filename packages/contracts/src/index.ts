@@ -8,6 +8,7 @@ export * from './runs.ts';
 export * from './providers.ts';
 export * from './marketplace.ts';
 export * from './tasks.ts';
+export * from './schemas/tasks.ts';
 export * from './workflows.ts';
 export * from './automations.ts';
 export * from './schemas/automations.ts';
