@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { AgentGuardKind } from './agents-v3.ts';
 import { RUN_STATUSES } from './api-responses.ts';
-import type { ProviderLimits, TokenUsage } from './domain.ts';
+import type { ProviderLimits } from './providers.ts';
+import type { TokenUsage } from './runs.ts';
 
 export const MAX_RUN_EVENT_TEXT_CHARS = 1_000_000;
 export const MAX_RUN_EVENT_LABEL_CHARS = 2_000;

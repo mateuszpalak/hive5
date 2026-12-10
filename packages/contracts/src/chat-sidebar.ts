@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import type { Actor, Id, IsoDate, UserSettings } from './domain.ts';
+import type { Actor } from './identity.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { UserSettings } from './user-settings.ts';
 
 export interface ChatLastMessage {
   id: Id;

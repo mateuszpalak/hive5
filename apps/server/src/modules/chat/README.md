@@ -279,10 +279,10 @@ Code: `conversations.ts`, migration `106_chat_conversations.sql`.
   `RunAgentOptions.attachments` (images as image blocks, files in the workspace, `RunnerJob.attachments`).
 - Agents cannot attach files to their replies themselves yet (uploads are per user).
 - `ChatService.reminders` and `ChatService.createChannel` are declared in `types.ts` (declaration
-  merging): to be moved to `packages/contracts/src/services.ts`; the `activeElsewhere` /
+  merging): to be moved to `packages/contracts/src/services/chat.ts`; the `activeElsewhere` /
   `activeClientIds` notification fields: to `HiveNotification`.
 - `files` in `HiveServices` is declared by `modules/files/types.ts` (declaration merging):
-  to be moved to `packages/contracts/src/services.ts`.
+  to be moved to `packages/contracts/src/services/registry.ts`.
 
 ## Agent ↔ agent chains (F12) and orphan replies (F7)
 

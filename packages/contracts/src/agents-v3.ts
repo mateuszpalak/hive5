@@ -1,18 +1,8 @@
 import { z } from 'zod';
 import type { RunReviewLine } from './code-review-view.ts';
-import {
-  AGENT_INVOCATION_MODES,
-  DEFAULT_AGENT_INVOCATION_POLICY,
-  RUN_TRIGGER_KINDS,
-  type AgentInvocationMode,
-  type AgentInvocationPolicy,
-  type AgentPermissionMode,
-  type Id,
-  type IsoDate,
-  type RunProvenance,
-  type RunStatus,
-  type RunTriggerKind,
-} from './domain.ts';
+import { AGENT_INVOCATION_MODES, DEFAULT_AGENT_INVOCATION_POLICY, type AgentInvocationMode, type AgentInvocationPolicy, type AgentPermissionMode } from './agents.ts';
+import { RUN_TRIGGER_KINDS, type RunProvenance, type RunStatus, type RunTriggerKind } from './runs.ts';
+import type { Id, IsoDate } from './primitives.ts';
 import type { ServerMessage } from './server-messages.ts';
 
 export const runProvenanceSchema = z.object({

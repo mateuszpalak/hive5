@@ -1,4 +1,10 @@
-import type { Actor, Agent, AgentRun, AgentRunEvent, Channel, Id, IsoDate, JsonObject, ProviderLimits, RunStatus, Task } from './domain.ts';
+import type { Actor } from './identity.ts';
+import type { Agent } from './agents.ts';
+import type { AgentRun, AgentRunEvent, RunStatus } from './runs.ts';
+import type { Channel } from './chat.ts';
+import type { Id, IsoDate, JsonObject } from './primitives.ts';
+import type { ProviderLimits } from './providers.ts';
+import type { Task } from './tasks.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
 import type { RunPlanPhase } from './plan-first.ts';

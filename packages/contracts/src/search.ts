@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Id, IsoDate, SearchMode, SearchRetriever } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { SearchMode, SearchRetriever } from './knowledge.ts';
 
 export const EMBEDDING_MODEL_DEFAULT = 'Xenova/multilingual-e5-small';
 export const EMBEDDING_DIMENSIONS = 384;

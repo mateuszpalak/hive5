@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Id, IsoDate, UserSettings } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { UserSettings } from './user-settings.ts';
 import type { AgentRunDetails } from './modules.ts';
 
 export type ContinueRunMode = 'revise' | 'same_session' | 'new_session';
