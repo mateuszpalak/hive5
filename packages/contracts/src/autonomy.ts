@@ -1,5 +1,5 @@
 import { approvalRisk } from './approval-risk.ts';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 import { workspaceRelativePath, type PermissionEnv, type PermissionToolCall } from './permission-rules.ts';
 
 export type AutonomyLevel = 'ask' | 'auto' | 'full';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate, JsonObject } from './domain.ts';
+import type { Id, IsoDate, JsonObject } from './primitives.ts';
 
 export const A2A_TASK_STATES = ['submitted', 'working', 'input-required', 'auth-required', 'completed', 'canceled', 'failed', 'rejected', 'unknown'] as const;
 export type A2ATaskState = (typeof A2A_TASK_STATES)[number];

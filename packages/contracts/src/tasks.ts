@@ -1,0 +1,67 @@
+import type { Id, IsoDate } from './primitives.ts';
+import type { Actor } from './identity.ts';
+import type { RunProvenance } from './runs.ts';
+
+export const DEFAULT_TASK_COLUMNS = ['backlog', 'todo', 'in_progress', 'in_review', 'done'] as const;
+export type TaskStatus = (typeof DEFAULT_TASK_COLUMNS)[number] | (string & {});
+export type TaskPriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
+export type TaskSourceKind = 'hive' | 'linear' | 'sentry' | 'github';
+
+export interface TaskConversationContext {
+  channelId: Id;
+  messageId: Id;
+  threadId: Id | null;
+  transcript: string;
+}
+
+export interface TaskContext {
+  conversation?: TaskConversationContext;
+  [key: string]: unknown;
+}
+
+export type TaskLink = { kind: 'message'; channelId: Id; messageId: Id } | { kind: 'workflow_run'; runId: Id } | { kind: 'knowledge'; docId: Id } | { kind: 'url'; url: string; title?: string };
+
+export interface Task {
+  id: Id;
+  orgId: Id;
+  projectId: Id;
+  boardId: Id;
+  repoId: Id | null;
+  number: number;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  assignee: Actor | null;
+  labels: string[];
+  source: { kind: TaskSourceKind; externalId?: string; url?: string };
+  context: TaskContext;
+  links: TaskLink[];
+  position: number;
+  createdBy: Actor;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+  dueAt: IsoDate | null;
+}
+
+export interface CreateTaskInput {
+  orgId: Id;
+  projectId: Id;
+  boardId?: Id;
+  repoId?: Id | null;
+  title: string;
+  description?: string;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  assignee?: Actor | null;
+  labels?: string[];
+  source?: Task['source'];
+  context?: TaskContext;
+  links?: TaskLink[];
+  dueAt?: IsoDate | null;
+  startWorkflowId?: Id;
+  startWorkflowProvenance?: RunProvenance;
+  dedupeKey?: string;
+}
+
+export type UpdateTaskInput = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context' | 'boardId' | 'repoId'>>;

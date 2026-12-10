@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { ORG_ROLES, type Actor, type ApprovalDecision, type Id, type IsoDate } from './domain.ts';
+import { ORG_ROLES, type Actor } from './identity.ts';
+import type { ApprovalDecision } from './workflows.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export type GateRequirementSource = 'org' | 'project' | 'workflow';
 export type GateRequirementState = 'met' | 'pending' | 'failed';
