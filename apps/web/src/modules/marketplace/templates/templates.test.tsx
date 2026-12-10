@@ -120,7 +120,7 @@ describe('NewChannelFromTemplate', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Incydent/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz kanał' }));
     expect(await screen.findByText('To pole jest wymagane')).toBeTruthy();
-    expect(post).not.toHaveBeenCalledWith('/api/marketplace/channels/from-template', expect.anything());
+    expect(post).not.toHaveBeenCalledWith('/api/marketplace/channels/from-template', expect.anything(), expect.anything());
 
     fireEvent.change(screen.getByLabelText('Czego dotyczy incydent? *'), { target: { value: 'Awaria' } });
     await waitFor(() => expect((screen.getByLabelText('Nazwa kanału') as HTMLInputElement).value).toBe('inc-2026-11-26-awaria'));
@@ -132,6 +132,7 @@ describe('NewChannelFromTemplate', () => {
       expect(post).toHaveBeenCalledWith(
         '/api/marketplace/channels/from-template',
         expect.objectContaining({ slug: 'incident', projectId: 'p1', variables: { name: 'Awaria' }, timeZone: expect.any(String) }),
+        expect.anything(),
       ),
     );
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/chat/$channelId', params: { channelId: 'ch9' } }));
@@ -143,7 +144,7 @@ describe('NewChannelFromTemplate', () => {
     fireEvent.change(screen.getByLabelText('Czego dotyczy incydent? *'), { target: { value: 'Awaria' } });
     fireEvent.change(screen.getByLabelText('Nazwa kanału'), { target: { value: 'moj-kanal' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz kanał' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/marketplace/channels/from-template', expect.objectContaining({ name: 'moj-kanal' })));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/marketplace/channels/from-template', expect.objectContaining({ name: 'moj-kanal' }), expect.anything()));
   });
 });
 
