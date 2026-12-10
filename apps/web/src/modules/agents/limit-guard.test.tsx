@@ -28,7 +28,10 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
-import { chainCostLine, ChainBrakeCard, ChainBrakePanel, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
+import { chainCostLine, ChainBrakeCard } from './chain-brake-card';
+import { ChainBrakePanel } from './chain-brake-settings';
+import { limitCardsFor, limitNoticeRef } from './limit-cards';
+import { LimitPauseCard, pauseLimitLine } from './limit-pause-card';
 
 const now = Date.parse('2026-11-28T12:00:00Z');
 const pause: LimitPause = {

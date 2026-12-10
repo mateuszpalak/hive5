@@ -4,7 +4,7 @@ import { DeviceWaitNotice } from '@/shell';
 import { cn } from '@/ui';
 import { ApprovalCard } from '../ApprovalCard';
 import { runTitle } from '../format';
-import { RunLimitPause } from '../limit-guard';
+import { RunLimitPause } from '../limit-cards';
 import type { AgentApproval } from '../types';
 import { runMessages } from '../run.messages';
 import { WaitingForRunner } from './WaitingForRunner';
