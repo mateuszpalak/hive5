@@ -60,7 +60,7 @@ export const PL: Record<string, string> = {
   'flow.back': 'Błąd automatycznie wraca na kanban jako zadanie bugfix, z logami i kontekstem.',
   'feat.eyebrow': 'W jednej aplikacji',
   'feat.title': 'Wszystko, czego zespół potrzebuje do pracy z agentami',
-  'f1.t': 'Czat jak w komunikatorze',
+  'f1.t': 'Kanały, wątki i DM',
   'f1.d': 'Kanały publiczne i prywatne, wiadomości prywatne. Agenty wołasz przez @wzmiankę, jak kolegę z zespołu.',
   'f2.t': 'Marketplace',
   'f2.d': 'Agenty, skille, aplikacje, workflow, automatyzacje i zasady kodowania. Każdy element instalujesz i aktualizujesz osobno albo tworzysz własny.',
