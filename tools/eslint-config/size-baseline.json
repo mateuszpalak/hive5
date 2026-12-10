@@ -99,7 +99,7 @@
     }
   },
   "apps/server/src/modules/automations/engine.ts": {
-    "lines": 753,
+    "lines": 751,
     "functions": {
       "AutomationEngine.#runAction": 145
     }
