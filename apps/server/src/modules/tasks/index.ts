@@ -1,16 +1,17 @@
 import { Readable } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import { tasksDashboard } from './dashboard.ts';
 import { createLinearBridge } from './linear-bridge.ts';
 import { registerRoutes } from './routes/index.ts';
 import { createTasksService } from './service.ts';
+import { tasksSettings, type TasksContext } from './settings.ts';
 
-export const manifest = { id: 'tasks', optional: false, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'tasks', optional: false, requires: [], settings: tasksSettings } satisfies ModuleManifestInput;
 
 export const LINEAR_WEBHOOK_PATH = '/api/plugins/linear/webhook';
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: TasksContext): Promise<void> {
   const service = createTasksService(ctx);
   ctx.services.provide('tasks', service);
 
@@ -64,7 +65,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   ctx.onReady(() => {
     ctx.services.optional('dashboard')?.register(tasksDashboard(ctx.db));
-    if (ctx.config.modules.tasksLinearScheduler) linear.start();
+    if (ctx.settings.linearScheduler) linear.start();
   });
   ctx.onClose(async () => {
     linear.stop();
