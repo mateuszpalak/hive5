@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { localSessionScreenResponseSchema, type Device, type DeviceLocalSessions } from '@hive/contracts';
+import { deviceResponseSchema, localSessionsResponseSchema, localSessionScreenResponseSchema, type Device, type DeviceLocalSessions } from '@hive/contracts';
 
 const h = vi.hoisted(() => {
   const state = { orca: false, capability: true as boolean | null, live: true as boolean | null };
@@ -109,7 +109,7 @@ describe('Orca notices', () => {
     respond();
     wrap(<OrcaNoticeWatcher />);
     await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
-    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=orca');
+    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=orca', localSessionsResponseSchema);
     expect(push.mock.calls[0]![0]).toMatchObject({ kind: 'orca', title: 'Orca: claude czeka' });
   });
 });
@@ -168,9 +168,9 @@ describe('OrcaToggle', () => {
     patch.mockResolvedValue({ device });
     wrap(<OrcaToggle device={device} />);
     fireEvent.click(screen.getByRole('switch', { name: 'Pokazuj sesje z Orca' }));
-    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { orca: { export: false, import: true } } }));
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { orca: { export: false, import: true } } }, deviceResponseSchema));
     fireEvent.click(screen.getByRole('switch', { name: 'Pokazuj sesje w Orca' }));
-    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { orca: { export: true, import: false } } }));
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { orca: { export: true, import: false } } }, deviceResponseSchema));
     await vi.waitFor(() => expect(h.success).toHaveBeenCalled());
   });
 

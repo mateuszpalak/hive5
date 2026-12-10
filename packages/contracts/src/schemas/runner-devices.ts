@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import type { Device, DevicesResponse } from '../devices.ts';
-import type { DeviceSandboxSettings, DeviceSandboxStatus } from '../device-sandbox.ts';
-import type { DeviceHerdrSettings, DeviceIntegrationSettings } from '../local-sessions.ts';
-import { conforms, droppable, idSchema, isoDateSchema, unvalidatedObject } from '../wire-schema.ts';
+import { deviceWorkspaceSettingsSchema } from '../local-sessions.ts';
+import { conforms, droppable, idSchema, isoDateSchema, tolerantEnum } from '../wire-schema.ts';
+
+const nullableDate = isoDateSchema.nullable();
+const workspaceSettings = droppable(deviceWorkspaceSettingsSchema);
 
 export const deviceSchema = conforms<Device>()(
   z.looseObject({
@@ -13,16 +15,21 @@ export const deviceSchema = conforms<Device>()(
     name: z.string(),
     os: z.string(),
     online: z.boolean(),
-    sharedWith: z.array(idSchema),
+    sharedWith: z.array(idSchema).default([]),
     createdAt: isoDateSchema,
-    lastSeenAt: isoDateSchema.nullable(),
-    revokedAt: isoDateSchema.nullable(),
+    lastSeenAt: nullableDate,
+    revokedAt: nullableDate,
     runnerVersion: z.string().nullable().optional(),
     myDevice: z.boolean().optional(),
-    integrations: droppable(unvalidatedObject<DeviceIntegrationSettings>()),
-    herdr: droppable(unvalidatedObject<DeviceHerdrSettings>()),
-    sandbox: droppable(unvalidatedObject<DeviceSandboxSettings>()),
-    sandboxStatus: droppable(unvalidatedObject<DeviceSandboxStatus>().nullable()),
+    integrations: droppable(z.looseObject({ herdr: workspaceSettings, orca: workspaceSettings, rex: workspaceSettings })),
+    herdr: workspaceSettings,
+    sandbox: droppable(
+      z.looseObject({
+        enabled: z.boolean(),
+        paths: z.array(z.looseObject({ path: z.string(), access: tolerantEnum(['read', 'write'], 'read') })),
+      }),
+    ),
+    sandboxStatus: droppable(z.looseObject({ kind: tolerantEnum(['bwrap', 'seatbelt', 'none'], 'none'), reason: z.string().nullable().default(null) }).nullable()),
     providerLogin: z.boolean().nullable().optional(),
   }),
 );

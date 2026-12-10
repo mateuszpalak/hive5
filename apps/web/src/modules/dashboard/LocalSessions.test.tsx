@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { DeviceLocalSessions, LocalSession } from '@hive/contracts';
+import { localSessionsResponseSchema, type DeviceLocalSessions, type LocalSession } from '@hive/contracts';
 
 const get = vi.fn();
 let capability: boolean | null = true;
@@ -91,7 +91,7 @@ describe('LocalSessionsSection', () => {
   it('renders nothing until a device has the import on', async () => {
     get.mockResolvedValue({ devices: [] });
     const { container } = wrap(<LocalSessionsSection />);
-    await vi.waitFor(() => expect(get).toHaveBeenCalledWith('/api/runners/local-sessions'));
+    await vi.waitFor(() => expect(get).toHaveBeenCalledWith('/api/runners/local-sessions', localSessionsResponseSchema));
     expect(container.textContent).toBe('');
   });
 
@@ -165,7 +165,7 @@ describe('LocalSessionsSection for Orca (PLQ-544)', () => {
     });
     wrap(<LocalSessionsSection source="orca" />);
     expect(await screen.findByText('Fix the login redirect')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=orca');
+    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=orca', localSessionsResponseSchema);
     expect(screen.getByText('W Orca')).toBeTruthy();
     expect(screen.getByText('· tylko podgląd')).toBeTruthy();
     expect(screen.getByText('claude · shop')).toBeTruthy();
@@ -226,7 +226,7 @@ describe('LocalSessionsSection for Rex (PLQ-547)', () => {
     get.mockResolvedValue({ devices: [device({ source: 'rex', live: true, sessions: [rexSession()] })] });
     wrap(<LocalSessionsSection source="rex" />);
     expect(await screen.findByText('Fix the login redirect')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=rex');
+    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=rex', localSessionsResponseSchema);
     expect(screen.getByText('W Rex')).toBeTruthy();
     expect(screen.queryByText('· tylko podgląd')).toBeNull();
     expect(screen.getByText('Fix the login redirect').closest('a')?.getAttribute('href')).toBe('/rex/d1/rex%3Alocal%3A01a10d99-0c06');

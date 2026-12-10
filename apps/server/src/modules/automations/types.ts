@@ -191,5 +191,4 @@ declare module '@hive/contracts' {
   }
 }
 
-export type { CiChecksQuery, CiChecksResult } from '@hive/contracts';
 export type ActionCheckResult = { status: 'found'; output: JsonObject } | { status: 'not_found' } | { status: 'unknown'; reason: string };

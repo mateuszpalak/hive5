@@ -64,7 +64,7 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 }
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['tasks', 'workflows'] });
+  t = await createTestApp({ modules: ['tasks', 'workflows', 'integrations-linear'] });
   const a = await t.login('ala@contracts.test', 'Ala');
   token = a.token;
   orgId = ((await call('GET', '/api/me')) as { orgs: { id: string }[] }).orgs[0]!.id;

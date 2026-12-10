@@ -1,7 +1,4 @@
-import type { JsonObject } from '@hive/contracts';
-
-export type { CiCheck, CiCheckState, CiChecksQuery, CiChecksResult } from '@hive/contracts';
-import type { CiCheck, CiCheckState, CiChecksQuery, CiChecksResult } from '@hive/contracts';
+import type { CiCheck, CiCheckState, CiChecksQuery, CiChecksResult, JsonObject } from '@hive/contracts';
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const validRepo = (repo: string) => REPO_RE.test(repo) && !repo.split('/').some((part) => part === '.' || part === '..');

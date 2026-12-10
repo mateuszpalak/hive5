@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { authTokenResponseSchema, featuresResponseSchema, orgMemberResponseSchema, projectReposResponseSchema, sidebarLayoutResponseSchema } from './core.ts';
+import { authTokenResponseSchema, featuresResponseSchema, orgMemberResponseSchema, sidebarLayoutResponseSchema } from './core.ts';
+import { projectReposResponseSchema } from './org.ts';
 
 const user = { id: 'u1', email: 'ala@example.com', name: 'Ala', avatarUrl: null, createdAt: '2026-01-01T00:00:00Z' };
 

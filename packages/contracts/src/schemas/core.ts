@@ -1,19 +1,9 @@
 import { z } from 'zod';
 import { userSchema } from '../api-responses.ts';
-import {
-  INVITE_ROLES,
-  type AuthTokenResponse,
-  type OrgInvite,
-  type OrgInviteResponse,
-  type OrgInvitesResponse,
-  type OrgMemberProfile,
-  type OrgMemberResponse,
-  type ProjectReposResponse,
-  type ProjectsResponse,
-} from '../api.ts';
+import { INVITE_ROLES, type AuthTokenResponse, type OrgInvite, type OrgInviteResponse, type OrgInvitesResponse, type OrgMemberProfile, type OrgMemberResponse } from '../api.ts';
 import { FEATURE_PLATFORMS, type FeaturePlatform, type FeaturesResponse, type PreviewFeatureState } from '../features.ts';
 import { ORG_ROLES, type User } from '../identity.ts';
-import { PROJECT_REPO_ROLES, PROJECT_REPO_SOURCE_KINDS, type Project, type ProjectRepo, type ProjectSettings } from '../projects.ts';
+import type { Project, ProjectSettings } from '../projects.ts';
 import { SIDEBAR_GROUP_SCOPES, type SidebarGroup, type SidebarLayout } from '../sidebar-groups.ts';
 import type { UserSettings } from '../user-settings.ts';
 import { conforms, idSchema, isoDateSchema, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
@@ -31,35 +21,10 @@ export const projectSchema = conforms<Project>()(
   }),
 );
 
-export const projectsResponseSchema = conforms<ProjectsResponse>()(z.looseObject({ projects: z.array(projectSchema) }));
-
 export interface ProjectResponse {
   project: Project;
 }
 export const projectResponseSchema = conforms<ProjectResponse>()(z.looseObject({ project: projectSchema }));
-
-export const projectRepoSchema = conforms<ProjectRepo>()(
-  z.looseObject({
-    id: idSchema,
-    orgId: idSchema,
-    projectId: idSchema,
-    slug: z.string().max(200),
-    name: z.string().max(500),
-    role: tolerantEnum(PROJECT_REPO_ROLES, 'other'),
-    description: z.string(),
-    sourceKind: tolerantEnum(PROJECT_REPO_SOURCE_KINDS, 'url'),
-    source: z.string().max(2000),
-    githubRepo: z.string().max(300).nullable(),
-    defaultBranch: z.string().max(300).nullable(),
-    sentryProject: z.string().max(300).nullable().optional(),
-    primary: z.boolean(),
-    position: z.number(),
-    createdAt: isoDateSchema,
-    updatedAt: isoDateSchema,
-  }),
-);
-
-export const projectReposResponseSchema = conforms<ProjectReposResponse>()(z.looseObject({ repos: z.array(projectRepoSchema) }));
 
 export const orgMemberProfileSchema = conforms<OrgMemberProfile>()(
   z.looseObject({

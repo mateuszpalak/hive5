@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { RunnerInstallCommandResponse, TailscaleStatus } from '@hive/contracts';
+import { runnerInstallCommandResponseSchema, tailscaleDevicesResponseSchema, tailscaleStatusSchema, type RunnerInstallCommandResponse, type TailscaleStatus } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 import type { VpsInstallEvent, VpsProbe } from '@/shell';
 
@@ -119,7 +119,7 @@ describe('AddVpsDialog (PLQ-534)', () => {
 
     await waitFor(() => expect(vps.installRunner).toHaveBeenCalled());
     expect(vps.trustHost).toHaveBeenCalledWith('root@vps-1.example.com', FP);
-    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true, name: 'vps 1' });
+    expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true, name: 'vps 1' }, runnerInstallCommandResponseSchema);
     const [host, installId, args] = vps.installRunner.mock.calls[0] as [string, string, unknown];
     expect(host).toBe('root@vps-1.example.com');
     expect(args).toEqual(minted().args);
@@ -211,9 +211,9 @@ describe('AddVpsDialog (PLQ-534)', () => {
   it('offers joining the tailnet only when Tailscale is installed and can create auth keys (PLQ-637)', async () => {
     post.mockResolvedValue(minted(true));
     const first = wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/runners/tailscale'));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/runners/tailscale', tailscaleStatusSchema));
     expect(screen.queryByRole('switch', { name: 'Add the server to your tailnet' })).toBeNull();
-    expect(get).not.toHaveBeenCalledWith('/api/runners/tailscale/devices');
+    expect(get).not.toHaveBeenCalledWith('/api/runners/tailscale/devices', tailscaleDevicesResponseSchema);
     first.unmount();
 
     tailscale = { connected: false, installed: true };
@@ -238,7 +238,7 @@ describe('AddVpsDialog (PLQ-534)', () => {
     wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
     fireEvent.click(await screen.findByRole('switch', { name: 'Add the server to your tailnet' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create the command' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true, tailscale: {} }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true, tailscale: {} }, runnerInstallCommandResponseSchema));
     expect(await screen.findByText(/one-time Tailscale auth key/)).toBeTruthy();
   });
 });

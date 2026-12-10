@@ -206,12 +206,12 @@ export class CiStatusCache {
     const key = `${orgId}:${target.repo ?? ''}:${target.repoId ?? ''}:${target.ref ?? ''}:${target.pullNumber ?? ''}`;
     const hit = this.#cache.get(key);
     if (hit && !opts.fresh && Date.now() - hit.at < CI_CACHE_MS) return hit.value;
-    const automations = this.#ctx.services.optional('automations');
+    const github = this.#ctx.services.optional('github');
     let value: CiChecksResult;
-    if (!automations) value = { configured: false, repo: target.repo, ref: target.ref, checks: [] };
+    if (!github) value = { configured: false, repo: target.repo, ref: target.ref, checks: [] };
     else {
       try {
-        value = await automations.ciChecks(orgId, {
+        value = await github.ciChecks(orgId, {
           ...(target.repo ? { repo: target.repo } : {}),
           ...(target.ref ? { ref: target.ref } : {}),
           ...(target.pullNumber ? { pullNumber: target.pullNumber } : {}),

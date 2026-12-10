@@ -1,4 +1,4 @@
-import type { Actor, CreateTaskInput, Id, JsonObject, RunProvenance, Task, UpdateTaskInput } from '@hive/contracts';
+import type { Actor, CreateTaskInput, Id, JsonObject, RunProvenance, Task, TaskUpdateOrigin, UpdateTaskInput } from '@hive/contracts';
 import type { Queryable } from '../../../sdk.ts';
 import { badRequest, notFound, projectArchived, sm } from '../../../sdk.ts';
 import { positionAt, renumbered, statusOnBoard } from '../board.ts';
@@ -8,21 +8,19 @@ import type { TaskActivityLog } from './activity.ts';
 import type { TaskBoardStore } from './boards.ts';
 import type { TasksDeps } from './deps.ts';
 
-export type UpdateOrigin = 'hive' | 'linear' | 'internal';
-
 export interface UpdateOptions {
-  origin?: UpdateOrigin;
+  origin?: TaskUpdateOrigin;
   silent?: boolean;
 }
 
 export interface CreateOptions {
-  origin?: UpdateOrigin;
+  origin?: TaskUpdateOrigin;
   position?: number;
 }
 
-export type AfterUpdateHook = (event: { task: Task; previous: Task; changes: (keyof Task)[]; actor: Actor; origin: UpdateOrigin }) => Promise<void>;
-
 export type StartTaskWorkflow = (taskId: Id, workflowId: Id, actor: Actor, opts: { provenance?: RunProvenance }) => Promise<{ task: Task }>;
+
+const externalOrigin = (origin: TaskUpdateOrigin | undefined): JsonObject => (origin && origin !== 'hive' && origin !== 'internal' ? { origin } : {});
 
 interface TaskPatchPlan {
   sets: Record<string, unknown>;
@@ -221,7 +219,7 @@ export function createTaskCreation(deps: TasksDeps, parts: TaskCreationParts) {
       );
       if (dedupeKey) await tx`UPDATE tasks SET dedupe_key = ${dedupeKey} WHERE id = ${rows[0]!.id}`;
       const created = rowToTask(rows[0]!);
-      await recordActivity(created, actor, 'created', { source: source.kind, ...(options.origin === 'linear' ? { origin: 'linear' } : {}) }, tx);
+      await recordActivity(created, actor, 'created', { source: source.kind, ...externalOrigin(options.origin) }, tx);
       return created;
     });
     if (reused) return { task: reused, reused: true };
@@ -299,11 +297,10 @@ export interface TaskUpdateParts {
 export type TaskUpdates = ReturnType<typeof createTaskUpdates>;
 
 export function createTaskUpdates(deps: TasksDeps, parts: TaskUpdateParts) {
-  const { ctx, db, bus, background, audience, notify, loadRow, taskKey } = deps;
+  const { ctx, db, bus, audience, notify, loadRow, taskKey } = deps;
   const { placement } = parts;
   const { validateRepo, validateAssignee } = parts.validation;
   const { recordActivity } = parts.activity;
-  const hooks = new Set<AfterUpdateHook>();
 
   async function updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options: UpdateOptions = {}): Promise<Task> {
     const origin = options.origin ?? 'hive';
@@ -395,28 +392,22 @@ export function createTaskUpdates(deps: TasksDeps, parts: TaskUpdateParts) {
       const task = rowToTask(rows[0]!);
       if (!options.silent) {
         if (edited.length) activities.unshift({ kind: 'updated', data: { fields: edited } });
-        for (const a of activities) await recordActivity(task, actor, a.kind, origin === 'linear' ? { ...a.data, origin: 'linear' } : a.data, tx);
+        for (const a of activities) await recordActivity(task, actor, a.kind, { ...a.data, ...externalOrigin(origin) }, tx);
       }
       return { task, previous, changes };
     });
 
-    const { task, previous, changes } = result;
+    const { task, changes } = result;
     if (changes.length === 0) return task;
-    await bus.emit('task.updated', { task, changes }, audience(task.projectId));
+    await bus.emit('task.updated', { task, changes, origin }, audience(task.projectId));
 
     if (changes.includes('assignee') && task.assignee?.kind === 'user' && !sameActor(task.assignee, actor)) {
       await notify([task.assignee.id], { title: sm('notify.taskAssigned'), body: `${await taskKey(task)}: ${task.title}`, link: `/tasks/${task.id}` });
     }
-    for (const hook of hooks) background('afterUpdate hook', () => hook({ task, previous, changes, actor, origin }));
     return task;
   }
 
-  function onAfterUpdate(hook: AfterUpdateHook): () => void {
-    hooks.add(hook);
-    return () => hooks.delete(hook);
-  }
-
-  return { updateTask, onAfterUpdate };
+  return { updateTask };
 }
 
 export type TaskMoves = ReturnType<typeof createTaskMoves>;
