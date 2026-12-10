@@ -1,0 +1,371 @@
+import {
+  CLAUDE_SESSION_ID_RE,
+  RESUME_WINDOW_MS,
+  RUN_RUNNER_WAIT_MS,
+  runEndOf,
+  withoutMcpOrigins,
+  type AgentRunContext,
+  type AgentRunSandbox,
+  type Attachment,
+  type Id,
+  type RunAgentOptions,
+  type RunnerExecution,
+  type RunnerJob,
+  type RunnerSink,
+  type TokenUsage,
+} from '@hive/contracts';
+import type { ModuleContext } from '../../../../sdk.ts';
+import { sm } from '../../../../sdk.ts';
+import { capabilitiesFor, effectivePermissionMode, executorPermissionMode } from '../../policy.ts';
+import { buildSystemPrompt } from '../../prompt.ts';
+import * as repo from '../../repo.ts';
+import { deviceCannotRunRepo, runnerJobRepo } from '../../repo-routing.ts';
+import { runQueue } from '../../runner-choice.ts';
+import { runMcpUrls } from '../../run-mcp.ts';
+import type { LiveRun, RunIO } from '../../runner.ts';
+import { pendingExternalApprovals, setCoreLastSeq } from '../../runtime-repo.ts';
+import { buildHiveTools } from '../../tools.ts';
+import type { AgentDetails } from '../../types.ts';
+import type { WorkspaceInfo } from '../../workspace.ts';
+import { decisionTools, modulesOffIn, statusAndQuestionTools } from '../tools.ts';
+import { EGRESS_DEFAULT_DEVICE_OLD, EGRESS_DEVICE_TOO_OLD, egressFor, egressNote, pendingAttachments, recordNetwork, type BackendRun, type RunBackendDeps } from './backend.ts';
+
+export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
+type DeviceSink = ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void; snapshot: NonNullable<RunnerSink['snapshot']> };
+type FinishOptions = Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext };
+
+const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+
+export function claudeImportOf(context: AgentRunContext): { deviceId: Id; sessionId: string } | null {
+  const v = context['claudeImport'];
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const { deviceId, sessionId } = v as Record<string, unknown>;
+  const device = uuidOrNull(deviceId);
+  return device && typeof sessionId === 'string' && CLAUDE_SESSION_ID_RE.test(sessionId) ? { deviceId: device, sessionId } : null;
+}
+
+async function cancelPendingApprovals(ctx: ModuleContext, runId: Id): Promise<void> {
+  await ctx.db`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE run_id = ${runId} AND status = 'pending'`;
+}
+
+function runAttachments(d: Pick<RunBackendDeps, 'ctx'>, attachments: Attachment[]): RunnerJob['attachments'] {
+  if (!attachments.length) return [];
+  const files = d.ctx.services.optional('files');
+  return files ? files.toRunAttachments(attachments) : [];
+}
+
+async function resumeWindowMs(d: Pick<RunBackendDeps, 'ctx'>, payerId: Id): Promise<number> {
+  const settings = await d.ctx.identity.getSettings(payerId).catch(() => null);
+  return RESUME_WINDOW_MS[runEndOf(settings).window];
+}
+
+async function privateConversation(d: Pick<RunBackendDeps, 'ctx'>, context: AgentRunContext): Promise<Pick<RunnerJob, 'privateConversation'>> {
+  const channelId = uuidOrNull(context.channelId);
+  if (!channelId) return {};
+  const chat = d.ctx.services.optional('chat');
+  const channel = chat ? await chat.getChannel(channelId).catch(() => null) : null;
+  return !channel || channel.kind === 'dm' || channel.kind === 'group_dm' ? { privateConversation: { channelId } } : {};
+}
+
+function deviceWorkspace(route: Awaited<ReturnType<RunBackendDeps['deviceRoute']>>): WorkspaceInfo {
+  return route.repo
+    ? { cwd: `local repository ${route.repo.name} (${route.repo.slug}) on the device`, kind: 'custom', branch: null, repoId: route.repo.id }
+    : route.project
+      ? { cwd: 'local project repository on the device', kind: 'custom', branch: null }
+      : { cwd: 'agent working directory on the device', kind: 'scratch', branch: null, ...(route.note ? { note: route.note } : {}) };
+}
+
+async function buildJob(d: RunBackendDeps, { live, agent, options, io }: BackendRun, runner: string): Promise<{ job: RunnerJob; repoId: Id | null } | null> {
+  const { ctx } = d;
+  const caps = capabilitiesFor(options.context.provenance, options.actingUserId);
+  const tools = buildHiveTools({
+    services: ctx.services,
+    agent,
+    orgId: agent.orgId,
+    actingUserId: options.actingUserId,
+    runId: live.runId,
+    context: options.context,
+    capabilities: caps,
+    ...statusAndQuestionTools(ctx, agent, options, live.runId),
+    ...(await decisionTools(ctx, live.runId)),
+    modulesOff: await modulesOffIn(ctx, agent.orgId),
+    requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
+  });
+  const route = await d.deviceRoute(agent, options, live, io);
+  if (live.abort.signal.aborted || live.finished) {
+    await d.finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null }, options);
+    return null;
+  }
+  if (route.note) io.emit({ type: 'thinking', text: route.note });
+  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, deviceWorkspace(route), [], d.gates.planTools(live, agent, io, tools), live.runId));
+  const claudeImport = claudeImportOf(options.context);
+  const resumeSessionId = live.resumeSessionId ?? (await d.resumeSession(agent, options, runner)) ?? claudeImport?.sessionId ?? null;
+  const project = route.project;
+  const projectId = route.note ? null : (options.context.projectId ?? project?.id ?? null);
+  const token = d.tokens ? await d.tokens.issue(live.runId) : null;
+  const mcpUrl = runMcpUrls(ctx).public;
+  const network = (await egressFor(d, agent, options, token ? [mcpUrl] : [], true))?.network ?? null;
+  const job: RunnerJob = {
+    runId: live.runId,
+    agentId: agent.id,
+    orgId: agent.orgId,
+    actingUserId: options.actingUserId,
+    prompt: options.prompt,
+    systemPrompt,
+    provider: agent.provider,
+    model: options.model ?? agent.model,
+    permissionMode: d.gates.permissionMode(live, effectivePermissionMode(agent.permissions, caps)),
+    projectId,
+    taskId: options.context.taskId ?? null,
+    resumeSessionId,
+    project: project
+      ? {
+          id: project.id,
+          name: project.name,
+          slug: project.slug,
+          githubRepo: project.settings.githubRepo ?? null,
+          defaultBranch: typeof project.settings.defaultBranch === 'string' ? project.settings.defaultBranch : null,
+        }
+      : null,
+    ...(route.repo ? { repo: runnerJobRepo(route.repo) } : {}),
+    workspace: options.context.workspace === 'none' || !project ? 'none' : 'task_worktree',
+    mcp: token ? { url: mcpUrl, token: token.token, expiresAt: token.expiresAt } : null,
+    attachments: runAttachments(d, pendingAttachments(options)),
+    maxTurns: options.maxTurns ?? 60,
+    systemPromptMode: 'append',
+    idempotencyKey: live.executionKey ?? live.runId,
+    guards: await d.guards(agent, options),
+    ...(claudeImport ? { cwdSource: 'claude_session' as const } : {}),
+    ...(network ? { network } : {}),
+    resumeWindowMs: await resumeWindowMs(d, live.executorUserId),
+    ...(options.context.continuation?.session === 'same' ? { continuesRunId: options.context.continuation.runId } : {}),
+    ...(await privateConversation(d, options.context)),
+  };
+  return { job, repoId: route.repo?.id ?? null };
+}
+
+async function executeOnDevice(d: RunBackendDeps, run: BackendRun): Promise<void> {
+  const { ctx } = d;
+  const { live, agent, options, io } = run;
+  try {
+    const stored = await repo.getRun(ctx.db, live.runId);
+    if (!stored) return;
+    const built = await buildJob(d, run, stored.runner);
+    if (!built) return;
+    await repo.updateRun(ctx.db, live.runId, { runnerJob: built.job, runtime: 'device', repoId: built.repoId });
+    await dispatch(d, live, agent, io, built.job, stored.runner, options);
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    ctx.log.error({ err, runId: live.runId }, 'device run preparation failed');
+    io.emit({ type: 'error', message: error });
+    await d.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+  }
+}
+
+async function waitForDevice(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, options: FinishOptions): Promise<false> {
+  const { ctx } = d;
+  if (live.status !== 'waiting_for_runner') {
+    const queue = runQueue(options.context);
+    await repo.setRunnerWaitUntil(ctx.db, live.runId, new Date(Date.now() + RUN_RUNNER_WAIT_MS[queue]));
+    await io.setStatus('waiting_for_runner');
+    io.emit({
+      type: 'thinking',
+      text: `The device is offline; the run starts when it is back online. It waits up to ${queue === 'workflow' ? '24 hours' : '30 minutes'}; meanwhile you can hand it off ("Hand off…").`,
+    });
+    await d.notify(live.executorUserId, {
+      kind: 'agent',
+      title: sm('notify.waitingDevice', { agent: agent.name }),
+      body: sm('notify.waitingDeviceBody'),
+      link: `/agents/runs/${live.runId}`,
+    });
+  }
+  return false;
+}
+
+async function deviceNetwork(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, deviceId: Id, options: FinishOptions): Promise<RunnerJob | null> {
+  const { ctx } = d;
+  if (!job.network) return job;
+  const supports = (f: 'egress_proxy' | 'egress_mcp') => ctx.services.optional('runners')?.supportsFeature(deviceId, f) ?? false;
+  const [proxy, mcp] = [supports('egress_proxy'), supports('egress_mcp')];
+  if (!proxy || !mcp) {
+    const byDefault = (await egressFor(d, agent, options, [], true))?.byDefault ?? false;
+    if (byDefault) {
+      job = { ...job, network: null };
+      io.emit({ type: 'thinking', text: EGRESS_DEFAULT_DEVICE_OLD });
+    } else if (!proxy) {
+      io.emit({ type: 'error', message: EGRESS_DEVICE_TOO_OLD });
+      await d.finalize(live, agent, io, { status: 'failed', result: null, error: EGRESS_DEVICE_TOO_OLD, usage: null }, options);
+      return null;
+    } else {
+      job = { ...job, network: withoutMcpOrigins(job.network) };
+    }
+  }
+  if (job.network) io.emit({ type: 'thinking', text: egressNote(job.network) });
+  return job;
+}
+
+async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions): Promise<boolean> {
+  const { ctx } = d;
+  const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
+  const runner = deviceId ? (ctx.services.optional('runners')?.deviceRunner(deviceId) ?? null) : null;
+  if (!runner || !runner.isAvailable()) return waitForDevice(d, live, agent, io, options);
+  if (deviceCannotRunRepo(job, ctx.services.optional('runners')?.supportsFeature(deviceId!, 'repo_paths') ?? false)) {
+    const error = `The device has an older Hive5 Core version that does not know repository paths, and this run works in the repository ${job.repo!.name}. Update the Hive5 app on the device or move the run to the server.`;
+    io.emit({ type: 'error', message: error });
+    await d.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+    return false;
+  }
+  const networked = await deviceNetwork(d, live, agent, io, job, deviceId!, options);
+  if (!networked) return false;
+  job = networked;
+  await recordNetwork(d, live.runId, agent, options, Boolean(job.network), io.emit, true);
+  if (ctx.services.optional('runners')?.supportsFeature(deviceId!, 'resume_window') && job.resumeWindowMs) {
+    await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
+  } else {
+    const { resumeWindowMs: _window, continuesRunId: _continues, ...older } = job;
+    job = older;
+  }
+  if (job.privateConversation && !ctx.services.optional('runners')?.supportsFeature(deviceId!, 'private_retention')) {
+    const { privateConversation: _private, ...older } = job;
+    job = older;
+  }
+  await io.setStatus('running');
+  const sink = deviceSink(d, live, agent, io, options);
+  const relays = (ctx.services.optional('runners')?.protocolOf(deviceId!) ?? 1) >= 2;
+  const sent: RunnerJob = job.permissionMode === 'full' && relays ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
+  live.execution = await runner.start(sent, sink);
+  d.deviceRuns.add(live.runId);
+  return true;
+}
+
+function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, options: FinishOptions): DeviceSink {
+  const { ctx } = d;
+  let usage: TokenUsage | null = null;
+  let seqTimer: NodeJS.Timeout | null = null;
+  let lastSeq = 0;
+  const requestApproval = d.gates.approvalRequester(live, agent, io, live.executorUserId);
+  return {
+    event: (event) => {
+      if (event.type === 'status' || event.type === 'done') return;
+      if (event.type === 'usage') usage = event.usage;
+      io.emit(event);
+    },
+    approval: async (req) => {
+      const outcome = await requestApproval({ kind: 'tool', title: req.title, detail: req.detail ?? '', tool: req.tool, toolInput: req.input, externalId: req.requestId });
+      return {
+        decision: outcome.approved ? 'allow' : 'deny',
+        message: outcome.approved
+          ? null
+          : (outcome.agentMessage ?? (outcome.comment ? `The user refused: ${outcome.comment}` : outcome.status === 'cancelled' ? 'Run interrupted' : 'The user did not allow this operation.')),
+      };
+    },
+    isolation: ({ sandbox }) => {
+      void repo.updateRun(ctx.db, live.runId, { sandbox }).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the sandbox of a device run'));
+    },
+    snapshot: (info) => {
+      void (d.reviews?.beginDeviceRun(live.runId, info) ?? Promise.resolve()).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the snapshot of a device run'));
+    },
+    progress: (seq) => {
+      lastSeq = Math.max(lastSeq, seq);
+      seqTimer ??= setTimeout(() => {
+        seqTimer = null;
+        void io
+          .flush()
+          .then(() => setCoreLastSeq(ctx.db, live.runId, lastSeq))
+          .catch(() => {});
+      }, 500);
+      seqTimer.unref?.();
+    },
+    done: (r) => {
+      live.execution = null;
+      if (seqTimer) clearTimeout(seqTimer);
+      const status = live.abort.signal.aborted && r.status !== 'succeeded' ? 'cancelled' : r.status;
+      void (async () => {
+        await io.flush();
+        if (lastSeq) await setCoreLastSeq(ctx.db, live.runId, lastSeq).catch(() => {});
+        await d.approvals.cancelRun(live.runId).catch(() => {});
+        await d.finalize(
+          live,
+          agent,
+          io,
+          {
+            status,
+            result: r.result,
+            error: status === 'cancelled' ? (live.cancelReason ?? r.error ?? 'Cancelled') : r.error,
+            usage: (r as { usage?: TokenUsage | null }).usage ?? usage,
+            ...(r.providerSessionId !== undefined ? { providerSessionId: r.providerSessionId } : {}),
+            ...(r.interrupted ? { interrupted: r.interrupted } : {}),
+          },
+          options,
+        );
+      })().catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'finishing device run failed'));
+    },
+  };
+}
+
+async function keepDeviceRuns(d: RunBackendDeps, orphans: Set<Id>, graceMs: number): Promise<Id[]> {
+  const { ctx } = d;
+  const rows = await ctx.db<{ id: Id }[]>`
+    SELECT id FROM agent_runs r WHERE runtime = 'device' AND status IN ('running', 'blocked')
+      AND NOT EXISTS (SELECT 1 FROM agent_run_pauses p WHERE p.run_id = r.id AND p.status IN ('pending', 'scheduled'))
+      AND NOT EXISTS (SELECT 1 FROM agent_run_plans pl WHERE pl.run_id = r.id AND pl.status = 'pending')`;
+  if (!rows.length) return [];
+  for (const r of rows) orphans.add(r.id);
+  setTimeout(() => {
+    for (const id of [...orphans]) {
+      orphans.delete(id);
+      void failOrphan(d, id, 'The device did not resume the run after the server restart; start it again.').catch((err: unknown) => ctx.log.warn({ err, runId: id }, 'failing device run failed'));
+    }
+  }, graceMs).unref?.();
+  return rows.map((r) => r.id);
+}
+
+async function failOrphan(d: RunBackendDeps, runId: Id, error: string): Promise<void> {
+  const h = await d.rehydrate(runId);
+  if (!h || h.live.finished || !['running', 'blocked'].includes(h.run.status)) return;
+  await d.approvals.cancelRun(runId).catch(() => {});
+  await cancelPendingApprovals(d.ctx, runId);
+  h.io.emit({ type: 'error', message: error });
+  await d.finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
+}
+
+export interface AdoptedDeviceRun {
+  sink: ApprovalRelaySink;
+  lastSeq: number;
+  attach(execution: RunnerExecution): void;
+  approvals: { requestId: string; tool: string; input: unknown; title: string; detail?: string }[];
+}
+
+async function adoptDeviceRun(d: RunBackendDeps, orphans: Set<Id>, input: { deviceId: Id; runId: Id }): Promise<AdoptedDeviceRun | null> {
+  if (!orphans.has(input.runId)) return null;
+  const h = await d.rehydrate(input.runId);
+  if (!h || h.run.runner !== `device:${input.deviceId}` || !['running', 'blocked'].includes(h.run.status)) return null;
+  orphans.delete(input.runId);
+  const [row] = await d.ctx.db<{ coreLastSeq: string | number }[]>`SELECT core_last_seq FROM agent_runs WHERE id = ${input.runId}`;
+  const options = { actingUserId: h.run.actingUserId, context: h.run.context };
+  const pending = await pendingExternalApprovals(d.ctx.db, input.runId);
+  await cancelPendingApprovals(d.ctx, input.runId);
+  h.io.emit({ type: 'thinking', text: 'The Hive5 server was restarted; the device resumed the run.' });
+  return {
+    sink: deviceSink(d, h.live, h.agent, h.io, options),
+    lastSeq: Number(row?.coreLastSeq ?? 0),
+    attach: (execution) => {
+      h.live.execution = execution;
+      d.deviceRuns.add(input.runId);
+    },
+    approvals: pending.map((a) => ({ requestId: a.externalId, tool: a.tool ?? '', input: a.input, title: a.title, ...(a.detail ? { detail: a.detail } : {}) })),
+  };
+}
+
+export function createDeviceBackend(d: RunBackendDeps) {
+  const orphans = new Set<Id>();
+  return {
+    execute: (run: BackendRun) => executeOnDevice(d, run),
+    dispatch: (live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions) => dispatch(d, live, agent, io, job, runnerTarget, options),
+    runAttachments: (attachments: Attachment[]) => runAttachments(d, attachments),
+    keepDeviceRuns: (graceMs: number) => keepDeviceRuns(d, orphans, graceMs),
+    adoptDeviceRun: (input: { deviceId: Id; runId: Id }) => adoptDeviceRun(d, orphans, input),
+  };
+}
+
+export type DeviceBackend = ReturnType<typeof createDeviceBackend>;
