@@ -81,7 +81,7 @@
   },
   "apps/server/src/modules/automations/service.ts": {
     "functions": {
-      "createAutomationsService": 206
+      "createAutomationsService": 186
     }
   },
   "apps/server/src/modules/canvas/service.ts": {

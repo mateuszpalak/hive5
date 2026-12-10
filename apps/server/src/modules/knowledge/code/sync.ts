@@ -65,10 +65,10 @@ async function storeFile(db: Db, repo: Pick<ProjectRepo, 'id' | 'orgId' | 'proje
 }
 
 async function githubToken(ctx: CodeCtx, log: Logger, orgId: Id, projectId: Id): Promise<string | null> {
-  const automations = ctx.services.optional('automations');
-  if (!automations) return null;
+  const github = ctx.services.optional('github');
+  if (!github) return null;
   try {
-    return (await automations.githubAccess(orgId, projectId)).token;
+    return (await github.access(orgId, projectId)).token;
   } catch (err) {
     log.debug({ err, projectId }, 'github access lookup failed');
     return null;

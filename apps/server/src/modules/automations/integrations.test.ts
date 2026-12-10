@@ -54,7 +54,7 @@ const mp = fakeMarketplace();
 const createdTasks: string[] = [];
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['automations'] });
+  t = await createTestApp({ modules: ['automations', 'integrations-github', 'integrations-sentry'] });
   t.services.provide('marketplace', mp.service as unknown as MarketplaceService);
   const login = await t.login('admin@example.com', 'Ada');
   token = login.token;
@@ -192,7 +192,7 @@ describe('integrations through the marketplace', () => {
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(await t.services.automations.githubAccess(orgId, orders)).toMatchObject({ repo: 'acme/orders-api', token: 'ghp_live' });
+    expect(await t.services.github.access(orgId, orders)).toMatchObject({ repo: 'acme/orders-api', token: 'ghp_live' });
   });
 
   it('turns an installed catalog automation into an automation (disabled until settings are complete)', async () => {

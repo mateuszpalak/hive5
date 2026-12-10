@@ -241,7 +241,7 @@ webhook payload (`provenance.kind = webhook`, passed by automations: `trigger.pr
 `trigger.pull_request.head.sha`, `repo`, `sha`, `number` …) or the GitHub pull request the task is
 linked to (`task.source.url` = `https://github.com/<owner>/<repo>/pull/<n>`). Free-form start
 context (a manual start, a manual automation run) never points the checks, and a `ciTarget` in it
-is dropped. Status from `automations.ciChecks` (GitHub check runs + commit statuses with the org
+is dropped. Status from `github.ciChecks` (module `integrations-github`, D97; GitHub check runs + commit statuses with the org
 token; 30 s cache). An org/project-level check without a trusted target stays **pending** ("No
 commit or pull request…"): an admin's approval waives it; workflow-level ones are pending too.
 Not configured → pending with an explanation.

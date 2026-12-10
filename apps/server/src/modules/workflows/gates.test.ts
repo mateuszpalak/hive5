@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeRunners } from '../../../test/fake-runners.ts';
-import type { AgentsService, AutomationsService, ChatService, Id, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowRun } from '@hive/contracts';
+import type { AgentsService, ChatService, Id, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowRun } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { WorkflowEngine } from './engine.ts';
 import { workflowsInternals } from './index.ts';
@@ -85,13 +85,16 @@ beforeAll(async () => {
   t.services.provide('agents', agents as unknown as AgentsService);
   t.services.provide('chat', chat as unknown as ChatService);
   t.services.provide('tasks', tasks as unknown as TasksService);
-  t.services.provide('automations', {
+  t.services.provide('github', {
+    async access() {
+      return { repo: null, token: null };
+    },
     async ciChecks(_orgId: Id, q: { repo?: string; repoId?: string; ref?: string; pullNumber?: number }) {
       ci.calls++;
       ci.queries.push(q);
       return { configured: true, repo: q.repo ?? null, ref: q.ref ?? (q.pullNumber ? `pr${q.pullNumber}head000` : null), checks: [{ name: 'build', state: ci.state }] };
     },
-  } as unknown as AutomationsService);
+  });
   const a = await t.login('ala@example.com', 'Ala');
   owner = { token: a.token, id: a.user.id };
   const b = await t.login('bob@example.com', 'Bob');
