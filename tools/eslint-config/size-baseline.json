@@ -133,26 +133,9 @@
       "registerInbox": 312
     }
   },
-  "apps/server/src/modules/knowledge/code/index.ts": {
-    "lines": 680,
-    "functions": {
-      "createCodeIndex": 592
-    }
-  },
   "apps/server/src/modules/knowledge/routes.ts": {
     "functions": {
       "registerRoutes": 304
-    }
-  },
-  "apps/server/src/modules/knowledge/semantic/index.ts": {
-    "functions": {
-      "createSemanticIndex": 283
-    }
-  },
-  "apps/server/src/modules/knowledge/service.ts": {
-    "lines": 841,
-    "functions": {
-      "createKnowledgeService": 707
     }
   },
   "apps/server/src/modules/marketplace/org-items.ts": {
