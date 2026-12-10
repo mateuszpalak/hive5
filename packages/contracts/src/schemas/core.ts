@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { userSchema } from '../api-responses.ts';
 import {
   INVITE_ROLES,
-  type ApiTokenInfo,
   type AuthTokenResponse,
   type OrgInvite,
   type OrgInviteResponse,
@@ -93,20 +92,6 @@ const orgInviteSchema = conforms<OrgInvite>()(
 
 export const orgInvitesResponseSchema = conforms<OrgInvitesResponse>()(z.looseObject({ invites: z.array(orgInviteSchema), serverUrl: z.string().max(2000) }));
 export const orgInviteResponseSchema = conforms<OrgInviteResponse>()(z.looseObject({ invite: orgInviteSchema, serverUrl: z.string().max(2000) }));
-
-export interface ApiTokensResponse {
-  tokens: ApiTokenInfo[];
-}
-export const apiTokensResponseSchema = conforms<ApiTokensResponse>()(
-  z.looseObject({
-    tokens: z.array(z.looseObject({ id: idSchema, name: z.string().max(200), createdAt: isoDateSchema, lastUsedAt: isoDateSchema.nullable(), expiresAt: isoDateSchema })),
-  }),
-);
-
-export interface ApiTokenCreatedResponse {
-  token: string;
-}
-export const apiTokenCreatedResponseSchema = conforms<ApiTokenCreatedResponse>()(z.looseObject({ token: z.string().min(1).max(4000) }));
 
 function isPlatform(p: string): p is FeaturePlatform {
   return (FEATURE_PLATFORMS as readonly string[]).includes(p);
