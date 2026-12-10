@@ -6,6 +6,7 @@ import {
   MAX_REVIEWERS,
   reviewerSpecSchema,
   type ChoiceKey,
+  type GraphIssue,
   type JsonObject,
   type WorkflowEdge,
   type WorkflowGraph,
@@ -229,13 +230,6 @@ export function reachableFromStart(idx: GraphIndex): Set<string> {
     }
   }
   return seen;
-}
-
-export interface GraphIssue {
-  level: 'error' | 'warning';
-  message: string;
-  nodeId?: string;
-  edgeId?: string;
 }
 
 function str(v: unknown): string {

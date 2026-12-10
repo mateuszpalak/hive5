@@ -26,7 +26,7 @@ import { automationFileSchema, toWorkflowGraph, workflowFileSchema } from './for
 import { parseCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import { entryFile, isCodeKind, itemKey, KIND_DIRS, KIND_LABEL, type CatalogKind } from './kinds.ts';
 import { changelogSince, dependentsOf, isInstallable, orphans, planInstall, resolveRefKind, ResolveError, type InstalledRef, type PlanStep } from './resolver.ts';
-import { createSecretBox, publicSettings, revealSettings } from './secrets.ts';
+import { marketplaceSecretBox, publicSettings, revealSettings } from './secrets.ts';
 import type { AppHandle, CatalogItemDetail, CatalogItemView, DependencyView, InstallationView, InstallResult, PlanStepView, UninstallResult } from './types.ts';
 
 export interface InstallationRow {
@@ -101,7 +101,7 @@ function mapResolveError(err: unknown): never {
 
 export function createMarketplaceService(ctx: ModuleContext): MarketplaceServiceImpl {
   const { db, bus, log } = ctx;
-  const box = createSecretBox(ctx.config.sessionSecret);
+  const box = marketplaceSecretBox(ctx.config.sessionSecret);
   let builtin: { index: CatalogIndex; errors: CatalogLoadError[]; loadedAt: string } | null = null;
   let loading: Promise<{ index: CatalogIndex; errors: CatalogLoadError[]; loadedAt: string }> | null = null;
 

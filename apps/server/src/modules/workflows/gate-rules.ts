@@ -1,13 +1,19 @@
 import {
   ciCheckApplies,
   countedHumanApprovers,
+  gateRuleSetSchema,
+  ORG_ROLES,
   parseCiCheckRef,
   isGateCardSatisfied,
   roleAtLeast,
+  type AgentOpinion,
+  type ApprovalDecisionEntry,
+  type ChecklistItem,
+  type CiChecksResult,
   type GateApprovalRecord,
+  type GateCard,
   type GateCiRepo,
   type GateRequirement,
-  type GateRequirementKind,
   type GateRequirementSource,
   type GateRequirementState,
   type GateRuleSet,
@@ -15,45 +21,13 @@ import {
   type IsoDate,
   type OrgRole,
 } from '@hive/contracts';
-import { z } from 'zod';
-
-export type GateCardRequirementKind = GateRequirementKind;
-export type GateCardRequirement = GateRequirement;
-
-export interface GateCard {
-  requirements: GateCardRequirement[];
-  satisfied: boolean;
-  evaluatedAt: IsoDate;
-  countedApproverIds: Id[];
-}
+export { gateRuleSetSchema } from '@hive/contracts';
+export type { AgentOpinion, ChecklistItem, GateCard } from '@hive/contracts';
 
 export interface GateRuleLevels {
   org: GateRuleSet | null;
   project: GateRuleSet | null;
   workflow: GateRuleSet;
-}
-
-export interface ChecklistItem {
-  id: string;
-  label: string;
-  checkedBy: Id | null;
-  checkedAt: IsoDate | null;
-}
-
-export interface AgentOpinion {
-  agentId: Id;
-  agentName: string;
-  ownerId: Id | null;
-  decision: 'approve' | 'reject';
-  comment: string | null;
-  at: IsoDate;
-}
-
-export interface GateDecision {
-  userId: Id;
-  decision: 'approve' | 'reject';
-  comment: string | null;
-  at: IsoDate;
 }
 
 export type GateAuthorReason = 'starter' | 'assignee';
@@ -63,15 +37,6 @@ export interface GateAuthor {
   viaAgentName?: string;
 }
 
-export type CiCheckState = 'success' | 'failure' | 'pending';
-export interface CiStatus {
-  configured: boolean;
-  repo: string | null;
-  ref: string | null;
-  checks: { name: string; state: CiCheckState; url?: string | null }[];
-  error?: string;
-}
-
 export interface GateEvalInput {
   approverIds: Id[];
   mode: 'any' | 'all';
@@ -79,31 +44,18 @@ export interface GateEvalInput {
   requiredArtifacts: string[];
   levels: GateRuleLevels;
   checklist: ChecklistItem[];
-  decisions: GateDecision[];
+  decisions: ApprovalDecisionEntry[];
   agentOpinions: AgentOpinion[];
   authors: GateAuthor[];
   roles: ReadonlyMap<Id, OrgRole>;
   names: ReadonlyMap<Id, string>;
   artifacts: ReadonlySet<string>;
-  ci: CiStatus | null;
+  ci: CiChecksResult | null;
   hasCiTarget: boolean;
   ciRepo?: GateCiRepo | null;
   knownCiRepos?: readonly string[] | null;
   now?: IsoDate;
 }
-
-export const ORG_ROLE_VALUES = ['member', 'admin', 'owner'] as const satisfies readonly OrgRole[];
-
-export const gateRuleSetSchema = z
-  .object({
-    minApprovals: z.number().int().min(1).max(20).optional(),
-    requiredRoles: z.array(z.enum(ORG_ROLE_VALUES)).max(3).optional(),
-    requiredUserIds: z.array(z.string().uuid()).max(50).optional(),
-    requiredChecks: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
-    requiredArtifacts: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
-    independentReview: z.boolean().optional(),
-  })
-  .strict();
 
 const uniq = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
 
@@ -128,7 +80,7 @@ export function cleanRuleSet(raw: unknown): GateRuleSet {
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\n,]/) : []).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
 
 export function workflowRulesFromConfig(config: Record<string, unknown>): GateRuleSet {
-  const roles = strList(config['requiredRoles']).filter((r): r is OrgRole => (ORG_ROLE_VALUES as readonly string[]).includes(r));
+  const roles = strList(config['requiredRoles']).filter((r): r is OrgRole => (ORG_ROLES as readonly string[]).includes(r));
   const users = strList(config['requiredUsers'] ?? config['requiredUserIds']).filter((u) => /^[0-9a-f-]{36}$/i.test(u));
   const checks = strList(config['requiredChecks']);
   const out: GateRuleSet = {};
@@ -229,8 +181,8 @@ export function evaluateGate(input: GateEvalInput): GateCard {
   const countedSet = new Set(counted);
   const approvedByAuthor = [...new Set(input.decisions.filter((d) => d.decision === 'approve' && authorIds.has(d.userId)).map((d) => d.userId))];
   const agentApprovals = input.agentOpinions.filter((o) => o.decision === 'approve');
-  const reqs: GateCardRequirement[] = [];
-  const push = (r: Omit<GateCardRequirement, 'detail'> & { detail?: string | undefined }) => {
+  const reqs: GateRequirement[] = [];
+  const push = (r: Omit<GateRequirement, 'detail'> & { detail?: string | undefined }) => {
     const { detail, ...rest } = r;
     reqs.push(detail ? { ...rest, detail } : rest);
   };
@@ -393,7 +345,7 @@ export function evaluateGate(input: GateEvalInput): GateCard {
   return { requirements: reqs, satisfied: isGateCardSatisfied(reqs), evaluatedAt: input.now ?? new Date().toISOString(), countedApproverIds: counted };
 }
 
-function ciState(ci: CiStatus | null, check: string): { state: GateRequirementState; detail?: string } {
+function ciState(ci: CiChecksResult | null, check: string): { state: GateRequirementState; detail?: string } {
   if (!ci) return { state: 'pending', detail: 'Checking the CI state…' };
   if (!ci.configured) return { state: 'pending', detail: 'The GitHub integration is not configured; CI cannot be checked' };
   if (!ci.repo || !ci.ref) return { state: 'pending', detail: 'No commit or pull request to check' };

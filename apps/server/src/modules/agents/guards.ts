@@ -1,5 +1,5 @@
 import type { RunGuardSpec } from '@hive/contracts';
-import { DEFAULT_AGENT_GUARDS, agentGuardSettingsSchema, type AgentGuardSettings, type AgentRunContext } from '@hive/contracts';
+import { DEFAULT_AGENT_GUARDS, agentGuardSettingsSchema, clipText, type AgentGuardSettings, type AgentRunContext } from '@hive/contracts';
 
 export type { RunGuardSpec } from '@hive/contracts';
 
@@ -24,17 +24,15 @@ export function extractAcceptanceCriteria(markdown: string): string | null {
   return body || null;
 }
 
-const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-
 export function reinjectContext(input: { prompt: string; task?: { number: number; title: string; description: string; status?: string } | null; criteria?: string | null }): string {
-  const parts: string[] = ['## Instruction', clip(input.prompt.trim(), 4000)];
+  const parts: string[] = ['## Instruction', clipText(input.prompt.trim(), 4000)];
   if (input.task) {
     parts.push('', `## Task #${input.task.number}: ${input.task.title}`);
     if (input.task.status) parts.push(`Status: ${input.task.status}`);
-    if (input.task.description.trim()) parts.push('', clip(input.task.description.trim(), 4000));
+    if (input.task.description.trim()) parts.push('', clipText(input.task.description.trim(), 4000));
   }
   const criteria = input.criteria ?? (input.task ? extractAcceptanceCriteria(input.task.description) : null) ?? extractAcceptanceCriteria(input.prompt);
-  if (criteria) parts.push('', '## Acceptance criteria', clip(criteria, 3000));
+  if (criteria) parts.push('', '## Acceptance criteria', clipText(criteria, 3000));
   return parts.join('\n');
 }
 

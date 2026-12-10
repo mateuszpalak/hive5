@@ -5,7 +5,9 @@ import {
   inboxConversationId,
   inboxItemMatches,
   snoozeReminderBodySchema,
+  type ConversationResponse,
   type DashboardContributor,
+  type DashboardUsageResponse,
   type Id,
   type InboxContributor,
   type InboxCountResponse,
@@ -15,6 +17,7 @@ import {
   type InboxService,
   type OrgRole,
   type Reminder,
+  type RemindersWidgetResponse,
   type ServerLocale,
   type ServerMessage,
 } from '@hive/contracts';
@@ -26,32 +29,9 @@ import { applyState, buildResponse, collapseItems, countBadge } from './inbox.ts
 import { createInboxRepo, type InboxDraft } from './inbox-repo.ts';
 import { agentActivitySource, decisionsSource, draftsSource, listReminders, remindersSource, threadsSource } from './inbox-sources.ts';
 import { remindersService, usageService } from './shims.ts';
-import { dashboardUsage, type DashboardUsageResponse } from './usage.ts';
+import { dashboardUsage } from './usage.ts';
 import { viewerLocale } from './locale.ts';
 import { messageBody } from './text.ts';
-
-export interface ConversationMessage {
-  id: Id;
-  threadId: Id | null;
-  author: { kind: 'user' | 'agent' | 'system'; id: Id | null; name: string };
-  body: string;
-  createdAt: string;
-  replyCount: number;
-}
-
-export interface ConversationResponse {
-  channel: { id: Id; name: string; kind: string; projectId: Id | null };
-  threadId: Id | null;
-  canWrite: boolean;
-  messages: ConversationMessage[];
-  draft: string;
-}
-
-export interface RemindersWidgetResponse {
-  due: Reminder[];
-  upcoming: Reminder[];
-  source: 'service' | 'mirror';
-}
 
 const uuid = z.string().uuid();
 const MENTION_MARKUP_RE = /@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi;

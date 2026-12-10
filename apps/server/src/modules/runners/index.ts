@@ -64,7 +64,7 @@ import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { badRequest, forbidden, hmac, notFound, randomToken, sm, unauthorized } from '../../sdk.ts';
 import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
 import { LIVE_SOURCES, LiveViews, type LiveSource } from './live.ts';
-import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, pairingTokenStatus, PairingsRepo, PairingTokensRepo, TokenBox, type PairingRow, type PairingTokenRow } from './pairing.ts';
+import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, pairingTokenStatus, PairingsRepo, PairingTokensRepo, tokenBox, type PairingRow, type PairingTokenRow } from './pairing.ts';
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
 import { registerOrcaHandoffs } from './orca-handoff.ts';
 import { registerTailscale } from './tailscale-routes.ts';
@@ -598,7 +598,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   const pairings = new PairingsRepo(ctx.db);
-  const box = new TokenBox(ctx.config.sessionSecret);
+  const box = tokenBox(ctx.config.sessionSecret);
   const pollHash = (token: string) => hmac(ctx.config.sessionSecret, `pairing:${token}`);
   const codeParams = z.object({ userCode: z.string().trim().toUpperCase().regex(PAIRING_USER_CODE_RE, 'Invalid pairing code') });
   const pairingView = (p: PairingRow) => ({
