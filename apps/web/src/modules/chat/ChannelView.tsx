@@ -6,7 +6,7 @@ import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { composerTargetKey, HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
 import { Avatar, AvatarStack, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Menu, PlushArt, StatusText, agentStatus, personStatus, toast } from '@/ui';
 import { welcomeArt } from './welcome-art';
-import { ApiError } from '@/shell';
+import { ApiError, matchesMedia } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
 import { filesFromDataTransfer, hasFiles } from './attachments/files';
@@ -57,8 +57,6 @@ export function ChatIndexPage() {
 type ChatSearch = { c?: string; thread?: string; message?: string };
 
 const IS_MAC = detectMac();
-
-const isWide = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
 
 export function ChannelPage() {
   const { channelId } = useParams({ strict: false }) as { channelId: string };
@@ -687,7 +685,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
                   placeholder={placeholder}
                   disabled={!canWrite}
                   onSubmit={send}
-                  autoFocus={!search.thread && isWide()}
+                  autoFocus={!search.thread && matchesMedia('(min-width: 768px)')}
                   commands={commands}
                   stop={stop}
                   tools={agentTools ? <ModuleSlot name="chat.composer.tools" props={agentTools} /> : undefined}

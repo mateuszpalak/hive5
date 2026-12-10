@@ -12,7 +12,7 @@ import {
   type Message,
   type RunPlan,
 } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 let t: TestApp;
@@ -83,19 +83,10 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
   return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
 }
 
-async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, ms = 8000): Promise<T> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    const v = await fn();
-    if (v) return v;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error('timeout');
-}
-
 const runOf = async (runId: string) => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, ala.token)).body.run;
 const plansOf = async (runId: string) => (await api<{ plans: RunPlan[] }>('GET', `/api/agents/runs/${runId}/plans`, ala.token)).body.plans;
-const pendingPlan = (runId: string) => waitFor(async () => (await plansOf(runId)).find((p) => p.status === 'pending'));
+const pendingPlan = (runId: string) =>
+  waitUntil(async () => (await runOf(runId)).status === 'blocked' && (await plansOf(runId)).find((p) => p.status === 'pending'), { message: `run ${runId} parked on a plan` });
 const approvalsOf = async (runId: string) => (await t.db<AgentApproval[]>`SELECT id, status, tool FROM agent_approvals WHERE run_id = ${runId}`).map((a) => ({ status: a.status, tool: a.tool }));
 const newAgent = async (body: Record<string, unknown>) =>
   (await api<{ agent: { id: Id; planFirst?: boolean } }>('POST', '/api/agents', ala.token, { name: `Planner ${crypto.randomUUID().slice(0, 4)}`, ...body })).body.agent;
@@ -136,7 +127,7 @@ describe('plan-first runs', () => {
     const run = await chatTurn(ch, agent.id, ala.user.id, 'plan fix the validation');
 
     const v1 = await pendingPlan(run.runId);
-    await waitFor(async () => notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?plan=${v1.id}`));
+    await waitUntil(async () => notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?plan=${v1.id}`));
     expect(v1).toMatchObject({ version: 1, status: 'pending', source: 'exit_plan_mode', agentId: agent.id, actingUserId: ala.user.id });
     expect(v1.markdown).toContain('# Plan v1');
     expect(v1.chat).toMatchObject({ channelId: ch.id });
@@ -172,7 +163,7 @@ describe('plan-first runs', () => {
     expect(approve.status).toBe(200);
     expect(approve.body.plan).toMatchObject({ status: 'approved', version: 2, decidedBy: { id: ala.user.id } });
     expect(approve.body.plan.decidedAt).toBeTruthy();
-    const asked = await waitFor(async () => (await approvalsOf(run.runId)).find((a) => a.status === 'pending'));
+    const asked = await waitUntil(async () => (await approvalsOf(run.runId)).find((a) => a.status === 'pending'));
     expect(asked.tool).toBe('Bash');
     expect(fakeState().sessions[2]).toMatchObject({ permissionMode: 'ask_first' });
     expect(fakeState().sessions[2]!.planMode).toBeUndefined();
@@ -215,7 +206,7 @@ describe('plan-first runs', () => {
     const agent = await newAgent({ permissions: 'full' });
     fakeState().planBash = 'rm -rf build';
     const run = await runAgent(agent.id, { prompt: 'plan', actingUserId: ala.user.id, context: { planFirst: true } });
-    const [stopped] = await waitFor(async () => {
+    const [stopped] = await waitUntil(async () => {
       const rows = await t.db<{ id: Id; status: string; stopRule: unknown }[]>`SELECT id, status, stop_rule FROM agent_approvals WHERE run_id = ${run.runId}`;
       return rows.length ? rows : null;
     });

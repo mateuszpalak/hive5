@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, GitBranch, GitCompare, GitPullRequest, PencilLine } from 'lucide-react';
 import { canMergeResult, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion } from '@hive/contracts';
-import { lazyRecord, useSession } from '@/shell';
+import { lazyRecord, useMediaQuery, useSession } from '@/shell';
 import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from '../format';
 import { useAcceptResult, useMergeResult, useReviewDiff } from './api';
@@ -34,18 +34,6 @@ function initialMode(): DiffMode {
   }
 }
 
-function useWide(query = '(min-width: 768px)'): boolean {
-  const [wide, setWide] = useState(() => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : true));
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia(query);
-    const on = () => setWide(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, [query]);
-  return wide;
-}
-
 const shortSha = (sha: string) => sha.slice(0, 7);
 const personName = (p: { name: string | null } | null) => p?.name ?? t('someone');
 
@@ -54,7 +42,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
   const [compare, setCompare] = useState(false);
   const [mode, setMode] = useState<DiffMode>(initialMode);
   const [composing, setComposing] = useState(false);
-  const wide = useWide();
+  const wide = useMediaQuery('(min-width: 768px)', true);
   const headingId = useId();
   const { user } = useSession();
   const scope: CommentScope = { kind: 'review', reviewId: review.id };

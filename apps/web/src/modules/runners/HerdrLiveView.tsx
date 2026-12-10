@@ -4,7 +4,7 @@ import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import type { LocalLiveAttachResponse, LocalLiveEndReason, LocalLiveMode, LocalSession } from '@hive/contracts';
-import { useWsEvent } from '@/shell';
+import { useMediaQuery, useWsEvent } from '@/shell';
 import { Badge, Button, cn, Spinner, Switch, toast } from '@/ui';
 import { createXterm, decodeBase64 } from './TerminalView';
 import { EarlyOutput, endText, fitFontSize, herdrLiveApi, InputQueue, keySequence, liveSizing, PHONE_QUERY, readResizeOnPhone, writeResizeOnPhone, type LiveSizing, type QuickKey } from './herdr-live';
@@ -41,19 +41,6 @@ const early = new EarlyOutput();
 
 const BASE_FONT = 13;
 
-function usePhoneLike(): boolean {
-  const query = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY) : null;
-  const [phone, setPhone] = useState(query?.matches ?? false);
-  useEffect(() => {
-    if (!query) return;
-    const on = () => setPhone(query.matches);
-    query.addEventListener('change', on);
-    return () => query.removeEventListener('change', on);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return phone;
-}
-
 const MIN_FONT = 6;
 
 function fitToWidth(t: Terminal, el: HTMLElement, cols: number, rows: number): void {
@@ -86,7 +73,7 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
   const view = useRef<LocalLiveAttachResponse | null>(null);
   const queue = useRef<InputQueue | null>(null);
   const [state, setState] = useState<State>({ kind: 'connecting', mode: 'observe' });
-  const phone = usePhoneLike();
+  const phone = useMediaQuery(PHONE_QUERY);
   const [resizeOnPhone, setResizeOnPhone] = useState(readResizeOnPhone);
   const sizing = useRef<LiveSizing>(liveSizing(phone, resizeOnPhone));
   sizing.current = liveSizing(phone, resizeOnPhone);

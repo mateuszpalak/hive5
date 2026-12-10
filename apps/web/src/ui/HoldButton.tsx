@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { usePrefersReducedMotion } from '@/lib/use-media-query';
 import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 
 export const HOLD_MS = 1200;
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 export interface HoldButtonProps {
   onConfirm: () => void;
@@ -43,7 +40,7 @@ export function HoldButton({
   const frame = useRef<number | null>(null);
   const started = useRef(0);
   const fired = useRef(false);
-  const reduced = prefersReducedMotion();
+  const reduced = usePrefersReducedMotion();
 
   const stop = useCallback(() => {
     if (frame.current !== null) cancelAnimationFrame(frame.current);

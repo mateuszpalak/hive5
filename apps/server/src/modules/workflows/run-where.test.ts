@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentsService, ChatService, HiveNotification, Id, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { createTestApp, waitUntil, type TestApp } from '../../../test/helpers.ts';
 import { FakeRunners } from '../../../test/fake-runners.ts';
 import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat, FakeTasks } from './test-fakes.ts';
@@ -29,16 +29,18 @@ async function createWorkflow(g: WorkflowGraph, token = author.token): Promise<I
   return (res.json() as { workflow: { id: Id } }).workflow.id;
 }
 
-async function waitFor(runId: Id, pred: (r: WorkflowRunView) => boolean): Promise<WorkflowRunView> {
-  const deadline = Date.now() + 5000;
-  for (;;) {
-    await engine().idle();
-    await t.bus.idle();
-    const run = (await t.services.workflows.getRun(runId)) as WorkflowRunView;
-    if (pred(run)) return run;
-    if (Date.now() > deadline) throw new Error(`timeout; run status ${run.status}`);
-    await new Promise((r) => setTimeout(r, 15));
-  }
+async function waitForRun(runId: Id, pred: (r: WorkflowRunView) => boolean): Promise<WorkflowRunView> {
+  let last = 'unknown';
+  return waitUntil(
+    async () => {
+      await engine().idle();
+      await t.bus.idle();
+      const run = (await t.services.workflows.getRun(runId)) as WorkflowRunView;
+      last = run.status;
+      return pred(run) && run;
+    },
+    { message: () => `run ${runId} (last status ${last})` },
+  );
 }
 
 const work = (run: WorkflowRunView) => run.steps.filter((s) => s.nodeId === 'work').sort((a, b) => b.attempt - a.attempt)[0]!;
@@ -80,7 +82,7 @@ beforeEach(() => {
 describe('where unattended workflow steps run (PLQ-574, D60)', () => {
   it('a sandboxed online device of the author runs the step; still no owner authority (D5)', async () => {
     const device = runners.add(author.id, orgId);
-    const run = await waitFor((await webhookStart(await createWorkflow(graph('sandboxed')))).id, succeeded);
+    const run = await waitForRun((await webhookStart(await createWorkflow(graph('sandboxed')))).id, succeeded);
     const call = agents.callsFor('sandboxed').at(-1)!.options;
     expect(call.runnerTarget).toBe(`device:${device.id}`);
     expect(call.actingUserId).toBe(author.id);
@@ -90,7 +92,7 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
 
   it('b1: a device without a sandbox (or without the network restriction) never takes it: blocked, the author is told', async () => {
     runners.add(author.id, orgId, { sandboxKind: 'none' });
-    const run = await waitFor((await webhookStart(await createWorkflow(graph('unsandboxed')))).id, blocked);
+    const run = await waitForRun((await webhookStart(await createWorkflow(graph('unsandboxed')))).id, blocked);
     expect(hold(run)).toEqual({ state: 'blocked', reason: 'needs_sandbox', deviceId: null });
     expect(agents.callsFor('unsandboxed')).toHaveLength(0);
     const told = notifications.find((x) => x.users.includes(author.id) && x.n.link === `/workflows/runs/${run.id}`);
@@ -98,13 +100,13 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
 
     runners.clear();
     runners.add(author.id, orgId, { networkRestriction: false });
-    const run2 = await waitFor((await webhookStart(await createWorkflow(graph('noproxy')))).id, blocked);
+    const run2 = await waitForRun((await webhookStart(await createWorkflow(graph('noproxy')))).id, blocked);
     expect(hold(run2)).toMatchObject({ state: 'blocked', reason: 'needs_network_restriction' });
     expect(agents.callsFor('noproxy')).toHaveLength(0);
   });
 
   it('no device at all: blocked at once (a1), never the server', async () => {
-    const run = await waitFor((await webhookStart(await createWorkflow(graph('sandboxed')))).id, blocked);
+    const run = await waitForRun((await webhookStart(await createWorkflow(graph('sandboxed')))).id, blocked);
     expect(hold(run)).toMatchObject({ state: 'blocked', reason: 'no_device' });
     expect(run.deviceHold).toBe('blocked');
     expect((await listed(run.id))?.deviceHold).toBe('blocked');
@@ -114,7 +116,7 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     const device = runners.add(author.id, orgId, { online: false });
     const before = Date.now();
     const started = await webhookStart(await createWorkflow(graph('offline')));
-    let run = await waitFor(started.id, blocked);
+    let run = await waitForRun(started.id, blocked);
     const h = hold(run)!;
     expect(h).toMatchObject({ state: 'waiting', deviceId: device.id, anyDevice: true });
     const deadline = new Date(String(h['deadline'])).getTime();
@@ -126,7 +128,7 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     expect((await listed(run.id))?.deviceHold).toBe('waiting');
 
     await runners.online(t.bus, device.id);
-    run = await waitFor(started.id, succeeded);
+    run = await waitForRun(started.id, succeeded);
     expect(agents.callsFor('offline').at(-1)!.options.runnerTarget).toBe(`device:${device.id}`);
     expect(run.deviceHold ?? null).toBeNull();
   });
@@ -134,10 +136,10 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
   it('a device that comes online without a sandbox does not take the waiting step', async () => {
     const device = runners.add(author.id, orgId, { online: false });
     const started = await webhookStart(await createWorkflow(graph('offline')));
-    await waitFor(started.id, (r) => hold(r)?.['state'] === 'waiting');
+    await waitForRun(started.id, (r) => hold(r)?.['state'] === 'waiting');
     const calls = agents.callsFor('offline').length;
     await runners.online(t.bus, device.id, { sandboxKind: 'none' });
-    const run = await waitFor(started.id, (r) => hold(r)?.['state'] === 'blocked');
+    const run = await waitForRun(started.id, (r) => hold(r)?.['state'] === 'blocked');
     expect(hold(run)).toMatchObject({ state: 'blocked', reason: 'needs_sandbox' });
     expect(agents.callsFor('offline')).toHaveLength(calls);
   });
@@ -158,10 +160,10 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     expect(ok.json().workflow.runWhere).toBe(`device:${chosen.id}`);
 
     const started = await webhookStart(id);
-    await waitFor(started.id, (r) => hold(r)?.['state'] === 'waiting');
+    await waitForRun(started.id, (r) => hold(r)?.['state'] === 'waiting');
     expect(hold((await t.services.workflows.getRun(started.id)) as WorkflowRunView)).toMatchObject({ deviceId: chosen.id, anyDevice: false });
     await runners.online(t.bus, chosen.id);
-    await waitFor(started.id, succeeded);
+    await waitForRun(started.id, succeeded);
     expect(agents.callsFor('chosen').at(-1)!.options.runnerTarget).toBe(`device:${chosen.id}`);
     expect((await put(author.token, null)).json().workflow.runWhere).toBeNull();
   });
@@ -172,7 +174,7 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     const tick = () =>
       t.services.workflows.startRun({ workflowId: id, orgId, startedBy: { kind: 'user', id: author.id }, provenance: { kind: 'schedule', sourceId: 'automation:a1', onBehalfOfOwner: true } });
     const first = await tick();
-    await waitFor(first.id, (r) => hold(r)?.['state'] === 'waiting');
+    await waitForRun(first.id, (r) => hold(r)?.['state'] === 'waiting');
     const second = await tick();
     const third = await tick();
     expect(second.id).toBe(first.id);
@@ -187,27 +189,27 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     });
     expect(elsewhere.id).not.toBe(first.id);
     await runners.online(t.bus, device.id);
-    await waitFor(first.id, succeeded);
-    await waitFor(elsewhere.id, succeeded);
+    await waitForRun(first.id, succeeded);
+    await waitForRun(elsewhere.id, succeeded);
     expect(agents.callsFor('schedule').filter((c) => c.options.context?.workflowRunId === first.id)).toHaveLength(1);
   });
 
   it('after 24 h the wait ends blocked (timeout), the author is told; "Try again" restarts it', async () => {
     const device = runners.add(author.id, orgId, { online: false });
     const started = await webhookStart(await createWorkflow(graph('expiry')));
-    await waitFor(started.id, (r) => hold(r)?.['state'] === 'waiting');
+    await waitForRun(started.id, (r) => hold(r)?.['state'] === 'waiting');
     expect(await engine().expireRunnerHolds(new Date(Date.now() + 60_000))).toBe(0);
     expect(await engine().expireRunnerHolds(new Date(Date.now() + 25 * 3600_000))).toBeGreaterThanOrEqual(1);
-    let run = await waitFor(started.id, (r) => hold(r)?.['state'] === 'blocked');
+    let run = await waitForRun(started.id, (r) => hold(r)?.['state'] === 'blocked');
     expect(hold(run)).toMatchObject({ state: 'blocked', reason: 'timeout' });
     expect(notifications.some((x) => x.users.includes(author.id) && x.n.link === `/workflows/runs/${started.id}` && x.n.kind === 'approval')).toBe(true);
     await runners.online(t.bus, device.id);
-    run = await waitFor(started.id, blocked);
+    run = await waitForRun(started.id, blocked);
     expect(agents.callsFor('expiry')).toHaveLength(0);
     const retry = (token: string) => t.app.inject({ method: 'POST', url: `/api/workflows/runs/${started.id}/steps/work/retry-runner`, headers: t.bearer(token) });
     expect((await retry(other.token)).statusCode).toBe(403);
     expect((await retry(author.token)).statusCode).toBe(200);
-    await waitFor(started.id, succeeded);
+    await waitForRun(started.id, succeeded);
     expect(agents.callsFor('expiry').at(-1)!.options.runnerTarget).toBe(`device:${device.id}`);
     expect((await retry(author.token)).statusCode).toBe(409);
   });
@@ -215,9 +217,9 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
   it('a waiting step can be handed off right away (a1)', async () => {
     runners.add(author.id, orgId, { online: false });
     const started = await webhookStart(await createWorkflow(graph('handoff')));
-    await waitFor(started.id, (r) => hold(r)?.['state'] === 'waiting');
+    await waitForRun(started.id, (r) => hold(r)?.['state'] === 'waiting');
     await t.services.workflows.handoffStep!({ runId: started.id, nodeId: 'work', executorUserId: other.id, runnerTarget: 'my-device', actingUserId: author.id });
-    await waitFor(started.id, succeeded);
+    await waitForRun(started.id, succeeded);
     expect(agents.callsFor('handoff').at(-1)!.options).toMatchObject({ executorUserId: other.id, runnerTarget: 'my-device' });
   });
 
@@ -226,7 +228,7 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
     const id = await createWorkflow(graph('manual', { runner: 'my-device' }));
     const res = await t.app.inject({ method: 'POST', url: `/api/workflows/${id}/runs`, headers: t.bearer(author.token), payload: {} });
     expect(res.statusCode, res.body).toBe(201);
-    await waitFor((res.json() as { run: { id: Id } }).run.id, succeeded);
+    await waitForRun((res.json() as { run: { id: Id } }).run.id, succeeded);
     expect(agents.callsFor('manual').at(-1)!.options.runnerTarget).toBeUndefined();
   });
 
@@ -236,7 +238,7 @@ describe('where unattended workflow steps run (PLQ-574, D60)', () => {
       edges: [e('start', 'pick'), { ...e('pick', 'a'), label: 'A' }, { ...e('pick', 'b'), label: 'B' }],
     };
     const started = await webhookStart(await createWorkflow(g));
-    const run = await waitFor(started.id, blocked);
+    const run = await waitForRun(started.id, blocked);
     const pick = run.steps.find((s) => s.nodeId === 'pick')!;
     expect(pick.output).toMatchObject({ waiting: true, runnerHold: { state: 'blocked', reason: 'no_device' } });
     expect(agents.callsFor('decision')).toHaveLength(0);

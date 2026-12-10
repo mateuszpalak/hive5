@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentRunDetails, AuthTokenResponse, DashboardData, Handoff, Id, TeamLimitsResponse, TeamSettings } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { createTestApp, waitUntil, type TestApp } from '../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../test/fake-provider.ts';
 import { renderServerMessage, systemMessageI18n } from '@hive/contracts';
 import { autoAccepts, availableOf, handoffRequestMessage, limitsVisible } from './service.ts';
@@ -22,16 +22,6 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
 }
 
 const limits = (used: number) => ({ provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: used, resetsAt: null }], fetchedAt: new Date().toISOString(), stale: false });
-
-async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, ms = 5000): Promise<T> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    const v = await fn();
-    if (v) return v;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error('timeout');
-}
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
@@ -128,7 +118,7 @@ describe('handoffs', () => {
     const run = (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, bartek.token)).body.run;
     expect(run).toMatchObject({ actingUserId: ala.user.id, executorUserId: bartek.user.id });
 
-    const done = await waitFor(async () => {
+    const done = await waitUntil(async () => {
       const x = (await api<{ handoff: Handoff }>('GET', `/api/team/handoffs/${h.id}`, ala.token)).body.handoff;
       return x.status === 'done' ? x : null;
     });
