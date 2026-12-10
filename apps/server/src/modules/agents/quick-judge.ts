@@ -16,7 +16,7 @@ export function cheapestModel(models: ProviderModel[]): string | undefined {
 
 export function createQuickJudge(ctx: ModuleContext, providers: ProvidersServiceImpl): AgentsService['quickJudge'] {
   const onServer = createServerQuickJudge(ctx, providers);
-  const legacy = ctx.config.modules.legacyServerRuntime;
+  const legacy = ctx.config.legacyServerRuntime;
   return async (input: QuickJudgeInput): Promise<QuickJudgeResult> => {
     const payer = input.payerUserId;
     const provider = input.provider ?? 'claude';

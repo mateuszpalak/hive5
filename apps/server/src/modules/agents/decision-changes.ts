@@ -201,8 +201,8 @@ export class DecisionChanges {
     const provider = run.provider || 'claude';
     const { providers } = this.#deps;
     const onDevice = run.runner.startsWith('device:');
-    if (!onDevice || !this.#ctx.config.modules.legacyServerRuntime) {
-      const check = !onDevice && providers.serverStatus && this.#ctx.config.modules.legacyServerRuntime ? providers.serverStatus : providers.status;
+    if (!onDevice || !this.#ctx.config.legacyServerRuntime) {
+      const check = !onDevice && providers.serverStatus && this.#ctx.config.legacyServerRuntime ? providers.serverStatus : providers.status;
       const status = await check(payer, provider).catch(() => null);
       if (!status?.connected) throw new HttpError(409, 'payer_no_account', sm('decisionChangeNoAccount', { provider: providerLabel(provider) }));
     }

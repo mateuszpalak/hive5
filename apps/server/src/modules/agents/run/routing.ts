@@ -37,7 +37,7 @@ export interface RunRoutingDeps extends Pick<RunManagerDeps, 'ctx' | 'providers'
 }
 
 export function serverAgents(d: Pick<RunRoutingDeps, 'ctx'>): boolean {
-  return d.ctx.config.modules.legacyServerRuntime;
+  return d.ctx.config.legacyServerRuntime;
 }
 
 async function placeRun(
