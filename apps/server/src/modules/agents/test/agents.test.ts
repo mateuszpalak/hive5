@@ -165,6 +165,14 @@ describe('agent definitions', () => {
     expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'device:abc' })).status).toBe(400);
   });
 
+  it('answers 400 validation_failed for malformed route params', async () => {
+    for (const url of ['/api/agents/not-a-uuid', '/api/agents/runs/not-a-uuid', '/api/agents/approvals/not-a-uuid/rule-options', '/api/agents/providers/Not_A_Provider/status']) {
+      const res = await api<{ error: { code: string } }>('GET', url, member.token);
+      expect(res.status, url).toBe(400);
+      expect(res.body.error.code, url).toBe('validation_failed');
+    }
+  });
+
   it('offers skills, apps and providers for the form', async () => {
     const res = await api<{ skills: { slug: string; installed: boolean }[]; providers: ProviderInfo[] }>('GET', '/api/agents/options', member.token);
     expect(res.body.skills).toEqual([expect.objectContaining({ slug: 'review-checklist', installed: true })]);

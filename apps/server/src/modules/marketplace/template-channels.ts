@@ -4,11 +4,15 @@ import {
   createChannelFromTemplateBodySchema,
   renderTemplateVariables,
   templateVariables,
+  type ChannelPinView,
+  type ChannelTemplateView,
+  type CreateFromTemplateResult,
+  type RenderedTemplate,
+  type TemplateInstanceView,
+  type TemplateVariableView,
   type CanvasDocument,
   type Channel,
-  type ChannelPin,
   type ChannelTemplateSpec,
-  type ChannelTemplateType,
   type ChannelTemplateVariable,
   type Id,
   type OrgRole,
@@ -17,63 +21,6 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { channelTemplateManifestSchema, type ChannelTemplateManifest } from './channel-template.ts';
 import type { MarketplaceServiceImpl } from './service.ts';
-
-export interface TemplateVariableView extends ChannelTemplateVariable {
-  builtin: boolean;
-}
-
-export interface ChannelTemplateView {
-  slug: string;
-  name: string;
-  description: string;
-  icon: string | null;
-  source: 'builtin' | 'org';
-  latestVersion: string;
-  installedVersion: string | null;
-  enabled: boolean;
-  type: ChannelTemplateType;
-  visibility: 'public' | 'private';
-  namePattern: string;
-  topic: string;
-  ttlDays: number | null;
-  variables: TemplateVariableView[];
-  canvas: { title: string; body: string } | null;
-  agents: { slug: string; name: string }[];
-  workflows: { slug: string; name: string }[];
-  automations: { slug: string; name: string }[];
-}
-
-export type ChannelPinView = ChannelPin;
-
-export interface TemplateInstanceView {
-  slug: string;
-  version: string;
-  name: string;
-  icon: string | null;
-  createdAt: string;
-}
-
-export interface RenderedTemplate {
-  channelName: string;
-  topic: string;
-  canvas: { title: string; body: string } | null;
-  missing: string[];
-}
-
-export interface CreateFromTemplateResult {
-  channel: { id: Id; name: string };
-  canvas: CanvasDocument | null;
-  pins: ChannelPinView[];
-  agents: { slug: string; id: Id | null }[];
-  ttlDays: number | null;
-  warnings: string[];
-}
-
-declare module '@hive/contracts' {
-  interface HiveEventMap {
-    'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
-  }
-}
 
 const NAME_VARIABLE: ChannelTemplateVariable = { key: 'name', label: 'Nazwa', required: true };
 

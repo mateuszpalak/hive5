@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Clock, FileText, FlaskConical, Hash, LayoutTemplate, Lock, Pin, Plus } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type Id } from '@hive/contracts';
+import { PREVIEW_FEATURE_IDS, type ChannelTemplateView, type CreateChannelFromTemplateBody, type Id } from '@hive/contracts';
 import { useFeature, useFeatureState, useSession } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, Field, Input, FormHeader, Markdown, Select, Spinner, cn, toast } from '@/ui';
 import { isEmojiIcon, TEMPLATE_TYPE_LABEL } from '../lib';
-import { useChannelTemplates, useCreateFromTemplate, useTemplatePreview, type ChannelTemplateView, type CreateFromTemplateInput } from './api';
+import { useChannelTemplates, useCreateFromTemplate, useTemplatePreview } from './api';
 import { marketplaceMessages } from '../messages';
 
 const { t: tr } = marketplaceMessages;
@@ -162,7 +162,7 @@ function TemplateForm({
   const canvasOn = useFeature(PREVIEW_FEATURE_IDS.canvas);
   const canvasState = useFeatureState(PREVIEW_FEATURE_IDS.canvas);
 
-  const input: CreateFromTemplateInput = useMemo(() => {
+  const input: CreateChannelFromTemplateBody = useMemo(() => {
     const timeZone = browserTimeZone();
     return {
       slug: t.slug,

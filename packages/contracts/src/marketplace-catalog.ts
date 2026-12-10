@@ -1,4 +1,4 @@
-import type { Installation } from './domain.ts';
+import type { Id, Installation, IsoDate, JsonObject } from './domain.ts';
 import type { MarketplaceKindV3 } from './channel-templates.ts';
 
 export type CatalogKind = MarketplaceKindV3;
@@ -48,9 +48,11 @@ export interface DependencyView {
   available: boolean;
 }
 
-export interface CatalogItemDetail extends CatalogItemView {
+export type CatalogManifestView = Record<string, unknown> & { license?: string; homepage?: string };
+
+export interface CatalogItemDetail<M = CatalogManifestView> extends CatalogItemView {
   version: string;
-  manifest: Record<string, unknown> & { license?: string; homepage?: string };
+  manifest: M;
   sha256: string;
   entry: string | null;
   content: string | null;
@@ -59,5 +61,70 @@ export interface CatalogItemDetail extends CatalogItemView {
   dependents: { kind: CatalogKind; slug: string; version: string }[];
   changelog: ChangelogEntry[];
   changelogSinceInstalled: ChangelogEntry[];
-  orgItemId: string | null;
+  orgItemId: Id | null;
+}
+
+export type PlanAction = 'install' | 'update' | 'keep';
+
+export interface PlanStepView {
+  kind: CatalogKind;
+  slug: string;
+  name: string;
+  version: string;
+  action: PlanAction;
+  fromVersion: string | null;
+  requiredBy: { kind: CatalogKind; slug: string } | null;
+}
+
+export interface InstallResult {
+  installation: InstallationView;
+  steps: PlanStepView[];
+}
+
+export interface UninstallResult {
+  removed: { kind: CatalogKind; slug: string; version: string }[];
+}
+
+export const ORG_ITEM_KINDS = ['agent', 'skill', 'workflow', 'automation', 'guideline', 'channel-template'] as const satisfies readonly CatalogKind[];
+export type OrgItemKind = (typeof ORG_ITEM_KINDS)[number];
+
+export type OrgItemStatus = 'draft' | 'published';
+
+export interface OrgItemVersion {
+  id: Id;
+  orgId: Id;
+  kind: OrgItemKind;
+  slug: string;
+  version: string;
+  status: OrgItemStatus;
+  name: string;
+  description: string;
+  manifest: JsonObject;
+  files: Record<string, string>;
+  sha256: string;
+  createdBy: Id | null;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+  publishedAt: IsoDate | null;
+}
+
+export interface OrgItemSummary {
+  kind: OrgItemKind;
+  slug: string;
+  name: string;
+  description: string;
+  icon: string | null;
+  latestPublished: string | null;
+  draft: { id: Id; version: string; updatedAt: IsoDate } | null;
+  versions: { id: Id; version: string; status: OrgItemStatus; publishedAt: IsoDate | null }[];
+  createdBy: Id | null;
+  installedVersion: string | null;
+}
+
+export interface OrgItemEditable extends OrgItemVersion {
+  entry: string;
+  content: string;
+  category: string;
+  tags: string[];
+  icon: string | null;
 }

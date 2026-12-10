@@ -15,7 +15,7 @@ import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm, routeParams } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
 import type { DecisionReport } from './decision-report.ts';
@@ -59,7 +59,7 @@ export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { owne
   };
 }
 
-const idParam = (key: string) => z.object({ [key]: z.string().uuid('Invalid identifier') });
+const idValue = z.string().uuid('Invalid identifier');
 const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
 
 export function registerRoutes(
@@ -100,7 +100,7 @@ export function registerRoutes(
     );
 
   async function agentFor(req: FastifyRequest, viewer = true): Promise<{ agent: AgentDetails; role: Awaited<ReturnType<typeof auth.assertOrgRole>> }> {
-    const { agentId } = idParam('agentId').parse(req.params) as { agentId: Id };
+    const { agentId } = routeParams(req, z.object({ agentId: idValue }));
     const user = auth.user(req);
     const agent = await repo.getAgent(db, agentId, viewer ? user.id : undefined);
     if (!agent || agent.archivedAt) throw notFound(sm('agentNotFound'));
@@ -116,7 +116,7 @@ export function registerRoutes(
   }
 
   async function runSeenBy(req: FastifyRequest) {
-    const { runId } = idParam('runId').parse(req.params) as { runId: Id };
+    const { runId } = routeParams(req, z.object({ runId: idValue }));
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
     if (!run) throw notFound(sm('runNotFound'));
@@ -323,14 +323,14 @@ export function registerRoutes(
   });
 
   app.get('/flows/:flowId/decisions', member, async (req) => {
-    const { flowId } = idParam('flowId').parse(req.params) as { flowId: Id };
+    const { flowId } = routeParams(req, z.object({ flowId: idValue }));
     const org = auth.org(req);
     const res = await decisionReport.flowDecisions(org.id, flowId, { userId: auth.user(req).id, role: org.role });
     return { flowId, ...res } satisfies FlowDecisionsResponse;
   });
 
   app.post('/decisions/:id/confirm', member, async (req) => {
-    const { id } = idParam('id').parse(req.params) as { id: Id };
+    const { id } = routeParams(req, z.object({ id: idValue }));
     const org = auth.org(req);
     return { decision: await decisionReport.confirm({ id, orgId: org.id, user: auth.user(req), role: org.role }) } satisfies ConfirmDecisionResponse;
   });
@@ -381,7 +381,7 @@ export function registerRoutes(
   });
 
   app.get('/runs/:runId/usage', signedIn, async (req) => {
-    const { runId } = idParam('runId').parse(req.params) as { runId: Id };
+    const { runId } = routeParams(req, z.object({ runId: idValue }));
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
     const role = run ? await auth.getOrgRole(user.id, run.orgId) : null;
@@ -452,7 +452,7 @@ export function registerRoutes(
   });
 
   app.get('/approvals/channel/:channelId', member, async (req) => {
-    const { channelId } = idParam('channelId').parse(req.params) as { channelId: Id };
+    const { channelId } = routeParams(req, z.object({ channelId: idValue }));
     const org = auth.org(req);
     const user = auth.user(req);
     const chat = ctx.services.optional('chat');
@@ -468,7 +468,7 @@ export function registerRoutes(
   });
 
   app.post('/approvals/:approvalId', signedIn, async (req) => {
-    const { approvalId } = idParam('approvalId').parse(req.params) as { approvalId: Id };
+    const { approvalId } = routeParams(req, z.object({ approvalId: idValue }));
     const body = decideApprovalBodySchema.parse(req.body);
     const user = auth.user(req);
     const approval = await repo.getApproval(db, approvalId);
@@ -504,23 +504,23 @@ export function registerRoutes(
   app.get('/providers', member, async (req) => ({ providers: await providers.infoForOrg(auth.org(req).id) }));
 
   app.get('/providers/:provider/status', signedIn, async (req) => {
-    const { provider } = providerParam.parse(req.params);
+    const { provider } = routeParams(req, providerParam);
     return { status: await providers.status(auth.user(req).id, provider) };
   });
 
   app.post('/providers/:provider/login', { ...signedIn, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
-    const { provider } = providerParam.parse(req.params);
+    const { provider } = routeParams(req, providerParam);
     return { login: await providers.startLogin(auth.user(req).id, provider) };
   });
 
   app.post('/providers/:provider/login/complete', { ...signedIn, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
-    const { provider } = providerParam.parse(req.params);
+    const { provider } = routeParams(req, providerParam);
     const body = loginCompleteBodySchema.parse(req.body);
     return { status: await providers.completeLogin(auth.user(req).id, provider, body) };
   });
 
   app.post('/providers/:provider/logout', signedIn, async (req) => {
-    const { provider } = providerParam.parse(req.params);
+    const { provider } = routeParams(req, providerParam);
     await providers.logout(auth.user(req).id, provider);
     return { status: await providers.status(auth.user(req).id, provider) };
   });
@@ -531,7 +531,7 @@ export function registerRoutes(
   }
 
   app.delete('/providers/:provider/server-login', signedIn, async (req) => {
-    const { provider } = providerParam.parse(req.params);
+    const { provider } = routeParams(req, providerParam);
     const user = auth.user(req).id;
     const { removed } = await providers.removeServerLogin(user, provider);
     return { removed, status: await providers.status(user, provider) };
@@ -556,13 +556,13 @@ export function registerRoutes(
   });
 
   app.get('/providers/:provider/limits', signedIn, async (req) => {
-    const { provider } = providerParam.parse(req.params);
+    const { provider } = routeParams(req, providerParam);
     const q = z.object({ force: z.enum(['0', '1']).optional(), deviceId: z.string().uuid().optional() }).parse(req.query);
     return { limits: await providers.limits(auth.user(req).id, provider, { force: q.force === '1', ...(q.deviceId ? { deviceId: q.deviceId } : {}) }) };
   });
 
   app.post('/providers/:provider/update', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
-    const { provider } = providerParam.parse(req.params);
+    const { provider } = routeParams(req, providerParam);
     return { provider: await providers.update(provider, auth.user(req).id, auth.org(req).id) };
   });
 }
