@@ -112,8 +112,8 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     if (fromUrl) return fromUrl;
     if (project) {
       const mapped = await ctx.services
-        .optional('automations')
-        ?.githubAccess(orgId, project.id)
+        .optional('github')
+        ?.access(orgId, project.id)
         .catch(() => null);
       if (mapped?.repo && GITHUB_REPO_RE.test(mapped.repo)) return mapped.repo.toLowerCase();
     }

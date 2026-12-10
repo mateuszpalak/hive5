@@ -9,7 +9,7 @@ export function createIntegrationEditor(
   ctx: ModuleContext,
   box: JsonSecretBox,
   store: IntegrationStore,
-  mapping: Pick<ProjectMapping, 'withMapping' | 'checkSentryMappingPatch'>,
+  mapping: Pick<ProjectMapping, 'withMapping' | 'checkSettingsPatch'>,
   summary: (orgId: Id, slug: string) => Promise<IntegrationSummary>,
 ) {
   async function save(orgId: Id, slug: string, input: { enabled?: boolean | undefined; settings?: Record<string, unknown> | undefined }, userId: Id): Promise<IntegrationSummary> {
@@ -20,7 +20,7 @@ export function createIntegrationEditor(
     const secretKeys = new Set(fields.filter((f) => f.type === 'secret').map((f) => f.key));
     const current = (await store.rawSettings(orgId, slug))?.settings ?? {};
     const row = await store.row(orgId, slug);
-    if (slug === 'sentry' && input.settings && input.settings['projects'] !== undefined) await mapping.checkSentryMappingPatch(orgId, input.settings['projects']);
+    if (input.settings) await mapping.checkSettingsPatch(orgId, slug, input.settings);
 
     const next: Record<string, unknown> = { ...current };
     const fieldPatch: Record<string, Json | undefined> = {};

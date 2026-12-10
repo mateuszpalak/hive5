@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Device, DevicesResponse } from '@hive/contracts';
+import { devicesResponseSchema, type Device } from '@hive/contracts';
 import { api, RunnerSettingsLink, ServerSandboxWarning, useServerAgents, useSession, type RunnerFieldProps, type RunnerSelectProps, type RunWhereFieldProps } from '@/shell';
 import { Field, Select } from '@/ui';
 import { runnerSelectMessages } from './runner-select.messages';
@@ -12,7 +12,7 @@ export function useRunnerDeviceList() {
     queryKey: devicesKey(org.id),
     queryFn: async (): Promise<Device[]> => {
       try {
-        return (await api.get<DevicesResponse>('/api/runners/devices')).devices;
+        return (await api.get('/api/runners/devices', devicesResponseSchema)).devices;
       } catch {
         return [];
       }

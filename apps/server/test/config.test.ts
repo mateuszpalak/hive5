@@ -85,7 +85,8 @@ describe('module settings (PLQ-530, D94)', () => {
     expect(await settingsOf('automations', {})).toEqual({ background: true });
     expect(await settingsOf('team', {})).toEqual({ background: true });
     expect(await settingsOf('dashboard', {})).toEqual({ background: true });
-    expect(await settingsOf('tasks', {})).toEqual({ linearScheduler: true });
+    expect(await settingsOf('tasks', {})).toEqual({});
+    expect(await settingsOf('integrations-linear', {})).toEqual({ linearScheduler: true });
     expect(await settingsOf('workflows', {})).toEqual({ gatePollMs: 60_000 });
     expect(await settingsOf('runners', {})).toEqual({ resumeGraceMs: null, liveLeaseMs: null, orcaHandoffPollMs: null, hostRunnerSecretHash: undefined });
     expect(await settingsOf('chat', {})).toEqual({ batchMs: null, reminderTickMs: null, ttlSweepMs: null });

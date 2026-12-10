@@ -1,4 +1,4 @@
-import { PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type LocalSessionsResponse } from '@hive/contracts';
+import { localSessionsResponseSchema, PREVIEW_FEATURE_IDS, type DeviceLocalSessions } from '@hive/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, useFeature, useServerCapability, useSession, useWsEvent, type IslandNotice } from '@/shell';
 import { localSessionsKey } from './herdr-live';
@@ -23,7 +23,7 @@ export function useRexSessions(opts: { enabled?: boolean } = {}) {
   });
   const query = useQuery({
     queryKey: rexSessionsKey(org.id),
-    queryFn: async () => (await api.get<LocalSessionsResponse>('/api/runners/local-sessions?source=rex')).devices,
+    queryFn: async () => (await api.get('/api/runners/local-sessions?source=rex', localSessionsResponseSchema)).devices,
     staleTime: 10_000,
     refetchInterval: 30_000,
     enabled: on && (opts.enabled ?? true),

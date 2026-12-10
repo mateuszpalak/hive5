@@ -3,21 +3,22 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   agentsResponseSchema,
   claudeCliSessionsResponseSchema,
+  deviceResponseSchema,
+  devicesResponseSchema,
   importClaudeSessionResponseSchema,
-  type Device,
+  orgMembersResponseSchema,
+  pairingInfoResponseSchema,
+  pairingPollResponseSchema,
+  pairingStartResponseSchema,
+  preferredDeviceResponseSchema,
+  projectReposResponseSchema,
+  projectsResponseSchema,
+  registerDeviceResponseSchema,
   type DeviceHerdrSettings,
   type DeviceSandboxSettings,
-  type DevicesResponse,
   type DeviceWorkspaceSettings,
   type Id,
-  type OrgMembersResponse,
-  type PairingPollResponse,
-  type PairingStartResponse,
-  type PreferredDeviceResponse,
   type ProjectRepo,
-  type ProjectReposResponse,
-  type ProjectsResponse,
-  type RegisterDeviceResponse,
 } from '@hive/contracts';
 import { api, platform, useServerCapability, useSession, useWsEvent } from '@/shell';
 import type { PairingApi } from './pairing';
@@ -34,31 +35,17 @@ export const runnerKeys = {
 };
 
 export const pairingApi: PairingApi = {
-  start: (input) => api.post<PairingStartResponse>('/api/runners/pairings', input),
-  approve: (input) => api.post<{ device: Device }>('/api/runners/pairings/approve', input),
-  poll: (pairingId, pollToken) => api.post<PairingPollResponse>(`/api/runners/pairings/${pairingId}/poll`, { pollToken }),
+  start: (input) => api.post('/api/runners/pairings', input, pairingStartResponseSchema),
+  approve: (input) => api.post('/api/runners/pairings/approve', input, deviceResponseSchema),
+  poll: (pairingId, pollToken) => api.post(`/api/runners/pairings/${pairingId}/poll`, { pollToken }, pairingPollResponseSchema),
 };
-
-export interface PairingInfo {
-  id: Id;
-  userCode: string;
-  name: string;
-  os: string;
-  runnerVersion: string | null;
-  status: 'pending' | 'approved' | 'denied' | 'expired' | 'delivered';
-  expiresAt: string;
-  createdAt?: string;
-  requesterIp?: string | null;
-  requesterAgent?: string | null;
-  deviceId: Id | null;
-}
 
 export function usePairing(code: string | null) {
   return useQuery({
     queryKey: runnerKeys.pairing(code ?? ''),
     enabled: Boolean(code),
     retry: false,
-    queryFn: async () => (await api.get<{ pairing: PairingInfo }>(`/api/runners/pairings/${code}`)).pairing,
+    queryFn: async () => (await api.get(`/api/runners/pairings/${code}`, pairingInfoResponseSchema)).pairing,
   });
 }
 
@@ -67,7 +54,7 @@ export function useDecidePairing() {
   return useMutation({
     mutationFn: (input: { userCode: string; approve: boolean; name?: string; useAsMyDevice?: boolean }) =>
       input.approve
-        ? api.post<{ device: Device }>('/api/runners/pairings/approve', { userCode: input.userCode, ...(input.name ? { name: input.name } : {}), useAsMyDevice: input.useAsMyDevice === true })
+        ? api.post('/api/runners/pairings/approve', { userCode: input.userCode, ...(input.name ? { name: input.name } : {}), useAsMyDevice: input.useAsMyDevice === true }, deviceResponseSchema)
         : api.post('/api/runners/pairings/deny', { userCode: input.userCode }),
     onSuccess: invalidate,
   });
@@ -75,7 +62,7 @@ export function useDecidePairing() {
 
 export function useProjects() {
   const { org } = useSession();
-  return useQuery({ queryKey: runnerKeys.projects(org.id), queryFn: async () => (await api.get<ProjectsResponse>('/api/projects')).projects, staleTime: 60_000 });
+  return useQuery({ queryKey: runnerKeys.projects(org.id), queryFn: async () => (await api.get('/api/projects', projectsResponseSchema)).projects, staleTime: 60_000 });
 }
 
 export function useDeviceRepos(): { repos: ProjectRepo[] | null; isLoading: boolean } {
@@ -85,7 +72,7 @@ export function useDeviceRepos(): { repos: ProjectRepo[] | null; isLoading: bool
   useWsEvent('project.repos.updated', () => void qc.invalidateQueries({ queryKey: runnerKeys.repos(org.id) }), supported);
   const query = useQuery({
     queryKey: runnerKeys.repos(org.id),
-    queryFn: async () => (await api.get<ProjectReposResponse>('/api/repos')).repos,
+    queryFn: async () => (await api.get('/api/repos', projectReposResponseSchema)).repos,
     enabled: supported,
     staleTime: 30_000,
   });
@@ -191,12 +178,12 @@ export function useDevices() {
   const { org } = useSession();
   const qc = useQueryClient();
   useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: runnerKeys.devices(org.id) }));
-  return useQuery({ queryKey: runnerKeys.devices(org.id), queryFn: async () => (await api.get<DevicesResponse>('/api/runners/devices')).devices, staleTime: 15_000 });
+  return useQuery({ queryKey: runnerKeys.devices(org.id), queryFn: async () => (await api.get('/api/runners/devices', devicesResponseSchema)).devices, staleTime: 15_000 });
 }
 
 export function useMembers() {
   const { org } = useSession();
-  return useQuery({ queryKey: ['core', 'members', org.id], queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`), staleTime: 60_000 });
+  return useQuery({ queryKey: ['core', 'members', org.id], queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema), staleTime: 60_000 });
 }
 
 function useInvalidate() {
@@ -207,18 +194,18 @@ function useInvalidate() {
 
 export function useRegisterDevice() {
   const invalidate = useInvalidate();
-  return useMutation({ mutationFn: (input: { name: string; os: string }) => api.post<RegisterDeviceResponse>('/api/runners/devices', input), onSuccess: invalidate });
+  return useMutation({ mutationFn: (input: { name: string; os: string }) => api.post('/api/runners/devices', input, registerDeviceResponseSchema), onSuccess: invalidate });
 }
 
 export function useRenameDevice() {
   const invalidate = useInvalidate();
-  return useMutation({ mutationFn: (input: { id: string; name: string }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { name: input.name }), onSuccess: invalidate });
+  return useMutation({ mutationFn: (input: { id: string; name: string }) => api.patch(`/api/runners/devices/${input.id}`, { name: input.name }, deviceResponseSchema), onSuccess: invalidate });
 }
 
 export function useSetMyDevice() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { id: string; myDevice: boolean }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { myDevice: input.myDevice }),
+    mutationFn: (input: { id: string; myDevice: boolean }) => api.patch(`/api/runners/devices/${input.id}`, { myDevice: input.myDevice }, deviceResponseSchema),
     onSuccess: invalidate,
   });
 }
@@ -227,7 +214,7 @@ export function useSetHerdr() {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: string; herdr: DeviceHerdrSettings }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { herdr: input.herdr }),
+    mutationFn: (input: { id: string; herdr: DeviceHerdrSettings }) => api.patch(`/api/runners/devices/${input.id}`, { herdr: input.herdr }, deviceResponseSchema),
     onSuccess: () => {
       invalidate();
       void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
@@ -240,7 +227,7 @@ export function useSetOrcaIntegration() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { id: string; export: boolean; import: boolean }) =>
-      api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { integrations: { orca: { export: input.export, import: input.import } } }),
+      api.patch(`/api/runners/devices/${input.id}`, { integrations: { orca: { export: input.export, import: input.import } } }, deviceResponseSchema),
     onSuccess: () => {
       invalidate();
       void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
@@ -252,7 +239,7 @@ export function useSetRex() {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: string; rex: DeviceWorkspaceSettings }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { integrations: { rex: input.rex } }),
+    mutationFn: (input: { id: string; rex: DeviceWorkspaceSettings }) => api.patch(`/api/runners/devices/${input.id}`, { integrations: { rex: input.rex } }, deviceResponseSchema),
     onSuccess: () => {
       invalidate();
       void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
@@ -263,21 +250,21 @@ export function useSetRex() {
 export function useSetDeviceSandbox() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { id: string; sandbox: DeviceSandboxSettings }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { sandbox: input.sandbox }),
+    mutationFn: (input: { id: string; sandbox: DeviceSandboxSettings }) => api.patch(`/api/runners/devices/${input.id}`, { sandbox: input.sandbox }, deviceResponseSchema),
     onSuccess: () => invalidate(),
   });
 }
 
 export function usePreferredDevice() {
   const { org } = useSession();
-  return useQuery({ queryKey: runnerKeys.preferred(org.id), queryFn: async () => (await api.get<PreferredDeviceResponse>('/api/runners/preferred-device')).deviceId, staleTime: 30_000 });
+  return useQuery({ queryKey: runnerKeys.preferred(org.id), queryFn: async () => (await api.get('/api/runners/preferred-device', preferredDeviceResponseSchema)).deviceId, staleTime: 30_000 });
 }
 
 export function useSetPreferredDevice() {
   const { org } = useSession();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (deviceId: Id | null) => api.put<PreferredDeviceResponse>('/api/runners/preferred-device', { deviceId }),
+    mutationFn: (deviceId: Id | null) => api.put('/api/runners/preferred-device', { deviceId }, preferredDeviceResponseSchema),
     onSuccess: (res) => qc.setQueryData(runnerKeys.preferred(org.id), res.deviceId),
   });
 }

@@ -29,6 +29,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 import { HerdrLivePage } from './HerdrLivePage';
 import { HerdrNoticeWatcher } from './HerdrNotices';
+import { localSessionsResponseSchema } from '@hive/contracts';
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
@@ -93,6 +94,6 @@ describe('herdr on', () => {
     get.mockResolvedValue(waiting);
     wrap(<HerdrNoticeWatcher />);
     await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
-    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions');
+    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions', localSessionsResponseSchema);
   });
 });
