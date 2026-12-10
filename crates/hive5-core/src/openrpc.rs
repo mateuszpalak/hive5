@@ -47,6 +47,7 @@ fn method(name: &str, summary: &str, params: Vec<Value>, result: Value, errors: 
     })
 }
 
+#[allow(clippy::too_many_lines)]
 fn schemas() -> Value {
     let status = enum_of(&["working", "blocked", "done", "idle", "error"]);
     let lifecycle = enum_of(&["starting", "running", "suspended", "exited"]);
@@ -443,6 +444,7 @@ fn errors() -> Value {
     })
 }
 
+#[allow(clippy::too_many_lines)]
 pub fn document() -> Value {
     let sid = || param("sessionId", s("string"), true);
     let session_result = obj(&[("session", r("Session"))], &["session"]);

@@ -54,6 +54,7 @@ pub fn hello(d: &Daemon, conn: &ConnHandle, params: &Value) -> RpcResult<Value> 
     serde_json::to_value(result).map_err(|e| RpcError::internal(e.to_string()))
 }
 
+#[allow(clippy::too_many_lines)]
 pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, params: Value, id: &Value) -> RpcResult<Option<Value>> {
     let v = match method {
         "server.hello" => hello(d, conn, &params)?,
