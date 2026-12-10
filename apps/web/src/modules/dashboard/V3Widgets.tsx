@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, Bot, CheckCircle2, Coins, StickyNote } from 'lucide-react';
-import type { DashboardUsageResponse, Reminder, RemindersWidgetResponse } from '@hive/contracts';
+import { remindersWidgetResponseSchema, dashboardUsageResponseSchema, type Reminder } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 import { Button, cn, ListEmpty, ListGroup, ListRow, ListSection, Spinner, toast } from '@/ui';
 import { SnoozeMenu } from './InboxView';
@@ -27,7 +27,7 @@ export function RemindersWidget() {
   const key = ['dashboard', org.id, 'reminders'] as const;
   const q = useQuery({
     queryKey: key,
-    queryFn: () => api.get<RemindersWidgetResponse>('/api/dashboard/reminders'),
+    queryFn: () => api.get('/api/dashboard/reminders', remindersWidgetResponseSchema),
     refetchInterval: 60_000,
   });
   useWsEvent('reminder.fired', () => void qc.invalidateQueries({ queryKey: key }));
@@ -102,7 +102,7 @@ export function UsageWidget() {
   const q = useQuery({
     queryKey: key,
     queryFn: () =>
-      api.get<DashboardUsageResponse>('/api/dashboard/usage', {
+      api.get('/api/dashboard/usage', dashboardUsageResponseSchema, {
         query: { tzOffset: new Date().getTimezoneOffset() },
       }),
     refetchInterval: 5 * 60_000,

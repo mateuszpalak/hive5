@@ -198,8 +198,8 @@ async function workspace(
     if (routed.kind === 'unanswered') return await fallback(routed.reason);
     const repo = routed.repo;
     const github = await ctx.services
-      .optional('automations')
-      ?.githubAccess(agent.orgId, project.id)
+      .optional('github')
+      ?.access(agent.orgId, project.id)
       .catch(() => null);
     const access = github ? (repo ? { token: github.token } : github) : undefined;
     const info = task

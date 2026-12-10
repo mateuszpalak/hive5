@@ -16,6 +16,7 @@ vi.mock('@/shell', async () => ({
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push } }), Link: () => null }));
 
 import { AskAgentWidget } from './AskAgentWidget';
+import { sentMessageResponseSchema } from '@hive/contracts';
 
 const PROJECTS = [
   { id: 'p1', name: 'Płatności' },
@@ -36,7 +37,7 @@ async function send(text: string) {
   const box = await screen.findByPlaceholderText('Poproś Bug Triager o…');
   fireEvent.change(box, { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'Wyślij do Bug Triager' }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/chat/channels/c1/messages', expect.anything()));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/chat/channels/c1/messages', expect.anything(), sentMessageResponseSchema));
   return (post.mock.calls.find((c) => c[0] === '/api/chat/channels/c1/messages')![1] as { body: string }).body;
 }
 

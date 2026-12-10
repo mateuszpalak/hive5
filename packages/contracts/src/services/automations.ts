@@ -1,5 +1,4 @@
 import type { Id, JsonObject } from '../primitives.ts';
-import type { CiChecksQuery, CiChecksResult } from '../gates.ts';
 
 export interface EmitTriggerInput {
   orgId: Id;
@@ -10,8 +9,20 @@ export interface EmitTriggerInput {
   idempotencyKey?: string;
 }
 
+export interface AppProjectMapping {
+  app: string;
+  withMapping(orgId: Id, settings: JsonObject): Promise<JsonObject>;
+  withProject(orgId: Id, payload: JsonObject): Promise<JsonObject>;
+  checkSettingsPatch?(orgId: Id, patch: Record<string, unknown>): Promise<void>;
+}
+
+export interface AppSettingsSnapshot {
+  enabled: boolean;
+  settings: JsonObject;
+}
+
 export interface AutomationsService {
   emitTrigger(input: EmitTriggerInput): Promise<{ runIds: Id[] }>;
-  githubAccess(orgId: Id, projectId: Id): Promise<{ repo: string | null; token: string | null }>;
-  ciChecks(orgId: Id, query: CiChecksQuery): Promise<CiChecksResult>;
+  appSettings(orgId: Id, app: string): Promise<AppSettingsSnapshot | null>;
+  registerAppMapping(mapping: AppProjectMapping): () => void;
 }

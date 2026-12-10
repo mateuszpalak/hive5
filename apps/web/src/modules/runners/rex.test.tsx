@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { localSessionScreenResponseSchema, type Device, type DeviceLocalSessions } from '@hive/contracts';
+import { deviceResponseSchema, localSessionsResponseSchema, localSessionScreenResponseSchema, type Device, type DeviceLocalSessions } from '@hive/contracts';
 
 const h = vi.hoisted(() => {
   const state = { rex: false, capability: true as boolean | null };
@@ -107,7 +107,7 @@ describe('Rex notices', () => {
     respond();
     wrap(<RexNoticeWatcher />);
     await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
-    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=rex');
+    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=rex', localSessionsResponseSchema);
     expect(push.mock.calls[0]![0]).toMatchObject({ kind: 'rex', title: 'Rex: claude czeka' });
   });
 
@@ -163,10 +163,10 @@ describe('RexToggles', () => {
     patch.mockResolvedValue({ device });
     wrap(<RexToggles device={device} />);
     fireEvent.click(screen.getByRole('switch', { name: 'Pokazuj sesje w Rex' }));
-    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { rex: { export: true, import: true } } }));
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { rex: { export: true, import: true } } }, deviceResponseSchema));
     await vi.waitFor(() => expect(h.success).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('switch', { name: 'Pokazuj sesje z Rex' }));
-    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { rex: { export: false, import: false } } }));
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { rex: { export: false, import: false } } }, deviceResponseSchema));
   });
 
   it('cannot be switched on a server without Rex', () => {

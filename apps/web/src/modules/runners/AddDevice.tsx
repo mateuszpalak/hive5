@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Download, Laptop, Server, Terminal, X } from 'lucide-react';
-import type { Device, DevicesResponse } from '@hive/contracts';
+import { devicesResponseSchema, type Device } from '@hive/contracts';
 import { api, clearHostRunnerOffer, hostRunnerOffer, ModuleSlot, platform, useSession } from '@/shell';
 import { Badge, Button, cn, Collapse } from '@/ui';
 import { addDeviceMessages } from './add-device.messages';
@@ -40,7 +40,7 @@ export function useMyDevices(): Device[] | null {
     queryKey: ['runners', 'devices', org.id, 'own'] as const,
     queryFn: async (): Promise<Device[] | null> => {
       try {
-        return (await api.get<DevicesResponse>('/api/runners/devices')).devices;
+        return (await api.get('/api/runners/devices', devicesResponseSchema)).devices;
       } catch {
         return null;
       }
