@@ -1,3 +1,4 @@
+import { agentsResponseSchema, providersResponseSchema, providerStatusResponseSchema } from '@hive/contracts';
 import { api, type ModuleProvides, type OnboardingFactContext, type OnboardingFactSources } from '@/shell';
 import { useAgents, useProviderStatus } from './api';
 import { ServerSandboxWarning, useServerAgents } from './ServerSandbox';
@@ -36,14 +37,14 @@ async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
 }
 
 async function claudeConnected({ admin }: OnboardingFactContext): Promise<boolean | null> {
-  const providers = await orNull(() => api.get<{ providers: { id: string; available: boolean; installed?: boolean }[] }>('/api/agents/providers'));
+  const providers = await orNull(() => api.get('/api/agents/providers', providersResponseSchema));
   const claude = providers?.providers.find((p) => p.id === 'claude' && p.available);
   if (!claude || claude.installed === false) return admin && providers ? false : null;
-  return (await orNull(() => api.get<{ status: { connected: boolean } }>('/api/agents/providers/claude/status')))?.status.connected ?? false;
+  return (await orNull(() => api.get('/api/agents/providers/claude/status', providerStatusResponseSchema)))?.status.connected ?? false;
 }
 
 async function agents(): Promise<{ id: string; name: string }[] | null> {
-  const res = await orNull(() => api.get<{ agents: { id: string; name: string }[] }>('/api/agents'));
+  const res = await orNull(() => api.get('/api/agents', agentsResponseSchema));
   return res ? res.agents.map((a) => ({ id: a.id, name: a.name })) : null;
 }
 

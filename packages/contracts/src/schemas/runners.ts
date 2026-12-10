@@ -1,44 +1,14 @@
 import { z } from 'zod';
-import type { Device, DevicesResponse, PreferredDeviceResponse, RegisterDeviceResponse } from '../devices.ts';
+import type { Device, PreferredDeviceResponse, RegisterDeviceResponse } from '../devices.ts';
 import type { DeviceProviderLoginStartResponse } from '../device-provider-login.ts';
 import { DEVICE_PROVIDER_LOGIN_PROVIDERS } from '../device-provider-login.ts';
-import { LOCAL_LIVE_MODES, deviceWorkspaceSettingsSchema, localSessionSchema, type LocalLiveAttachResponse, type LocalSessionsResponse } from '../local-sessions.ts';
+import { LOCAL_LIVE_MODES, localSessionSchema, type LocalLiveAttachResponse, type LocalSessionsResponse } from '../local-sessions.ts';
 import type { HostRunnerInfo, PairingPollResponse, PairingStartResponse } from '../runner-pairing.ts';
 import type { Id, IsoDate } from '../primitives.ts';
-import { conforms, droppable, idSchema, isoDateSchema, tolerantEnum } from '../wire-schema.ts';
+import { conforms, idSchema, isoDateSchema, tolerantEnum } from '../wire-schema.ts';
+import { deviceSchema } from './runner-devices.ts';
 
 const nullableDate = isoDateSchema.nullable();
-const workspaceSettings = droppable(deviceWorkspaceSettingsSchema);
-
-export const deviceSchema = conforms<Device>()(
-  z.looseObject({
-    id: idSchema,
-    orgId: idSchema,
-    ownerId: idSchema,
-    ownerName: z.string().nullable().optional(),
-    name: z.string(),
-    os: z.string(),
-    online: z.boolean(),
-    sharedWith: z.array(idSchema).default([]),
-    createdAt: isoDateSchema,
-    lastSeenAt: nullableDate,
-    revokedAt: nullableDate,
-    runnerVersion: z.string().nullable().optional(),
-    myDevice: z.boolean().optional(),
-    integrations: droppable(z.looseObject({ herdr: workspaceSettings, orca: workspaceSettings, rex: workspaceSettings })),
-    herdr: workspaceSettings,
-    sandbox: droppable(
-      z.looseObject({
-        enabled: z.boolean(),
-        paths: z.array(z.looseObject({ path: z.string(), access: tolerantEnum(['read', 'write'], 'read') })),
-      }),
-    ),
-    sandboxStatus: droppable(z.looseObject({ kind: tolerantEnum(['bwrap', 'seatbelt', 'none'], 'none'), reason: z.string().nullable().default(null) }).nullable()),
-    providerLogin: z.boolean().nullable().optional(),
-  }),
-);
-
-export const devicesResponseSchema = conforms<DevicesResponse>()(z.looseObject({ devices: z.array(deviceSchema) }));
 export const deviceResponseSchema = conforms<{ device: Device }>()(z.looseObject({ device: deviceSchema }));
 export const registerDeviceResponseSchema = conforms<RegisterDeviceResponse>()(z.looseObject({ device: deviceSchema, token: z.string() }));
 export const preferredDeviceResponseSchema = conforms<PreferredDeviceResponse>()(z.looseObject({ deviceId: idSchema.nullable() }));

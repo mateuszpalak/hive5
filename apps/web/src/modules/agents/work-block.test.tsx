@@ -57,7 +57,7 @@ let summaries: Record<string, AgentRunWorkSummary> = {};
 let activity: Record<string, AgentActivityRow[]> = {};
 
 function routeApi() {
-  get.mockImplementation(async (url: string, opts?: { query?: { ids?: string } }) => {
+  get.mockImplementation(async (url: string, _schema?: unknown, opts?: { query?: { ids?: string } }) => {
     if (url === '/api/agents/runs/summaries') return { summaries: opts!.query!.ids!.split(',').flatMap((id) => (summaries[id] ? [summaries[id]] : [])) };
     const m = /^\/api\/agents\/runs\/([^/]+)\/activity$/.exec(url);
     if (m) return { rows: activity[m[1]!] ?? [] };
@@ -130,7 +130,7 @@ describe('AgentWorkBlock', () => {
     );
     const line = await screen.findByRole('button', { name: /3 kroki/ });
     expect(get).toHaveBeenCalledTimes(1);
-    expect(get.mock.calls[0]![1]).toEqual({ query: { ids: 'run1,run2' } });
+    expect(get.mock.calls[0]![2]).toEqual({ query: { ids: 'run1,run2' } });
     expect(line.textContent).toContain('Pliki');
     expect(line.textContent).toContain('Testy');
     expect(line.textContent).toContain('12 s');
