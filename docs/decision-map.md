@@ -29,6 +29,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`
 - `apps/web/src/modules/agents/`: `AgentForm.tsx`, `agent-decisions.tsx`, `continue-run.tsx`, `start-flow.tsx`
 - `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
+- `apps/web/src/modules/chat/components/message/`: `payer.tsx`
 - `apps/web/src/modules/workflows/`: `DescribeWorkflowDialog.tsx`, `RunPage.tsx`
 - `crates/hive5-core/src/workspace/`: `orca_handoff.rs`
 - `packages/contracts/src/`: `agent-decisions.ts`, `api-responses.ts`, `code-review.ts`, `run-continue.ts`, `run-runner.ts`, `run-where.ts`, `runner-protocol.ts`, `tool-refusals.ts`, `workflow-draft.ts`, `workflows.ts`
@@ -415,6 +416,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `AgentForm.tsx`, `AgentPage.tsx`, `AiAccountsPanel.tsx`, `OnboardingAiStep.tsx`, `RunPage.tsx`, `RunWhere.tsx`, `ServerSandbox.tsx`, `WorkBlock.tsx`, `ai-accounts.test.tsx`, `api.ts`, `composer-context.tsx`, `continue-run.tsx`, `module.tsx`, `network.tsx`, `profile.messages.ts`, `server-mode.test.tsx`
 - `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `AutomationEditor.tsx`, `logic.ts`, `types.ts`
 - `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
+- `apps/web/src/modules/chat/components/message/`: `payer.tsx`
 - `apps/web/src/modules/dashboard/`: `DashboardPage.tsx`, `LimitsWidget.test.tsx`, `LimitsWidget.tsx`
 - `apps/web/src/modules/runners/`: `AddDevice.tsx`, `DevicesPanel.tsx`, `HostRunner.tsx`, `ProviderLogin.tsx`, `RunnerSelect.tsx`, `add-device.messages.ts`, `add-vps.ts`, `api.ts`, `host-runner.messages.ts`, `module.tsx`, `runner-select.test.tsx`
 - `apps/web/src/modules/workflows/`: `RunPage.tsx`, `RunWhereSettings.tsx`, `RunsList.tsx`, `WorkflowEditor.tsx`, `api.ts`, `graph-utils.ts`, `meta.ts`, `run-status-badge.test.tsx`
@@ -555,6 +557,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/chat/appearance/`: `appearance.css`, `appearance.ts`
 - `apps/web/src/modules/chat/components/`: `AttachMenu.tsx`, `Composer.tsx`, `ComposerHints.tsx`, `ConversationStateBar.tsx`, `DaySeparator.tsx`, `ImportedConversationBar.tsx`, `MessageItem.tsx`, `tools-placement.ts`
 - `apps/web/src/modules/chat/components/composer/`: `SendControls.tsx`
+- `apps/web/src/modules/chat/components/message/`: `MessageMain.tsx`, `MessageTools.tsx`
 - `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DecisionsWidget.tsx`, `OnboardingBar.tsx`
 - `apps/web/src/modules/runners/`: `AddDevice.tsx`
 - `apps/web/src/modules/tasks/`: `CommentBody.tsx`, `TaskDrawer.tsx`
