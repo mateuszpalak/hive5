@@ -554,6 +554,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/chat/channel/`: `ChannelFooter.tsx`, `ChannelHeader.tsx`
 - `apps/web/src/modules/chat/appearance/`: `appearance.css`, `appearance.ts`
 - `apps/web/src/modules/chat/components/`: `AttachMenu.tsx`, `Composer.tsx`, `ComposerHints.tsx`, `ConversationStateBar.tsx`, `DaySeparator.tsx`, `ImportedConversationBar.tsx`, `MessageItem.tsx`, `tools-placement.ts`
+- `apps/web/src/modules/chat/components/composer/`: `SendControls.tsx`
 - `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DecisionsWidget.tsx`, `OnboardingBar.tsx`
 - `apps/web/src/modules/runners/`: `AddDevice.tsx`
 - `apps/web/src/modules/tasks/`: `CommentBody.tsx`, `TaskDrawer.tsx`
@@ -657,6 +658,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`, `useChatActions.ts`
 - `apps/web/src/modules/chat/channel/`: `ChannelFooter.tsx`, `use-channel-commands.ts`
 - `apps/web/src/modules/chat/components/`: `Composer.tsx`
+- `apps/web/src/modules/chat/components/composer/`: `composer-keys.ts`, `use-composer-submit.ts`
 - `apps/web/src/modules/chat/panel/`: `ChannelOptions.tsx`
 - `apps/web/src/ui/`: `ComposerField.tsx`
 
