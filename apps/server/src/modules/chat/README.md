@@ -4,7 +4,7 @@ Chat like a chat app (PLAN §3). Code: `index.ts` (registration), `service.ts` (
 `ChatService` from the per-domain factories in `service/`: `access`, `channels`, `members`, `messages`, `notify`,
 `search`, with shared rows and SQL in `service/core.ts`),
 `agent-runner.ts` (agent turns and streaming), `actions.ts` ("Create task from conversation", "Save to
-knowledge"), `routes.ts` (HTTP), `attachments.ts` + `attachment-routes.ts` (attachments), `mentions.ts`,
+knowledge"), `routes/` (HTTP, one file per resource), `attachments.ts` + `attachment-routes.ts` (attachments), `mentions.ts`,
 `transcript.ts`, `types.ts` (contract extensions).
 
 ## Data model (`migrations/100_chat_init.sql`)

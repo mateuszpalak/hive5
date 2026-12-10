@@ -1,0 +1,88 @@
+import { z } from 'zod';
+import { PENDING_MEMORY_CHOICES } from '@hive/contracts';
+import { forbidden, notFound, routeParams, sm } from '../../../sdk.ts';
+import { MAX_MEMORY } from '../service.ts';
+import type { KnowledgeRoutes } from './access.ts';
+import { idParams, memoryOwnerQuery, searchOptions, strip, tagsSchema, uuid } from './schemas.ts';
+
+export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
+  const { ctx, app, auth, k, member, me } = rt;
+
+  async function agentOwnerSees(owner: { kind: 'user' | 'agent'; id: string }, userId: string): Promise<boolean> {
+    if (owner.kind !== 'agent') return true;
+    const agent = await ctx.services
+      .optional('agents')
+      ?.getAgent(owner.id)
+      .catch(() => null);
+    return Boolean(agent && (agent.ownerId ?? agent.authorId) === userId);
+  }
+
+  app.get('/memories', member, async (req) => {
+    const q = z
+      .object({ q: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), agentId: uuid.optional() })
+      .merge(searchOptions)
+      .parse(req.query);
+    const org = auth.org(req);
+    const owner = q.agentId ? ({ kind: 'agent', id: q.agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
+    const viewer = await k.resolveViewer(me(req), org.id);
+    if (!k.canAccessMemories(owner, viewer, 'read')) throw notFound();
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    const result = await k.recallDetailed({
+      orgId: org.id,
+      owner,
+      ...(isOwner ? {} : { sharedOnly: true }),
+      ...(owner.kind === 'agent' ? { pendingFor: auth.user(req).id } : {}),
+      ...(q.q ? { query: q.q } : {}),
+      limit: q.limit ?? 200,
+      ...(q.mode ? { mode: q.mode } : {}),
+      ...(q.minScore !== undefined ? { minScore: q.minScore } : {}),
+    });
+    return { ...result, canShare: owner.kind === 'agent' && isOwner };
+  });
+
+  app.post('/memories', member, async (req, reply) => {
+    const body = z.object({ content: z.string().trim().min(1).max(MAX_MEMORY), tags: tagsSchema.default([]) }).parse(req.body);
+    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const org = auth.org(req);
+    const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
+    const viewer = await k.resolveViewer(me(req), org.id);
+    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && (await agentOwnerSees(owner, auth.user(req).id)))) throw forbidden(sm('noPermissionMemory'));
+    const memory = await k.remember({ orgId: org.id, owner, content: body.content, tags: body.tags });
+    return reply.status(201).send({ memory });
+  });
+
+  app.post('/memories/:id/resolve', member, async (req) => {
+    const id = routeParams(req, idParams).id;
+    const body = z.object({ choice: z.enum(PENDING_MEMORY_CHOICES) }).parse(req.body);
+    const result = await k.resolvePendingMemory({ orgId: auth.org(req).id, userId: auth.user(req).id, memoryId: id, choice: body.choice });
+    if (!result) throw notFound(sm('entryDoesNotExist'));
+    return { memory: body.choice === 'discard' ? null : result.memory };
+  });
+
+  app.patch('/memories/:id', member, async (req) => {
+    const id = routeParams(req, idParams).id;
+    const body = z.object({ content: z.string().trim().min(1).max(MAX_MEMORY).optional(), tags: tagsSchema.optional(), visibility: z.literal('team').optional() }).parse(req.body);
+    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const org = auth.org(req);
+    const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
+    const viewer = await k.resolveViewer(me(req), org.id);
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
+    if (body.visibility && (owner.kind !== 'agent' || !isOwner)) throw forbidden(sm('onlyAgentOwnerShareAgentMemory'));
+    const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body), ...(isOwner ? {} : { sharedOnly: true }) });
+    if (!memory) throw notFound(sm('entryDoesNotExist'));
+    return { memory };
+  });
+
+  app.delete('/memories/:id', member, async (req) => {
+    const id = routeParams(req, idParams).id;
+    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const org = auth.org(req);
+    const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
+    const viewer = await k.resolveViewer(me(req), org.id);
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
+    if (!(await k.forget({ orgId: org.id, owner, memoryId: id, ...(isOwner ? {} : { sharedOnly: true }) }))) throw notFound(sm('entryDoesNotExist'));
+    return { ok: true };
+  });
+}

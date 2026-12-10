@@ -3,7 +3,7 @@ import type { DashboardContributor, DashboardData, DashboardService, Id, Provide
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { badRequest, sm } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
-import { registerInbox } from './inbox-routes.ts';
+import { registerInbox } from './routes/index.ts';
 import { viewerLocale } from './locale.ts';
 
 export const manifest = { id: 'dashboard', optional: false, requires: [] } satisfies ModuleManifestInput;

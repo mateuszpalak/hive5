@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { tasksDashboard } from './dashboard.ts';
 import { createLinearBridge } from './linear-bridge.ts';
-import { registerRoutes } from './routes.ts';
+import { registerRoutes } from './routes/index.ts';
 import { createTasksService } from './service.ts';
 
 export const manifest = { id: 'tasks', optional: false, requires: [] } satisfies ModuleManifestInput;
