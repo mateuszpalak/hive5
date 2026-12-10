@@ -16,7 +16,7 @@ export type { AgentApprovalStatus as ApprovalStatus } from '@hive/contracts';
 /** Full service (other modules see the base `AgentsService`; extras are duck-typed by callers). */
 export interface AgentsServiceImpl extends AgentsService {
   getAgentDetails(agentId: Id, viewerId?: Id): Promise<AgentDetails | null>;
-  createAgent(orgId: Id, input: AgentInput, actingUserId: Id | null, source?: { source: Agent['source']; sourceSlug?: string | null; version?: string }): Promise<AgentDetails>;
+  createAgent(orgId: Id, input: AgentInput, actingUserId: Id | null, source?: AgentCreateSource): Promise<AgentDetails>;
   updateAgent(agentId: Id, patch: AgentPatch, actingUserId?: Id | null): Promise<AgentDetails>;
   /** create/update an agent from a marketplace manifest (`kind: agent`) */
   installFromManifest(input: { orgId: Id; manifest: JsonObject; dir?: string | null; actingUserId: Id | null }): Promise<AgentDetails>;
@@ -84,6 +84,27 @@ export const agentInputSchema = z.object({
 });
 export type AgentInput = z.input<typeof agentInputSchema>;
 export type AgentInputParsed = z.output<typeof agentInputSchema>;
+
+/**
+ * PLQ-629: POST /api/agents extras of the "New agent" dialog. `template` = the catalog agent the new
+ * one is made from (kept as its `sourceSlug`); a second agent from the same template needs `copy: true`.
+ */
+export const agentCreateExtrasSchema = z.object({
+  template: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9-]{0,79}$/)
+    .optional(),
+  copy: z.boolean().optional(),
+});
+
+/** Where a new agent comes from (`copy`: a second agent from the same template on purpose). */
+export interface AgentCreateSource {
+  source: Agent['source'];
+  sourceSlug?: string | null;
+  version?: string;
+  copy?: boolean;
+}
 
 /**
  * PATCH body: built from the fields WITHOUT defaults: in Zod 4 `.default()` inside `.partial()`

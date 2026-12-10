@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { AgentDetails } from '@hive/contracts';
 import { agentsMessages } from './messages';
 
 /**
@@ -40,6 +41,16 @@ export const TEAM_TEMPLATES: readonly TeamTemplate[] = [
 export function availableTeams(catalogSlugs: readonly string[]): TeamTemplate[] {
   const have = new Set(catalogSlugs);
   return TEAM_TEMPLATES.filter((t) => t.agents.every((s) => have.has(s)));
+}
+
+/**
+ * PLQ-629: the agent the team already has from catalog template `slug`, if any. Agents from the dialog
+ * remember the template (`sourceSlug`); older ones and marketplace installs share its slug. Whether the
+ * marketplace *package* is installed does not tell this (the dialog makes agents without installing it).
+ */
+export function agentFromTemplate<A extends Pick<AgentDetails, 'id' | 'slug' | 'sourceSlug' | 'source'>>(agents: readonly A[], slug: string): A | null {
+  const matches = agents.filter((a) => a.sourceSlug === slug || a.slug === slug);
+  return matches.find((a) => a.source === 'marketplace') ?? matches[0] ?? null;
 }
 
 export function teamTemplate(id: string | undefined): TeamTemplate | null {

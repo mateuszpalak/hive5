@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { agentManifestSchema } from '@hive/plugin-sdk';
 import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
+import { badRequest, conflict, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { getRunLongFlow, listDecisions, recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import type { Egress } from './egress.ts';
@@ -11,7 +11,7 @@ import * as repo from './repo.ts';
 import { assertProviderModel } from './run-model.ts';
 import type { RunManager } from './runner.ts';
 import { createUsageService } from './usage.ts';
-import { agentInputSchema, agentPatchSchema, type AgentDetails, type AgentInput, type AgentInputParsed, type AgentPatch, type AgentsServiceImpl } from './types.ts';
+import { agentInputSchema, agentPatchSchema, type AgentCreateSource, type AgentDetails, type AgentInput, type AgentInputParsed, type AgentPatch, type AgentsServiceImpl } from './types.ts';
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -107,8 +107,13 @@ export function createAgentsService(
       await runs.steer(runId, text, author);
     },
 
-    async createAgent(orgId: Id, rawInput: AgentInput, actingUserId: Id | null, source?: { source: AgentDetails['source']; sourceSlug?: string | null; version?: string }) {
+    async createAgent(orgId: Id, rawInput: AgentInput, actingUserId: Id | null, source?: AgentCreateSource) {
       const input = agentInputSchema.parse(rawInput);
+      // PLQ-629: a second agent from the same catalog template only on purpose (the dialog's "Create another copy")
+      if (source?.source === 'custom' && source.sourceSlug && !source.copy) {
+        const existing = await repo.findAgentFromTemplate(ctx.db, orgId, source.sourceSlug);
+        if (existing) throw conflict(sm('agentFromTemplateExists', { name: existing.name, slug: existing.slug }), { agentId: existing.id, slug: existing.slug });
+      }
       await validate(orgId, input);
       await validateRunner(orgId, input.runnerTarget, actingUserId);
       await validatePlanFirst(input.provider, input.planFirst);
@@ -205,8 +210,13 @@ export function createAgentsService(
         apps: m.agent.apps,
         permissions: m.agent.permissions,
       };
-      const [existing] = await ctx.db<{ id: Id }[]>`
-        SELECT id FROM agents WHERE org_id = ${input.orgId} AND source = 'marketplace' AND source_slug = ${m.slug} AND archived_at IS NULL LIMIT 1`;
+      const existing = await repo.findAgentFromTemplate(ctx.db, input.orgId, m.slug);
+      if (existing && (existing.source !== 'marketplace' || existing.sourceSlug !== m.slug)) {
+        // PLQ-629: the team already made this agent from the template in the "New agent" dialog: installing
+        // the package must not add a second copy (`code-reviewer-2`), and the team's own agent keeps its settings
+        ctx.log.info({ orgId: input.orgId, slug: m.slug, agentId: existing.id }, 'marketplace agent already in the team; not creating a copy');
+        return existing;
+      }
       if (existing) {
         const parsed = agentPatchSchema.parse({ ...definition, version: m.version });
         const updated = await repo.updateAgentRow(ctx.db, existing.id, parsed);

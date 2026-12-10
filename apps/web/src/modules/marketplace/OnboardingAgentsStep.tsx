@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
-import { defineMessages, type OnboardingStepSlotProps } from '@/shell';
+import { agentsResponseSchema, type AgentDetails, type CatalogItemView } from '@hive/contracts';
+import { api, defineMessages, useSession, type OnboardingStepSlotProps } from '@/shell';
 import { cn, Spinner, toast } from '@/ui';
 import { useInstall, useItems } from './api';
 import { ItemIcon } from './components';
@@ -33,17 +35,30 @@ export function togglePick(picked: readonly string[], slug: string, max = ONBOAR
 }
 
 /**
+ * The agent templates the step offers: installable ones the team has no agent from yet. PLQ-629: an agent
+ * made from the template in the "New agent" dialog does not install the marketplace package, so `installed`
+ * alone offered it again and installing it made a second copy (`code-reviewer-2`).
+ */
+export function offeredTemplates(items: readonly CatalogItemView[], agents: readonly Pick<AgentDetails, 'slug' | 'sourceSlug'>[]): CatalogItemView[] {
+  const taken = new Set(agents.flatMap((a) => [a.slug, a.sourceSlug ?? '']));
+  return items.filter((i) => i.kind === 'agent' && !i.installed && i.installable && !taken.has(i.slug));
+}
+
+/**
  * D76: the onboarding's "Hire your first agents" step (slot `onboarding.agents`): the agent templates
  * of the catalog as plush bee cards; pick up to three and they are installed for the org (D74: members
  * install too). Installed ones are left out.
  */
 export function OnboardingAgentsStep({ formId, onStatus, next }: OnboardingStepSlotProps) {
   const { t } = messages.useT();
+  const { org } = useSession();
   const items = useItems('agent');
+  // same cache key as the agents module's list, so a created agent shows up here too
+  const agents = useQuery({ queryKey: ['agents', 'list', org.id], queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents });
   const install = useInstall();
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const offered = (items.data ?? []).filter((i) => i.kind === 'agent' && !i.installed && i.installable);
+  const offered = offeredTemplates(items.data ?? [], agents.data ?? []);
   const count = picked.length;
   useEffect(() => onStatus({ ready: count > 0, done: false, busy, ...(count > 0 ? { label: t('add', { count }) } : {}) }), [count, busy, onStatus, t]);
 
@@ -67,7 +82,7 @@ export function OnboardingAgentsStep({ formId, onStatus, next }: OnboardingStepS
     }
   };
 
-  if (items.isLoading) {
+  if (items.isLoading || agents.isLoading) {
     return (
       <div className="grid place-items-center py-10">
         <Spinner className="size-6" />
