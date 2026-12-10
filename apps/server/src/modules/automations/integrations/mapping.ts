@@ -1,5 +1,5 @@
-import type { Id, JsonObject } from '@hive/contracts';
-import { badRequest, type ModuleContext, sm } from '../../../sdk.ts';
+import { jsonObjectSchema, type Id, type JsonObject } from '@hive/contracts';
+import { badRequest, decodeJsonArray, type ModuleContext, sm } from '../../../sdk.ts';
 import type { IntegrationStore } from './store.ts';
 
 const CORE_PROJECT_KEYS: Record<string, { payloadKey: string; settingsKey: string; mappingKey: string; valueKey: string }> = {
@@ -31,7 +31,7 @@ export function createProjectMapping(ctx: ModuleContext, store: Pick<Integration
   async function withMapping(orgId: Id, slug: string, settings: JsonObject): Promise<JsonObject> {
     const m = CORE_PROJECT_KEYS[slug];
     if (!m) return settings;
-    const explicit = Array.isArray(settings[m.mappingKey]) ? (settings[m.mappingKey] as JsonObject[]) : [];
+    const explicit = decodeJsonArray(jsonObjectSchema, settings[m.mappingKey], { log: ctx.log, column: `integration_settings.${slug}.${m.mappingKey}`, rowId: orgId });
     const keyOf = (e: JsonObject) => String(e[m.valueKey] ?? '').toLowerCase();
     const known = new Set(explicit.map(keyOf));
     const derived = (await coreMapping(orgId, slug)).filter((d) => !known.has(keyOf(d)));
