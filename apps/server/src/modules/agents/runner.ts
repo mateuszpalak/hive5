@@ -21,7 +21,6 @@ import {
   type ReviewerChoice,
   type ReviewerSkip,
   type ReviewerSpec,
-  normalizePlan,
   parseRunnerTarget,
   RUN_RUNNER_WAIT_MS,
   RESUME_WINDOW_MS,
@@ -32,8 +31,6 @@ import {
   type RunRunnerBlockReason,
   type RunRunnerResolution,
   PLAN_FIRST_INSTRUCTIONS,
-  planFirstSupport,
-  resolvePlanFirst,
   resolveRepoRoute,
   resolveRunPayer,
   roleAtLeast,
@@ -48,10 +45,8 @@ import {
   type LimitPause,
   type LimitPauseReason,
   type LimitPauseWindow,
-  type AgentPermissionMode,
   type RunPlan,
   type RunPlanPhase,
-  type RunPlanSource,
   type RunInput,
   type MemoryItem,
   type Project,
@@ -62,7 +57,6 @@ import {
   type RunnerJob,
   type RunnerSink,
   type RunStatus,
-  type StopRuleRef,
   type TokenUsage,
 } from '@hive/contracts';
 import type { CoreApproval, Hive5CoreClient } from '@hive/hive5-core-client';
@@ -107,6 +101,7 @@ import type { Egress } from './egress.ts';
 import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
 import { aggregateStatus } from './status.ts';
 import { buildHiveTools } from './tools.ts';
+import { createRunGates, type RunGates } from './run/gates.ts';
 import { createRunParking, FINISHED_STATUSES, providerLabel, type RunParking } from './run/parking.ts';
 import { canvasTools, createRunTools, decisionTools, modulesOffIn, remoteAgentTools, statusAndQuestionTools, type RunTools } from './run/tools.ts';
 import { runProjectLoader } from './tool-project.ts';
@@ -115,11 +110,10 @@ import { isPendingSuggestion, replyStylePerson } from './learning.ts';
 import { openPauseOf, pauseLink, settlePause } from './limit-pause.ts';
 import { resolveRunModel } from './run-model.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
-import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink } from './plans.ts';
+import { pendingPlanOf } from './plans.ts';
 import { checkLongFlowRequest, getRunLongFlow, insertRunLongFlow } from './decide-and-report.ts';
-import { bindFinishRun, recordRefusal, refusalFor, takeGrant } from './refuse-and-continue.ts';
+import { bindFinishRun } from './refuse-and-continue.ts';
 import type { FlowBudgets } from './flow-budget.ts';
-import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import { askForRepo, deviceCannotRunRepo, isUuid, planRunRepo, runnerJobRepo, type RunRepoPlan } from './repo-routing.ts';
 import { resolveRunProject } from './run-project.ts';
@@ -422,6 +416,7 @@ export class RunManager {
   readonly #deviceRuns = new Set<Id>();
   readonly #tools: RunTools;
   readonly #parking: RunParking;
+  readonly #gates: RunGates;
   readonly #usage: UsageRecorder;
   readonly #usageMeta = new Map<Id, Promise<{ input: TurnUsageInput; audience: Id[] } | null>>();
   readonly #activity = new Map<Id, { tracker: ActivityTracker; chain: Promise<void> }>();
@@ -432,8 +427,8 @@ export class RunManager {
     this.#usage = new UsageRecorder(deps.ctx);
     this.#tools = createRunTools({
       ctx: deps.ctx,
-      approvalRequester: (live, agent, io, actingUserId) => this.#approvalRequester(live, agent, io, actingUserId),
-      planTools: (live, agent, io, tools) => this.#planTools(live, agent, io, tools),
+      approvalRequester: (live, agent, io, actingUserId) => this.#gates.approvalRequester(live, agent, io, actingUserId),
+      planTools: (live, agent, io, tools) => this.#gates.planTools(live, agent, io, tools),
       rehydrate: (runId) => this.#rehydrate(runId),
     });
     this.#parking = createRunParking({
@@ -449,6 +444,12 @@ export class RunManager {
       executeOnServer: (live, agent, options, io) => this.#executeOnServer(live, agent, options, io),
       executeOnDevice: (live, agent, options, io) => this.#executeOnDevice(live, agent, options, io),
       emitPlan: (plan) => this.emitPlan(plan),
+    });
+    this.#gates = createRunGates({
+      ...deps,
+      parking: this.#parking,
+      notify: (userId, n) => this.#notify(userId, n),
+      rehydrate: (runId) => this.#rehydrate(runId),
     });
   }
 
@@ -547,7 +548,7 @@ export class RunManager {
     delete context.waitForMe;
     if (options.waitForMe === true && runQueue(context) === 'chat' && !isUnattendedStart(context)) context.waitForMe = true;
 
-    const planFirst = await this.#planFirstFor(agent, context);
+    const planFirst = await this.#gates.planFirstFor(agent, context);
     if (planFirst) context.planFirst = true;
     else delete context.planFirst;
 
@@ -670,68 +671,12 @@ export class RunManager {
     return chooseReviewer({ spec, authors, agent, candidates, taken });
   }
 
-  async #planFirstFor(agent: AgentDetails, context: AgentRunContext): Promise<boolean> {
-    const channelId = uuidOrNull(context.channelId);
-    const channelDefault = channelId ? (await channelPlanFirst(this.#d.ctx.db, agent.orgId, channelId).catch(() => null))?.planFirst : null;
-    const resolved = resolvePlanFirst({ requested: context.planFirst, channelDefault: channelDefault ?? null, agentDefault: agent.planFirst ?? false });
-    if (!resolved.planFirst) return false;
-    const support = planFirstSupport((await this.#d.providers.info()).find((p) => p.id === agent.provider));
-    if (support.status === 'unsupported') {
-      const where = resolved.from === 'channel' ? ' This conversation needs a plan before agents work; turn off "Plan first" in the conversation or choose another agent.' : '';
-      throw new HttpError(400, 'plan_first_unsupported', `${support.reason}${where}`);
-    }
-    return true;
-  }
-
-  #permissionMode(live: LiveRun, otherwise: AgentPermissionMode): AgentPermissionMode {
-    return live.planPhase === 'planning' ? 'read_only' : otherwise;
-  }
-
-  #planTools(live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]): ToolDefinition[] {
-    if (live.planPhase === null) return tools;
-    const guarded = guardToolsWhilePlanning(tools, () => live.planPhase === 'planning');
-    return [...guarded, submitPlanTool((markdown, source) => this.#submitPlan(live, agent, io, markdown, source))];
-  }
-
-  async #submitPlan(live: LiveRun, agent: AgentDetails, io: RunIO, raw: unknown, source: RunPlanSource): Promise<{ ok: boolean; message: string }> {
-    if (live.planPhase !== 'planning') return { ok: false, message: 'The plan of this run is already approved; carry it out.' };
-    const markdown = normalizePlan(raw);
-    if (!markdown) return { ok: false, message: 'The plan is empty; hand over the full plan in markdown.' };
-    const plan = await createPlan(this.#d.ctx.db, { runId: live.runId, orgId: agent.orgId, agentId: agent.id, actingUserId: live.actingUserId, markdown, source });
-    live.planSubmitted = plan;
-    io.emit({ type: 'thinking', text: `The plan (version ${plan.version}) is waiting for a person to approve it.` });
-    return { ok: true, message: PLAN_SUBMITTED_MESSAGE };
-  }
-
   async emitPlan(plan: RunPlan): Promise<void> {
-    const users = { users: [plan.actingUserId] };
-    await this.#d.ctx.bus.emit('agent.plan.changed', { plan }, { audience: plan.chat ? [{ channel: plan.chat.channelId }, users] : users });
-  }
-
-  async #parkForPlan(live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }): Promise<void> {
-    const plan = live.planSubmitted!;
-    live.planSubmitted = null;
-    live.limitPausing = null;
-    await this.#parking.detachParked(live, out);
-    await io.setStatus('blocked');
-    await io.flush();
-    await this.emitPlan(plan);
-    await this.#notify(live.actingUserId, {
-      kind: 'approval',
-      title: sm('notify.planWaiting', { agent: agent.name }),
-      body: sm('notify.planVersion', { version: plan.version, title: plan.title }),
-      link: planNoticeLink(plan),
-    });
+    return this.#gates.emitPlan(plan);
   }
 
   async continuePlan(runId: Id, input: { phase: RunPlanPhase; prompt: string }): Promise<void> {
-    const h = await this.#rehydrate(runId);
-    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'plan_not_waiting', sm('runNotWaitingDecisionAboutPlan'));
-    const exhausted = await this.#parking.payerExhausted(h.live, h.agent);
-    if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
-    h.live.planPhase = input.phase;
-    await repo.updateRun(this.#d.ctx.db, runId, { planPhase: input.phase });
-    await this.#parking.resumeParked(h, input.prompt, input.phase === 'approved' ? 'Plan approved; the agent goes on with normal permissions.' : 'The agent is revising the plan (still read-only).');
+    return this.#gates.continuePlan(runId, input);
   }
 
   async #chatTrigger(context: AgentRunContext): Promise<ChatTrigger | null> {
@@ -1132,7 +1077,7 @@ export class RunManager {
     const { ctx } = this.#d;
     const { runId } = live;
     if (live.finished) return;
-    if (live.planSubmitted && !live.abort.signal.aborted) return this.#parkForPlan(live, agent, io, out);
+    if (live.planSubmitted && !live.abort.signal.aborted) return this.#gates.parkForPlan(live, agent, io, out);
     if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#parking.park(live, agent, io, out);
     if (live.flowPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#parking.park(live, agent, io, out, 'flow_budget');
     live.flowPausing = null;
@@ -1249,170 +1194,6 @@ export class RunManager {
     return this.#parking.resumeDuePauses();
   }
 
-  #approvalRequester(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id) {
-    const { approvals } = this.#d;
-    const { runId } = live;
-    return async (input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null }): Promise<ApprovalOutcome> => {
-      const planning = live.planPhase === 'planning' && input.kind === 'tool';
-      if (planning && input.tool === 'ExitPlanMode') return this.#exitPlanMode(live, agent, io, input.toolInput);
-      const stop = await this.#stopCheck(live, agent, input);
-      if (planning && !stop.stopRule) return this.#refuseWhilePlanning(io, input);
-      if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null };
-      if (!stop.stopRule) {
-        const auto = await this.#autoAllow(live, agent, io, actingUserId, input);
-        if (auto) return auto;
-        const granted = await this.#approvedOnce(live, agent, io, actingUserId, input);
-        if (granted) return granted;
-      }
-      const refuse = await this.#refusal(live, agent, io, { kind: input.kind, stopRule: Boolean(stop.stopRule) });
-      live.blocked += 1;
-      try {
-        return await approvals.request(
-          {
-            runId,
-            agentId: agent.id,
-            orgId: agent.orgId,
-            actingUserId,
-            kind: input.kind,
-            title: input.title,
-            detail: input.detail,
-            tool: input.tool ?? null,
-            input: input.toolInput ?? null,
-            ...(input.externalId ? { externalId: input.externalId } : {}),
-            ...(stop.stopRule ? { stopRule: stop.stopRule } : {}),
-          },
-          {
-            signal: live.abort.signal,
-            refuse,
-            onCreated: async (approval) => {
-              io.emit({ type: 'approval_request', requestId: approval.id, title: approval.title, ...(approval.detail ? { detail: approval.detail } : {}) });
-              if (live.blocked === 1) await io.setStatus('blocked');
-              await this.#notify(actingUserId, { kind: 'approval', title: sm('notify.waitingDecision', { name: agent.name }), body: approval.title, link: `/agents/runs/${runId}` });
-            },
-          },
-        );
-      } finally {
-        live.blocked -= 1;
-        if (live.blocked === 0 && !live.abort.signal.aborted && !live.finished) await io.setStatus('running');
-      }
-    };
-  }
-
-  async #refusal(live: LiveRun, agent: AgentDetails, io: RunIO, input: { kind: 'tool' | 'request'; stopRule: boolean; askedAt?: number }) {
-    const { ctx } = this.#d;
-    return refusalFor(ctx.db, { runId: live.runId, ...input }, async (approval, waitedMs) => {
-      await recordRefusal(ctx.db, approval, waitedMs);
-      io.emit({
-        type: 'thinking',
-        text: `Nobody approved "${approval.title.slice(0, 200)}" within ${Math.round(waitedMs / 60_000)} minutes: refused ("refuse after 15 minutes and continue"); the agent looks for another way. "Approve and finish" is on the run page.`,
-      });
-      await this.#notify(approval.actingUserId, { kind: 'agent', title: sm('notify.toolRefused', { name: agent.name }), body: approval.title, link: `/agents/runs/${live.runId}` });
-    }).catch((err: unknown) => {
-      ctx.log.warn({ err, runId: live.runId }, 'reading the tool approval policy failed: waiting');
-      return null;
-    });
-  }
-
-  async #approvedOnce(
-    live: LiveRun,
-    agent: AgentDetails,
-    io: RunIO,
-    actingUserId: Id,
-    input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null },
-  ): Promise<ApprovalOutcome | null> {
-    if (input.kind !== 'tool' || !input.tool) return null;
-    const { db } = this.#d.ctx;
-    const grant = await takeGrant(db, live.runId, { tool: input.tool, input: input.toolInput }).catch((err: unknown) => {
-      this.#d.ctx.log.warn({ err, runId: live.runId }, 'checking "Approve and finish" failed: asking instead');
-      return null;
-    });
-    if (!grant) return null;
-    const decidedBy = grant.finish?.by?.id ?? null;
-    const row = await repo.insertApproval(db, {
-      runId: live.runId,
-      agentId: agent.id,
-      orgId: agent.orgId,
-      actingUserId,
-      kind: 'tool',
-      title: input.title,
-      detail: input.detail,
-      tool: input.tool,
-      input: input.toolInput ?? null,
-      ...(input.externalId ? { externalId: input.externalId } : {}),
-    });
-    await repo.decideApprovalRow(db, row.id, { status: 'approved', decidedBy, comment: 'Approve and finish (allowed once)' });
-    io.emit({ type: 'thinking', text: `Allowed once by "Approve and finish"${grant.finish?.by?.name ? ` (${grant.finish.by.name})` : ''}: "${input.title.slice(0, 200)}".` });
-    return { approved: true, status: 'approved', comment: null, decidedBy };
-  }
-
-  async #exitPlanMode(live: LiveRun, agent: AgentDetails, io: RunIO, toolInput: unknown): Promise<ApprovalOutcome> {
-    const text = exitPlanModeText(toolInput);
-    const r = text ? await this.#submitPlan(live, agent, io, text, 'exit_plan_mode') : { ok: false, message: 'Give the full plan (markdown) in the `plan` argument or use the submit_plan tool.' };
-    return { approved: false, status: 'rejected', comment: r.message, decidedBy: null };
-  }
-
-  #refuseWhilePlanning(io: RunIO, input: { title: string }): ApprovalOutcome {
-    io.emit({ type: 'thinking', text: `Plan first: blocked "${input.title.slice(0, 200)}"; until the plan is approved the agent works read-only.` });
-    return { approved: false, status: 'rejected', comment: PLAN_READ_ONLY_REFUSAL, decidedBy: null };
-  }
-
-  async #stopCheck(
-    live: LiveRun,
-    agent: AgentDetails,
-    input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown },
-  ): Promise<{ stopRule: StopRuleRef | null; fullAccess: boolean }> {
-    const stopRules = this.#d.stopRules;
-    if (!stopRules || input.kind !== 'tool' || !input.tool) return { stopRule: null, fullAccess: false };
-    try {
-      return await stopRules.check({ runId: live.runId, agentPermissions: agent.permissions, tool: input.tool, toolInput: input.toolInput, title: input.title, detail: input.detail });
-    } catch (err) {
-      this.#d.ctx.log.warn({ err, runId: live.runId }, 'stop rule check failed: asking instead');
-      return { stopRule: null, fullAccess: false };
-    }
-  }
-
-  async #autoAllow(
-    live: LiveRun,
-    agent: AgentDetails,
-    io: RunIO,
-    actingUserId: Id,
-    input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null },
-  ): Promise<ApprovalOutcome | null> {
-    const rules = this.#d.rules;
-    if (!rules || input.kind !== 'tool' || !input.tool) return null;
-    const allowed = await rules
-      .autoAllow({
-        runId: live.runId,
-        agentId: agent.id,
-        orgId: agent.orgId,
-        actingUserId,
-        title: input.title,
-        detail: input.detail,
-        tool: input.tool,
-        toolInput: input.toolInput,
-        externalId: input.externalId ?? null,
-      })
-      .catch((err: unknown) => {
-        this.#d.ctx.log.warn({ err, runId: live.runId }, 'permission rule check failed: asking instead');
-        return null;
-      });
-    if (!allowed) return null;
-    if (allowed.via === 'rule') {
-      io.emit({ type: 'approval_auto', requestId: allowed.approval.id, title: allowed.approval.title, ruleId: allowed.rule.id, rule: allowed.rule.label ?? allowed.rule.pattern, via: 'rule' });
-    } else {
-      io.emit({
-        type: 'approval_auto',
-        requestId: allowed.approval.id,
-        title: allowed.approval.title,
-        rule: allowed.reason,
-        via: 'autonomy',
-        level: allowed.level,
-        ...(allowed.source ? { source: allowed.source } : {}),
-      });
-    }
-    return { approved: true, status: 'approved', comment: null, decidedBy: null };
-  }
-
   async #executeOnSdk(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
     const { ctx, providers, approvals } = this.#d;
     const { runId } = live;
@@ -1451,7 +1232,7 @@ export class RunManager {
       const skills = await materializeSkills(workspace.cwd, found);
       if (missing.length) emit({ type: 'thinking', text: `Unavailable skills: ${missing.join(', ')}` });
 
-      const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
+      const requestApproval = this.#gates.approvalRequester(live, agent, io, live.executorUserId);
 
       const toolContextBase = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
       const modulesOff = await modulesOffIn(ctx, agent.orgId);
@@ -1471,7 +1252,7 @@ export class RunManager {
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
       for (const u of apps.unavailable) emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
-      const tools = this.#planTools(live, agent, io, [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools]);
+      const tools = this.#gates.planTools(live, agent, io, [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools]);
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools, runId));
@@ -1486,8 +1267,8 @@ export class RunManager {
         systemPrompt,
         tools,
         toolContext: toolContextBase,
-        permissionMode: this.#permissionMode(live, executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules), agent.provider)),
-        ...(live.planPhase === 'planning' ? { planMode: true, submitPlan: async (plan: string) => (await this.#submitPlan(live, agent, io, plan, 'exit_plan_mode')).message } : {}),
+        permissionMode: this.#gates.permissionMode(live, executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules), agent.provider)),
+        ...(live.planPhase === 'planning' ? { planMode: true, submitPlan: async (plan: string) => (await this.#gates.submitPlan(live, agent, io, plan, 'exit_plan_mode')).message } : {}),
         ...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
         sandbox: agentSandbox(ctx.config, workspace),
         ...(workspace.env ? { env: workspace.env } : {}),
@@ -1686,7 +1467,7 @@ export class RunManager {
           systemPromptMode: 'append',
           ...(codex ? { provider: 'codex' as const, codexHome: configDir } : {}),
           ...((options.model ?? agent.model) ? { model: (options.model ?? agent.model)! } : {}),
-          permissionMode: this.#permissionMode(live, executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules), agent.provider)),
+          permissionMode: this.#gates.permissionMode(live, executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules), agent.provider)),
           allowedTools: readOnlyToolNames(set.tools),
           mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
@@ -1723,7 +1504,7 @@ export class RunManager {
     const { ctx, approvals } = this.#d;
     const core = this.#d.core!;
     const { runId } = live;
-    const requestApproval = this.#approvalRequester(live, agent, io, actingUserId);
+    const requestApproval = this.#gates.approvalRequester(live, agent, io, actingUserId);
     const asked = new Map<string, Id>();
     let usage: TokenUsage | null = null;
 
@@ -1767,7 +1548,7 @@ export class RunManager {
             live.blocked += 1;
             try {
               if (live.status !== 'blocked') await io.setStatus('blocked');
-              const refuse = await this.#refusal(live, agent, io, { kind: row.kind, stopRule: Boolean(row.stopRule), askedAt: new Date(row.createdAt).getTime() });
+              const refuse = await this.#gates.refusal(live, agent, io, { kind: row.kind, stopRule: Boolean(row.stopRule), askedAt: new Date(row.createdAt).getTime() });
               outcome = await approvals.adopt(row, { signal: live.abort.signal, refuse });
             } finally {
               live.blocked -= 1;
@@ -1901,7 +1682,7 @@ export class RunManager {
         : route.project
           ? { cwd: 'local project repository on the device', kind: 'custom', branch: null }
           : { cwd: 'agent working directory on the device', kind: 'scratch', branch: null, ...(route.note ? { note: route.note } : {}) };
-      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], this.#planTools(live, agent, io, tools), live.runId));
+      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], this.#gates.planTools(live, agent, io, tools), live.runId));
       const claudeImport = claudeImportOf(options.context);
       const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options, run.runner)) ?? claudeImport?.sessionId ?? null;
       const project = route.project;
@@ -1918,7 +1699,7 @@ export class RunManager {
         systemPrompt,
         provider: agent.provider,
         model: options.model ?? agent.model,
-        permissionMode: this.#permissionMode(live, effectivePermissionMode(agent.permissions, this.#caps(options))),
+        permissionMode: this.#gates.permissionMode(live, effectivePermissionMode(agent.permissions, this.#caps(options))),
         projectId,
         taskId: options.context.taskId ?? null,
         resumeSessionId,
@@ -2039,7 +1820,7 @@ export class RunManager {
     let usage: TokenUsage | null = null;
     let seqTimer: NodeJS.Timeout | null = null;
     let lastSeq = 0;
-    const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
+    const requestApproval = this.#gates.approvalRequester(live, agent, io, live.executorUserId);
     return {
       event: (event) => {
         if (event.type === 'status' || event.type === 'done') return;
