@@ -57,6 +57,7 @@ pub(super) fn pair(loc: &Loc, server: String, name: Option<String>, token_file: 
         }
     };
     let code = block_on(async {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let res = match &token {
             Some(t) => hive5_core::runner::pairing::redeem(&paths, &server, &name, t).await,

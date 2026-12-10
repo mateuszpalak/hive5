@@ -54,6 +54,7 @@ pub fn compute_status(entries: &[PsEntry], port: u16, starting: bool) -> LocalSe
 
 pub(super) fn http_client() -> CommandResult<reqwest::Client> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     reqwest::Client::builder()
