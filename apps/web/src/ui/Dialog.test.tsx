@@ -5,7 +5,6 @@ import { Dialog } from './Dialog';
 
 afterEach(cleanup);
 
-/** Like the "Invite to the team" dialog: a controlled field with `autoFocus` and an inline `onClose`. */
 function FormDialog({ onClose = () => {} }: { onClose?: () => void }) {
   const [value, setValue] = useState('');
   return (
@@ -15,7 +14,6 @@ function FormDialog({ onClose = () => {} }: { onClose?: () => void }) {
   );
 }
 
-/** Types one character at a time the way a keyboard does: focus decides where it lands. */
 function typeInto(el: HTMLInputElement, text: string) {
   for (const ch of text) {
     expect(document.activeElement).toBe(el);

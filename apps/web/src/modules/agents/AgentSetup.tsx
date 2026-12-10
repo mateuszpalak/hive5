@@ -12,7 +12,6 @@ import { formMessages } from './form.messages';
 
 const { t: tr, rich } = formMessages;
 
-/** U6. What is left to set up after the two-step dialog: pinned in the agent's DM and on its page. */
 export function useAgentSetup(agent: AgentDetails | null | undefined) {
   const { settings, updateSettings, projects } = useSession();
   const options = useAgentOptions();
@@ -28,7 +27,6 @@ export function useAgentSetup(agent: AgentDetails | null | undefined) {
 
 const narrow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639px)').matches;
 
-/** `chat.dm.top`: the checklist pinned above the DM's messages. */
 export function AgentSetupDmCard({ agentId, focusComposer }: AgentDmSlotProps) {
   const { data } = useAgent(agentId);
   if (!data?.agent) return null;
@@ -38,7 +36,6 @@ export function AgentSetupDmCard({ agentId, focusComposer }: AgentDmSlotProps) {
 export function AgentSetupCard({ agent, onFirstTask, className }: { agent: AgentDetails; onFirstTask: () => void; className?: string }) {
   const { state, steps, progress, update } = useAgentSetup(agent);
   const [editing, setEditing] = useState<AgentSetupStep | null>(null);
-  // remembered per agent; the first look on a phone starts folded (the DM needs the room)
   const [collapsed, setCollapsed] = useState<boolean>(() => state?.collapsed ?? narrow());
   if (!state || state.dismissed) return null;
   const toggle = () => {
@@ -50,7 +47,6 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
   const listId = `agent-setup-${agent.id}`;
 
   return (
-    // docs/DESIGN.md: the quiet card (D70) holding a grouped list of steps (D69); a step's state is its check icon, never a fill
     <section aria-label={tr('setup.label', { name: agent.name })} className={cn('@container card-quiet shrink-0', className)}>
       <div className="flex items-center gap-1 py-1.5 pr-1.5 pl-3">
         <button
@@ -106,7 +102,6 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
   );
 }
 
-/** In the agent's profile panel: the checklist was hidden, but not everything is set yet. */
 export function AgentSetupResume({ agent }: { agent: AgentDetails }) {
   const { state, progress, update } = useAgentSetup(agent);
   if (!state?.dismissed || progress.complete) return null;
@@ -131,7 +126,6 @@ const EDITOR = {
   project: { title: 'setup.project', description: 'setup.editor.project' },
 } as const satisfies Record<EditorStep, { title: string; description: string }>;
 
-/** One section of the agent form in a dialog; saving it ticks the step. */
 export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: AgentDetails; step: AgentSetupStep; onClose: () => void; onSaved: (step: AgentSetupStep) => void }) {
   const navigate = useNavigate();
   const { projects, hasRole } = useSession();

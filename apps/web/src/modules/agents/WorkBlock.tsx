@@ -36,21 +36,10 @@ import { WorkBlockContinueButton, WorkBlockContinueForm } from './continue-run';
 
 const { t: tr } = runMessages;
 
-/**
- * Idea W1. Under an agent's reply in chat: the run behind it in one collapsed line
- * ("5 steps · Files, Terminal · 12 s"), live while the agent works. The disclosure opens the
- * steps (the activity rows of the run page) with times and the tool inputs / outputs, and links
- * to the full run. Visibility is the server's: a run the viewer may not see has no summary and
- * the block is not shown; a reader of the channel who is not a participant of the run gets
- * "Worked 12 s" without the steps (PLQ-607, `private`).
- */
-
 const ACTIVE: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
-/** steps listed inline; the rest is on the run page */
 const MAX_ITEMS = 40;
 const CLIP = 600;
 
-/** what the agent is doing right now (the run page's labels are in the past tense) */
 const NOW: Readonly<Record<AgentActivityVerb, string>> = lazyRecord(Object.keys(ACTIVITY_VERB_LABEL) as AgentActivityVerb[], (v) => tr(`now.${v}`));
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
@@ -70,7 +59,6 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
 const stepCount = (n: number) => tr('steps', { count: n });
 const rowIcon = (row: AgentActivityRow): LucideIcon => (row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench));
 
-/** one-second clock while the run is live (durations tick) */
 function useNow(live: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -98,10 +86,8 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   const [liveStatus, setLiveStatus] = useState<RunStatus | null>(null);
   const status: RunStatus = liveStatus ?? base?.status ?? 'running';
   const active = base !== null && (streaming || ACTIVE.includes(status));
-  // PLQ-607: not a participant of the run: its status and time only, no stream and no steps
   const hidden = base?.private === true;
 
-  // live: the run's own stream (the same topic and access rule as the run page)
   useWsTopic(active && !hidden ? `agent.run:${runId}` : null);
   useWsEvent('agent.activity.row', (p) => {
     if (p.runId === runId) setLiveRows((m) => new Map(m).set(p.row.id, p.row));
@@ -111,11 +97,9 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
     if (p.event.type === 'status' || p.event.type === 'done') setLiveStatus(p.event.status);
   });
 
-  // rows: fetched while the run is live (counts stay right) or once the steps are opened
   const activityQ = useRunActivity(runId, base !== null && !hidden && (active || open));
   const rows = useMemo(() => mergeActivity(activityQ.data ?? [], liveRows), [activityQ.data, liveRows]);
 
-  // the reply finished streaming: the final rows and times come from the server
   const wasStreaming = useRef(streaming);
   useEffect(() => {
     if (wasStreaming.current && !streaming) {
@@ -127,14 +111,11 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   const now = useNow(active);
   if (!base) return null;
   if (hidden) return <PrivateWorkLine summary={{ ...base, status }} active={active} now={now} />;
-  // PLQ-577 (D60, a1): the run waits for a device of its payer: say so (with the countdown and "Hand off…")
   if (status === 'waiting_for_runner') return <WaitingForDevice runId={runId} />;
   const summary: AgentRunWorkSummary = activityQ.data || liveRows.size ? summarizeActivity(rows, { id: runId, status, startedAt: base.startedAt, finishedAt: base.finishedAt }) : { ...base, status };
-  // a plain answer without any step needs no block; while the agent works the reply shows "Writing…"
   if (summary.steps === 0) return null;
 
   return (
-    // D70: a quiet card in the transcript: the faint stroke, radius 12, 13 px, no shadow; the summary line folds the steps
     <div className="card-quiet mt-1.5 w-full max-w-2xl overflow-hidden text-[13px]" data-testid="agent-work-block">
       <SummaryLine summary={summary} active={active} open={open} now={now} panelId={panelId} onToggle={() => setOpen((o) => !o)} />
       <Announcer summary={summary} active={active} />
@@ -157,7 +138,6 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
           <div className="flex items-center justify-between gap-3 border-t border-border-faint px-2 pt-1.5 pb-1 text-xs">
             <span className="text-subtle tabular-nums">{tr('work.start', { time: clockTime(summary.startedAt) })}</span>
             <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-              {/* PLQ-431: the live changes of the worktree, with line comments for the agent */}
               {changedFiles(rows) && (
                 <Link
                   to="/agents/runs/$runId"
@@ -173,7 +153,6 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
                 {tr('work.fullRun')}
                 <ArrowUpRight className="size-3.5" aria-hidden />
               </Link>
-              {/* PLQ-613 (D67 e1): continue the finished run from the channel */}
               {!active && !continuing && <WorkBlockContinueButton runId={runId} status={summary.status} onOpen={() => setContinuing(true)} />}
             </span>
           </div>
@@ -185,22 +164,18 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
 }
 
 const FILE_VERBS: readonly AgentActivityVerb[] = ['edited', 'created', 'deleted'];
-/** the agent wrote files in this run (its worktree changes are worth a look) */
 export const changedFiles = (rows: readonly AgentActivityRow[]) => rows.some((r) => FILE_VERBS.includes(r.verb));
 
-/** the collapsed line: state · steps · tools · time */
 function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { summary: AgentRunWorkSummary; active: boolean; open: boolean; now: number; panelId: string; onToggle: () => void }) {
   const blocked = s.status === 'blocked' || s.current?.status === 'blocked';
   const failed = !active && s.status === 'failed';
   const cancelled = !active && s.status === 'cancelled';
   const elapsed = spanMs(s.startedAt, active ? null : s.finishedAt, now);
   const time = shortDuration(elapsed);
-  // F7: long work goes on on the server / device when the app is closed; the person is notified at the end
   const background = active && !blocked && elapsed >= BACKGROUND_RUN_MS;
   const single = !active && s.single;
   const tools = single ? [] : s.tools;
 
-  // the step itself when there is one to name: "Editing src/pay.ts" live, "Edited src/pay.ts" for a single step
   const step = active && !blocked ? s.current : single || null;
   const lead = step ? { verb: active ? NOW[step.verb] : ACTIVITY_VERB_LABEL[step.verb], object: activityObject(step) } : null;
   const headline = active ? (blocked ? tr('work.waiting') : tr('work.working')) : stepCount(s.steps);
@@ -243,7 +218,6 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
   );
 }
 
-/** PLQ-607 (PLQ-604 b1): "Worked 12 s" under a reply for someone who is not a participant of the run */
 function PrivateWorkLine({ summary: s, active, now }: { summary: AgentRunWorkSummary; active: boolean; now: number }) {
   const failed = !active && s.status === 'failed';
   const cancelled = !active && s.status === 'cancelled';
@@ -278,7 +252,6 @@ function Sep({ children, className }: { children: ReactNode; className?: string 
   );
 }
 
-/** decorative spinner (the state is in the text; `Spinner` is a status region of its own) */
 function Spin({ className }: { className?: string }) {
   return <span aria-hidden className={cn('inline-block shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent', className)} />;
 }
@@ -291,7 +264,6 @@ function StateIcon({ active, blocked, failed, cancelled, errors }: { active: boo
   return <Check className={cn('size-3.5 shrink-0', errors ? 'text-subtle' : 'text-success')} aria-hidden />;
 }
 
-/** up to three tools with their names (icons only on phones), then "+2" */
 function ToolList({ tools }: { tools: AgentWorkTool[] }) {
   const shown = tools.slice(0, 3);
   const rest = tools.length - shown.length;
@@ -326,7 +298,6 @@ function ToolList({ tools }: { tools: AgentWorkTool[] }) {
   );
 }
 
-/** screen readers hear the state changes (waiting, finished), not every step, not on page load */
 function Announcer({ summary: s, active }: { summary: AgentRunWorkSummary; active: boolean }) {
   const state = active ? (s.status === 'blocked' ? 'blocked' : 'active') : s.status;
   const prev = useRef(state);
@@ -414,7 +385,6 @@ function StepText({ row }: { row: AgentActivityRow }) {
   );
 }
 
-/** a tool step opens its input and output; other steps are plain lines */
 function Step({ row, runId, now }: { row: AgentActivityRow; runId: string; now: number }) {
   const [open, setOpen] = useState(false);
   const ioId = useId();
@@ -499,7 +469,6 @@ function Group({ item, runId, now }: { item: Extract<ActivityItem, { kind: 'grou
   );
 }
 
-/** input and output of one tool call, from the run's events (fetched on first open) */
 function ToolIO({ runId, toolUseId }: { runId: string; toolUseId: string }) {
   const run = useRun(runId);
   const tool = useMemo(() => {
@@ -526,7 +495,6 @@ function ToolIO({ runId, toolUseId }: { runId: string; toolUseId: string }) {
   );
 }
 
-/** a long input / output is cut; "Show all" shows the rest */
 function Clipped({ label, text, error = false }: { label: string; text: string; error?: boolean }) {
   const [full, setFull] = useState(false);
   const long = text.length > CLIP;
@@ -545,7 +513,6 @@ function Clipped({ label, text, error = false }: { label: string; text: string; 
   );
 }
 
-/** PLQ-577 (D60, a1): a chat reply whose run waits for a device of its payer (the run page shows the same notice). */
 function WaitingForDevice({ runId }: { runId: string }) {
   const { user } = useSession();
   const q = useRun(runId);

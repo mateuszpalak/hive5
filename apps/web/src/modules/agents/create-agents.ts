@@ -8,10 +8,6 @@ import { agentKeys, toAgentBody } from './api';
 import { startSetups } from './agent-setup';
 import type { AgentDetails, AgentFormValues } from './types';
 
-/**
- * One agent to create. `template` = the catalog agent it is made from (the server remembers it as the
- * agent's `sourceSlug`); `copy` = a second agent from a template the team already has, on purpose (PLQ-629).
- */
 export interface NewAgentEntry {
   values: AgentFormValues;
   template?: string;
@@ -22,16 +18,11 @@ export function createBody(entry: NewAgentEntry) {
   return { ...toAgentBody(entry.values), ...(entry.template ? { template: entry.template, ...(entry.copy ? { copy: true } : {}) } : {}) };
 }
 
-/**
- * The one creation path of the "New agent" dialog (U6), for one agent or a whole team (U7):
- * create the agents, give each a setup checklist, open the first one's DM.
- */
 export function useCreateAgents() {
   const { settings, updateSettings, org } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  // a second click before the first render of `busy` must not create the agents twice
   const running = useRef(false);
 
   const create = async (list: NewAgentEntry[]): Promise<{ created: AgentDetails[]; error: Error | null }> => {

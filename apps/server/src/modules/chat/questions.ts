@@ -2,22 +2,11 @@ import { choiceAnswerText, choicesExpired, messageChoices, type Id, type IsoDate
 import type { Queryable } from '../../sdk.ts';
 import { previewText, stripMentionMarkup } from './mentions.ts';
 
-/**
- * U5: questions agents asked a person in the chat: choice cards (`ask_choices`) addressed to them
- * and agent messages to them that end a sentence with "?". Only conversations `viewerId` can read
- * are searched (public channels of the org and channels / DMs they are a member of; the same rule
- * as `Chat.access`), so nobody learns what was asked in someone else's DM.
- */
-
 export type ChatQuestion = Omit<OpenQuestion, 'agentName' | 'kind'> & { kind: 'choice' | 'message' };
 
 const MAX_QUESTION = 200;
 const MAX_ANSWER = 160;
 
-/**
- * The question of an agent message: the last sentence ending with "?" outside code (null when the
- * message asks nothing). URLs with a query string (`?x=1`) are not questions.
- */
 export function questionOf(body: string): string | null {
   const text = stripMentionMarkup(body)
     .replace(/```[\s\S]*?(```|$)/g, '\n')
@@ -30,7 +19,6 @@ export function questionOf(body: string): string | null {
       .replace(/[*_~>#]/g, '')
       .trim();
     if (!/\?(?=\s|$|["”)»])/.test(line)) continue;
-    // the sentence that holds the last "?" of the line
     const upTo = line.slice(0, line.lastIndexOf('?') + 1);
     const start = Math.max(upTo.lastIndexOf('. '), upTo.lastIndexOf('! '));
     found = (start >= 0 && upTo.length - start > 12 ? upTo.slice(start + 2) : upTo).trim();

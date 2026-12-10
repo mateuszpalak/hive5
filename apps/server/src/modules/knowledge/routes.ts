@@ -22,7 +22,6 @@ const csv = <T extends z.ZodType>(item: T) =>
     z.array(item).optional(),
   );
 
-/** Scope as sent by the UI; org id comes from the request, the user scope is always "me". */
 export const scopeInputSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('org') }),
   z.object({ kind: z.literal('project'), projectId: uuid }),
@@ -69,7 +68,6 @@ const updateDocSchema = z.object({
 
 const memoryOwnerQuery = z.object({ agentId: uuid.optional() });
 
-/** `mode` is optional here (the org default applies when omitted) */
 const searchOptions = searchOptionsSchema.extend({ mode: searchOptionsSchema.shape.mode.removeDefault().optional() });
 
 export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: SemanticIndex): void {
@@ -176,11 +174,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     return { doc: await k.restoreVersion(id, version, me(req)) };
   });
 
-  /**
-   * PLQ-414: owner-only memories of an agent (written before the memory became shared) are visible
-   * and editable only by the agent's owner (its author when no owner is set); everyone else sees
-   * the memories shared with the team.
-   */
   async function agentOwnerSees(owner: { kind: 'user' | 'agent'; id: string }, userId: string): Promise<boolean> {
     if (owner.kind !== 'agent') return true;
     const agent = await ctx.services
@@ -204,7 +197,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
       orgId: org.id,
       owner,
       ...(isOwner ? {} : { sharedOnly: true }),
-      // PLQ-610: memories from the viewer's own private conversations that wait for their decision
       ...(owner.kind === 'agent' ? { pendingFor: auth.user(req).id } : {}),
       ...(q.q ? { query: q.q } : {}),
       limit: q.limit ?? 200,
@@ -225,7 +217,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     return reply.status(201).send({ memory });
   });
 
-  /** PLQ-610 (D66): "Save for the team" / "Keep personal" / "Discard"; only the person it waits for decides */
   app.post('/memories/:id/resolve', member, async (req) => {
     const id = idParam(req);
     const body = z.object({ choice: z.enum(PENDING_MEMORY_CHOICES) }).parse(req.body);
@@ -242,9 +233,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
     const isOwner = await agentOwnerSees(owner, auth.user(req).id);
-    // the agent's owner manages its memory too (PLQ-414), not only admins
     if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
-    // "Share with the team": only the agent's owner shares an owner-only memory (PLQ-414)
     if (body.visibility && (owner.kind !== 'agent' || !isOwner)) throw forbidden(sm('onlyAgentOwnerShareAgentMemory'));
     const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body), ...(isOwner ? {} : { sharedOnly: true }) });
     if (!memory) throw notFound(sm('entryDoesNotExist'));
@@ -258,7 +247,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
     const isOwner = await agentOwnerSees(owner, auth.user(req).id);
-    // the agent's owner manages its memory too (PLQ-414), not only admins
     if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
     if (!(await k.forget({ orgId: org.id, owner, memoryId: id, ...(isOwner ? {} : { sharedOnly: true }) }))) throw notFound(sm('entryDoesNotExist'));
     return { ok: true };
@@ -277,7 +265,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     return { disabled: await k.setDisabledGuidelines(projectId, ids, viewer) };
   });
 
-  /** exactly what agents get injected (preview) */
   app.get('/guidelines', member, async (req) => {
     const { projectId } = z.object({ projectId: uuid.optional() }).parse(req.query);
     return k.guidelinesFor(projectId ?? null, auth.org(req).id);
@@ -317,7 +304,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     if (!repo || repo.orgId !== orgId) throw notFound(sm('repositoryDoesNotExist'));
     return repo;
   };
-  /** legacy routes (before PLQ-454) name a project: they act on its primary repository */
   const primaryRepo = async (orgId: string, projectId: string) => {
     const project = await orgProject(orgId, projectId);
     const primary = (await ctx.identity.listProjectRepos(project.id)).find((r) => r.primary);
@@ -354,10 +340,8 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     return { repo: (await k.code.repoInfo(repo.id))! };
   };
 
-  // PLQ-454 (D36): per repository
   app.put('/code/repos/:repoId', admin, async (req) => setRepoEnabled(req, await orgRepo(auth.org(req).id, repoParam(req))));
   app.post('/code/repos/:repoId/sync', admin, async (req) => syncRepo(await orgRepo(auth.org(req).id, repoParam(req))));
-  // before PLQ-454: per project = its primary repository
   app.put('/code/:projectId', admin, async (req) => setRepoEnabled(req, await primaryRepo(auth.org(req).id, projectParam(req))));
   app.post('/code/:projectId/sync', admin, async (req) => syncRepo(await primaryRepo(auth.org(req).id, projectParam(req))));
 
@@ -420,7 +404,6 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
   }));
 }
 
-/** drop undefined values (exactOptionalPropertyTypes friendly) */
 function strip<T extends Record<string, unknown>>(obj: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as never;
 }

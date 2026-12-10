@@ -58,7 +58,6 @@ describe('Settings → Modules (PLQ-639, D86)', () => {
     expect(screen.getAllByText('Always on').length).toBeGreaterThan(0);
     expect(screen.getByText('Needs: Workflows')).toBeTruthy();
     expect(screen.getByText('Needed by: Automations')).toBeTruthy();
-    // the list also feeds the client state, so the shell hides what is off at once
     expect(orgModules.offIn('org-1').has('canvas')).toBe(true);
   });
 

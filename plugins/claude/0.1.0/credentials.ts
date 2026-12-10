@@ -2,13 +2,6 @@ import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProviderAccountStatus } from '@hive/contracts';
 
-/**
- * Reading the sign-in that `claude auth login` stores in CLAUDE_CONFIG_DIR (Linux / Docker):
- *   <configDir>/.credentials.json  { claudeAiOauth: { accessToken, refreshToken, expiresAt, subscriptionType, … } }
- *   <configDir>/.claude.json       { oauthAccount: { emailAddress, organizationName, … } }
- * No token is ever returned to callers - only whether a usable sign-in exists plus account info.
- */
-
 export const CREDENTIALS_FILE = '.credentials.json';
 export const ACCOUNT_FILE = '.claude.json';
 
@@ -39,13 +32,10 @@ export function planLabel(subscriptionType: string | undefined): string | undefi
   return PLAN_LABEL[subscriptionType.toLowerCase()] ?? subscriptionType;
 }
 
-/** Account status derived from the files in a config dir. */
 export async function readAccountStatus(configDir: string, now = Date.now()): Promise<ProviderAccountStatus> {
   const checkedAt = new Date(now).toISOString();
   const creds = await readJson(join(configDir, CREDENTIALS_FILE));
   if (!creds.ok && creds.denied) {
-    // Hive Core runs sessions as a per-user uid that owns the config dir: the server sees that a
-    // sign-in exists but cannot read it (tokens stay with the user's sessions)
     return { provider: 'claude', connected: true, checkedAt };
   }
   if (!creds.ok) {
@@ -78,7 +68,6 @@ export async function readAccountStatus(configDir: string, now = Date.now()): Pr
   return { provider: 'claude', connected: true, ...(Object.keys(account).length ? { account } : {}), checkedAt };
 }
 
-/** Remove the stored sign-in (used after `claude auth logout`, or when the CLI is unavailable). */
 export async function removeCredentials(configDir: string): Promise<void> {
   await rm(join(configDir, CREDENTIALS_FILE), { force: true });
 }

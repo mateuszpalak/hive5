@@ -1,18 +1,11 @@
 import { ZodError } from 'zod';
 import { apiErrorBody, renderServerMessage, sm, type ApiErrorBody, type ApiErrorCode, type Localizable, type ServerMessage } from '@hive/contracts';
 
-/**
- * Throw from route handlers; converted to `{ error: { code, message, details, key, params } }` with
- * the status. PLQ-485 (D42): pass a message key (`sm('runNotFound')`) so the web shows the error in
- * the person's language; `message` is its English text. A plain string (an upstream error, text
- * the server does not own) is sent as it is.
- */
 export class HttpError extends Error {
   override name = 'HttpError';
   readonly status: number;
   readonly code: ApiErrorCode;
   readonly details?: unknown;
-  /** the message key and params, when the message is one of ours */
   readonly ref: ServerMessage | null;
   constructor(status: number, code: ApiErrorCode, message: Localizable, details?: unknown) {
     super(typeof message === 'string' ? message : renderServerMessage('en', message));
@@ -28,7 +21,6 @@ export const unauthorized = (message: Localizable = sm('loginRequired')) => new 
 export const forbidden = (message: Localizable = sm('permissionDenied')) => new HttpError(403, 'forbidden', message);
 export const notFound = (message: Localizable = sm('notFound')) => new HttpError(404, 'not_found', message);
 export const conflict = (message: Localizable = sm('conflictGeneric'), details?: unknown) => new HttpError(409, 'conflict', message, details);
-/** PLQ-631 (D89): a write to an archived project (archived projects are read-only until restored) */
 export const projectArchived = () => new HttpError(409, 'project_archived', sm('projectArchived'));
 
 export class ServiceUnavailableError extends Error {
@@ -40,7 +32,6 @@ export class ServiceUnavailableError extends Error {
   }
 }
 
-/** Codes and messages for client errors raised by Fastify itself (body parsing, rate limit, …), by status. */
 const FRAMEWORK_ERRORS: Readonly<Record<number, { code: ApiErrorCode; message: ServerMessage }>> = {
   400: { code: 'validation_failed', message: sm('invalidRequestData') },
   401: { code: 'unauthorized', message: sm('loginRequired') },
@@ -53,13 +44,11 @@ const FRAMEWORK_ERRORS: Readonly<Record<number, { code: ApiErrorCode; message: S
 
 const GENERIC_CLIENT_ERROR: { code: ApiErrorCode; message: ServerMessage } = { code: 'bad_request', message: sm('badRequest') };
 
-/** The wire body of an error whose message is one of ours (English text plus its key). */
 const keyedBody = (code: ApiErrorCode, message: ServerMessage, details?: unknown): ApiErrorBody => apiErrorBody(code, renderServerMessage('en', message), details, message);
 
 export interface SerializedApiError {
   status: number;
   body: ApiErrorBody;
-  /** true when the error is unexpected and should be logged */
   unexpected: boolean;
 }
 
@@ -68,7 +57,6 @@ const clientStatus = (err: Error): number | null => {
   return typeof status === 'number' && status >= 400 && status < 500 ? status : null;
 };
 
-/** The one mapping from a thrown value to the wire error (status + `ApiErrorBody`). */
 export function toApiError(err: unknown, opts: { exposeInternal: boolean }): SerializedApiError {
   if (err instanceof HttpError) return { status: err.status, body: apiErrorBody(err.code, err.message, err.details, err.ref ?? undefined), unexpected: false };
   if (err instanceof ZodError) return { status: 400, body: keyedBody('validation_failed', sm('invalidData'), err.issues), unexpected: false };

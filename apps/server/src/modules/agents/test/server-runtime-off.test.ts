@@ -9,16 +9,6 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import * as repo from '../repo.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 
-/**
- * PLQ-575 (D60 h2): with the transitional server mode off (`HIVE_LEGACY_SERVER_RUNTIME` unset or
- * not `1`, the default) the server starts no agent session at all: neither the in-process Agent SDK
- * (the fake provider plugin records every `createSession`) nor a Hive5 Core session (the app is
- * pointed at a unix socket of this test, with `HIVE_AGENT_RUNTIME=core`, and the socket counts every
- * connection). Every start source (person, schedule, webhook, event, another agent, workflow), every
- * runner choice, a custom `cwd`, the "Continue" of a server run recorded before the mode was turned
- * off, "Move to the server" and the quick judge are tried; none of them reaches a server runtime.
- */
-
 let t: TestApp;
 let ola: AuthTokenResponse;
 let pluginsDir: string;
@@ -55,8 +45,6 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => core.listen(socketPath, resolve));
   t = await createTestApp({
     modules: ['agents', 'runners'],
-    // `core` would require the daemon and connect at boot to re-attach its sessions; the server mode
-    // being off must win over it
     env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'core', HIVE5_CORE_SOCKET: socketPath, HIVE_LEGACY_SERVER_RUNTIME: '0' },
   });
   ola = await t.login('ola@example.com', 'Ola');
@@ -98,9 +86,7 @@ describe('server runtime off (PLQ-575, D60 h2)', () => {
         ids.push(handle.runId);
       }
     }
-    // a custom working directory used to force the in-process runtime
     ids.push((await agents.runAgent(agent.id, { prompt: 'in a cwd', actingUserId: ola.user.id, cwd: socketDir })).runId);
-    // a workflow step and an automation wait in the workflow queue; nothing changes for them
     ids.push((await agents.runAgent(agent.id, { prompt: 'a step', actingUserId: ola.user.id, context: { workflowRunId: crypto.randomUUID() } })).runId);
     for (const id of ids) {
       const run = await finished(id);
@@ -112,7 +98,6 @@ describe('server runtime off (PLQ-575, D60 h2)', () => {
 
   it('"Continue" of a server run recorded before the mode was turned off fails with "Hand off…"', async () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'Legacy' })).body.agent;
-    // a run the server ran before the upgrade, interrupted by the restart into this version
     const row = await repo.insertRun(t.db, {
       agentId: agent.id,
       orgId: agent.orgId,

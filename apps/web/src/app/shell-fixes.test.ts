@@ -41,18 +41,13 @@ describe('sidebar sections (PLQ-493)', () => {
     const main = mainNavItems().map((i) => i.to);
     expect(main).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
     expect(main).not.toContain('/settings');
-    // PLQ-446: Marketplace sits at the bottom of the sidebar, next to the user menu
     expect(main).not.toContain('/marketplace');
-    // PLQ-466: Support right below Marketplace; Ustawienia below Support, above the user menu
     expect(footerNavItems().map((i) => i.to)).toEqual(['/marketplace', '/support', '/settings']);
-    // …and keeps its place everywhere else: the phone "More" sheet, the palette pages, the active state
     expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace', '/support']));
     expect(activeNavItem('/support', allNavItems)?.to).toBe('/support');
-    // D59: Support's pages are tabs on its screen, not sidebar rows
     expect(sectionBlocks('/support')).toEqual([]);
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
     expect(main.indexOf('/chat')).toBeLessThan(main.indexOf('/agents'));
-    // phone: Chat stays in the bottom bar (no conversation list without opening the drawer)
     expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toContain('/chat');
   });
 });
@@ -98,7 +93,6 @@ describe('section sub-items', () => {
     expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
     expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.sessions']);
     for (const item of allNavItems.filter((i) => !['/chat', '/tasks', '/agents'].includes(i.to))) expect(sectionBlocks(item.to), item.to).toEqual([]);
-    // pages outside every section have none: the sidebar lists every section anyway
     expect(sectionBlocks(FALLBACK_NAV_ITEM.to)).toEqual([]);
   });
 
@@ -108,7 +102,6 @@ describe('section sub-items', () => {
     expect(at('/import/claude-code')).toBe('/chat');
     expect(at('/people/u1')).toBe('/chat');
     expect(at('/home')).toBeNull();
-    // PLQ-630 (D80): herdr / Orca / Rex sessions open from the Agents sidebar and stay in Agents (not the Dashboard)
     for (const path of ['/herdr/d1/herdr%3Adefault%3Aw1-p2', '/orca/d1/orca%3Alocal%3Ah1', '/rex/d1/rex%3Alocal%3Ab1', '/agents/runs/r1']) expect(at(path), path).toBe('/agents');
     expect(sectionBlocks(at('/herdr/d1/s1')).map((b) => b.id)).toEqual(['agents.sessions']);
     expect(withSectionRoutes([item('/dashboard'), item('/chat')], [{ path: '/team', nav: '/dashboard' }]).map((i) => i.match ?? [])).toEqual([['/team'], []]);

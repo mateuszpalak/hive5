@@ -4,7 +4,6 @@ import { BrowseChannelsDialog } from './BrowseChannelsDialog';
 import { CreateChannelDialog } from './CreateChannelDialog';
 import { NewDmDialog } from './NewDmDialog';
 
-/** Sidebar-level dialogs (mounted once in the shell). */
 export function ChatDialogs() {
   const current = useGlobalDialog();
   const close = () => globalDialog.set(null);

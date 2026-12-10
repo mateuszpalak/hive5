@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the marketplace module (`apps/web/src/modules/marketplace`). */
 export const marketplaceMessages = defineMessages(
   'marketplace',
   {

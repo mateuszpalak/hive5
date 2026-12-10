@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Move the compose Postgres from the default password to a generated secret (docs: docker/README.md).
-#
-#   docker/rotate-postgres-password.sh            # once: generate + apply, keep existing data
-#   docker/rotate-postgres-password.sh --rotate   # generate a NEW password and apply it
-#
-# 1. POSTGRES_PASSWORD is generated into .env (mode 0600) unless it is already there;
-# 2. the running hive-postgres gets it with ALTER USER (the data volume is kept; POSTGRES_PASSWORD
-#    of the image only matters when the volume is initialised);
-# 3. DATABASE_URL / TEST_DATABASE_URL in .env that point at the compose Postgres (127.0.0.1:5442)
-#    are updated, so local development and tests keep working.
-# Then recreate the containers: sg docker -c 'docker compose up -d --build'
-#
-# The password is never printed and never passed on a command line (only through stdin).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -32,12 +19,10 @@ if [ -n "$current" ] && [ "${1:-}" != "--rotate" ]; then
   password=$current
   echo "POSTGRES_PASSWORD is already in $ENV_FILE; applying it to the database."
 else
-  # hex: safe inside URLs and SQL literals without escaping
   password=$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')
 fi
 [[ "$password" =~ ^[A-Za-z0-9._~-]{16,}$ ]] || { echo "POSTGRES_PASSWORD in $ENV_FILE must have ≥ 16 characters [A-Za-z0-9._~-]" >&2; exit 1; }
 
-# ---- 2. apply to the running database (stdin only) ------------------------------------------
 if ! docker_cmd inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -q true; then
   echo "The container $CONTAINER is not running; start it: sg docker -c 'docker compose up -d hive-postgres'" >&2
   exit 1
@@ -46,7 +31,6 @@ printf "ALTER USER %s WITH PASSWORD '%s';\n" "$PG_USER" "$password" \
   | docker_cmd exec -i "$CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$PG_USER" -d postgres >/dev/null
 echo "The password of the user $PG_USER in $CONTAINER was changed."
 
-# ---- 3. update .env atomically (keeps mode 0600) ---------------------------------------------
 umask 077
 tmp=$(mktemp "$ENV_FILE.XXXXXX")
 trap 'rm -f "$tmp"' EXIT

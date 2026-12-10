@@ -1,7 +1,3 @@
-//! Event bus: assigns the global seq (journal), appends session events to the session's
-//! `events.ndjson`, fans events out to subscriptions (client connections and in-process
-//! consumers such as the runner) with replay, filters and backpressure.
-
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
@@ -72,19 +68,16 @@ impl Bus {
         self.lock().labels.insert(session_id.to_string(), labels.clone());
     }
 
-    /// Forget a removed session (labels, open events file).
     pub fn forget_session(&self, session_id: &str) {
         let mut g = self.lock();
         g.labels.remove(session_id);
         g.files.remove(session_id);
     }
 
-    /// Close the session's events file handle (exited sessions write rarely).
     pub fn close_session_file(&self, session_id: &str) {
         self.lock().files.remove(session_id);
     }
 
-    /// Persist an event and deliver it to matching subscriptions.
     pub fn publish(&self, session: Option<(&str, &Labels)>, kind: &str, data: Value) -> Arc<CoreEvent> {
         let mut g = self.lock();
         if let Some((id, labels)) = session {
@@ -160,9 +153,6 @@ impl Bus {
         event
     }
 
-    /// Subscribe a connection. Writes the JSON-RPC response for `request_id` first, then the
-    /// replayed events, then registers the live subscription, atomically w.r.t. publishing, so
-    /// there is neither a gap nor a duplicate between replay and live events.
     pub fn subscribe_conn(&self, conn: &Arc<ConnHandle>, request_id: &Value, filter: EventFilter) -> RpcResult<SubscribeOutcome> {
         let mut g = self.lock();
         let head = g.journal.head_seq();
@@ -186,7 +176,6 @@ impl Bus {
         Ok(SubscribeOutcome { subscription_id, head_seq: head, replayed: replay.len() })
     }
 
-    /// In-process subscription (runner). Replays from `filter.from_seq` when given.
     pub fn subscribe_internal(&self, filter: EventFilter) -> RpcResult<(String, mpsc::UnboundedReceiver<Arc<CoreEvent>>)> {
         let (tx, rx) = mpsc::unbounded_channel();
         let mut g = self.lock();
@@ -205,7 +194,6 @@ impl Bus {
         Ok((id, rx))
     }
 
-    /// Remove a subscription; with `conn_id` only if it belongs to that connection.
     pub fn unsubscribe(&self, id: &str, conn_id: Option<&str>) -> bool {
         let mut g = self.lock();
         let owned = match (g.subs.get(id), conn_id) {

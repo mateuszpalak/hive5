@@ -9,7 +9,6 @@ import type { CodeIndexOverview, CodeRepoInfo, CodeRepoStatus, CodeSearchHit } f
 
 const { t } = knowledgeMessages;
 
-/** UI labels of the code index (Knowledge → Code). */
 export const CODE_STATUS_LABEL: Readonly<Record<CodeRepoStatus, string>> = lazyRecord(['off', 'no-repo', 'queued', 'syncing', 'ready', 'error'], (k) => t(`codeStatus.${k}`));
 
 export const CODE_STATUS_TONE: Record<CodeRepoStatus, BadgeTone> = {
@@ -24,7 +23,6 @@ export const CODE_STATUS_TONE: Record<CodeRepoStatus, BadgeTone> = {
 const SKIP_KEYS = ['vendored', 'unsupported', 'size', 'binary', 'limit'] as const;
 const SKIP_LABEL: Readonly<Record<string, string>> = lazyRecord(SKIP_KEYS, (k) => t(`skip.${k}`));
 
-/** "skipped 12 files: 9 dependencies…, 3 binary" ('' when nothing was skipped). */
 export function skippedSummary(skipped: Record<string, number>): string {
   const parts = Object.entries(skipped)
     .filter(([, n]) => n > 0)
@@ -40,13 +38,11 @@ export function formatBytes(n: number): string {
   return `${formatNumber(n / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 }
 
-/** 0..100 % of chunks with a vector */
 export function embeddedProgress(r: Pick<CodeRepoInfo, 'chunks' | 'embedded'>): number {
   if (r.chunks <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((r.embedded / r.chunks) * 100)));
 }
 
-/** Short answer to "is my code in Wiedza?" for one repository (one project on older servers). */
 export function repoSentence(r: CodeRepoInfo): string {
   if (!r.source) return r.repoId ? t('repo.invalidSource') : t('repo.noRepo');
   switch (r.status) {
@@ -65,7 +61,6 @@ export function repoSentence(r: CodeRepoInfo): string {
   }
 }
 
-/** Status pill of a repository. */
 export function CodeStatusBadge({ status, quiet = false }: { status: CodeRepoStatus; quiet?: boolean }) {
   return <Badge tone={quiet ? 'neutral' : CODE_STATUS_TONE[status]}>{CODE_STATUS_LABEL[status]}</Badge>;
 }
@@ -94,15 +89,10 @@ function CoverageRow({ state, title, detail }: { state: 'yes' | 'partial' | 'no'
   );
 }
 
-/**
- * What the Wiedza search covers: the in-product answer to "is my code / chat / file indexed?".
- * Shown on Knowledge → Code and in Settings → Knowledge.
- */
 export function CoverageList({ overview, className }: { overview: CodeIndexOverview | undefined; className?: string }) {
   const withRepo = overview?.repos.filter((r) => r.source) ?? [];
   const indexed = withRepo.filter((r) => r.enabled && (r.status === 'ready' || r.files > 0));
   const codeState: 'yes' | 'partial' | 'no' = indexed.length === 0 ? 'no' : indexed.length === withRepo.length ? 'yes' : 'partial';
-  // PLQ-454: rows are repositories; an older server sends one row per project
   const perRepo = withRepo.some((r) => r.repoId);
   const codeDetail = !overview
     ? t('coverage.checking')
@@ -125,7 +115,6 @@ export function CoverageList({ overview, className }: { overview: CodeIndexOverv
   );
 }
 
-/** Lines of code with line numbers; query terms are marked. */
 export function CodeLines({ text, startLine, query, className, focus }: { text: string; startLine: number; query?: string; className?: string; focus?: { from: number; to: number } | undefined }) {
   const terms = (query ?? '')
     .toLowerCase()
@@ -164,7 +153,6 @@ function mark(line: string, terms: string[]): ReactNode {
   );
 }
 
-/** One code search hit: path:lines, symbol, project, snippet. */
 export function CodeHitRow({ hit, query, onOpen, compact = false }: { hit: CodeSearchHit; query: string; onOpen?: (hit: CodeSearchHit) => void; compact?: boolean }) {
   return (
     <div className="flex flex-col gap-2 px-4 py-3">

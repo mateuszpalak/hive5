@@ -2,25 +2,18 @@ import { A2A_PROTOCOL_VERSION, AgentCard, type AgentSkill } from '@a2a-js/sdk';
 import { DefaultAgentCardResolver } from '@a2a-js/sdk/client';
 import type { A2AAgentCardSummary, Agent } from '@hive/contracts';
 
-/** Card path relative to an agent's base URL (A2A §8.2 well-known URI). */
 export const CARD_PATH = '.well-known/agent-card.json';
-/** v0.2/v0.3-era card path still served by some agents. */
 export const LEGACY_CARD_PATH = '.well-known/agent.json';
-/** v0.3 protocol version Hive5 advertises next to v1.0 (same JSON-RPC endpoint, `A2A-Version` header). */
 export const LEGACY_PROTOCOL_VERSION = '0.3';
-/** name of the security scheme in Hive5's cards */
 export const SECURITY_SCHEME = 'hiveToken';
 
 import type { AdvertisedSkill } from '@hive/contracts';
 export type { AdvertisedSkill };
 
-// server side: cards of published Hive5 agents
-
 export interface BuildCardInput {
   agent: Pick<Agent, 'slug' | 'name' | 'role' | 'description' | 'version' | 'avatar'>;
   org: { name: string };
   baseUrl: string;
-  /** JSON-RPC endpoint (also the base the card path is relative to) */
   endpointUrl: string;
   skills: AdvertisedSkill[];
 }
@@ -58,16 +51,10 @@ export function buildAgentCard(input: BuildCardInput): AgentCard {
   });
 }
 
-/** v1.0 card JSON (protobuf JSON mapping). */
 export function cardToJson(card: AgentCard): Record<string, unknown> {
   return AgentCard.toJSON(card) as Record<string, unknown>;
 }
 
-/**
- * v0.3 card JSON (served when the client does not ask for `A2A-Version: 1.0`). Mirrors the
- * SDK's internal `toCompatAgentCard(card, { embedV1Interfaces: true })`, which is not exported:
- * the v0.3 shape plus `supportedInterfaces`, so v1.0 clients still find the v1.0 interface.
- */
 export function cardToLegacyJson(card: AgentCard): Record<string, unknown> {
   const all = card.supportedInterfaces;
   const legacy = all.filter((i) => !i.protocolVersion || i.protocolVersion.startsWith('0.'));
@@ -112,7 +99,6 @@ export function cardToLegacyJson(card: AgentCard): Record<string, unknown> {
   };
 }
 
-/** Skill id: lowercase slug. */
 export function skillId(raw: string): string {
   return (
     raw
@@ -130,12 +116,6 @@ export function humanize(slug: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : slug;
 }
 
-// client side: cards of remote agents
-
-/**
- * Card URL to fetch: a URL ending in `.json` is used as is, anything else is an agent base URL
- * and gets `/.well-known/agent-card.json` appended. Throws on non-http(s) URLs.
- */
 export function normalizeCardUrl(input: string): string {
   const url = new URL(input.trim());
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Only http(s) addresses are allowed');
@@ -147,7 +127,6 @@ export function normalizeCardUrl(input: string): string {
 
 export class CardFetchError extends Error {
   readonly kind: 'unreachable' | 'auth_failed' | 'invalid_card';
-  /** no fallback (e.g. the legacy card path) is tried */
   readonly final: boolean;
   constructor(kind: 'unreachable' | 'auth_failed' | 'invalid_card', message: string, final = false) {
     super(message);
@@ -156,10 +135,6 @@ export class CardFetchError extends Error {
   }
 }
 
-/**
- * Every interface of a remote card must live on the card URL's origin: the card is controlled by
- * the remote party, and Hive5's requests (with the stored credentials) go to those URLs.
- */
 export function assertSameOrigin(card: AgentCard, cardUrl: string): AgentCard {
   const origin = new URL(cardUrl).origin;
   for (const i of card.supportedInterfaces) {
@@ -175,10 +150,6 @@ export function assertSameOrigin(card: AgentCard, cardUrl: string): AgentCard {
   return card;
 }
 
-/**
- * Fetch and normalise a remote agent card (v1.0, or v0.3 translated by the SDK compat layer).
- * Falls back to the legacy `/.well-known/agent.json` when `agent-card.json` is missing.
- */
 export async function fetchRemoteCard(cardUrl: string, fetchImpl: typeof fetch, signal?: AbortSignal): Promise<{ card: AgentCard; url: string }> {
   const attempt = async (url: string): Promise<AgentCard> => {
     let res: Response;
@@ -214,13 +185,11 @@ export async function fetchRemoteCard(cardUrl: string, fetchImpl: typeof fetch, 
 
 const resolver = new DefaultAgentCardResolver({ legacyCompat: { enabled: true } });
 
-/** Raw card JSON (any supported version) → SDK AgentCard; throws CardFetchError('invalid_card'). */
 export function parseRemoteCard(raw: unknown): AgentCard {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new CardFetchError('invalid_card', 'The agent card is not a JSON object');
   let card: AgentCard;
   try {
     const normalized = resolver.normalizeAgentCard(raw) as unknown;
-    // a plain v1 JSON card (no proto-shaped security) comes back untouched: parse it
     card = AgentCard.fromJSON(isSdkCard(normalized) ? AgentCard.toJSON(normalized) : normalized);
   } catch (err) {
     throw new CardFetchError('invalid_card', `Invalid agent card: ${(err as Error).message}`);
@@ -234,7 +203,6 @@ export function parseRemoteCard(raw: unknown): AgentCard {
 }
 
 function isSdkCard(v: unknown): v is AgentCard {
-  // SDK-normalised cards carry protobuf-style `$case` unions and always have arrays set
   return typeof v === 'object' && v !== null && Array.isArray((v as AgentCard).supportedInterfaces) && Array.isArray((v as AgentCard).skills) && typeof (v as AgentCard).securitySchemes === 'object';
 }
 

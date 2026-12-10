@@ -1,16 +1,11 @@
 #!/usr/bin/env node
-// Scripted stand-in for `codex app-server` (JSON-RPC over stdio, no "jsonrpc" member, as in the
-// real one). Scenario from FAKE_CODEX_SCENARIO; every message received is appended to
-// FAKE_CODEX_LOG (one JSON per line) together with the CODEX_HOME it ran with.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// the provider gives Codex a clean environment: tests configure the fake through CODEX_HOME
 const cfg = process.env.CODEX_HOME && join(process.env.CODEX_HOME, 'fake-env.json');
 if (cfg && existsSync(cfg)) Object.assign(process.env, JSON.parse(readFileSync(cfg, 'utf8')));
 
 const scenario = process.env.FAKE_CODEX_SCENARIO || 'text';
-/** the command of the `approval` scenario */
 const approvalCommand = process.env.FAKE_CODEX_COMMAND || 'rm -rf build';
 const logFile = process.env.FAKE_CODEX_LOG;
 const account = process.env.FAKE_CODEX_ACCOUNT || 'chatgpt';
@@ -21,7 +16,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let nextServerId = 1000;
 const waiting = new Map();
-/** a server → client request; resolves with the client's result */
 const ask = (method, params) =>
   new Promise((resolve) => {
     const id = nextServerId++;

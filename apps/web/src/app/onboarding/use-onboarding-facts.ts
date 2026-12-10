@@ -7,7 +7,6 @@ import { isModuleOn } from '@/lib/org-modules';
 import { slotEntries } from '@/lib/slots';
 import { useSession } from '../session';
 
-/** Read a list, or null when the server does not answer (no access). */
 async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
   try {
     return await read();
@@ -22,22 +21,12 @@ export const onboardingKeys = {
 };
 
 export interface OnboardingFacts {
-  /** my own devices (null: no runners module) */
   devices: number | null;
-  /** my Claude account is connected (null: no agents module / no Claude provider) */
   claudeConnected: boolean | null;
-  /** agents in the org (null: no agents module) */
   agents: { id: string; name: string }[] | null;
-  /** other people in the org, members plus pending invites (admins only; null otherwise) */
   team: number | null;
 }
 
-/**
- * D76: what the onboarding needs to know to skip steps that are already done. PLQ-635: the shell
- * reads only the core API (members, invites); devices, the Claude account and the agents come from
- * the modules that own them (`WebModule.onboardingFacts`). A module that is not installed reads
- * nothing and its step is left out.
- */
 export function useOnboardingFacts(enabled = true) {
   const { org, user } = useSession();
   const admin = roleAtLeast(org.role, 'admin');
@@ -47,7 +36,6 @@ export function useOnboardingFacts(enabled = true) {
     staleTime: 10_000,
     queryFn: async (): Promise<OnboardingFacts> => {
       const ctx = { orgId: org.id, userId: user.id, admin };
-      // PLQ-639 (D86): a module switched off in the org reads nothing (its step is left out)
       const on = (key: 'devices' | 'claudeConnected' | 'agents') => isModuleOn(onboardingFactModule(key) ?? '');
       const readDevices = on('devices') ? onboardingFactSource('devices') : undefined;
       const readClaude = on('claudeConnected') ? onboardingFactSource('claudeConnected') : undefined;

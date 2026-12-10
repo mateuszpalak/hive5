@@ -4,18 +4,10 @@ import { formMessages } from './form.messages';
 
 const { t: tr } = formMessages;
 
-/**
- * U6: a new agent is created in two short steps; everything else waits in a checklist pinned at the
- * top of its DM (and on its page). Each step ticks itself from the agent's real settings; the ones a
- * default can satisfy (permissions, where it works) tick once the person saved them in the editor.
- */
-
 export interface SetupStepView {
   id: AgentSetupStep;
   label: string;
-  /** one line under the label: what is set, or why it is worth doing */
   hint: string;
-  /** the action button */
   action: string;
   done: boolean;
 }
@@ -88,21 +80,18 @@ export function agentSetupOf(settings: UserSettings, agentId: Id): AgentSetupSta
   return settings.agentSetup?.[agentId] ?? null;
 }
 
-/** The settings patch for one agent's checklist (UserSettings merge `agentSetup` as a whole). */
 export function agentSetupPatch(settings: UserSettings, agentId: Id, patch: Partial<AgentSetupState>): { agentSetup: Record<Id, AgentSetupState> } {
   const all = settings.agentSetup ?? {};
   const current = all[agentId] ?? { createdAt: new Date().toISOString() };
   return { agentSetup: { ...all, [agentId]: { ...current, ...patch } } };
 }
 
-/** Mark a step as saved in its editor. */
 export function ackStep(state: AgentSetupState | null, step: AgentSetupStep): AgentSetupStep[] {
   const done = new Set(state?.done ?? []);
   done.add(step);
   return AGENT_SETUP_STEPS.filter((s) => done.has(s));
 }
 
-/** New checklists for freshly created agents. */
 export function startSetups(settings: UserSettings, agentIds: Id[], now = new Date()): { agentSetup: Record<Id, AgentSetupState> } {
   const all = { ...(settings.agentSetup ?? {}) };
   for (const id of agentIds) all[id] = { createdAt: now.toISOString() };

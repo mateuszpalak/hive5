@@ -16,7 +16,6 @@ import { onboardingKeys, useOnboardingFacts, type OnboardingFacts } from './use-
 
 const SLOT_STEPS = { device: 'onboarding.device', ai: 'onboarding.ai', agents: 'onboarding.agents' } as const;
 
-/** The plan from the facts: steps already done and steps without a module are left out (D76). */
 function planFrom(facts: OnboardingFacts | undefined, input: { mode: 'flow' | 'project'; role: Parameters<typeof planOnboarding>[0]['role']; hasCurrentProject: boolean }): OnboardingFlowStep[] {
   return planOnboarding({
     ...input,
@@ -34,11 +33,6 @@ function planFrom(facts: OnboardingFacts | undefined, input: { mode: 'flow' | 'p
   });
 }
 
-/**
- * D76: the first-run onboarding, full screen instead of the shell. `flow`: the whole stepped flow,
- * shown once per person after their first sign-in. `project`: only the project step, when the org has
- * no project left (the flow is already finished).
- */
 export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
   const { t } = onboardingMessages.useT();
   const { org, project, updateSettings } = useSession();
@@ -54,14 +48,12 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstStep = useRef(true);
 
-  // the plan is frozen once the facts are known: finishing a step must not make the progress jump
   useEffect(() => {
     if (plan || facts.isPending) return;
     setPlan(planFrom(facts.data, { mode, role: org.role, hasCurrentProject: project !== null }));
   }, [plan, facts.isPending, facts.data, mode, org.role, project]);
 
   const step = plan?.[index];
-  // focus the heading of a new step (not of the first one: the page just opened)
   useEffect(() => {
     if (firstStep.current) {
       firstStep.current = false;
@@ -78,7 +70,6 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
   if (!plan || !step) return <FullPageSpinner label={t('label')} />;
 
   const last = index >= plan.length - 1;
-  // a step starts not ready: reset before the next step mounts and reports its own status
   const go = (to: number) => {
     setStatus({ ready: false });
     setIndex(Math.max(0, Math.min(plan.length - 1, to)));
@@ -137,7 +128,6 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-honeycomb safe-area-pad" data-testid="onboarding" data-step={step}>
-      {/* titlebar-pad: room for the macOS traffic lights, like the app's top bar (styles.css) */}
       <header className="titlebar-pad flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6">
         <Logo className="size-7 shrink-0" />
         <span className="font-display text-base font-extrabold">Hive5</span>
@@ -176,7 +166,6 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
         </div>
       </main>
 
-      {/* every step's actions sit here, at the bottom (D78), the last step's too */}
       <footer className="shrink-0 border-t border-border-faint bg-bg px-4 py-3 sm:px-6">
         {step === 'done' ? (
           <div className="mx-auto flex w-full max-w-xl items-center gap-2">
@@ -185,7 +174,6 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
         ) : (
           <div className="mx-auto flex w-full max-w-xl items-center gap-2">
             {index > 0 && mode === 'flow' && (
-              // on phones the arrow alone (the label stays its accessible name), so four actions fit one row
               <Button variant="ghost" icon={<ArrowLeft className="size-4" />} aria-label={t('back')} onClick={back} disabled={status.busy} className="max-sm:px-2">
                 <span className="max-sm:sr-only">{t('back')}</span>
               </Button>

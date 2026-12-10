@@ -6,16 +6,6 @@ import { platform } from '@/platform';
 import { api } from './api';
 import { useWsEvent } from './hooks';
 
-/**
- * PLAN §15.1 p.7: preview features in the web client.
- *
- *   const canvas = useFeature('channel-canvas');
- *   <FeatureGate id="inbox" fallback={null}><InboxTab /></FeatureGate>
- *
- * The server resolves org flag + own toggle + default; the client adds its platform. Unknown ids
- * and the loading state count as OFF, so a preview never flashes on.
- */
-
 export const featureKeys = {
   all: (orgId: string) => ['core', 'features', orgId] as const,
 };
@@ -24,7 +14,6 @@ export function currentFeaturePlatform(): FeaturePlatform {
   return platform.kind;
 }
 
-/** Effective state of every preview feature for the signed-in person (on this platform). */
 export function useFeatures(): { features: PreviewFeatureState[]; isLoading: boolean } {
   const { org, user } = useSession();
   const qc = useQueryClient();
@@ -46,12 +35,10 @@ export function isFeatureOn(features: readonly PreviewFeatureState[], id: string
   return features.find((f) => f.id === id)?.enabled ?? false;
 }
 
-/** Full state of one preview feature (undefined while loading / for unknown ids). */
 export function useFeatureState(id: string): PreviewFeatureState | undefined {
   return useFeatures().features.find((f) => f.id === id);
 }
 
-/** Is the preview feature `id` on for me here? */
 export function useFeature(id: string): boolean {
   return isFeatureOn(useFeatures().features, id);
 }

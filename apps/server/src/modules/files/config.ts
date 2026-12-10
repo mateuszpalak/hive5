@@ -2,12 +2,6 @@ import type { FilesLimits } from '@hive/contracts';
 import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_PER_MESSAGE_MAX } from '@hive/contracts';
 import { DEFAULT_SIGNED_URL_TTL_S, MAX_SIGNED_URL_TTL_S } from './signing.ts';
 
-/**
- * File limits from `ctx.config.moduleEnv` (PLQ-530; the keys are listed in MODULE_ENV_KEYS):
- *
- *   HIVE_ATTACHMENT_MAX_BYTES     max size of one upload (default 25 MiB, hard cap 1 GiB)
- *   HIVE_ATTACHMENT_URL_TTL_S     lifetime of signed download links (default 300 s, max 24 h)
- */
 export type { FilesLimits } from '@hive/contracts';
 
 const HARD_MAX_BYTES = 1024 * 1024 * 1024;

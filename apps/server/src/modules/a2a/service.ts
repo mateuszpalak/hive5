@@ -29,10 +29,6 @@ export const exposureBodySchema = z.object({
 
 declare module '@hive/contracts' {
   interface A2AService {
-    /**
-     * agent tools `list_remote_agents` / `delegate_to_remote_agent` for runs in this org (server
-     * only; tool definitions come from @hive/plugin-sdk, which contracts do not depend on)
-     */
     agentTools(orgId: Id): ToolDefinition[];
   }
 }
@@ -41,7 +37,6 @@ export interface A2AServiceImpl extends A2AService {
   listRemoteAgents(orgId: Id): Promise<RemoteAgent[]>;
   listExposures(orgId: Id): Promise<ExposedAgentView[]>;
   setExposure(agentId: Id, actingUserId: Id, body: unknown): Promise<ExposedAgentView>;
-  /** v1.0 card JSON of a Hive5 agent (published or not, preview) */
   previewCard(agentId: Id): Promise<Record<string, unknown>>;
   remote: RemoteAgents;
 }
@@ -90,7 +85,6 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
       return a ? repo.toPublic(a) : null;
     },
     async send(input: SendToRemoteAgentInput): Promise<RemoteAgentTask> {
-      // PLQ-640 (D86): a workflow step or another module cannot call out while a2a is off in the org
       const agent = await remote.get(input.remoteAgentId);
       if (agent) await assertOn(agent.orgId);
       return remote.send(input);

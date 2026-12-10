@@ -8,42 +8,28 @@ import { vpsMessages } from './vps.messages';
 
 const { t, rich } = vpsMessages;
 
-/**
- * The SSH install path of "Add server (VPS)" (PLQ-533, PLQ-534), shared with "this host as a
- * runner" on the desktop (PLQ-584): the effects that drive `addVpsReducer` through
- * probe → confirm the host key → login check → mint the one-time token → install, and the views
- * of the host key choice and the install progress. The token goes from the server's reply
- * straight to `platform.vps.installRunner` (ssh's stdin, never an argv or the screen).
- */
-
 export function toProblem(err: unknown): Problem {
   return { code: vpsErrorCode(err) ?? null, message: err instanceof Error ? err.message : String(err) };
 }
 
 export function problemText(p: Problem): string {
   if (p.code === 'hostKeyMismatch' && !p.message) return t('problem.hostKeyChanged');
-  // a login check reports a code and ssh's detail; a rejected call already has a translated message
   return p.raw && p.code ? commandErrorMessage({ kind: 'Vps', code: p.code, message: p.message }) : p.message;
 }
 
 export const newInstallId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 
 export interface SshInstallOptions {
-  /** mint the one-time install command; `ssh`: it goes to the SSH install (else it is shown) */
   mint: (ssh: boolean) => Promise<RunnerInstallCommandResponse>;
-  /** runner.sh `--install-deps` (git, bubblewrap, Claude Code) */
   installDeps?: boolean;
 }
 
-/** Runs the side effects of the SSH flow for `state`; returns the cancel action of a running install. */
 export function useSshInstall(state: AddVpsState, dispatch: Dispatch<AddVpsEvent>, { mint, installDeps = false }: SshInstallOptions): () => void {
-  // the latest mint (it reads the form when minting starts), without restarting the effects
   const mintRef = useRef(mint);
   useEffect(() => {
     mintRef.current = mint;
   });
 
-  // probe (host keys, then the login check after trusting one)
   useEffect(() => {
     if (state.kind !== 'probing') return;
     let live = true;
@@ -56,7 +42,6 @@ export function useSshInstall(state: AddVpsState, dispatch: Dispatch<AddVpsEvent
     };
   }, [state, dispatch]);
 
-  // trust exactly the key the person picked
   useEffect(() => {
     if (state.kind !== 'trusting') return;
     let live = true;
@@ -69,7 +54,6 @@ export function useSshInstall(state: AddVpsState, dispatch: Dispatch<AddVpsEvent
     };
   }, [state, dispatch]);
 
-  // the one-time install command (token + optional auth key), shown or used once
   useEffect(() => {
     if (state.kind !== 'minting') return;
     let live = true;
@@ -82,7 +66,6 @@ export function useSshInstall(state: AddVpsState, dispatch: Dispatch<AddVpsEvent
     };
   }, [state, dispatch]);
 
-  // the SSH install: subscribe to progress first, then run; once per install id
   const installId = state.kind === 'installing' ? state.installId : null;
   const installHost = state.kind === 'installing' ? state.host : null;
   const installArgs = state.kind === 'installing' ? state.install.args : null;
@@ -114,7 +97,6 @@ export function useSshInstall(state: AddVpsState, dispatch: Dispatch<AddVpsEvent
   };
 }
 
-/** Compare and pick the host key (never trusted automatically). */
 export function HostKeyChoice({ state, dispatch }: { state: Extract<AddVpsState, { kind: 'confirmKey' }>; dispatch: Dispatch<AddVpsEvent> }) {
   return (
     <div className="space-y-3 text-sm">
@@ -143,7 +125,6 @@ export function HostKeyChoice({ state, dispatch }: { state: Extract<AddVpsState,
   );
 }
 
-/** The install steps with live state and the tail of the installer's output. */
 export function InstallProgress({ state }: { state: Extract<AddVpsState, { kind: 'installing' }> }) {
   const steps = installSteps(Boolean(state.install.args.tailscaleAuthKey));
   return (
@@ -177,10 +158,6 @@ function LogTail({ lines }: { lines: string[] }) {
   );
 }
 
-/**
- * Why the install stopped, and whether the command can still be run by hand (PLQ-584: not while
- * hive5.run does not serve the installer, the command downloads the same files).
- */
 export function ProblemBox({ problem }: { problem: Problem }) {
   return (
     <div className="space-y-3 text-sm">
@@ -193,11 +170,6 @@ export function ProblemBox({ problem }: { problem: Problem }) {
   );
 }
 
-/**
- * The SSH address of the host behind `serverUrl` (PLQ-584: "this host as a runner" is the
- * server's own host): its host name without the web port (SSH uses its own, 22 by default). Empty
- * for a loopback address: that server runs on this computer, which pairs itself instead.
- */
 export function sshHostFromServerUrl(serverUrl: string | null | undefined): string {
   if (!serverUrl) return '';
   let host: string;

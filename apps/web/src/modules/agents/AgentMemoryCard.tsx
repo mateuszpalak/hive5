@@ -10,23 +10,16 @@ const { t } = profileMessages;
 
 interface AgentMemoriesResponse {
   memories: MemoryItem[];
-  /** the viewer is the agent's owner: sees owner-only memories and may share them */
   canShare?: boolean;
 }
 
 const memoryKey = (agentId: Id) => ['agents', 'memory', agentId] as const;
 
-/** entries waiting for the viewer's decision first (PLQ-610), then owner-only ones, newest first within each group */
 export function sortAgentMemories(memories: MemoryItem[]): MemoryItem[] {
   const rank = (m: MemoryItem) => (m.visibility === 'pending' ? 0 : m.visibility === 'owner' ? 1 : 2);
   return [...memories].sort((a, b) => rank(a) - rank(b) || b.createdAt.localeCompare(a.createdAt));
 }
 
-/**
- * PLQ-414: the agent's long-term memory. New memories are shared with the team (everyone who calls
- * the agent); memories from before that change stay private to the owner until the owner shares
- * them ("Share with the team"). Others see only the shared ones.
- */
 export function AgentMemoryCard({ agentId }: { agentId: Id }) {
   const qc = useQueryClient();
   const query = useQuery({
@@ -42,7 +35,6 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
     },
     onError: (err) => toast.error(t('memory.shareFailed'), { description: (err as Error).message }),
   });
-  // a lesson somebody suggested from a 👎; the owner accepts (shares) or drops it
   const drop = useMutation({
     mutationFn: (id: Id) => api.delete(`/api/knowledge/memories/${id}`, { query: { agentId } }),
     onSuccess: () => {
@@ -51,7 +43,6 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
     },
     onError: (err) => toast.error(t('memory.dropFailed'), { description: (err as Error).message }),
   });
-  // PLQ-610 (D66): an entry the agent kept from my private conversation; only I see it and decide
   const resolve = useMutation({
     mutationFn: ({ id, choice }: { id: Id; choice: PendingMemoryChoice }) => api.post<{ memory: MemoryItem | null }>(`/api/knowledge/memories/${id}/resolve`, { choice }),
     onSuccess: (_res, { choice }) => {

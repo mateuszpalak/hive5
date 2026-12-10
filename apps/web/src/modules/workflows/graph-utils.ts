@@ -6,20 +6,15 @@ import type { EdgeStateMap, GraphIssue, RunStep } from './types';
 
 const { t: tr } = workflowsMessages;
 
-/** Data carried by React Flow nodes in the editor and the live run diagram. */
 export type FlowNodeData = {
   kind: WorkflowNodeKind;
   label: string;
   config: JsonObject;
-  /** run view only */
   status?: WorkflowStepStatus;
   attempt?: number;
-  /** PLQ-577 (D60, a1): a blocked step that waits for, or has no, device of the author */
   deviceHold?: 'waiting' | 'blocked';
-  /** short secondary line (agent name, action, approvers …) */
   subtitle?: string;
   issues?: { level: 'error' | 'warning'; message: string }[];
-  /** PLQ-528 draft only: a refinement changed this approval gate (shown on the node until saved) */
   gateChanged?: boolean;
 };
 
@@ -28,10 +23,8 @@ export type HiveFlowEdge = Edge<{ condition?: string; customLabel?: string; labe
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** custom edge type (FlowEdge) used by the editor and the live diagram */
 export const HIVE_EDGE = 'hive';
 
-/** One-line summary of a node's configuration. */
 export function nodeSubtitle(node: Pick<WorkflowNode, 'kind' | 'config'>, names: { agents?: Map<string, string> } = {}): string {
   const c = node.config;
   switch (node.kind) {
@@ -68,7 +61,6 @@ export function nodeSubtitle(node: Pick<WorkflowNode, 'kind' | 'config'>, names:
   }
 }
 
-/** Latest attempt of every node. */
 export function latestSteps(steps: RunStep[]): Record<string, RunStep> {
   const out: Record<string, RunStep> = {};
   for (const s of steps) {
@@ -83,9 +75,7 @@ const REJECT = new Set(['reject', 'rejected', 'odrzucono', 'nie', 'no']);
 
 export type EdgeKind = 'approve' | 'reject' | 'true' | 'false' | 'else' | 'always' | 'expression' | 'option';
 
-/** Mirror of the server's edge shorthand classification (graph.ts → classifyEdge). */
 export function edgeKind(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: WorkflowNodeKind | undefined): EdgeKind {
-  // PLQ-561: every edge leaving a decision point is one of its options
   if (sourceKind === 'decision') return 'option';
   const raw = (edge.condition ?? '').trim().toLowerCase();
   if (!raw) return sourceKind === 'approval' ? 'approve' : 'always';
@@ -101,10 +91,6 @@ export function edgeKind(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: Work
   return 'expression';
 }
 
-/**
- * Edge labels shipped by early catalog workflows (feature-delivery, bugfix-sentry), shown in
- * the app language like the rest of the diagram. Labels people typed themselves stay as they are.
- */
 const LEGACY_EDGE_LABELS: Readonly<Record<string, EdgeLabelKey>> = {
   approve: 'edge.acceptance',
   approved: 'edge.approved',
@@ -155,7 +141,6 @@ export interface FlowOptions {
   agentNames?: Map<string, string>;
 }
 
-/** PLQ-577 (D60, a1): `deviceHold` of a blocked step without a runner (its `runnerHold`), else nothing. */
 export function deviceHoldOf(step: Pick<RunStep, 'status' | 'output'> | undefined): { deviceHold?: 'waiting' | 'blocked' } {
   const hold = step?.status === 'blocked' ? parseRunnerHold(step.output?.['runnerHold']) : null;
   return hold ? { deviceHold: hold.state } : {};
@@ -181,7 +166,6 @@ export function graphToFlow(graph: WorkflowGraph, opts: FlowOptions = {}): { nod
       },
     };
   });
-  // labels are placed along their curves so they never cover a node or each other (FlowEdge)
   const placements = layoutEdgeLabels(graph, { withStatus: !!opts.steps });
   const edges: HiveFlowEdge[] = graph.edges.map((e) => {
     const sourceKind = kinds.get(e.source);
@@ -211,7 +195,6 @@ function editorEdgeVisual(kind: EdgeKind): Pick<HiveFlowEdge, 'style' | 'animate
   };
 }
 
-/** Edge look in the live diagram: taken = green, active (target running) = animated blue, skipped = faint dashed. */
 export function runEdgeVisual(
   _edge: WorkflowEdge,
   kind: EdgeKind,
@@ -261,7 +244,6 @@ export function flowToGraph(nodes: HiveFlowNode[], edges: HiveFlowEdge[]): Workf
   };
 }
 
-/** Recompute an edge's displayed label + look after its condition changed (editor). */
 export function restyleEdge(edge: HiveFlowEdge, sourceKind: WorkflowNodeKind | undefined): HiveFlowEdge {
   const we: WorkflowEdge = {
     id: edge.id,
@@ -275,7 +257,6 @@ export function restyleEdge(edge: HiveFlowEdge, sourceKind: WorkflowNodeKind | u
   return { ...rest, ...(label ? { label } : {}), ...editorEdgeVisual(edgeKind(we, sourceKind)) };
 }
 
-/** Unique, readable node id ("agent-2"). */
 export function newNodeId(kind: WorkflowNodeKind, existing: Iterable<string>): string {
   const taken = new Set(existing);
   const base = kind.replace('_', '-');
@@ -290,7 +271,6 @@ export function newEdgeId(source: string, target: string, existing: Iterable<str
   for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
-/** Default config + label for a freshly added node. */
 export function defaultNode(kind: WorkflowNodeKind, id: string, position: { x: number; y: number }): WorkflowNode {
   const configs: Record<WorkflowNodeKind, JsonObject> = {
     start: {},
@@ -305,7 +285,6 @@ export function defaultNode(kind: WorkflowNodeKind, id: string, position: { x: n
   return { id, kind, label: NODE_KIND_META[kind].label, position, config: configs[kind] };
 }
 
-/** Position for a new node: below the lowest node, aligned with the selected one when given. */
 export function nextPosition(nodes: { position: { x: number; y: number } }[], anchor?: { x: number; y: number }): { x: number; y: number } {
   if (anchor) return { x: anchor.x, y: anchor.y + 130 };
   if (nodes.length === 0) return { x: 0, y: 0 };
@@ -314,15 +293,10 @@ export function nextPosition(nodes: { position: { x: number; y: number } }[], an
   return { x: xs[0] ?? 0, y: maxY + 130 };
 }
 
-/** Stable JSON for dirty checks. */
 export function graphSignature(graph: WorkflowGraph): string {
   return JSON.stringify(graph);
 }
 
-/**
- * WorkflowGraph (definition) → catalog `workflow.json` (React Flow style: type/data), for
- * publishing to the org marketplace. Agent nodes reference agents by slug there.
- */
 export function graphToWorkflowFile(graph: WorkflowGraph, agentSlugById: ReadonlyMap<string, string>): { schemaVersion: 1; nodes: unknown[]; edges: unknown[] } {
   return {
     schemaVersion: 1,
@@ -345,10 +319,6 @@ export function graphToWorkflowFile(graph: WorkflowGraph, agentSlugById: Readonl
   };
 }
 
-/**
- * PLQ-561 (D57): the options of a decision point, as the server letters them (graph.ts →
- * decisionOptions): its outgoing edges in graph order, A-F, labelled by the edge or its target.
- */
 export const DECISION_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 export function decisionOptions(graph: WorkflowGraph, nodeId: string): { key: (typeof DECISION_KEYS)[number]; label: string; edgeId: string; target: string }[] {
   const labels = new Map(graph.nodes.map((n) => [n.id, n.label || n.id]));
@@ -358,14 +328,10 @@ export function decisionOptions(graph: WorkflowGraph, nodeId: string): { key: (t
     .map((e, i) => ({ key: DECISION_KEYS[i]!, label: (e.label?.trim() || labels.get(e.target) || e.target).slice(0, 120), edgeId: e.id, target: e.target }));
 }
 
-/** Approval gates a non-admin may not change (every gate of the saved definition). */
 export function lockedApprovalIds(saved: WorkflowGraph, isAdmin: boolean): Set<string> {
   if (isAdmin) return new Set();
   return new Set(saved.nodes.filter((n) => n.kind === 'approval').map((n) => n.id));
 }
-
-// Edge label placement (live diagram + editor): labels sit on their curve, never on a node or
-// on another label.
 
 export interface Point {
   x: number;
@@ -379,27 +345,20 @@ export interface Rect {
   h: number;
 }
 
-/** Placement of a label along its edge: curve parameter + sideways shift (px). */
 export interface LabelPlacement {
   t: number;
   shift: number;
 }
 
-/** Rendered size of a node card (FlowNode): w-44 / w-60, taller in the run view (status row). */
 export function nodeSize(kind: WorkflowNodeKind, withStatus: boolean): { w: number; h: number } {
   const compact = kind === 'start' || kind === 'end';
   return compact ? { w: 176, h: 44 } : { w: 240, h: withStatus ? 92 : 62 };
 }
 
-/** Approximate pixel size of an edge label (11px font + padding). */
 export function labelSize(text: string): { w: number; h: number } {
   return { w: Math.round(text.length * 6.4 + 14), h: 20 };
 }
 
-/**
- * Point on the bezier edge React Flow draws between a bottom source handle and a top target
- * handle (same control points as `getBezierPath`, curvature 0.25).
- */
 export function bezierPoint(source: Point, target: Point, t: number, curvature = 0.25): Point {
   const offset = (distance: number) => (distance >= 0 ? 0.5 * distance : curvature * 25 * Math.sqrt(-distance));
   const c1 = { x: source.x, y: source.y + offset(target.y - source.y) };
@@ -412,7 +371,6 @@ export function bezierPoint(source: Point, target: Point, t: number, curvature =
   return { x: a * source.x + b * c1.x + c * c2.x + d * target.x, y: a * source.y + b * c1.y + c * c2.y + d * target.y };
 }
 
-/** Unit normal of the curve at t (for sideways shifts). */
 function normalAt(source: Point, target: Point, t: number): Point {
   const p1 = bezierPoint(source, target, Math.max(0, t - 0.01));
   const p2 = bezierPoint(source, target, Math.min(1, t + 0.01));
@@ -429,14 +387,9 @@ export function labelPosition(source: Point, target: Point, placement: LabelPlac
   return { x: p.x + n.x * placement.shift, y: p.y + n.y * placement.shift };
 }
 
-/**
- * Edges going back up (a rejected gate → the work node above it) would be drawn right on top of
- * the forward edge: route them around the right side of the nodes instead, label on the side.
- * null = a normal (downward) edge.
- */
 export function loopBackPath(source: Point, target: Point): { path: string; label: Point } | null {
   if (target.y >= source.y - 10) return null;
-  const side = Math.max(source.x, target.x) + 150; // half a node card (240/2) + margin
+  const side = Math.max(source.x, target.x) + 150;
   const down = source.y + 36;
   const up = target.y - 36;
   const path = [`M ${source.x},${source.y}`, `C ${source.x},${down} ${side},${down} ${side},${source.y}`, `L ${side},${target.y}`, `C ${side},${up} ${target.x},${up} ${target.x},${target.y}`].join(
@@ -452,10 +405,6 @@ export function rectsOverlap(a: Rect, b: Rect, pad = 0): boolean {
 const T_CANDIDATES = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8];
 const SHIFT_CANDIDATES = [0, 16, -16, 30, -30];
 
-/**
- * Choose where every edge label goes: the first spot along its curve (middle first) whose box
- * touches no node card and no label placed before it. Deterministic (edge order), pure.
- */
 export function layoutEdgeLabels(graph: WorkflowGraph, opts: { withStatus?: boolean; label?: (edge: WorkflowEdge) => string | undefined } = {}): Record<string, LabelPlacement> {
   const withStatus = opts.withStatus ?? false;
   const kinds = new Map(graph.nodes.map((n) => [n.id, n.kind]));

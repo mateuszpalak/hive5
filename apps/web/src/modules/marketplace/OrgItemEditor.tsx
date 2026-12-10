@@ -23,7 +23,6 @@ export interface EditorState {
   icon: string;
   appliesTo: string;
   content: string;
-  /** channel-template fields (strings as typed in the form) */
   tpl: TemplateFields;
 }
 
@@ -32,7 +31,6 @@ export interface TemplateFields {
   visibility: 'public' | 'private';
   namePattern: string;
   topic: string;
-  /** one per line: `key: Label`, `*` = required, `= value` = default */
   variables: string;
   agents: string;
   workflows: string;
@@ -56,7 +54,6 @@ const EMPTY_TPL: TemplateFields = {
 
 type TemplateVariableInput = NonNullable<OrgItemInput['channelTemplate']>['variables'][number];
 
-/** `severity: Severity * = SEV-2` → variable; invalid lines are reported by line number. */
 export function parseVariableLines(text: string): { variables: TemplateVariableInput[]; invalid: number[] } {
   const variables: TemplateVariableInput[] = [];
   const invalid: number[] = [];
@@ -142,7 +139,6 @@ const splitList = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/** Validation shared by the form (mirrors the server rules; the server is the source of truth). */
 export type EditorErrors = Partial<Record<keyof EditorState | `tpl.${keyof TemplateFields}`, string>>;
 
 export function validateEditor(kind: EditableKind, s: EditorState): EditorErrors {
@@ -190,14 +186,12 @@ export function toInput(kind: EditableKind, s: EditorState): OrgItemInput {
   };
 }
 
-/** /marketplace/create/$kind */
 export function CreateOrgItemPage() {
   const { kind } = useParams({ strict: false }) as { kind: string };
   if (!isEditableKind(kind)) return <EmptyState className="h-full" title={tr('thisItemKindHasNo')} />;
   return <Editor key={`new-${kind}`} kind={kind} />;
 }
 
-/** /marketplace/edit/$id */
 export function EditOrgItemPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const q = useOrgItem(id);
@@ -229,7 +223,6 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
   const dirty = useMemo(() => JSON.stringify(state) !== JSON.stringify(initialEditorState(kind, item)), [state, kind, item]);
   const set = <K extends keyof EditorState>(key: K, value: EditorState[K]) => setState((s) => ({ ...s, [key]: value }));
   const meta = KIND_META[kind];
-  // D63: leaving with unsaved changes asks first
   const guard = useLeaveGuard(!readOnly && canEdit && dirty);
   const leave = () => void navigate({ to: '/marketplace', search: { tab: 'mine' } });
 
@@ -498,7 +491,6 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
   );
 }
 
-/** Channel-template part of the editor (PLAN §15.1 p.10). */
 function TemplateFieldsForm({ tpl, errors, onChange }: { tpl: TemplateFields; errors: EditorErrors; onChange: (tpl: TemplateFields) => void }) {
   const set = <K extends keyof TemplateFields>(key: K, value: TemplateFields[K]) => onChange({ ...tpl, [key]: value });
   return (

@@ -7,7 +7,6 @@ import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
 
-/** UI labels of the search modes. */
 export const MODE_LABEL: Readonly<Record<SearchMode, string>> = lazyRecord(['hybrid', 'fulltext', 'semantic'], (k) => t(`mode.${k}`));
 
 export const MODE_HINT: Readonly<Record<SearchMode, string>> = lazyRecord(['hybrid', 'fulltext', 'semantic'], (k) => t(`mode.${k}.hint`));
@@ -22,13 +21,11 @@ export function parseMode(v: string | undefined): SearchMode | undefined {
   return SEARCH_MODES.includes(v as SearchMode) ? (v as SearchMode) : undefined;
 }
 
-/** 0..100 % of indexed sources */
 export function indexProgress(s: Pick<SemanticStatus, 'indexed' | 'total'>): number {
   if (s.total <= 0) return 100;
   return Math.max(0, Math.min(100, Math.round((s.indexed / s.total) * 100)));
 }
 
-/** Search mode picker shown next to the search box ('' = organization default). */
 export function SearchModeSelect({
   value,
   onChange,
@@ -59,7 +56,6 @@ export function SearchModeSelect({
   );
 }
 
-/** Which retrievers found a hit ("words" / "meaning"). */
 export function MatchBadges({ matchedBy, score }: { matchedBy: SearchRetriever[] | undefined; score?: number | undefined }) {
   if (!matchedBy?.length) return null;
   const title = score !== undefined ? t('relevance', { value: Math.round(score * 100) }) : undefined;
@@ -79,7 +75,6 @@ export function MatchBadges({ matchedBy, score }: { matchedBy: SearchRetriever[]
   );
 }
 
-/** Small line above the results: which mode answered and why semantic was not used. */
 export function SearchModeNote({ mode, fallback }: { mode: SearchMode; fallback: SemanticFallback | null }) {
   if (fallback) return <span className="text-warning">{FALLBACK_TEXT[fallback]}</span>;
   return <span>{t('modeLine', { mode: MODE_LABEL[mode].toLowerCase() })}</span>;

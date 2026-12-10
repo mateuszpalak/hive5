@@ -3,8 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { OrcaHandoff, OrcaHandoffOptions, OrcaHandoffsResponse } from '@hive/contracts';
 
-/** PLQ-546 (D54): "Open in Orca" on a task: gated by the feature, the billing note, the dialog and its request (tests run in Polish). */
-
 const h = vi.hoisted(() => {
   const state = { orca: true, capability: true as boolean | null };
   const features = () => [{ id: 'orca', name: 'Orca integration', description: '', platforms: ['web', 'desktop'], default: false, orgEnabled: true, userEnabled: state.orca, enabled: state.orca }];

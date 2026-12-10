@@ -10,7 +10,6 @@ const OFF = '';
 const AUTO = 'auto';
 const SEP = '/';
 
-/** select value of one reviewer spec: '' (off), 'auto' or `<provider>/<model>` */
 export function reviewerValue(spec: ReviewerSpec | null | undefined): string {
   if (!spec) return OFF;
   if (spec.kind === 'different_from_author') return AUTO;
@@ -26,13 +25,6 @@ export function reviewerFromValue(value: string): ReviewerSpec | null {
   return model ? { kind: 'model', provider, model } : { kind: 'model', provider };
 }
 
-/**
- * PLQ-540 / PLQ-541 (D52): the models this agent reviews code with, up to 3. "Different from the
- * author" picks another provider, then another model, then the same model (with a notice);
- * providers at 95 % of the payer's limit or without an account are skipped. A concrete model never
- * falls back. With several reviewers a workflow review step starts one run per reviewer and merges
- * the findings; each run costs about as much as one review.
- */
 export function ReviewModelField({ providers, value, onChange }: { providers: ProviderInfo[]; value: ReviewerSpec[] | null; onChange: (v: ReviewerSpec[] | null) => void }) {
   const list = value ?? [];
   const rows = list.length ? list : [null];

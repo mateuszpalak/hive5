@@ -1,9 +1,3 @@
-//! Local IPC transport (docs/HIVE5-CORE.md §2): a unix socket on Linux/macOS, a named pipe on
-//! Windows. The daemon endpoint keeps its `socket` path in the configuration; on Windows it is
-//! mapped to a pipe name (`\\.\pipe\hive5-core-<hash of the path>`, or used as-is when it already
-//! is a pipe name). Pipes are created with a DACL that admits only the owner (the user running
-//! the daemon) and SYSTEM, and reject remote clients.
-
 use std::io;
 use std::path::Path;
 use std::pin::Pin;
@@ -13,7 +7,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 pub type BoxRead = Pin<Box<dyn AsyncRead + Send>>;
 pub type BoxWrite = Pin<Box<dyn AsyncWrite + Send>>;
 
-/// Pipe name of a daemon endpoint (Windows naming; pure, usable in tests on every OS).
 pub fn pipe_name(endpoint: &Path) -> String {
     let raw = endpoint.to_string_lossy();
     if raw.starts_with(r"\\.\pipe\") {
@@ -25,7 +18,6 @@ pub fn pipe_name(endpoint: &Path) -> String {
     format!(r"\\.\pipe\hive5-core-{hex}")
 }
 
-/// Connect to a daemon / permission endpoint and split the stream.
 pub async fn connect(endpoint: &Path) -> io::Result<(BoxRead, BoxWrite)> {
     #[cfg(unix)]
     {
@@ -53,7 +45,6 @@ pub mod windows {
 
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, PipeMode, ServerOptions};
 
-    /// ERROR_PIPE_BUSY: every instance is in use; wait and retry
     const ERROR_PIPE_BUSY: i32 = 231;
 
     pub async fn open_client(name: &str) -> io::Result<NamedPipeClient> {
@@ -67,7 +58,6 @@ pub mod windows {
         Err(io::Error::new(io::ErrorKind::TimedOut, "the Hive5 Core pipe is busy"))
     }
 
-    /// Owner-only security descriptor (SDDL: protected DACL, generic-all for OWNER RIGHTS and SYSTEM).
     struct OwnerOnly {
         descriptor: windows_sys::Win32::Security::PSECURITY_DESCRIPTOR,
     }
@@ -106,7 +96,6 @@ pub mod windows {
         }
     }
 
-    /// Accept loop of a named pipe: one server instance waits for the next client at all times.
     pub struct PipeListener {
         name: String,
         security: OwnerOnly,
@@ -114,7 +103,6 @@ pub mod windows {
     }
 
     impl PipeListener {
-        /// Create the first instance (`first_pipe_instance` refuses a name someone else owns).
         pub fn bind(name: &str) -> io::Result<Self> {
             let security = OwnerOnly::new()?;
             let mut options = ServerOptions::new();
@@ -141,7 +129,6 @@ mod windows_tests {
     async fn named_pipe_roundtrip_and_single_owner() {
         let name = format!(r"\\.\pipe\hive5-core-test-{}", std::process::id());
         let mut listener = super::windows::PipeListener::bind(&name).unwrap();
-        // a second daemon cannot take over the name (first_pipe_instance)
         assert!(super::windows::PipeListener::bind(&name).is_err());
         let server = tokio::spawn(async move {
             let pipe = listener.accept().await.unwrap();
@@ -169,7 +156,6 @@ mod tests {
         assert_eq!(pipe_name(Path::new(r"\\.\pipe\custom")), r"\\.\pipe\custom");
         let a = pipe_name(Path::new(r"C:\Users\Ala\AppData\Local\hive5-core\run\hive5-core.sock"));
         assert!(a.starts_with(r"\\.\pipe\hive5-core-") && a.len() == r"\\.\pipe\hive5-core-".len() + 16, "{a}");
-        // case-insensitive paths map to the same pipe
         assert_eq!(a, pipe_name(Path::new(r"c:\users\ala\appdata\local\hive5-core\run\hive5-core.sock")));
     }
 }

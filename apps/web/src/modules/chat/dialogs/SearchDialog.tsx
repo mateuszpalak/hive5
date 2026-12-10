@@ -41,11 +41,6 @@ function resultsLabel(n: number): string {
   return tr('search.results', { count: n });
 }
 
-/**
- * Full-text search over all readable conversations. Operators (`from:@ala in:#dev has:link
- * after:7d "fraza" -bez`) turn into removable chips with autocomplete; the "Filters" menu adds them
- * without knowing the syntax.
- */
 export function SearchDialog({ open, onClose, channelId, channelLabel }: { open: boolean; onClose: () => void; channelId?: Id; channelLabel?: string }) {
   const { org, user } = useSession();
   const navigate = useNavigate();
@@ -67,7 +62,6 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
     setDismissed(false);
   }, [s.text, operatorTyping]);
 
-  // Esc closes the autocomplete first (the dialog listens in the capture phase on document)
   const showRef = useRef(showSuggestions);
   showRef.current = showSuggestions;
   useEffect(() => {
@@ -347,8 +341,6 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
   );
 }
 
-/** Empty field: what can be typed; each row types its operator into the field. */
-/** PLQ-633: a hit's author with their photo (a person) or plush face (an agent), not only initials */
 function AuthorAvatar({ author, name, directory }: { author: Actor; name: string; directory: Directory | undefined }) {
   if (author.kind === 'agent') {
     const a = directory?.agents.find((x) => x.id === author.id);

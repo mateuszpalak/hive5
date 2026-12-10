@@ -1,7 +1,3 @@
-//! Agent sessions: one long-lived `claude -p --input-format stream-json` process per session,
-//! driven by an actor task (docs/HIVE5-CORE.md §6). The actor owns the process and the turn
-//! state; the daemon holds the shared session state (status, approvals).
-
 pub mod codex;
 pub mod codex_events;
 pub mod input;
@@ -39,10 +35,8 @@ const LONG_PROMPT: usize = 64 * 1024;
 const INTERRUPT_SIGINT_AFTER: Duration = Duration::from_secs(5);
 const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(15);
 const KILL_GRACE: Duration = Duration::from_secs(5);
-/// seccomp profile of Claude sessions under bwrap (§9.8): no mounts, no nested sandbox
 const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Strict;
 
-/// `AgentSessionSpec.provider` of Codex sessions (absent / `claude` = Claude Code CLI)
 pub const PROVIDER_CODEX: &str = "codex";
 
 enum Cmd {
@@ -53,7 +47,6 @@ enum Cmd {
     Suspend { reply: oneshot::Sender<()> },
 }
 
-/// Handle to a session's actor.
 #[derive(Clone)]
 pub struct AgentHandle {
     tx: mpsc::UnboundedSender<Cmd>,
@@ -116,17 +109,12 @@ struct Turn {
     sigint_sent: bool,
     usage: Option<TokenUsage>,
     last: Option<CliResult>,
-    /// the turn's input, sent again when the CLI could not resume the session (PLQ-622)
     content: Vec<serde_json::Value>,
-    /// already started over in a new session once
     fresh_retry: bool,
 }
 
-/// What the Claude CLI prints when `--resume` names a session it does not have (another device or
-/// account, an expired or deleted session); the process exits before it answers.
 const RESUME_MISSING: &str = "No conversation found with session ID";
 
-/// PLQ-622: the CLI exited because the session to resume is not there.
 fn resume_missing(stderr_tail: &str) -> bool {
     stderr_tail.contains(RESUME_MISSING)
 }
@@ -134,11 +122,8 @@ fn resume_missing(stderr_tail: &str) -> bool {
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Stopping {
     No,
-    /// idle timeout: exit → lifecycle suspended
     Idle,
-    /// daemon shutdown: keep state as is for recovery
     Shutdown,
-    /// session.kill
     Kill,
 }
 
@@ -159,16 +144,11 @@ struct Actor {
     stderr: Arc<Mutex<VecDeque<u8>>>,
     permission_socket: PathBuf,
     permission_task: Option<tokio::task::JoinHandle<()>>,
-    /// queued message to start as the next turn (set when a turn finishes)
     pending_start: Option<QueuedSend>,
-    /// the running process was started with `--resume` (PLQ-622)
     resumed: bool,
 }
 
-/// Create the runtime of an agent session: permission socket + actor. With `spawn_now` the
-/// claude process is started before returning (spawn errors are returned).
 pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
-    // PLQ-427: Codex sessions are driven through `codex app-server` (§6.7)
     let provider = s.lock().private.agent_spec.as_ref().and_then(|a| a.provider.clone());
     if provider.as_deref() == Some(PROVIDER_CODEX) {
         return codex::create(d, s, spawn_now).await;
@@ -212,7 +192,6 @@ pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResu
     Ok(AgentHandle { tx })
 }
 
-/// After a daemon crash an orphaned claude may still run: terminate it when it is clearly ours.
 pub fn kill_stale_process(pid: u32) {
     #[cfg(target_os = "linux")]
     {
@@ -494,7 +473,6 @@ impl Actor {
         let ok = stdin.write_all(line.as_bytes()).await.is_ok() && stdin.flush().await.is_ok();
         if !ok {
             tracing::warn!(session = %self.s.id, "writing to claude stdin failed");
-            // the exit message follows from the waiter
         }
     }
 
@@ -550,7 +528,6 @@ impl Actor {
         self.stop_process(signal);
     }
 
-    /// Close stdin and signal the process group; KILL after the grace period.
     fn stop_process(&mut self, signal: &str) {
         if let Some(p) = self.proc.as_mut() {
             p.stdin = None;
@@ -607,7 +584,6 @@ impl Actor {
         if interrupted {
             self.finish_turn("cancelled", None, Some("Cancelled".into()));
         } else if pending_steers {
-            // steered messages arrived after the CLI finished this step: it continues with them
         } else if res.ok {
             self.finish_turn("succeeded", res.result.clone(), None);
         } else {
@@ -670,13 +646,6 @@ impl Actor {
         }
     }
 
-    /**
-     * PLQ-622: the CLI could not resume the session (`--resume` named one this device or account
-     * does not have, or one that expired) and exited before it answered. Like Codex
-     * (`thread/resume`), the turn goes on in a new session: the session id is forgotten, the CLI
-     * starts without `--resume` and gets the same input, once per turn. The new session id reaches
-     * the server as usual (`agent.claude_session`, `agent.turn.finished`). False: not that case.
-     */
     async fn start_fresh_after_missing_resume(&mut self) -> bool {
         let resumed = std::mem::replace(&mut self.resumed, false);
         let Some(t) = self.turn.as_ref() else { return false };
@@ -715,7 +684,6 @@ impl Actor {
         true
     }
 
-    /// End the running turn, then start the next queued message (or settle the status).
     fn finish_turn(&mut self, status: &str, result: Option<String>, error: Option<String>) {
         let Some(t) = self.turn.take() else { return };
         self.d.refresh_config_dir(&self.s);
@@ -781,10 +749,8 @@ impl Actor {
         };
         isolation::require_dropped_uid(&self.d.caps, &plan, crate::types::SessionKind::Agent)?;
         let program = self.d.cfg.claude_program();
-        // the daemon's own PATH chooses the binary (never the client's request env)
         let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str))
             .ok_or_else(|| RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Claude Code CLI (claude) not found: install it"))?;
-        // files the session process reads: its exchange dir (run-as) or the session dir
         let dir = self.d.exchange_dir(&self.s);
         let write_shared = |path: &Path, bytes: &[u8]| -> RpcResult<()> {
             let mode = if plan.uid.is_some() { 0o640 } else { 0o600 };
@@ -845,8 +811,6 @@ impl Actor {
         for d in spec.plugin_dirs.iter().flatten() {
             args.extend(["--plugin-dir".into(), d.clone()]);
         }
-        // guard hooks (Hive5 PLAN §15.1 p.4): command hooks of a flag settings file, loaded even
-        // with `--setting-sources ""`, so repository settings stay off
         if let Some(g) = spec.guards.as_ref().filter(|g| crate::hook::active(g)) {
             let files =
                 crate::hook::HookFiles { config: dir.join("guards.json"), state: dir.join("hooks").join("state.json"), settings: dir.join("settings.json") };
@@ -873,8 +837,6 @@ impl Actor {
         let mut binds = vec![dir.clone()];
         if let Some(sock_dir) = self.permission_socket.parent().filter(|p| !dir.starts_with(p) && *p != dir.as_path()) {
             if plan.seatbelt.is_some() {
-                // Seatbelt rules take single paths: only this session's socket, not the shared
-                // short-socket dir that also holds other sessions' sockets (§9.10)
                 binds.push(self.permission_socket.clone());
             } else {
                 binds.push(sock_dir.to_path_buf());
@@ -883,17 +845,14 @@ impl Actor {
         if let Some(c) = &spec.claude_config_dir {
             binds.push(PathBuf::from(c));
         } else if let Some(home) = env.get("HOME") {
-            // the CLI's own login lives in ~/.claude / ~/.claude.json
             for p in [".claude", ".claude.json", ".config/claude"] {
                 binds.push(PathBuf::from(home).join(p));
             }
         }
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
         let mut helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
-        // Seatbelt (§9.10): Claude Code keeps its login in the macOS login keychain
         helpers.keychain = true;
         let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);
-        // cgroup v2 limits (§9.5): a scope wrapper or the session cgroup to join before exec
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;
 
@@ -910,7 +869,6 @@ impl Actor {
         #[cfg(unix)]
         {
             cmd.process_group(0);
-            // before apply_pre_exec: the uid switch would take the right to join away
             crate::cgroup::join_pre_exec(&mut cmd, cg.procs.as_deref());
             isolation::apply_pre_exec(&mut cmd, &plan);
         }
@@ -1021,8 +979,6 @@ async fn sleep_until_opt(at: Option<Instant>) {
     }
 }
 
-/// `<session dir>/hooks`: the only place the session's hook process writes (its guard state).
-/// With a separate uid the dir belongs to that uid (mode 0700); the config next to it does not.
 fn prepare_hooks_dir(dir: &Path, uid: Option<u32>) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     #[cfg(unix)]

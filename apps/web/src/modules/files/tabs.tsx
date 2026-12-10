@@ -13,7 +13,6 @@ const tab = (id: FilesTab, icon: ReactNode) => ({
   },
 });
 
-/** The file types: tabs of the Files screen (D59), `?kind=` (default: all). */
 export const FILE_TABS: { id: FilesTab; readonly label: string; icon: ReactNode }[] = [
   tab('all', <Files />),
   tab('image', <FileImage />),
@@ -22,7 +21,6 @@ export const FILE_TABS: { id: FilesTab; readonly label: string; icon: ReactNode 
   tab('other', <File />),
 ];
 
-/** The list's type filter: `?kind=image|document|media|other` (default: all). */
 export function validateFilesSearch(search: Record<string, unknown>): { kind?: FileKindFilter } {
   const kind = FILE_TABS.find((t) => t.id !== 'all' && t.id === search['kind'])?.id;
   return kind && kind !== 'all' ? { kind } : {};

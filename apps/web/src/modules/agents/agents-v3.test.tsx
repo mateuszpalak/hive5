@@ -9,8 +9,6 @@ import { setLocalePreference } from '@/lib/i18n';
 import { formatCost, formatTotals } from './format';
 import { DailyBars } from './UsagePanel';
 
-/** PLAN §15.1 p.3c, p.4, p.8, p.13: web side. */
-
 let n = 0;
 const row = (extra: Partial<AgentActivityRow>): AgentActivityRow => ({
   id: `r${n++}`,
@@ -83,7 +81,6 @@ describe('readable activity', () => {
         ]}
       />,
     );
-    // PLQ-490: verbs in the active language (tests run in Polish)
     expect(screen.getByText('Edytował')).toBeTruthy();
     expect(screen.getByText('+12')).toBeTruthy();
     expect(screen.getByText('−3')).toBeTruthy();

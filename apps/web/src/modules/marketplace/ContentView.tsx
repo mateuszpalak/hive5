@@ -11,7 +11,6 @@ import { marketplaceMessages } from './messages';
 
 const { t: tr } = marketplaceMessages;
 
-/** Strip YAML frontmatter from SKILL.md. */
 export function stripFrontmatter(text: string): { meta: Record<string, string>; body: string } {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   if (!m) return { meta: {}, body: text };
@@ -23,7 +22,6 @@ export function stripFrontmatter(text: string): { meta: Record<string, string>; 
   return { meta, body: text.slice(m[0].length) };
 }
 
-/** Parse catalog JSON shown in the Marketplace; invalid JSON or an unexpected shape is `null`. */
 export function parseCatalogJson<S extends z.ZodType>(text: string, schema: S): z.output<S> | null {
   let raw: unknown;
   try {
@@ -35,7 +33,6 @@ export function parseCatalogJson<S extends z.ZodType>(text: string, schema: S): 
   return parsed.success ? parsed.data : null;
 }
 
-/** The part of a catalog `workflow.json` the step list shows. */
 const workflowPreviewSchema = z.object({
   nodes: z.array(
     z.object({
@@ -48,14 +45,12 @@ const workflowPreviewSchema = z.object({
   edges: z.array(z.object({ source: z.string(), target: z.string(), condition: z.string().optional(), label: z.string().optional() })),
 });
 
-/** The part of a catalog `automation.json` the summary shows. */
 const automationPreviewSchema = z.object({
   trigger: z.looseObject({ kind: z.string() }),
   actions: z.array(z.looseObject({ kind: z.string() })),
   settings: z.array(z.object({ key: z.string(), label: z.string().optional(), required: z.boolean().optional() })).optional(),
 });
 
-/** The tool lists of an app / provider manifest section; a list of the wrong shape is left out. */
 const appSectionSchema = z.object({
   tools: z.array(z.string()).optional().catch(undefined),
   actions: z.array(z.string()).optional().catch(undefined),
@@ -66,7 +61,6 @@ const appSectionSchema = z.object({
     .catch(undefined),
 });
 
-/** The agent manifest fields the summary shows; a field of the wrong type is left out. */
 const agentSectionSchema = z.object({
   role: z.string().optional().catch(undefined),
   persona: z.string().optional().catch(undefined),
@@ -96,7 +90,6 @@ const NODE_META: Record<string, { readonly label: string; readonly icon: ReactNo
 
 const APPROVERS: Readonly<Record<string, string>> = lazyRecord(['project_admins', 'org_admins', 'task_assignee', 'workflow_starter'] as const, (k) => tr(`approvers.${k}`));
 
-/** a grouped list of facts (D69): one faint well, rows split by hairlines, the term muted on the left */
 function Details({ children }: { children: ReactNode }) {
   return <dl className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill text-sm">{children}</dl>;
 }
@@ -110,7 +103,6 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
-/** one row of a step / action list: a 32 px icon slot (like `ListRow`), then the text */
 const STEP_ROW = 'flex gap-3 px-4 py-2.5';
 const STEP_ICON = 'grid size-8 shrink-0 place-items-center [&>svg]:size-4';
 
@@ -120,7 +112,6 @@ export function WorkflowSteps({ json }: { json: string }) {
   const nodes = [...graph.nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.data.label ?? id;
   return (
-    // the steps are one grouped list (D69, like a run's steps): the kind's icon in its colour, the kind as a chip
     <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
       {nodes.map((n) => {
         const meta = NODE_META[n.type] ?? NODE_META['action']!;
@@ -171,7 +162,6 @@ export function AutomationSummary({ json }: { json: string }) {
         ? `Webhook ${String(t['source'])}: ${String(t['event'])}`
         : tr('event', { event: String(t['event']) });
   return (
-    // the trigger, then the actions, as one grouped list (D69): no card around the trigger
     <div className="space-y-3">
       <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
         <li className={cn(STEP_ROW, 'items-center')}>
@@ -236,7 +226,6 @@ function AppSummary({ item }: { item: CatalogItemDetail }) {
           ))}
         </Details>
       )}
-      {/* D15: a caution is text with its icon, not a coloured line */}
       {item.codeAvailable === false && item.installable && (
         <p className="flex items-start gap-2 text-sm text-muted">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -261,7 +250,6 @@ function AgentSummary({ item }: { item: CatalogItemDetail }) {
   );
 }
 
-/** Summary of a channel template: what the channel gets (type, TTL, agents, pins, variables). */
 export function ChannelTemplateSummary({ item }: { item: CatalogItemDetail }) {
   const parsed = channelTemplateSpecSchema.safeParse(item.manifest['channelTemplate']);
   if (!parsed.success) return null;
@@ -292,7 +280,6 @@ export function ChannelTemplateSummary({ item }: { item: CatalogItemDetail }) {
   );
 }
 
-/** "Opis" tab of the detail page: the facts as grouped lists, the item's own text as prose under them. */
 export function ContentView({ item }: { item: CatalogItemDetail }) {
   const content = item.content;
   switch (item.kind) {
@@ -333,7 +320,6 @@ export function ContentView({ item }: { item: CatalogItemDetail }) {
       return (
         <div className="space-y-6">
           {meta['description'] && (
-            // a quiet well (D69), not a honey-tinted box: honey stays for the brand
             <div className="rounded-xl bg-fill px-4 py-3 text-sm">
               <p className="text-xs text-muted">{tr('whenTheAgentUsesThis')}</p>
               <p className="mt-1 text-pretty">{meta['description']}</p>

@@ -8,25 +8,15 @@ const { t: tr } = chatComponentMessages;
 export interface MessageActionsSheetProps {
   open: boolean;
   onClose: () => void;
-  /** who wrote it and the start of the text, so the sheet says which message it is about */
   summary: string;
-  /** quick reactions in the first row (empty: the person cannot react) */
   quickReactions: string[];
-  /** the whole emoji set behind "Add reaction" */
   allReactions: string[];
-  /** emojis I already reacted with (shown pressed) */
   mine: string[];
   onReact: (emoji: string) => void;
-  /** controls before the reactions (the private 👍 / 👎 on an agent reply) */
   lead?: ReactNode;
   items: MenuItem[];
 }
 
-/**
- * The message's reactions and actions on touch screens, where there is no hover toolbar: a sheet
- * from the bottom edge (the `Dialog` sheet), opened by a long press or the "Message actions"
- * button that screen readers and keyboards reach.
- */
 export function MessageActionsSheet({ open, onClose, summary, quickReactions, allReactions, mine, onReact, lead, items }: MessageActionsSheetProps) {
   const [all, setAll] = useState(false);
   const close = () => {
@@ -97,7 +87,6 @@ export function MessageActionsSheet({ open, onClose, summary, quickReactions, al
                 disabled={it.disabled}
                 onClick={() => {
                   close();
-                  // after the sheet gave focus back, so an editor or a dialog the action opens keeps it
                   setTimeout(it.onSelect, 0);
                 }}
                 className={cn(

@@ -8,13 +8,6 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import * as repo from '../repo.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
 
-/**
- * PLQ-427 end to end on the server (SDK runtime): the real plugins/codex/0.1.0 driving a scripted
- * fake `codex app-server` (plugins/codex/test/fake-codex.mjs). Proves: account status, a Codex
- * agent next to Claude, a command approval through the Hive5 approval card (never auto-approved),
- * the reply and the usage accounting.
- */
-
 const REPO = resolve(import.meta.dirname, '../../../../../..');
 const FAKE = join(REPO, 'plugins/codex/test/fake-codex.mjs');
 
@@ -28,7 +21,6 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
   return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
 }
 
-/** the fake reads its scenario from the user's CODEX_HOME (the plugin gives Codex a clean env) */
 async function fakeScenario(userId: string, scenario: string): Promise<void> {
   const home = join(t.config.dataDir, 'users', userId, 'codex');
   await mkdir(home, { recursive: true });
@@ -36,7 +28,6 @@ async function fakeScenario(userId: string, scenario: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  // inside the checkout (git-ignored data/): the copied plugin resolves @hive/* and zod from node_modules
   await mkdir(join(REPO, 'data'), { recursive: true });
   pluginsDir = await mkdtemp(join(REPO, 'data', 'test-plugins-'));
   const fakeClaude = await writeFakePlugins();
@@ -84,7 +75,6 @@ describe('Codex provider (PLQ-427)', () => {
     const pending = await api<{ approvals: AgentApproval[] }>('GET', '/api/agents/approvals', member.token);
     const card = pending.body.approvals.find((a) => a.id === requested.approval.id)!;
     expect(card).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: rm -rf build' });
-    // the risk chips apply to Codex commands unchanged (rm -rf → irreversible)
     expect(approvalRisk({ kind: 'tool', tool: card.tool, input: card.input }).traits).toContain('irreversible');
 
     expect((await api('POST', `/api/agents/approvals/${card.id}`, member.token, { decision: 'approve' })).status).toBe(200);
@@ -141,14 +131,12 @@ describe('Codex provider (PLQ-427)', () => {
     const agents = t.services.agents as unknown as AgentsService;
     const handle = await agents.runAgent(agent.id, { prompt: 'Review this', actingUserId: member.user.id, provider: 'codex' });
     expect(handle).toMatchObject({ provider: 'codex', model: 'default' });
-    // the reply comes from the fake `codex app-server`, not from the Claude plugin
     expect(await handle.done).toMatchObject({ status: 'succeeded', result: expect.stringContaining('Codex says:') });
     await t.bus.idle();
     const [row] = await t.db<{ provider: string; model: string | null }[]>`SELECT provider, model FROM agent_runs WHERE id = ${handle.runId}`;
     expect(row).toEqual({ provider: 'codex', model: 'default' });
     const [usage] = await t.db<{ provider: string }[]>`SELECT provider FROM agent_turn_usage WHERE run_id = ${handle.runId}`;
     expect(usage?.provider).toBe('codex');
-    // the agent's own settings are untouched
     expect((await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, member.token)).body.agent).toMatchObject({ provider: 'claude', model: 'sonnet' });
   });
 
@@ -194,7 +182,6 @@ describe('Codex provider (PLQ-427)', () => {
     const reviewerAgent = async (name: string, reviewModels: unknown) =>
       (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name, provider: 'claude', model: 'sonnet', permissions: 'read_only', reviewModels })).body.agent;
     const agents = () => t.services.agents as unknown as AgentsService;
-    // the fake Claude plugin reads its account state from here (connected by default)
     beforeAll(() => void fakeState());
 
     it('stores the agent setting and refuses a concrete reviewer the provider does not have', async () => {
@@ -202,7 +189,6 @@ describe('Codex provider (PLQ-427)', () => {
       expect(agent.reviewModels).toEqual([{ kind: 'different_from_author' }]);
       const bad = await api('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'model', provider: 'codex', model: 'opus' }] });
       expect(bad.status).toBe(400);
-      // PLQ-541: up to 3 reviewers
       const two = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: [{ kind: 'different_from_author' }, { kind: 'model', provider: 'codex' }] });
       expect(two.body.agent.reviewModels).toHaveLength(2);
       const four = await api('PATCH', `/api/agents/${agent.id}`, member.token, { reviewModels: new Array(4).fill({ kind: 'different_from_author' }) });

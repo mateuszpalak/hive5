@@ -37,12 +37,10 @@ const QUICK_KEYS: { key: QuickKey; label: string; icon?: React.ReactNode }[] = [
   { key: 'tab', label: 'Tab' },
 ];
 
-/** shared across views: output that came before its attach request answered */
 const early = new EarlyOutput();
 
 const BASE_FONT = 13;
 
-/** a phone (coarse pointer) or a narrow window, kept up to date */
 function usePhoneLike(): boolean {
   const query = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY) : null;
   const [phone, setPhone] = useState(query?.matches ?? false);
@@ -51,20 +49,13 @@ function usePhoneLike(): boolean {
     const on = () => setPhone(query.matches);
     query.addEventListener('change', on);
     return () => query.removeEventListener('change', on);
-    // the query string is constant
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return phone;
 }
 
-/** the smallest font the terminal is drawn with; narrower still is done by scaling the drawing */
 const MIN_FONT = 6;
 
-/**
- * Show all `cols` × `rows` cells of the pane within the element's width: a smaller font, and when
- * even that is too wide (a 200-column pane on a phone), the drawing scaled down, no horizontal
- * scroll, the pane itself untouched.
- */
 function fitToWidth(t: Terminal, el: HTMLElement, cols: number, rows: number): void {
   el.style.transform = '';
   t.options.fontSize = fitFontSize(el.clientWidth, cols, BASE_FONT, MIN_FONT);
@@ -81,17 +72,9 @@ function unfit(t: Terminal, el: HTMLElement): void {
   t.options.fontSize = BASE_FONT;
 }
 
-/**
- * Live terminal of a herdr session (PLQ-470), through the owner's server and the device: herdr
- * core streams the pane, the herdr TUI is polled. Starts as "View only"; "Take control"
- * sends what the person types (and the quick keys) to the agent's own TUI; Hive5 never answers
- * for them.
- */
-/** what a tool other than herdr says in the live view (PLQ-547: Rex); herdr's own text otherwise */
 export interface LiveTexts {
   connecting: string;
   hintControl: (agent: string) => string;
-  /** the pane keeps the tool's size (a polled screen; no "fit" switch on a phone) */
   size: string;
   end: Partial<Record<LocalLiveEndReason, string>>;
 }
@@ -103,7 +86,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
   const view = useRef<LocalLiveAttachResponse | null>(null);
   const queue = useRef<InputQueue | null>(null);
   const [state, setState] = useState<State>({ kind: 'connecting', mode: 'observe' });
-  // D38: on a phone the pane keeps its size and the view scales to fit, unless the person opts in
   const phone = usePhoneLike();
   const [resizeOnPhone, setResizeOnPhone] = useState(readResizeOnPhone);
   const sizing = useRef<LiveSizing>(liveSizing(phone, resizeOnPhone));
@@ -116,10 +98,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
     if (v) await herdrLiveApi.close(deviceId, v.attachId).catch(() => {});
   }, [deviceId]);
 
-  /**
-   * A view that follows its size (desktop control) fits the element; otherwise the terminal shows
-   * exactly the pane's cells, scaled to the screen's width on a phone.
-   */
   const applySize = useCallback((v: LocalLiveAttachResponse) => {
     const t = term.current;
     const el = host.current;
@@ -139,7 +117,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
     }
   }, []);
 
-  /** bumped by every attach and unmount: an answer for an older attempt is closed, not shown */
   const attempt = useRef(0);
 
   const attach = useCallback(
@@ -151,7 +128,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
       await close();
       if (mine !== attempt.current || term.current !== t) return;
       const keepSize = mode === 'control' && sizing.current.keepSize;
-      // a view that will size the pane measures itself at the normal font first
       if (mode === 'control' && !keepSize && host.current) unfit(t, host.current);
       fit.current?.fit();
       try {
@@ -211,7 +187,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
     const ro = new ResizeObserver(() => {
       const v = view.current;
       if (!v) return;
-      // a fixed-size pane only rescales (never resized from here)
       if (!(v.mode === 'control' && v.resizable)) {
         if (sizing.current.fitWidth && v.cols && v.rows) fitToWidth(t, el, v.cols, v.rows);
         return;
@@ -228,7 +203,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
       const v = view.current;
       if (v) void herdrLiveApi.keepalive(deviceId, v.attachId).catch(() => {});
     }, KEEPALIVE_MS);
-    // closing the tab ends the view at once (otherwise its lease runs out after a minute)
     const onHide = () => {
       const v = view.current;
       if (v) void herdrLiveApi.close(deviceId, v.attachId, true).catch(() => {});
@@ -246,7 +220,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
       t.dispose();
       term.current = null;
     };
-    // one terminal per session
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deviceId, session.id]);
 
@@ -261,7 +234,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
     writeResizeOnPhone(on);
     setResizeOnPhone(on);
     sizing.current = liveSizing(phone, on);
-    // a control view picks the new behaviour up at once
     if (view.current?.mode === 'control') void attach('control');
     else if (view.current) applySize(view.current);
   };
@@ -314,7 +286,6 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
                 ? tr('hint.resized')
                 : ''}
       </p>
-      {/* a tool that never resizes its pane (Rex) has nothing to switch */}
       {phone && !texts && (
         <label className="flex min-h-control-md items-center gap-3 text-sm">
           <Switch checked={resizeOnPhone} onChange={toggleResizeOnPhone} label={tr('fitTerminal')} />

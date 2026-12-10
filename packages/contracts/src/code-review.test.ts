@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseReviewer, reviewerNotice, reviewerSpecsSchema, type ReviewerCandidate } from './code-review.ts';
 
-/** PLQ-540 (D52): "different from the author" and concrete reviewer choices. */
-
 const claude: ReviewerCandidate = { id: 'claude', models: ['sonnet', 'opus', 'haiku'] };
 const codex: ReviewerCandidate = { id: 'codex', models: ['default', 'gpt-6.2-sol'] };
 const agent = { provider: 'claude', model: 'sonnet' };

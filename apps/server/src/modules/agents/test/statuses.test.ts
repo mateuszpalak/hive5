@@ -6,11 +6,6 @@ import { listOpenQuestions, openQuestionsText } from '../open-questions.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * F11 (agent status lines via `set_status`) and U5 (what other agents already asked a person:
- * `list_open_questions` + the run prompt), including the DM privacy rules.
- */
-
 let t: TestApp;
 let ala: AuthTokenResponse;
 let bob: AuthTokenResponse;
@@ -41,7 +36,6 @@ async function runAndWait(token: string, agentId: string, prompt: string): Promi
 
 const chat = () => t.services.optional('chat') as ChatService;
 
-/** insert a chat message directly (no agent runner, no notifications) */
 async function message(input: { channelId: Id; author: { kind: 'user' | 'agent'; id: Id }; body: string; mentions?: { kind: 'user'; id: Id }[]; metadata?: object; at?: Date }): Promise<Id> {
   const [row] = await t.db<{ id: Id }[]>`
     INSERT INTO chat_messages (org_id, channel_id, author_kind, author_id, body, mentions, metadata, created_at)
@@ -84,22 +78,17 @@ describe('F11: agent status line (set_status)', () => {
 
     const run = await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"🔍","text":"Reviewing PR #42"}');
     expect(run.status).toBe('succeeded');
-    // set during the run, cleared when it ended
     expect(events[0]).toMatchObject({ emoji: '🔍', text: 'Reviewing PR #42', expiresAt: null, runId: run.id });
     expect(events.at(-1)).toBeNull();
-    // PLQ-607: set and cleared for the run's participants only, not the whole org
     expect(audiences.length).toBeGreaterThan(0);
     expect(audiences.every((a) => JSON.stringify(a) === JSON.stringify({ users: [ala.user.id] }))).toBe(true);
     let agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
     expect(agent.statusLine).toBeNull();
 
-    // with an expiry it survives the end of the run
     await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"⏳","text":"Waiting for CI","expiresInMinutes":30}');
     agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
     expect(agent.statusLine).toMatchObject({ emoji: '⏳', text: 'Waiting for CI' });
     expect(new Date(agent.statusLine!.expiresAt!).getTime()).toBeGreaterThan(Date.now() + 25 * 60_000);
-    // the agent list and the chat directory carry it too, for the run's participants only (PLQ-607):
-    // bob did not start the run that set it
     type Dir = { agents: { id: string; statusLine?: { text: string } | null }[] };
     const list = (await api<{ agents: AgentDetails[] }>('GET', '/api/agents', ala.token)).body.agents;
     expect(list.find((a) => a.id === reviewer.id)?.statusLine?.text).toBe('Waiting for CI');
@@ -109,12 +98,10 @@ describe('F11: agent status line (set_status)', () => {
     expect((await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, bob.token)).body.agent.statusLine ?? null).toBeNull();
     expect((await api<Dir>('GET', '/api/chat/directory', bob.token)).body.agents.find((a) => a.id === reviewer.id)?.statusLine ?? null).toBeNull();
 
-    // an expired line reads as none
     await t.db`UPDATE agents SET line_expires_at = now() - interval '1 minute' WHERE id = ${reviewer.id}`;
     agent = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${reviewer.id}`, ala.token)).body.agent;
     expect(agent.statusLine).toBeNull();
 
-    // empty text and no emoji clears it; a non-emoji "emoji" is refused
     const bad = await runAndWait(ala.token, reviewer.id, 'tool:set_status {"emoji":"abc","text":"x"}');
     expect(bad).toMatchObject({ status: 'failed' });
     expect(bad.result).toContain('emoji');
@@ -164,7 +151,6 @@ describe('U5: questions other agents already asked a person', () => {
     ).channelId;
     const hour = 60 * 60_000;
 
-    // public: a question to Ala (mention), answered by her
     const q1 = await message({
       channelId: general,
       author: { kind: 'agent', id: reviewer.id },
@@ -173,7 +159,6 @@ describe('U5: questions other agents already asked a person', () => {
       at: new Date(Date.now() - 3 * hour),
     });
     await message({ channelId: general, author: { kind: 'user', id: ala.user.id }, body: 'Yes, but after 16:00', at: new Date(Date.now() - 2 * hour) });
-    // Ala's DM with Helper: an open choice card and an open approval
     await message({
       channelId: alaDm,
       author: { kind: 'agent', id: helper.id },
@@ -200,9 +185,7 @@ describe('U5: questions other agents already asked a person', () => {
     await t.db`
       INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, status)
       VALUES (${run!.id}, ${helper.id}, ${orgId}, ${ala.user.id}, 'request', 'May I delete the branch release/1.9?', 'pending')`;
-    // Bob's DM: a question about Ala's budget: Ala's runs must never see it (and its text is not hers)
     await message({ channelId: bobDm, author: { kind: 'agent', id: helper.id }, body: 'Ala asks about the budget; should I give her the amount?', metadata: { actingUserId: ala.user.id } });
-    // old (8 days) and not addressed to Ala: out
     await message({
       channelId: general,
       author: { kind: 'agent', id: reviewer.id },
@@ -212,7 +195,6 @@ describe('U5: questions other agents already asked a person', () => {
     });
     await message({ channelId: general, author: { kind: 'agent', id: reviewer.id }, body: 'Bob, will you review the PR?', mentions: [{ kind: 'user', id: bob.user.id }] });
 
-    // Ala herself, in her own DM with the agent: everything she can read
     const own = await listOpenQuestions(t, { orgId, personId: ala.user.id, viewerId: ala.user.id, runChannelId: alaDm });
     expect(own.map((q) => [q.kind, q.question, q.answered])).toEqual([
       ['approval', 'May I delete the branch release/1.9?', false],
@@ -223,26 +205,21 @@ describe('U5: questions other agents already asked a person', () => {
     expect(own[0]).toMatchObject({ agentName: 'Helper', where: 'direct message', private: true });
     expect(JSON.stringify(own)).not.toContain('budget');
 
-    // Ala's run in a public channel: her private questions stay out (others read along)
     const inPublic = await listOpenQuestions(t, { orgId, personId: ala.user.id, viewerId: ala.user.id, runChannelId: general });
     expect(inPublic.map((q) => q.question)).toEqual(['May I deploy version 2.1 to production?']);
 
-    // Bob's run asking about Ala: only what Bob can read (the public channel)
     const asBob = await listOpenQuestions(t, { orgId, personId: ala.user.id, viewerId: bob.user.id, runChannelId: bobDm });
     expect(asBob.map((q) => q.question)).toEqual(['May I deploy version 2.1 to production?']);
 
-    // an answered card shows the answer
     await t.db`UPDATE chat_messages SET metadata = jsonb_set(metadata, '{choices,answer}', ${t.db.json({ userId: ala.user.id, keys: ['B'], answeredAt: new Date().toISOString() } as never)})
       WHERE channel_id = ${alaDm} AND metadata ? 'choices'`;
     const after = await listOpenQuestions(t, { orgId, personId: ala.user.id, viewerId: ala.user.id, runChannelId: alaDm });
     expect(after.find((q) => q.kind === 'choice')).toMatchObject({ answered: true, answer: 'B. Postgres' });
     expect(openQuestionsText(after, { selfAgentId: helper.id })).toContain('Helper (you)');
 
-    // the run prompt of Ala's DM run carries the list; the tool answers on demand
     const lookup = await runAndWait(ala.token, helper.id, 'tool:list_open_questions {"person":"Bob Nowak"}');
     expect(lookup.status).toBe('succeeded');
     expect(lookup.result).toContain('Bob Nowak');
-    // Bob was asked to review in public: Ala's run may see that
     expect(lookup.result).toContain('Bob, will you review the PR?');
     const session = fakeState().sessions.at(-1)!;
     expect(session.systemPrompt).toContain('What agents already asked: Ala Kowalska');

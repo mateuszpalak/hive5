@@ -108,11 +108,9 @@ describe('Composer tokens (PLQ-431)', () => {
     );
     const chips = screen.getByRole('list', { name: 'Dołączone do wiadomości' });
     expect(chips.textContent).toContain('pay.ts:2–3');
-    // × removes a token (and tells its owner)
     fireEvent.click(screen.getByRole('button', { name: 'Usuń z wiadomości: new.ts:1' }));
     expect(onRemove).toHaveBeenCalled();
     expect(chips.textContent).not.toContain('new.ts:1');
-    // tokens alone can be sent; the person's words go first
     const box = screen.getByRole('textbox');
     fireEvent.change(box, { target: { value: 'Popraw to', selectionStart: 9 } });
     fireEvent.keyDown(box, { key: 'Enter' });
@@ -164,7 +162,6 @@ describe('Composer attachments', () => {
     await vi.waitFor(() => expect(uploads.length).toBe(1));
     expect(uploads[0]!.file.name).toMatch(/^Wklejony obraz .+\.png$/);
     await act(async () => uploads[0]!.resolve(att('p1', uploads[0]!.file.name)));
-    // limit from the server config: 1000 bytes, 2 files per message
     const input = screen.getByTestId('composer-file-input') as HTMLInputElement;
     await vi.waitFor(() => expect(screen.getByText(/Wysyłanie|B$/)).toBeTruthy());
     fireEvent.change(input, { target: { files: [new File([new Uint8Array(2000)], 'duzy.bin'), new File(['x'], 'b.txt'), new File(['y'], 'c.txt')] } });
@@ -318,7 +315,6 @@ describe('Composer field and keyboard help (D70)', () => {
     render(<Composer channelId="h1" onSubmit={vi.fn()} commands={cmd} />);
     const box = screen.getByRole('textbox');
     expect(screen.queryByTestId('composer-hints')).toBeNull();
-    // the spoken hint is tied to the field, visually hidden
     const hint = document.getElementById(box.getAttribute('aria-describedby') ?? '');
     expect(hint?.className).toContain('sr-only');
     expect(hint?.textContent).toContain('Shift+Enter');
@@ -365,7 +361,6 @@ describe('Composer bar (D82)', () => {
     const box = screen.getByRole('textbox') as HTMLTextAreaElement;
     expect(bar.contains(box)).toBe(false);
 
-    // no "Plan" control on screen: ⇧Tab is the browser's (focus back)
     expect(fireEvent.keyDown(box, { key: 'Tab', shiftKey: true })).toBe(true);
     expect(composerOptions.get('d82:').planFirst).toBe(false);
 

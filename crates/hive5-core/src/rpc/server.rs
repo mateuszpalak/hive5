@@ -1,6 +1,3 @@
-//! Socket listener: permissions, peer-credential check, per-connection read loop (hello gate,
-//! concurrent dispatch) and ordered writer.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -27,17 +24,14 @@ pub fn bind(socket: &Path, allow_uids: &[u32], state_dir: &Path) -> anyhow::Resu
     let shared_gid =
         allow_uids.iter().find(|u| **u != 0).and_then(|u| nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(*u)).ok().flatten()).map(|u| u.gid);
     if !owns_socket_dir(dir, existed, state_dir) {
-        // e.g. `--socket /tmp/x.sock`: never chmod/chown a shared directory, only the socket
         tracing::warn!(dir = %dir.display(), "socket directory is not dedicated to hive5-core; its permissions are left alone");
     } else if let Some(gid) = shared_gid {
-        // the allowed uid's group may traverse the dir and connect
         let _ = nix::unistd::chown(dir, None, Some(gid));
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o710))?;
     } else {
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
     if socket.exists() {
-        // we hold the daemon lock, so a leftover socket is stale
         std::fs::remove_file(socket)?;
     }
     let listener = tokio::net::UnixListener::bind(socket)?;
@@ -50,8 +44,6 @@ pub fn bind(socket: &Path, allow_uids: &[u32], state_dir: &Path) -> anyhow::Resu
     Ok(listener)
 }
 
-/// May the daemon set the permissions of the socket's directory? Only when it created it just now,
-/// when it lies inside the state dir, or when it is a dedicated `hive5-core` directory.
 #[cfg(unix)]
 pub fn owns_socket_dir(dir: &Path, existed: bool, state_dir: &Path) -> bool {
     if !existed {
@@ -65,7 +57,6 @@ pub fn owns_socket_dir(dir: &Path, existed: bool, state_dir: &Path) -> bool {
     canon.file_name().and_then(|n| n.to_str()).is_some_and(|n| n == "hive5-core" || n.starts_with("hive5-core-") || n.starts_with("hive5-core."))
 }
 
-/// Accept connections until the daemon shuts down.
 #[cfg(unix)]
 pub async fn serve(d: Arc<Daemon>, listener: tokio::net::UnixListener) {
     let my_uid = nix::unistd::geteuid().as_raw();
@@ -93,8 +84,6 @@ pub async fn serve(d: Arc<Daemon>, listener: tokio::net::UnixListener) {
     }
 }
 
-/// Windows: the daemon endpoint is a named pipe (owner-only DACL, remote clients rejected), so
-/// every client is the user running the daemon; there is no peer uid to check.
 #[cfg(windows)]
 pub fn bind(socket: &Path, _allow_uids: &[u32], _state_dir: &Path) -> anyhow::Result<crate::transport::windows::PipeListener> {
     let name = crate::transport::pipe_name(socket);
@@ -118,7 +107,6 @@ pub async fn serve(d: Arc<Daemon>, mut listener: crate::transport::windows::Pipe
     }
 }
 
-/// Serve one connection over any byte stream (unix socket, named pipe, or stdio in tests).
 pub async fn handle_connection<R, W>(d: Arc<Daemon>, r: R, mut w: W, peer_uid: Option<u32>)
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
@@ -187,7 +175,7 @@ where
             continue;
         }
         if !valid_id {
-            continue; // notifications from clients are ignored
+            continue;
         }
         let id = id.unwrap_or(Value::Null);
         let method = method.unwrap_or_default();

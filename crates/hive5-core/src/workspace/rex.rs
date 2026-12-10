@@ -1,29 +1,3 @@
-//! Rex integration (docs/HIVE5-CORE.md §17.10, PLQ-547, D54): the third [`ExternalWorkspace`]
-//! adapter, an **experiment** behind the experimental feature `rex` (off by default).
-//!
-//! Rex (<https://www.superlogical.com/rex>, closed source, free beta) is a terminal multiplexer: a
-//! Rex server keeps sessions → windows (tabs) → blocks (panes) alive, GUI clients attach to it. The
-//! adapter talks to the `rex` CLI only, always to the **local** server (`REX_SERVER` is cleared, no
-//! `-S`, `--autostart=false`: Hive5 never starts a Rex server), and runs only these commands:
-//!
-//! - `rex server status --json` (probe) and `rex version --json` (the version shown in Hive5);
-//! - `rex block ls -A --json` and `rex window ls -A --json` (import);
-//! - `rex capture -b <block> --format text --trim` (preview, and the polled live view);
-//! - `rex send -b <block>` with the bytes on stdin (a person's typing in a live view, D38);
-//! - export: `rex ls --json`, `rex window ls -s <session> --json`, and `rex new` /
-//!   `rex window new` that open `hive5-core attach <id> --control` in a Rex session named "Hive5".
-//!
-//! Rex documents no JSON shape for `block ls` / `window ls` / `window new`, so the parsers here are
-//! tolerant (they look for `block_id` / `window_id` / `session_id` objects at any depth) and the
-//! tests run against a fake CLI with **synthetic** output (`tests/fake_rex.sh`), not output
-//! recorded from a real Rex. The state of a block comes from Rex's Program Status Protocol
-//! (OSC 7501) records, when `block ls` reports them.
-//!
-//! Every call has a timeout and a cap on the output it reads, runs without a shell, and its answer
-//! is **data**: block ids are checked before they reach an argv, texts are trimmed and stripped of
-//! control characters, nothing Rex says is executed or grants authority. Typing into a block only
-//! ever comes from a person (a `control` live view).
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -39,42 +13,25 @@ use super::{CheckError, ExportCandidate, ExternalWorkspace, ImportHub, ImportSna
 use crate::error::{ErrorReason, RpcError};
 use crate::session::DetachReason;
 
-/// `LocalSession.source`, the settings key and the experimental feature id (D54)
 pub const ID: &str = "rex";
-/// the only Rex server the import lists: the local one
 pub const LOCAL: &str = "local";
-/// the Rex session Hive5 sessions are exported into
 pub const SESSION_LABEL: &str = "Hive5";
-/// `hive.rex=off` on a Hive5 session keeps it out of Rex
 pub const LABEL_NO_EXPORT: &str = "hive.rex";
-/// `app=` of the OSC 7501 reports `hive5-core attach` writes (our own exported blocks)
 pub const OWN_APP: &str = "hive5";
 
-/// how long one CLI call may take
 const CALL_TIMEOUT: Duration = Duration::from_secs(8);
-/// passed to `rex --timeout` (per connection and request, below [`CALL_TIMEOUT`])
 const REX_TIMEOUT: &str = "5s";
-/// the most a JSON answer may be before it is refused
 const MAX_OUTPUT: usize = 2 * 1024 * 1024;
-/// `capture` prints the whole scrollback (no line-count flag): read at most this much ...
 const MAX_CAPTURE_SCAN: usize = 80 * 1024 * 1024;
-/// ... and keep only its end
 const CAPTURE_TAIL: usize = 512 * 1024;
-/// a pass every 3 s (each one starts two short-lived CLI processes)
 const TICK: Duration = Duration::from_secs(3);
-/// `rex server status` again after this long while Rex answers (every pass while it does not)
 const PROBE_EVERY: Duration = Duration::from_secs(30);
-/// the live view polls the screen this often
 pub const LIVE_POLL_EVERY: Duration = Duration::from_millis(500);
-/// reads that may fail in a row before a live view gives up (≈ 5 s)
 const MAX_LIVE_FAILURES: u32 = 10;
 const MAX_IMPORTED: usize = 200;
 const MAX_READ_LINES: u32 = 400;
 const MAX_ID: usize = 64;
 
-/// Agents Hive5 recognises in a block (PSP `app`, block label or title, foreground process) →
-/// the name shown in Hive5. A block running none of these (a shell, `cargo` reporting its own
-/// status) is not imported.
 const AGENTS: &[(&str, &str)] = &[
     ("claude-code", "claude"),
     ("claude", "claude"),
@@ -89,34 +46,28 @@ const AGENTS: &[(&str, &str)] = &[
     ("crush", "crush"),
 ];
 
-/// The id part of a Rex id (`block:<id>` → `<id>`): letters, digits and `-`, not starting with `-`.
 pub fn valid_id_part(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_ID && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
-/// `block:01a1…` (or a bare id) → `01a1…`, when it is one we would ever put into an argv.
 pub fn block_part(raw: &str) -> Option<&str> {
     let p = raw.strip_prefix("block:").unwrap_or(raw);
     valid_id_part(p).then_some(p)
 }
 
-/// `rex:local:<block id part>`
 pub fn local_id(block: &str) -> String {
     format!("{ID}:{LOCAL}:{block}")
 }
 
-/// `rex:local:<block id part>` → the part (checked).
 pub fn parse_local_id(id: &str) -> Option<&str> {
     let p = id.strip_prefix(ID)?.strip_prefix(':')?.strip_prefix(LOCAL)?.strip_prefix(':')?;
     valid_id_part(p).then_some(p)
 }
 
-/// what `-b` gets: always the full, prefixed id
 fn block_arg(part: &str) -> String {
     format!("block:{part}")
 }
 
-/// A text from Rex for people: no control characters, trimmed, bounded.
 fn clean(s: &str, max: usize) -> String {
     let flat: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     crate::util::truncate_chars(flat.trim(), max)
@@ -126,7 +77,6 @@ fn text(v: &Value, keys: &[&str], max: usize) -> Option<String> {
     keys.iter().find_map(|k| v.get(*k).and_then(Value::as_str)).map(|s| clean(s, max)).filter(|s| !s.is_empty())
 }
 
-/// Where a block sits, from the objects around it.
 #[derive(Debug, Clone, Default)]
 struct Place {
     session_id: Option<String>,
@@ -147,8 +97,6 @@ fn is_session(o: &Value) -> bool {
     !is_block(o) && !is_window(o) && o.get("session_id").and_then(Value::as_str).is_some()
 }
 
-/// Every block object at any depth, with the session / window objects it is nested in (`block ls`
-/// may be a flat list or nested by session and window; Rex does not document it).
 fn collect_blocks(v: &Value, place: &Place, depth: u8, out: &mut Vec<(Value, Place)>) {
     if depth > 8 || out.len() > MAX_IMPORTED * 4 {
         return;
@@ -174,7 +122,6 @@ fn collect_blocks(v: &Value, place: &Place, depth: u8, out: &mut Vec<(Value, Pla
     }
 }
 
-/// `window ls` → window id → (label, session id).
 fn window_labels(v: &Value) -> HashMap<String, (Option<String>, Option<String>)> {
     fn walk(v: &Value, session: Option<&str>, depth: u8, out: &mut HashMap<String, (Option<String>, Option<String>)>) {
         if depth > 8 {
@@ -200,7 +147,6 @@ fn window_labels(v: &Value) -> HashMap<String, (Option<String>, Option<String>)>
     out
 }
 
-/// One Program Status Protocol record (OSC 7501) as `block ls` may report it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProgramStatus {
     pub state: String,
@@ -213,7 +159,6 @@ fn record(v: &Value) -> Option<ProgramStatus> {
     Some(ProgramStatus { state: clean(state, 20).to_ascii_lowercase(), app: text(v, &["app"], 32), title: text(v, &["title"], 200) })
 }
 
-/// The records of a block, wherever `block ls` puts them (a record, a list, or a map by record id).
 fn records(block: &Value) -> Vec<ProgramStatus> {
     let mut out = Vec::new();
     for key in ["program_status", "programStatus", "program_statuses", "status", "records"] {
@@ -229,7 +174,6 @@ fn records(block: &Value) -> Vec<ProgramStatus> {
     out
 }
 
-/// The record that says the most: blocked, then working, error, done, idle.
 fn leading(records: &[ProgramStatus]) -> Option<&ProgramStatus> {
     let rank = |s: &str| match s {
         "blocked" => 0,
@@ -242,7 +186,6 @@ fn leading(records: &[ProgramStatus]) -> Option<&ProgramStatus> {
     records.iter().filter(|r| r.state != "clear").min_by_key(|r| rank(&r.state))
 }
 
-/// PSP state → [`LocalSession::status`]. `error` has no chip of its own: `unknown`.
 pub fn map_state(state: &str) -> &'static str {
     match state {
         "working" => "working",
@@ -253,16 +196,13 @@ pub fn map_state(state: &str) -> &'static str {
     }
 }
 
-/// A known agent named by `s` (a PSP app, a label, a title or a command line).
 pub fn agent_name(s: &str) -> Option<&'static str> {
     let lower = s.trim().to_ascii_lowercase();
     let first = lower.split_whitespace().next().unwrap_or("");
-    // a command line: its program's base name
     let program = first.rsplit('/').next().unwrap_or(first);
     AGENTS.iter().find(|(k, _)| lower == *k || program == *k).map(|(_, name)| *name)
 }
 
-/// The program a block runs, when `block ls` says it (field names are not documented: tolerant).
 fn process(block: &Value) -> Option<String> {
     for key in ["process", "foreground", "program", "command", "cmd"] {
         match block.get(key) {
@@ -279,16 +219,13 @@ fn process(block: &Value) -> Option<String> {
     block.get("argv").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_str).map(|s| clean(s, 200))
 }
 
-/// The marker in the label of a window Hive5 exported: `<name> [<session id>]`.
 pub fn export_label(name: &str, session_id: &str) -> String {
-    // never a label that `rex` could read as a flag
     let name = clean(name, 60);
     let name = name.trim_start_matches('-').trim();
     let name = if name.is_empty() { "Hive5" } else { name };
     format!("{name} [{session_id}]")
 }
 
-/// The Hive5 session id a window label names, if it is one of ours.
 pub fn exported_session(label: &str) -> Option<&str> {
     let inner = label.trim_end().strip_suffix(']')?;
     let start = inner.rfind('[')?;
@@ -296,9 +233,6 @@ pub fn exported_session(label: &str) -> Option<&str> {
     (!id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).then_some(id)
 }
 
-/// `block ls` (+ `window ls` for window labels) → the agent sessions to show. Skipped: blocks that
-/// run no known agent, blocks of windows Hive5 exported (`[<session id>]` label, or the block
-/// reports `app=hive5`), and ids that could not reach an argv safely.
 pub fn map_sessions(blocks: &Value, windows: &Value, own_blocks: &HashSet<String>) -> Vec<LocalSession> {
     let mut found = Vec::new();
     collect_blocks(blocks, &Place::default(), 0, &mut found);
@@ -355,7 +289,6 @@ pub fn map_sessions(blocks: &Value, windows: &Value, own_blocks: &HashSet<String
     out
 }
 
-/// The last `lines` lines of a capture, without control characters (tabs kept).
 pub fn tail_lines(raw: &str, lines: usize) -> String {
     let rows: Vec<String> = raw
         .trim_end_matches(['\n', '\r'])
@@ -366,8 +299,6 @@ pub fn tail_lines(raw: &str, lines: usize) -> String {
     rows[skip..].join("\n")
 }
 
-/// `rex version --json` → a version string (shape not documented: `version` or `rex_version`, at
-/// the top or under `client` / `server`).
 pub fn parse_version(v: &Value) -> Option<String> {
     let pick = |o: &Value| text(o, &["version", "rex_version"], 40);
     pick(v)
@@ -377,7 +308,6 @@ pub fn parse_version(v: &Value) -> Option<String> {
         .filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c)))
 }
 
-/// Every `session_id` / `block_id` string in an answer (`window new --json`, `new --json`).
 fn ids_in(v: &Value, key: &str, out: &mut Vec<String>, depth: u8) {
     if depth > 8 {
         return;
@@ -394,10 +324,8 @@ fn ids_in(v: &Value, key: &str, out: &mut Vec<String>, depth: u8) {
     }
 }
 
-/// Where to look for the `rex` CLI.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RexEnv {
-    /// `rexPath` from `config.json` (wins)
     pub configured: Option<PathBuf>,
     pub path_var: Option<std::ffi::OsString>,
 }
@@ -440,11 +368,9 @@ pub fn not_found_message() -> String {
 const NOT_RUNNING: &str = "Rex is not running (start Rex)";
 const GONE: &str = "The Rex block is gone";
 
-/// The command for one call: the local server only, never started by us, no colours, a timeout.
 fn command(program: &Path, args: &[&str]) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(["--autostart=false", "--color", "never", "--timeout", REX_TIMEOUT]).args(args);
-    // the local server, and no implicit target from the daemon's own environment
     for var in ["REX_SERVER", "REX_BLOCK", "REX_SESSION", "REX_CLIENT"] {
         cmd.env_remove(var);
     }
@@ -452,7 +378,6 @@ fn command(program: &Path, args: &[&str]) -> tokio::process::Command {
     cmd
 }
 
-/// Rex's exit codes (cli.md): 3 target not found, 4 server unreachable.
 fn exit_message(status: std::process::ExitStatus) -> String {
     match status.code() {
         Some(3) => GONE.into(),
@@ -462,7 +387,6 @@ fn exit_message(status: std::process::ExitStatus) -> String {
     }
 }
 
-/// Run one `rex … --json` command and parse its answer.
 pub async fn call_json(program: &Path, args: &[&str]) -> Result<Value, String> {
     let mut all: Vec<&str> = args.to_vec();
     all.push("--json");
@@ -486,8 +410,6 @@ pub async fn call_json(program: &Path, args: &[&str]) -> Result<Value, String> {
     serde_json::from_slice(&buf).map_err(|_| "The rex CLI answered with something that is not JSON".into())
 }
 
-/// `rex capture` of one block: the end of its text (Rex prints the whole scrollback; only the
-/// last [`CAPTURE_TAIL`] bytes are kept, and a capture larger than [`MAX_CAPTURE_SCAN`] is refused).
 pub async fn capture(program: &Path, block: &str) -> Result<String, String> {
     let b = block_arg(block);
     let mut cmd = command(program, &["capture", "-b", &b, "--format", "text", "--trim"]);
@@ -523,12 +445,9 @@ pub async fn capture(program: &Path, block: &str) -> Result<String, String> {
         tail.drain(..tail.len() - CAPTURE_TAIL);
     }
     let s = String::from_utf8_lossy(&tail);
-    // the cut may have landed inside a line: drop that partial first line
     Ok(if tail.len() == CAPTURE_TAIL { s.split_once('\n').map_or(String::new(), |(_, rest)| rest.to_string()) } else { s.into_owned() })
 }
 
-/// `rex send -b <block>` with the bytes on stdin (never in the argv, so nothing can be read as a
-/// flag). Only a person's typing reaches this (a `control` live view).
 pub async fn send(program: &Path, block: &str, data: &[u8]) -> Result<(), String> {
     let b = block_arg(block);
     let mut cmd = command(program, &["send", "-b", &b]);
@@ -548,8 +467,6 @@ pub async fn send(program: &Path, block: &str, data: &[u8]) -> Result<(), String
     }
 }
 
-/// How a Rex window reaches the daemon (`hive5-core --socket … --state-dir … attach <id> --control`;
-/// inside Rex, `REX_BLOCK` makes `attach` report the session's state with OSC 7501).
 #[derive(Debug, Clone)]
 pub struct AttachCommand {
     pub exe: PathBuf,
@@ -572,12 +489,10 @@ impl AttachCommand {
     }
 }
 
-/// A Hive5 session id we put into a window label and an argv (the daemon's own ids).
 fn valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// What the last probe found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
     pub reachable: bool,
@@ -585,20 +500,15 @@ pub struct Status {
     pub error: Option<String>,
 }
 
-/// Rex as an [`ExternalWorkspace`].
 pub struct RexWorkspace {
     env: RexEnv,
     cmd: Option<AttachCommand>,
     program: Option<PathBuf>,
     status: Status,
     probed_at: Option<Instant>,
-    /// Hive5 sessions shown in Rex (once per daemon lifetime: a window the person closed stays closed)
     exported: HashSet<String>,
-    /// blocks we opened (never imported back)
     own_blocks: HashSet<String>,
-    /// the "Hive5" Rex session, once found or created
     session_id: Option<String>,
-    /// windows of the "Hive5" session were looked at (after a daemon restart)
     adopted: bool,
 }
 
@@ -631,7 +541,6 @@ impl RexWorkspace {
         self.own_blocks.extend(ids.iter().filter_map(|i| block_part(i)).map(str::to_string));
     }
 
-    /// The "Hive5" Rex session (found by label), and the sessions its windows already show.
     async fn find_session(&mut self, program: &Path, alive: &HashSet<&str>) -> Result<Option<String>, String> {
         if self.session_id.is_none() {
             let ls = call_json(program, &["ls"]).await?;
@@ -651,7 +560,6 @@ impl RexWorkspace {
                     }
                     self.adopted = true;
                 }
-                // the person closed the session: find (or create) it again
                 Err(e) if e == GONE => {
                     self.session_id = None;
                     return Ok(None);
@@ -684,7 +592,6 @@ impl ExternalWorkspace for RexWorkspace {
             let was_reachable = self.status.reachable;
             self.status = match call_json(&program, &["server", "status"]).await {
                 Ok(_) => {
-                    // the version only when it may have changed (a new CLI, Rex came back)
                     let version = if changed || !was_reachable {
                         call_json(&program, &["version"]).await.ok().as_ref().and_then(parse_version)
                     } else {
@@ -695,7 +602,6 @@ impl ExternalWorkspace for RexWorkspace {
                 Err(e) => Status { reachable: false, version: None, error: Some(e) },
             };
             if !self.status.reachable {
-                // a restarted Rex server has new sessions: look for ours again
                 self.session_id = None;
             }
             self.probed_at = Some(Instant::now());
@@ -751,7 +657,6 @@ impl ExternalWorkspace for RexWorkspace {
                     call_json(&program, &args).await
                 }
                 None => {
-                    // the first export creates the "Hive5" session, with this window in it
                     let mut args: Vec<&str> = vec!["new", SESSION_LABEL, "--"];
                     args.extend(argv.iter().map(String::as_str));
                     let created = call_json(&program, &args).await?;
@@ -770,7 +675,6 @@ impl ExternalWorkspace for RexWorkspace {
                     opened += 1;
                 }
                 Err(e) if e == GONE => {
-                    // the person closed the "Hive5" session: create it again next pass
                     self.session_id = None;
                     return Err(e);
                 }
@@ -801,19 +705,15 @@ pub fn check_message(e: CheckError) -> String {
     .into()
 }
 
-/// Recent text of an imported Rex session (the server's `local.read`): only while the import is on
-/// and only for a block the last import found.
 pub async fn read(hub: &ImportHub, env: RexEnv, id: &str, lines: Option<u32>) -> Result<String, String> {
     hub.check(id, |i| parse_local_id(i).is_some()).map_err(check_message)?;
     RexWorkspace::new(env, None).read(id, lines).await
 }
 
-/// The visible part of a capture for a viewer `rows` high.
 fn screen(raw: &str, rows: u16) -> String {
     tail_lines(raw, usize::from(rows.clamp(4, 500)))
 }
 
-/// Poll the block's text and repaint the view when it changed; a person's keys go to `rex send`.
 pub(crate) async fn live_run(
     program: PathBuf,
     block: String,
@@ -840,7 +740,6 @@ pub(crate) async fn live_run(
                         Err(e) => tracing::debug!(error = %e, "rex send"),
                         Ok(()) => {}
                     }
-                    // show the echo without waiting for the next tick
                     tick.reset_immediately();
                 }
                 Some(Cmd::Resize(..)) => {}
@@ -869,8 +768,6 @@ pub(crate) async fn live_run(
     }
 }
 
-/// Open a live view of an imported Rex session (`local.attach` with a `rex:` id): only while the
-/// import is on and only for a block the last import found. The block keeps the size Rex gives it.
 pub async fn attach_live(
     hub: &ImportHub,
     live: &Arc<LiveHub>,
@@ -887,19 +784,15 @@ pub async fn attach_live(
     let block = parse_local_id(session_id).map(str::to_string).ok_or_else(|| RpcError::invalid_params(check_message(CheckError::BadId)))?;
     let program = env.locate().ok_or_else(|| RpcError::invalid_state(ErrorReason::HerdrUnavailable, not_found_message()))?;
     let rows = req.rows;
-    // fail now (not in the poll loop) when the block cannot be read at all
     let first = capture(&program, &block).await.map_err(|e| RpcError::invalid_state(ErrorReason::HerdrUnavailable, e))?;
     let first = screen(&first, rows);
     live.attach_polled(session_id, req.mode, owner, move |cmds, out| live_run(program, block, rows, first, cmds, out, LIVE_POLL_EVERY))
 }
 
-/// Effective settings: `runner.json` (server) OR `config.json` (local).
 pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Config) -> IntegrationSettings {
     crate::runner::RunnerConfig::load(paths).rex.or(cfg.rex)
 }
 
-/// Background loop of the daemon: a pass every 3 s while one direction is on. Nothing runs (no
-/// process is started) while both are off.
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
     let mut stop = d.shutdown_signal();
     let mut wake = d.rex.wake_signal();
@@ -961,7 +854,6 @@ mod tests {
     #[test]
     fn blocks_become_sessions_wherever_they_are_nested() {
         let own: HashSet<String> = ["0000own".to_string()].into();
-        // flat, with records by id
         let flat = json!({"blocks": [
             {"block_id": "block:01aa", "session_id": "session:s1", "window_id": "window:w1", "label": "shell", "pwd": "/repo",
              "program_status": {"": {"state": "working", "app": "claude-code", "title": "Fix login"}, "sub": {"state": "blocked", "app": "claude-code", "title": "Permission"}}},
@@ -984,7 +876,6 @@ mod tests {
         assert_eq!((s[0].cwd.as_deref(), s[0].tab_id.as_str(), s[0].workspace_id.as_str()), (Some("/repo"), "w1", "session:s1"));
         assert_eq!((s[1].status.as_str(), s[1].agent.as_deref()), ("unknown", Some("codex")));
 
-        // nested by session and window
         let nested = json!({"sessions": [{"session_id": "session:s2", "label": "Research", "windows": [
             {"window_id": "window:w7", "label": "agents", "blocks": [{"id": "block:07aa", "title": "pi \u{1b}[1m", "program_status": {"state": "idle", "app": "pi"}}]}
         ]}]});
@@ -1004,12 +895,6 @@ mod tests {
         assert_eq!(parse_version(&json!({"version": "1 $(x)"})), None);
     }
 
-    /// What `hive5-core attach` writes inside a Rex block (`REX_BLOCK`) checked against the grammar
-    /// of Rex's Program Status Protocol (program-status.md): `OSC 7501 ; pairs ST`, `pairs := pair
-    /// (":" pair)*`, `key := [a-z]+`, `value := [A-Za-z0-9_.,+/=-]*`, a known `state`, `app` of
-    /// 1-32 `[A-Za-z0-9_.+-]`, `title` / `msg` base64 (at most 192 / 2048 bytes decoded), `kind`
-    /// only with `blocked`, the whole sequence at most 4096 bytes, BEL as the terminator. This is a
-    /// check against the documentation, not against a running Rex.
     #[test]
     fn attach_reports_follow_rex_program_status_protocol() {
         use base64::Engine;

@@ -6,14 +6,11 @@ import { useSession } from './session';
 import { shellMessages } from './messages';
 
 export interface PinnedAgentsApi {
-  /** the agents pinned to the top of the chat sidebar in the current org, in order */
   pinned: Id[];
   isPinned(agentId: Id): boolean;
-  /** pin (at the end) or unpin; saved in the person's settings on every device (D71) */
   setPinned(agentId: Id, pin: boolean): void;
 }
 
-/** D71: "Pin to sidebar" / "Unpin" for agents (chat sidebar tiles, DM rows, agent cards and page). */
 export function usePinnedAgents(): PinnedAgentsApi {
   const { settings, org, updateSettings } = useSession();
   const pinned = useMemo(() => pinnedAgentsOf(settings, org.id), [settings, org.id]);
@@ -26,12 +23,10 @@ export function usePinnedAgents(): PinnedAgentsApi {
   return { pinned, isPinned: (id) => pinned.includes(id), setPinned };
 }
 
-/** "Pin to sidebar" / "Unpin from sidebar" */
 export function pinAgentLabel(pinned: boolean): string {
   return pinned ? shellMessages.t('pins.unpin') : shellMessages.t('pins.pin');
 }
 
-/** The "Pin to sidebar" / "Unpin from sidebar" entry of an agent's "…" menu. */
 export function pinAgentMenuItem(pins: PinnedAgentsApi, agentId: Id): MenuItem {
   const pinned = pins.isPinned(agentId);
   return {

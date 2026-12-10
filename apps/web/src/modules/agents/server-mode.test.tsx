@@ -4,12 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { setLocalePreference } from '@/lib/i18n';
 
-/**
- * PLQ-575 (D60 h2): the server as a runner exists only in the transitional server mode. Off (the
- * default): no "No sandbox" warning for the server. On: admins see a strip saying the mode is
- * transitional. (The runner selector's server option: modules/runners/runner-select.test.tsx.)
- */
-
 const h = vi.hoisted(() => ({ get: vi.fn(), admin: true }));
 vi.mock('@/lib/api', () => ({ api: { get: h.get }, ApiError: class extends Error {} }));
 vi.mock('@/app/session', () => ({ useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => h.admin }) }));

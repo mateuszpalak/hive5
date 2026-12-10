@@ -1,5 +1,4 @@
-#![allow(clippy::result_large_err)] // RpcError carries a JSON map; errors are not on hot paths
-//! `hive5-core` command line (docs/HIVE5-CORE.md §2.2).
+#![allow(clippy::result_large_err)]
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -370,7 +369,6 @@ fn daemon(loc: &Loc, o: DaemonOpts) -> i32 {
     })
 }
 
-/// `--project id=path` and `--repo id=path` of `hive5-core runner` / `pair`
 struct Mappings {
     projects: Vec<String>,
     repos: Vec<String>,
@@ -394,8 +392,6 @@ impl Mappings {
     }
 }
 
-/// The one-time pairing token of `hive5-core pair`: `--token-file` (`-` = stdin), else
-/// `HIVE5_PAIRING_TOKEN`. Never a command-line value (it would show in the process list).
 fn pairing_token(token_file: Option<PathBuf>) -> Result<Option<String>, String> {
     let raw = match token_file {
         Some(f) if f.as_os_str() == "-" => {
@@ -631,7 +627,6 @@ async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
     }
 }
 
-/// stdio ⇄ socket bridge (`hive5-core connect`).
 async fn bridge(paths: &Paths) -> i32 {
     let (mut r, mut w) = match hive5_core::transport::connect(&paths.socket).await {
         Ok(s) => s,
@@ -715,7 +710,6 @@ async fn run_agent(c: &mut Client, o: RunOpts, prompt: String) -> i32 {
     if let Some(m) = model {
         agent["model"] = json!(m);
     }
-    // subscribe first so nothing is missed
     let head = match c.call("events.subscribe", json!({"types": ["agent.event", "agent.turn.finished", "approval.requested", "approval.resolved"]})).await {
         Ok(v) => v,
         Err(e) => return fail(e),
@@ -806,10 +800,8 @@ impl Drop for RawMode {
     }
 }
 
-/// What `attach` follows to report the session's state to herdr.
 struct Tracked {
     status: String,
-    /// pending approvals (request id, title), oldest first
     approvals: Vec<(String, String)>,
 }
 
@@ -824,7 +816,6 @@ impl Tracked {
         Self { status: s["status"].as_str().unwrap_or("idle").to_string(), approvals }
     }
 
-    /// apply one event; true when what herdr shows may have changed
     fn apply(&mut self, ev: &Value) -> bool {
         let d = &ev["data"];
         match ev["type"].as_str().unwrap_or("") {
@@ -863,11 +854,6 @@ enum Input {
     Eof,
 }
 
-/// `hive5-core attach`: follow a session live. Terminal: screen + output (`--control` types,
-/// Ctrl-] detaches). Agent: transcript; with `--control` typed lines go to the agent and
-/// `/t` `/n` answer the oldest approval. Inside herdr the session's state is reported to it
-/// (herdr core: OSC 7501 on our own output; herdr TUI, `HERDR_ENV=1`: `herdr pane report-agent`;
-/// docs/HIVE5-CORE.md §17).
 async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     use base64::Engine;
     use hive5_core::herdr::Reporter;
@@ -876,7 +862,6 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     let mode = |control: bool| json!({"sessionId": id, "mode": if control { "control" } else { "observe" }, "force": force});
     let (r, control) = match c.call("session.attach", mode(control)).await {
         Ok(v) => (v, control),
-        // someone else controls the terminal (e.g. the web UI): watch instead of failing the pane
         Err(ClientError::Rpc(e)) if control && !force && e.reason == ErrorReason::NotController => match c.call("session.attach", mode(false)).await {
             Ok(v) => {
                 eprintln!("[view only: another client controls the terminal; hive5-core attach {id} --control --force takes it over]");
@@ -891,7 +876,6 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     let mut tracked = Tracked::from_session(&r["session"]);
     let session_name = r["session"]["name"].as_str().filter(|n| !n.trim().is_empty()).map(str::to_string);
     let title = session_name.clone().unwrap_or_else(|| format!("Hive5 {id}"));
-    // herdr core: reports travel on our own output, never inside a half-written sequence
     let mut gate = hive5_core::herdr::OutputGate::default();
     let mut pending_osc: Option<Vec<u8>> = None;
     let mut out = std::io::stdout();
@@ -1007,7 +991,7 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
             Some(input) = in_rx.recv() => match input {
                 Input::Bytes(bytes) => {
                     if bytes.contains(&0x1d) {
-                        break; // Ctrl-]
+                        break;
                     }
                     let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
                     if c.call("terminal.input", json!({"sessionId": id, "dataBase64": data})).await.is_err() {
@@ -1031,7 +1015,6 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     exit::OK
 }
 
-/// one typed line of an agent attach (`--control`)
 async fn agent_input(c: &mut Client, id: &str, t: &Tracked, line: &str) -> Result<(), ClientError> {
     let decide = |decision: &str| t.approvals.first().map(|(rid, _)| json!({"sessionId": id, "requestId": rid, "decision": decision, "decidedBy": "herdr"}));
     match line {
@@ -1057,7 +1040,6 @@ async fn agent_input(c: &mut Client, id: &str, t: &Tracked, line: &str) -> Resul
     Ok(())
 }
 
-/// `hive5-core herdr status` for people
 fn herdr_status_text(h: &Value) -> String {
     let onoff = |b: &Value| if b.as_bool() == Some(true) { "on" } else { "off" };
     let mut out = format!("Show sessions in herdr: {} · Show sessions from herdr: {}\n", onoff(&h["settings"]["export"]), onoff(&h["settings"]["import"]));
@@ -1086,7 +1068,6 @@ fn herdr_status_text(h: &Value) -> String {
     out
 }
 
-/// `hive5-core herdr …`
 async fn herdr_command(c: &mut Client, cmd: HerdrCmd) -> Result<(), ClientError> {
     match cmd {
         HerdrCmd::Status { json } => {

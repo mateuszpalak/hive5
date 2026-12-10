@@ -18,10 +18,6 @@ import { formMessages } from './form.messages';
 
 const { t: tr } = formMessages;
 
-/**
- * U6: "New agent" in two steps: 1. pick a template, a whole team or "From scratch"; 2. only what matters
- * now (look, name, one sentence, model). Everything else becomes the checklist in the agent's DM.
- */
 type Pick = { kind: 'template'; slug: string } | { kind: 'team'; id: string } | { kind: 'blank' };
 
 function initialPick(req: NewAgentRequest): Pick | null {
@@ -56,7 +52,6 @@ export function NewAgentDialog({ request, onClose }: { request: NewAgentRequest;
   );
 }
 
-/** ←/→/↑/↓ move between the cards of one grid (Tab still goes through everything). */
 function onGridKeyDown(e: KeyboardEvent<HTMLElement>) {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
   const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-pick]')];
@@ -174,7 +169,6 @@ function TemplatePickCard({ item, detail, inTeam, onPick }: { item: CatalogItemV
   );
 }
 
-/** The plush mascots (stored as the emoji they ship with, so the avatar resolves to the art). */
 const MASCOT_CHOICES: { avatar: string; label: string }[] = [
   {
     avatar: '🐝',
@@ -188,7 +182,6 @@ const MASCOT_CHOICES: { avatar: string; label: string }[] = [
 function TemplateCustomize({ slug, onBack, onClose, onCreate, busy }: { slug: string; onBack: () => void; onClose: () => void; onCreate: (v: AgentFormValues, copy: boolean) => void; busy: boolean }) {
   const item = useCatalogItem('agent', slug);
   const agents = useAgents();
-  // PLQ-629: the team already has this agent: open it, or make another copy only when asked for
   const [copy, setCopy] = useState(false);
   const existing = agentFromTemplate(agents.data ?? [], slug);
   if (item.isLoading || !item.data || agents.isLoading) {
@@ -211,7 +204,6 @@ function TemplateCustomize({ slug, onBack, onClose, onCreate, busy }: { slug: st
   return <CustomizeStep template={item.data} initial={valuesFromTemplate(item.data)} onBack={onBack} onClose={onClose} onCreate={(v) => onCreate(v, existing !== null)} busy={busy} />;
 }
 
-/** PLQ-629: picking a template the team already has opens that agent; a second copy is a deliberate choice. */
 function AlreadyInTeamStep({ agent, onCopy, onBack, onClose }: { agent: AgentDetails; onCopy: () => void; onBack: () => void; onClose: () => void }) {
   const navigate = useNavigate();
   const open = () => {
@@ -273,7 +265,6 @@ function CustomizeStep({
   const [nameError, setNameError] = useState<string | null>(null);
   const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) => setV((prev) => ({ ...prev, [key]: value }));
   const providers = options.data?.providers ?? [];
-  // the provider picker appears once a second provider (Codex) is installed
   const choosable = providers.filter((p) => p.available && p.installed !== false);
   const missing = template ? missingDependencies(template.dependencies.filter((d) => d.kind !== 'agent')) : [];
   const shuffle = () => {
@@ -285,7 +276,6 @@ function CustomizeStep({
       setNameError(tr('save.nameRequired'));
       return;
     }
-    // "one sentence" doubles as the team-facing description of an agent made from scratch
     onCreate(template ? v : { ...v, description: v.description || v.role });
   };
   const allSettings = () => {
@@ -407,10 +397,7 @@ function TeamStep({
   const agents = useAgents();
   const members = team.agents.map((slug) => (items.data ?? []).find((i) => i.slug === slug)).filter((i): i is CatalogItemView => !!i);
   const details = useTemplateDetails(members);
-  // PLQ-629: "in the team" = an agent made from this template exists (the dialog makes agents without
-  // installing the marketplace package, so `installed` alone missed them and the team was made twice)
   const inTeam = (m: CatalogItemView) => agentFromTemplate(agents.data ?? [], m.slug) !== null;
-  // a template that already is in the team starts unticked; ticking it again is a deliberate second copy
   const [skip, setSkip] = useState<Set<string> | null>(null);
   const skipped = skip ?? new Set(members.filter(inTeam).map((m) => m.slug));
   const ready = details.every((d) => d.data) && agents.isSuccess;

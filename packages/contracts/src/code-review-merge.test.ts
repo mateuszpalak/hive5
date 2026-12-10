@@ -14,8 +14,6 @@ import {
   type ReviewFinding,
 } from './code-review-merge.ts';
 
-/** PLQ-541 (D52): several reviewers, one merged list. */
-
 const f = (over: Partial<ReviewFinding>): ReviewFinding => ({ severity: 'minor', file: 'src/a.ts', lineStart: 10, lineEnd: 10, title: 'x', body: '', suggestion: null, ...over });
 const reviewer = (index: number, provider: string, findings: ReviewFinding[], extra: Partial<ReviewerResult> = {}): ReviewerResult => ({
   index,

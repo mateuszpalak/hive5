@@ -15,19 +15,6 @@ import { DecisionTokens, type DecisionTokenPrincipal } from './decision-tokens.t
 import type { ChatDecisions } from './decisions.ts';
 import type { Chat } from './service.ts';
 
-/**
- * PLQ-432 HTTP (under /api/chat):
- *
- *   POST   /decisions                 decision token → 201 {decision}
- *   GET    /decisions/:id?wait=0..25  decision token → {decision} (long-poll while pending)
- *   GET    /decision-tokens           session → {tokens}
- *   POST   /decision-tokens           session → 201 {token (shown once), info}
- *   DELETE /decision-tokens/:id       session → {ok}
- *
- * The decision routes take only `Authorization: Bearer hive_dec_…`, never a cookie or a session
- * token, so they have no CSRF surface and a leaked decision token can't do anything else.
- */
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const idParam = z.object({ id: z.uuid() });
 const waitQuery = z.object({ wait: z.coerce.number().int().min(0).max(MAX_DECISION_POLL_SECONDS).default(0) });
@@ -89,7 +76,6 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
     const { id } = idParam.parse(req.params);
     const { wait } = waitQuery.parse(req.query);
     const found = await decisions.get(id);
-    // only the decisions this token's owner asked as a person (never an agent's or someone else's)
     if (!found || found.orgId !== who.orgId || found.askedBy.kind !== 'user' || found.askedBy.id !== who.userId) throw notFound(sm('decisionRequestNotFound'));
     if (wait === 0 || found.status !== 'pending') return { decision: found };
     const abort = new AbortController();

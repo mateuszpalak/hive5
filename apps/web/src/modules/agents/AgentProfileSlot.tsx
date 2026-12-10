@@ -9,7 +9,6 @@ import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
 
-// the agent page is a lazy route: its "Agent profile" block loads with it, not with the shell
 const AgentProfileBlock = lazy(() => import('./AgentPage').then((m) => ({ default: m.AgentProfileBlock })));
 
 function Loading() {
@@ -20,10 +19,6 @@ function Loading() {
   );
 }
 
-/**
- * `profile.agent`: an agent's profile outside its page (the chat's profile dialog, PLQ-463, D61): the
- * header with "Write a message" / "Open the full profile" and the agent page's "Agent profile" block.
- */
 export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
   const q = useAgent(agentId);
   const { user, hasRole } = useSession();
@@ -43,7 +38,6 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
   const status = agentStatus(agent);
   return (
     <div className="space-y-8">
-      {/* the profile header, flat like the agent page (D69): the live bee, name, role, the state chip, then the two actions */}
       <section aria-labelledby={titleId} className="space-y-3">
         <div className="flex items-start gap-3">
           <AgentAvatar agent={agent} size="xl" live />

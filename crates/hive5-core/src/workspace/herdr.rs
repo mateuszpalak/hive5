@@ -1,27 +1,3 @@
-//! herdr integration (docs/HIVE5-CORE.md §17), opt-in per device, both directions: the first
-//! [`ExternalWorkspace`] adapter (PLQ-543, [`HerdrWorkspace`]).
-//!
-//! herdr comes in two shapes and both are supported:
-//!
-//! - **herdr core** (`hc`, the `herdr-core` daemon behind the Herdr desktop app, ≥ 0.1): JSON-RPC 2.0
-//!   lines on `~/.local/state/herdr-core/<session>/<session>.sock` (`HC_SOCKET`, `socket =` in
-//!   `~/.config/herdr-core/config.toml`, `HC_TERMINAL_SOCKET` inside its terminals). Every terminal
-//!   the app shows is an hc terminal; a program reports its state with OSC 7501.
-//! - **herdr TUI** (≤ 0.9, "legacy"): NDJSON `{id, method, params}` on `~/.config/herdr/herdr.sock`
-//!   (named sessions in `sessions/<name>/herdr.sock`, `HERDR_SOCKET_PATH`), panes report with
-//!   `herdr pane report-agent`.
-//!
-//! - **export**: every live Hive5 Core session gets a terminal in herdr running
-//!   `hive5-core attach <id> --control`, which shows the live session and reports its state
-//!   (hc: an hc terminal labelled `herdr.space=<Hive5 space>`, shown by the Herdr app in its own
-//!   space; legacy: a tab in a "Hive5" workspace).
-//! - **import**: herdr's agents (hc: terminals that report a status, `terminal.list`; legacy:
-//!   `agent.list`) are collected as *local sessions*; the runner reports them to the Hive5 server,
-//!   which lists them read-only. `herdr.read` returns an agent's recent text.
-//!
-//! Nothing here runs when both directions are off, and an absent herdr only means "no sessions".
-//! Towards herdr this code only lists, reads and starts its own terminals.
-
 use std::collections::HashSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -39,20 +15,13 @@ use crate::types::CoreSession;
 
 pub use super::{ExportCandidate, ImportSnapshot, LocalSession};
 
-/// `LocalSession.source`, the settings key and the experimental feature id (D46)
 pub const ID: &str = "herdr";
 
-/// `--source` of our `pane report-agent` calls (legacy) and `app=` of our OSC 7501 reports (hc)
 pub const SOURCE: &str = "hive5";
-/// agent name herdr shows for exported sessions
 pub const AGENT_LABEL: &str = "Hive5";
-/// herdr workspace that holds exported sessions (legacy)
 pub const WORKSPACE_LABEL: &str = "Hive5";
-/// label opting a single session out of the export
 pub const LABEL_NO_EXPORT: &str = "hive.herdr";
-/// hc label marking terminals Hive5 started (value `1`)
 pub const HC_LABEL_EXPORT: &str = "hive5";
-/// hc label holding the Hive5 session id of an exported terminal
 pub const HC_LABEL_SESSION: &str = "hive5.session";
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(3);
@@ -60,18 +29,12 @@ const TICK: Duration = Duration::from_secs(2);
 const PROBE_EVERY: Duration = Duration::from_secs(30);
 const MAX_IMPORTED: usize = 200;
 const MAX_READ_LINES: u32 = 400;
-/// hc protocol generation this code speaks
 pub(crate) const HC_GENERATION: u64 = 1;
 
-/// The Herdr app space that holds exported sessions: an id the app does not know becomes a new
-/// space (named after the folder of its first terminal), so a fixed id keeps them together.
 pub fn hc_space_id() -> String {
-    // "sp" + 32 hex digits, like the app's own ids; 4869766535 = "Hive5"
     format!("sp{:0<32}", "4869766535")
 }
 
-/// Which directions are on. Stored in `runner.json` (`herdr`, pushed by the server's
-/// `device.settings`) and/or `config.json` (`herdr`, local override); either one enables.
 pub type HerdrSettings = IntegrationSettings;
 
 /// Which herdr speaks on a socket.
@@ -84,7 +47,6 @@ pub enum Flavor {
     Legacy,
 }
 
-/// The environment discovery depends on (tests pass their own).
 #[derive(Debug, Clone, Default)]
 pub struct HerdrEnv {
     pub socket_path: Option<PathBuf>,
@@ -92,11 +54,8 @@ pub struct HerdrEnv {
     pub xdg_state_home: Option<PathBuf>,
     pub xdg_runtime_dir: Option<PathBuf>,
     pub home: Option<PathBuf>,
-    /// `HC_SOCKET`
     pub hc_socket: Option<PathBuf>,
-    /// `HC_TERMINAL_SOCKET` (set inside an hc terminal)
     pub hc_terminal_socket: Option<PathBuf>,
-    /// `HC_SESSION`
     pub hc_session: Option<String>,
 }
 
@@ -119,17 +78,14 @@ impl HerdrEnv {
         self.xdg_config_home.clone().or_else(|| self.home.as_ref().map(|h| h.join(".config")))
     }
 
-    /// herdr TUI's config dir (same rule as herdr's `config_dir()` on unix).
     pub fn config_dir(&self) -> Option<PathBuf> {
         self.config_home().map(|c| c.join("herdr"))
     }
 
-    /// hc's state dir (`$XDG_STATE_HOME/herdr-core`, else `~/.local/state/herdr-core`)
     pub fn hc_state_dir(&self) -> Option<PathBuf> {
         self.xdg_state_home.clone().or_else(|| self.home.as_ref().map(|h| h.join(".local").join("state"))).map(|s| s.join("herdr-core"))
     }
 
-    /// `socket = "…"` from `~/.config/herdr-core/config.toml`
     fn hc_config_socket(&self) -> Option<PathBuf> {
         let text = std::fs::read_to_string(self.config_home()?.join("herdr-core").join("config.toml")).ok()?;
         config_socket(&text).map(|s| match (s.strip_prefix("~/"), &self.home) {
@@ -138,7 +94,6 @@ impl HerdrEnv {
         })
     }
 
-    /// Where the default sockets would be, for "not found" messages.
     pub fn searched(&self) -> Vec<String> {
         let mut out = Vec::new();
         if let Some(p) = &self.hc_socket {
@@ -158,12 +113,11 @@ impl HerdrEnv {
     }
 }
 
-/// the `socket` key of hc's config.toml (top level, a basic or literal TOML string)
 fn config_socket(toml: &str) -> Option<String> {
     for line in toml.lines() {
         let line = line.trim();
         if line.starts_with('[') {
-            break; // only top-level keys
+            break;
         }
         let Some((k, v)) = line.split_once('=') else { continue };
         if k.trim() != "socket" {
@@ -198,8 +152,6 @@ fn hc_name(session: &str) -> String {
     }
 }
 
-/// herdr sockets present on disk, herdr core first. A present socket file does not mean the
-/// server runs (a stale one simply fails to connect).
 pub fn discover(env: &HerdrEnv) -> Vec<HerdrEndpoint> {
     let mut out: Vec<HerdrEndpoint> = Vec::new();
     let mut seen = HashSet::new();
@@ -211,7 +163,6 @@ pub fn discover(env: &HerdrEnv) -> Vec<HerdrEndpoint> {
     };
     let is_sock = |p: &Path| p.exists();
 
-    // ---- herdr core (hc)
     let hc_session = env.hc_session.clone().unwrap_or_else(|| "default".into());
     for p in [env.hc_socket.clone(), env.hc_config_socket(), env.hc_terminal_socket.clone()].into_iter().flatten() {
         if is_sock(&p) {
@@ -232,11 +183,9 @@ pub fn discover(env: &HerdrEnv) -> Vec<HerdrEndpoint> {
             .filter_map(|e| {
                 let name = e.file_name().to_string_lossy().into_owned();
                 if nested {
-                    // <state>/herdr-core/<session>/<session>.sock
                     let sock = e.path().join(format!("{name}.sock"));
                     (valid_session_name(&name) && is_sock(&sock)).then_some((name, sock))
                 } else {
-                    // <runtime>/herdr-core/<session>.sock
                     let session = name.strip_suffix(".sock")?.to_string();
                     (valid_session_name(&session) && !session.contains('.')).then(|| (session, e.path()))
                 }
@@ -248,7 +197,6 @@ pub fn discover(env: &HerdrEnv) -> Vec<HerdrEndpoint> {
         }
     }
 
-    // ---- herdr TUI (legacy)
     if let Some(p) = &env.socket_path {
         if is_sock(p) {
             push(&mut out, "default".into(), p.clone(), true, Flavor::Legacy);
@@ -277,7 +225,6 @@ pub fn discover(env: &HerdrEnv) -> Vec<HerdrEndpoint> {
     out
 }
 
-/// The endpoint new exports go to: herdr core's default session, else any hc, else herdr's default.
 pub fn export_target(endpoints: &[HerdrEndpoint]) -> Option<&HerdrEndpoint> {
     endpoints
         .iter()
@@ -290,7 +237,6 @@ fn valid_session_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') && name != "." && name != ".."
 }
 
-/// "nothing found" message with the paths that were looked at
 pub fn not_found_message(env: &HerdrEnv) -> String {
     let searched = env.searched();
     if searched.is_empty() {
@@ -300,13 +246,10 @@ pub fn not_found_message(env: &HerdrEnv) -> String {
     }
 }
 
-/// A herdr API endpoint (the real socket or a test fake).
 pub trait HerdrApi: Send + Sync {
     fn call(&self, method: &str, params: Value) -> impl Future<Output = Result<Value, String>> + Send;
 }
 
-/// herdr's socket. One connection per call (both herdrs serve many short connections; event
-/// subscriptions are not used, polling keeps the daemon simple and stateless towards herdr).
 pub struct SocketApi {
     pub socket: PathBuf,
     pub timeout: Duration,
@@ -341,7 +284,6 @@ impl HerdrApi for SocketApi {
     }
 }
 
-/// `{code, message, data: {kind}}` → readable text (codes are strings in herdr TUI, numbers in hc)
 pub(crate) fn error_text(method: &str, e: &Value) -> String {
     let kind = e.pointer("/data/kind").and_then(Value::as_str).map(str::to_string);
     let code = kind.or_else(|| match e.get("code") {
@@ -381,7 +323,7 @@ async fn call_socket(socket: &Path, flavor: Flavor, method: &str, params: Value)
         }
         let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
         if v.get("id") != Some(&id) {
-            continue; // events or other ids
+            continue;
         }
         if let Some(e) = v.get("error") {
             return Err(error_text(method, e));
@@ -408,7 +350,6 @@ pub struct EndpointProbe {
     pub error: Option<String>,
 }
 
-/// hc: `hello` (generation + version); legacy herdr: `workspace.list` (it has no version call).
 pub async fn probe<A: HerdrApi>(ep: &HerdrEndpoint, api: &A) -> EndpointProbe {
     let mut p = EndpointProbe { name: ep.name.clone(), flavor: ep.flavor, socket: ep.socket.clone(), ok: false, version: None, error: None };
     match ep.flavor {
@@ -430,15 +371,10 @@ pub async fn probe<A: HerdrApi>(ep: &HerdrEndpoint, api: &A) -> EndpointProbe {
     p
 }
 
-// A herdr agent is a [`LocalSession`] with id `herdr:<endpoint name>:<pane id / hc terminal
-// address>`, `workspace` (and, for older servers, `herdrSession`) = the endpoint name, and `agent`
-// = what herdr detected (claude, codex, pi …; hc: the program's own `app`, e.g. claude-code).
-
 pub fn local_id(session: &str, pane_id: &str) -> String {
     format!("herdr:{session}:{pane_id}")
 }
 
-/// `herdr:<session>:<pane>` → (session, pane). Pane ids contain `:` (`w1:p1`), session names never do.
 pub fn parse_local_id(id: &str) -> Option<(&str, &str)> {
     let rest = id.strip_prefix("herdr:")?;
     let (session, pane) = rest.split_once(':')?;
@@ -456,7 +392,6 @@ fn known_status(s: &str) -> String {
     }
 }
 
-/// legacy `agent.list` result → local sessions (our own exported panes are left out).
 pub fn map_agents(session: &str, result: &Value) -> Vec<LocalSession> {
     let agents = result.get("agents").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut out = Vec::new();
@@ -485,8 +420,6 @@ pub fn map_agents(session: &str, result: &Value) -> Vec<LocalSession> {
     out
 }
 
-/// hc `terminal.list` result → local sessions: live terminals whose program reports a status
-/// (hc's agents: Claude Code, Codex …; plain shells report none). Our own exports are left out.
 pub fn map_terminals(session: &str, result: &Value) -> Vec<LocalSession> {
     let terminals = result.get("terminals").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut out = Vec::new();
@@ -525,7 +458,6 @@ pub fn map_terminals(session: &str, result: &Value) -> Vec<LocalSession> {
     out
 }
 
-/// Collect the agents of every reachable herdr server.
 pub async fn import_all<A: HerdrApi>(endpoints: &[(HerdrEndpoint, A)]) -> ImportSnapshot {
     let mut snap = ImportSnapshot::default();
     let mut errors = Vec::new();
@@ -549,15 +481,12 @@ pub async fn import_all<A: HerdrApi>(endpoints: &[(HerdrEndpoint, A)]) -> Import
     snap
 }
 
-/// Sessions to export: alive, not opted out (`hive.herdr=off`).
 pub fn candidates(sessions: &[CoreSession]) -> Vec<ExportCandidate> {
     super::candidates(sessions, LABEL_NO_EXPORT)
 }
 
-/// How a herdr terminal reaches the daemon.
 #[derive(Debug, Clone)]
 pub struct AttachCommand {
-    /// absolute path of hive5-core
     pub exe: PathBuf,
     pub socket: PathBuf,
     pub state_dir: PathBuf,
@@ -576,10 +505,6 @@ impl AttachCommand {
     }
 }
 
-/// Opens herdr terminals for Hive5 sessions. A session is exported once per daemon lifetime:
-/// closing it in herdr is respected (no reopening). After a daemon restart, terminals still
-/// showing a Hive5 session (hc label `hive5.session`, legacy `agent_session` source `hive5`)
-/// count as exported.
 #[derive(Debug, Default)]
 pub struct Exporter {
     exported: HashSet<String>,
@@ -591,7 +516,6 @@ impl Exporter {
         self.exported.len()
     }
 
-    /// One pass; returns how many terminals were opened.
     pub async fn sync<A: HerdrApi>(&mut self, flavor: Flavor, api: &A, sessions: &[ExportCandidate], cmd: &AttachCommand) -> Result<usize, String> {
         let alive: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
         self.exported.retain(|id| alive.contains(id.as_str()));
@@ -605,7 +529,6 @@ impl Exporter {
     }
 
     async fn sync_core<A: HerdrApi>(&mut self, api: &A, sessions: &[ExportCandidate], alive: &HashSet<&str>, cmd: &AttachCommand) -> Result<usize, String> {
-        // terminals that already show a Hive5 session (after a daemon restart)
         let list = api.call("terminal.list", json!({"labels": {HC_LABEL_EXPORT: "1"}})).await?;
         for t in list.get("terminals").and_then(Value::as_array).into_iter().flatten() {
             if let Some(v) = t.get("labels").and_then(|l| l.get(HC_LABEL_SESSION)).and_then(Value::as_str) {
@@ -624,8 +547,6 @@ impl Exporter {
                 "cwd": s.cwd,
                 "env": cmd.env(),
                 "labels": {HC_LABEL_EXPORT: "1", HC_LABEL_SESSION: s.id, "herdr.space": hc_space_id()},
-                // our own top-level terminal: not a child of whoever runs the daemon, never typed
-                // into anyone, removed from hc's registry once the session ends
                 "no_parent": true,
                 "no_notify": true,
                 "outlive_parent": true,
@@ -639,7 +560,6 @@ impl Exporter {
     }
 
     async fn sync_legacy<A: HerdrApi>(&mut self, api: &A, sessions: &[ExportCandidate], alive: &HashSet<&str>, cmd: &AttachCommand) -> Result<usize, String> {
-        // panes that already show a Hive5 session (after a daemon restart, or opened by hand)
         let agents = api.call("agent.list", json!({})).await?;
         for a in agents.get("agents").and_then(Value::as_array).into_iter().flatten() {
             if a.pointer("/agent_session/source").and_then(Value::as_str) == Some(SOURCE) {
@@ -661,7 +581,6 @@ impl Exporter {
                 "focus": false,
                 "root": {"type": "pane", "label": s.name, "cwd": s.cwd, "command": cmd.argv(&s.id), "env": cmd.env()},
             });
-            // a fresh workspace comes with a shell tab: replace it instead of leaving it around
             match replace_tab {
                 Some(tab) => params["tab_id"] = json!(tab),
                 None => params["workspace_id"] = json!(workspace_id),
@@ -672,7 +591,7 @@ impl Exporter {
                     opened += 1;
                 }
                 Err(e) if e.contains("not_found") => {
-                    self.workspace_id = None; // the user closed the workspace: recreate next pass
+                    self.workspace_id = None;
                     return Err(e);
                 }
                 Err(e) => return Err(e),
@@ -681,7 +600,6 @@ impl Exporter {
         Ok(opened)
     }
 
-    /// The "Hive5" workspace (found by label, else created). Returns `(id, tab to replace)`.
     async fn workspace<A: HerdrApi>(&mut self, api: &A, cwd: &str) -> Result<(String, Option<String>), String> {
         let list = api.call("workspace.list", json!({})).await?;
         let found = list
@@ -707,7 +625,6 @@ impl Exporter {
     }
 }
 
-/// legacy herdr's reportable state for a Hive5 status (`done` is derived by herdr itself).
 pub fn herdr_state(status: &str) -> &'static str {
     match status {
         "working" => "working",
@@ -716,7 +633,6 @@ pub fn herdr_state(status: &str) -> &'static str {
     }
 }
 
-/// hc's OSC 7501 state for a Hive5 status (idle, working, done, blocked or error).
 pub fn hc_state(status: &str) -> &'static str {
     match status {
         "working" => "working",
@@ -727,19 +643,14 @@ pub fn hc_state(status: &str) -> &'static str {
     }
 }
 
-/// How `hive5-core attach` tells herdr about the session it shows.
 #[derive(Debug, Clone)]
 pub enum Reporter {
-    /// inside an hc terminal (`HC_TERMINAL_ID`) or a Rex block (`REX_BLOCK`, §17.10, Rex's
-    /// Program Status Protocol is the same OSC 7501): reports on our own output
     Core,
-    /// inside a legacy herdr pane (`HERDR_ENV=1`): `herdr pane report-agent`
     Pane(PaneReporter),
 }
 
 impl Reporter {
     pub fn from_env() -> Option<Self> {
-        // a herdr TUI pane inside an hc terminal is the innermost one: our output lands in the pane
         if let Some(p) = PaneReporter::from_env() {
             return Some(Self::Pane(p));
         }
@@ -747,13 +658,10 @@ impl Reporter {
     }
 }
 
-/// One OSC 7501 report: `ESC ] 7501 ; state=…:app=…[:title=<base64>][:msg=<base64>] BEL`.
-/// hc rejects a report whose title/msg is not base64.
 pub fn osc_report(status: &str, title: Option<&str>, message: Option<&str>) -> Vec<u8> {
     use base64::Engine;
     let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s.as_bytes());
     let mut p = format!("\x1b]7501;state={}:app={SOURCE}", hc_state(status));
-    // Rex's Program Status Protocol (§17.10) drops a title over 192 bytes (decoded): cut it on a
     if let Some(t) = title.map(sanitize_message).map(|t| truncate_bytes(&t, 192)).filter(|t| !t.is_empty()) {
         p.push_str(&format!(":title={}", b64(&t)));
     }
@@ -767,13 +675,10 @@ pub fn osc_report(status: &str, title: Option<&str>, message: Option<&str>) -> V
     p.into_bytes()
 }
 
-/// Window title (OSC 2): what herdr shows for a terminal without its own title.
 pub fn osc_title(title: &str) -> Vec<u8> {
     format!("\x1b]2;{}\x07", sanitize_message(title)).into_bytes()
 }
 
-/// Tracks whether a byte stream written to the terminal currently ends inside an escape
-/// sequence or a UTF-8 character, so a report is never spliced into the middle of one.
 #[derive(Debug, Default, Clone)]
 pub struct OutputGate {
     state: EscState,
@@ -785,9 +690,7 @@ enum EscState {
     #[default]
     Ground,
     Esc,
-    /// CSI / other sequences ended by a final byte 0x40..=0x7e
     Csi,
-    /// OSC / DCS / APC / PM / SOS: ended by BEL or ST (ESC \)
     Str,
     StrEsc,
 }
@@ -815,7 +718,6 @@ impl OutputGate {
                 }
                 (EscState::Esc, b'[') => EscState::Csi,
                 (EscState::Esc, b']' | b'P' | b'_' | b'^' | b'X') => EscState::Str,
-                // ESC ( B and friends: one more byte
                 (EscState::Esc, 0x20..=0x2f) => EscState::Csi,
                 (EscState::Esc, _) => EscState::Ground,
                 (EscState::Csi, 0x40..=0x7e) => EscState::Ground,
@@ -831,18 +733,15 @@ impl OutputGate {
         }
     }
 
-    /// nothing half-written: a report can go out now
     pub fn safe(&self) -> bool {
         self.state == EscState::Ground && self.utf8_left == 0
     }
 }
 
-/// Reports a session's state to the legacy herdr pane the process runs in (`HERDR_ENV=1`).
 #[derive(Debug, Clone)]
 pub struct PaneReporter {
     pub bin: PathBuf,
     pub pane_id: String,
-    /// resume argv after a herdr restart (only when `hive5-core` is on PATH: herdr requires a bare command)
     pub resume: bool,
 }
 
@@ -857,7 +756,6 @@ impl PaneReporter {
         Some(Self { bin, pane_id, resume: on_path("hive5-core") })
     }
 
-    /// argv (without the binary) of one state report
     pub fn report_args(&self, session_id: &str, status: &str, message: Option<&str>, seq: u64) -> Vec<String> {
         let mut a: Vec<String> = vec![
             "pane".into(),
@@ -898,7 +796,6 @@ impl PaneReporter {
         ]
     }
 
-    /// Fire and forget (herdr must never slow the attach down).
     pub fn spawn(&self, args: Vec<String>) {
         let mut cmd = tokio::process::Command::new(&self.bin);
         cmd.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
@@ -911,7 +808,6 @@ impl PaneReporter {
         }
     }
 
-    /// Synchronous variant for the exit path (the runtime may be going away).
     pub fn run_blocking(&self, args: Vec<String>) {
         let _ = std::process::Command::new(&self.bin)
             .args(args)
@@ -922,7 +818,6 @@ impl PaneReporter {
     }
 }
 
-/// monotonic `--seq` for herdr (milliseconds; herdr drops reports whose seq is not higher)
 pub fn next_seq() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
@@ -936,12 +831,10 @@ pub fn next_seq() -> u64 {
     }
 }
 
-/// herdr rejects resume argv with apostrophes or control characters
 fn resume_safe(s: &str) -> bool {
     !s.chars().any(|c| c == '\'' || c.is_control())
 }
 
-/// At most `max` bytes of `s`, never splitting a character.
 fn truncate_bytes(s: &str, max: usize) -> String {
     let mut end = s.len().min(max);
     while !s.is_char_boundary(end) {
@@ -971,12 +864,9 @@ struct HubState {
     last_error: Option<String>,
 }
 
-/// Shared herdr state of the daemon (settings, last import, status).
 pub struct HerdrHub {
     state: Mutex<HubState>,
-    /// bumped whenever the import snapshot changes (the runner forwards it to the server)
     changed: watch::Sender<u64>,
-    /// bumped when settings change (wakes the loop)
     wake: watch::Sender<u64>,
 }
 
@@ -1072,14 +962,11 @@ impl HerdrHub {
         st.last_error = r.error;
     }
 
-    /// Recent text of an imported agent (`herdr.read` / the server's `local.read`).
     pub async fn read(&self, env: &HerdrEnv, id: &str, lines: Option<u32>) -> Result<String, String> {
         self.check(id).map_err(ResolveError::message)?;
         HerdrWorkspace::new(env.clone(), None).read(id, lines).await
     }
 
-    /// An id a caller may use: only while the import is on and only ids the last import pass
-    /// found (a caller can never name an arbitrary pane).
     fn check<'a>(&self, id: &'a str) -> Result<(&'a str, &'a str), ResolveError> {
         if !self.settings().import {
             return Err(ResolveError::ImportOff);
@@ -1091,7 +978,6 @@ impl HerdrHub {
         Ok(parsed)
     }
 
-    /// The herdr server and pane of an imported session (see [`HerdrHub::check`]).
     pub fn resolve(&self, env: &HerdrEnv, id: &str) -> Result<(HerdrEndpoint, String), ResolveError> {
         let (session, pane) = self.check(id)?;
         let ep = find_endpoint(env, session)?;
@@ -1103,7 +989,6 @@ fn find_endpoint(env: &HerdrEnv, session: &str) -> Result<HerdrEndpoint, Resolve
     discover(env).into_iter().find(|e| e.name == session).ok_or(ResolveError::NotRunning)
 }
 
-/// Why an imported session id does not lead to a herdr pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolveError {
     ImportOff,
@@ -1124,7 +1009,6 @@ impl ResolveError {
     }
 }
 
-/// What one loop pass found (for `herdr.status`).
 struct Pass {
     endpoints: Vec<HerdrEndpoint>,
     probes: Vec<EndpointProbe>,
@@ -1148,17 +1032,12 @@ pub async fn read_pane<A: HerdrApi>(flavor: Flavor, api: &A, pane_id: &str, line
     }
 }
 
-/// Effective settings: `runner.json` (server) OR `config.json` (local).
 pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Config) -> HerdrSettings {
     crate::runner::RunnerConfig::load(paths).herdr.or(cfg.herdr)
 }
 
-/// herdr as an [`ExternalWorkspace`]: discovery and handshakes, `terminal.list` / `agent.list`
-/// import, export into herdr core (or the herdr TUI), pane reads. The live view (§17.8) is
-/// [`crate::herdr_live`].
 pub struct HerdrWorkspace {
     env: HerdrEnv,
-    /// how exported terminals reach the daemon (None: this instance only reads)
     cmd: Option<AttachCommand>,
     exporter: Exporter,
     endpoints: Vec<HerdrEndpoint>,
@@ -1171,7 +1050,6 @@ impl HerdrWorkspace {
         Self { env, cmd, exporter: Exporter::default(), endpoints: Vec::new(), probes: Vec::new(), probed_at: None }
     }
 
-    /// what the last probe found, for `herdr.status`
     fn pass_report(&self, error: Option<String>) -> Pass {
         Pass {
             searched: if self.endpoints.is_empty() { self.env.searched() } else { Vec::new() },
@@ -1195,7 +1073,6 @@ impl ExternalWorkspace for HerdrWorkspace {
 
     async fn probe(&mut self) -> Probe {
         let endpoints = discover(&self.env);
-        // handshake again when the endpoints change, a probe failed, or every 30 s
         let same = self.probes.len() == endpoints.len() && self.probes.iter().zip(&endpoints).all(|(p, e)| p.name == e.name && p.socket == e.socket);
         if !same || self.probes.iter().any(|p| !p.ok) || self.probed_at.is_none_or(|t| t.elapsed() >= PROBE_EVERY) {
             let mut probes = Vec::with_capacity(endpoints.len());
@@ -1242,7 +1119,6 @@ impl ExternalWorkspace for HerdrWorkspace {
     }
 }
 
-/// Background loop of the daemon: import + export every 2 s while a direction is on.
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
     let mut stop = d.shutdown_signal();
     let mut wake = d.herdr.wake.subscribe();
@@ -1272,7 +1148,6 @@ mod tests {
 
     type Answer = Box<dyn Fn(&str, &Value) -> Result<Value, String> + Send + Sync>;
 
-    /// In-memory herdr: answers from a closure, records the calls.
     struct Fake {
         calls: StdMutex<Vec<(String, Value)>>,
         answer: Answer,
@@ -1325,16 +1200,12 @@ mod tests {
             eps.iter().map(|e| (e.name.as_str(), e.default, e.flavor)).collect::<Vec<_>>(),
             vec![("default", true, Flavor::Legacy), ("work", false, Flavor::Legacy)]
         );
-        // HOME fallback and nothing there
         let none = HerdrEnv { home: Some(dir.path().join("nohome")), ..Default::default() };
         assert!(discover(&none).is_empty());
-        // explicit socket comes first, no duplicates
         let ov = HerdrEnv { socket_path: Some(cfg.join("herdr.sock")), xdg_config_home: Some(dir.path().into()), ..Default::default() };
         assert_eq!(discover(&ov).len(), 2);
     }
 
-    /// The Herdr app's core lives in `~/.local/state/herdr-core/<session>/<session>.sock`, not in
-    /// `~/.config/herdr`, where PR #25 looked (and found nothing on a machine running the app).
     #[test]
     fn discovery_finds_herdr_core_like_the_herdr_app_installs_it() {
         let home = tempfile::tempdir().unwrap();
@@ -1343,9 +1214,8 @@ mod tests {
         std::fs::create_dir_all(state.join("work")).unwrap();
         std::fs::create_dir_all(state.join("stale")).unwrap();
         std::fs::write(state.join("default/default.sock"), "").unwrap();
-        std::fs::write(state.join("default/default.holder.c3f98d4e.sock"), "").unwrap(); // hc's holder, not an API socket
+        std::fs::write(state.join("default/default.holder.c3f98d4e.sock"), "").unwrap();
         std::fs::write(state.join("work/work.sock"), "").unwrap();
-        // the user's ~/.config has no herdr folder at all
         let env = HerdrEnv { home: Some(home.path().into()), ..Default::default() };
         let eps = discover(&env);
         assert_eq!(
@@ -1354,7 +1224,6 @@ mod tests {
         );
         assert_eq!(export_target(&eps).unwrap().name, "hc");
 
-        // XDG_STATE_HOME wins over HOME; HC_TERMINAL_SOCKET (inside an hc terminal) is the same socket: no duplicate
         let x = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(x.path().join("herdr-core/default")).unwrap();
         std::fs::write(x.path().join("herdr-core/default/default.sock"), "").unwrap();
@@ -1368,7 +1237,6 @@ mod tests {
         assert_eq!(eps.len(), 1, "{eps:?}");
         assert_eq!(eps[0].socket, x.path().join("herdr-core/default/default.sock"));
 
-        // config.toml `socket = …` (hc's way around long paths) and HC_SOCKET
         let cfgdir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(cfgdir.path().join("herdr-core")).unwrap();
         let custom = cfgdir.path().join("my.sock");
@@ -1383,7 +1251,6 @@ mod tests {
         assert_eq!(config_socket("socket = '/a b/c.sock'"), Some("/a b/c.sock".into()));
         assert_eq!(config_socket("sockets = \"x\""), None);
 
-        // hc and the herdr TUI side by side: hc gets the exports
         let both = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(both.path().join(".local/state/herdr-core/default")).unwrap();
         std::fs::write(both.path().join(".local/state/herdr-core/default/default.sock"), "").unwrap();
@@ -1438,7 +1305,6 @@ mod tests {
         assert_eq!(s[1].agent.as_deref(), Some("codex"));
     }
 
-    /// `terminal.list` as herdr-core 0.1.22 answers it (trimmed from a real answer).
     fn hc_list() -> Value {
         json!({"hidden_finished": 0, "machines": [{"name": "laptop", "state": "connected"}], "terminals": [
             {"address": "t5s", "argv": ["/bin/zsh", "-l"], "cwd": "/Users/ala", "state": "live", "status": null,
@@ -1497,7 +1363,6 @@ mod tests {
     async fn import_from_hc_uses_terminal_list() {
         let hc = Fake::new(|m, _| match m {
             "terminal.list" => Ok(hc_list()),
-            // what a herdr-core answers to the herdr TUI's method (PR #25 sent only this)
             _ => Err("herdr agent.list: unknown_method (unknown method \"agent.list\")".into()),
         });
         let snap = import_all(&[(ep("hc", Flavor::Core), hc)]).await;
@@ -1545,10 +1410,8 @@ mod tests {
         assert_eq!(run.1["labels"], json!({"hive5": "1", "hive5.session": "s_1", "herdr.space": hc_space_id()}));
         assert_eq!((run.1["no_parent"].clone(), run.1["rm"].clone(), run.1["no_notify"].clone()), (json!(true), json!(true), json!(true)));
         assert_eq!(hc_space_id().len(), 34);
-        // second pass: nothing new, nothing called
         assert_eq!(ex.sync(Flavor::Core, &fake, &[cand("s_old", "old"), cand("s_1", "Agent A")], &cmd()).await.unwrap(), 0);
         assert_eq!(fake.methods().iter().filter(|m| *m == "terminal.run").count(), 1);
-        // a failed run is retried next pass
         let failing = Fake::new(|m, _| if m == "terminal.list" { Ok(json!({"terminals": []})) } else { Err("herdr terminal.run: spawn_failed".into()) });
         let mut ex = Exporter::default();
         assert!(ex.sync(Flavor::Core, &failing, &[cand("s_1", "a")], &cmd()).await.is_err());
@@ -1575,7 +1438,6 @@ mod tests {
         assert_eq!(apply.1["tab_label"], "Agent A");
         assert_eq!(apply.1["root"]["command"], json!(["/opt/hive/hive5-core", "attach", "s_1", "--control"]));
         assert_eq!(apply.1["root"]["env"]["HIVE5_CORE_SOCKET"], "/s/hive5-core.sock");
-        // second pass: nothing new
         assert_eq!(ex.sync(Flavor::Legacy, &fake, &[cand("s_1", "Agent A")], &cmd()).await.unwrap(), 0);
         assert_eq!(fake.methods().iter().filter(|m| *m == "layout.apply").count(), 1);
     }
@@ -1598,7 +1460,6 @@ mod tests {
         assert_eq!(applies[0]["workspace_id"], "w3");
         assert_eq!(applies[0]["root"]["command"][2], "s_new");
         assert_eq!(ex.exported_count(), 2);
-        // sessions that ended are forgotten
         ex.sync(Flavor::Legacy, &fake, &[], &cmd()).await.unwrap();
         assert_eq!(ex.exported_count(), 0);
     }
@@ -1650,8 +1511,6 @@ mod tests {
         assert!(next_seq() > a);
     }
 
-    /// Format checked against herdr-core 0.1.22: plain `key=value` pairs split by `:`, title and
-    /// msg base64 (a plain-text title makes hc drop the whole report).
     #[test]
     fn osc_7501_reports() {
         assert_eq!(osc_report("working", None, None), b"\x1b]7501;state=working:app=hive5\x07".to_vec());
@@ -1702,7 +1561,6 @@ mod tests {
         rx.mark_unchanged();
         hub.set_settings(HerdrSettings { export: false, import: true });
         assert!(hub.settings().import);
-        // turning the import off clears what was imported
         hub.set_settings(HerdrSettings::default());
         assert_eq!(hub.snapshot(), ImportSnapshot::default());
         assert!(rx.has_changed().unwrap());
@@ -1728,7 +1586,6 @@ mod tests {
                     while let Ok(Some(l)) = lines.next_line().await {
                         let req: Value = serde_json::from_str(&l).unwrap();
                         let id = req["id"].clone();
-                        // an unrelated event line first: the client must skip it
                         let _ = w.write_all(b"{\"event\":\"pane_created\",\"data\":{}}\n").await;
                         let resp = if req["method"] == "pane.read" {
                             json!({"id": id, "result": {"type": "pane_read", "read": {"pane_id": req["params"]["pane_id"], "text": "hello\nworld"}}})
@@ -1748,7 +1605,6 @@ mod tests {
         assert!(gone.contains("unavailable"), "{gone}");
     }
 
-    /// hc speaks JSON-RPC 2.0: numeric ids, numeric error codes with `data.kind`.
     #[cfg(unix)]
     #[tokio::test]
     async fn socket_client_talks_hc_json_rpc() {

@@ -18,7 +18,6 @@ const { t } = canvasMessages;
 type Mode = 'view' | 'edit' | 'history';
 type EditorView = 'write' | 'preview' | 'split';
 
-/** What the person edits: their text plus the revision (and its content) the edit started from. */
 export interface Draft {
   title: string;
   body: string;
@@ -35,7 +34,6 @@ export function isDirty(d: Draft): boolean {
   return d.title !== d.baseTitle || d.body.replace(/\s+$/, '') !== d.baseBody.replace(/\s+$/, '');
 }
 
-/** "Merge": rebase the draft on a newer document with a three-way merge. */
 export function mergeDraft(d: Draft, current: CanvasDocument): { draft: Draft; conflicts: number } {
   const merged = threeWayMerge(d.baseBody, d.body, current.body, { mine: t('merge.yours'), theirs: t('merge.revision', { revision: current.revision }) });
   const title = d.title !== d.baseTitle ? d.title : current.title;
@@ -44,11 +42,6 @@ export function mergeDraft(d: Draft, current: CanvasDocument): { draft: Draft; c
 
 const byteLength = (s: string) => new TextEncoder().encode(s).length;
 
-/**
- * Channel document (PLAN §15.1 p.11): preview, editor with live preview, revision history with
- * diff and restore, conflict handling and "Publish to knowledge". Used as the side panel of the
- * channel view and as the full page /canvas/$channelId.
- */
 export function ChannelCanvas({ channelId, channelName, layout, onClose }: { channelId: Id; channelName?: string; layout: 'panel' | 'page'; onClose?: () => void }) {
   const q = useCanvas(channelId);
   const store = useStoreCanvas(channelId);
@@ -62,7 +55,6 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [showRemote, setShowRemote] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  // public channels: viewers who did not join get updates through the channel topic
   useWsTopic(`channel:${channelId}`);
 
   const canvas = q.data?.canvas;
@@ -158,8 +150,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
   const meta = (
     <p className="truncate text-xs text-muted" title={canvas.revision ? formatDateTime(canvas.updatedAt) : undefined}>
       {draft !== null
-        ? // while editing: the version the edit is based on (a newer saved one is announced below)
-          draft.baseRevision === 0
+        ? draft.baseRevision === 0
           ? t('editingNew')
           : `${t('editingRevision', { revision: draft.baseRevision })}${remoteNewer ? t('alreadySaved', { revision: canvas.revision }) : ''}`
         : canvas.revision === 0
@@ -250,7 +241,6 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
       {mode === 'edit' && draft && (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           {remoteNewer && (
-            // a quiet card (docs/DESIGN.md "Chat appearance"): a caution icon and text, no tinted band
             <div role="status" className="card-quiet px-3 py-2.5 text-sm">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="card-quiet-icon" aria-hidden>
@@ -269,7 +259,6 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
               {showRemote && <DiffView className="mt-3" before={draft.baseBody} after={canvas.body} />}
             </div>
           )}
-          {/* errors are text with a red icon (D15), never a tinted box */}
           {markers && (
             <p role="alert" className="flex items-start gap-2 text-sm text-danger">
               <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

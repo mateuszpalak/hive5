@@ -4,7 +4,6 @@ import type { ScheduleTrigger, SchedulePreset } from './types.ts';
 export const DEFAULT_TIMEZONE = 'Europe/Warsaw';
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-/** Build the stored schedule trigger (cron + preset) from a UI preset. */
 export function scheduleFromPreset(preset: SchedulePreset, opts: { cron?: string; timezone?: string } = {}): ScheduleTrigger {
   const timezone = opts.timezone ?? DEFAULT_TIMEZONE;
   switch (preset.type) {
@@ -34,7 +33,6 @@ export interface CompiledSchedule {
   options: { timezone: string; interval?: number };
 }
 
-/** Pattern + croner options for a schedule trigger. Throws on invalid cron/timezone. */
 export function compileSchedule(trigger: ScheduleTrigger): CompiledSchedule {
   const timezone = trigger.timezone || DEFAULT_TIMEZONE;
   const options: CompiledSchedule['options'] = { timezone };
@@ -43,7 +41,6 @@ export function compileSchedule(trigger: ScheduleTrigger): CompiledSchedule {
     pattern = '* * * * *';
     options.interval = trigger.preset.minutes * 60;
   }
-  // validate (croner throws TypeError on bad patterns / timezones)
   const probe = new Cron(pattern, { ...options, paused: true });
   try {
     probe.nextRun();
@@ -53,7 +50,6 @@ export function compileSchedule(trigger: ScheduleTrigger): CompiledSchedule {
   return { pattern, options };
 }
 
-/** Polish validation message for a schedule, or null when valid. */
 export function validateSchedule(trigger: ScheduleTrigger): string | null {
   if (!trigger.cron.trim()) return 'Give a cron expression';
   try {
@@ -73,12 +69,10 @@ export function validateSchedule(trigger: ScheduleTrigger): string | null {
   }
 }
 
-/** Next fire times (for previews in the UI). */
 export function nextRuns(trigger: ScheduleTrigger, count = 1, from: Date = new Date()): Date[] {
   try {
     const { pattern, options } = compileSchedule(trigger);
     if (options.interval) {
-      // interval jobs: first run at the next full minute, then every `interval` seconds
       const step = options.interval * 1000;
       const start = Math.ceil((from.getTime() + 1) / 60_000) * 60_000;
       return Array.from({ length: count }, (_, i) => new Date(start + step * i));
@@ -92,15 +86,10 @@ export function nextRuns(trigger: ScheduleTrigger, count = 1, from: Date = new D
   }
 }
 
-/** The minute slot a fire belongs to (used to claim a run across instances). */
 export function slotOf(date: Date): Date {
   return new Date(Math.floor(date.getTime() / 60_000) * 60_000);
 }
 
-/**
- * Keeps one croner job per enabled schedule automation. `fire` is called with the automation id
- * and the minute slot; it must be idempotent per slot (the engine claims the slot in the DB).
- */
 export class Scheduler {
   readonly #jobs = new Map<string, { job: Cron; key: string }>();
   readonly #fire: (automationId: string, slot: Date) => Promise<void>;
@@ -112,7 +101,6 @@ export class Scheduler {
     this.#onError = onError;
   }
 
-  /** Create/replace/remove the job of an automation. */
   sync(automationId: string, trigger: ScheduleTrigger | null, enabled: boolean): void {
     if (this.#stopped) return;
     const existing = this.#jobs.get(automationId);

@@ -4,8 +4,6 @@ import type { AuthTokenResponse, Me, OrgInviteResponse, OrgInvitesResponse, OrgM
 import type { GoogleIdentity, GoogleOAuth } from '../src/core/auth/google.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
-/** PLQ-477: invites from Settings, Members, invite-based login, member removal. */
-
 function fakeGoogle(identities: Record<string, GoogleIdentity>): GoogleOAuth {
   return {
     authorizationUrl: ({ state }) => `https://accounts.google.test/auth?state=${state}`,
@@ -37,16 +35,13 @@ describe('org invites (Google login, allowlist firma.pl only)', () => {
   });
   afterAll(() => t.close());
 
-  /** web Google login: returns the callback response */
   async function googleLogin(email: string) {
     const start = await t.app.inject({ url: '/auth/google/start' });
     const state = new URL(start.headers.location as string).searchParams.get('state')!;
     return t.app.inject({ url: `/auth/google/callback?code=code-${email}&state=${state}` });
   }
 
-  /** a bearer token for an already signed-in user (desktop flow) */
   async function bearerFor(email: string): Promise<AuthTokenResponse> {
-    // the PKCE pair: the verifier hashes to its S256 challenge
     const verifier = 'v'.repeat(43);
     const s256 = createHash('sha256').update(verifier).digest('base64url');
     const start = await t.app.inject({ url: `/auth/google/start?client=desktop&redirect=${encodeURIComponent('http://127.0.0.1:5000/cb')}&challenge=${s256}` });
@@ -94,7 +89,6 @@ describe('org invites (Google login, allowlist firma.pl only)', () => {
     expect((await invite(owner.token, 'admin2@gmail.com', 'admin')).statusCode).toBe(201);
     const admin2 = await bearerFor('admin2@gmail.com');
     expect((await me(admin2.token)).orgs[0]).toMatchObject({ id: orgId, role: 'admin' });
-    // admins may invite too
     expect((await invite(admin2.token, 'nowy@gmail.com')).statusCode).toBe(201);
   });
 
@@ -106,7 +100,6 @@ describe('org invites (Google login, allowlist firma.pl only)', () => {
     const [pending] = await t.db<{ id: string }[]>`SELECT id FROM org_invites WHERE email = 'nowy@gmail.com'`;
     expect((await t.app.inject({ method: 'POST', url: `/api/orgs/${orgId}/invites/${pending!.id}/resend`, headers: t.bearer(member.token) })).statusCode).toBe(403);
     expect((await t.app.inject({ method: 'DELETE', url: `/api/orgs/${orgId}/invites/${pending!.id}`, headers: t.bearer(member.token) })).statusCode).toBe(403);
-    // owner can't be invited with the owner role
     expect((await invite(owner.token, 'y@gmail.com', 'owner' as never)).statusCode).toBe(400);
   });
 
@@ -149,7 +142,6 @@ describe('org invites (Google login, allowlist firma.pl only)', () => {
   });
 
   it('a membership that came only from the allowlist does not admit an address that is off the allowlist', async () => {
-    // e.g. joined while the address was allowlisted, and the server admin removed it from .env since
     const [legacy] = await t.db<{ id: string }[]>`INSERT INTO users (email, name) VALUES ('dawny@gmail.com', 'dawny') RETURNING id`;
     await t.db`INSERT INTO org_members (org_id, user_id, role) VALUES (${orgId}, ${legacy!.id}, 'member')`;
     expect((await googleLogin('dawny@gmail.com')).statusCode).toBe(403);
@@ -161,19 +153,15 @@ describe('org invites (Google login, allowlist firma.pl only)', () => {
     const target = members.members.find((m) => m.user.email === 'czlonek@firma.pl')!;
     const admin2 = members.members.find((m) => m.user.email === 'admin2@gmail.com')!;
 
-    // a member can't remove anyone; nobody removes themselves; an admin can't remove the owner
     expect((await t.app.inject({ method: 'DELETE', url: `/api/orgs/${orgId}/members/${admin2.userId}`, headers: t.bearer(member.token) })).statusCode).toBe(403);
     expect((await t.app.inject({ method: 'DELETE', url: `/api/orgs/${orgId}/members/${owner.user.id}`, headers: t.bearer(owner.token) })).statusCode).toBe(400);
-    // a second sign-in after the invite was accepted: the membership admits them (no allowlist entry)
     const admin2Token = await bearerFor('admin2@gmail.com');
     expect((await t.app.inject({ method: 'DELETE', url: `/api/orgs/${orgId}/members/${owner.user.id}`, headers: t.bearer(admin2Token.token) })).statusCode).toBe(403);
 
     const del = await t.app.inject({ method: 'DELETE', url: `/api/orgs/${orgId}/members/${target.userId}`, headers: t.bearer(admin2Token.token) });
     expect(del.statusCode).toBe(200);
     expect((await t.app.inject({ url: '/api/me', headers: t.bearer(member.token) })).statusCode).toBe(401);
-    // still on the allowlist (firma.pl), but removed: no automatic re-join
     expect((await googleLogin('czlonek@firma.pl')).statusCode).toBe(403);
-    // a new invite lets them back in
     expect((await invite(owner.token, 'czlonek@firma.pl')).statusCode).toBe(201);
     const back = await bearerFor('czlonek@firma.pl');
     expect((await me(back.token)).orgs[0]).toMatchObject({ id: orgId, role: 'member' });

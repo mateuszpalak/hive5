@@ -8,8 +8,6 @@ import { LoginPage } from '../LoginPage';
 import { VPS_INSTALL_COMMAND } from './VpsStep';
 import { consumeSetupLinkFromLocation, readSetupFragment } from './setup-token';
 
-/** PLQ-527: first-run wizard steps and the sign-in page's first-admin / password forms (fake platform and fetch). */
-
 const LOCAL_URL = 'http://127.0.0.1:5480';
 const TOKEN = 'hive_setup_abcdefghijklmnopqrstuvwxyz';
 
@@ -27,7 +25,6 @@ function apiError(status: number, code: string, message = code) {
 }
 
 type Route = (body: unknown) => Response | Promise<Response>;
-/** a fake server: `'METHOD /path'` → handler; records every request */
 function fakeServer(routes: Record<string, Route>) {
   const calls: { key: string; body: unknown }[] = [];
   const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
@@ -190,7 +187,6 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
     fireEvent.change(token, { target: { value: 'hive_setup_wrong' } });
 
-    // too short: refused before asking the server
     fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'short' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
     expect(await screen.findByText('Hasło jest za krótkie: użyj co najmniej 12 znaków.')).toBeTruthy();
@@ -230,7 +226,6 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
     const calls = fakeServer({ 'GET /auth/config': config({ password: true }), 'GET /api/setup': () => json({ needsSetup: false }), 'POST /api/auth/password': (b) => reply(b) });
     wrap(<LoginPage />);
     const form = await screen.findByRole('form', { name: 'E-mail i hasło' });
-    // Google is optional (D50): not configured and password sign-in exists, so no dead button
     expect(screen.queryByRole('button', { name: 'Zaloguj przez Google' })).toBeNull();
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
     fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'not the password' } });

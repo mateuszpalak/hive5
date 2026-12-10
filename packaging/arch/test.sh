@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Tests the Hive5 Arch package (packaging/arch/build.sh output) in a fresh archlinux container:
-# pacman -U (depends resolved from the repos), file list, ldd on both binaries (no missing
-# libraries), the tray library Tauri loads at runtime, desktop-file-validate, the system hive5://
-# handler, the launcher's WEBKIT_DISABLE_DMABUF_RENDERER handling, a short launch under Xvfb as a
-# normal user (the app must stay up and register its per-user hive5:// handler), pacman -R.
-#
-#   packaging/arch/test.sh path/to/hive5-<ver>-<rel>-x86_64.pkg.tar.zst
-#
-# Launching under Hyprland (Wayland), the tray in Waybar and the keychain are tested by hand.
 set -euo pipefail
 
 image=${HIVE5_ARCH_IMAGE:-archlinux:latest}

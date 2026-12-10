@@ -13,7 +13,6 @@ import { runMessages } from './run.messages';
 
 const { t } = runMessages;
 
-/** Plain-language name of the tool an agent wants to use. */
 export function toolLabel(tool: string | null): string | null {
   if (!tool) return null;
   switch (tool) {
@@ -37,12 +36,10 @@ export function toolLabel(tool: string | null): string | null {
   return m[1] === 'hive' ? `Hive5: ${name}` : `${m[1]}: ${name}`;
 }
 
-/** Server-computed risk (chat cards, where arguments can be withheld) or derived from the call. */
 export function riskOf(a: Pick<AgentApproval, 'kind' | 'tool' | 'input' | 'title' | 'detail' | 'risk'>): ApprovalRisk {
   return a.risk ?? approvalRisk(a);
 }
 
-/** Who may decide: the person the agent acts for, or an org admin (same rule as the server). */
 export function useCanDecide(approval: Pick<AgentApproval, 'actingUserId'>): boolean {
   const { user, hasRole } = useSession();
   return approval.actingUserId === user.id || hasRole('admin');
@@ -50,13 +47,6 @@ export function useCanDecide(approval: Pick<AgentApproval, 'actingUserId'>): boo
 
 const LESSON_DONE: Readonly<Record<LessonScope, string>> = lazyRecord(['shared', 'suggested'], (s) => t(`lesson.${s}`));
 
-/**
- * An agent's request for a human decision (ask-first tool call or `request_approval`), the same
- * card everywhere: in the chat conversation, on the run and agent pages and the agents overview.
- * Risk traits are chips; a high-risk call is approved by press-and-hold. Rejecting asks for an
- * optional reason, which goes back to the agent and is kept as a lesson in memory (server
- * lessons.ts). Once decided the card shrinks to a one-line outcome.
- */
 export function ApprovalCard({
   approval,
   showAgent = false,
@@ -68,11 +58,8 @@ export function ApprovalCard({
   approval: AgentApproval;
   showAgent?: boolean;
   compact?: boolean;
-  /** inside a chat conversation: details collapsed, tighter */
   inChat?: boolean;
-  /** no card chrome of its own and no leading icon (inside another surface: the Notice Island) */
   bare?: boolean;
-  /** after my decision was saved */
   onDecided?: (decision: 'approve' | 'reject') => void;
 }) {
   const { user } = useSession();
@@ -87,11 +74,9 @@ export function ApprovalCard({
   const [keepLesson, setKeepLesson] = useState(true);
   const reasonId = useId();
   const risk = riskOf(approval);
-  // PLQ-434: a stop rule always waits for a person: press-and-hold, never "Always allow"
   const stop = approval.stopRule ?? null;
   const high = risk.level === 'high' || stop !== null;
   const isOwner = Boolean(agent && (agent.ownerId ?? agent.authorId) === user.id);
-  // PLQ-428: never offered for high-risk calls (they always ask)
   const canAlwaysAllow = useCanAlwaysAllow(approval, high);
 
   if (approval.status !== 'pending') return <ApprovalOutcomeLine approval={approval} agentName={showAgent || inChat ? agent?.name : undefined} />;
@@ -119,7 +104,6 @@ export function ApprovalCard({
   return (
     <section
       aria-label={t(approval.kind === 'tool' ? 'approval.labelTool' : 'approval.labelDecision', { title: approval.title })}
-      // docs/DESIGN.md: the quiet card (D70); waiting and high risk are chips, never a tint or a coloured border
       className={cn(!bare && 'card-quiet', !bare && (inChat ? 'p-3' : 'p-4'))}
     >
       <div className="flex items-start gap-3">
@@ -268,7 +252,6 @@ export function ApprovalCard({
   );
 }
 
-/** A decided approval: one line with the outcome, who decided and the reason. */
 export function ApprovalOutcomeLine({ approval, agentName }: { approval: AgentApproval; agentName?: string | undefined }) {
   const { user } = useSession();
   const who = approval.decidedBy === user.id ? t('you') : null;

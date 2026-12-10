@@ -35,7 +35,6 @@ async function client(core: FakeCore, extra: Partial<Parameters<typeof Hive5Core
   return c;
 }
 
-/** collect events of a subscription; `until` resolves when an event matches */
 function collector() {
   const events: CoreEvent[] = [];
   const waiters: { pred: (e: CoreEvent) => boolean; resolve: (e: CoreEvent) => void }[] = [];
@@ -191,7 +190,6 @@ describe('Hive5CoreClient + FakeCore', () => {
     const cursor = sub.lastSeq;
     await c1.close();
 
-    // events while nobody listens
     const c2 = await connect();
     await c2.send({ sessionId: session.id, text: 'dwa' });
     await core.waitForEvent('agent.turn.finished', (e) => e.data.turn === 2);

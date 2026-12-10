@@ -4,8 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 
-/** PLQ-413: "New agent": first step "From a template" / "From scratch"; since U6 the full form behind the dialog. */
-
 const view = (over: Partial<CatalogItemView> = {}): CatalogItemView => ({
   kind: 'agent',
   slug: 'code-reviewer',
@@ -109,11 +107,8 @@ vi.mock('@/shell', async () => ({
 
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, hasRole: () => admin }),
   coreKeys: { members: (id: string) => ['core', 'members', id] },
-  // PLQ-433: the "Plan first" switch asks the server contract
   useServerCapability: () => true,
-  // PLQ-556: the "No sandbox" warning is covered in run-where.test.tsx
   ServerSandboxWarning: () => null,
-  // PLQ-575: the transitional server mode is off (the default); the server is not offered
   useServerAgents: () => false,
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },
   useLeaveGuard: () => ({ allowLeave: () => {}, dialog: null }),
@@ -183,7 +178,6 @@ describe('step logic', () => {
       apps: ['github'],
       runnerTarget: 'my-device',
     });
-    // instructions fall back to the entry file; unknown permissions keep the safe default
     const bare = valuesFromTemplate(detail({ manifest: { agent: { permissions: 'root' } } }));
     expect(bare).toMatchObject({ instructions: '# z pliku', permissions: 'ask_first', model: 'sonnet', skills: [], role: '' });
   });
@@ -278,7 +272,6 @@ describe('NewAgentPage (full form, „Wszystkie ustawienia”)', () => {
   });
 });
 
-/** D63: one form pattern. The header holds back / Cancel and the one primary; Delete sits in the "…" menu. */
 describe('AgentEditorPage (D63 form header)', () => {
   const renderEditor = () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -297,13 +290,11 @@ describe('AgentEditorPage (D63 form header)', () => {
     const header = document.querySelector('[data-form-header]') as HTMLElement;
     expect(within(header).getByRole('button', { name: 'Wstecz' })).toBeTruthy();
     expect(within(header).getByRole('button', { name: 'Anuluj' })).toBeTruthy();
-    // exactly one submit for the form, and it is the header's
     const saves = screen.getAllByRole('button', { name: 'Zapisz' });
     expect(saves).toHaveLength(1);
     expect(header.contains(saves[0]!)).toBe(true);
     expect(document.querySelectorAll('button[type="submit"]')).toHaveLength(1);
     expect((saves[0] as HTMLButtonElement).disabled).toBe(true);
-    // Delete is not a button next to Save
     expect(screen.queryByRole('button', { name: /Usuń/ })).toBeNull();
     fireEvent.click(within(header).getByRole('button', { name: 'Więcej akcji' }));
     expect(await screen.findByRole('menuitem', { name: /Usuń/ })).toBeTruthy();

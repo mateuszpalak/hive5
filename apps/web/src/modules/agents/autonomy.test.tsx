@@ -69,7 +69,6 @@ describe('autonomy levels UI (PLQ-430)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Full/ }));
     expect(put).not.toHaveBeenCalled();
     const hold = screen.getByRole('button', { name: /Przytrzymaj, aby włączyć Full/ });
-    // a short press does nothing
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] });
     fireEvent.pointerDown(hold, { pointerId: 1 });
     act(() => vi.advanceTimersByTime(200));
@@ -122,7 +121,6 @@ describe('autonomy levels UI (PLQ-430)', () => {
     expect(await screen.findByText('Run command: npm test')).toBeTruthy();
     expect(screen.getByText('poziom autonomii Auto')).toBeTruthy();
     expect(screen.getByText(/Hive5 zdecydował dziś za Ciebie/).textContent).toContain('3 razy');
-    // the Agents tabs also load the approvals (the Overview tab's counter): pick the log's request
     const call = get.mock.calls.find((c) => c[1] && typeof c[1] === 'object' && 'query' in (c[1] as object));
     expect(call?.[1]).toMatchObject({ query: { today: '1', limit: '50' } });
   });

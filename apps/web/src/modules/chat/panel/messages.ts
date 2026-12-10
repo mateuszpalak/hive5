@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the conversation side panel (`apps/web/src/modules/chat/panel`). */
 export const chatPanelMessages = defineMessages(
   'chat.panel',
   {

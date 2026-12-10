@@ -26,7 +26,6 @@ function Option({ icon, title, body, onClick, disabled }: { icon: ReactNode; tit
   );
 }
 
-/** PLQ-527 (D50): connect to a server, run one on this computer, or set one up on a VPS. */
 export function ChoiceStep({ localAvailable, onPick }: { localAvailable: boolean; onPick: (path: FirstRunPath) => void }) {
   const { t } = firstRunMessages.useT();
   return (

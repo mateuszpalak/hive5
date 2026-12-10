@@ -11,22 +11,14 @@ import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
 
-/**
- * Settings → Gate rules (PLAN §15.1 p.12): organization and project defaults of the gate
- * rules card. Admins edit them; they apply to gates opened from now on (a running gate keeps the
- * rules it opened with). Levels only add requirements; a project or workflow cannot weaken the
- * organization's rules.
- */
 export function GateRulesSettings() {
   const { projects } = useSession();
   const q = useGateRules();
-  // PLQ-602: the project dialog links here with `?project=` to open that project's rules
   const linked = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['project'] });
   const [picked, setProjectId] = useState<Id | ''>(() => (typeof linked === 'string' ? linked : ''));
   useEffect(() => {
     if (typeof linked === 'string') setProjectId(linked);
   }, [linked]);
-  // checked on every render: the session's project list may still be loading when the tab opens
   const projectId = projects.some((p) => p.id === picked) ? picked : '';
   if (q.isLoading) {
     return (
@@ -53,7 +45,6 @@ export function GateRulesSettings() {
 
       <ListSection title={t('project')} description={t('extraRequirementsForGatesIn')}>
         {projectRules.length > 0 && (
-          // projects with their own rules: pills that pick the project (D69: a small row of choices)
           <ul className="flex flex-wrap gap-1.5" aria-label={t('projectsWithTheirOwnRules')}>
             {projectRules.map((r) => (
               <li key={r.projectId}>
@@ -64,7 +55,6 @@ export function GateRulesSettings() {
             ))}
           </ul>
         )}
-        {/* the picker stays outside the editor's well: the editor remounts per project, the picker keeps focus */}
         <Field label={t('pickAProject')} className="max-w-sm">
           {(p) => (
             <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
@@ -105,7 +95,6 @@ function RuleSetEditor({
   row: GateRulesRow | null;
   projectId: Id | null;
   canEdit: boolean;
-  /** only the well (inside the project section); otherwise the editor is its own section */
   bare?: boolean;
 }) {
   const catalog = useCatalog();
@@ -129,8 +118,6 @@ function RuleSetEditor({
       toast.error(t('couldNotSaveTheRules'), { description: (err as Error).message });
     }
   };
-  // the form sits in the faint well, its actions in the well's footer row (DESIGN.md "Settings sections");
-  // deleting a project's rules is destructive, so it sits at the far left of that row
   const well = (
     <SettingsWell
       actionsStart={
@@ -209,7 +196,6 @@ function RuleSetEditor({
       </fieldset>
     </SettingsWell>
   );
-  // the organization's rules are a flat section (D69): the heading, then the form in the faint well
   if (bare) return well;
   return (
     <ListSection title={title} description={description}>
@@ -218,7 +204,6 @@ function RuleSetEditor({
   );
 }
 
-/** PLQ-602 `project.settings`: the project's extra gate rules, read only, with a link to Settings → Gate rules. */
 export function ProjectGateRulesSummary({ projectId }: ProjectSlotProps) {
   const q = useGateRules();
   const catalog = useCatalog();

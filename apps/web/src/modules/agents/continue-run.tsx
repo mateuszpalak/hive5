@@ -20,22 +20,12 @@ import { continueMessages } from './continue.messages';
 
 const { t } = continueMessages;
 
-/**
- * PLQ-613 (D67, PLQ-605 e1): "Add an instruction" after a run ends. The server decides how it goes
- * (`GET /runs/:id/continue`): the payer resumes the same session; anyone else who may read the run,
- * or the payer who asks to "Start fresh", gets a new session with context on their own devices and
- * limit (D9, D60 c1); a run whose result waits for review continues as "Revise" (D28). The new run
- * opens after sending.
- */
-
-/** the hash that opens a run page with "Add an instruction" focused (task runs, chat) */
 export const CONTINUE_HASH = 'continue';
 
 export const continueKeys = { preview: (runId: Id) => ['agents', 'continue-preview', runId] as const };
 
 export const isContinuable = (status: RunStatus) => (CONTINUABLE_RUN_STATUSES as readonly string[]).includes(status);
 
-/** how a continuation would go for me (only asked when the server can continue runs and the run has ended) */
 export function useContinuePreview(runId: Id, enabled: boolean) {
   const supported = useServerCapability('run-continue') === true;
   return useQuery({
@@ -62,13 +52,11 @@ export function useContinueRun() {
   });
 }
 
-/** the continuation of a run: what it continues and whether its session was the same */
 export function runContinuation(run: Pick<AgentRunDetails, 'context'>): { runId: Id; session: 'same' | 'new' } | null {
   const c = run.context['continuation'] as { runId?: unknown; session?: unknown } | undefined;
   return c && typeof c.runId === 'string' && (c.session === 'same' || c.session === 'new') ? { runId: c.runId, session: c.session } : null;
 }
 
-/** Header line of a continuation run: a link to the run it continues. */
 export function ContinuationNote({ run }: { run: Pick<AgentRunDetails, 'context'> }) {
   const c = runContinuation(run);
   if (!c) return null;
@@ -80,11 +68,6 @@ export function ContinuationNote({ run }: { run: Pick<AgentRunDetails, 'context'
   );
 }
 
-/**
- * The instruction field: the text, "Start fresh" for the payer while the same session is there, Send.
- * On the run page it is the chat composer's field (D70: one rounded field with the round send button
- * inside, Enter sends, Shift+Enter adds a line); the compact form in a chat work block stays one row.
- */
 function ContinueForm({ runId, preview, autoFocus = false, compact = false, onCancel }: { runId: Id; preview: ContinueRunPreview; autoFocus?: boolean; compact?: boolean; onCancel?: () => void }) {
   const [text, setText] = useState('');
   const [fresh, setFresh] = useState(false);
@@ -155,19 +138,16 @@ function ContinueForm({ runId, preview, autoFocus = false, compact = false, onCa
   );
 }
 
-/** PLQ-617: "18:40" today, else "5 Dec, 18:40" (in the person's language) */
 export function windowEndLabel(iso: string, now: Date = new Date()): string {
   const end = new Date(iso);
   return end.toDateString() === now.toDateString() ? formatTime(end) : formatDateParts(end, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-/** what the continuation will be, in one line (PLQ-617: with the end of the resume window) */
 function modeLine(preview: ContinueRunPreview): string {
   if (preview.mode === 'same_session' && preview.windowEndsAt) return t('mode.same_session_until', { time: windowEndLabel(preview.windowEndsAt) });
   return preview.mode ? t(`mode.${preview.mode}`) : '';
 }
 
-/** PLQ-617 (D67 c1): "End": the session's window ends now (the device saves and removes a kept worktree) */
 function useEndRun(runId: Id) {
   const qc = useQueryClient();
   return useMutation({
@@ -180,12 +160,7 @@ function useEndRun(runId: Id) {
   });
 }
 
-/**
- * Run page, where the correction field is while the run works: after the end, "Add an instruction".
- * Also: a same-session continuation whose device never came online (g1) offers "Start fresh on
- * another device" for its payer.
- */
-export function RunContinueBox({ run, status, className }: { run: AgentRunDetails; status: RunStatus; /** the page column (width and side padding) */ className?: string }) {
+export function RunContinueBox({ run, status, className }: { run: AgentRunDetails; status: RunStatus; className?: string }) {
   const { user } = useSession();
   const ended = isContinuable(status);
   const preview = useContinuePreview(run.id, ended);
@@ -198,7 +173,6 @@ export function RunContinueBox({ run, status, className }: { run: AgentRunDetail
   const end = useEndRun(run.id);
   if (!ended || !p?.mode) return null;
   return (
-    // D70: like the chat composer, the field sits on the plane under the transcript, in the page column
     <section className={cn('shrink-0 space-y-2 pt-2 pb-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]', className)} aria-label={t('action')} data-testid="run-continue">
       {blocked && continuation && (
         <div className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center" data-testid="run-continue-blocked">
@@ -216,7 +190,6 @@ export function RunContinueBox({ run, status, className }: { run: AgentRunDetail
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        {/* PLQ-617: "Wait for me" is a neutral chip (the issue's choice; nothing waits for an approval) */}
         <Badge tone="neutral" data-testid={p.waiting ? 'run-waiting' : undefined}>
           {p.waiting ? <Hourglass aria-hidden /> : <CheckCircle2 aria-hidden />}
           {p.waiting ? t('chip.waiting') : t(status === 'succeeded' ? 'chip.done' : 'chip.ended')}
@@ -234,11 +207,6 @@ export function RunContinueBox({ run, status, className }: { run: AgentRunDetail
   );
 }
 
-/**
- * Chat work block (D67 e1): "Add instruction" under a finished agent reply in a channel (the
- * footer of the opened steps). Not in a DM: there people simply write on. The new run opens after
- * sending. The button and the form share the preview query.
- */
 function useWorkBlockPreview(runId: Id, status: RunStatus): ContinueRunPreview | null {
   const p = useContinuePreview(runId, isContinuable(status)).data;
   return p?.mode && !p.direct ? p : null;

@@ -1,18 +1,3 @@
-//! Live view of, and a person's typing into, imported Orca terminals (PLQ-545, docs/HIVE5-CORE.md
-//! §17.9, D38, D54).
-//!
-//! Orca has no byte stream for a terminal that a CLI client can follow, so this is the herdr TUI
-//! model: the rendered screen is polled (`orca terminal read --terminal <handle> --screen --json`,
-//! every [`POLL_EVERY`], repainted only when it changed) and what the person types goes in with
-//! `orca terminal send --terminal <handle> --text=<keys> --json`. Without `--enter` Orca writes
-//! the text to the terminal verbatim, so keys (Enter `\r`, Esc, Ctrl-C, arrows) arrive as a
-//! terminal sends them. The terminal keeps the size Orca gives it.
-//!
-//! The shared rules live in [`LiveHub`] (`attach_polled`, shared with Rex): at most [`crate::herdr_live::MAX_LIVE`] views, input only
-//! on a `control` view (a person who took control in the web UI, D38), size- and rate-limited per
-//! view, ended when the import is switched off. Hive5 never types on its own. Nothing Orca sends
-//! is interpreted: the screen text goes to the viewer as text, without control characters.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,23 +11,15 @@ use super::{CheckError, ImportHub};
 use crate::error::{ErrorReason, RpcError};
 use crate::session::DetachReason;
 
-/// How often the screen is read. Every read starts the `orca` CLI (a Node process, ~0.12 s here),
-/// so this is slower than herdr's 250 ms; a read follows every send at once.
 pub const POLL_EVERY: Duration = Duration::from_millis(500);
-/// reads that may fail in a row before the view gives up (≈ 10 s)
 const MAX_READ_FAILURES: u32 = 20;
-/// lines of the screen a read keeps (Orca returns the rendered rows)
 const SCREEN_LINES: u32 = 400;
 
-/// What the live view needs from Orca (the CLI in the daemon, a fake in unit tests).
 pub trait OrcaTerminal: Send + Sync + 'static {
-    /// the rendered screen (`terminal read --screen`)
     fn screen(&self, handle: &str) -> impl std::future::Future<Output = Result<String, String>> + Send;
-    /// keys a person typed (`terminal send --text`, verbatim)
     fn send(&self, handle: &str, text: &str) -> impl std::future::Future<Output = Result<(), String>> + Send;
 }
 
-/// The `orca` CLI.
 pub struct Cli(pub PathBuf);
 
 impl OrcaTerminal for Cli {
@@ -55,7 +32,6 @@ impl OrcaTerminal for Cli {
     }
 
     async fn send(&self, handle: &str, text: &str) -> Result<(), String> {
-        // `--text=` keeps text that starts with `-` from being read as a flag
         let arg = format!("--text={text}");
         let r = orca::call(&self.0, &["terminal", "send", "--terminal", handle, &arg]).await?;
         if r.pointer("/send/accepted").and_then(Value::as_bool) == Some(false) {
@@ -65,10 +41,8 @@ impl OrcaTerminal for Cli {
     }
 }
 
-/// what [`orca::call`] says when Orca no longer knows the terminal
 const GONE: &str = "The Orca terminal is gone";
 
-/// Keys as `--text` can carry them: an argv has no NUL bytes (Ctrl-@ is dropped) and is UTF-8.
 pub fn keys_text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).chars().filter(|c| *c != '\0').collect()
 }
@@ -76,17 +50,12 @@ pub fn keys_text(bytes: &[u8]) -> String {
 fn check_error(e: CheckError) -> RpcError {
     let message = orca::check_message(e);
     match e {
-        // `herdr_unavailable` is the RPC reason for "the external workspace tool cannot be used";
-        // it predates Orca and is kept so the protocol does not change
         CheckError::ImportOff => RpcError::invalid_state(ErrorReason::HerdrUnavailable, message),
         CheckError::BadId => RpcError::invalid_params(message),
         CheckError::Gone => RpcError::not_found(ErrorReason::SessionNotFound, message),
     }
 }
 
-/// Open a live view of an imported Orca terminal: only while the import is on and only for a
-/// terminal the last import found. Reads the screen once first (an Orca that does not answer
-/// fails here, not in the poll loop).
 pub async fn attach(
     live: &Arc<LiveHub>,
     hub: &ImportHub,
@@ -101,7 +70,6 @@ pub async fn attach(
     attach_to(live, Arc::new(Cli(program)), session_id, handle, mode, owner).await
 }
 
-/// [`attach`] once the session is resolved (tests pass a fake terminal).
 pub async fn attach_to<T: OrcaTerminal>(
     live: &Arc<LiveHub>,
     term: Arc<T>,
@@ -117,11 +85,9 @@ pub async fn attach_to<T: OrcaTerminal>(
             RpcError::invalid_state(ErrorReason::HerdrUnavailable, e)
         }
     })?;
-    // a polled screen whose size Orca keeps: `flavor: legacy`, never resizable (as Rex, PLQ-547)
     live.attach_polled(session_id, mode, owner, move |cmds, out| run(term, handle, Some(first), cmds, out, POLL_EVERY))
 }
 
-/// The view's backend: poll the screen, send what the person typed.
 pub(crate) async fn run<T: OrcaTerminal>(
     term: Arc<T>,
     handle: String,
@@ -145,7 +111,6 @@ pub(crate) async fn run<T: OrcaTerminal>(
         tokio::select! {
             c = cmds.recv() => match c {
                 Some(Cmd::Input(mut b)) => {
-                    // keys that queued up while the CLI ran go in one call, in order
                     let mut close = false;
                     while let Ok(next) = cmds.try_recv() {
                         match next {
@@ -169,7 +134,6 @@ pub(crate) async fn run<T: OrcaTerminal>(
                     if close {
                         return None;
                     }
-                    // show the echo without waiting for the next tick
                     tick.reset_immediately();
                 }
                 Some(Cmd::Resize(..)) => {}
@@ -202,7 +166,6 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// A terminal whose screen shows what was sent to it.
     struct Fake {
         screen: Mutex<String>,
         sent: Mutex<Vec<String>>,
@@ -240,7 +203,6 @@ mod tests {
         cmd_tx.send(Cmd::Input(b"yes".to_vec())).unwrap();
         cmd_tx.send(Cmd::Input(b"\r".to_vec())).unwrap();
         assert_eq!(out_rx.recv().await, Some(LiveEvent::Output(paint("> yes"))));
-        // nothing changed: no repaint
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(out_rx.try_recv().is_err());
         *fake.gone.lock().unwrap() = true;
@@ -265,7 +227,6 @@ mod tests {
         live.input("runner", &ctl.attachment_id, b"ls\r".to_vec()).unwrap();
         let too_big = vec![b'a'; crate::herdr_live::MAX_INPUT_BYTES + 1];
         assert!(live.input("runner", &ctl.attachment_id, too_big).is_err());
-        // a herdr import switched off leaves Orca views alone; Orca's own ends them
         assert_eq!(live.close_source("herdr:"), 0);
         assert_eq!(live.close_source("orca:"), 2);
         assert_eq!(rx.recv().await, Some(LiveEvent::Ended(DetachReason::Removed)));

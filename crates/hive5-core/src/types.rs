@@ -1,6 +1,3 @@
-//! Protocol types: the Rust mirror of `packages/hive5-core-client/src/protocol.ts` and the
-//! `Core*` vocabulary of `packages/contracts/src/core.ts`. Field names are camelCase on the wire.
-
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
@@ -9,7 +6,6 @@ use serde_json::Value;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Max bytes of one NDJSON line (both directions).
 pub const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 
 pub type Labels = BTreeMap<String, String>;
@@ -75,7 +71,6 @@ pub struct TokenUsage {
 }
 
 impl TokenUsage {
-    /// Sum two usages (a Hive5 turn may span several CLI results when steered).
     pub fn add(&self, other: &TokenUsage) -> TokenUsage {
         let opt = |a: Option<f64>, b: Option<f64>| match (a, b) {
             (None, None) => None,
@@ -256,7 +251,6 @@ pub struct CoreScreen {
     pub output_seq: u64,
 }
 
-/// A journal event (`CoreEvent`). Its JSON Schema is the typed `protocol::TypedEvent`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreEvent {
@@ -288,8 +282,6 @@ pub enum SandboxMode {
     #[default]
     None,
     Bwrap,
-    // macOS Seatbelt (`sandbox-exec`, §9.10); `auto` does not pick it (desktop runner jobs ask for
-    // it explicitly, PLQ-554)
     Seatbelt,
     Auto,
 }
@@ -492,7 +484,6 @@ pub struct EventFilter {
 }
 
 impl EventFilter {
-    /// Does the event match (labels = the session's labels, when known)?
     pub fn matches(&self, event: &CoreEvent, labels: Option<&Labels>) -> bool {
         if let Some(types) = &self.types {
             if !types.is_empty() && !types.iter().any(|t| t == &event.kind) {

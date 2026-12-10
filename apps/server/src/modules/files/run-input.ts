@@ -4,16 +4,6 @@ import { isInlineImage, sanitizeAttachmentName, type Attachment, type Id, type P
 import { formatBytes } from './store.ts';
 import { isTextMime, looksLikeText } from './sniff.ts';
 
-/**
- * Turning chat attachments into agent run input (PLAN §3/§4, HIVE5-CORE §6.2):
- *
- * - text files (≤ TEXT_INLINE_MAX_BYTES each, ≤ TEXT_INLINE_TOTAL_BYTES together) are inlined
- *   into the prompt in fenced blocks;
- * - images that pass `isInlineImage` become image input when the provider supports it;
- * - everything else (and whatever did not fit) is written into the run's workspace at
- *   `.hive/attachments/<runId>/<name>` and listed in the prompt with its relative path.
- */
-
 export const TEXT_INLINE_MAX_BYTES = 100 * 1024;
 export const TEXT_INLINE_TOTAL_BYTES = 256 * 1024;
 export const RUN_ATTACHMENTS_DIR = '.hive/attachments';
@@ -75,11 +65,9 @@ function isInlinableText(a: Attachment, data: Uint8Array): boolean {
 }
 
 function decodeText(b: Uint8Array): string {
-  // a cut in the middle of a multi-byte character becomes U+FFFD (non-fatal decoder)
   return new TextDecoder('utf-8').decode(b).replace(/^\uFEFF/, '');
 }
 
-/** Fence longer than any backtick run inside the content. */
 export function fenceFor(text: string): string {
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
   return '`'.repeat(longest + 1);

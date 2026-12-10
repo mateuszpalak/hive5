@@ -3,8 +3,6 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { OrgRole } from '@hive/contracts';
 import type { CatalogItemDetail, InstallationView } from './types';
 
-// D74: what a member, the installer and an admin see on a Marketplace item page
-
 let role: OrgRole = 'member';
 const ME = 'u-me';
 vi.mock('@tanstack/react-router', () => ({

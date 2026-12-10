@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-635: the sandbox chips (PLQ-554, PLQ-556) and the transitional server mode banner (PLQ-575), moved from the shell. */
 export const serverSandboxMessages = defineMessages(
   'serverSandbox',
   {

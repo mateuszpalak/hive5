@@ -10,7 +10,6 @@ import { openReminderDialog } from './reminders/hooks';
 import type { ChatMessage, ThreadData } from './types';
 import { chatMessages } from './messages';
 
-/** Deep link of a message: channel, DM tab (`c`, PLQ-407), thread, message. */
 export function messageLink(m: Pick<ChatMessage, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
   const q = new URLSearchParams();
   if (m.conversationId) q.set('c', m.conversationId);
@@ -23,18 +22,14 @@ function newClientId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Optimistic send into a channel or a thread. Returns false when sending failed (keeps the text), else the message id. */
-/** D82: options of one message set in the composer bar (e.g. "Plan": its agents plan first) */
 export interface MessageOptions {
   planFirst?: boolean;
-  /** D83: where its agents work (my device, a project repository) */
   runnerTarget?: string;
   repoId?: string;
 }
 
 export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean; conversationId?: Id | null } = {}) {
   const post = usePostMessage(channelId, threadId, opts);
-  // PLQ-431: the posted message's id goes back to the composer (its tokens are told they were sent)
   return useCallback(
     async (body: string, attachments: Attachment[] = [], options?: MessageOptions): Promise<false | { messageId: Id }> => {
       const message = await post(body, attachments, options);
@@ -44,12 +39,10 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: 
   );
 }
 
-/** Like `useSendMessage`, but resolves with the posted message (null when sending failed). */
 export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean; conversationId?: Id | null } = {}) {
   const qc = useQueryClient();
   const { user } = useSession();
   const alsoSend = threadId !== null && opts.alsoSendToChannel === true;
-  // PLQ-407: tab of a DM (thread replies follow their root on the server anyway)
   const conversationId = opts.conversationId ?? null;
   return useCallback(
     async (body: string, attachments: Attachment[] = [], options?: MessageOptions): Promise<ChatMessage | null> => {
@@ -88,7 +81,6 @@ export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: 
         applyMessage(qc, message);
         return message;
       } catch (err) {
-        // drop the optimistic row; the composer keeps the text so the user can retry
         removeOptimistic(qc, channelId, threadId, optimistic.id);
         toast.error(chatMessages.t('sendFailed'), { description: (err as Error).message });
         return null;
@@ -100,7 +92,6 @@ export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: 
 
 function removeOptimistic(qc: ReturnType<typeof useQueryClient>, channelId: Id, threadId: Id | null, id: Id) {
   if (threadId) qc.setQueryData<ThreadData>(chatKeys.thread(threadId), (d) => (d ? { ...d, replies: d.replies.filter((m) => m.id !== id) } : d));
-  // channel timeline (also holds optimistic "Also send to the channel" replies)
   qc.setQueriesData<MessagesData>({ queryKey: chatKeys.messagesAll(channelId) }, (d) => (d ? { ...d, pages: d.pages.map((p) => ({ ...p, messages: p.messages.filter((m) => m.id !== id) })) } : d));
 }
 
@@ -115,7 +106,6 @@ export interface ChatDialogsState {
   deleting: boolean;
 }
 
-/** Message actions shared by the channel view and the thread panel. */
 export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { actions: MessageActions; dialogs: ChatDialogsState } {
   const qc = useQueryClient();
   const { user } = useSession();

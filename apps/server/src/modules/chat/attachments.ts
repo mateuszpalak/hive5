@@ -4,11 +4,8 @@ import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import type { Chat } from './service.ts';
 import type { AttachmentKind, AttachmentListItem } from './types.ts';
 
-/** Blob namespace of chat uploads in the files service. */
 export const CHAT_FILES_NS = 'chat';
-/** uploads not yet posted, per user (spam / disk guard) */
 export const MAX_PENDING_UPLOADS = 50;
-/** a blob re-uploaded more recently than this survives the deletion of an older reference */
 const REMOVE_MIN_AGE_MS = 60_000;
 const SWEEP_MIN_AGE_MS = 3600_000;
 
@@ -85,11 +82,6 @@ const KIND_SQL: Record<AttachmentKind, string> = {
              OR a.mime_type LIKE '%officedocument%' OR a.mime_type LIKE '%opendocument%')`,
 };
 
-/**
- * Chat attachments: records + permissions (the bytes are in the files service). Access to a
- * posted file is exactly access to its channel; an unposted upload is visible to its uploader only;
- * deleting the message revokes access and removes unreferenced bytes.
- */
 export class ChatAttachments {
   readonly #ctx: ModuleContext;
   readonly #chat: Chat;
@@ -119,7 +111,6 @@ export class ChatAttachments {
     if ((row?.n ?? 0) >= MAX_PENDING_UPLOADS) throw new HttpError(429, 'too_many_uploads', sm('tooManyUnsentFilesSendRemove'));
   }
 
-  /** Stream one uploaded file into storage and record it as a pending upload of `userId`. */
   async upload(input: { userId: Id; orgId: Id; channelId: Id | null; name: string; source: AsyncIterable<Uint8Array> }): Promise<Attachment> {
     const name = sanitizeAttachmentName(input.name);
     const blob = await this.files.write(CHAT_FILES_NS, input.source, { name });
@@ -132,7 +123,6 @@ export class ChatAttachments {
     return toAttachment(row!);
   }
 
-  /** Remove an upload that was never posted (composer: "remove"). */
   async discard(userId: Id, id: Id): Promise<void> {
     const [row] = await this.#chat.db<{ sha256: string }[]>`
       UPDATE chat_attachments SET deleted_at = now()
@@ -142,10 +132,6 @@ export class ChatAttachments {
     await this.#removeUnreferenced([row.sha256]);
   }
 
-  /**
-   * Attach pending uploads to a new message (inside the message transaction). Every id must be
-   * an unposted upload of `uploaderId` in the same org, meant for this channel (or for none).
-   */
   async claim(tx: Queryable, input: { ids: Id[]; orgId: Id; channelId: Id; messageId: Id; uploaderId: Id | null }): Promise<Attachment[]> {
     const ids = [...new Set(input.ids)];
     if (ids.length === 0) return [];
@@ -166,7 +152,6 @@ export class ChatAttachments {
     return ids.map((id) => toAttachment(byId.get(id)!));
   }
 
-  /** Message deleted: nobody may download its files any more; drop bytes nothing else uses. */
   async revokeForMessage(messageId: Id, db: Queryable = this.#chat.db): Promise<string[]> {
     const rows = await db<{ sha256: string }[]>`
       UPDATE chat_attachments SET deleted_at = now() WHERE message_id = ${messageId} AND deleted_at IS NULL RETURNING sha256`;
@@ -201,7 +186,6 @@ export class ChatAttachments {
     return row ?? null;
   }
 
-  /** Live (not deleted) attachment, as the contracts' StoredAttachment. */
   async get(id: Id): Promise<StoredAttachment | null> {
     const row = await this.getRow(id);
     if (!row || row.deletedAt || row.messageDeletedAt) return null;
@@ -220,10 +204,6 @@ export class ChatAttachments {
     }
   }
 
-  /**
-   * Row for a download by `userId` (null user = request carries a valid signature). Not found
-   * for deleted files and files the user may not see (no existence leak).
-   */
   async forDownload(id: Id, userId: Id | null): Promise<AttachmentRow> {
     const row = await this.getRow(id);
     if (!row || row.deletedAt || row.messageDeletedAt) throw notFound(sm('fileNotFound'));
@@ -236,7 +216,6 @@ export class ChatAttachments {
     return row;
   }
 
-  /** Files of channels the user can read (files browser), newest first. */
   async list(
     userId: Id,
     orgId: Id,
@@ -272,12 +251,10 @@ export class ChatAttachments {
     return { attachments: items, hasMore: rows.length > limit };
   }
 
-  /** Drop uploads never posted within the TTL and blobs no record points to. */
   async gc(now = Date.now()): Promise<{ orphans: number; blobs: number }> {
     const cutoff = new Date(now - ATTACHMENT_ORPHAN_TTL_MS).toISOString();
     const orphans = await this.#chat.db<{ sha256: string }[]>`
       DELETE FROM chat_attachments WHERE message_id IS NULL AND created_at < ${cutoff}::timestamptz RETURNING sha256`;
-    // deleted rows only keep history; their bytes are gone already (or go now)
     const deleted = await this.#chat.db<{ sha256: string }[]>`
       DELETE FROM chat_attachments WHERE deleted_at IS NOT NULL AND deleted_at < ${cutoff}::timestamptz RETURNING sha256`;
     await this.#removeUnreferenced([...orphans, ...deleted].map((r) => r.sha256));
@@ -295,7 +272,6 @@ export class ChatAttachments {
   }
 }
 
-/** `%q%` with LIKE wildcards in the query escaped (default escape character `\`). */
 export function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }

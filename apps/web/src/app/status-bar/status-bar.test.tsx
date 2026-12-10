@@ -80,7 +80,6 @@ describe('status bar formatting', () => {
     expect(announcements(base, { ...base, connection: 'offline' })).toEqual(['Utracono połączenie z serwerem Hive5']);
     expect(announcements({ ...base, connection: 'offline' }, base)).toEqual(['Połączenie z serwerem Hive5 przywrócone']);
     expect(announcements(base, { ...base, limits: { five_hour: 'critical' } }, { five_hour: 'Sesja 5 h' })).toEqual(['Sesja 5 h: zostało mniej niż 20%']);
-    // first reading is not news
     expect(announcements({ connection: null, limits: {}, battery: null }, { ...base, limits: { five_hour: 'critical' } })).toEqual([]);
     expect(announcements(base, { ...base, battery: 'high' })).toEqual(['Niski poziom baterii']);
   });
@@ -173,7 +172,6 @@ describe('<StatusBar>', () => {
     const { serverContract } = await import('@/lib/server-contract');
     renderWith(<StatusBar />);
     const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
-    // the mocked health has no contract fields → a server older than revision 1
     expect(await within(bar).findByTestId('contract-mismatch')).toBeTruthy();
     const conn = within(bar).getByRole('link', { name: /Połączenie\./ });
     expect(conn.getAttribute('aria-label')).toContain('Serwer wymaga aktualizacji (wersja 0, potrzebna 1)');

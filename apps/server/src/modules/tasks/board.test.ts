@@ -83,7 +83,6 @@ describe('agent prompt', () => {
     expect(prompt).toContain('Log: https://example.com');
     expect(prompt).toContain('## Instruction\nAdd a test');
 
-    // PLQ-546: an Orca result comment reaches the prompt marked as data
     const withOrca = buildAgentPrompt({
       task,
       key: 'WEB-7',

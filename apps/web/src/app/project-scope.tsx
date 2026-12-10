@@ -19,28 +19,15 @@ const messages = defineMessages(
   },
 );
 
-/**
- * PLQ-609 (PLQ-604 e2): which projects a list shows. `current` = the project chosen in the top
- * bar, `all` = every project, `none` = only what has no project. The top bar stays the only
- * project context (D36): a list can widen to all projects or narrow to "No project", but it never
- * picks another project on its own.
- */
 export type ProjectScope = 'current' | 'all' | 'none';
 
 export interface ProjectScopeState {
   scope: ProjectScope;
   setScope(scope: ProjectScope): void;
-  /** the API query value: the current project's id, `none`, or undefined for all projects */
   query: string | undefined;
-  /**
-   * whether an item of `projectId` is in scope. `withUnscoped`: in the current project an item
-   * without a project is shown too (definitions such as workflows and automations without a
-   * project apply to every project); runs never use it.
-   */
   matches(projectId: string | null | undefined, opts?: { withUnscoped?: boolean }): boolean;
 }
 
-/** Pure part of {@link useProjectScope} (tests). */
 export function projectScopeState(currentProjectId: string | null, scope: ProjectScope, setScope: (scope: ProjectScope) => void = () => {}): ProjectScopeState {
   const effective: ProjectScope = scope === 'current' && !currentProjectId ? 'all' : scope;
   return {
@@ -55,10 +42,6 @@ export function projectScopeState(currentProjectId: string | null, scope: Projec
   };
 }
 
-/**
- * A list's project scope. It follows the top bar: it starts at the current project (or all
- * projects when none is chosen) and starts over when the top bar project changes.
- */
 export function useProjectScope(): ProjectScopeState {
   const { project } = useSession();
   const currentId = project?.id ?? null;
@@ -67,7 +50,6 @@ export function useProjectScope(): ProjectScopeState {
   return projectScopeState(currentId, scope, (next) => setChoice({ projectId: currentId, scope: next }));
 }
 
-/** The list's project scope select: "Project: <current>", "All projects", "No project". */
 export function ProjectScopeSelect({ state, className }: { state: ProjectScopeState; className?: string }) {
   const { project } = useSession();
   return (

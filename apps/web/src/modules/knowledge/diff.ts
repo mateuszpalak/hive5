@@ -1,5 +1,3 @@
-/** Line-based diff (LCS) for version history. Pure and unit tested. */
-
 export type DiffLine = { kind: 'same' | 'add' | 'del'; text: string; oldNo: number | null; newNo: number | null };
 
 const MAX_CELLS = 4_000_000;
@@ -26,7 +24,6 @@ export function diffLines(before: string, after: string): DiffLine[] {
     midA.forEach((text, i) => out.push({ kind: 'del', text, oldNo: start + i + 1, newNo: null }));
     midB.forEach((text, j) => out.push({ kind: 'add', text, oldNo: null, newNo: start + j + 1 }));
   } else {
-    // lcs[i][j] = LCS length of midA[i..] and midB[j..]
     const w = m + 1;
     const lcs = new Uint32Array((n + 1) * w);
     for (let i = n - 1; i >= 0; i--) {
@@ -42,7 +39,6 @@ export function diffLines(before: string, after: string): DiffLine[] {
         i++;
         j++;
       } else if (i < n && (j >= m || lcs[(i + 1) * w + j]! >= lcs[i * w + j + 1]!)) {
-        // deletions first, so a replaced line reads "- old / + new"
         out.push({ kind: 'del', text: midA[i]!, oldNo: start + i + 1, newNo: null });
         i++;
       } else {
@@ -68,7 +64,6 @@ export function diffStats(lines: DiffLine[]): { added: number; removed: number }
 
 export type DiffBlock = { kind: 'lines'; lines: DiffLine[] } | { kind: 'skip'; count: number; lines: DiffLine[] };
 
-/** Collapse long runs of unchanged lines, keeping `context` lines around changes. */
 export function collapseDiff(lines: DiffLine[], context = 3): DiffBlock[] {
   const blocks: DiffBlock[] = [];
   let buf: DiffLine[] = [];
@@ -102,13 +97,11 @@ export function collapseDiff(lines: DiffLine[], context = 3): DiffBlock[] {
   return blocks;
 }
 
-/** Split a search snippet with **highlights** into segments. */
 export function highlightSegments(snippet: string): { text: string; hit: boolean }[] {
   const parts = snippet.split('**');
   return parts.map((text, i) => ({ text, hit: i % 2 === 1 })).filter((p) => p.text.length > 0);
 }
 
-/** Parse "a, b #c" into tags (client-side mirror of the server normalisation). */
 export function parseTags(input: string): string[] {
   const out: string[] = [];
   for (const raw of input.split(/[,\n]/)) {

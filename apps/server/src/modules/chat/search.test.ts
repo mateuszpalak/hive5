@@ -3,8 +3,6 @@ import type { Attachment, Message } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { ChannelSummary, SearchHit } from './types.ts';
 
-/** Search operators (from:, in:, has:, is:, before:/after:/on:) of GET /api/chat/search. */
-
 let t: TestApp;
 let ala: { token: string; id: string };
 let bob: { token: string; id: string };
@@ -78,7 +76,6 @@ beforeAll(async () => {
   await post(ala.token, secret, 'zetka tajny raport https://tajne.example.com');
   await post(ala.token, dm, 'zetka prywatna wiadomość do Boba');
 
-  // a task confirmation in the thread of a message (what "Create a task" posts)
   const tasky = await post(ala.token, general, 'zetka trzeba to naprawić');
   await t.db`
     INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, body, metadata)
@@ -96,7 +93,6 @@ describe('chat search operators', () => {
 
   it('filters by conversation (in:), DMs included, without widening access', async () => {
     expect(bodies(await search(bob.token, { q: 'zetka', in: dm }))).toEqual(['zetka prywatna wiadomość do Boba']);
-    // eve is not in the DM nor the private channel: in: does not reveal them
     expect(await search(eve.token, { q: 'zetka', in: `${dm},${secret}` })).toEqual([]);
     expect((await search(ala.token, { q: 'zetka', in: secret })).map((h) => h.channel.id)).toEqual([secret]);
   });
@@ -113,7 +109,6 @@ describe('chat search operators', () => {
 
   it('is:wątek and is:nieprzeczytane', async () => {
     expect(bodies(await search(ala.token, { q: 'zetka', is: 'wątek' }))).toEqual(['zetka odpowiedź w wątku', 'zetka wątek o budżecie']);
-    // eve never opened #operatory: every message of others in it is unread; after reading none
     const unread = await search(eve.token, { q: 'zetka', is: 'nieprzeczytane' });
     expect(unread.length).toBeGreaterThan(3);
     expect(unread.every((h) => h.channel.id === general && !h.message.threadId)).toBe(true);
@@ -128,7 +123,6 @@ describe('chat search operators', () => {
     expect(await search(ala.token, { q: 'zetka', after: new Date(Date.now() - 3600_000).toISOString() })).toHaveLength(all.length);
     expect(await search(ala.token, { q: 'zetka po:wczoraj' })).toHaveLength(all.length);
     expect(await search(ala.token, { q: 'zetka przed:01.01.2020' })).toEqual([]);
-    // an empty window answers with nothing instead of an error
     expect(await search(ala.token, { q: 'zetka', after: '2026-02-01T00:00:00Z', before: '2026-01-01T00:00:00Z' })).toEqual([]);
   });
 

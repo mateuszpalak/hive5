@@ -2,11 +2,6 @@ import { useSyncExternalStore } from 'react';
 import { lazyRecord } from '@/lib/i18n';
 import { libMessages } from './messages';
 
-/**
- * "Update channel" of the desktop app (PLQ-436), a per-device preference: `stable` gets
- * releases, `preview` also gets preview builds (`latest-preview.json` on the server's updater
- * proxy, the newer of the two wins).
- */
 export const UPDATE_CHANNELS = ['stable', 'preview'] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
@@ -30,9 +25,7 @@ export function setUpdateChannel(channel: UpdateChannel): void {
   try {
     if (channel === 'stable') localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, channel);
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   listeners.forEach((l) => l());
 }
 

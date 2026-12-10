@@ -25,7 +25,6 @@ const run = (over: Partial<RunView> = {}): RunView =>
 
 const detail = (r: RunView, restricted?: boolean): RunDetail => ({ run: r, graph: { nodes: [], edges: [] }, approvals: [], artifacts: [], workflow: null, ...(restricted ? { restricted } : {}) });
 
-/** PLQ-608 (D66): the org hears a status-only copy of `workflow.run.updated`; participants also the full one. */
 describe('mergeRunUpdate', () => {
   it('a status-only copy updates the status of a participant page but keeps its content', () => {
     const next = mergeRunUpdate(detail(run()), run({ status: 'succeeded', finishedAt: '2026-12-04T10:05:00.000Z', context: {}, steps: [], restricted: true }));

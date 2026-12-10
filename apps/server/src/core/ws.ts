@@ -19,16 +19,10 @@ interface Connection {
   lastTyping: Map<string, number>;
 }
 
-/** Presence API available to modules as `ctx.presence`. */
 export interface PresenceApi {
   status(userId: Id): PresenceStatus;
   isOnline(userId: Id): boolean;
-  /** online/away users (optionally only members of an org) */
   list(orgId?: Id): { userId: Id; status: PresenceStatus }[];
-  /**
-   * Re-run topic authorization for a user's open connections and drop topics they may no longer
-   * see (call after access was revoked, e.g. removal from a private channel).
-   */
   revalidateTopics(userId: Id, topicPrefix?: string): Promise<void>;
 }
 
@@ -36,14 +30,8 @@ const HEARTBEAT_MS = 30_000;
 const OFFLINE_GRACE_MS = 5_000;
 const TYPING_THROTTLE_MS = 2_000;
 const MAX_TOPICS = 200;
-/** sessions of open connections are re-verified this often (revoked / expired → closed) */
 const SESSION_RECHECK_MS = 2 * 60_000;
 
-/**
- * Single WebSocket endpoint (/ws). Authenticates with Bearer header, session cookie or ?token=,
- * implements topic subscriptions, presence (online/away/offline) and typing indicators, and is the
- * delivery transport for the EventBus.
- */
 export class WsHub implements PresenceApi {
   readonly #connections = new Map<string, Connection>();
   readonly #byUser = new Map<Id, Set<Connection>>();
@@ -71,18 +59,15 @@ export class WsHub implements PresenceApi {
     verifyToken: (token: string) => Promise<AuthUser | null>,
     opts: {
       isSessionActive?: (sessionId: Id) => Promise<boolean>;
-      /** PLQ-636 (D86): the optional modules that are off in an org, sent in the hello */
       modulesOff?: (orgId: Id) => Promise<string[]>;
     } = {},
   ): void {
     this.#isSessionActive = opts.isSessionActive ?? null;
     this.#modulesOff = opts.modulesOff ?? null;
     app.get('/ws', { websocket: true }, async (socket, req) => {
-      // Buffer messages that arrive while we authenticate (listeners must be attached synchronously).
       const early: string[] = [];
       const buffer = (raw: Buffer) => early.push(raw.toString());
       socket.on('message', buffer);
-      // The auth hook already ran for cookie/bearer; ?token= is only accepted on this route.
       let user = req.user;
       if (!user) {
         const token = extractToken(req, { allowQuery: true });
@@ -115,14 +100,12 @@ export class WsHub implements PresenceApi {
     }
   }
 
-  /** Close every connection opened with this session (logout / token revoked). */
   closeSession(sessionId: Id): void {
     for (const conn of this.#connections.values()) {
       if (conn.user.sessionId === sessionId) conn.socket.close(WS_CLOSE.unauthorized, 'session revoked');
     }
   }
 
-  /** Close connections whose session is no longer valid (revoked elsewhere, expired, user disabled). */
   async recheckSessions(): Promise<void> {
     const check = this.#isSessionActive;
     if (!check) return;
@@ -149,7 +132,6 @@ export class WsHub implements PresenceApi {
 
   async #accept(socket: WebSocket, user: AuthUser): Promise<Connection> {
     const orgs = await this.#identity.listOrgs(user.id);
-    // before the connection is registered: no event frame may reach the client ahead of the hello
     const modulesOff = await this.#helloModulesOff(new Set(orgs.map((o) => o.id)));
     const conn: Connection = {
       id: randomUUID(),
@@ -194,7 +176,6 @@ export class WsHub implements PresenceApi {
     return conn;
   }
 
-  /** null when unknown (no provider or it failed): the client then keeps its last state or asks GET /api/modules */
   async #helloModulesOff(orgIds: Set<Id>): Promise<ModulesOff | null> {
     const resolve = this.#modulesOff;
     if (!resolve) return null;
@@ -306,7 +287,6 @@ export class WsHub implements PresenceApi {
     }
   }
 
-  /** Refresh cached org ids for a user's open connections (after membership changes). */
   async refreshUser(userId: Id): Promise<void> {
     const conns = this.#byUser.get(userId);
     if (!conns) return;

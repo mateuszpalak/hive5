@@ -1,15 +1,3 @@
-//! The sandbox of a runner job on a device (docs/HIVE5-CORE.md §10.6, PLQ-554, D53).
-//!
-//! D53: the sandbox is on by default on desktop runners. A job without a `sandbox` field (an
-//! older server) gets the same default as one with `enabled: true`. The mode is the daemon's
-//! `isolation.sandbox` when `config.json` sets one (a VPS runner: `auto`), else this platform's
-//! sandbox: bubblewrap on Linux (`auto`), Seatbelt on macOS, none on Windows (WSL2 is
-//! recommended instead). The owner of the device can switch it off and add extra read-only or
-//! read-write paths (`runner_devices.sandbox` on the server, sent with every job).
-//!
-//! Every job gets one or more notices (`agent.event {thinking}` right after `session.created`)
-//! that say what the agent can and cannot see, so a missing file is explained in the run itself.
-
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -17,7 +5,6 @@ use serde::Deserialize;
 use crate::isolation::{exposes_state, inside_roots, Caps};
 use crate::types::{IsolationOptions, SandboxMode};
 
-/// `job.sandbox`: the device's sandbox settings, as the server stores them.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct JobSandbox {
@@ -32,16 +19,12 @@ impl Default for JobSandbox {
     }
 }
 
-/// What the device can offer when the sandbox is on (the runner hello, the device page).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxStatus {
-    /// `bwrap` | `seatbelt` | `none`
     pub kind: &'static str,
-    /// why it is `none` (no bubblewrap, blocked user namespaces, Windows …)
     pub reason: Option<String>,
 }
 
-/// The platform default of a desktop runner (D53).
 pub fn platform_default() -> SandboxMode {
     if cfg!(target_os = "linux") {
         SandboxMode::Auto
@@ -52,8 +35,6 @@ pub fn platform_default() -> SandboxMode {
     }
 }
 
-/// The mode a job with the sandbox on asks for: the daemon's configured mode (`config.json`
-/// `isolation.sandbox`, also an explicit `none`), else the platform's.
 pub fn job_mode(configured: Option<SandboxMode>) -> SandboxMode {
     configured.unwrap_or_else(platform_default)
 }
@@ -78,7 +59,6 @@ fn kind_of(mode: SandboxMode, caps: &Caps) -> &'static str {
     }
 }
 
-/// What a job with the sandbox on would get on this device.
 pub fn status(configured: Option<SandboxMode>, caps: &Caps) -> SandboxStatus {
     let mode = job_mode(configured);
     let kind = kind_of(mode, caps);
@@ -102,18 +82,15 @@ fn label(kind: &str) -> &'static str {
     }
 }
 
-/// Inputs of [`plan`] that come from the daemon.
 pub struct Env<'a> {
     pub configured: Option<SandboxMode>,
     pub caps: &'a Caps,
     pub home: Option<&'a Path>,
     pub roots: &'a [PathBuf],
     pub state: &'a Path,
-    /// the job runs Codex (macOS: keeps its own Seatbelt sandbox, §9.10)
     pub codex: bool,
 }
 
-/// The session's `isolation` and the notices for one job.
 pub fn plan(settings: Option<&JobSandbox>, env: &Env) -> (IsolationOptions, Vec<String>) {
     let settings = settings.cloned().unwrap_or_default();
     if !settings.enabled {
@@ -135,8 +112,6 @@ pub fn plan(settings: Option<&JobSandbox>, env: &Env) -> (IsolationOptions, Vec<
             let hint = if cfg!(target_os = "linux") { " Install bubblewrap (bwrap) and allow unprivileged user namespaces to turn it on." } else { "" };
             format!("Sandbox unavailable: {why}. The agent runs without a sandbox and can read and change every file your user account can.{hint}")
         };
-        // ask for the mode anyway: the session reports what it really got, and a daemon configured
-        // with `isolation.required` refuses the run instead of running it unsandboxed
         return (IsolationOptions { sandbox: Some(mode), ..Default::default() }, vec![text]);
     }
 
@@ -157,7 +132,6 @@ pub fn plan(settings: Option<&JobSandbox>, env: &Env) -> (IsolationOptions, Vec<
     }
     let mut notices = Vec::new();
     if env.codex && kind == "seatbelt" {
-        // the daemon explains Codex's own sandbox (§9.10)
     } else {
         let extra = match (readable.len(), writable.len()) {
             (0, 0) => String::new(),
@@ -180,8 +154,6 @@ pub fn plan(settings: Option<&JobSandbox>, env: &Env) -> (IsolationOptions, Vec<
     (options, notices)
 }
 
-/// `~/x` → `<home>/x`, then: absolute, existing, not `/`, not holding the state dir; read-write
-/// paths also inside the workspace roots (as every `writablePaths` entry, §9.1).
 fn check_path(raw: &str, write: bool, env: &Env) -> Result<PathBuf, &'static str> {
     let expanded = match raw.strip_prefix("~/") {
         Some(rest) => env.home.ok_or("no home directory")?.join(rest),
@@ -231,7 +203,6 @@ mod tests {
             SandboxMode::None
         };
         assert_eq!(job_mode(None), want);
-        // an explicit config (a VPS runner's `auto`, `bwrap`, or `none`) wins
         assert_eq!(job_mode(Some(SandboxMode::Bwrap)), SandboxMode::Bwrap);
         assert_eq!(job_mode(Some(SandboxMode::None)), SandboxMode::None);
     }
@@ -283,7 +254,6 @@ mod tests {
         assert_eq!(o.sandbox, Some(SandboxMode::Bwrap));
         let s = |p: &Path| p.to_string_lossy().into_owned();
         assert_eq!(o.readable_paths, Some(vec![s(&data), s(&repo)]));
-        // write access only inside the workspace roots
         assert_eq!(o.writable_paths, Some(vec![s(&repo)]));
         assert!(n[0].starts_with("Sandbox on (bubblewrap)") && n[0].contains("2 extra read-only and 1 extra read-write"), "{}", n[0]);
         let skipped = &n[1];

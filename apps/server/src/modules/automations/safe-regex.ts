@@ -1,22 +1,9 @@
 import { Worker } from 'node:worker_threads';
 
-/**
- * Regular expressions from automation filters are written by any org member and run against
- * webhook/chat payloads. V8's backtracking engine can take exponential time (`^(a+)+$` on
- * "aaaa…!"), which would freeze the whole server. Patterns are therefore:
- *
- * 1. statically limited (length, no backreferences/lookbehind, no quantified groups that
- *    contain quantifiers or alternation: the classic "star height > 1" shapes), and
- * 2. executed in a worker thread with a hard time budget: the main thread waits synchronously
- *    (Atomics.wait) and terminates the worker when the budget is exceeded (the match counts as
- *    "no match").
- */
-
 export const MAX_PATTERN_LENGTH = 300;
 export const MAX_INPUT_LENGTH = 20_000;
 export const DEFAULT_BUDGET_MS = 100;
 
-/** Returns a Polish error message when the pattern is not allowed, otherwise null. */
 export function checkPattern(pattern: string): string | null {
   if (pattern.length > MAX_PATTERN_LENGTH) return `The regular expression is too long (max ${MAX_PATTERN_LENGTH} characters)`;
   try {
@@ -30,10 +17,9 @@ export function checkPattern(pattern: string): string | null {
   return null;
 }
 
-/** Detect a quantified group whose body contains a quantifier or an alternation. */
 export function hasNestedQuantifier(pattern: string): boolean {
   interface Frame {
-    quantified: boolean; // body contains a quantifier
+    quantified: boolean;
     alternation: boolean;
   }
   const stack: Frame[] = [];
@@ -42,7 +28,6 @@ export function hasNestedQuantifier(pattern: string): boolean {
     const c = pattern[i]!;
     if (c === '\\') {
       i++;
-      // an escaped atom followed by a quantifier still counts as a quantifier in the group
       if (isQuantifierAt(pattern, i + 1) && stack.length) stack[stack.length - 1]!.quantified = true;
       continue;
     }
@@ -69,7 +54,6 @@ export function hasNestedQuantifier(pattern: string): boolean {
       const frame = stack.pop();
       const quantifiedGroup = isQuantifierAt(pattern, i + 1);
       if (frame && quantifiedGroup && (frame.quantified || frame.alternation)) return true;
-      // the group itself is a quantified atom inside its parent
       if (stack.length && (quantifiedGroup || frame?.quantified)) stack[stack.length - 1]!.quantified = true;
       continue;
     }
@@ -110,13 +94,11 @@ parentPort.on('message', ({ seq, pattern, input }) => {
 });
 `;
 
-/** Executes regex tests in a worker with a synchronous time budget. */
 export class RegexSandbox {
   #worker: Worker | null = null;
   #state: Int32Array | null = null;
   #seq = 0;
   readonly #budgetMs: number;
-  /** called when a pattern exceeded its budget */
   onTimeout: ((pattern: string) => void) | null = null;
 
   constructor(opts: { budgetMs?: number } = {}) {
@@ -142,14 +124,12 @@ export class RegexSandbox {
     void w?.terminate().catch(() => {});
   }
 
-  /** true/false = match result; false also when the pattern is invalid/forbidden or timed out. */
   test(pattern: string, input: string): boolean {
     if (checkPattern(pattern)) return false;
     const text = input.length > MAX_INPUT_LENGTH ? input.slice(0, MAX_INPUT_LENGTH) : input;
     const { worker, state } = this.#ensure();
     const seq = (this.#seq = (this.#seq % 1_000_000_000) + 1);
     worker.postMessage({ seq, pattern, input: text });
-    // the first call also pays for the worker start-up
     const deadline = Date.now() + (seq === 1 ? this.#budgetMs + 2000 : this.#budgetMs);
     while (Atomics.load(state, 0) !== seq) {
       const remaining = deadline - Date.now();
@@ -168,5 +148,4 @@ export class RegexSandbox {
   }
 }
 
-/** Shared sandbox for the automations engine. */
 export const regexSandbox = new RegexSandbox();

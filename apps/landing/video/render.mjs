@@ -1,8 +1,4 @@
 /* global window, document -- page.evaluate callbacks run in the browser */
-// Renders the hero loop (scene.html) frame by frame with Playwright and encodes the web videos.
-//   node apps/landing/video/render.mjs            -> apps/landing/public/video/hero{,-mobile}.{webm,mp4} + posters
-//   node apps/landing/video/render.mjs --frames 4 -> only stills (quick look), into $OUT or ./frames
-// Needs ffmpeg with libvpx-vp9 and libx264, and ImageMagick with AVIF for the posters.
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
@@ -26,7 +22,7 @@ const base = `http://127.0.0.1:${server.address().port}/scene.html`;
 
 const args = process.argv.slice(2);
 const stills = args[0] === '--frames' ? Number(args[1] ?? 4) : 0;
-const only = process.env.ONLY; // 'desktop' | 'mobile'
+const only = process.env.ONLY;
 const variants = [
   { name: 'hero', w: 1920, h: 1080, crf: { vp9: 34, x264: 24 } },
   { name: 'hero-mobile', w: 720, h: 1280, crf: { vp9: 33, x264: 24 } },
@@ -53,7 +49,6 @@ try {
     const frames = join(tmpdir(), `hive5-${v.name}-frames`);
     rmSync(frames, { recursive: true, force: true });
     mkdirSync(frames, { recursive: true });
-    // Frames 0..total-1; frame `total` would equal frame 0, so the loop closes without a duplicate.
     for (let i = 0; i < total; i++) {
       await page.evaluate((t) => window.hero.draw(t), i / FPS);
       await page.screenshot({ path: join(frames, `f${String(i).padStart(4, '0')}.png`) });
@@ -87,7 +82,6 @@ try {
       String(total),
       mp4,
     ]);
-    // Poster = the first frame, which is also the frame the loop returns to.
     const first = join(frames, 'f0000.png');
     execFileSync('magick', [first, '-quality', '70', join(outDir, `${v.name}-poster.webp`)]);
     execFileSync('magick', [first, '-quality', '50', join(outDir, `${v.name}-poster.avif`)]);

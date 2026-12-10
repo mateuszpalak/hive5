@@ -1,9 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/**
- * PLQ-600 (PLQ-596 e1, D57): the one set of strings of the "Decide and report" form, used by the
- * agent start form and by the workflow default and start dialogs.
- */
 export const decideAndReportMessages = defineMessages(
   'shell.decideAndReport',
   {

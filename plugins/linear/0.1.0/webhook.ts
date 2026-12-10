@@ -3,7 +3,6 @@ import type { JsonObject } from '@hive/contracts';
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import type { LinearIssueSnapshot, LinearState, ParsedLinearWebhook } from './types.ts';
 
-/** Max age of a webhook delivery (Linear sends `webhookTimestamp` in ms). */
 export const WEBHOOK_TOLERANCE_MS = 5 * 60_000;
 
 function header(req: WebhookRequest, name: string): string | null {
@@ -16,10 +15,6 @@ export function signBody(secret: string, rawBody: string): string {
   return createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');
 }
 
-/**
- * Linear signs every delivery: `Linear-Signature: hex(HMAC-SHA256(secret, rawBody))`.
- * Rejects missing/invalid signatures and stale deliveries (replay protection).
- */
 export function verifyLinearSignature(secret: string, req: WebhookRequest, now = Date.now()): boolean {
   if (!secret) return false;
   const signature = header(req, 'linear-signature');
@@ -64,7 +59,6 @@ export function parseLinearWebhook(body: unknown): ParsedLinearWebhook | null {
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-/** Best-effort issue snapshot from an Issue webhook payload (used when the API cannot be reached). */
 export function issueFromWebhook(parsed: ParsedLinearWebhook): LinearIssueSnapshot | null {
   if (parsed.type !== 'Issue') return null;
   const d = parsed.data as Record<string, unknown>;

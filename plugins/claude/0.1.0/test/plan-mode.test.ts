@@ -3,8 +3,6 @@ import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import type { ProviderSessionOptions, ProviderUserContext } from '@hive/plugin-sdk';
 import { buildQueryOptions, exitPlanModeText, HIVE_PLAN_MODE_INSTRUCTIONS } from '../session.ts';
 
-/** Claude provider: Hive5 "Plan first" (PLQ-433) on top of Claude's plan mode. */
-
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 const ctx: ProviderUserContext = { userId: 'u1', configDir: '/tmp/hive-none', log };
 const ws = '/tmp/hive-plan-ws';
@@ -51,10 +49,8 @@ describe('plan mode', () => {
       expect(d).toMatchObject({ behavior: 'deny' });
       expect((d as { message: string }).message).toContain('Plan first');
     }
-    // nothing asked the person: before the plan is approved there is nothing to approve
     expect(asked).toEqual([]);
 
-    // ExitPlanMode hands the plan to Hive5 and tells the agent to stop
     const exit = await ask(options.canUseTool, 'ExitPlanMode', { plan: '# Plan\n1. Fix' });
     expect(exit).toEqual({ behavior: 'deny', message: 'Plan handed over for approval.' });
     expect(submitted).toEqual(['# Plan\n1. Fix']);

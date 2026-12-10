@@ -184,7 +184,6 @@ function installFakes(app: TestApp): void {
       return null;
     },
   };
-  // other modules extend these contracts; the fakes implement what automations uses
   app.services.provide('tasks', tasks as unknown as TasksService);
   app.services.provide('workflows', workflows as unknown as WorkflowsService);
   app.services.provide('chat', chat as unknown as ChatService);
@@ -218,7 +217,6 @@ beforeAll(async () => {
   member = { token: b.token, id: b.user.id };
   orgId = (await t.identity.listOrgs(owner.id))[0]!.id;
   installFakes(t);
-  // PLQ-574 (D60): automatic starts run on the owner's device (sandboxed, network restricted)
   const runners = new FakeRunners();
   runners.add(owner.id, orgId);
   t.services.provide('runners', runners.service());
@@ -259,9 +257,7 @@ describe('automations CRUD', () => {
     const list = await api<{ automations: AutomationDef[] }>('GET', '/api/automations', member.token);
     expect(list.body.automations.map((x) => x.id)).toContain(a.id);
 
-    // a member cannot edit someone else's automation
     expect((await api('PATCH', `/api/automations/${a.id}`, member.token, { enabled: false })).status).toBe(403);
-    // and cannot create one owned by another user
     expect(
       (
         await api('POST', '/api/automations', member.token, {
@@ -296,7 +292,7 @@ describe('automations CRUD', () => {
       member.token,
     );
     expect(options.body.agents?.[0]?.id).toBe(agentId);
-    expect(options.body.workflows).toBeNull(); // fake workflows service has no listWorkflows
+    expect(options.body.workflows).toBeNull();
     expect(options.body.members).toHaveLength(2);
     const sentry = options.body.apps.find((x) => x.slug === 'sentry');
     expect(sentry?.events.map((e) => e.event)).toContain('issue.created');
@@ -351,7 +347,6 @@ describe('runs', () => {
     const runs = await runsOf(a.id);
     expect(runs.find((r) => r.id === runId)).toMatchObject({ status: 'failed', triggerKind: 'manual' });
     expect(runs[0]!.error).toContain('No connection to Claude');
-    // run details (trigger payload, outputs) only for the owner and admins
     expect((await api('GET', `/api/automations/runs/${runId}`, owner.token)).status).toBe(200);
     expect((await api('GET', `/api/automations/runs/${runId}`, member.token)).status).toBe(404);
     const listed = await api<{ runs: AutomationRunRecord[] }>('GET', `/api/automations/${a.id}/runs`, member.token);
@@ -374,7 +369,6 @@ describe('runs', () => {
     await t.bus.idle();
     await engine().idle();
     const runs = await runsOf(a.id);
-    // the follow-up task (created by the automation itself, also urgent) must not retrigger it
     expect(runs).toHaveLength(1);
     expect(posted.map((p) => p.body)).toEqual(['Urgent: Payments outage']);
     expect(createdTasks.map((c) => c.title)).toEqual(['Ordinary', 'Payments outage', 'Follow-up: Payments outage']);
@@ -411,7 +405,6 @@ describe('integrations + webhooks', () => {
       settings: { authToken: 'sntrys_secret_token', org: 'acme', webhookSecret: secret },
     });
     expect(saved.status).toBe(200);
-    // PLQ-599 (c1): the Sentry project of a Hive5 project is set in Projects, not here
     const mapped = await api('PUT', '/api/automations/integrations/sentry', owner.token, { settings: { projects: [{ projectId, sentryProject: 'backend' }] } });
     expect(mapped.status).toBe(400);
     expect((await api('PATCH', `/api/projects/${projectId}`, owner.token, { settings: { sentryProject: 'backend' } })).status).toBe(200);
@@ -421,7 +414,6 @@ describe('integrations + webhooks', () => {
     const [row] = await t.db<{ secrets: string }[]>`SELECT secrets FROM automation_integrations WHERE org_id = ${orgId} AND slug = 'sentry'`;
     expect(row!.secrets).not.toContain('sntrys_secret_token');
 
-    // omitted secret keeps the stored value
     const kept = await api<{ integration: IntegrationSummary }>('PUT', '/api/automations/integrations/sentry', owner.token, { settings: { org: 'acme' } });
     expect(kept.body.integration.secrets.authToken).toBe(true);
 
@@ -430,7 +422,6 @@ describe('integrations + webhooks', () => {
     expect(s.configured).toBe(true);
     expect(s.webhookUrl).toBe('');
 
-    // tools & actions are exposed through the automations service
     const tools = await t.services.automations.appTools(orgId);
     expect(tools.map((x) => x.name)).toEqual(expect.arrayContaining(['sentry_get_issue', 'sentry_get_latest_event']));
     const actions = await t.services.automations.listAppActions(orgId);
@@ -479,7 +470,7 @@ describe('integrations + webhooks', () => {
     expect(createdTasks).toHaveLength(1);
     expect(createdTasks[0]).toMatchObject({
       orgId,
-      projectId, // mapped from sentry project "backend"
+      projectId,
       title: 'Root cause check and fix: TypeError w getUser',
       description: 'Sentry: https://acme.sentry.io/issues/777/\nOccurrences: 5',
       priority: 'high',
@@ -490,13 +481,11 @@ describe('integrations + webhooks', () => {
     expect(startedWorkflows[0]).toMatchObject({ workflowId, orgId, projectId, startedBy: { kind: 'user', id: owner.id }, context: { issueId: '777', automationId: a.id } });
     expect(startedWorkflows[0]!.taskId).toMatch(/^[0-9a-f-]{36}$/);
 
-    // the same issue again (e.g. redelivery) → recorded as "no changes", nothing created
     await sendSentry({ action: 'created', data: { issue } });
     const after = await runsOf(a.id);
     expect(after[0]).toMatchObject({ status: 'no_changes', output: { reason: 'duplicate' } });
     expect(createdTasks).toHaveLength(1);
 
-    // filtered out (warning level) → no run
     const warn = await sendSentry({ action: 'created', data: { issue: { ...issue, id: '778', level: 'warning' } } });
     expect(warn.json<{ runIds: string[] }>().runIds).toEqual([]);
   });
@@ -526,7 +515,7 @@ describe('integrations + webhooks', () => {
     });
     const res = await t.app.inject({
       method: 'POST',
-      url: '/api/plugins/github/webhook', // no ?org= → org found by signature
+      url: '/api/plugins/github/webhook',
       headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': `sha256=${createHmac('sha256', 'gh-secret').update(body).digest('hex')}` },
       payload: body,
     });
@@ -552,21 +541,15 @@ describe('integrations + webhooks', () => {
     expect(primary.githubRepo).toBe('acme/backend');
 
     const integrations = automationsInternals(t.services.automations)!.integrations;
-    // GitHub: the repository decides the project and the repository
     expect(await integrations.withProject(orgId, 'github', { repo: 'acme/payments' })).toEqual({ repo: 'acme/payments', projectId, repoId: paymentsId });
     expect(await integrations.withProject(orgId, 'github', { repo: 'ACME/Backend' })).toMatchObject({ projectId, repoId: primary.id });
-    // a repoId sent by the plugin is never trusted, an unknown repository gets none
     expect(await integrations.withProject(orgId, 'github', { repo: 'acme/other', repoId: paymentsId })).toEqual({ repo: 'acme/other' });
-    // a plugin-given project is kept; a repository of another project does not override it
     const other = randomUUID();
     expect(await integrations.withProject(orgId, 'github', { repo: 'acme/payments', projectId: other })).toEqual({ repo: 'acme/payments', projectId: other });
-    // Sentry: the repository with that Sentry project wins; the project-level setting stays the fallback
     expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'payments-api' })).toEqual({ sentryProject: 'payments-api', projectId, repoId: paymentsId });
     expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'nothing' })).toEqual({ sentryProject: 'nothing' });
-    // a plugin without a core mapping cannot pick a repository either
     expect(await integrations.withProject(orgId, 'linear', { projectId, repoId: paymentsId })).toEqual({ projectId });
 
-    // end to end: a PR in acme/payments starts the agent in the payments repository
     const a = await createAutomation({
       name: 'PR w payments → review',
       projectId,
@@ -600,7 +583,6 @@ describe('integrations + webhooks', () => {
     expect(runs[0]!.triggerPayload).toMatchObject({ projectId, repoId: paymentsId, repo: 'acme/payments' });
     expect(agentContexts.at(-1)).toMatchObject({ projectId, repoId: paymentsId });
 
-    // a Sentry issue of the payments-api project becomes a task in the payments repository
     const issue = { id: '9001', shortId: 'PAY-1', title: 'Timeout', level: 'error', web_url: 'https://acme.sentry.io/issues/9001/', count: '1', project: { slug: 'payments-api' } };
     const raw = JSON.stringify({ action: 'created', data: { issue } });
     const sres = await t.app.inject({
@@ -614,7 +596,6 @@ describe('integrations + webhooks', () => {
     await t.bus.idle();
     expect(createdTasks.find((c) => c.title.includes('Timeout'))).toMatchObject({ projectId, repoId: paymentsId });
 
-    // the Sentry project of a repository is validated and can be cleared
     expect((await api('PATCH', `/api/projects/${projectId}/repos/${paymentsId}`, owner.token, { sentryProject: 'not valid!' })).status).toBe(400);
     const cleared = await api<{ repo: { sentryProject: string | null } }>('PATCH', `/api/projects/${projectId}/repos/${paymentsId}`, owner.token, { sentryProject: '' });
     expect(cleared.body.repo.sentryProject).toBeNull();
@@ -635,12 +616,10 @@ describe('integrations + webhooks', () => {
     expect(repoRes.status).toBe(201);
     const webId = repoRes.body.repo.id;
 
-    // repository first, then the project-level setting; a plugin-given projectId is not used for Sentry
     expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'WEB-APP', projectId: otherId })).toEqual({ sentryProject: 'WEB-APP', projectId, repoId: webId });
     expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'shared' })).toEqual({ sentryProject: 'shared', projectId: otherId });
     expect(await integrations.withProject(orgId, 'sentry', { sentryProject: 'nothing', projectId: otherId })).toEqual({ sentryProject: 'nothing' });
 
-    // an older explicit row (one migration 616 could not move) still wins for its Sentry project
     await t.db`UPDATE automation_integrations SET settings = settings || ${t.db.json({
       projects: [
         { projectId, sentryProject: 'shared' },
@@ -652,7 +631,6 @@ describe('integrations + webhooks', () => {
     const listed = await api<{ integrations: IntegrationSummary[] }>('GET', '/api/automations/integrations', owner.token);
     expect(listed.body.integrations.find((i) => i.slug === 'sentry')!.settings['projects']).toHaveLength(2);
 
-    // rows cannot be added or changed, only removed
     const added = await api('PUT', '/api/automations/integrations/sentry', owner.token, {
       settings: {
         projects: [

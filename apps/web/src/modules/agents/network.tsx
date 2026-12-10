@@ -18,15 +18,8 @@ import { EntryAdder, EntryChips, useEgressSettings } from './egress';
 import { networkMessages } from './network.messages';
 import type { AgentDetails } from './types';
 
-/**
- * PLQ-562: "Network access" of an agent. The form field (create and edit), the agent page's chip and
- * the run page's chip. The rule that combines the agent's setting with the org / project allowlist
- * is `effectiveAgentEgress` in `@hive/contracts`, the same function the server uses for runs.
- */
-
 const ICON: Record<AgentNetworkMode, typeof Globe> = { none: Unplug, allowlist: GlobeLock, allowlist_plus: GlobeLock, full: Globe };
 
-/** whether the org permits this mode (null = not known yet: nothing is disabled) */
 function permitted(mode: AgentNetworkMode, data: EgressSettingsResponse | undefined): boolean {
   if (!data) return true;
   if (mode === 'full') return Boolean(data.org.agentFullAccess);
@@ -34,11 +27,6 @@ function permitted(mode: AgentNetworkMode, data: EgressSettingsResponse | undefi
   return true;
 }
 
-/**
- * The form field. Narrowing is always offered; "Allowlist + own domains" and "Full access" are
- * disabled with the reason when the org does not permit them. An agent that already has a setting the
- * org withdrew keeps it selectable (the server accepts an unchanged setting) and says what its runs get.
- */
 export function NetworkAccessField({
   value,
   onChange,
@@ -49,9 +37,7 @@ export function NetworkAccessField({
   value: AgentNetworkSetting;
   onChange: (v: AgentNetworkSetting) => void;
   provider: string;
-  /** the agent's stored setting (edit form) */
   saved?: AgentNetworkSetting | undefined;
-  /** a select instead of the cards (the "New agent" dialog) */
   compact?: boolean;
 }) {
   const { t } = networkMessages.useT();
@@ -137,7 +123,6 @@ export function NetworkAccessField({
   );
 }
 
-/** chip word and icon of an effective network */
 function chip(access: AgentNetworkMode, restricted: boolean): { word: 'none' | 'allowlist' | 'allowlist_plus' | 'full' | 'open'; Icon: typeof Globe } {
   if (access === 'full') return { word: 'full', Icon: Globe };
   if (!restricted) return { word: 'open', Icon: Globe };
@@ -164,13 +149,6 @@ function lineOf(t: ReturnType<typeof networkMessages.useT>['t'], access: AgentNe
   return t('line.allowlist', { count: entries });
 }
 
-/**
- * PLQ-558: why a restriction the agent page shows does not hold for runs on the server, mirroring
- * `agents/runner.ts`: the built-in runtime (SDK) has no egress proxy, so a default restriction (D55)
- * runs unrestricted and an explicit one refuses to start; Hive5 Core without an OS sandbox only sets
- * the proxy variables, which the agent can go around (HIVE5-CORE.md §9.7). null = nothing to add
- * (not restricted, not the server, a sandboxed server, or not known yet).
- */
 export type ServerNetworkGap = 'open' | 'refused' | 'bypass';
 export function serverNetworkGap(
   eff: Pick<AgentEffectiveEgress, 'restricted' | 'restrictedBy'>,
@@ -179,12 +157,10 @@ export function serverNetworkGap(
 ): ServerNetworkGap | null {
   if (!eff.restricted || target !== 'server' || !runtime) return null;
   if (runtime.server === 'sdk') return eff.restrictedBy === 'default' ? 'open' : 'refused';
-  // a server before PLQ-556 does not report its sandbox: treated as none (as `useServerSandbox`)
   if (runtime.server === 'core' && (runtime.sandbox ?? 'none') === 'none') return 'bypass';
   return null;
 }
 
-/** GET /api/agents/runtime, only while the agent's runs go to the server (null = unknown / no agents module) */
 function useServerRuntime(enabled: boolean): AgentsRuntimeResponse | null {
   const q = useQuery({
     queryKey: ['agents', 'runtime', 'network'],
@@ -201,12 +177,6 @@ function useServerRuntime(enabled: boolean): AgentsRuntimeResponse | null {
   return q.data ?? null;
 }
 
-/**
- * The agent page: the agent's effective network for the next run (chip + one line), in `project` (the
- * project chosen in the top bar, with its override) or outside a project. `target` is the
- * runner the next run goes to (`server` | `my-device` | `device:<id>`); on the server without a
- * sandbox the line says the restriction does not hold there (PLQ-558, a neutral warning chip, D15).
- */
 export function AgentNetworkSummary({
   agent,
   target,
@@ -224,8 +194,6 @@ export function AgentNetworkSummary({
   const override = project ? (query.data.projects.find((p) => p.projectId === project.id) ?? null) : null;
   const eff = effectiveAgentEgress(query.data.org, override?.policy ?? null, { provider: agent.provider, network: agent.network ?? DEFAULT_AGENT_NETWORK });
   const where = !eff.restricted ? '' : !project ? t('line.orgOnly') : override ? t('line.inProject', { name: project.name }) : t('line.inProjectOrg', { name: project.name });
-  // the response carries the defaults when the org never saved its settings; the server then counts
-  // the restriction as the default one (D55), which the built-in runtime skips instead of refusing
   const restrictedBy = eff.restrictedBy === 'org' && query.data.updatedAt === null ? 'default' : eff.restrictedBy;
   const gap = serverNetworkGap({ restricted: eff.restricted, restrictedBy }, target, runtime);
   return (
@@ -246,12 +214,6 @@ export function AgentNetworkSummary({
   );
 }
 
-/**
- * The run page: the network the run got, as recorded when it started (nothing before PLQ-562).
- * D60 (b1, PLQ-577): an unattended start on a device is restricted whatever the agent asks for;
- * `forced` says so (recorded since PLQ-577; for older records `unattended` = the run started
- * unattended and was restricted). A forced run never shows "Full access".
- */
 export function RunNetworkNote({ network, unattended = false }: { network: AgentRunNetwork | null | undefined; unattended?: boolean }) {
   const { t } = networkMessages.useT();
   if (!network) return null;

@@ -1,13 +1,10 @@
 import type { AgentRunEvent, ProviderLimits, RunStatus, TokenUsage } from '@hive/contracts';
 
-/** Rendered items of a run transcript, built from the provider-neutral run events. */
 export type TranscriptItem =
   | { kind: 'text'; key: string; text: string; streaming: boolean }
   | { kind: 'thinking'; key: string; text: string }
   | { kind: 'tool'; key: string; id: string; name: string; input: unknown; output: unknown; isError: boolean; done: boolean }
   | { kind: 'approval'; key: string; requestId: string; title: string; detail: string }
-  /** PLQ-428: allowed without asking by a permission rule */
-  /** PLQ-428 a rule or (PLQ-430) the run's autonomy level allowed the call without asking */
   | { kind: 'auto_allowed'; key: string; requestId: string; title: string; rule: string; via: 'rule' | 'autonomy'; source: string | null }
   | { kind: 'error'; key: string; message: string }
   | { kind: 'steer'; key: string; text: string; author: string | null }
@@ -105,13 +102,7 @@ export function buildTranscript(events: readonly AgentRunEvent[]): Transcript {
   return { items, status, usage, limits };
 }
 
-/**
- * Combine the persisted transcript (fetched once) with live WS events. Live events that arrived
- * before the fetch completed may already be persisted: leading live events equal to one of the
- * last persisted events are dropped (text deltas are never persisted and are always kept).
- */
 export function mergeEvents(persisted: readonly AgentRunEvent[], live: readonly AgentRunEvent[]): AgentRunEvent[] {
-  // a finished run's persisted transcript is complete
   if (live.length === 0 || persisted.at(-1)?.type === 'done') return [...persisted];
   const tail = new Set(persisted.slice(-50).map((e) => JSON.stringify(e)));
   const out = [...persisted];
@@ -126,7 +117,6 @@ export function mergeEvents(persisted: readonly AgentRunEvent[], live: readonly 
   return out;
 }
 
-/** `mcp__hive__search_knowledge` → { name: 'search_knowledge', server: 'hive' } */
 export function splitToolName(name: string): { name: string; server: string | null } {
   const m = /^mcp__(.+?)__(.+)$/.exec(name);
   return m ? { name: m[2]!, server: m[1]! } : { name, server: null };

@@ -1,5 +1,3 @@
-//! Method table (docs/HIVE5-CORE.md §5): parameter parsing and calls into the daemon.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,7 +54,6 @@ pub fn hello(d: &Daemon, conn: &ConnHandle, params: &Value) -> RpcResult<Value> 
     serde_json::to_value(result).map_err(|e| RpcError::internal(e.to_string()))
 }
 
-/// Dispatch one request. `Ok(None)` = the method already wrote its response.
 pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, params: Value, id: &Value) -> RpcResult<Option<Value>> {
     let v = match method {
         "server.hello" => hello(d, conn, &params)?,
@@ -236,7 +233,6 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             let p: P = parse(params)?;
             json!({"runner": crate::runner::disable(d, p.forget.unwrap_or(false)).await?})
         }
-        // PLQ-587: report this device's provider logins to the server now (after a desktop login)
         "providers.report" => json!({"requested": d.report_providers()}),
         "herdr.status" => json!({"herdr": d.herdr.status()}),
         "herdr.sessions" => serde_json::to_value(d.herdr.snapshot()).unwrap_or(Value::Null),
@@ -356,13 +352,11 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             .map_err(|e| RpcError::internal(e.to_string()))?;
             out.map_err(|e| RpcError::invalid_state(ErrorReason::ClaudeUnavailable, e))?
         }
-        // PLQ-571 (§10.7): one tool-less model turn on this device's login
         "judge.run" => {
             let p: crate::judge::JudgeParams = parse(params)?;
             serde_json::to_value(crate::judge::run(d, p).await?).map_err(|e| RpcError::internal(e.to_string()))?
         }
         "review.git" => {
-            // PLQ-572 (§10.8): a result review's git operation in a directory inside the workspace roots
             let cwd = params.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();
             let dir = crate::isolation::confine(&d.workspace_roots(), &cwd)?;
             if !crate::review_git::is_repository(&dir) {
@@ -377,7 +371,6 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
     Ok(Some(v))
 }
 
-/// `data` / `dataBase64` / `keys` of `terminal.input` and `herdr.input` → bytes.
 fn input_bytes(data: Option<String>, data_base64: Option<String>, keys: Option<Vec<String>>) -> RpcResult<Vec<u8>> {
     let mut bytes = Vec::new();
     if let Some(s) = data {
@@ -393,9 +386,6 @@ fn input_bytes(data: Option<String>, data_base64: Option<String>, keys: Option<V
     Ok(bytes)
 }
 
-/// A live herdr attachment → `terminal.output` / `session.detached` notifications on the
-/// connection that opened it (the same shapes as Hive5 terminals, §7). A connection that cannot
-/// keep up is detached (`slow`); size changes are not sent (the attach result has the size).
 fn forward_live(
     d: Arc<Daemon>,
     conn: std::sync::Weak<ConnHandle>,
@@ -445,7 +435,6 @@ fn send_output(c: &ConnHandle, attachment_id: &str, session_id: &str, seq: &mut 
     c.send_capped(line, OUTBOUND_CAP)
 }
 
-/// Methods of the public table (OpenRPC must list exactly these).
 pub const METHODS: &[&str] = &[
     "server.hello",
     "server.status",

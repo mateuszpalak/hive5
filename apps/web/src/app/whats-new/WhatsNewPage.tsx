@@ -35,7 +35,6 @@ function ReleaseArticle({ release, current, first }: { release: Release; current
   );
 }
 
-/** D77: /whats-new: every release up to the running version, newest first (Support and ⌘K link here). */
 export function WhatsNewPage({ releases = RELEASES, version = APP_VERSION }: { releases?: readonly Release[]; version?: string }) {
   const { t } = whatsNewMessages.useT();
   const shown = releasesUpTo(releases, version);

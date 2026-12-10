@@ -26,19 +26,6 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { capabilitiesFor } from './policy.ts';
 
-/**
- * PLQ-430 autonomy levels on the server: the stored values per scope (org → project → agent →
- * channel → automation → run), the effective level of a run (checked at every tool approval, so a
- * change on the run page applies to the next call), and the "What Hive5 decided for you" log.
- * The pure parts (cascade, what Auto allows) are in `packages/contracts/src/autonomy.ts`.
- *
- * Authority (D5, D25, D32): a value is set only by a signed-in person through the API. Everyone
- * sets their own value (it covers only their own runs, whose approvals they decide anyway); only an
- * admin (who may decide anyone's approvals) sets the value for everyone, an automation's value
- * and the org default. A run's own value: its acting person or an admin. No org-wide Full. Agents
- * have no tool or route to change a level.
- */
-
 export const autonomyPlaceQuerySchema = z.object({
   projectId: z.string().uuid().optional(),
   agentId: z.string().uuid().optional(),
@@ -57,9 +44,7 @@ export const autonomyUpdateSchema = z.object({
 export const autoDecisionsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.string().datetime({ offset: true }).optional(),
-  /** only today (the counter's "View") */
   today: z.enum(['1', '0']).optional(),
-  /** the browser's time zone, used when the profile has none */
   tz: z.string().max(64).optional(),
 });
 
@@ -80,7 +65,6 @@ interface SettingRow {
   setByName?: string | null;
 }
 
-/** what the resolver needs of a run */
 export interface AutonomyRun {
   id: Id;
   orgId: Id;
@@ -107,7 +91,6 @@ function toSetting(r: SettingRow, scopeName?: string | null): AutonomySetting {
   };
 }
 
-/** the scopes a run belongs to */
 export function runPlace(run: AutonomyRun): AutonomyPlace {
   const c = run.context ?? {};
   return {
@@ -120,13 +103,11 @@ export function runPlace(run: AutonomyRun): AutonomyPlace {
   };
 }
 
-/** the level picked when the run was started ("Run" with a level): stored in the run's context */
 function startLevel(run: AutonomyRun): AutonomyLevel | null {
   const v = run.context?.['autonomyLevel'];
   return typeof v === 'string' && (AUTONOMY_LEVELS as readonly string[]).includes(v) ? (v as AutonomyLevel) : null;
 }
 
-/** the person started the run themselves (D25: rules and levels carry their own authority) */
 export function runIsTrusted(run: AutonomyRun): boolean {
   const provenance = (run.context?.provenance ?? null) as RunProvenance | null;
   return capabilitiesFor(provenance, run.actingUserId).autoApproveTools;
@@ -147,7 +128,6 @@ export function createAutonomy(ctx: ModuleContext) {
         AND (s.user_id IS NULL ${userId ? db`OR s.user_id = ${userId}` : db``})`;
   }
 
-  /** display names of the scopes (project, agent, channel); automations and runs have none here */
   async function scopeNames(orgId: Id, place: AutonomyPlace): Promise<Partial<Record<AutonomyScope, string | null>>> {
     const out: Partial<Record<AutonomyScope, string | null>> = {};
     if (place.project) {
@@ -175,7 +155,6 @@ export function createAutonomy(ctx: ModuleContext) {
     );
   }
 
-  /** the run's own value: a stored row, else the level picked at start */
   function withStartLevel(rows: SettingRow[], run: AutonomyRun): SettingRow[] {
     const level = startLevel(run);
     if (!level || rows.some((r) => r.scope === 'run')) return rows;
@@ -208,7 +187,6 @@ export function createAutonomy(ctx: ModuleContext) {
         return { userId: everyone ? null : viewer.userId };
       }
       case 'automation':
-        // runs of automations are not started by a person: only an admin decides for them (D25)
         if (!viewer.isAdmin) throw forbidden(sm('onlyAdminSetsAutonomyLevelAutomation'));
         return { userId: null };
       case 'run': {
@@ -226,7 +204,6 @@ export function createAutonomy(ctx: ModuleContext) {
 
   async function viewerTimeZone(userId: Id, fallback?: string): Promise<string> {
     const [u] = await db<{ timezone: string | null }[]>`SELECT timezone FROM users WHERE id = ${userId}`;
-    // profile → the browser's zone (log page) → the server's zone (a self-hosted team's own clock)
     for (const tz of [u?.timezone, fallback, Intl.DateTimeFormat().resolvedOptions().timeZone]) if (tz && isValidTimeZone(tz)) return tz;
     return 'UTC';
   }
@@ -245,7 +222,6 @@ export function createAutonomy(ctx: ModuleContext) {
   }
 
   return {
-    /** The level of a run at the moment of a tool approval (cheap: one query + names only when set). */
     async forRun(run: AutonomyRun): Promise<{ effective: EffectiveAutonomy; label: string }> {
       const place = runPlace(run);
       const trusted = runIsTrusted(run);
@@ -255,7 +231,6 @@ export function createAutonomy(ctx: ModuleContext) {
       return { effective, label: autonomyLabel(effective) };
     },
 
-    /** GET /autonomy: the effective level of a place for the viewer and what they may change there. */
     async view(orgId: Id, viewer: Viewer, query: z.infer<typeof autonomyPlaceQuerySchema>): Promise<AutonomyView> {
       let place: AutonomyPlace = { org: orgId };
       let trusted = true;
@@ -268,7 +243,6 @@ export function createAutonomy(ctx: ModuleContext) {
         run = r;
         place = runPlace(r);
         trusted = runIsTrusted(r);
-        // the run's level is what its acting person gets
         userId = r.actingUserId;
       } else {
         place = {
@@ -298,7 +272,6 @@ export function createAutonomy(ctx: ModuleContext) {
       return { effective, label: autonomyLabel(effective), settings: rows.map((r) => toSetting(r, names[r.scope] ?? null)), editable };
     },
 
-    /** PUT /autonomy: set (or with `level: null` remove) a value. */
     async set(orgId: Id, viewer: Viewer, update: z.infer<typeof autonomyUpdateSchema>): Promise<AutonomySetting | null> {
       const { userId } = await assertScope(orgId, viewer, update);
       const userKey = userId ?? '00000000-0000-0000-0000-000000000000';
@@ -335,7 +308,6 @@ export function createAutonomy(ctx: ModuleContext) {
       return toSetting(row!);
     },
 
-    /** "What Hive5 decided for you": the viewer's tool calls allowed without asking (rules and levels). */
     async decisions(orgId: Id, viewer: Viewer, query: z.infer<typeof autoDecisionsQuerySchema>): Promise<AutoDecisionsResponse> {
       const timeZone = await viewerTimeZone(viewer.userId, query.tz);
       const since = await startOfToday(timeZone);
@@ -390,7 +362,6 @@ export function createAutonomy(ctx: ModuleContext) {
       return { entries, today: { count: await countSince(orgId, viewer.userId, since), since, timeZone } };
     },
 
-    /** the dashboard / status bar counter "Hive5 decided for you N times today" */
     async today(orgId: Id, userId: Id): Promise<{ today: number; since: string }> {
       const since = await startOfToday(await viewerTimeZone(userId));
       return { today: await countSince(orgId, userId, since), since };
@@ -398,7 +369,6 @@ export function createAutonomy(ctx: ModuleContext) {
   };
 }
 
-/** "from project Hive5": what the audit line and the log say about where a level came from */
 export function autonomySourceText(effective: EffectiveAutonomy): string | null {
   if (!effective.source) return null;
   const from = AUTONOMY_SCOPE_FROM[effective.source.scope];

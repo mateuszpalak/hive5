@@ -24,7 +24,6 @@ const memory = (content: string, kind: 'user' | 'agent' = 'user'): MemoryItem =>
   createdAt: new Date().toISOString(),
 });
 
-// other modules extend these contracts; the fakes implement only the base methods
 const fakeKnowledge = {
   search: async () => [],
   write: async () => {
@@ -71,7 +70,7 @@ async function runAndWait(token: string, agentId: string, prompt: string): Promi
   const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, token, { prompt });
   expect(started.status).toBe(201);
   const runId = started.body.run.id;
-  await t.services.agents.getRun(runId); // exists
+  await t.services.agents.getRun(runId);
   const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<unknown> } | null }).getHandle(runId);
   await handle?.done;
   await t.bus.idle();
@@ -117,7 +116,6 @@ describe('agent definitions', () => {
     const list = await api<{ agents: AgentDetails[] }>('GET', '/api/agents', owner.token);
     expect(list.body.agents.map((a) => a.slug)).toEqual(expect.arrayContaining(['code-reviewer', 'code-reviewer-2']));
 
-    // the owner (admin) may edit someone else's agent; a non-author member may not
     const patched = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, owner.token, { name: 'Reviewer', permissions: 'read_only' });
     expect(patched.status).toBe(200);
     expect(patched.body.agent).toMatchObject({ name: 'Reviewer', permissions: 'read_only', slug: 'code-reviewer' });
@@ -164,7 +162,6 @@ describe('agent definitions', () => {
     expect(codex.body.error.message).toMatch(/available soon/);
     expect((await api('POST', '/api/agents', member.token, { name: 'X', model: 'gpt-5' })).status).toBe(400);
     expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'somewhere' })).status).toBe(400);
-    // a fixed device must be usable by the person saving the agent (no runners module here)
     expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'device:abc' })).status).toBe(400);
   });
 
@@ -183,7 +180,6 @@ describe('runs', () => {
     const agent = await createAgent(member.token, { name: 'Helper' });
     const { run, events } = await runAndWait(member.token, agent.id, 'hey');
     expect(run).toMatchObject({ status: 'succeeded', result: 'Hi! hey', actingUserId: member.user.id, usage: { inputTokens: 10, outputTokens: 3 } });
-    // PLQ-560: the built-in runtime cannot enforce the default egress allowlist and says so
     expect(events.map((e) => e.type)).toEqual(['status', 'thinking', 'message', 'usage', 'done']);
     expect(JSON.stringify(events[1])).toContain('Network: not restricted.');
 
@@ -200,11 +196,9 @@ describe('runs', () => {
       expect.arrayContaining(['search_knowledge', 'write_knowledge', 'remember', 'recall', 'create_task', 'update_task', 'post_message', 'request_approval']),
     );
 
-    // skill materialised into the workspace with frontmatter
     const skill = await readFile(join(session.cwd, '.claude/skills/review-checklist/SKILL.md'), 'utf8');
     expect(skill).toMatch(/^---\nname: "review-checklist"\ndescription: "Code review checklist"\n---/);
 
-    // done for both users until each one has seen it
     const forOwner = await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, owner.token);
     expect(forOwner.body.agent.status).toBe('done');
     await api('POST', `/api/agents/${agent.id}/seen`, member.token);
@@ -213,7 +207,6 @@ describe('runs', () => {
 
     const history = await api<{ runs: AgentRunDetails[] }>('GET', `/api/agents/${agent.id}/runs`, member.token);
     expect(history.body.runs).toHaveLength(1);
-    // PLQ-556 (D53): the in-process Agent SDK has no OS sandbox, and the run says so
     expect(history.body.runs[0]).toMatchObject({ runtime: 'sdk', sandbox: 'none' });
     expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime', member.token)).body).toEqual({ server: 'sdk', sandbox: 'none', serverAgents: true });
   });
@@ -253,7 +246,6 @@ describe('runs', () => {
     const pending = await api<{ approvals: AgentApproval[] }>('GET', '/api/agents/approvals', member.token);
     expect(pending.body.approvals.map((a) => a.id)).toContain(requested.approval.id);
     expect(pending.body.approvals[0]).toMatchObject({ kind: 'tool', tool: 'Bash', title: 'Run command: ls' });
-    // somebody else (not admin, not the acting user) cannot decide
     const other = await t.login('ewa@example.com', 'Ewa');
     expect((await api('POST', `/api/agents/approvals/${requested.approval.id}`, other.token, { decision: 'approve' })).status).toBe(403);
 
@@ -280,7 +272,6 @@ describe('runs', () => {
       const requested = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === handle.runId);
       await t.bus.idle();
 
-      // no chat module here: a stand-in that lets only the member and the owner read the channel
       const readers = new Set([member.user.id, owner.user.id]);
       t.services.provide('chat', { canRead: async (userId: string, id: string) => id === channelId && readers.has(userId), getChannel: async () => null, getMessage: async () => null } as never);
       const eve = await t.login('ewa-f2@example.com', 'Ewa');
@@ -298,11 +289,9 @@ describe('runs', () => {
         chat: { channelId, triggerMessageId: triggerId, threadId: null },
       });
       expect(mine.body.approvals[0]!.input).toEqual({ command: 'ls' });
-      // a reader who may not decide sees the card and its status, not the tool arguments
       const seen = await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${channelId}`, eve.token);
       expect(seen.body.approvals[0]).toMatchObject({ id: requested.approval.id, input: null, detail: '', risk: { level: 'low' } });
 
-      // the agent's owner (its author) rejects with a reason → the agent's shared memory
       const rejected = await api<{ approval: AgentApproval; lesson: string | null }>('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, {
         decision: 'reject',
         comment: 'Do not list the home directory',
@@ -315,7 +304,6 @@ describe('runs', () => {
       const after = await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${channelId}`, eve.token);
       expect(after.body.approvals[0]).toMatchObject({ status: 'rejected', decidedBy: member.user.id });
 
-      // an admin who does not own the agent: a suggestion for the owner (owner-only, unused by runs until shared); opt-out saves nothing
       const second = await t.services.agents.runAgent(agent.id, { prompt: 'approve', actingUserId: member.user.id, context: { channelId } });
       const asked = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === second.runId);
       const byAdmin = await api<{ lesson: string | null }>('POST', `/api/agents/approvals/${asked.approval.id}`, owner.token, { decision: 'reject', comment: 'Too early' });
@@ -373,7 +361,6 @@ describe('runs', () => {
 describe('providers (AI accounts)', () => {
   it('lists, logs in, reads limits, logs out and updates the plugin', async () => {
     const list = await api<{ providers: ProviderInfo[] }>('GET', '/api/agents/providers', member.token);
-    // without the marketplace module every provider plugin on the server counts as installed
     expect(list.body.providers[0]).toMatchObject({ id: 'claude', version: '1.0.0', updateAvailable: false, available: true, installed: true });
     expect(list.body.providers.find((p) => p.id === 'codex')).toMatchObject({ available: false, installed: false });
 
@@ -400,7 +387,6 @@ describe('providers (AI accounts)', () => {
     expect((await api('GET', '/api/agents/providers/nope/status', member.token)).status).toBe(404);
 
     await addFakeVersion(pluginsDir, '1.1.0');
-    // a fresh scan picks the highest version as active; pin 1.0.0 to simulate an installed older version
     await t.plugins.activate('claude', '1.0.0');
     const withUpdate = await api<{ providers: ProviderInfo[] }>('GET', '/api/agents/providers', member.token);
     expect(withUpdate.body.providers[0]).toMatchObject({ version: '1.0.0', latestVersion: '1.1.0', updateAvailable: true });
@@ -410,7 +396,6 @@ describe('providers (AI accounts)', () => {
   });
 });
 
-/** provider listings the fake marketplace (registered in 'marketplace sync') returns */
 let marketplaceProviders: unknown[] = [];
 
 describe('marketplace sync', () => {
@@ -471,11 +456,9 @@ describe('marketplace sync', () => {
     marketplaceProviders = [{ kind: 'provider', slug: 'claude', icon: 'sparkles', installed: installation(true) }];
     expect((await providers()).find((p) => p.id === 'claude')).toMatchObject({ installed: true, icon: 'sparkles' });
 
-    // a disabled installation is not installed for AI accounts
     marketplaceProviders = [{ kind: 'provider', slug: 'claude', icon: 'sparkles', installed: installation(false) }];
     expect((await providers()).find((p) => p.id === 'claude')).toMatchObject({ installed: false });
 
-    // the account of an uninstalled provider stays manageable
     expect((await api('GET', '/api/agents/providers/claude/status', member.token)).status).toBe(200);
     marketplaceProviders = [];
   });

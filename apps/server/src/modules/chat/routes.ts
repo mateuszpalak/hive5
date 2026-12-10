@@ -18,7 +18,6 @@ const createChannelBody = z.object({
   topic: z.string().max(250).default(''),
   projectId: uuid.nullable().optional(),
   members: z.array(mention).max(200).default([]),
-  /** v3: temporary channel (archived after `ttlDays` without activity); null/absent = permanent */
   ttlDays: z.number().int().min(MIN_CHANNEL_TTL_DAYS).max(MAX_CHANNEL_TTL_DAYS).nullable().optional(),
 });
 
@@ -33,17 +32,9 @@ const updateChannelBody = z.object({
 const postMessageBody = messageAttachmentsBodySchema.merge(threadReplyOptionsSchema).extend({
   body: z.string().max(MAX_BODY).default(''),
   threadId: uuid.nullable().optional(),
-  /** client-generated id for optimistic UI de-duplication */
   clientId: z.string().max(64).optional(),
-  /** PLQ-407: tab of a private conversation (null / absent = the main tab) */
   conversationId: uuid.nullable().optional(),
-  /** D82: "Plan" in the composer: the agents this message starts plan first (this message only) */
   planFirst: z.boolean().optional(),
-  /**
-   * D83: where the agents this message starts work, as the sender picked in the composer's context
-   * row: one of their devices (`device:<id>`) and a project repository. The agents module checks
-   * both (only the payer's own device, D60 c1; a repository of the run's project, D36).
-   */
   runnerTarget: z
     .string()
     .regex(/^device:[0-9a-f-]{36}$/i)
@@ -55,7 +46,6 @@ const listQuery = z.object({
   before: z.string().datetime({ offset: true }).optional(),
   after: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
-  /** PLQ-407: tab of a private conversation (absent = the main tab) */
   conversation: uuid.optional(),
 });
 
@@ -89,7 +79,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
 
-  /** Messages are addressed by id; make sure they belong to the current org and are readable. */
   const loadMessage = async (userId: string, orgId: string, messageId: string) => {
     const message = await chat.getMessage(messageId);
     if (!message) throw notFound(sm('messageNotFound'));
@@ -106,7 +95,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
   app.get('/directory', member, async (req) => {
     const org = auth.org(req);
     const [users, all] = await Promise.all([chat.listUsers(org.id), chat.listAgents(org.id, { fresh: true })]);
-    // PLQ-607: a status line set by a run is shown only to those who may read that run
     const runs = ctx.services.optional('agents');
     const userId = auth.user(req).id;
     const agents = await Promise.all(all.map(async (a) => (a.statusLine?.runId && !(runs && (await runs.canReadRun(userId, a.statusLine.runId).catch(() => false))) ? { ...a, statusLine: null } : a)));
@@ -251,7 +239,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return { conversation: await chat.conversations.update(user.id, id, stripUndefined(patch)) };
   });
 
-  // PLQ-638 (D88): delete a tab for good (only the person alone with agents in the DM)
   app.delete('/conversations/:id', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -263,7 +250,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     reply.code(204);
   });
 
-  // PLQ-436: "Continue in Hive5": an imported Claude Code conversation goes on with the agent
   app.post('/conversations/:id/continue', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -380,7 +366,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return { cancelled: await runner.cancel(id) };
   });
 
-  /** choice card (hive tool `ask_choices`): the answer is posted as the person's reply */
   app.post('/messages/:id/choice', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -394,7 +379,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
 
   app.get('/task-options', member, async (req) => actions.taskOptions(auth.org(req).id));
 
-  // PLQ-459 (D36): boards of a project for "Create a task from the conversation"
   app.get('/task-boards', member, async (req) => {
     const q = z.object({ projectId: uuid.optional() }).parse(req.query);
     return actions.taskBoards({ orgId: auth.org(req).id, ...(q.projectId ? { projectId: q.projectId } : {}) });
@@ -446,7 +430,6 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
   app.get('/search', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    // operators: packages/contracts/src/chat-search.ts (from/in as ids, has/is/dates also inside q)
     const { q, channelId, limit, ...filters } = chatSearchParamsSchema.parse(req.query);
     return { results: await chat.search(user.id, org.id, q, { ...(channelId ? { channelId } : {}), ...(limit ? { limit } : {}), filters: stripUndefined(filters) }) };
   });

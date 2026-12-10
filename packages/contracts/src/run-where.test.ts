@@ -40,7 +40,6 @@ describe('"Where to run" (PLQ-574, D60 b2)', () => {
   it('maps resolveRunRunner: a fitting device runs it, the server never does (b1), otherwise a hold', () => {
     const base = { payerUserId: AUTHOR, runWhere: null, now: NOW };
     expect(unattendedRunnerOf({ ...base, devices: [dev('d1')] })).toEqual({ kind: 'run', runnerTarget: 'device:d1' });
-    // the transitional server mode has no sandbox nor network restriction: never for unattended starts
     expect(unattendedRunnerOf({ ...base, devices: [], serverMode: { sandbox: false, networkRestriction: false } })).toEqual({
       kind: 'hold',
       hold: { state: 'blocked', reason: 'no_device', deviceId: null },
@@ -53,7 +52,6 @@ describe('"Where to run" (PLQ-574, D60 b2)', () => {
     expect(unattendedRunnerOf({ ...base, devices: [dev('d1', { networkRestriction: false })] })).toMatchObject({ hold: { state: 'blocked', reason: 'needs_network_restriction' } });
     const waiting = unattendedRunnerOf({ ...base, devices: [dev('d1', { online: false, sandboxKind: null, networkRestriction: null })] });
     expect(waiting).toEqual({ kind: 'hold', hold: { state: 'waiting', deviceId: 'd1', anyDevice: true, deadline: '2026-12-04T10:00:00.000Z' } });
-    // a chosen device of somebody else (e.g. after the author changed) is never used (c1)
     expect(unattendedRunnerOf({ ...base, runWhere: 'device:d9', devices: [dev('d1'), dev('d9', { ownerId: 'someone' })] })).toEqual({
       kind: 'hold',
       hold: { state: 'blocked', reason: 'device_unavailable', deviceId: 'd9' },
@@ -73,7 +71,6 @@ describe('"Where to run" (PLQ-574, D60 b2)', () => {
     const base = { payerUserId: AUTHOR, runWhere: null, now: NOW, devices: [dev('d1'), dev('d2')] };
     expect(unattendedRunnerOf(base)).toEqual({ kind: 'run', runnerTarget: 'device:d1' });
     expect(unattendedRunnerOf({ ...base, preferredDeviceId: 'd2' })).toEqual({ kind: 'run', runnerTarget: 'device:d2' });
-    // a preferred device that cannot run it (no sandbox) is passed over
     expect(unattendedRunnerOf({ ...base, devices: [dev('d1'), dev('d2', { sandboxKind: 'none' })], preferredDeviceId: 'd2' })).toEqual({ kind: 'run', runnerTarget: 'device:d1' });
   });
 });

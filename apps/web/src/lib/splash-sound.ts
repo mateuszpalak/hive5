@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 
-/** Read by public/splash/splash.js at startup ('off' mutes the bees); a per-device preference. */
 const KEY = 'hive.splash.sound';
 const listeners = new Set<() => void>();
 
@@ -16,9 +15,7 @@ export function setSplashSound(on: boolean): void {
   try {
     if (on) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, 'off');
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   listeners.forEach((l) => l());
 }
 

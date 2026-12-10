@@ -3,8 +3,6 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { TaskComment } from './types';
 import { CommentBody } from './CommentBody';
 
-/** PLQ-546 (D54): a result an external tool (Orca) reported is shown as plain text under an "untrusted" label (tests run in Polish). */
-
 const comment = (over: Partial<TaskComment>): TaskComment => ({
   id: 'c1',
   taskId: 't1',

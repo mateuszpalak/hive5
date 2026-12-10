@@ -2,12 +2,6 @@ import type { AgentsUsageService, UsageFilter } from '@hive/contracts';
 import { EMPTY_USAGE_TOTALS, type AgentTurnUsage, type Id, type IsoDate, type RunTriggerKind, type TokenUsage, type UsageReport, type UsageTotals } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 
-/**
- * PLAN §15.1 p.8: token use and cost per agent turn. Every `usage` event of a run (one per
- * provider `result`: the SDK query, a hive5-core / device turn, a steered or recovered turn) becomes
- * one `agent_turn_usage` row. Reports aggregate per run, per day (UTC) and per agent.
- */
-
 interface UsageRow {
   id: Id;
   runId: Id;
@@ -38,7 +32,6 @@ const n = (v: unknown): number => {
   return Number.isFinite(x) && x > 0 ? Math.round(x) : 0;
 };
 
-/** Per-turn delta of a run's usage reports. */
 export interface TurnUsageInput {
   runId: Id;
   agentId: Id;
@@ -50,12 +43,6 @@ export interface TurnUsageInput {
   workflowRunId: Id | null;
 }
 
-/**
- * Converts the provider's usage reports of one run into per-turn rows. Tokens are per turn; the CLI
- * reports `total_cost_usd` cumulatively for its process (a hive5-core session answering a steered
- * message reports the sum so far), so the turn's cost is the increase; a lower value means a new
- * process (recovery after a restart) and is taken as is.
- */
 export class TurnCostTracker {
   #lastCost: number | null = null;
 
@@ -76,7 +63,6 @@ export class UsageRecorder {
     this.#ctx = ctx;
   }
 
-  /** Record one turn (serialised per run: turn numbers follow the order of the reports). */
   record(input: TurnUsageInput, usage: TokenUsage, audience: Id[]): Promise<AgentTurnUsage | null> {
     let state = this.#runs.get(input.runId);
     if (!state) {
@@ -103,7 +89,6 @@ export class UsageRecorder {
     return p;
   }
 
-  /** the run finished: forget its in-memory state once pending writes are done */
   async finish(runId: Id): Promise<void> {
     const s = this.#runs.get(runId);
     if (!s) return;
@@ -183,7 +168,6 @@ export async function usageTotals(db: Queryable, f: UsageFilter): Promise<UsageT
   return toTotals(row);
 }
 
-/** UTC day keys from `from` to `to` (inclusive of the day of `to - 1ms`). */
 export function dayKeys(from: Date, to: Date): string[] {
   const out: string[] = [];
   const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
@@ -221,7 +205,6 @@ export async function usageReport(db: Queryable, f: UsageFilter, opts: { topAgen
   };
 }
 
-/** Per-run totals of many runs at once (run lists). */
 export async function runTotals(db: Queryable, runIds: Id[]): Promise<Map<Id, UsageTotals>> {
   if (!runIds.length) return new Map();
   const rows = await db<(TotalsRow & { runId: Id })[]>`
@@ -229,7 +212,6 @@ export async function runTotals(db: Queryable, runIds: Id[]): Promise<Map<Id, Us
   return new Map(rows.map((r) => [r.runId, toTotals(r)]));
 }
 
-/** `[from, to)` covering the last `days` UTC days including today. */
 export function lastDays(days: number, now = new Date()): { from: Date; to: Date } {
   const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
   const from = new Date(to.getTime() - Math.max(1, Math.min(days, 366)) * 86_400_000);

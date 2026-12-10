@@ -1,6 +1,3 @@
-# Dependency updates (PLQ-419). Versions are pinned exactly (package.json without ^/~, Cargo.lock,
-# GitHub Actions by commit SHA), so nothing moves until a reviewed Dependabot PR bumps it.
-# Weekly, minor + patch grouped into one PR per ecosystem; majors come as separate PRs.
 version: 2
 updates:
   - package-ecosystem: npm

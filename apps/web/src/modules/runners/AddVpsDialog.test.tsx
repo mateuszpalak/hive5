@@ -112,7 +112,6 @@ describe('AddVpsDialog (PLQ-534)', () => {
     fireEvent.change(screen.getByLabelText('Device name (optional)'), { target: { value: 'vps 1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
-    // the fingerprint is shown and nothing is trusted until the person says so
     expect(await screen.findByText(FP)).toBeTruthy();
     expect(vps.probe).toHaveBeenCalledWith('root@vps-1.example.com');
     expect(vps.trustHost).not.toHaveBeenCalled();
@@ -134,7 +133,6 @@ describe('AddVpsDialog (PLQ-534)', () => {
     expect(screen.getByText('Hive5: downloading hive5-core')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel the install' })).toBeTruthy();
 
-    // the runner paired: the token names the new device
     tokenDevice = 'd9';
     await act(async () => finish());
     expect(await screen.findByText('Server added:')).toBeTruthy();
@@ -164,7 +162,6 @@ describe('AddVpsDialog (PLQ-534)', () => {
     expect(await screen.findByText('sudo on the server needs a password. Run the install command on the server yourself')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show the command' }));
     expect((await screen.findByTestId('install-command')).textContent).toBe(minted().command);
-    // the token was never used: no second token
     expect(post).toHaveBeenCalledTimes(1);
   });
 
@@ -191,7 +188,6 @@ describe('AddVpsDialog (PLQ-534)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledWith(cmd);
     expect(screen.getByText('Waiting for you to approve the machine…')).toBeTruthy();
-    // the approval happened (here or in another tab): the new device is online
     tokenDevice = 'dev-9';
     expect(await screen.findByText('Server added', { exact: false }, { timeout: 7_000 })).toBeTruthy();
   }, 10_000);
@@ -208,21 +204,18 @@ describe('AddVpsDialog (PLQ-534)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }));
     expect(writeText).toHaveBeenCalledWith(minted().command);
     expect(screen.getByText('Waiting for the server to connect…')).toBeTruthy();
-    // and back to the command without a secret
     fireEvent.click(screen.getByRole('button', { name: 'Use the command without a secret' }));
     expect(await screen.findByTestId('pair-command')).toBeTruthy();
   });
 
   it('offers joining the tailnet only when Tailscale is installed and can create auth keys (PLQ-637)', async () => {
     post.mockResolvedValue(minted(true));
-    // not installed from the Marketplace: no tailnet options, the tailnet's machines are not asked for
     const first = wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/runners/tailscale'));
     expect(screen.queryByRole('switch', { name: 'Add the server to your tailnet' })).toBeNull();
     expect(get).not.toHaveBeenCalledWith('/api/runners/tailscale/devices');
     first.unmount();
 
-    // installed, not connected
     tailscale = { connected: false, installed: true };
     const second = wrap(<AddVpsDialog onClose={() => {}} desktop={false} />);
     await waitFor(() => expect(get.mock.calls.filter((c) => c[0] === '/api/runners/tailscale')).toHaveLength(2));

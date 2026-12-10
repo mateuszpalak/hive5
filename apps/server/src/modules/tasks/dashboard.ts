@@ -1,7 +1,6 @@
 import type { DashboardActivityItem, DashboardContributor, Id } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable, type ServerMessage } from '../../sdk.ts';
 
-/** names of the default columns, for a status without a column (PLQ-490: in the viewer's language) */
 const DEFAULT_LABELS: Record<string, ServerMessage> = {
   backlog: sm('seed.column.backlog'),
   todo: sm('seed.column.todo'),
@@ -10,14 +9,9 @@ const DEFAULT_LABELS: Record<string, ServerMessage> = {
   done: sm('seed.column.done'),
 };
 
-/** a task counts as an error to fix when it came from Sentry (source, dedupe key or label) */
 const SENTRY = `(t.source_kind = 'sentry' OR t.dedupe_key LIKE 'sentry:%' OR 'sentry' = ANY(t.labels))`;
 const OPEN = `NOT EXISTS (SELECT 1 FROM task_columns c WHERE c.board_id = t.board_id AND c.key = t.status AND c.is_done)`;
 
-/**
- * Dashboard contribution of the tasks module (PLAN §14): tasks per status (mine / the team's),
- * open Sentry errors with a 7-day trend, tasks waiting in review, recently finished tasks.
- */
 export function tasksDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'tasks',

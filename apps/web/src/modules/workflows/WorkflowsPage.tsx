@@ -67,7 +67,6 @@ function KindStrip({ workflow }: { workflow: WorkflowListItem }) {
   );
 }
 
-/** A workflow definition as a row of the grouped list (D69): the whole row opens the editor, "Run" stays visible, "…" reveals on hover. */
 function WorkflowRow({ workflow, onRun }: { workflow: WorkflowListItem; onRun: () => void }) {
   const navigate = useNavigate();
   const { user, hasRole } = useSession();
@@ -256,17 +255,10 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
-/**
- * A gate waiting for me: a summary only. Deciding happens on the run page's gate card, where
- * the rules card, checklist, artifacts, comment and reject live (one shared decision UI), so the
- * list can never approve past the gate's guardrails.
- */
 export function ApprovalCard({ approval, memberName, viewerId }: { approval: PendingApproval; memberName: (id: string) => string; viewerId?: string }) {
   const { progress, waiting } = gateSummary(approval, memberName, viewerId);
   const satisfied = approval.card?.satisfied === true;
-  // the approvers rule is the "waiting for" line; list what else is still open
   const missing = approval.card ? approval.card.requirements.filter((r) => r.state !== 'met' && r.id !== 'approvers') : [];
-  // a row of the "To approve" grouped list (D69): the summary on the left, "Open and decide" on the right
   return (
     <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start" data-testid="approval-card">
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-waiting-soft text-waiting-ink max-sm:hidden">
@@ -328,7 +320,6 @@ export function WorkflowsPage() {
   const [running, setRunning] = useState<WorkflowListItem | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(search.status ?? '');
-  // PLQ-609: both tabs follow the current project; a workflow without a project belongs to every project
   const scope = useProjectScope();
   const filtered = (workflows.data ?? [])
     .filter((w) => scope.matches(w.projectId, { withUnscoped: true }))

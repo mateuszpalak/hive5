@@ -17,10 +17,6 @@ async function listFiles(dir: string, root = dir): Promise<string[]> {
   return out;
 }
 
-/**
- * SHA-256 over every file of a version dir except manifest.json, in sorted path order:
- * sha256( for each file: path + "\0" + bytes + "\0" ).
- */
 export async function hashPluginDir(dir: string): Promise<string> {
   const files = (await listFiles(dir)).filter((f) => f !== MANIFEST_FILE).sort();
   const hash = createHash('sha256');
@@ -33,7 +29,6 @@ export async function hashPluginDir(dir: string): Promise<string> {
   return hash.digest('hex');
 }
 
-/** Read and validate `<dir>/manifest.json`. */
 export async function readManifest(dir: string): Promise<Manifest> {
   const raw = await readFile(join(dir, MANIFEST_FILE), 'utf8');
   return parseManifest(JSON.parse(raw));
@@ -52,7 +47,6 @@ export class IntegrityError extends Error {
   }
 }
 
-/** Validate manifest and, when it declares sha256, verify the content hash. */
 export async function readVerifiedManifest(dir: string): Promise<{ manifest: Manifest; sha256: string }> {
   const manifest = await readManifest(dir);
   const sha256 = await hashPluginDir(dir);

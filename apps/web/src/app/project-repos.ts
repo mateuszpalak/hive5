@@ -13,8 +13,6 @@ import {
 import { lazyRecord } from '@/lib/i18n';
 import { projectMessages } from './project.messages';
 
-/** PLQ-451 (D36): logic of Settings → Projects → "Repositories" (kept apart for tests). */
-
 export const REPO_ROLE_LABEL: Readonly<Record<ProjectRepoRole, string>> = lazyRecord(['service', 'frontend', 'library', 'infra', 'docs', 'other'], (r) => projectMessages.t(`repo.role.${r}`));
 
 export const REPO_SOURCE_LABEL: Readonly<Record<ProjectRepoSourceKind, string>> = lazyRecord(['github', 'url', 'path'], (k) => projectMessages.t(`repo.source.${k}`));
@@ -33,7 +31,6 @@ export interface RepoDraft {
   source: string;
   githubRepo: string;
   defaultBranch: string;
-  /** PLQ-457: Sentry project slug ("" = none) */
   sentryProject: string;
 }
 
@@ -53,12 +50,10 @@ export function repoDraftOf(repo: ProjectRepo): RepoDraft {
   };
 }
 
-/** The repository name from its source: `acme/payments` → `payments`. */
 export function nameFromSource(source: string): string {
   return /([^/:]+?)(?:\.git)?\/?$/.exec(source.trim())?.[1] ?? '';
 }
 
-/** Field errors of a draft (empty = it can be saved). */
 export function repoDraftErrors(d: RepoDraft): Partial<Record<keyof RepoDraft, string>> {
   const errors: Partial<Record<keyof RepoDraft, string>> = {};
   const { t } = projectMessages;
@@ -86,7 +81,6 @@ export function createRepoBody(d: RepoDraft): CreateProjectRepoBody {
   };
 }
 
-/** PATCH body with only the changed fields ("" clears the GitHub name or the branch). */
 export function updateRepoBody(repo: ProjectRepo, d: RepoDraft): UpdateProjectRepoBody {
   const before = repoDraftOf(repo);
   const body: UpdateProjectRepoBody = {};
@@ -102,7 +96,6 @@ export function updateRepoBody(repo: ProjectRepo, d: RepoDraft): UpdateProjectRe
   return body;
 }
 
-/** one line under the repository name: source, GitHub name (when different), branch */
 export function repoSummary(repo: ProjectRepo): string {
   const parts = [repo.sourceKind === 'github' ? `GitHub: ${repo.source}` : repo.source];
   if (repo.sourceKind !== 'github' && repo.githubRepo && githubRepoOfUrl(repo.source) !== repo.githubRepo) parts.push(`GitHub: ${repo.githubRepo}`);

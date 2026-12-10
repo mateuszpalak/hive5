@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSession, useWsEvent } from '@/shell';
 import { mkKeys } from './api';
 
-/** Keeps marketplace queries fresh when someone in the org installs/updates/publishes. */
 export function MarketplaceRealtime() {
   const qc = useQueryClient();
   const { org } = useSession();

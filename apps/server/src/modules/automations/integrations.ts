@@ -19,26 +19,15 @@ export interface LoadedIntegration {
   slug: string;
   plugin: AppPlugin;
   ctx: AppContext;
-  /** keys of settings fields of type `secret` (tokens, API keys); never exposed to templates or errors */
   secretKeys: string[];
 }
 
 export type IntegrationEmit = (orgId: Id, source: string, event: string, payload: JsonObject) => Promise<void>;
 
-/**
- * The marketplace module owns app installations and their encrypted settings (and agents read
- * app tools from there). When it is loaded, settings are read/written through it; the
- * automations table then only keeps extras the manifest does not declare (project mappings).
- * Without the marketplace, the automations table stores everything (secrets sealed).
- * Methods are duck-typed: they are marketplace extensions, not part of the shared contract.
- */
-
-/** What `#box.seal(secrets)` stores: secret settings by key, values stringified. */
 const sealedSecretsSchema = z.record(z.string(), z.string());
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Project-settings keys (core `projects.settings`) used to map external resources to projects. */
 const CORE_PROJECT_KEYS: Record<string, { payloadKey: string; settingsKey: string; mappingKey: string; valueKey: string }> = {
   github: { payloadKey: 'repo', settingsKey: 'githubRepo', mappingKey: 'repos', valueKey: 'repo' },
   sentry: { payloadKey: 'sentryProject', settingsKey: 'sentryProject', mappingKey: 'projects', valueKey: 'sentryProject' },
@@ -53,23 +42,14 @@ function isSet(v: unknown): boolean {
   return v !== undefined && v !== null && v !== '';
 }
 
-/**
- * Runtime for app plugins (GitHub, Sentry …) used by automations:
- * - per-org settings (via the marketplace when present, else sealed in our own table),
- * - AppContext construction (kv, fetch, emit → automations trigger),
- * - agent tools and workflow actions of configured apps,
- * - webhook verification + dispatch (`/api/plugins/<slug>/webhook`).
- */
 export class Integrations {
   readonly #ctx: ModuleContext;
   readonly #box: SecretBox;
   readonly #emit: IntegrationEmit;
-  /** resolved at call time so tests can `vi.stubGlobal('fetch')` */
   fetchImpl: typeof fetch = (...args) => globalThis.fetch(...args);
   #pollers: PollersRepo | null = null;
   #seen: SeenEvents | null = null;
 
-  /** delivery status (webhook / polling) needs the polling tables */
   attachDelivery(pollers: PollersRepo, seen: SeenEvents): void {
     this.#pollers = pollers;
     this.#seen = seen;
@@ -89,7 +69,6 @@ export class Integrations {
     return this.#ctx.services.optional('marketplace') ?? null;
   }
 
-  /** Every app plugin found in plugins/ (active or highest version). */
   availableApps(): { slug: string; version: string; manifest: AppManifest }[] {
     const seen = new Map<string, { slug: string; version: string; manifest: AppManifest }>();
     for (const info of this.#ctx.plugins.available()) {
@@ -116,23 +95,15 @@ export class Integrations {
     return row ?? null;
   }
 
-  /** Sealed secrets of a row; an unreadable or unexpected value reads as "not configured". */
   #secrets(row: IntegrationRow | null): Record<string, string> {
     if (!row?.secrets) return {};
     const opened = this.#box.open(row.secrets, sealedSecretsSchema);
     if (opened.ok) return opened.value;
-    // `unreadable` is expected after SESSION_SECRET rotation; the other reasons point at a bug
     const level = opened.reason === 'unreadable' ? 'debug' : 'warn';
     this.#ctx.log[level]({ slug: row.slug, reason: opened.reason }, 'stored integration secrets cannot be read; treating them as not configured');
     return {};
   }
 
-  /**
-   * Project mapping derived from core data. GitHub (PLQ-451, D36): every repository of the org's
-   * projects with a GitHub name, primary repositories first (so a project resolves to its primary
-   * one). Sentry (PLQ-457): every repository with a Sentry project, then the project-level
-   * `projects.settings.sentryProject` for Sentry projects no repository names.
-   */
   async #coreMapping(orgId: Id, slug: string): Promise<JsonObject[]> {
     const m = CORE_PROJECT_KEYS[slug];
     if (!m) return [];
@@ -151,12 +122,6 @@ export class Integrations {
     return [...fromRepos, ...fromSettings];
   }
 
-  /**
-   * Merge explicit mapping entries with the ones derived from core data (explicit wins). An
-   * explicit entry hides the derived ones for the same external name (GitHub repository, Sentry
-   * project). Since PLQ-599 explicit Sentry entries are only older rows nobody can add any more
-   * (Settings → Integrations shows them read-only); `withProject` applies the same order.
-   */
   async #withMapping(orgId: Id, slug: string, settings: JsonObject): Promise<JsonObject> {
     const m = CORE_PROJECT_KEYS[slug];
     if (!m) return settings;
@@ -167,10 +132,6 @@ export class Integrations {
     return { ...settings, [m.mappingKey]: [...explicit, ...derived] };
   }
 
-  /**
-   * Merged raw settings (secrets decrypted) + whether the integration is enabled.
-   * null = never configured in this org.
-   */
   async rawSettings(orgId: Id, slug: string): Promise<{ enabled: boolean; settings: JsonObject; source: 'marketplace' | 'automations'; version: string | null; updatedAt: string | null } | null> {
     const row = await this.#row(orgId, slug);
     const marketplace = this.#marketplace();
@@ -195,14 +156,12 @@ export class Integrations {
     return { enabled: row.enabled, settings: { ...row.settings, ...this.#secrets(row) }, source: 'automations', version: null, updatedAt: row.updatedAt };
   }
 
-  /** PLQ-637: an installed app built into the server (manifest `app.builtin`, no plugin code) */
   async #isBuiltinApp(orgId: Id, slug: string): Promise<boolean> {
     const manifest = (await this.#marketplace()?.getInstalledItem({ orgId, kind: 'app', slug }))?.manifest;
     const app = manifest?.['app'];
     return typeof app === 'object' && app !== null && !Array.isArray(app) && app['builtin'] === true;
   }
 
-  /** name/description/icon of an installed app whose plugin is not on this server */
   async #installedMeta(orgId: Id, slug: string): Promise<{ name?: string | undefined; description?: string | undefined; icon?: string | null | undefined }> {
     try {
       const manifest = (await this.#marketplace()?.getInstalledItem({ orgId, kind: 'app', slug }))?.manifest;
@@ -258,7 +217,6 @@ export class Integrations {
     };
   }
 
-  /** How events of the app reach Hive5: webhook deliveries, polling, both, or nothing yet. */
   async delivery(orgId: Id, slug: string, plugin: AppPlugin | null, settings: JsonObject, secretKeys: Set<string>): Promise<IntegrationDelivery> {
     const pollers = pollersOf(plugin);
     const rows = this.#pollers ? await this.#pollers.listForIntegration(orgId, slug) : [];
@@ -290,7 +248,6 @@ export class Integrations {
     };
   }
 
-  /** Turn integration-wide polling on/off (every poller of the app) and set its interval. */
   async setPolling(orgId: Id, slug: string, input: { enabled: boolean; intervalSeconds?: number | undefined }, userId: Id): Promise<IntegrationSummary> {
     if (!this.#pollers) throw badRequest(sm('pollingUnavailable'));
     const raw = await this.rawSettings(orgId, slug);
@@ -318,13 +275,6 @@ export class Integrations {
     return this.summary(orgId, slug);
   }
 
-  /**
-   * Integrations of the org (Settings → Integrations): apps installed from the Marketplace, plus
-   * settings saved without it (no marketplace module, or legacy rows holding their own secrets).
-   * Apps that merely exist in plugins/ are not listed; they are installed from the Marketplace.
-   * An installed app whose plugin is missing stays listed (`available: false`) so its config is
-   * not silently hidden.
-   */
   async list(orgId: Id): Promise<IntegrationSummary[]> {
     const slugs = new Set<string>();
     const installed = new Map<string, { enabled: boolean; version: string }>();
@@ -332,7 +282,6 @@ export class Integrations {
     if (marketplace) {
       try {
         for (const i of await marketplace.getInstalled({ orgId, kind: 'app' })) {
-          // PLQ-637: a built-in app (e.g. Tailscale) has its own settings panel, not an integration card
           if (await this.#isBuiltinApp(orgId, i.slug)) continue;
           slugs.add(i.slug);
           installed.set(i.slug, { enabled: i.enabled, version: i.version });
@@ -347,18 +296,12 @@ export class Integrations {
     return Promise.all(
       [...slugs].sort().map(async (slug) => {
         const summary = await this.summary(orgId, slug);
-        // the marketplace cannot resolve an item whose plugin is gone; the installation row still knows its state
         const inst = installed.get(slug);
         return inst && !summary.available ? { ...summary, enabled: inst.enabled, version: summary.version ?? inst.version } : summary;
       }),
     );
   }
 
-  /**
-   * Save settings. Secret fields: non-empty string = set, '' or null = clear, omitted = keep.
-   * Other keys: value = set, null = remove. Keys the manifest does not declare (project
-   * mappings) always live in the automations table.
-   */
   async save(orgId: Id, slug: string, input: { enabled?: boolean | undefined; settings?: Record<string, unknown> | undefined }, userId: Id): Promise<IntegrationSummary> {
     const plugin = await this.#plugin(slug);
     if (!plugin) throw notFound(sm('integrationNotAvailable', { slug }));
@@ -369,7 +312,6 @@ export class Integrations {
     const row = await this.#row(orgId, slug);
     if (slug === 'sentry' && input.settings && input.settings['projects'] !== undefined) await this.#checkSentryMappingPatch(orgId, input.settings['projects']);
 
-    // apply the patch on a copy to validate the result before writing anything
     const next: Record<string, unknown> = { ...current };
     const fieldPatch: Record<string, Json | undefined> = {};
     const extras: Record<string, unknown> = { ...(row?.settings ?? {}) };
@@ -402,7 +344,6 @@ export class Integrations {
       if (input.enabled !== undefined) {
         await marketplace.setEnabled({ orgId, kind: 'app', slug, enabled: input.enabled, actingUserId: userId });
       }
-      // only non-declared extras (mappings) are stored here; no secrets
       const onlyExtras = Object.fromEntries(Object.entries(extras).filter(([k]) => !fieldKeys.has(k)));
       await db`
         INSERT INTO automation_integrations (org_id, slug, enabled, settings, secrets, updated_by)
@@ -426,7 +367,6 @@ export class Integrations {
     return this.summary(orgId, slug);
   }
 
-  /** Disconnect: disable the app (marketplace) and drop locally stored settings. */
   async remove(orgId: Id, slug: string, userId: Id): Promise<void> {
     const marketplace = this.#marketplace();
     if (marketplace && (await marketplace.getInstalledItem({ orgId, kind: 'app', slug }))) {
@@ -436,7 +376,6 @@ export class Integrations {
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'automations.integration.removed', target: slug });
   }
 
-  /** AppContext for an enabled, valid integration (or null). */
   async load(orgId: Id, slug: string): Promise<LoadedIntegration | null> {
     const raw = await this.rawSettings(orgId, slug);
     if (!raw || !raw.enabled) return null;
@@ -464,7 +403,6 @@ export class Integrations {
     };
   }
 
-  /** Test the connection with the stored settings, or with unsaved `draft` values merged on top. */
   async test(orgId: Id, slug: string, draft?: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
     const plugin = await this.#plugin(slug);
     if (!plugin) throw notFound(sm('integrationNotAvailable', { slug }));
@@ -486,14 +424,12 @@ export class Integrations {
     }
   }
 
-  /** Configured & enabled integrations of an org. */
   async loadAll(orgId: Id, slugs?: string[]): Promise<LoadedIntegration[]> {
     const wanted = slugs ?? this.availableApps().map((a) => a.slug);
     const loaded = await Promise.all(wanted.map((s) => this.load(orgId, s)));
     return loaded.filter((l): l is LoadedIntegration => l !== null);
   }
 
-  /** Agent tools of configured apps. Handler errors are returned as `isError` results. */
   async tools(orgId: Id, slugs?: string[]): Promise<ToolDefinition[]> {
     const out: ToolDefinition[] = [];
     for (const { plugin, ctx, slug } of await this.loadAll(orgId, slugs)) {
@@ -522,7 +458,6 @@ export class Integrations {
     return out;
   }
 
-  /** Did the workflow action attempt with this idempotency key already happen? (plugin `actionChecks`) */
   async checkAction(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<ActionCheckResult> {
     const slug = action.split('.')[0] ?? '';
     const loaded = await this.load(orgId, slug);
@@ -548,10 +483,6 @@ export class Integrations {
     return def.run(loaded.ctx, parsed.data);
   }
 
-  /**
-   * Verify and parse an incoming webhook. The signature identifies the org: with `?org=` only that
-   * org is tried, otherwise every org (a Hive5 server usually hosts one or a few).
-   */
   async receiveWebhook(slug: string, req: WebhookRequest, orgHint?: string): Promise<{ orgId: Id; events: WebhookEvent[] } | 'unknown_app' | 'unauthorized'> {
     const plugin = await this.#plugin(slug);
     if (!plugin?.webhook) return 'unknown_app';
@@ -575,10 +506,6 @@ export class Integrations {
     return 'unauthorized';
   }
 
-  /**
-   * Older explicit Sentry rows (`automation_integrations.settings.projects`) that migration 616
-   * could not move into Projects. Read-only since PLQ-599: they can only be removed.
-   */
   async #legacySentryRows(orgId: Id): Promise<{ projectId: string; sentryProject: string }[]> {
     const raw = (await this.#row(orgId, 'sentry'))?.settings['projects'];
     if (!Array.isArray(raw)) return [];
@@ -590,10 +517,6 @@ export class Integrations {
     });
   }
 
-  /**
-   * PLQ-599 (PLQ-596 c1): a `projects` patch for Sentry may only remove older rows. The mapping is
-   * set in Projects (repository, then project), never here.
-   */
   async #checkSentryMappingPatch(orgId: Id, value: unknown): Promise<void> {
     if (value === null) return;
     const current = await this.#legacySentryRows(orgId);
@@ -608,17 +531,6 @@ export class Integrations {
     if (!ok) throw badRequest(sm('sentryMappingInProjects'));
   }
 
-  /**
-   * Fill `projectId` and `repoId` from core data (PLQ-451, PLQ-457, D36): the payload's GitHub
-   * `repo` or Sentry `sentryProject` names a project repository, and the repository decides the
-   * project. GitHub: when the plugin already set `projectId`, a repository of that project wins;
-   * a repository of another project never overrides the plugin's project, the payload then only
-   * keeps the plugin's `projectId`. Sentry (PLQ-599) has one order, the one the project dialog
-   * describes: an older explicit row for that Sentry project (if one is left), then a repository
-   * with that Sentry project (primary first), then a project with that project-level Sentry
-   * project. The plugin's own `projectId` is not used for Sentry. A `repoId` the plugin sent is
-   * never trusted: it is recomputed here.
-   */
   async withProject(orgId: Id, slug: string, payload: JsonObject): Promise<JsonObject> {
     const mapping = CORE_PROJECT_KEYS[slug];
     const base: JsonObject = { ...payload };

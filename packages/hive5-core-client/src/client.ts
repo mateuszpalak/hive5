@@ -35,7 +35,6 @@ import {
 import { toCoreErrorReason, type CoreErrorReason } from './error-reasons.ts';
 import { parseCoreFrame, parseCoreNotification, parseCoreResult, type CoreFrame, type ParsedNotification } from './schema.ts';
 
-/** Error returned by the daemon (or produced locally: disconnected / timeout). */
 export class CoreRpcError extends Error {
   override name = 'CoreRpcError';
   readonly code: number;
@@ -56,19 +55,12 @@ export class CoreRpcError extends Error {
   }
 }
 
-/** local-only error codes (outside the daemon's range) */
 export const CLIENT_ERROR = {
   disconnected: -32090,
   closed: -32091,
-  /** the daemon answered with a result that does not match the protocol (PLQ-424) */
   invalidResponse: -32092,
 } as const;
 
-/**
- * The daemon cannot be used by this client: another protocol, or a contract revision outside what
- * the client supports. `message` is the sentence for the UI ("Hive5 Core needs an
- * update…"); `compatibility` says which side must be updated.
- */
 export class CoreIncompatibleError extends CoreRpcError {
   override name = 'CoreIncompatibleError';
   readonly compatibility: Exclude<CoreCompatibility, { status: 'ok' }>;
@@ -85,11 +77,6 @@ export class CoreIncompatibleError extends CoreRpcError {
 
 export type CoreFrameErrorKind = 'invalid-json' | 'invalid-frame' | 'invalid-notification' | 'invalid-result';
 
-/**
- * A line the daemon sent that does not match the protocol. The client drops it (an invalid result
- * rejects its call with `CLIENT_ERROR.invalidResponse`), logs it and emits `frameError`; it is never
- * thrown into callers. `issues` names the fields, never their contents.
- */
 export class CoreFrameError extends Error {
   override name = 'CoreFrameError';
   readonly kind: CoreFrameErrorKind;
@@ -113,24 +100,17 @@ const consoleLogger: CoreClientLogger = { warn: (message, meta) => console.warn(
 export interface ReconnectOptions {
   initialDelayMs?: number;
   maxDelayMs?: number;
-  /** give up after this many consecutive failures (default: never) */
   maxAttempts?: number;
 }
 
 export interface Hive5CoreClientOptions {
-  /** unix socket / named pipe path (see defaultSocketPath) */
   socketPath?: string;
-  /** custom transport factory (tests, `hive5-core connect` over stdio); wins over socketPath */
   connect?: () => Duplex | Promise<Duplex>;
   clientName: string;
   clientVersion: string;
-  /** default per-call timeout (default 30 s; 0 = none) */
   requestTimeoutMs?: number;
-  /** reconnect after the connection drops; subscriptions resume from their last seq */
   reconnect?: boolean | ReconnectOptions;
-  /** where dropped (malformed) frames are logged (default: console.warn) */
   logger?: CoreClientLogger;
-  /** protocol / contract revisions this client accepts (default: `CORE_CLIENT_REQUIREMENTS`) */
   requirements?: CoreClientRequirements;
 }
 
@@ -140,19 +120,13 @@ export interface CallOptions {
 }
 
 export interface SubscribeOptions extends Omit<EventsSubscribeParams, 'fromSeq'> {
-  /** replay events after this seq (persist `subscription.lastSeq` to resume after a restart) */
   fromSeq?: number;
   onEvent: (event: CoreEvent) => void;
-  /**
-   * The daemon no longer has events after `fromSeq` (journal rotated). The subscription continues
-   * with new events only; the caller should resync state with session.list / session.get.
-   */
   onGap?: (info: { requestedSeq: number; oldestSeq: number | null }) => void;
 }
 
 export interface CoreSubscription {
   readonly id: string;
-  /** seq of the last delivered event (dedupe/resume cursor) */
   readonly lastSeq: number;
   readonly headSeq: number;
   close(): Promise<void>;
@@ -195,33 +169,17 @@ interface AttachState {
 }
 
 export interface Hive5CoreClientEvents {
-  /** connection lost (a reconnect may follow) */
   disconnect: [error: Error | null];
-  /** reconnected and re-subscribed */
   reconnect: [hello: ServerHelloResult];
-  /** every notification, after internal handling */
   notification: [method: string, params: unknown];
-  /** reconnect gave up / close() called */
   close: [];
   error: [error: Error];
-  /** a frame was dropped because it does not match the protocol (PLQ-424) */
   frameError: [error: CoreFrameError];
-  /** a (re)connect found a daemon this client cannot use; reconnects keep trying */
   incompatible: [error: CoreIncompatibleError];
 }
 
 const MAX_ORPHANS = 10_000;
 
-/**
- * JSON-RPC client for the `hive5-core` daemon (docs/HIVE5-CORE.md). One connection, typed methods,
- * event subscriptions with seq-based dedupe/replay and optional automatic reconnect.
- *
- * ```ts
- * const core = await Hive5CoreClient.connect({ socketPath, clientName: 'hive-server', clientVersion: '1.0.0', reconnect: true });
- * const sub = await core.subscribe({ fromSeq: savedSeq, labels: { 'hive.source': 'server' }, onEvent });
- * const { session } = await core.startSession({ kind: 'agent', cwd, agent: { prompt, permissionMode: 'ask_first' } });
- * ```
- */
 export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
   readonly #opts: Hive5CoreClientOptions;
   readonly #reconnect: (Required<Omit<ReconnectOptions, 'maxAttempts'>> & { maxAttempts: number }) | null;
@@ -231,7 +189,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
   readonly #pending = new Map<JsonRpcId, Pending>();
   readonly #subs = new Map<string, SubState>();
   readonly #attachments = new Map<string, AttachState>();
-  /** notifications for subscription ids not registered yet (response/notification race guard) */
   readonly #orphans = new Map<string, CoreEvent[]>();
   #hello: ServerHelloResult | null = null;
   #contract: CoreContract | null = null;
@@ -253,11 +210,9 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
         }
       : null;
     this.#log = opts.logger ?? consoleLogger;
-    // 'error' without listeners would throw; errors are reported through calls instead
     this.on('error', () => {});
   }
 
-  /** Connect, send server.hello and return a ready client. */
   static async connect(opts: Hive5CoreClientOptions): Promise<Hive5CoreClient> {
     if (!opts.connect && !opts.socketPath) throw new TypeError('socketPath or connect is required');
     const client = new Hive5CoreClient(opts);
@@ -274,12 +229,10 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     return this.#stream !== null && this.#hello !== null;
   }
 
-  /** contract of the connected daemon (revision 0 + null capabilities = built before PLQ-424) */
   get contract(): CoreContract | null {
     return this.#contract;
   }
 
-  /** set while the last (re)connect found an incompatible daemon (UI: "Hive5 Core needs an update") */
   get incompatibility(): CoreIncompatibleError | null {
     return this.#incompatible;
   }
@@ -369,7 +322,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
       return;
     }
     if (frame.id === null) {
-      // error without id (parse error on our side of the wire): nothing to correlate
       if (frame.kind === 'error') this.emit('error', CoreRpcError.from(frame.error));
       return;
     }
@@ -435,7 +387,7 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
   }
 
   #deliver(sub: SubState, event: CoreEvent): void {
-    if (sub.closed || event.seq <= sub.lastSeq) return; // duplicate after replay/resubscribe
+    if (sub.closed || event.seq <= sub.lastSeq) return;
     sub.lastSeq = event.seq;
     try {
       sub.onEvent(event);
@@ -498,7 +450,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     this.emit('close');
   }
 
-  /** Close the connection (no reconnect). Subscriptions end on the daemon side automatically. */
   async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
@@ -558,7 +509,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     });
   }
 
-  /** Typed JSON-RPC call. Waits for an in-progress reconnect first. */
   async call<M extends CoreMethod>(
     method: M,
     ...args: undefined extends CoreParams<M> ? [params?: CoreParams<M>, options?: CallOptions] : [params: CoreParams<M>, options?: CallOptions]
@@ -588,7 +538,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     return this.call('session.send', params);
   }
 
-  /** shorthand for send with mode 'steer' */
   steer(sessionId: CoreSessionId, text: string): Promise<CoreResult<'session.send'>> {
     return this.send({ sessionId, text, mode: 'steer' });
   }
@@ -621,7 +570,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     return this.call('terminal.resize', { sessionId, cols, rows }).then(() => undefined);
   }
 
-  /** Attach to a session's live output (terminal) / control. Not restored after a reconnect. */
   async attach(sessionId: CoreSessionId, options: AttachOptions = {}): Promise<CoreAttachment> {
     const { onOutput, onDetached, ...rest } = options;
     const res = await this.call('session.attach', { sessionId, ...rest });
@@ -638,10 +586,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     };
   }
 
-  /**
-   * Subscribe to events. Replays events after `fromSeq`, then streams live ones; duplicates
-   * (seq ≤ lastSeq) are dropped. With `reconnect`, the subscription is renewed from `lastSeq`.
-   */
   async subscribe(options: SubscribeOptions): Promise<CoreSubscription> {
     const { onEvent, onGap, fromSeq, ...filter } = options;
     const sub: SubState = {
@@ -691,7 +635,6 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     }
     sub.id = res.subscriptionId;
     sub.headSeq = res.headSeq;
-    // live-only subscription (new, or continuing after a gap): the cursor starts at the head
     if (gapped || (sub.lastSeq < 0 && fromSeq === undefined)) sub.lastSeq = Math.max(sub.lastSeq, res.headSeq);
     this.#subs.set(sub.id, sub);
     const early = this.#orphans.get(sub.id);

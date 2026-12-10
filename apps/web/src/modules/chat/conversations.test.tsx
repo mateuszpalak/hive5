@@ -10,8 +10,6 @@ import { conversationLabel, tabAfterClose, tabAt, tabUnread } from './conversati
 import type { ChatMessage, ConversationList } from './types';
 import { messageLink } from './useChatActions';
 
-/** PLQ-407: tabs in private conversations. */
-
 const conv = (id: string, patch: Partial<ChatConversationSummary> = {}): ChatConversationSummary => ({
   id,
   channelId: 'dm',
@@ -118,7 +116,6 @@ describe('ConversationTabs', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['Główna', 'Budżet', 'Nowa rozmowa']);
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
-    // unread of the other tabs is shown, not of the one on screen
     expect(screen.getByLabelText('1 nieprzeczytana')).toBeTruthy();
 
     fireEvent.click(tabs[0]!);
@@ -160,7 +157,6 @@ describe('ConversationTabs', () => {
     fireEvent.click(screen.getByRole('button', { name: /Karty rozmowy/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Usuń „Archiwum”' }));
     expect(onDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'z' }));
-    // the delete button does not reopen the entry
     expect(h.onReopen).not.toHaveBeenCalled();
   });
 
@@ -185,7 +181,6 @@ describe('ConversationTabs', () => {
     const h = handlers();
     const l = list([conv('a', { title: 'Bugi do poprawki' }), conv('b', { title: 'Budżet', unread: 1 }), conv('x', { title: 'Stara', hidden: true })]);
     render(<ConversationTabs variant="bar" peer={{ name: 'Bug Fixer', avatar: <span data-testid="peer-avatar" /> }} list={l} activeId="a" canWrite {...h} />);
-    // the peer prefix is decoration: tab names stay the conversation titles
     const active = screen.getByRole('tab', { name: 'Bugi do poprawki' });
     expect(active.getAttribute('aria-selected')).toBe('true');
     expect(active.textContent).toBe('Bug Fixer·Bugi do poprawki');

@@ -24,16 +24,10 @@ const TONE_TEXT: Record<RecapTone, string> = {
   info: 'text-info',
 };
 
-/**
- * "Since your last visit": what finished, failed, opened or arrived since the last "Mark as seen"
- * (first time: the last 24 h), grouped and collapsed, each row linking to its place. Built from the
- * dashboard feed already loaded: no extra request, no model call.
- */
 export function RecapWidget({ data, settings, onSave }: { data: DashboardData; settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void }) {
   const { t } = dashboardMessages.useT();
   const { org } = useSession();
   const spa = useSpaLinks();
-  // marking is instant on screen; the setting follows (server time of this feed, so clocks never disagree)
   const [markedAt, setMarkedAt] = useState<string | null>(null);
   const seenAt = [markedAt, settings.recapSeenAt?.[org.id]]
     .filter((x): x is string => !!x)
@@ -48,7 +42,6 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
     onSave({ recapSeenAt: { ...settings.recapSeenAt, [org.id]: data.generatedAt } });
   };
 
-  // a flat section (D69): one grouped list per kind, its icon and count in the small heading
   return (
     <ListSection
       title={total ? t('recap.titleCount', { count: total }) : t('recap.title')}
@@ -102,7 +95,6 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
   );
 }
 
-/** "today, 9:40" / "yesterday, 17:05" / "24 Nov, 8:00" in the active language */
 function sinceLabel(iso: string, nowIso: string): string {
   const d = new Date(iso);
   const now = new Date(nowIso);

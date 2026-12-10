@@ -20,12 +20,6 @@ import {
   tokenUsageSchema,
 } from './schema.ts';
 
-/**
- * PLQ-424 conformance: the Rust-generated JSON Schema, the sample frames built from the Rust types
- * and the zod schemas of this package agree. Regenerate both files with
- * `HIVE5_CORE_UPDATE_SCHEMA=1 cargo test --manifest-path crates/hive5-core/Cargo.toml protocol::`.
- */
-
 type Json = Record<string, unknown>;
 interface Sample {
   name: string;
@@ -40,7 +34,6 @@ const defs = doc['$defs'] as Record<string, Json>;
 const section = (name: string) => doc[name] as Record<string, Json>;
 
 const ajv = new Ajv2020({ strict: true, strictTypes: false, allowUnionTypes: true, validateFormats: false, allErrors: true });
-/** a validator for one subschema of the document (refs resolve against its `$defs`) */
 function validator(schema: Json) {
   return ajv.compile({ $schema: String(doc['$schema']), $defs: defs, ...schema });
 }
@@ -56,7 +49,6 @@ function definition(schema: Json): Json {
   return def;
 }
 
-/** `anyValue`: properties of any JSON value (`true` / description only); zod's `unknown()` also accepts a missing key */
 function jsonShape(schema: Json): { keys: string[]; required: Set<string>; anyValue: Set<string> } {
   const def = definition(schema);
   const props = (def['properties'] as Record<string, unknown> | undefined) ?? {};
@@ -77,7 +69,6 @@ function zodShape(schema: z.ZodObject): { keys: string[]; optional: Set<string> 
   return { keys: entries.map(([k]) => k).sort(), optional: new Set(entries.filter(([, s]) => s.safeParse(undefined).success).map(([k]) => k)) };
 }
 
-/** same property names; a field the daemon always sends may be optional in zod only when listed (older daemons omit it) */
 function expectSameShape(label: string, json: Json, schema: z.ZodObject, tolerated: readonly string[] = []) {
   const j = jsonShape(json);
   const zz = zodShape(schema);

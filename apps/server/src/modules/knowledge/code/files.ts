@@ -1,15 +1,6 @@
-/**
- * Which files of a repository are indexed, and as what language. Only files committed to the
- * indexed branch are seen (so whatever .gitignore excludes is never there); on top of that
- * dependencies, build output, lock files, minified bundles and anything that is not text code or
- * docs are left out.
- */
-
-/** Language family drives the chunker's boundary rules. */
 export type LanguageFamily = 'c' | 'python' | 'ruby' | 'markup' | 'markdown' | 'data' | 'shell' | 'sql' | 'plain';
 
 export interface LanguageInfo {
-  /** short id shown in the UI (ts, py, go, …) */
   id: string;
   family: LanguageFamily;
 }
@@ -59,7 +50,6 @@ const NAMES: Record<string, LanguageInfo> = {
   '.env.example': { id: 'env', family: 'data' },
 };
 
-/** Directories never indexed (dependencies, build output, caches, VCS metadata). */
 const SKIP_DIRS = new Set([
   'node_modules',
   'vendor',
@@ -90,7 +80,6 @@ const SKIP_DIRS = new Set([
   'third_party',
 ]);
 
-/** Generated or vendored files by name. */
 const SKIP_FILES = new Set([
   'package-lock.json',
   'yarn.lock',
@@ -120,7 +109,6 @@ export function languageOf(path: string): LanguageInfo | null {
   return EXT[name.slice(dot + 1).toLowerCase()] ?? null;
 }
 
-/** null = index it; otherwise why not (before reading the content). */
 export function classifyPath(path: string, size: number, maxFileBytes: number): { language: LanguageInfo } | { skip: SkipReason } {
   const parts = path.split('/');
   const name = parts[parts.length - 1]!;
@@ -133,7 +121,6 @@ export function classifyPath(path: string, size: number, maxFileBytes: number): 
   return { language };
 }
 
-/** Text check on the content: NUL bytes or invalid UTF-8 → binary. */
 export function isBinary(buf: Buffer): boolean {
   const head = buf.subarray(0, Math.min(buf.length, 8000));
   if (head.includes(0)) return true;
@@ -145,7 +132,6 @@ export function isBinary(buf: Buffer): boolean {
   }
 }
 
-/** Heuristic for generated files that slipped through by name: very long lines. */
 export function looksMinified(text: string): boolean {
   const lines = text.split('\n');
   if (lines.length === 0) return false;

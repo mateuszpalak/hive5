@@ -1072,6 +1072,11 @@ fails on page errors or horizontal overflow. The A2A part registers a peer on 12
 outbound SSRF guard blocks unless the server runs with `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1`
 (only for such a throwaway test server); without it the remote agent checks are skipped with that
 hint.
+Environment: `HIVE_URL` (default `http://127.0.0.1:3560`), `SMOKE_ADMIN` (the first dev user, an
+owner of the org; default `ala@smoke.test`), `SMOKE_PEER_HOST` (a public address of this machine for
+the A2A peer instead of the allowlist), `SMOKE_HIVE5_CORE_BIN` (default
+`crates/hive5-core/target/{release,debug}/hive5-core`; the device part is skipped without it),
+`SMOKE_SEMANTIC_WAIT_MS` (default 120 s). Exit code 0 means every check passed.
 
 ## Desktop / mobile
 

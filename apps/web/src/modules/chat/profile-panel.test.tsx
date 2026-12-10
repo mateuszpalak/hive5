@@ -33,7 +33,6 @@ function Chat({ channelId = 'c1', options = false }: { channelId?: string; optio
       <ChatProfileLink target={{ kind: 'agent', id: 'a-bee' }} name="Recenzent">
         <span>avatar</span>
       </ChatProfileLink>
-      {/* the conversation's details dialog with a member in it (the profile stacks on top) */}
       <Dialog open={options} onClose={() => {}} title="Ustawienia kanału">
         <ChatProfileLink target={{ kind: 'user', id: 'u-bob' }} name="Bob" labelled>
           Bob

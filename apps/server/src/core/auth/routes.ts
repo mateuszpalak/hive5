@@ -32,7 +32,6 @@ import { PKCE_VALUE_RE, pkceChallenge, randomToken } from './tokens.ts';
 export const APP_SCHEME = 'hive5';
 const STATE_TTL_MS = 10 * 60_000;
 
-/** Allowed redirect targets for native clients: hive5://… deep link or a loopback http listener. */
 export function isAllowedNativeRedirect(uri: string): boolean {
   let url: URL;
   try {
@@ -45,11 +44,6 @@ export function isAllowedNativeRedirect(uri: string): boolean {
   return ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
 }
 
-/**
- * Only same-site relative paths for browser returns. Control characters are rejected outright
- * (browsers strip tab/newline, so "/\t/evil.example" would become "//evil.example"), and the value
- * must resolve to the server's own origin.
- */
 export function safeReturnTo(value: unknown, baseUrl = 'http://hive.invalid'): string {
   if (typeof value !== 'string' || value.length > 500) return '/';
   // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
@@ -82,7 +76,6 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-/** Minimal standalone page (shown in the system browser during desktop login, or on errors). */
 export function authPage(title: string, message: string, opts: { redirect?: string } = {}): string {
   const redirect = opts.redirect ? escapeHtml(opts.redirect) : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -105,19 +98,15 @@ export interface AuthRoutesDeps {
   db: Db;
   sessions: SessionStore;
   identity: Identity;
-  /** PLQ-477: a valid invite (or a membership from one) lets an e-mail in without an allowlist entry */
   invites: OrgInvites;
   bus: EventBus;
-  /** refreshes the org ids cached on a user's open WebSocket connections after they join an org */
   hub: Pick<WsHub, 'refreshUser'>;
   google: GoogleOAuth | null;
-  /** PLQ-523 (D50): guards the first-admin setup while the server has no users */
   setupToken: SetupToken;
   log: Logger;
   version: string;
 }
 
-/** PLQ-523: attempts per IP and minute on the setup and password endpoints (also in tests) */
 export const CREDENTIAL_RATE_LIMIT = 10;
 
 export function setSessionCookie(reply: FastifyReply, config: HiveConfig, token: string, expiresAt: string): void {
@@ -133,14 +122,11 @@ export function setSessionCookie(reply: FastifyReply, config: HiveConfig, token:
 export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): Promise<void> {
   const { config, db, sessions, identity, invites, bus, hub, google, setupToken, log } = deps;
   const redirectUri = `${config.baseUrl}/auth/google/callback`;
-  // brute-force protection for login endpoints (off in tests, which log in many users quickly)
   const strictLimit = config.env === 'test' ? {} : { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
-  // PLQ-523: password guessing and setup attempts are limited everywhere, tests included
   const credentialLimit = { config: { rateLimit: { max: CREDENTIAL_RATE_LIMIT, timeWindow: '1 minute' } } };
 
   const issueSession = async (req: FastifyRequest, userId: string, client: SessionClient) => sessions.create(userId, { client, userAgent: req.headers['user-agent'] ?? '', ip: req.ip });
 
-  /** new memberships (accepted invites, allowlist join) reach the org like any other new member */
   const announceJoined = async (membership: EnsuredMembership) => {
     if (membership.joined.length > 0) await hub.refreshUser(membership.joined[0]!.userId);
     for (const member of membership.joined) {
@@ -158,7 +144,6 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     version: deps.version,
   }));
 
-  /** setup is open while the token is active and no account exists (a first Google or dev login also closes it) */
   const setupPending = async (): Promise<boolean> => {
     if (!setupToken.active) return false;
     if (await identity.hasUsers()) {
@@ -180,7 +165,6 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     }
     if (!isPasswordLongEnough(body.password)) throw new HttpError(400, 'weak_password', sm('passwordTooShort', { min: PASSWORD_MIN_LENGTH }));
     const created = await identity.createFirstAdmin({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password) });
-    // either way an account exists now: the token never works again
     setupToken.revoke();
     if (!created) throw alreadySetUp();
     const { user, membership } = created;
@@ -193,11 +177,6 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     return toTokenResponse(token, session.expiresAt, user);
   });
 
-  /**
-   * Only accounts with a password can use it (today: the first admin). It never creates an
-   * account, and org access follows the same rules as any login: an existing membership or a
-   * pending invite (PLQ-477, D41); the allowlist fallback does not apply.
-   */
   app.post('/api/auth/password', credentialLimit, async (req, reply): Promise<AuthTokenResponse> => {
     const body = passwordLoginBodySchema.parse(req.body ?? {});
     const credentials = await identity.passwordCredentials(body.email);
@@ -226,8 +205,6 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     const q = startQuerySchema.parse(req.query);
     let redirect: string | null = null;
     if (q.client !== 'web') {
-      // codes for native clients travel through hive5:// (any local app can register it) or a
-      // loopback port: without a PKCE challenge an interceptor could redeem them
       if (!q.challenge) throw badRequest(sm('pkceChallengeMissing'));
       if (!q.redirect || !isAllowedNativeRedirect(q.redirect)) {
         throw badRequest(sm('returnAddressNotAllowedAllowedHttp', { APP_SCHEME }));

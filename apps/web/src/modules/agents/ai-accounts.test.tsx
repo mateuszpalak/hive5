@@ -23,7 +23,6 @@ const base: ProviderInfo = {
 let providers: ProviderInfo[] = [];
 let statuses: Record<string, ProviderAccountStatus> = {};
 let limits: ProviderLimits | null = null;
-/** PLQ-620: `?deviceId=` reads the account of that device */
 let limitsByDevice: Record<string, ProviderLimits> = {};
 let serverLogins: { provider: string; members: number }[] = [];
 
@@ -31,7 +30,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => true }),
   platform: { openExternal: async () => {} },
-  // the marketplace fills `catalog.icon`; the panel must render through it
   slotEntries: (name: string) =>
     name === 'catalog.icon'
       ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ slug, icon }: { slug: string; icon: string | null }) => <span data-testid="catalog-icon">{`${slug}:${icon}`}</span> }]
@@ -106,7 +104,6 @@ describe('Settings → Konta AI', () => {
     expect(screen.getByText(/nie jest zainstalowany w organizacji/)).toBeTruthy();
   });
 
-  // PLQ-576 (D60): the server keeps no login; the person's devices answer
   it('without a device: no server sign-in, "Add device" instead', async () => {
     providers = [base];
     statuses = { claude: { provider: 'claude', connected: false, checkedAt: '', source: 'devices', devices: [], serverLogin: { stored: false, allowed: false } } };
@@ -142,7 +139,6 @@ describe('Settings → Konta AI', () => {
     };
     renderPanel();
     const list = await screen.findByTestId('device-logins');
-    // D69: the devices are a grouped list, one row each
     expect(list.hasAttribute('data-list-group')).toBe(true);
     expect(list.querySelectorAll('[data-list-row]')).toHaveLength(2);
     expect(list.textContent).toContain('Ala MacBook');
@@ -176,7 +172,6 @@ describe('Settings → Konta AI', () => {
     });
     limitsByDevice = { d1: reading(97, 'd1', 'Praca'), d2: reading(12, 'd2', 'Dom') };
     renderPanel();
-    // not the first device's address alone: both accounts, counted with the Polish plural
     expect(await screen.findByText(/2 konta Claude: ala@work\.example, ala@home\.example/)).toBeTruthy();
     expect(screen.getByText(/Twoje urządzenia używają różnych kont/)).toBeTruthy();
     expect(screen.getByText('Limity ala@work.example')).toBeTruthy();

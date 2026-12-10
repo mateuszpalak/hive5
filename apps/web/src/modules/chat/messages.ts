@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the chat module's shared helpers (`apps/web/src/modules/chat/*.ts`, module, notice). */
 export const chatMessages = defineMessages(
   'chat',
   {

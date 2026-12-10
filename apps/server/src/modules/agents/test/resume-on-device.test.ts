@@ -5,13 +5,6 @@ import type { AgentDetails, AuthTokenResponse, RegisterDeviceResponse, RunnerSer
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-621: a provider session lives on the device (and Claude account) that created it. A chat
- * conversation that goes on on another of the person's devices starts a new session there (the
- * chat run carries the conversation in its prompt) instead of asking that device to resume a
- * session it does not have; back on the first device, its own session is resumed again.
- */
-
 let t: TestApp;
 let base: string;
 let pluginsDir: string;
@@ -69,7 +62,6 @@ async function device(name: string): Promise<{ id: string; dev: Device }> {
   return { id: reg.device.id, dev };
 }
 
-/** one chat turn of conversation `key` on `deviceId`; the device ends it with its own session */
 async function turn(dev: Device, deviceId: string, agentId: string, key: string) {
   const agents = t.services.agents as unknown as { runAgent(id: string, o: unknown): Promise<{ runId: string; done: Promise<unknown> }> };
   const { runId, done } = await agents.runAgent(agentId, { prompt: 'And now?', actingUserId: owner.user.id, runnerTarget: `device:${deviceId}`, context: { conversationKey: key } });
@@ -105,10 +97,8 @@ describe('a conversation resumes a provider session only on the device that has 
 
     const first = await turn(one.dev, one.id, agent.id, key);
     expect(first.resumed).toBeNull();
-    // computer 2 has no session file of computer 1 (another device, maybe another Claude account)
     const second = await turn(two.dev, two.id, agent.id, key);
     expect(second.resumed).toBeNull();
-    // each device goes on in its own session
     expect((await turn(one.dev, one.id, agent.id, key)).resumed).toBe(`sess-${first.runId}`);
     expect((await turn(two.dev, two.id, agent.id, key)).resumed).toBe(`sess-${second.runId}`);
     await one.dev.close();

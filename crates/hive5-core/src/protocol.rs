@@ -1,16 +1,3 @@
-//! Typed wire frames of the Hive5 Core protocol and their JSON Schema (PLQ-424).
-//!
-//! `types.rs` holds the domain types (sessions, screens, request params); this module adds what a
-//! client receives on the wire: the `server.hello` result, every method result, the notifications,
-//! the typed journal events and the JSON-RPC envelopes. All of them derive `schemars::JsonSchema`;
-//! [`json_schema`] assembles them into `schema/hive5-core.schema.json` (printed by
-//! `hive5-core schema --json-schema`, checked by `committed_json_schema_is_current`). The TS client
-//! (`packages/hive5-core-client/src/schema.ts`) validates every incoming frame with zod schemas that
-//! are tested against this file and against [`sample_frames`].
-//!
-//! The daemon still builds most frames with `json!`; `tests/protocol.rs` proves that the frames a
-//! real daemon sends deserialize into these types and serialize back unchanged ([`conform_frame`]).
-
 use std::collections::BTreeMap;
 
 use schemars::generate::SchemaSettings;
@@ -23,78 +10,38 @@ use crate::herdr::{HerdrStatus, ImportSnapshot};
 pub use crate::session::DetachReason;
 use crate::types::*;
 
-/// Revision of the method / frame contract. Bumped only for an **incompatible** change (a field is
-/// removed or changes meaning, a method goes away); additive changes keep it and add a capability.
-/// Clients compare it on every `server.hello` (`packages/contracts/src/core-contract.ts`).
 pub const CONTRACT_REVISION: u32 = 1;
 
-/// Stable ids of protocol capabilities this build understands. Never rename one: clients of other
-/// versions compare the strings. Unlike `features` (what is usable on this machine: bwrap, seatbelt, run_as),
-/// capabilities depend only on the build.
 pub const CAPABILITIES: &[&str] = &[
-    // frames are described by schema/hive5-core.schema.json (PLQ-424)
     "json-schema",
-    // session.update (rename, labels)
     "session-update",
-    // AgentSessionSpec.guards (guard hooks, PLAN §15.1 p.4)
     "agent-guards",
-    // AgentSessionSpec.settingSources / pluginDirs
     "setting-sources",
     "plugin-dirs",
-    // herdr.* methods (§17), herdr core and the legacy herdr TUI
     "herdr",
-    // herdr.attach / input / resize / detach: live view and typing (§17.8, PLQ-470)
     "herdr-live",
-    // claude.sessions / claude.read (§18, PLQ-436)
     "claude-sessions",
-    // isolation.network as an object: mode direct / proxy / none and the egress allowlist (§9.7, PLQ-550)
     "egress-proxy",
-    // isolation.limits.cpuPercent, cgroup v2 limits per session, isolation.cgroup (§9.5, PLQ-552)
     "cgroup-limits",
-    // bwrap sessions in network mode proxy / none have no host network (proxy through the egress
-    // bridge), a seccomp filter (`features`: seccomp) and a narrowed /etc (§9.8, PLQ-551)
     "sandbox-network",
-    // isolation.sandbox: seatbelt (macOS Seatbelt profile per session, network only through the
-    // egress proxy in proxy mode; `features`: seatbelt where sandbox-exec works) (§9.10, PLQ-553)
     "seatbelt",
-    // isolation.network.mcpOrigins: the session's own MCP servers reachable in proxy mode, also on
-    // loopback / LAN / tailnet addresses (bridged into bwrap, allowed by Seatbelt) (§9.7, PLQ-560)
     "egress-mcp",
-    // judge.run and the runner's judge.start: one short tool-less model turn (§10.7, PLQ-571)
     "judge",
-    // review.git: result review snapshots, bounded diffs and the accepted commit in a repository
-    // on this device (§10.8, PLQ-572)
     "review-git",
-    // the runner's provider.login.*: the owner signs the device in to Claude from Hive5; only the
-    // sign-in URL and the pasted code pass the server, the credentials stay here (§10.10, PLQ-589)
     "provider-login",
-    // the runner's resume window: a parallel run's worktree stays after the run for a same-session
-    // continuation (`job.resumeWindowMs`, `job.continuesRunId`, `run.release`) (§10.3, PLQ-617)
     "resume-window",
-    // the runner's retention of private conversations: a DM / group DM run's session, scratch
-    // folder and worktree are removed when its resume window ends (`job.privateConversation`,
-    // feature `private_retention`) (§10.3, PLQ-595, D11)
     "private-retention",
 ];
 
-/// The Hive5 server REST/WS contract revision this build was written against
-/// (`API_CONTRACT_REVISION` in `packages/contracts/src/server-contract.ts`). The runner logs a
-/// warning when the server announces another one; it never refuses to connect because of it.
 pub const SERVER_CONTRACT_REVISION: u32 = 1;
 
-/// What the Hive5 server announced in its `/ws/runner` hello (PLQ-421 fields).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServerContract {
-    /// the revision this build expects
     Same { capabilities: Vec<String> },
-    /// another revision: the runner keeps working (the runner protocol is negotiated separately)
     Different { server: u64, capabilities: Vec<String> },
-    /// no `contractRevision` (a server built before PLQ-421) or an unreadable value
     Unknown,
 }
 
-/// Read `contractRevision` / `capabilities` from the server's runner hello. Never fails: a
-/// malformed value counts as unknown, unknown capability ids are kept as strings.
 pub fn server_contract(hello: &Value) -> ServerContract {
     let Some(rev) = hello.get("contractRevision").and_then(Value::as_u64) else { return ServerContract::Unknown };
     let capabilities: Vec<String> = hello
@@ -309,8 +256,6 @@ impl JsonSchema for CoreEvent {
     }
 }
 
-// Notifications (daemon → client)
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EventNotification {
@@ -503,8 +448,6 @@ pub struct ClaudeReadResult {
     pub transcript: crate::claude_history::ClaudeCliTranscript,
 }
 
-// Errors and envelopes
-
 /// `error.data`: a machine readable `reason` plus reason-specific fields (`oldestSeq`, `supported` …).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorData {
@@ -638,8 +581,6 @@ fn events(g: &mut SchemaGenerator) -> Map<String, Value> {
     m
 }
 
-/// Request params, generated with deserialize semantics (optional fields may be omitted) into
-/// their own definitions (`x-requests.$defs`).
 fn requests() -> Value {
     let mut g = SchemaSettings::draft2020_12()
         .for_deserialize()
@@ -660,8 +601,6 @@ fn requests() -> Value {
     json!({"methods": m, "$defs": defs})
 }
 
-/// The JSON Schema (2020-12) of every frame the daemon sends, as committed in
-/// `schema/hive5-core.schema.json`. The root validates one NDJSON line (daemon → client).
 pub fn json_schema() -> Value {
     let mut g = SchemaSettings::draft2020_12().for_serialize().into_generator();
     let root = g.subschema_for::<ServerFrame>().to_value();
@@ -690,7 +629,6 @@ pub fn json_schema() -> Value {
     doc
 }
 
-/// Pretty JSON as committed in `schema/hive5-core.schema.json`.
 #[expect(clippy::expect_used, reason = "a serde_json::Value always serializes")]
 pub fn json_schema_pretty() -> String {
     let mut s = serde_json::to_string_pretty(&json_schema()).expect("serializable");
@@ -698,9 +636,6 @@ pub fn json_schema_pretty() -> String {
     s
 }
 
-// Conformance helpers (tests, `tests/protocol.rs`)
-
-/// Numbers compare by value (`3` and `3.0` are the same on the wire for JS).
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
@@ -720,7 +655,6 @@ fn round_trip<T: Serialize + for<'de> Deserialize<'de>>(what: &str, v: &Value) -
     }
 }
 
-/// Does a method result match its typed schema exactly (nothing missing, nothing extra)?
 pub fn conform_result(method: &str, result: &Value) -> Result<(), String> {
     match method {
         "server.hello" => round_trip::<HelloResult>(method, result),
@@ -748,7 +682,6 @@ pub fn conform_result(method: &str, result: &Value) -> Result<(), String> {
     }
 }
 
-/// Does a frame match [`ServerFrame`] (with a typed body for notifications and events)?
 pub fn conform_frame(frame: &Value) -> Result<(), String> {
     round_trip::<ServerFrame>("frame", frame)?;
     if frame.get("method").is_some() {
@@ -759,8 +692,6 @@ pub fn conform_frame(frame: &Value) -> Result<(), String> {
     }
     Ok(())
 }
-
-// Sample frames (schema/hive5-core.samples.json, read by the TS conformance test)
 
 fn sample_session(kind: SessionKind) -> CoreSession {
     let mut labels = Labels::new();
@@ -836,8 +767,6 @@ fn notification(method: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "method": method, "params": params})
 }
 
-/// Deterministic frames built from the typed Rust values, one per frame / method / event kind.
-/// Every entry is `{name, method?, frame}`; `method` names the request a result frame answers.
 pub fn sample_frames() -> Vec<Value> {
     let agent = sample_session(SessionKind::Agent);
     let term = sample_session(SessionKind::Terminal);
@@ -1035,7 +964,6 @@ fn to<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
-/// Pretty JSON as committed in `schema/hive5-core.samples.json`.
 #[expect(clippy::expect_used, reason = "a serde_json::Value always serializes")]
 pub fn samples_pretty() -> String {
     let mut s = serde_json::to_string_pretty(&json!({

@@ -14,7 +14,6 @@ const { t } = knowledgeMessages;
 
 type Tab = 'content' | 'history';
 
-/** /knowledge/doc/$docId: rendered document, metadata, links, backlinks and history. */
 export function DocPage() {
   const { docId } = useParams({ strict: false }) as { docId: string };
   const navigate = useNavigate();
@@ -51,7 +50,6 @@ export function DocPage() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* flat header on the content plane (DESIGN.md "Page header"): back, the title, one muted meta line, Edit and "…" on the right */}
       <PageHeader
         width="wide"
         back={
@@ -61,7 +59,6 @@ export function DocPage() {
         }
         title={<span title={doc.title}>{doc.title}</span>}
         description={
-          // one muted line that truncates on a phone (inline text, not a wrapping flex row)
           <>
             {doc.author.kind === 'agent' && <Bot className="mr-1 inline size-3.5 align-[-2px]" />}
             {detail.data.authorName}
@@ -102,7 +99,6 @@ export function DocPage() {
           </>
         }
       />
-      {/* one row of chips (type, scope, source, tags), then the in-page tabs as pills, on the header's left edge */}
       <div className="mx-auto w-full max-w-6xl shrink-0 space-y-3 px-4 pb-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-1.5">
           <TypeBadge type={doc.type} short={false} />
@@ -134,7 +130,6 @@ export function DocPage() {
                 <p className="text-sm text-subtle italic">{t('theDocumentIsEmpty')}</p>
               )}
             </article>
-            {/* links, backlinks and metadata: beside the document (below it on narrow screens), D61 */}
             <aside aria-label={t('docDetails')} className="w-full shrink-0 space-y-5 lg:w-72">
               <DocDetails detail={detail.data} />
             </aside>

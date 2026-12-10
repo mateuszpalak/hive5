@@ -14,7 +14,6 @@ export interface ToastItem {
   description?: ReactNode;
   action?: { label: string; onClick: () => void };
   duration: number;
-  /** dismissed, animating out (the Toaster removes it when the exit ends) */
   leaving?: boolean;
 }
 
@@ -43,11 +42,6 @@ function remove(id: number): void {
   emit();
 }
 
-/**
- * Global toasts (no hook needed):
- *   toast.success('Saved')
- *   toast.error('Could not save', { description: err.message })
- */
 export const toast = Object.assign((title: ReactNode, opts?: Parameters<typeof push>[2]) => push('info', title, opts), {
   info: (title: ReactNode, opts?: Parameters<typeof push>[2]) => push('info', title, opts),
   success: (title: ReactNode, opts?: Parameters<typeof push>[2]) => push('success', title, opts),
@@ -59,7 +53,6 @@ export const toast = Object.assign((title: ReactNode, opts?: Parameters<typeof p
 const icons = { info: Info, success: CheckCircle2, error: XCircle, warning: TriangleAlert };
 const iconColor = { info: 'text-info', success: 'text-success', error: 'text-danger', warning: 'text-warning' };
 
-/** Mount once (the app shell does). */
 export function Toaster() {
   const list = useSyncExternalStore(
     (cb) => {
@@ -69,8 +62,6 @@ export function Toaster() {
     () => items,
     () => items,
   );
-  // Screen readers: two live regions that exist from the first render (so additions are announced
-  // reliably) carry the newest toast's text: errors interrupt (role=alert), the rest wait (status).
   const latestError = list.findLast((t) => t.tone === 'error' && !t.leaving);
   const latestPolite = list.findLast((t) => t.tone !== 'error' && !t.leaving);
   return createPortal(
@@ -94,10 +85,6 @@ export function Toaster() {
   );
 }
 
-/**
- * One toast: rises in; dismissed, it fades out and its row folds away (grid rows) so the ones
- * above slide down instead of jumping.
- */
 function ToastCard({ item: t }: { item: ToastItem }) {
   const presence = usePresence(!t.leaving);
   useLayoutEffect(() => {
@@ -107,7 +94,6 @@ function ToastCard({ item: t }: { item: ToastItem }) {
   return (
     <div ref={presence.ref} data-state={presence.state} inert={t.leaving} className="motion-collapse w-full max-w-sm">
       <div className={cn(t.leaving && 'overflow-hidden')}>
-        {/* the gap lives inside the fold, so it folds away too */}
         <div className="pt-2">
           <div data-state={presence.state} className="pointer-events-auto flex motion-pop items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-pop">
             <Icon aria-hidden className={cn('mt-0.5 size-5 shrink-0', iconColor[t.tone])} />

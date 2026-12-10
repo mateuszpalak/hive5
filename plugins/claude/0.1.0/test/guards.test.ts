@@ -6,8 +6,6 @@ import { GuardController, parseGuardSpec, REPLY_MESSAGE, type GuardEvent, type G
 import { UsageGate } from '../limits.ts';
 import { buildQueryOptions, ClaudeSession, type QueryFn } from '../session.ts';
 
-/** Claude provider: guard hooks (Hive5 PLAN §15.1 p.4) driven by a fake Agent SDK query. */
-
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 const ctx: ProviderUserContext = { userId: 'u1', configDir: '/tmp/hive-none', log };
 const SPEC: GuardSpec = { todoContinuation: { enabled: true, maxPerPrompt: 3 }, replyGuard: true, reinject: { enabled: true, context: '## Prompt\nFix the payments\n\n## Acceptance criteria\n- tests green' } };
@@ -47,17 +45,14 @@ describe('GuardController', () => {
       expect(b?.reason).toContain('- [ ] Add tests (in progress)');
       expect(b?.reason).not.toContain('Fix the validation');
     }
-    // the 4th stop in the same prompt is let through
     expect(blocked(await fire(hooks, 'Stop', { stop_hook_active: true, last_assistant_message: 'Gotowe' }))).toBeUndefined();
     expect(events.map((e) => [e.guard, e.count])).toEqual([
       ['todo_continuation', 1],
       ['todo_continuation', 2],
       ['todo_continuation', 3],
     ]);
-    // a new prompt resets the counter
     await fire(hooks, 'UserPromptSubmit', { prompt: 'dalej' });
     expect(blocked(await fire(hooks, 'Stop', { stop_hook_active: false, last_assistant_message: 'x' }))).toBeDefined();
-    // finishing the list lets the agent stop
     await fire(hooks, 'PostToolUse', { tool_name: 'TodoWrite', tool_input: { todos: [{ content: 'Add tests', status: 'completed' }] }, tool_response: {} });
     expect(blocked(await fire(hooks, 'Stop', { stop_hook_active: true, last_assistant_message: 'x' }))).toBeUndefined();
   });
@@ -79,13 +74,11 @@ describe('GuardController', () => {
     const hooks = g.hooks();
     expect(blocked(await fire(hooks, 'Stop', { stop_hook_active: false, last_assistant_message: '' }))?.reason).toBe(REPLY_MESSAGE);
     expect(blocked(await fire(hooks, 'Stop', { stop_hook_active: true, last_assistant_message: '  ' }))).toBeDefined();
-    // bounded: never loops forever
     expect(blocked(await fire(hooks, 'Stop', { stop_hook_active: true }))).toBeUndefined();
     expect(events.map((e) => e.guard)).toEqual(['reply_guard', 'reply_guard']);
     g.newPrompt();
     await fire(hooks, 'PostToolUse', { tool_name: 'mcp__hive__post_message', tool_input: { body: 'Zrobione' }, tool_response: {} });
     expect(blocked(await fire(hooks, 'Stop', { stop_hook_active: false, last_assistant_message: '' }))).toBeUndefined();
-    // runs not started from chat have no reply guard
     const quiet = new GuardController({ ...SPEC, replyGuard: false }, () => {});
     expect(quiet.stop('')).toEqual({ block: false });
   });
@@ -107,7 +100,6 @@ describe('GuardController', () => {
 });
 
 describe('ClaudeSession with guards (fake SDK query)', () => {
-  /** a scripted query: drives the hooks like the CLI does and records what they answered */
   function fakeQuery(script: (hooks: Hooks, emit: (m: unknown) => void) => Promise<void>): { query: QueryFn; options: Options[] } {
     const seen: Options[] = [];
     const query: QueryFn = ({ options }) => {

@@ -5,25 +5,10 @@ import type { ModuleContext, ServerMessage, ModuleManifestInput } from '../../sd
 import { renderServerMessage, sm } from '../../sdk.ts';
 import { createTeamService } from './service.ts';
 
-/** D86: optional, an org admin or owner may switch it off (data kept, migrations still run) */
 export const manifest = { id: 'team', optional: true, requires: [] } satisfies ModuleManifestInput;
 
 const SWEEP_MS = 60_000;
 
-/**
- * Team (PLAN §5a): who may see whose Claude limits, "Team limits", and handing work off
- * ("Hand off…") to a teammate with free limits; the run then executes on the executor's
- * account / device (`agent_runs.executor_user_id`), results go back to the requester.
- *
- *   GET  /api/team/settings              my sharing / auto-accept settings
- *   PUT  /api/team/settings
- *   GET  /api/team/limits                limits of the people who share them with me (+ suggestion)
- *   GET  /api/team/handoffs?box=incoming|outgoing|all&status=pending,running
- *   GET  /api/team/handoffs/:id
- *   POST /api/team/handoffs              request { executorId, agentId?, prompt?, source, estimate, maxTurns?, maxMinutes? }
- *   POST /api/team/handoffs/:id/decide   executor: { decision: accept|reject, runnerTarget?, maxTurns?, comment? }
- *   POST /api/team/handoffs/:id/cancel   requester (pending) / either side (running → stops the run)
- */
 export async function register(ctx: ModuleContext): Promise<void> {
   const service = createTeamService(ctx);
   ctx.services.provide('team', service);
@@ -64,7 +49,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
       id: 'team',
       async collect(q) {
         const pending = await service.pendingFor(q.orgId, q.userId);
-        // PLQ-490 (D42): in the viewer's language
         const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
         return {
           decisions: pending.map((h) => ({

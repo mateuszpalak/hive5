@@ -17,19 +17,10 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, notFound, sm } from '../../sdk.ts';
 import { capabilitiesFor } from './policy.ts';
 
-/**
- * PLQ-434 "Stop rules" on the server: an organisation's own stop rules (admins add and
- * remove them; built-in rules from contracts can't be switched off) and the check every tool call
- * of a run goes through before anything may allow it. `RunManager.#approvalRequester` asks
- * `check` first: a stopped call goes to a person with the rule stored on the approval
- * (`stop_rule`), never to an "Always allow" rule and never through "full access".
- */
-
 export const stopRuleBodySchema = z.object({
   label: z.string().trim().min(1, 'Give the rule a name').max(MAX_STOP_LABEL),
   pattern: z.string().trim().min(1, 'Type a command').max(300),
   description: z.string().trim().max(500).optional(),
-  /** null / absent: the whole organisation */
   projectId: z.string().uuid().nullable().optional(),
 });
 export type StopRuleBody = z.infer<typeof stopRuleBodySchema>;
@@ -54,15 +45,9 @@ interface RunRow {
   actingUserId: Id;
   cwd: string | null;
   context: AgentRunContext | null;
-  /** D58: the configured default branch of the run's repository */
   defaultBranch: string | null;
 }
 
-/**
- * D58: the branch checked out in a workspace on this server (`.git/HEAD`, or the `gitdir:` file of
- * a worktree), so a plain `git push` on the default branch stops. Null when it can't be read: a
- * device's workspace, no repository, a detached HEAD.
- */
 export async function checkedOutBranch(cwd: string | null): Promise<string | null> {
   if (!cwd || !isAbsolute(cwd)) return null;
   try {
@@ -102,7 +87,6 @@ export type StopRules = ReturnType<typeof createStopRules>;
 
 export function createStopRules(ctx: ModuleContext) {
   const { db } = ctx;
-  /** active custom rules per organisation (every tool call of every run asks) */
   const cache = new Map<Id, { at: number; rows: StopRuleRow[] }>();
 
   async function active(orgId: Id): Promise<StopRuleRow[]> {
@@ -113,7 +97,6 @@ export function createStopRules(ctx: ModuleContext) {
     return rows;
   }
 
-  /** the custom rules that apply in a project (organisation-wide ones always do) */
   async function customFor(orgId: Id, projectId: Id | null): Promise<CustomStopRuleSpec[]> {
     return (await active(orgId)).filter((r) => r.projectId === null || r.projectId === projectId).map((r) => ({ id: r.id, label: r.label, pattern: r.pattern, description: r.description }));
   }
@@ -121,10 +104,6 @@ export function createStopRules(ctx: ModuleContext) {
   return {
     customFor,
 
-    /**
-     * The stop rule a tool call of this run hits, and whether the run has "full access" in
-     * effect (the agent's mode is `full` and the person started the run themselves, D25).
-     */
     async check(input: { runId: Id; agentPermissions: string; tool: string; toolInput: unknown; title: string; detail: string }): Promise<{ stopRule: StopRuleRef | null; fullAccess: boolean }> {
       const [run] = await db<RunRow[]>`
         SELECT r.org_id, r.acting_user_id, r.cwd, r.context, pr.default_branch

@@ -40,11 +40,6 @@ const messages = defineMessages(
   },
 );
 
-/**
- * D76: the onboarding's "Add a device to run agents" step (slot `onboarding.device`). In the desktop
- * app with Hive5 Core: "Use this computer", the same one-click pairing as Settings → Devices. Elsewhere:
- * download the desktop app, or add a server (VPS) in place. The step ticks once one of my devices exists.
- */
 export function OnboardingDeviceStep({ formId, onStatus, next }: OnboardingStepSlotProps) {
   const { t } = messages.useT();
   const { user } = useSession();
@@ -55,7 +50,6 @@ export function OnboardingDeviceStep({ formId, onStatus, next }: OnboardingStepS
   const [pairing, setPairing] = useState(false);
   const local = platform.core.available;
   useEffect(() => onStatus({ ready: done }), [done, onStatus]);
-  // a desktop app paired elsewhere shows up here: look again every few seconds while nothing is paired
   useEffect(() => {
     if (done) return;
     const id = window.setInterval(() => void qc.invalidateQueries({ queryKey: ['runners'] }), 5000);

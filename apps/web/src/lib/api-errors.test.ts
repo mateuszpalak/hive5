@@ -22,7 +22,6 @@ describe('parseApiError', () => {
     expect(parseApiError(409, { error: { code: 'brand_new_code', message: ' ' } }).message).toBe(genericErrorMessage());
   });
 
-  // PLQ-485 (D42): the server sends English text with a message key; the client shows the active language
   it('translates a known message key with its params, in Polish and in English', () => {
     const body = { error: { code: 'conflict', message: 'Channel #ops already exists', key: 'channelAlreadyExists', params: { name: 'ops' } } };
     setLocalePreference('pl');
@@ -118,7 +117,6 @@ describe('server text with a message key (PLQ-490)', () => {
     expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'skill', slug: 'review' }, 'x')).toBe('Nie zainstalowano: skill „review”');
     setLocalePreference('en');
     expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'skill', slug: 'review' }, 'x')).toBe('Not installed: skill "review"');
-    // a value that is not a catalog kind stays as it is
     expect(serverMessageText('catalogItemNotInstalled', { itemKind: 'gadget', slug: 'x' }, 'x')).toBe('Not installed: gadget "x"');
     setLocalePreference('pl');
   });

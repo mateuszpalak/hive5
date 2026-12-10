@@ -4,12 +4,6 @@ import { ArrowRight, type LucideIcon } from 'lucide-react';
 import { Spinner } from '@/ui';
 import { projectMessages } from './project.messages';
 
-/**
- * PLQ-602 (PLQ-596 h1): a read-only row of the project dialog (`project.settings` slot) that sums up
- * one project override kept in another settings tab (network allowlist, gate rules, stop rules) and
- * links to the tab where it is changed. The dialog shows every override of the project in one place;
- * each one is still edited only in its own tab.
- */
 export function ProjectOverrideRow({
   icon: Icon,
   title,
@@ -19,14 +13,10 @@ export function ProjectOverrideRow({
   children,
 }: {
   icon: LucideIcon;
-  /** the setting, also the name of its settings tab (used in "Change in …") */
   title: string;
-  /** the settings tab (`?tab=`) where it is changed */
   tab: string;
-  /** extra search params of that tab (e.g. a preselected project) */
   search?: Record<string, string>;
   state: 'loading' | 'error' | 'ready';
-  /** the summary: chips or a short line */
   children?: ReactNode;
 }) {
   const { t } = projectMessages.useT();

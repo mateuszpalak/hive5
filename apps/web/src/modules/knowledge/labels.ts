@@ -10,7 +10,6 @@ const DOC_TYPES = ['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'ar
 
 export const TYPE_LABEL: Readonly<Record<KnowledgeDocType, string>> = lazyRecord(DOC_TYPES, (k) => t(`type.${k}`));
 
-/** short labels for badges / tree */
 export const TYPE_SHORT: Readonly<Record<KnowledgeDocType, string>> = lazyRecord(DOC_TYPES, (k) => t(`typeShort.${k}`));
 
 export const TYPE_ICON: Record<KnowledgeDocType, LucideIcon> = {
@@ -34,7 +33,6 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['minute', 60],
 ];
 
-/** "5 minutes ago", "yesterday" … */
 export function timeAgo(iso: string, now = Date.now()): string {
   const diff = (Date.parse(iso) - now) / 1000;
   for (const [unit, sec] of UNITS) {

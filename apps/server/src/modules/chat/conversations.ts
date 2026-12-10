@@ -4,13 +4,6 @@ import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { MENTION_RE } from './mentions.ts';
 import type { Access, Chat } from './service.ts';
 
-/**
- * PLQ-407: tabs of a private conversation (DM / group DM). Every tab is a separate conversation
- * with its own history; the main tab ("Main") is the channel itself; its messages have no
- * `conversation_id`. Title and archive are shared by everybody in the DM; the read position and
- * "closed" (hidden) tabs are per person.
- */
-
 export const MAX_CONVERSATIONS_PER_CHANNEL = 500;
 export const MAX_CONVERSATION_TITLE = 80;
 const AUTO_TITLE_MAX = 48;
@@ -50,11 +43,6 @@ export function toConversation(r: ConversationRow): ChatConversation {
   };
 }
 
-/**
- * Title of a conversation from its first message: a plain heuristic, no model call: the first
- * line with text, mention markup as `@Name`, markdown decoration and links dropped, cut on a word
- * boundary. '' when nothing readable is left (e.g. only attachments).
- */
 export function autoTitle(body: string): string {
   const text = body
     .replace(/```[\s\S]*?(```|$)/g, ' ')
@@ -81,7 +69,6 @@ export function isDirectKind(kind: string): boolean {
   return kind === 'dm' || kind === 'group_dm';
 }
 
-/** unread / mention counters of messages in `where` for user $1 read up to `readAt` (SQL expr) */
 const unreadSql = (where: string, readAt: string) => `
   (SELECT count(*)::int FROM chat_messages m
    WHERE ${where} AND (m.thread_id IS NULL OR m.also_sent_to_channel) AND m.deleted_at IS NULL
@@ -95,9 +82,7 @@ const unreadSql = (where: string, readAt: string) => `
      AND NOT m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text, 'auto', true))) AS mentions`;
 
 export interface ConversationList {
-  /** the main tab ("Main"): messages without a conversation */
   main: { unread: number; mentions: number; lastMessageAt: IsoDate | null; lastReadAt: IsoDate | null };
-  /** every tab of the conversation (also archived and closed ones), oldest first */
   conversations: ChatConversationSummary[];
 }
 
@@ -120,7 +105,6 @@ export class ChatConversations {
     return row ? toConversation(row) : null;
   }
 
-  /** A DM / group DM the user may read (tabs exist only there). */
   async #requireDirect(userId: Id, channelId: Id): Promise<Access> {
     const a = await this.#chat.requireRead(userId, channelId);
     if (!isDirectKind(a.channel.kind)) throw badRequest(sm('conversationTabsAvailableOnlyDirectMessages'));
@@ -160,7 +144,6 @@ export class ChatConversations {
     return conversations.find((c) => c.id === conversationId)!;
   }
 
-  /** "+": a new, empty tab. The title comes from the first message unless one is given. */
   async create(userId: Id, channelId: Id, input: { title?: string } = {}): Promise<ChatConversationSummary> {
     const a = await this.#requireDirect(userId, channelId);
     if (!a.member || !a.canWrite) throw forbidden(a.channel.archivedAt ? sm('conversationArchived') : sm('notParticipantConversation'));
@@ -182,10 +165,6 @@ export class ChatConversations {
     return { ...conversation, hidden: false, lastReadAt: null, unread: 0, mentions: 0 };
   }
 
-  /**
-   * Rename / archive / reopen (shared: anyone in the DM who may write) and close / show the tab
-   * for myself (`hidden`). Reopening from "Archived" is `{archived: false, hidden: false}`.
-   */
   async update(userId: Id, conversationId: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }): Promise<ChatConversationSummary> {
     const conversation = await this.get(conversationId);
     if (!conversation) throw notFound(sm('conversationNotFound'));
@@ -196,7 +175,6 @@ export class ChatConversations {
     const sets: Record<string, unknown> = {};
     if (patch.title !== undefined) {
       const title = cleanTitle(patch.title);
-      // an emptied title goes back to the automatic one (taken from the first message)
       sets['title'] = title || (await this.#firstMessageTitle(conversationId));
       sets['titleSource'] = title ? 'manual' : 'auto';
     }
@@ -213,7 +191,6 @@ export class ChatConversations {
         data: { fields: Object.keys(sets) },
       });
     }
-    // archiving closes the tab for me too; reopening brings it back
     const hidden = patch.hidden ?? (patch.archived === true ? true : patch.archived === false ? false : undefined);
     if (hidden !== undefined) {
       await this.#db`
@@ -226,14 +203,6 @@ export class ChatConversations {
     return this.summary(userId, conversationId);
   }
 
-  /**
-   * PLQ-638 (D88): delete a tab for good: its messages (thread replies too), their attachments and
-   * the stored files nothing else uses, and, through the agents service, the content of its runs
-   * (their usage and cost stay, D11). Only in a DM / group DM where the caller is the only person
-   * (the others are agents); a conversation with other people keeps archive and close only (D14).
-   * The main tab is the DM itself and is not a conversation row, so it cannot be deleted here.
-   * While an agent still works in the tab the delete is refused (409) and nothing changes.
-   */
   async remove(userId: Id, conversationId: Id): Promise<void> {
     const conversation = await this.get(conversationId);
     if (!conversation) throw notFound(sm('conversationNotFound'));
@@ -242,10 +211,8 @@ export class ChatConversations {
     const people = await this.#chat.getChannelUserIds(conversation.channelId);
     if (people.length !== 1 || people[0] !== userId) throw forbidden(sm('conversationDeleteOnlyAlone'));
     const agents = this.#ctx.services.optional('agents');
-    // first: refuses while a run is not finished, before anything is deleted
     const { runs } = (await agents?.eraseConversationRuns?.({ orgId: a.channel.orgId, conversationId })) ?? { runs: 0 };
     const removed = await this.#db.begin(async (tx) => {
-      // new messages of the tab touch this row: they wait for the delete (or it waits for them)
       const [row] = await tx`SELECT id FROM chat_conversations WHERE id = ${conversationId} FOR UPDATE`;
       if (!row) return null;
       const scope = () => tx`
@@ -269,12 +236,6 @@ export class ChatConversations {
     await this.#ctx.bus.emit('chat.conversation.deleted', { channelId: conversation.channelId, conversationId }, { audience: this.#chat.audience(a.channel) });
   }
 
-  /**
-   * PLQ-436: a new tab in the person's DM with the agent holding a Claude Code CLI conversation
-   * from their device. The messages are copied as they were (user → the person, assistant → the
-   * agent) without mentions, notifications or agent runs; the tab is read-only until "Continue in
-   * Hive5".
-   */
   async importClaude(input: { orgId: Id; userId: Id; agentId: Id; deviceId: Id; transcript: ClaudeCliTranscript }): Promise<{ channelId: Id; conversationId: Id; imported: number }> {
     const agent = await this.#ctx.services
       .optional('agents')
@@ -340,7 +301,6 @@ export class ChatConversations {
     return { channelId, conversationId: conversation.id, imported: messages.length };
   }
 
-  /** "Continue in Hive5": the importer lets new messages of an imported tab resume the Claude session. */
   async continueImport(userId: Id, conversationId: Id): Promise<ChatConversationSummary> {
     const conversation = await this.get(conversationId);
     if (!conversation) throw notFound(sm('conversationNotFound'));
@@ -365,7 +325,6 @@ export class ChatConversations {
     return first ? autoTitle(first.body) : '';
   }
 
-  /** Read position of my tab (`POST /channels/:id/read {conversationId}`). */
   async markRead(userId: Id, conversationId: Id, at: string | null, db: Queryable = this.#db): Promise<void> {
     await db`
       INSERT INTO chat_conversation_members (conversation_id, user_id, last_read_at) VALUES (${conversationId}, ${userId}, coalesce(${at}::timestamptz, now()))
@@ -373,11 +332,6 @@ export class ChatConversations {
         SET last_read_at = GREATEST(coalesce(chat_conversation_members.last_read_at, '-infinity'), EXCLUDED.last_read_at)`;
   }
 
-  /**
-   * Bookkeeping of a new message in a tab (inside the message transaction): activity time, the
-   * tab reopens for everyone who closed it, the author has read it, and the first message of a
-   * person names an untitled tab. Returns the conversation when its shared fields changed.
-   */
   async onMessage(
     tx: Queryable,
     input: { conversationId: Id; authorUserId: Id | null; body: string; createdAt: string; topLevel: boolean; placeholder: boolean },
@@ -402,14 +356,8 @@ export class ChatConversations {
   }
 }
 
-/** same cap as a posted message (service MAX_BODY) */
 const MAX_IMPORTED_BODY = 20_000;
 
-/**
- * Creation times of imported messages: the original ones while they move forward (a message
- * without a usable time, or one older than the message before it, gets the previous time + 1 ms;
- * the first one without a time: now), so the history keeps its order.
- */
 export function importedTimes(at: readonly (string | null)[], now: Date = new Date()): string[] {
   const out: string[] = [];
   let prev: number | null = null;

@@ -10,8 +10,6 @@ import {
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/** PLQ-532 (D51): the org's Tailscale integration and the runner install command. No network: fetch is a fake. */
-
 const CLIENT_ID = 'kTestClient1CNTRL';
 const CLIENT_SECRET = 'tskey-client-kTestClient1CNTRL-s3cr3tOAuthSecretValue';
 const API_KEY = 'tskey-api-kTestApi1CNTRL-s3cr3tApiKeyValue';
@@ -24,12 +22,10 @@ interface Call {
   body: string | null;
 }
 
-/** a stand-in for api.tailscale.com */
 class FakeTailscale {
   calls: Call[] = [];
   scope: string | undefined = 'devices:core:read auth_keys';
   tokens = 0;
-  /** tokens Tailscale accepts */
   valid = new Set<string>();
   devicesStatus = 200;
   keysStatus = 200;
@@ -94,7 +90,6 @@ let admin: AuthTokenResponse;
 let member: AuthTokenResponse;
 let ts: FakeTailscale;
 
-// the routes are rate limited per IP: each call comes from its own address here
 let caller = 0;
 async function api<T = unknown>(method: string, url: string, token: string | null, payload?: unknown): Promise<{ status: number; body: T; raw: string; headers: Record<string, unknown> }> {
   caller += 1;
@@ -113,9 +108,8 @@ const connectOAuth = (extra: object = {}) => api<TailscaleStatus>('PUT', '/api/r
 
 beforeAll(async () => {
   t = await createTestApp({ modules: ['runners', 'marketplace'] });
-  admin = await t.login('ola@example.com', 'Ola'); // first user: org owner
+  admin = await t.login('ola@example.com', 'Ola');
   member = await t.login('piotr@example.com', 'Piotr');
-  // PLQ-637: the integration is the Marketplace item app:tailscale (runners-tailscale-marketplace.test.ts)
   expect((await api('POST', '/api/marketplace/installations', admin.token, { kind: 'app', slug: 'tailscale' })).status).toBe(201);
 });
 
@@ -253,10 +247,8 @@ describe('Tailscale integration', () => {
       ],
     });
     await api('GET', '/api/runners/tailscale/devices', admin.token);
-    // one token exchange for both lists
     expect(ts.calls.filter((c) => c.url.endsWith('/oauth/token'))).toHaveLength(1);
 
-    // a token Tailscale no longer accepts is replaced once
     ts.valid.clear();
     ts.calls = [];
     expect((await api('GET', '/api/runners/tailscale/devices', admin.token)).status).toBe(200);
@@ -345,7 +337,6 @@ describe('runner install command', () => {
     const [audit] = await t.db<{ data: Record<string, unknown> }[]>`SELECT data FROM audit_log WHERE action = 'runner.pairing_token.created' AND target = ${pairingToken.id}`;
     expect(audit!.data).toMatchObject({ via: 'install_command' });
 
-    // the token is the regular PLQ-506 one: the machine redeems it once
     const redeem = await t.app.inject({
       method: 'POST',
       url: '/api/runners/pairing-tokens/redeem',
@@ -375,7 +366,6 @@ describe('runner install command', () => {
     expect(res.status).toBe(422);
     expect(errorCode(res)).toBe('tailscale_scope_missing');
     expect((await t.db`SELECT 1 FROM runner_pairing_tokens`).length).toBe(before);
-    // without the integration it is refused, too
     await api('DELETE', '/api/runners/tailscale', admin.token);
     expect(errorCode(await api('POST', '/api/runners/install-command', admin.token, { tailscale: {} }))).toBe('tailscale_not_connected');
   });

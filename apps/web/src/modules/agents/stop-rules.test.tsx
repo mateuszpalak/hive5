@@ -113,7 +113,6 @@ describe('Settings › Stop rules', () => {
     admin = true;
     listing = { ...listing, canManage: true };
     wrap(<StopRulesPanel />);
-    // D63: the new rule is a dialog form, the primary sits in the dialog's footer
     fireEvent.click(await screen.findByRole('button', { name: 'Dodaj regułę' }));
     const dialog = screen.getByRole('dialog', { name: 'Nowa reguła zatrzymania' });
     const form = within(dialog).getByRole('form', { name: 'Nowa reguła zatrzymania' });

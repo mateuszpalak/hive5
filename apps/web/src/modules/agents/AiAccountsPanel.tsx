@@ -12,7 +12,6 @@ import { profileMessages } from './profile.messages';
 
 const { t: tr, rich } = profileMessages;
 
-/** The marketplace's own logo (slot `catalog.icon`), so Konta AI and the Marketplace always match. */
 function ProviderMark({ provider }: { provider: ProviderInfo }) {
   const Logo = slotEntries('catalog.icon')[0]?.component;
   if (Logo) return <Logo kind="provider" slug={provider.id} icon={provider.icon ?? null} size="sm" />;
@@ -23,7 +22,6 @@ function ProviderMark({ provider }: { provider: ProviderInfo }) {
   );
 }
 
-/** a small heading inside a provider's section (devices, limits), with optional actions on the right */
 function SubHeading({ title, hint, actions }: { title: string; hint?: string; actions?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -52,7 +50,6 @@ function useCountdown(expiresAt: string | null): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-/** Two-step sign-in: open the provider page, paste the code it shows. */
 export function LoginDialog({ provider, open, onClose }: { provider: ProviderInfo; open: boolean; onClose: () => void }) {
   const { start, complete } = useProviderLogin(provider.id);
   const [login, setLogin] = useState<ProviderLoginStart | null>(null);
@@ -60,7 +57,6 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
   const [copied, setCopied] = useState(false);
   const left = useCountdown(login?.expiresAt ?? null);
   const expired = login !== null && left === '0:00';
-  /** Codex: the user types `userCode` on the provider page, Hive5 only waits for the confirmation */
   const deviceCode = login?.mode === 'device_code';
   const [codeCopied, setCodeCopied] = useState(false);
 
@@ -204,7 +200,6 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
   );
 }
 
-/** PLQ-576 (D60): where the reading came from ("From your device X, 5 min ago") */
 export function limitsSource(limits: ProviderLimits): string {
   const when = relativeTime(limits.fetchedAt);
   if (limits.origin?.kind === 'device' && limits.origin.deviceName) return tr('accounts.fromDevice', { device: limits.origin.deviceName, when });
@@ -212,10 +207,6 @@ export function limitsSource(limits: ProviderLimits): string {
   return tr('accounts.readAt', { when });
 }
 
-/**
- * The provider's limits. `account` (PLQ-620, D85): when the person's devices use different accounts,
- * one block per account with the reading of that account (its first device names it).
- */
 function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fromDevices: boolean; account?: DeviceAccount }) {
   const qc = useQueryClient();
   const limits = useProviderLimits(provider.id, true, account?.devices[0]?.deviceId);
@@ -236,7 +227,6 @@ function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fr
         title={account ? tr('accounts.accountLimits', { email: account.email }) : tr('accounts.limits')}
         {...(account ? { hint: tr('accounts.accountDevices', { devices: account.devices.map((d) => d.name).join(', ') }) } : {})}
         actions={
-          // D60: device readings arrive with the device's runs; the server has nothing to re-read
           fromDevices || account ? undefined : (
             <Button variant="ghost" icon={<RefreshCw className={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'} />} onClick={() => void refresh()} disabled={refreshing}>
               {tr('refresh')}
@@ -271,7 +261,6 @@ function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fr
 
 const DEVICES_SETTINGS = { to: '/settings', search: { tab: 'devices' } as never };
 
-/** PLQ-576 (D60): the person's own devices and what each reported about its provider login */
 function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: ProviderAccountStatus }) {
   const navigate = useNavigate();
   const devices = status.devices ?? [];
@@ -342,10 +331,6 @@ function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: Pr
   );
 }
 
-/**
- * PLQ-576 (D60): a login stored on the server is deprecated. Nothing deletes it on its own while
- * the transitional server mode exists; the person removes it here.
- */
 function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; status: ProviderAccountStatus }) {
   const { removeServerLogin } = useProviderLogin(provider.id);
   const [confirm, setConfirm] = useState(false);
@@ -390,7 +375,6 @@ function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; statu
   );
 }
 
-/** a provider's name line: the 32 px logo, the name with its chips, one muted line, the action on the right */
 function ProviderHead({ provider, chips, line, action }: { provider: ProviderInfo; chips: ReactNode; line?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -407,20 +391,13 @@ function ProviderHead({ provider, chips, line, action }: { provider: ProviderInf
   );
 }
 
-/**
- * One provider, flat on the content plane (D69): its name line, then the update row, the devices as a
- * grouped list, the limits and the server login notice. `uninstalled`: the org removed the provider
- * from the marketplace, but this user's account is still connected.
- */
 export function ProviderSection({ provider, uninstalled = false }: { provider: ProviderInfo; uninstalled?: boolean }) {
   const { hasRole } = useSession();
   const status = useProviderStatus(provider.id, provider.available);
   const update = useUpdateProvider();
   const [loggingIn, setLoggingIn] = useState(false);
   const s = status.data;
-  /** D60: the person's devices answer; the server keeps no login (outside the transitional mode) */
   const fromDevices = s?.source === 'devices';
-  /** PLQ-620 (D85): the accounts my devices are signed in to; more than one is normal */
   const accounts = deviceAccounts(s?.devices ?? []);
   const manyAccounts = accounts.length > 1;
 
@@ -463,7 +440,6 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
           )
         }
         action={
-          // signing out of the server login is "Remove server login" below (PLQ-576)
           !fromDevices &&
           !s?.connected && (
             <Button variant="primary" onClick={() => setLoggingIn(true)} disabled={status.isLoading}>
@@ -528,7 +504,6 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
   );
 }
 
-/** PLQ-576 (D60): admins see how many members still keep a server login and can remove them all */
 function MembersServerLogins() {
   const { hasRole } = useSession();
   const admin = hasRole('admin');
@@ -607,18 +582,12 @@ export function NoProviders() {
   );
 }
 
-/**
- * Settings → AI accounts: providers installed in the org's marketplace. A provider that is not (or no
- * longer) installed stays listed only while this user's account on it is connected, so it can still
- * be signed out of; everything else lives in the Marketplace.
- */
 export function AiAccountsPanel() {
   const providers = useProviders();
   const list = providers.data ?? [];
   const installed = list.filter((p) => p.installed !== false && p.available);
   const others = list.filter((p) => p.installed === false && p.available);
   const otherStatus = useQueries({ queries: others.map((p) => providerStatusQuery(p.id)) });
-  // a server login left behind (to remove it), or the transitional mode's connected server login
   const stillConnected = others.filter((_, i) => {
     const st = otherStatus[i]?.data;
     return Boolean(st?.serverLogin?.stored || (st?.source !== 'devices' && st?.connected));

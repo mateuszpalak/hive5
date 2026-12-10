@@ -15,13 +15,10 @@ export interface LightboxProps {
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
-  /** 'closed' while it fades out (inert, focus already given back) */
   state?: PresenceState;
-  /** the element `usePresence` watches (the viewer renders in a portal) */
   presenceRef?: Ref<HTMLDivElement>;
 }
 
-/** Full-screen image viewer: ←/→ (or swipe) between images, Esc closes, download / open original. */
 export function Lightbox({ images, index, onIndex, onClose, state = 'open', presenceRef }: LightboxProps) {
   const open = state === 'open';
   const current = images[index];
@@ -29,14 +26,11 @@ export function Lightbox({ images, index, onIndex, onClose, state = 'open', pres
   const touch = useRef<{ x: number; y: number } | null>(null);
   const count = images.length;
   const go = useCallback((d: number) => count > 1 && onIndex((index + d + count) % count), [count, index, onIndex]);
-  // `go` changes with the index and `onClose` is passed inline: the mount effect reads them from a
-  // ref so it doesn't re-run (and move focus back to Close) on every render (PLQ-497)
   const latest = useRef({ go, onClose });
   useLayoutEffect(() => {
     latest.current = { go, onClose };
   });
 
-  // the opener, read on the first render (before focus moves in)
   const [previous] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
     if (!open) return;
@@ -137,7 +131,6 @@ export function Lightbox({ images, index, onIndex, onClose, state = 'open', pres
 }
 
 function LightboxImage({ attachment }: { attachment: Attachment }) {
-  // the thumbnail shows instantly, the full image replaces it when loaded
   const thumb = useAttachmentSrc(attachment.thumbnailUrl ?? null);
   const full = useAttachmentSrc(attachment.url);
   const [loaded, setLoaded] = useState(false);

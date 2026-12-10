@@ -7,14 +7,6 @@ import { setEmbeddingBackendFactory } from './config.ts';
 import { createWorkerBackend } from './embedder.ts';
 import type { SemanticStatus } from './index.ts';
 
-/**
- * The real model (Xenova/multilingual-e5-small, ONNX q8) in a worker thread. Downloads ~120 MB on
- * first run, so it only runs with HIVE_TEST_REAL_EMBEDDINGS=1:
- *
- *   HIVE_TEST_REAL_EMBEDDINGS=1 npx vitest run --project server src/modules/knowledge/semantic/real-model.test.ts
- *
- * Model cache: HIVE_EMBEDDING_CACHE_DIR, default <repo>/data/models (kept between runs).
- */
 const enabled = ['1', 'true', 'yes'].includes((process.env['HIVE_TEST_REAL_EMBEDDINGS'] ?? '').toLowerCase());
 const cacheDir = process.env['HIVE_EMBEDDING_CACHE_DIR'] || resolve(REPO_ROOT, 'data/models');
 
@@ -80,10 +72,8 @@ describe.runIf(enabled)('real embedding model', () => {
     expect(deploy.mode).toBe('semantic');
     expect(deploy.hits[0]?.doc.title).toBe('Wdrożenie na produkcję');
     expect((await ask('urlop', 'semantic')).hits[0]?.doc.title).toBe('Urlopy');
-    // cross-lingual: an English question finds the Polish doc (e5-small is weak here: top 2)
     expect((await ask('how do I request time off', 'semantic')).hits.slice(0, 2).map((h) => h.doc.title)).toContain('Urlopy');
     expect((await ask('deploying the application to the production server', 'semantic')).hits[0]?.doc.title).toBe('Wdrożenie na produkcję');
-    // hybrid: keyword prefix match ("dump" → "dumped") fused with meaning
     const hybrid = await ask('postgres dump', 'hybrid');
     expect(hybrid.mode).toBe('hybrid');
     expect(hybrid.hits[0]?.doc.title).toBe('Database backups');

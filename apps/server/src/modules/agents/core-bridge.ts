@@ -5,35 +5,23 @@ import { CORE_ERROR, CoreIncompatibleError, CoreRpcError, Hive5CoreClient, type 
 import type { AgentRuntimeMode, Db, Logger, ModuleEnvKey } from '../../sdk.ts';
 import { getCoreCursor, setCoreCursor, setCoreLastSeq } from './runtime-repo.ts';
 
-/**
- * Connection of hive-server to the hive5-core daemon (docs/HIVE5-CORE.md §11): one client, one
- * event subscription for all server sessions (`hive.source = server`), events routed to the run
- * they belong to (label `hive.runId`), a persisted global cursor so a restarted hive-server
- * replays what it missed, and per-run dedupe by daemon seq.
- */
-
-/** HIVE_AGENT_RUNTIME (parsed into `ctx.config.modules.agentRuntime`). */
 export type { AgentRuntimeMode };
 
-/** Socket of the server's daemon: HIVE5_CORE_SOCKET, else <HIVE_DATA_DIR>/core/run/hive5-core.sock (§2.3). `env` = ctx.config.moduleEnv. */
 export function coreSocketPath(dataDir: string, env: Partial<Record<ModuleEnvKey, string>>): string {
   return env['HIVE5_CORE_SOCKET'] || join(env['HIVE5_CORE_STATE_DIR'] || join(dataDir, 'core'), 'run', 'hive5-core.sock');
 }
 
 export const SERVER_SOURCE = 'server';
 
-/** Outcome of a session turn as the run manager needs it. */
 export interface CoreTurnOutcome {
   status: 'succeeded' | 'failed' | 'cancelled';
   result: string | null;
   error: string | null;
   usage: TokenUsage | null;
   claudeSessionId: string | null;
-  /** PLQ-436: a daemon restart interrupted the turn and no recovery turn followed; the run waits for "Continue" */
   interrupted?: 'restart';
 }
 
-/** What a bound run receives. */
 export interface CoreRunHandlers {
   event(event: Exclude<AgentRunEvent, { type: 'status' } | { type: 'done' }>): void;
   approval(approval: CoreApproval): void;
@@ -44,12 +32,10 @@ export interface CoreRunHandlers {
 interface Binding {
   runId: Id;
   sessionId: string | null;
-  /** last daemon seq processed for this run (persisted as agent_runs.core_last_seq) */
   lastSeq: number;
   persistedSeq: number;
   finished: boolean;
   handlers: CoreRunHandlers;
-  /** `interrupted` turn waiting for the recovery turn (daemon restart) */
   interruptTimer: NodeJS.Timeout | null;
 }
 
@@ -57,12 +43,9 @@ export interface CoreBridgeOptions {
   socketPath: string;
   db: Db;
   log: Logger;
-  /** custom transport (tests) */
   connect?: () => Duplex | Promise<Duplex>;
   clientVersion?: string;
-  /** how long an `interrupted` turn waits for the daemon's recovery turn (ms) */
   recoveryWaitMs?: number;
-  /** don't retry connecting more often than this after a failure (auto mode) */
   retryAfterMs?: number;
 }
 
@@ -97,7 +80,6 @@ export class CoreBridge {
     return this.#client;
   }
 
-  /** Connect (once; failures are remembered for `retryAfterMs`). Returns null when the daemon is unreachable. */
   async connect(options: { force?: boolean } = {}): Promise<Hive5CoreClient | null> {
     if (this.#closed) return null;
     if (this.#client) return this.#client;
@@ -136,7 +118,6 @@ export class CoreBridge {
     return this.#connecting;
   }
 
-  /** Connected client with the event subscription running. */
   async ready(): Promise<Hive5CoreClient | null> {
     const client = await this.connect();
     if (!client) return null;
@@ -144,7 +125,6 @@ export class CoreBridge {
     return this.#client;
   }
 
-  /** Start the shared subscription (from the persisted cursor of this daemon). Idempotent. */
   async startSubscription(): Promise<void> {
     const client = this.#client;
     if (!client || this.#sub) return;
@@ -161,7 +141,6 @@ export class CoreBridge {
           void this.resync();
         },
       });
-      // first contact with this daemon: start counting from its head
       if (cursor === null) await setCoreCursor(this.#o.db, daemonId, this.#sub.headSeq);
       this.#flushTimer ??= setInterval(() => void this.flush().catch((err) => this.#o.log.warn({ err }, 'saving hive5-core cursor failed')), CURSOR_FLUSH_MS);
       this.#flushTimer.unref();
@@ -169,12 +148,10 @@ export class CoreBridge {
     await this.#subscribing;
   }
 
-  /** seq of the last event delivered to the bridge (0 before subscribing) */
   get lastSeq(): number {
     return this.#sub?.lastSeq ?? 0;
   }
 
-  /** Route a run's events to `handlers`. `lastSeq` = events with seq ≤ it were already processed. */
   bind(runId: Id, input: { sessionId: string | null; lastSeq?: number; handlers: CoreRunHandlers }): void {
     const previous = this.#bindings.get(runId);
     if (previous?.interruptTimer) clearTimeout(previous.interruptTimer);
@@ -183,7 +160,6 @@ export class CoreBridge {
     if (input.sessionId) this.setSession(runId, input.sessionId);
   }
 
-  /** The session of a bound run became known (session.start answered): deliver early events. */
   setSession(runId: Id, sessionId: string): void {
     const b = this.#bindings.get(runId);
     if (b) b.sessionId = sessionId;
@@ -248,7 +224,6 @@ export class CoreBridge {
         return;
       case 'agent.turn.started':
         if (b.interruptTimer) {
-          // the daemon resumed the interrupted turn (recovery prompt): the run goes on
           clearTimeout(b.interruptTimer);
           b.interruptTimer = null;
           b.handlers.event({ type: 'thinking', text: 'Hive5 Core resumed the agent work after a restart.' });
@@ -309,7 +284,6 @@ export class CoreBridge {
     b.handlers.done(outcome);
   }
 
-  /** Finish a bound run from the session's final state (missed events, journal gap). */
   finishFromSession(runId: Id, session: CoreSession | null): boolean {
     const b = this.#bindings.get(runId);
     if (!b || b.finished) return false;
@@ -331,10 +305,6 @@ export class CoreBridge {
     return true;
   }
 
-  /**
-   * Check every bound run against the daemon: finished sessions whose final events were lost
-   * (journal gap, replaced daemon) are finished from their state; vanished sessions fail.
-   */
   async resync(options: { waitForReplayMs?: number } = {}): Promise<void> {
     const client = this.#client;
     if (!client) return;
@@ -355,13 +325,11 @@ export class CoreBridge {
         }
       }
       if (session && options.waitForReplayMs) {
-        // let the subscription replay what happened while we were away before judging the state
         const until = Date.now() + options.waitForReplayMs;
         while (!b.finished && this.lastSeq < session.lastSeq && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
         if (b.finished) continue;
       }
       if (!this.finishFromSession(b.runId, session) && session) {
-        // still running: re-ask approvals the daemon is waiting for (idempotent on the handler side)
         for (const a of session.pendingApprovals) b.handlers.approval(a);
       }
     }
@@ -375,7 +343,6 @@ export class CoreBridge {
     await this.resync({ waitForReplayMs: 3000 }).catch((err) => this.#o.log.warn({ err }, 'hive5-core resync failed'));
   }
 
-  /** Persist the cursor and per-run seqs. */
   async flush(): Promise<void> {
     const client = this.#client;
     const sub = this.#sub;

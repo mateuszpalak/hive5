@@ -12,9 +12,7 @@ let orgId: string;
 const AGENT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 let agent: Agent;
 const runs: { agentId: string; options: RunAgentOptions }[] = [];
-/** `delayMs`: when the fake run emits its events after it started (default 5 ms; 0 = the next turn of the event loop) */
 let agentScript: (opts: RunAgentOptions) => { events: AgentRunEvent[]; result: AgentRunResult; delayMs?: number };
-/** the agents module refuses the next call (invocation policy, PLAN §15.1 p.3c) */
 let refuseNext: string | null = null;
 
 function fakeHandle(agentId: string, script: { events: AgentRunEvent[]; result: AgentRunResult; delayMs?: number }): AgentRunHandle {
@@ -133,11 +131,9 @@ describe('channels', () => {
 
   it('keeps a legacy #ogólny channel as the default instead of creating #general', async () => {
     const [def] = await t.db<{ id: string }[]>`SELECT id FROM chat_channels WHERE org_id = ${orgId} AND is_default`;
-    // An org from before PLQ-487: the default channel is still called ogólny.
     await t.db`UPDATE chat_channels SET name = 'ogólny' WHERE id = ${def!.id}`;
     const renamed = await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token);
     expect(renamed.body.channels.map((c) => [c.id, c.name, c.isDefault])).toEqual([[def!.id, 'ogólny', true]]);
-    // Same org that also lost its is_default flag: the legacy channel is adopted by name.
     await t.db`UPDATE chat_channels SET is_default = false WHERE id = ${def!.id}`;
     const adopted = await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token);
     expect(adopted.body.channels.map((c) => [c.id, c.name, c.isDefault])).toEqual([[def!.id, 'ogólny', true]]);
@@ -163,11 +159,9 @@ describe('channels', () => {
     const browse = await api<{ channels: ChannelSummary[] }>('GET', '/channels/browse', bob.token);
     expect(browse.body.channels.some((c) => c.id === id)).toBe(false);
 
-    // invite Bob → he can read and post
     expect((await api('POST', `/channels/${id}/members`, ala.token, { members: [{ kind: 'user', id: bob.id }] })).status).toBe(200);
     expect((await api('GET', `/channels/${id}/messages`, bob.token)).status).toBe(200);
     expect((await api('POST', `/channels/${id}/messages`, bob.token, { body: 'hey' })).status).toBe(201);
-    // Bob is a plain member: may not remove Ala, may leave
     expect((await api('DELETE', `/channels/${id}/members/user/${ala.id}`, bob.token)).status).toBe(403);
     expect((await api('POST', `/channels/${id}/leave`, bob.token)).status).toBe(204);
     expect((await api('GET', `/channels/${id}`, bob.token)).status).toBe(404);
@@ -229,13 +223,11 @@ describe('messages', () => {
   it('supports threads with reply counts', async () => {
     const root = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, ala.token, { body: 'Thread topic' })).body.message;
     const r1 = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, bob.token, { body: 'reply 1', threadId: root.id })).body.message;
-    // replying to a reply lands in the same thread
     const r2 = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, ala.token, { body: 'reply 2', threadId: r1.id })).body.message;
     expect(r2.threadId).toBe(root.id);
     const thread = await api<{ root: Message; replies: Message[] }>('GET', `/messages/${root.id}/thread`, ala.token);
     expect(thread.body.root.replyCount).toBe(2);
     expect(thread.body.replies.map((m) => m.body)).toEqual(['reply 1', 'reply 2']);
-    // replies don't show at the top level
     const list = await api<{ messages: Message[] }>('GET', `/channels/${channelId}/messages`, ala.token);
     expect(list.body.messages.some((m) => m.id === r1.id)).toBe(false);
     await api('DELETE', `/messages/${r1.id}`, bob.token);
@@ -290,7 +282,6 @@ describe('messages', () => {
     const preview = (await list(bob.token)).find((c) => c.id === id)!.lastMessage!;
     expect(preview).toMatchObject({ id: root.id, author: { kind: 'user', id: ala.id }, text: 'Deploy notes for @Bob: docs', attachments: 0 });
 
-    // a thread reply is not the conversation's last message, unless it was also sent to the channel
     await api('POST', `/channels/${id}/messages`, bob.token, { body: 'in the thread', threadId: root.id });
     expect((await list(bob.token)).find((c) => c.id === id)!.lastMessage!.id).toBe(root.id);
     const also = (await api<{ message: Message }>('POST', `/channels/${id}/messages`, bob.token, { body: 'x'.repeat(500), threadId: root.id, alsoSendToChannel: true })).body.message;
@@ -299,11 +290,9 @@ describe('messages', () => {
     expect(Array.from(long.text)).toHaveLength(120);
     expect(long.text.endsWith('…')).toBe(true);
 
-    // a deleted message falls back to the one before it
     expect((await api('DELETE', `/messages/${also.id}`, bob.token)).status).toBe(204);
     expect((await list(ala.token)).find((c) => c.id === id)!.lastMessage!.id).toBe(root.id);
 
-    // only conversations the person belongs to: a private channel of someone else never shows (nor its text)
     const priv = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'podglad-tajny', kind: 'private' })).body.channel.id;
     await api('POST', `/channels/${priv}/messages`, ala.token, { body: 'only for Ala' });
     const bobs = await list(bob.token);
@@ -326,10 +315,8 @@ describe('messages', () => {
     expect(ra.body.results.length).toBe(2);
     const rb = await api<{ results: { snippet: string; channel: { id: string } }[] }>('GET', `/search?q=${encodeURIComponent('Plan')}`, bob.token);
     expect(rb.body.results.map((r) => r.channel.id)).toEqual([channelId]);
-    // unaccent: "wdrozenia" matches "wdrożenia"
     const ru = await api<{ results: { snippet: string }[] }>('GET', `/search?q=wdrozenia`, bob.token);
     expect(ru.body.results[0]!.snippet).toContain('<mark>');
-    // prefix matching for plain queries, websearch syntax still works
     expect((await api<{ results: unknown[] }>('GET', `/search?q=wdroz`, bob.token)).body.results).toHaveLength(1);
     expect((await api<{ results: unknown[] }>('GET', `/search?q=${encodeURIComponent('plan -piątek')}`, ala.token)).body.results).toHaveLength(1);
   });
@@ -409,7 +396,6 @@ describe('agents in chat', () => {
     const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'with-agent' })).body.channel;
     const root = (await api<{ message: Message }>('POST', `/channels/${ch.id}/messages`, ala.token, { body: 'Code to review' })).body.message;
     const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
-    // plain @slug is resolved to the agent
     await api('POST', `/channels/${ch.id}/messages`, bob.token, { body: '@reviewer take a look', threadId: root.id });
     await finished;
     await t.bus.idle();
@@ -460,8 +446,6 @@ describe('agents in chat', () => {
   });
 
   it('keeps the events a run emits right after it started (no gap before the subscription)', async () => {
-    // a real run streams from the moment runAgent returns and onEvent does not replay: the chat
-    // must subscribe before its own awaits (run id metadata, membership), or the start is lost
     agentScript = () => ({
       events: [
         { type: 'text_delta', text: 'First words' },
@@ -487,7 +471,6 @@ describe('agents in chat', () => {
     await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'do something' });
     const activity = await started;
     expect(activity.activity).toBeNull();
-    // the placeholder carries the run id before the reply is finalized
     const placeholder = await api<{ message: Message }>('GET', `/messages/${activity.messageId}`, ala.token);
     expect(placeholder.body.message.metadata['runId']).toBe(runId);
     await finished;
@@ -513,7 +496,6 @@ describe('agents in chat', () => {
     await api('POST', `/channels/${ch.id}/messages`, bob.token, { body: `${mentionMarkup('agent', AGENT_ID, 'Code Reviewer')} once more` });
     const done = await blocked;
     await t.bus.idle();
-    // one run, on Bob's account: nobody else's
     expect(runs.filter((r) => r.options.actingUserId !== bob.id)).toHaveLength(0);
     expect(done.text).toContain('the Claude limit of Bob Nowak is used up');
     const msg = await api<{ message: Message }>('GET', `/messages/${done.messageId}`, ala.token);
@@ -552,7 +534,6 @@ describe('message actions', () => {
     expect(input.context?.conversation?.transcript).toContain('Confirmed, 500 from the API');
     expect(input.context?.conversation?.threadId).toBe(root.id);
     expect(input.links).toEqual([{ kind: 'message', channelId: ch.id, messageId: root.id }]);
-    // confirmation in the thread
     await t.bus.idle();
     const thread = await api<{ replies: Message[] }>('GET', `/messages/${root.id}/thread`, ala.token);
     expect(thread.body.replies.at(-1)!.author.kind).toBe('system');

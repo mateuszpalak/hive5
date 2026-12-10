@@ -46,7 +46,6 @@ function copy(text: string, what: string) {
     .catch(() => toast.error(t('copyFailed')));
 }
 
-/** Settings → A2A: publish Hive5 agents over the Agent2Agent protocol and connect remote agents. */
 export function A2APanel() {
   return (
     <div className="space-y-6">
@@ -55,8 +54,6 @@ export function A2APanel() {
     </div>
   );
 }
-
-// published Hive5 agents
 
 function PublishedAgents() {
   const { hasRole } = useSession();
@@ -80,7 +77,6 @@ function PublishedAgents() {
 
   return (
     <section className="space-y-3">
-      {/* a grouped list (D69): a heading, then one faint well with hairlines */}
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold">{t('published.title')}</h3>
@@ -149,7 +145,6 @@ function exposureErrorTitle(name: string, patch: { enabled: boolean } | { cardPu
   return t('published.errorCard', { name });
 }
 
-/** Switch with its name visible next to it (a row can hold two, so an unlabeled one is ambiguous). */
 function LabeledSwitch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className={cn('flex items-center gap-2 text-xs text-muted', disabled ? 'cursor-default' : 'cursor-pointer')}>
@@ -227,7 +222,6 @@ function RemoteAgents() {
 
   return (
     <section className="space-y-3">
-      {/* a grouped list (D69): a heading, then one faint well with hairlines */}
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold">{t('remote.title')}</h3>

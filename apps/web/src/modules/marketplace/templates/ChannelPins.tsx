@@ -7,18 +7,11 @@ import { marketplaceMessages } from '../messages';
 
 const { t } = marketplaceMessages;
 
-/** Where a pin leads: the workflow / automation in the org, else its marketplace page. */
 export function pinHref(pin: ChannelPinView): { to: string; params: Record<string, string> } {
   if (pin.refId) return pin.kind === 'workflow' ? { to: '/workflows/$workflowId', params: { workflowId: pin.refId } } : { to: '/automations/$automationId', params: { automationId: pin.refId } };
   return { to: '/marketplace/item/$kind/$slug', params: { kind: pin.kind, slug: pin.slug } };
 }
 
-/**
- * Workflows and automations pinned in the channel header (from a channel template). Renders
- * nothing when the channel has no pins. Mount in the channel header:
- *
- *   <ChannelPins channelId={channel.id} canEdit={canWrite} />
- */
 export function ChannelPins({ channelId, canEdit = false, className }: { channelId: Id; canEdit?: boolean; className?: string }) {
   const q = useChannelPins(channelId);
   const unpin = useUnpin(channelId);

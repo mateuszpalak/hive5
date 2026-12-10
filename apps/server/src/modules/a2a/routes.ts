@@ -13,7 +13,6 @@ const sendBody = z.object({
 });
 const testBody = z.object({ text: z.string().trim().min(1).max(10_000).default('Hi! This is a connection test from Hive5. Introduce yourself in one sentence.') });
 
-/** REST API for the settings UI and scripts: mounted at /api/a2a. */
 export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): void {
   const member = { preHandler: ctx.auth.requireOrgRole('member') };
   const admin = { preHandler: ctx.auth.requireOrgRole('admin') };
@@ -71,7 +70,6 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
     return { remoteAgent: await service.remote.refresh(id, ctx.auth.user(req).id) };
   });
 
-  /** Connection test: card refresh + one short message, as the calling user. */
   ctx.app.post('/remote-agents/:id/test', member, async (req) => {
     const { id } = idParams.parse(req.params);
     const { text } = testBody.parse(req.body ?? {});

@@ -3,8 +3,6 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, Device, LocalSession, LocalSessionsResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/** docs/HIVE5-CORE.md §17: herdr opt-in per device, local sessions over /ws/runner, owner-only reads. */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -25,7 +23,6 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
   }
 }
 
-/** a hive5-core runner that knows `local_sessions` (or not) */
 class Device2 {
   readonly messages: RunnerServerMessage[] = [];
   ws!: WebSocket;
@@ -74,7 +71,6 @@ beforeAll(async () => {
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   owner = await t.login('ewa-herdr@example.com', 'Ewa');
-  // herdr is an experimental feature, off by default (D46)
   await t.app.inject({ method: 'PUT', url: '/api/me/features/herdr', headers: t.bearer(owner.token), payload: { enabled: true } });
   other = await t.login('adam-herdr@example.com', 'Adam');
 });
@@ -93,14 +89,12 @@ describe('herdr integration (local sessions)', () => {
     expect(reg.device.herdr).toEqual({ export: false, import: false });
     const dev = new Device2();
     await dev.connect(reg.token);
-    // settings follow every hello
     expect((await dev.next('device.settings')).herdr).toEqual({ export: false, import: false });
 
     const patched = await api<{ device: Device }>('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { herdr: { export: true, import: true } });
     expect(patched.status).toBe(200);
     expect(patched.body.device.herdr).toEqual({ export: true, import: true });
     await dev.next('device.settings', (m) => m.herdr.import);
-    // others may not change it (and a shared device does not show its owner's terminal)
     await api('POST', `/api/runners/devices/${reg.device.id}/shares`, owner.token, { userId: other.user.id });
     expect((await api('PATCH', `/api/runners/devices/${reg.device.id}`, other.token, { herdr: { export: false, import: false } })).status).toBe(403);
     await dev.close();
@@ -123,28 +117,23 @@ describe('herdr integration (local sessions)', () => {
     expect(list.available).toBe(true);
     expect(list.sessions[0]).toEqual(pane);
     expect(list.sessions[1]!.status).toBe('unknown');
-    // the person the device is shared with does not see the owner's herdr sessions
     const theirs = (await api<LocalSessionsResponse>('GET', '/api/runners/local-sessions', other.token)).body;
     expect(theirs.devices.find((d) => d.deviceId === reg.device.id)).toBeUndefined();
     expect((await api('GET', `/api/runners/local-sessions/${reg.device.id}/screen?sessionId=${encodeURIComponent(pane.id)}`, other.token)).status).toBe(403);
 
-    // screen: the server asks the device, the device answers
     const screen = api<{ text: string }>('GET', `/api/runners/local-sessions/${reg.device.id}/screen?sessionId=${encodeURIComponent(pane.id)}&lines=50`, owner.token);
     const ask = await dev.next('local.read');
     expect(ask).toMatchObject({ sessionId: pane.id, lines: 50 });
     dev.send({ t: 'local.read.result', requestId: ask.requestId, text: '> claude\nGotowe.' });
     expect((await screen).body).toEqual({ text: '> claude\nGotowe.' });
-    // an error from the device is shown as such
     const failing = api<{ error: { message: string } }>('GET', `/api/runners/local-sessions/${reg.device.id}/screen?sessionId=${encodeURIComponent(pane.id)}`, owner.token);
     const ask2 = await dev.next('local.read', (m) => m.requestId !== ask.requestId);
     dev.send({ t: 'local.read.result', requestId: ask2.requestId, error: 'The herdr session does not work' });
     const res = await failing;
     expect(res.status).toBe(400);
     expect(res.body.error.message).toContain('The herdr session does not work');
-    // unknown session ids never reach the device
     expect((await api('GET', `/api/runners/local-sessions/${reg.device.id}/screen?sessionId=herdr:default:w9:p9`, owner.token)).status).toBe(404);
 
-    // going offline clears the list
     await dev.close();
     const after = await waitFor(async () => {
       const r = (await api<LocalSessionsResponse>('GET', '/api/runners/local-sessions', owner.token)).body.devices.find((d) => d.deviceId === reg.device.id);
@@ -155,7 +144,6 @@ describe('herdr integration (local sessions)', () => {
 
   it('PLQ-543: keeps the switches per tool in `integrations`, and the older `herdr` field still works', async () => {
     const reg = await register();
-    // every known tool is present, a tool not switched on is off (PLQ-544 added Orca)
     expect(reg.device.integrations).toEqual({ herdr: { export: false, import: false }, orca: { export: false, import: false }, rex: { export: false, import: false } });
     const dev = new Device2();
     await dev.connect(reg.token);
@@ -166,11 +154,9 @@ describe('herdr integration (local sessions)', () => {
     expect(patched.status).toBe(200);
     expect(patched.body.device.integrations).toEqual({ herdr: { export: true, import: false }, orca: { export: false, import: false }, rex: { export: false, import: false } });
     expect(patched.body.device.herdr).toEqual({ export: true, import: false });
-    // devices older than PLQ-543 read `herdr`, newer ones `integrations`: both say the same
     const pushed = await dev.next('device.settings', (m) => m.herdr.export);
     expect(pushed.integrations.herdr).toEqual(pushed.herdr);
 
-    // `integrations` wins over `herdr` for the same tool
     const both = await api<{ device: Device }>('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, {
       herdr: { export: false, import: false },
       integrations: { herdr: { export: false, import: true } },
@@ -198,7 +184,6 @@ describe('herdr integration (local sessions)', () => {
     });
     expect(list.sessions[0]).toEqual(pane);
     expect(list.sessions[1]).toMatchObject({ workspace: 'default', herdrSession: 'default' });
-    // a session with neither is dropped with the whole message (an invalid message)
     dev.send({ t: 'local.sessions', source: 'herdr', available: true, sessions: [{ ...old, herdrSession: undefined }], error: null });
     dev.send({ t: 'local.sessions', source: 'orca', available: true, sessions: [], error: null });
     await new Promise((r) => setTimeout(r, 200));

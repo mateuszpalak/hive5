@@ -7,7 +7,6 @@ import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
 
-/** `workflow_approval` system post (approval DM of a gate): its run, node and gate approval ids. */
 export function gateRefOf(m: Pick<ChatMessageSlotProps, 'author' | 'metadata'>): { runId: string; nodeId: string; approvalId: string } | null {
   const md = m.metadata;
   if (m.author.kind !== 'system' || md['kind'] !== 'workflow_approval') return null;
@@ -17,11 +16,6 @@ export function gateRefOf(m: Pick<ChatMessageSlotProps, 'author' | 'metadata'>):
   return typeof runId === 'string' && typeof nodeId === 'string' && typeof approvalId === 'string' ? { runId, nodeId, approvalId } : null;
 }
 
-/**
- * Slot `chat.message.after`: a workflow gate posted into the chat gets a summary card only. Gates
- * are decided on their run page, where the rules, checklist and other approvers are visible
- * (same rule as the Dashboard and the Inbox), hence "Open and decide", never buttons here.
- */
 export function ChatGateCard(props: ChatMessageSlotProps) {
   const ref = gateRefOf(props);
   if (!ref) return null;

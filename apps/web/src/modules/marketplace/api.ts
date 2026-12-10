@@ -4,7 +4,6 @@ import type { InstallationSettings, InstallationView, InstallResult, OrgItemEdit
 
 const BASE = '/api/marketplace';
 
-// catalog reads live in the shell (shared with the agents module); the old names stay for this module
 export { catalogKeys as mkKeys, useCatalogItem as useItem, useCatalogItems as useItems } from '@/shell';
 
 export function usePlan(kind: string, slug: string, version: string | undefined, enabled: boolean) {
@@ -25,10 +24,8 @@ export function useInstallations() {
   });
 }
 
-/** Number of installed items with a newer catalog version (nav badge). */
 export function useUpdatesCount(): number {
   const { org } = useSession();
-  // D74: every member may update, so every member sees the count
   const q = useQuery({
     queryKey: mkKeys.updates(org.id),
     queryFn: () => api.get<{ updates: InstallationView[] }>(`${BASE}/updates`).then((r) => r.updates),

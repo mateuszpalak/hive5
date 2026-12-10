@@ -109,7 +109,6 @@ describe('WorkflowDraftPage', () => {
     renderPage();
     expect(screen.getByText('Niezapisany szkic')).toBeTruthy();
     expect(screen.getByTestId('draft-panel').textContent).toContain('A bug is fixed and approved.');
-    // no version history, runs or run button for something that is not saved yet
     expect(screen.queryByRole('button', { name: 'Uruchom' })).toBeNull();
     await act(async () => {
       await new Promise((r) => setTimeout(r, 700));
@@ -152,7 +151,6 @@ describe('WorkflowDraftPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
     });
-    // gate changes are listed once more; nothing is saved until "Save anyway"
     expect(screen.getByText('Zapisać ze zmienionymi bramkami akceptacji?')).toBeTruthy();
     expect(calls.some((c) => c.url === '/api/workflows' && c.method === 'POST')).toBe(false);
     await act(async () => {
@@ -160,7 +158,6 @@ describe('WorkflowDraftPage', () => {
     });
     await vi.waitFor(() => expect(calls.some((c) => c.url === '/api/workflows' && c.method === 'POST')).toBe(true));
     const created = calls.find((c) => c.url === '/api/workflows' && c.method === 'POST')!.body as { graph: WorkflowGraph };
-    // the node that stayed keeps its place on the canvas; the config is the refined one
     const gate = created.graph.nodes.find((n) => n.id === 'gate')!;
     expect(gate.position).toEqual({ x: 0, y: 130 });
     expect(gate.config).toEqual({ approvers: ['org_admins'] });

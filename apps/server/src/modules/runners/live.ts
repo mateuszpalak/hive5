@@ -12,12 +12,9 @@ import {
 import { HttpError, notFound, sm } from '../../sdk.ts';
 import type { LiveEvent, RunnerHub } from './hub.ts';
 
-/** open views per person (every tab and device together) */
 const MAX_VIEWS_PER_USER = 4;
-/** typing relayed per view: at most this many bytes per second (the device has its own limit) */
 const MAX_INPUT_BYTES_PER_SECOND = 64 * 1024;
 
-/** the tools with a live view: herdr (PLQ-470), Rex (PLQ-547) and Orca (PLQ-545) */
 export const LIVE_SOURCES = ['herdr', 'rex', 'orca'] as const satisfies readonly ExternalWorkspaceSource[];
 export type LiveSource = (typeof LIVE_SOURCES)[number];
 
@@ -25,9 +22,7 @@ type LiveEventType = 'runner.local_live.output' | 'runner.local_live.resized' | 
 
 export interface LiveViewsDeps {
   hub: RunnerHub;
-  /** deliver one event to the view's owner (every tab of theirs; the page filters by attach id) */
   emit: <K extends LiveEventType>(type: K, payload: HiveEventMap[K], userId: Id) => Promise<void>;
-  /** audit-log entry (never the typed text) */
   audit: (entry: { orgId: Id; userId: Id; action: string; target: Id; data: JsonObject }) => Promise<void>;
   leaseMs?: number;
 }
@@ -38,7 +33,6 @@ interface View {
   orgId: Id;
   deviceId: Id;
   sessionId: string;
-  /** the tool (audit action `runner.<source>.control_started`) */
   source: LiveSource;
   mode: LocalLiveMode;
   lease: NodeJS.Timeout;
@@ -50,12 +44,6 @@ interface View {
 
 const rateLimited = () => new HttpError(429, 'rate_limited', sm('tooFastSlowDownTyping'));
 
-/**
- * Live views of herdr (PLQ-470, D38), Rex (PLQ-547) and Orca (PLQ-545) sessions relayed through the device: who opened which one,
- * a lease the page renews (a closed tab does not keep a view open), the input path and the audit
- * of control sessions. Only the device owner opens views (checked by the route); only the view's
- * owner may type into it, resize it, subscribe to it or close it.
- */
 export class LiveViews {
   readonly #views = new Map<string, View>();
   readonly #deps: LiveViewsDeps;
@@ -76,7 +64,6 @@ export class LiveViews {
     cols: number;
     rows: number;
     keepSize?: boolean;
-    /** the session's tool (default herdr) */
     source?: LiveSource;
   }): Promise<LocalLiveAttachResponse> {
     const mine = [...this.#views.values()].filter((v) => v.userId === input.userId);
@@ -128,7 +115,6 @@ export class LiveViews {
     return v;
   }
 
-  /** what the person typed (control views only) */
   input(userId: Id, deviceId: Id, attachId: string, data: string): void {
     const v = this.#own(userId, deviceId, attachId);
     if (v.mode !== 'control') throw new HttpError(409, 'conflict', sm('viewWatchOnlyTakeControlType'));
@@ -163,7 +149,6 @@ export class LiveViews {
     await this.#end(v, 'closed', false);
   }
 
-  /** a device's import of a tool was switched off (only that tool's views end) or the device revoked (all) */
   async closeDevice(deviceId: Id, reason: LocalLiveEndReason = 'removed', source?: LiveSource): Promise<void> {
     for (const v of [...this.#views.values()]) {
       if (v.deviceId !== deviceId || (source !== undefined && v.source !== source)) continue;
@@ -172,7 +157,6 @@ export class LiveViews {
     }
   }
 
-  /** the tool of an open view (null: no such view) */
   sourceOf(attachId: string): LiveSource | null {
     return this.#views.get(attachId)?.source ?? null;
   }
@@ -208,7 +192,6 @@ export class LiveViews {
         emit(this.#deps.emit('runner.local_live.resized', { attachId: v.attachId, cols: e.cols, rows: e.rows }, v.userId));
         return;
       case 'rejected':
-        // the device's own rate limit: nothing to show besides the dropped keys
         return;
       case 'detached':
         emit(this.#end(v, e.reason, true));
@@ -229,7 +212,6 @@ export class LiveViews {
           userId: v.userId,
           action: `runner.${v.source}.control_ended`,
           target: v.deviceId,
-          // counts only: the typed text is never stored
           data: { sessionId: v.sessionId, inputs: v.inputs, bytes: v.bytes, reason },
         })
         .catch(() => {});

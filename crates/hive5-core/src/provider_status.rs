@@ -1,11 +1,3 @@
-//! Provider logins of this device (§10.9, PLQ-576, D60): the server keeps no provider login, so
-//! the device tells it whether its owner is signed in here (`device.providers`). The report only
-//! says whether runs can work on this device; it never grants anything on the server.
-//!
-//! Claude: `claude auth status --json` in the daemon user's clean environment (the same login a
-//! session or a judge job uses, §9.2). Nothing secret is read or sent: the login state, the account
-//! email and the plan name.
-
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,12 +9,9 @@ use crate::daemon::Daemon;
 use crate::isolation;
 use crate::util::truncate_chars;
 
-/// how long `claude auth status` may take
 const STATUS_TIMEOUT: Duration = Duration::from_secs(20);
-/// how often a connected device repeats its report (a login may change while it stays online)
 pub const REPORT_EVERY: Duration = Duration::from_secs(15 * 60);
 
-/// One provider's entry of `device.providers` from the output of `claude auth status --json`.
 pub fn parse_claude_status(raw: &str) -> Value {
     let Ok(v) = serde_json::from_str::<Value>(raw.trim()) else {
         return json!({"id": "claude", "loggedIn": null, "error": "Unexpected answer of claude auth status"});
@@ -38,8 +27,6 @@ pub fn parse_claude_status(raw: &str) -> Value {
     out
 }
 
-/// The `claude` entry of this device's report; `None` where it means nothing (a root daemon
-/// serves other uids and has no login of its own, §9.3).
 pub async fn claude(d: &Arc<Daemon>) -> Option<Value> {
     #[cfg(unix)]
     if nix::unistd::geteuid().is_root() {
@@ -70,7 +57,6 @@ pub async fn claude(d: &Arc<Daemon>) -> Option<Value> {
     })
 }
 
-/// The whole `device.providers` message (no message when there is nothing to say).
 pub async fn report(d: &Arc<Daemon>) -> Option<Value> {
     let claude = claude(d).await?;
     Some(json!({"t": "device.providers", "providers": [claude]}))

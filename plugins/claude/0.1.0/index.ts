@@ -21,16 +21,13 @@ export const CLAUDE_MODELS = [
 export interface ClaudeProviderDeps {
   query?: QueryFn;
   launcher?: LoginLauncher;
-  /** path of the claude CLI (default: resolved from PATH etc.) */
   bin?: () => string;
-  /** override the usage reader (tests) */
   readUsage?: (ctx: ProviderUserContext, bin: string) => Promise<ProviderLimitWindow[]>;
   loginTimeouts?: { promptTimeoutMs?: number; exitTimeoutMs?: number; loginTtlMs?: number };
   loginEnv?: Record<string, string>;
   now?: () => number;
 }
 
-/** Wait forever (until aborted) - keeps a streaming-input query open while we issue control requests. */
 async function* idleInput(signal: AbortSignal): AsyncIterable<never> {
   await new Promise<void>((resolve) => {
     if (signal.aborted) resolve();
@@ -38,7 +35,6 @@ async function* idleInput(signal: AbortSignal): AsyncIterable<never> {
   });
 }
 
-/** Read plan limits through the Agent SDK usage control request (spawns a short-lived CLI). */
 export function sdkUsageReader(query: QueryFn, timeoutMs = 30_000) {
   return async (ctx: ProviderUserContext, bin: string): Promise<ProviderLimitWindow[]> => {
     const abort = new AbortController();
@@ -69,7 +65,6 @@ export function sdkUsageReader(query: QueryFn, timeoutMs = 30_000) {
       try {
         q.close();
       } catch {
-        /* ignore */
       }
     }
   };

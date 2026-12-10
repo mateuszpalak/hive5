@@ -5,7 +5,6 @@ vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n'
 const { endText, sessionName, STATUS_WORD } = await import('./herdr-live');
 const { PairingCancelled } = await import('./pairing');
 
-// PLQ-478: the runners module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('runners in English', () => {

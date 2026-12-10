@@ -13,17 +13,11 @@ import { useChannelSummary, useDirectory, useLookup } from './hooks';
 import { parsePermalink, type ChatPermalink } from './permalink';
 import { chatMessages } from './messages';
 
-/**
- * Idea U4. Chat's part of the Notice Island: the author's face, a quick reply that posts into
- * the same conversation (its DM tab `?c=` and thread), and choice cards (#36) answered in place.
- */
-
 function chatTarget(notice: IslandNotice): ChatPermalink | null {
   if (!notice.link || typeof window === 'undefined') return null;
   return parsePermalink(notice.link, window.location.origin);
 }
 
-/** `/chat/<channel>?c=…&thread=…&message=…`: the same shape the server puts in notifications */
 export function chatMessageLink(m: Pick<Message, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
   const q = new URLSearchParams();
   if (m.conversationId) q.set('c', m.conversationId);
@@ -55,7 +49,6 @@ function AuthorAvatar({ messageId }: { messageId: Id }) {
   const agent = m.author.kind === 'agent' ? dir?.agents.find((a) => a.id === m.author.id) : undefined;
   const person = m.author.kind === 'user' ? dir?.users.find((u) => u.id === m.author.id) : undefined;
   if (!agent && !person) return null;
-  // F11: the person's status / the agent's `set_status` line rides on the face (emoji, full text in the tooltip)
   const status = agent ? agentStatus(agent) : personStatus(person);
   return (
     <span className="relative grid">
@@ -80,7 +73,6 @@ function ChatActions({ notice, target, onResolved }: { notice: IslandNotice; tar
   const choices = m ? cardChoices(m) : null;
   const openChoice = choices && choiceLock(choices, user.id, canWrite) === null ? choices : null;
 
-  // a choice card waits for my answer: it is a decision now (no auto-dismiss)
   useEffect(() => {
     if (openChoice && !notice.sticky) noticeIsland.update(notice.key, { kind: 'choice', sticky: true });
   }, [openChoice, notice.key, notice.sticky]);
@@ -92,13 +84,11 @@ function ChatActions({ notice, target, onResolved }: { notice: IslandNotice; tar
       </div>
     );
   }
-  // nobody to answer: a Hive5 system post (e.g. "Request to execute" mirrored into the DM)
   if (!canWrite || m?.author.kind === 'system') return null;
   const who = m ? lookup.actorName(m.author) : null;
   return <QuickReply target={target} who={who} onSent={onResolved} />;
 }
 
-/** One-line reply that grows; Enter sends, Shift+Enter breaks the line, Esc collapses the island. */
 function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: string | null; onSent: () => void }) {
   const qc = useQueryClient();
   const id = useId();
@@ -172,11 +162,6 @@ function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: strin
   );
 }
 
-/**
- * A choice card / decision request addressed to me lands in a conversation I'm not looking at: the
- * island asks for the answer. The server also sends it as an `approval` notification (the waiting
- * sound, PLQ-432); both use the key `chat:<message>`, so the island shows it once.
- */
 export function ChoiceNoticeWatcher() {
   const { user } = useSession();
   const lookup = useLookup();
@@ -202,10 +187,6 @@ export function ChoiceNoticeWatcher() {
   return null;
 }
 
-/**
- * PLQ-432: a choice card / decision request in the Inbox and on the Dashboard (`dashboard.decision`, kind
- * `choice`): the same card, answered in place.
- */
 export function ChoiceDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
   const messageId = decision.kind === 'choice' ? (decision.ref['messageId'] ?? null) : null;
   const lookup = useLookup();

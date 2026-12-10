@@ -9,10 +9,6 @@ import { sandboxMessages } from './sandbox.messages';
 
 const { t } = sandboxMessages;
 
-/**
- * PLQ-554 (D53): a device's sandbox in its row: a chip for the state (warning, never amber: nothing
- * waits for a person), one line of explanation and, for the owner, the settings.
- */
 export function DeviceSandboxSummary({ device, mine }: { device: Device; mine: boolean }) {
   const [open, setOpen] = useState(false);
   const { state, reason } = deviceSandboxState(device);
@@ -75,7 +71,6 @@ function problemText(p: NewPathProblem): string {
   return p === 'limit' ? t('problem.limit', { max: MAX_DEVICE_SANDBOX_PATHS }) : sandboxMessages.tKey(PROBLEM_KEY[p]);
 }
 
-/** The owner's sandbox settings of one device: the switch and the extra paths. */
 export function SandboxDialog({ device, onClose }: { device: Device; onClose: () => void }) {
   const initial = device.sandbox ?? DEFAULT_DEVICE_SANDBOX;
   const [enabled, setEnabled] = useState(initial.enabled);

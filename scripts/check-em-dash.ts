@@ -1,20 +1,7 @@
-/**
- * Fails when a tracked (or new, not ignored) text file contains an em dash (U+2014), PLQ-475.
- * Write a colon, comma, period with a new sentence, parentheses or a plain hyphen instead.
- *
- *   node scripts/check-em-dash.ts          # part of `npm run check` and the CI lint job
- *
- * Exceptions, both immutable history that must not be edited:
- * - applied SQL migrations listed in APPLIED_MIGRATIONS (a new migration must not use it);
- * - published plugin and catalog versions (`plugins/<slug>/<semver>/`,
- *   `catalog/<kind>/<slug>/<semver>/`) other than the latest version of each item. The latest
- *   version must be clean, so a release with an em dash fails here.
- * Binary files (any NUL byte) are skipped.
- */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const EM_DASH = String.fromCodePoint(0x2014); // not written literally, or this file would match
+const EM_DASH = String.fromCodePoint(0x2014);
 
 const APPLIED_MIGRATIONS = new Set([
   'apps/server/src/modules/agents/migrations/205_agents_safeguards.sql',
@@ -33,7 +20,6 @@ const APPLIED_MIGRATIONS = new Set([
   'apps/server/src/modules/workflows/migrations/504_workflows_provenance.sql',
 ]);
 
-/** `plugins/<slug>/<semver>/…` or `catalog/<kind>/<slug>/<semver>/…` → item key and version */
 const VERSIONED = /^((?:plugins\/[^/]+)|(?:catalog\/[^/]+\/[^/]+))\/(\d+)\.(\d+)\.(\d+)\//;
 
 type Version = [number, number, number];
@@ -75,7 +61,7 @@ for (const path of files) {
   try {
     buf = readFileSync(path);
   } catch {
-    continue; // deleted in the working tree
+    continue;
   }
   if (buf.includes(0)) continue;
   const text = buf.toString('utf8');

@@ -16,17 +16,14 @@ const TEMPLATE_ICONS: Record<TemplateId, typeof Bug> = { digest: Newspaper, sent
 
 type Filter = AutomationsFilter;
 
-/** /automations: list of the org's automations with status, toggles and quick-start templates. */
 export function AutomationsPage() {
   const { project, projects, user, hasRole } = useSession();
   const automations = useAutomations();
   const options = useOptions();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  // the view is in the URL (`?filter=`): a tab of the screen (D59)
   const search = useSearch({ strict: false }) as { filter?: Filter };
   const filter: Filter = search.filter ?? 'all';
-  // PLQ-609: the current project (an automation without a project belongs to every project), all projects or no project
   const scope = useProjectScope();
 
   const visible = useMemo(() => {
@@ -37,7 +34,6 @@ export function AutomationsPage() {
       .filter((a) => !q || a.name.toLowerCase().includes(q) || a.description.toLowerCase().includes(q));
   }, [automations.data, scope, filter, query]);
 
-  // the same project scope as the list
   const failing = (automations.data ?? []).filter((a) => scope.matches(a.projectId, { withUnscoped: true }) && a.lastStatus === 'failed').length;
   const member = (id: string) => options.data?.members.find((m) => m.id === id);
 
@@ -139,7 +135,6 @@ export function AutomationRow({
   automation: AutomationDef;
   triggerLabel: string;
   projectName: string | undefined;
-  /** PLQ-633: the owner's name and photo (the Google avatar), not just initials */
   owner: { name: string; avatarUrl: string | null } | undefined;
   canEdit: boolean;
 }) {
@@ -150,8 +145,6 @@ export function AutomationRow({
       {a.lastRunAt ? `${a.lastStatus ? RUN_STATUS[a.lastStatus].label : ''} · ${timeAgo(a.lastRunAt)}` : tr('notRunYet')}
     </span>
   );
-  // a row of the grouped list (D69, like a code editor's Automations): the trigger in a quiet tile, the name and
-  // the trigger on the left, the last run, the owner and the switch on the right; the whole row opens it
   return (
     <ListRow
       to="/automations/$automationId"
@@ -178,7 +171,6 @@ export function AutomationRow({
               <NextRun iso={a.nextRunAt} />
             </span>
           )}
-          {/* on a phone the last run stays on the second line; from sm up it sits on the right */}
           <span className="inline-flex shrink-0 items-center gap-1 sm:hidden">
             <RunStatusIcon status={a.lastStatus} className="size-3" />
             {a.lastRunAt ? timeAgo(a.lastRunAt) : tr('notRunYet')}
@@ -206,7 +198,6 @@ export function AutomationRow({
               }
             />
           ) : (
-            // someone who may not change it sees the state as a chip, not a dead switch
             <Badge tone={a.enabled ? 'success' : 'neutral'}>{a.enabled ? tr('on') : tr('off')}</Badge>
           )}
         </>
@@ -216,7 +207,6 @@ export function AutomationRow({
 }
 
 function Templates({ compact }: { compact?: boolean }) {
-  // the quick-start templates: a short grouped list (D69); each row opens the editor with the template
   return (
     <ListGroup label={tr('templates')} className="pt-2">
       {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {

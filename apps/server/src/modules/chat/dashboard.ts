@@ -1,10 +1,6 @@
 import type { DashboardContributor, DashboardDecision, Id } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable, type ServerMessage } from '../../sdk.ts';
 
-/**
- * Dashboard contribution of the chat module (PLAN §14): mentions of the person and direct
- * messages from people that the person has not answered yet (last 7 days).
- */
 export function chatDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'chat',
@@ -36,9 +32,7 @@ export function chatDashboard(db: Queryable): DashboardContributor {
          ORDER BY m.created_at DESC LIMIT 60`,
         [q.orgId, q.userId, q.projectId] as never[],
       );
-      // one entry per DM conversation (its latest message), every mention separately
       const seenDm = new Set<Id>();
-      // PLQ-490 (D42): in the viewer's language
       const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       const decisions: DashboardDecision[] = [];
       for (const r of rows) {

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { ServiceRegistry } from '../../../sdk.ts';
 import { buildHiveTools } from '../tools.ts';
 
-// PLQ-641 (D86): a run in an org where workflows are turned off is not given the workflow tools.
 describe('agent tools of modules turned off', () => {
   const build = (modulesOff?: string[]) =>
     buildHiveTools({
@@ -23,7 +22,6 @@ describe('agent tools of modules turned off', () => {
     const off = build(['workflows']);
     expect(off).not.toContain('workflow_gate_decide');
     expect(off).toEqual(all.filter((n) => n !== 'workflow_gate_decide'));
-    // other modules turned off do not touch it
     expect(build(['team', 'automations'])).toEqual(all);
   });
 });

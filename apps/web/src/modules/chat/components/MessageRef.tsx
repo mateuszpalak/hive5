@@ -26,7 +26,6 @@ function placeLabel(channel: ChannelSummary, me: string, lookup: NameLookup): st
   return isDirect(channel) ? channelTitle(channel, me, lookup) : `#${channel.name}`;
 }
 
-/** No access, deleted or unknown: says so without showing anything of the message. */
 function Unavailable({ label }: { label: string }) {
   return (
     <span className={cn(pill, 'text-muted')} data-permalink="unavailable">
@@ -36,10 +35,6 @@ function Unavailable({ label }: { label: string }) {
   );
 }
 
-/**
- * U9: a pasted link to a Hive5 message (or DM tab) as a compact pill: author, snippet, where.
- * Content comes from the API with the viewer's permissions: no access means "Message unavailable".
- */
 export function MessageRef({ link }: { link: ChatPermalink }) {
   return link.messageId ? <MessagePill link={link} /> : <ConversationPill link={link} />;
 }
@@ -70,7 +65,6 @@ function MessagePill({ link }: { link: ChatPermalink }) {
   const directory = useDirectory().data;
   const message = useQuery({ queryKey: ['chat', 'message-ref', link.messageId], queryFn: () => chatApi.message(link.messageId!), retry: false, staleTime: 60_000 });
   const listed = useChannelSummary(link.channelId);
-  // a public channel I have not joined is not in my list
   const details = useQuery({
     queryKey: chatKeys.channel(link.channelId),
     queryFn: () => chatApi.channel(link.channelId),
@@ -112,7 +106,6 @@ function MessagePill({ link }: { link: ChatPermalink }) {
   );
 }
 
-/** `?c=`: a tab of a private conversation (only its members see it). */
 function ConversationPill({ link }: { link: ChatPermalink }) {
   const { user } = useSession();
   const lookup = useLookup();

@@ -85,7 +85,6 @@ describe('mapping', () => {
     expect(stateForStatus(STATES, 'in_review', 'W przeglądzie')?.id).toBe('s-review');
     expect(stateForStatus(STATES, 'done', 'Gotowe')?.id).toBe('s-done');
     expect(stateForStatus(STATES, 'backlog', 'Backlog')?.id).toBe('s-backlog');
-    // custom column matched by name, explicit mapping wins
     expect(stateForStatus(STATES, 'qa', 'Canceled')?.id).toBe('s-cancel');
     expect(stateForStatus(STATES, 'qa', 'QA', 'In Review => qa')?.id).toBe('s-review');
     expect(stateForStatus(STATES, 'unknown', 'Nieznana')).toBeNull();

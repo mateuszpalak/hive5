@@ -12,7 +12,6 @@ describe('resolveAgentAvatar', () => {
 
   it('gives catalog agents their own plush mascot', () => {
     expect(resolveAgentAvatar('🔍', 'code-reviewer')).toEqual({ image: '/mascots/code-reviewer.webp', emoji: null, mascot: 'code-reviewer' });
-    // lists without a slug still match by the catalog emoji (variation selector or not)
     expect(resolveAgentAvatar('🛠', null)).toEqual({ image: '/mascots/implementer.webp', emoji: null, mascot: 'implementer' });
     expect(resolveAgentAvatar(null, 'team-digest')).toEqual({ image: '/mascots/team-digest.webp', emoji: null, mascot: 'team-digest' });
   });
@@ -41,11 +40,9 @@ describe('resolveAgentAvatar', () => {
     const first = resolveAgentAvatar(null, 'my-agent', 'my-agent');
     expect(first.image).toMatch(/^\/mascots\/default-[1-6]\.webp$/);
     expect(resolveAgentAvatar('  ', 'my-agent', 'my-agent')).toEqual(first);
-    // spread over the variants, each file on disk
     const seen = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'pisarka', 'skryba'].map((s) => defaultMascotFor(s)));
     expect(seen.size).toBeGreaterThan(3);
     for (let i = 1; i <= DEFAULT_MASCOT_VARIANTS; i++) expect(existsSync(join(dir, `default-${i}.webp`))).toBe(true);
-    // a chosen emoji, an uploaded image and catalog art win over the default
     expect(resolveAgentAvatar('🦊', null, 'x').image).toBeNull();
     expect(resolveAgentAvatar('https://x.test/a.png', null, 'x').image).toBe('https://x.test/a.png');
     expect(resolveAgentAvatar(null, 'team-digest', 'team-digest').image).toBe('/mascots/team-digest.webp');
@@ -91,7 +88,7 @@ describe('celebrate', () => {
     const layer = document.querySelector<HTMLElement>('[data-celebrate]');
     expect(layer?.style.pointerEvents).toBe('none');
     expect(layer?.getAttribute('aria-hidden')).toBe('true');
-    expect(celebrate()).toBe(false); // cooldown keeps it rare
+    expect(celebrate()).toBe(false);
   });
 
   it('stays still under prefers-reduced-motion', () => {

@@ -8,7 +8,6 @@ import { chatDialogMessages } from './messages';
 
 const { t: tr } = chatDialogMessages;
 
-/** channel members are people and Hive5 agents (remote A2A agents are only mentioned) */
 type MemberCandidate = MentionCandidate & { kind: 'user' | 'agent' };
 
 function Row({ c, selected, onToggle, disabled }: { c: MemberCandidate; selected: boolean; onToggle: () => void; disabled?: boolean }) {
@@ -37,7 +36,6 @@ function Row({ c, selected, onToggle, disabled }: { c: MemberCandidate; selected
   );
 }
 
-/** Searchable multi-select of people and agents. */
 export function MemberPicker({
   candidates,
   value,

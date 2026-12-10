@@ -19,21 +19,11 @@ function parts(iso: string, timeZone: string): { date: string; time: string } {
 }
 
 export interface TranscriptOptions {
-  /** display name for an author key "user:<id>" / "agent:<id>" / "system" */
   nameOf: (author: Message['author']) => string;
   channelName?: string;
   timeZone?: string;
 }
 
-/**
- * Render messages as a compact markdown transcript readable by humans and agents:
- *
- *   **Ala** (12:01): content
- *   **Code Reviewer** [agent] (12:02): reply
- *
- * The date is included on the first message and whenever it changes. Deleted messages are
- * skipped; multi-line bodies are indented so the structure survives.
- */
 export function renderTranscript(messages: Message[], opts: TranscriptOptions): string {
   const tz = opts.timeZone ?? TRANSCRIPT_TIME_ZONE;
   const lines: string[] = [];
@@ -60,7 +50,6 @@ export function renderTranscript(messages: Message[], opts: TranscriptOptions): 
   return lines.join('\n');
 }
 
-/** First non-empty line, trimmed to `max` characters: default title for tasks/notes. */
 export function suggestTitle(body: string, max = 80): string {
   const line =
     stripMentionMarkup(body)

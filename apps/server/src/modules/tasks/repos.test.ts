@@ -9,8 +9,6 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { createTestDatabase, dropDatabase } from '../../../test/test-db.ts';
 import type { TaskActivity, TaskBoard } from './types.ts';
 
-/** PLQ-453 (D36): the task's repository and the board's default repositories. */
-
 describe('task repositories migration (406)', () => {
   let url: string;
   let db: Db;
@@ -142,7 +140,6 @@ describe('task repositories API', () => {
     const cleared = await api('PATCH', `/projects/${projectId}/boards/${main.id}`, { defaultRepoIds: [] });
     expect((cleared.json() as { board: TaskBoard }).board.defaultRepoIds).toEqual([]);
 
-    // a deleted repository stays in the stored list; echoing it back still lets a person edit the list
     const gone = await addRepo(projectId, 'gone');
     expect((await api('PATCH', `/projects/${projectId}/boards/${main.id}`, { defaultRepoIds: [gone.id] })).statusCode).toBe(200);
     const del = await t.app.inject({ method: 'DELETE', url: `/api/projects/${projectId}/repos/${gone.id}`, headers: t.bearer(owner.token) });

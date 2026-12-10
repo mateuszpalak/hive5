@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { WebModule } from '../module-api';
-// Static on purpose (PLQ-535): loading every real web module transforms most of the app. As a
-// dynamic import inside the test body that cost counted against the 5 s test timeout and timed out
-// under CPU load; as a top-level import it is part of the file's import phase, which has no
-// per-test timeout. `registerModuleSlots` replaces the registry, so the import's own registration
-// does not leak into the other tests.
 import { webModules } from '../app/modules';
 import { ModuleSlot, moduleMenuItems, registerModuleSlots, slotEntries } from './slots';
 

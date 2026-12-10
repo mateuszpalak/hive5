@@ -128,7 +128,6 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
       );
     case 'error':
       return (
-        // D15: an error is a chip and text, not a red band
         <p className="flex items-start gap-2 text-sm text-fg">
           <Badge tone="danger" className="mt-px shrink-0">
             {t('error')}
@@ -146,10 +145,6 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
   }
 }
 
-/**
- * PLQ-429: "Result review" is a third view when the run produced a result version; PLQ-431:
- * "File changes" (the live worktree) when the run works in a git worktree on the server.
- */
 type RunView = 'activity' | 'raw' | 'review' | 'changes';
 const REVIEW_HASH = '#przeglad';
 const CHANGES_HASH = '#zmiany';
@@ -184,13 +179,11 @@ export function RunPage() {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const qc = useQueryClient();
-  // PLQ-607: the steps and the result review of a run only for its participants (a private view has none to fetch)
   const participant = query.data !== undefined && !query.data.run.privateView;
   const activity = useRunActivity(runId, participant);
   const review = useRunPageReview(runId, participant);
   const [liveRows, setLiveRows] = useState<ReadonlyMap<string, AgentActivityRow>>(new Map());
   const [view, setView] = useState<RunView>(initialView);
-  // a link to #przeglad / #zmiany of the run already on screen switches the view
   const hash = useLocation({ select: (l) => l.hash });
   useEffect(() => {
     const v = viewOfHash(hash);
@@ -200,9 +193,7 @@ export function RunPage() {
     setView(v);
     try {
       if (v === 'activity' || v === 'raw') localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      /* per-viewer convenience only */
-    }
+    } catch {}
   };
 
   useWsTopic(`agent.run:${runId}`);
@@ -212,7 +203,6 @@ export function RunPage() {
     if (p.event.type === 'done' || p.event.type === 'approval_request' || p.event.type === 'status') void query.refetch();
     if (p.event.type === 'done') void qc.invalidateQueries({ queryKey: agentKeys.runUsage(runId) });
   });
-  // PLAN §15.1 p.13: rows are created and then updated in place by id
   useWsEvent('agent.activity.row', (p) => {
     if (p.runId !== runId) return;
     setLiveRows((m) => new Map(m).set(p.row.id, p.row));
@@ -225,7 +215,6 @@ export function RunPage() {
     if (p.approval.runId === runId) void query.refetch();
   });
 
-  // drop live events that the refetched transcript now contains
   useEffect(() => {
     if (query.isFetching) markRef.current = liveRef.current.length;
   }, [query.isFetching]);
@@ -268,7 +257,6 @@ export function RunPage() {
   if (query.error || !data) return <EmptyState className="h-full" title={t('page.notFound')} description={(query.error as Error | null)?.message} />;
 
   const { run, agent } = data;
-  // the executor of a handed-off run may stop work on their account too (PLAN §5a)
   const canCancel = active && (run.actingUserId === user.id || run.executorUserId === user.id || hasRole('admin'));
   if (run.privateView)
     return (
@@ -300,7 +288,6 @@ export function RunPage() {
   const showChanges = view === 'changes' && data.worktree === true;
   const wideView = showReview || showChanges;
 
-  // the header, the notices under it and the column share one width and left edge (docs/DESIGN.md "Page header")
   const column = cn('mx-auto w-full px-4 sm:px-6', wideView ? 'max-w-6xl' : 'max-w-3xl');
 
   return (
@@ -318,11 +305,8 @@ export function RunPage() {
         }
         actions={
           <>
-            {/* PLQ-430: the run's autonomy level and where it comes from; its person (or an admin) changes it for this run */}
             {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} />}
-            {/* PLQ-615 (D66 a2): share the run with a person or a channel */}
             <RunShareButton run={run} />
-            {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
             {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
               <HandoffButton
                 target={{ kind: 'run', id: run.id, title: runTitle(run, 80) }}
@@ -345,9 +329,7 @@ export function RunPage() {
         }
       >
         <RunStatusBadge status={status} />
-        {/* PLQ-561 (D57): "Decide and report": the agent picks its recommended option and reports it */}
         <DecidesAloneChip runId={run.id} />
-        {/* where it runs, who started it and who pays */}
         <RunWhereBadge run={run} />
         {run.provenance && <span className="truncate">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</span>}
         {run.payer && (
@@ -372,7 +354,6 @@ export function RunPage() {
           agentId={run.agentId}
         />
       )}
-      {/* PLQ-577 (D60, a1): no device of the payer could run it; the payer without any device sees how to add one */}
       {status === 'failed' && run.actingUserId === user.id && payerBlockReason(run.error) === 'no_runner' && (
         <div className={cn(column, 'pb-3')}>
           <DeviceWaitNotice state="blocked" noDevice data-testid="run-no-device">
@@ -380,9 +361,7 @@ export function RunPage() {
           </DeviceWaitNotice>
         </div>
       )}
-      {/* F7: the run stopped at 95 % of its payer's limit and waits for a decision */}
       {status === 'blocked' && data.approvals.length === 0 && <RunLimitPause runId={run.id} blocked className={cn(column, 'pb-3')} />}
-      {/* D15 / D70: the waiting decisions as quiet cards with their "Waiting for you" chip, no amber band */}
       {status === 'blocked' && data.approvals.length > 0 && (
         <div role="alert" className={cn(column, 'space-y-2 pb-3')}>
           <p className="flex items-center gap-2 text-sm font-medium">
@@ -413,13 +392,9 @@ export function RunPage() {
           <RunNetworkNote network={run.network} unattended={run.context['runnerStart'] === 'unattended'} />
           <RunSandboxNote run={run} notices={sandboxNotices(transcript.items.flatMap((i) => (i.kind === 'thinking' ? [i.text] : [])))} />
           <RunUsageSummary runId={run.id} />
-          {/* PLQ-433: the plan waiting for approval, and the record of every version */}
           <RunPlans runId={run.id} planFirst={run.planPhase != null} />
-          {/* PLQ-561 part 8: tool calls refused while nobody was available, with "Approve and finish" */}
           <RunToolRefusals runId={run.id} runActive={active} />
-          {/* PLQ-561 (D57): the choices the agent made on its own, to keep or change */}
           {!wideView && <RunDecisions runId={run.id} />}
-          {/* PLQ-542 (D52): a code review run: its models and findings, ranked */}
           {!wideView && <RunCodeReview run={{ ...run, status }} />}
           {review && !wideView && <RunReviewSummary review={review} onOpen={() => changeView('review')} />}
           <Tabs<RunView>
@@ -445,7 +420,6 @@ export function RunPage() {
             {view !== 'raw' ? (
               <>
                 <ActivityView rows={rows} loading={activity.isLoading} />
-                {/* the answer and pending decisions stay visible in the readable view */}
                 {transcript.items
                   .filter((item) => (item.kind === 'text' && (item.streaming || item.key === lastTextKey)) || (item.kind === 'approval' && pending.has(item.requestId)) || item.kind === 'done')
                   .map((item) => (
@@ -466,18 +440,11 @@ export function RunPage() {
         </div>
       </div>
       {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} />}
-      {/* PLQ-613 (D67): after the end, "Add an instruction" where the correction field was */}
       <RunContinueBox run={run} status={status} className={column} />
     </div>
   );
 }
 
-/**
- * The run page's header, the page header pattern (docs/DESIGN.md "Page header") with the agent's
- * live avatar as its mascot moment, like the agent page: back, avatar, the agent's name with one
- * muted line, the actions on the right; under it one row of chips (status, where it runs) and meta.
- * Flat on the content plane: no band, no fill, no bottom border. `className` sets the column.
- */
 function RunHeader({
   className,
   onBack,
@@ -517,11 +484,6 @@ function RunHeader({
   );
 }
 
-/**
- * PLQ-607 (D66 d1): the run page of someone who is not a participant of the run: who
- * worked, when, how long and the status; admins and the agent's owner also the error, usage and
- * cost. No prompt, steps, result or decisions.
- */
 function PrivateRun({ run, agent, status, active, onBack, stop }: { run: AgentRunDetails; agent: AgentDetails | null; status: RunStatus; active: boolean; onBack: () => void; stop: ReactNode }) {
   const usageView = run.privateView === 'usage';
   return (
@@ -561,11 +523,6 @@ function PrivateRun({ run, agent, status, active, onBack, stop }: { run: AgentRu
   );
 }
 
-/**
- * PLAN §4a, D60 (PLQ-573, a1): the run waits for one of its payer's devices until `waitUntil`, then
- * it is blocked. "Hand off…" is offered right away; "Move to the server" only in the transitional
- * server mode.
- */
 function WaitingForRunner({
   runId,
   runner,
@@ -598,7 +555,6 @@ function WaitingForRunner({
       },
     );
   return (
-    // PLQ-577 (D60, a1): the same notice as chat, workflow steps and automations, with the countdown
     <div className={cn(className, 'pb-3')}>
       <DeviceWaitNotice
         state="waiting"

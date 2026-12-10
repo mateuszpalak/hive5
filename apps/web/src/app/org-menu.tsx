@@ -3,11 +3,6 @@ import type { OrgWithRole } from '@hive/contracts';
 import type { MenuItem } from '@/ui';
 import { shellMessages } from './messages';
 
-/**
- * PLQ-632: the organization part of a menu (the account menu and the top bar's org picker). With
- * one organization it is just its name; with more, every org is an item and the current one has a
- * check. Choosing the current org again does nothing.
- */
 export function orgMenuItems(orgs: readonly OrgWithRole[], current: OrgWithRole, setOrg: (orgId: string) => void): MenuItem[] {
   const { t } = shellMessages;
   if (orgs.length <= 1) {

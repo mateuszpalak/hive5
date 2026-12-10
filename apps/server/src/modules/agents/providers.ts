@@ -17,7 +17,6 @@ import type { ModuleContext } from '../../sdk.ts';
 import { HttpError, notFound, sm } from '../../sdk.ts';
 import { SLUG_RE, type ProviderInfo } from './types.ts';
 
-/** Providers announced in the UI while their plugin is not on this server (plugins/codex since PLQ-427). */
 export const COMING_SOON_PROVIDERS: ProviderInfo[] = [
   {
     id: 'codex',
@@ -39,23 +38,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export interface ProvidersServiceImpl extends ProvidersService {
   info(): Promise<ProviderInfo[]>;
-  /** `info()` plus the org's marketplace state of each provider (`installed`, catalog `icon`) */
   infoForOrg(orgId: Id): Promise<ProviderInfo[]>;
-  /** activate the newest available plugin version (hot swap) */
   update(provider: string, actingUserId: Id, orgId: Id): Promise<ProviderInfo>;
   userContext(userId: Id, provider: string, signal?: AbortSignal): ProviderUserContext;
-  /**
-   * PLQ-576: the login stored on the server (the provider plugin's own check). Only for runs that
-   * execute on the server (the transitional server runtime, removed with PLQ-575); everything else
-   * asks `status`, which outside the transitional mode answers from the person's devices.
-   */
   serverStatus(userId: Id, provider: string): Promise<ProviderAccountStatus>;
-  /** PLQ-576 (D60): who of these people still has a login stored on the server, per installed provider */
   serverLoginsOf(userIds: Id[]): Promise<{ provider: string; userIds: Id[] }[]>;
   plugin(provider: string): Promise<ProviderPlugin>;
 }
 
-/** Errors thrown by provider plugins carry Polish, user-facing messages. */
 export function providerError(err: unknown, status = 400): HttpError {
   if (err instanceof HttpError) return err;
   const e = err as { name?: string; message?: string; code?: string };
@@ -64,24 +54,15 @@ export function providerError(err: unknown, status = 400): HttpError {
   return new HttpError(status, providerErrorCode(e?.code), e?.message || 'Provider error');
 }
 
-/** A plugin's own error code (e.g. LoginError `bad_code`) becomes `provider_<code>` when the wire knows it. */
 function providerErrorCode(code: unknown): ApiErrorCode {
   const prefixed = typeof code === 'string' ? `provider_${code}` : '';
   return isApiErrorCode(prefixed) ? prefixed : 'provider_error';
 }
 
-/** a stored snapshot older than this is shown as stale */
 const SNAPSHOT_FRESH_MS = 30 * 60_000;
 
-/** Name of a provider in messages (the same as `providerLabel` in runner.ts). */
 const label = (provider: string): string => (provider === 'codex' ? 'Codex' : provider === 'claude' ? 'Claude' : provider);
 
-/**
- * PLQ-576 (D60): "has an account" from the person's own devices. A device that reported a login
- * counts; one that never reported (a Hive5 app older than PLQ-576) counts too, because the device
- * checks its own login when the run starts there (as device runs always did). No `error` text: the
- * UI says why from `devices` (none, or none signed in) in the viewer's language. Pure: tested alone.
- */
 export function accountFromDevices(provider: string, devices: ProviderDeviceLogin[], checkedAt: string): ProviderAccountStatus {
   const loggedIn = devices.find((d) => d.loggedIn === true);
   const unknown = devices.find((d) => d.loggedIn === null);
@@ -98,7 +79,6 @@ export function accountFromDevices(provider: string, devices: ProviderDeviceLogi
 }
 
 export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl {
-  /** D60 h2: the transitional server mode keeps today's server logins; otherwise the server keeps none */
   const legacy = (): boolean => ctx.config.modules.legacyServerRuntime;
 
   async function deviceLogins(userId: Id, provider: string): Promise<ProviderDeviceLogin[]> {
@@ -110,7 +90,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     });
   }
 
-  /** a login is stored on the server: the provider's folder of this person has anything in it (never runs the provider) */
   async function hasServerLogin(userId: Id, provider: string): Promise<boolean> {
     try {
       return (await readdir(configDir(userId, provider))).length > 0;
@@ -119,20 +98,12 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     }
   }
 
-  /**
-   * PLQ-619 (D85): limits belong to the provider account, not to the person: one person may sign in
-   * to different Claude accounts on different devices. The key is the account the device reports
-   * (`email:<address>`), the device itself when it reported none (`device:<id>`), `server` for the
-   * server's own login (D60 h2) and `unknown` for a reading without a known runner. `''` is a reading
-   * stored before PLQ-619 (one per person, possibly mixed): used until a keyed one replaces it.
-   */
   async function accountOfDevice(userId: Id, provider: string, deviceId: Id): Promise<{ key: string; name: string }> {
     const login = (await deviceLogins(userId, provider)).find((d) => d.deviceId === deviceId);
     const email = login?.loggedIn === true ? login.account?.email?.trim().toLowerCase() : undefined;
     return { key: email ? `email:${email}` : `device:${deviceId}`, name: login?.name ?? '' };
   }
 
-  /** the run's runner: a device, the server, or not placed yet (`my-device` while it waits for any device) */
   async function runnerOf(runId: Id | undefined): Promise<{ kind: 'device'; deviceId: Id } | { kind: 'server' } | null> {
     if (!runId || !UUID_RE.test(runId)) return null;
     const [row] = await ctx.db<{ runner: string }[]>`SELECT runner FROM agent_runs WHERE id = ${runId}`.catch(() => []);
@@ -141,7 +112,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     return row.runner === 'server' ? { kind: 'server' } : null;
   }
 
-  /** the account a reading belongs to, and where it came from (PLQ-576: the run's runner) */
   async function accountOfRun(userId: Id, provider: string, runId: Id | undefined): Promise<{ key: string; origin?: ProviderLimitsOrigin }> {
     const runner = await runnerOf(runId);
     if (!runner) return { key: 'unknown' };
@@ -157,7 +127,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
           INSERT INTO provider_limit_snapshots (user_id, provider, account_key, limits, source, updated_at)
           VALUES (${userId}, ${provider}, ${accountKey}, ${tx.json(limits as never)}, ${source}, now())
           ON CONFLICT (user_id, provider, account_key) DO UPDATE SET limits = EXCLUDED.limits, source = EXCLUDED.source, updated_at = now()`;
-        // the reading stored before PLQ-619 mixed the person's accounts: the first keyed one replaces it
         if (accountKey !== '') await tx`DELETE FROM provider_limit_snapshots WHERE user_id = ${userId} AND provider = ${provider} AND account_key = ''`;
       })
       .catch((err: unknown) => ctx.log.warn({ err, userId, provider }, 'saving limits snapshot failed'));
@@ -174,12 +143,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       ORDER BY updated_at DESC`;
   }
 
-  /**
-   * One person's reading. With a run or a device: the freshest of that account's reading and the
-   * readings whose account is not known (`unknown`, `''` from before PLQ-619); never a reading known
-   * to be another account's (D9). A run not placed on a device yet reads as the person. Without a
-   * scope: the freshest reading of any of the person's accounts.
-   */
   async function readingOf(userId: Id, provider: string, rows: SnapshotRow[], scope: LimitsScope | undefined): Promise<ProviderLimits | null> {
     const own = rows.filter((r) => r.userId === userId);
     let key: string | null = null;
@@ -190,7 +153,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       else if (runner?.kind === 'server') key = 'server';
     }
     if (key === null) return own[0] ? withStale(own[0]) : null;
-    // rows are newest first
     const row = own.find((r) => r.accountKey === key || r.accountKey === 'unknown' || r.accountKey === '');
     return row ? withStale(row) : null;
   }
@@ -224,7 +186,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     if (isKnownSoon(provider)) return { provider, connected: false, error: 'Soon', checkedAt: new Date().toISOString() };
     const [devices, stored] = await Promise.all([deviceLogins(userId, provider), hasServerLogin(userId, provider)]);
     const serverLogin = { stored, allowed: legacy() };
-    // D60: outside the transitional mode the server never asks the provider; the devices answer
     if (!legacy()) {
       await plugin(provider);
       return { ...accountFromDevices(provider, devices, new Date().toISOString()), serverLogin };
@@ -242,11 +203,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     }
   }
 
-  /**
-   * PLQ-576 (D60): delete the person's server login. In the transitional mode the plugin signs
-   * out first (cancels a pending sign-in, resets its limits cache); otherwise the server does not
-   * run the provider and only deletes the files.
-   */
   async function removeServerLogin(userId: Id, provider: string): Promise<{ removed: boolean }> {
     if (!SLUG_RE.test(provider)) throw notFound(sm('unknownProvider'));
     const stored = await hasServerLogin(userId, provider);
@@ -368,8 +324,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       return out;
     },
     async limits(userId, provider, options): Promise<ProviderLimits> {
-      // D60: limits come only from devices (pushed by their runs); the server reads no CLI login.
-      // PLQ-620 (D85): one device's account is a stored reading too (the server cannot read it)
       if (!legacy() || options?.deviceId) {
         await plugin(provider);
         const scope = options?.deviceId ? { deviceId: options.deviceId } : undefined;
@@ -380,20 +334,16 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         const pulled = await p.limits(userContext(userId, provider), options);
         const limits: ProviderLimits = pulled.windows.length ? { ...pulled, origin: { kind: 'server' } } : pulled;
         if (limits.windows.length && !limits.stale) await saveSnapshot(userId, provider, 'server', limits, 'pull');
-        // a pull that came back empty (e.g. credentials not readable) → the pushed limits
         if (!limits.windows.length) return (await readingOf(userId, provider, await snapshotRows([userId], provider), undefined)) ?? limits;
         return limits;
       } catch (err) {
-        // the CLI read failed (backoff, unreadable login): the last pushed/pulled limits, marked stale
         const snap = await readingOf(userId, provider, await snapshotRows([userId], provider), undefined);
         if (snap) return { ...snap, stale: true };
         throw providerError(err, 503);
       }
     },
     async recordLimits(userId, provider, pushed, from) {
-      // the reading names its account and source; whatever a device put into it is replaced (untrusted)
       const { key, origin } = await accountOfRun(userId, provider, from?.runId);
-      // windows the push did not carry are kept, but only from the same account (PLQ-619)
       const [prevRow] = (await snapshotRows([userId], provider)).filter((r) => r.accountKey === key);
       const byId = new Map((prevRow?.limits.windows ?? []).map((w) => [w.id, w]));
       for (const w of pushed.windows) byId.set(w.id, w);
@@ -405,7 +355,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         ...(origin ? { origin } : {}),
       };
       await saveSnapshot(userId, provider, key, merged, 'push');
-      // the server-side plugin's cache matters only where the server reads its own login (D60 h2)
       if (legacy()) {
         const p = await plugin(provider).catch(() => null);
         try {
@@ -440,7 +389,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         ctx.log.error({ err, provider, latest }, 'activating provider version failed');
         throw new HttpError(500, 'provider_update_failed', sm('couldNotActivateVersion', { latest }));
       }
-      // keep the marketplace installation record in sync when that module is present
       const marketplace = ctx.services.optional('marketplace');
       if (marketplace) {
         await marketplace.install({ orgId, kind: 'provider', slug: provider, version: latest, actingUserId }).catch((err: unknown) => ctx.log.warn({ err }, 'marketplace provider install failed'));

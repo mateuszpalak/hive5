@@ -25,7 +25,6 @@ function safeDecode(s: string): string {
 
 const backLink = 'inline-flex h-control-md items-center gap-1.5 rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent';
 
-/** what the shared live view says for a Rex block */
 const rexTexts = (): LiveTexts => ({
   connecting: t('live.connecting'),
   hintControl: (agent) => t('live.control', { agent }),
@@ -33,16 +32,10 @@ const rexTexts = (): LiveTexts => ({
   end: { exited: t('end.exited'), removed: t('end.removed'), lost: t('end.lost') },
 });
 
-/**
- * /rex/<device>/<session> (PLQ-547): one Rex session of my own device. Live (the device polls the
- * block's screen; "Take control" sends what the person types with `rex send`, D38) when the device
- * relays it, else the preview (`rex capture` on the device). Hive5 never answers for the person.
- */
 export function RexSessionPage() {
   const { deviceId, sessionId: raw } = useParams({ strict: false }) as { deviceId: string; sessionId: string };
   const sessionId = raw.includes('%') ? safeDecode(raw) : raw;
   const devices = useRexSessions();
-  // D54: Rex is an experimental feature, off by default
   const features = useFeatures();
   if (features.isLoading || devices.isLoading) return <FullPageSpinner />;
   if (!isFeatureOn(features.features, PREVIEW_FEATURE_IDS.rex)) return <RexOff />;
@@ -87,12 +80,10 @@ export function RexSessionPage() {
   );
 }
 
-/** the experimental Rex feature is off: no session, no request to the device */
 function RexOff() {
   return <ExperimentOff title={t('off.title')} hint={t('off.hint')} openExperimental={t('off.open')} openDevices={t('off.devices')} />;
 }
 
-/** the block's text, read on the device (every 5 s while the agent works) */
 function Preview({ device, session }: { device: DeviceLocalSessions; session: LocalSession }) {
   const screen = useQuery({
     queryKey: ['runners', 'local-sessions', 'screen', 'rex', device.deviceId, session.id],

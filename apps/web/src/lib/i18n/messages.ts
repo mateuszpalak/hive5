@@ -1,29 +1,10 @@
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from 'react';
 import { getLocale, intlLocale, subscribeLocale, type Locale } from './locale';
 
-/**
- * PLQ-478: typed translation catalogs. Each area of the app (and each web module) defines its own
- * namespace with `defineMessages(ns, en, pl)`:
- *
- *   const { t, useT } = defineMessages('chat', { 'composer.send': 'Send', 'files': { one: '{count} file', other: '{count} files' } }, { … pl … });
- *
- * - `en` is the base: its keys are the keys. `pl` must have every key (a type error otherwise), and
- *   plural messages in `pl` need the Polish forms one / few / many / other (1 plik, 2 pliki, 5 plików).
- * - `{name}` is a placeholder; its value is required by the type of `t(key, params)`. Plural
- *   messages take `count` (formatted with the active locale) and pick the form with Intl.PluralRules.
- * - `t()` reads the active language at call time. Call it while rendering (or in an event handler),
- *   never at module top level: the app re-renders from the root when the language changes, so a
- *   string computed once at import would stay in the old language. For static definitions (nav
- *   items, settings panels, palette commands) use a getter: `get label() { return t('nav.chat'); }`.
- * - `rich()` is `t()` whose placeholders may be React nodes (a link or <strong> inside a sentence).
- */
-
-/** English plural forms (Intl.PluralRules categories `one` and `other`). */
 export interface PluralForms {
   one: string;
   other: string;
 }
-/** Polish plural forms: 1 plik (one), 2–4 pliki (few), 5+ plików (many), 1,5 pliku (other). */
 export interface PolishPluralForms {
   one: string;
   few: string;
@@ -32,7 +13,6 @@ export interface PolishPluralForms {
 }
 export type Message = string | PluralForms;
 export type Catalog = Readonly<Record<string, Message>>;
-/** The Polish catalog for an English one: the same keys, Polish plural forms. */
 export type Translation<E extends Catalog> = { readonly [K in keyof E]: E[K] extends string ? string : PolishPluralForms };
 
 type Placeholders<S> = S extends `${string}{${infer P}}${infer R}` ? P | Placeholders<R> : never;
@@ -45,21 +25,15 @@ export type RichFunction<E extends Catalog> = <K extends keyof E & string>(key: 
 
 export interface Messages<E extends Catalog> {
   readonly namespace: string;
-  /** translate with the active language */
   t: TFunction<E>;
-  /** translate a key known only at run time (params are not checked against the template) */
   tKey: (key: keyof E & string, params?: Readonly<Record<string, ParamValue>>) => string;
-  /** translate with React nodes as placeholder values */
   rich: RichFunction<E>;
-  /** `t` / `rich` for a component; re-renders it when the language changes */
   useT(): { t: TFunction<E>; rich: RichFunction<E>; locale: Locale };
-  /** both catalogs (for tests and tools) */
   readonly catalogs: { readonly en: E; readonly pl: Translation<E> };
 }
 
 const registry = new Map<string, { en: Catalog; pl: Catalog }>();
 
-/** Every namespace defined so far (the completeness test walks them). */
 export function registeredCatalogs(): ReadonlyMap<string, { en: Catalog; pl: Catalog }> {
   return registry;
 }
@@ -81,7 +55,6 @@ function formatCount(locale: Locale, count: number): string {
   return nf.format(count);
 }
 
-/** The template for `key` in `locale` (falls back to English, then to the key itself). */
 function template(locale: Locale, en: Catalog, pl: Catalog, key: string, params: Record<string, unknown> | undefined): string {
   const msg = (locale === 'pl' ? pl[key] : undefined) ?? en[key];
   if (msg === undefined) return key;
@@ -133,10 +106,6 @@ export function defineMessages<const E extends Catalog>(namespace: string, en: E
   return { namespace, t, tKey, rich, useT, catalogs: { en, pl } };
 }
 
-/**
- * A record whose values are translated when read (getters), for exported label maps such as
- * `STATUS_LABEL[status]`: callers keep indexing it, and it follows the active language.
- */
 export function lazyRecord<K extends string>(keys: readonly K[], label: (key: K) => string): Readonly<Record<K, string>> {
   const out = {} as Record<K, string>;
   for (const k of keys) Object.defineProperty(out, k, { get: () => label(k), enumerable: true });

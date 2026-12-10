@@ -1,67 +1,72 @@
 #!/bin/sh
-# Hive5 runner installer for Linux servers (https://hive5.run/runner.sh), PLQ-506.
-#
-# Installs hive5-core as a headless runner (a systemd system service running as the user
-# `hive5`) and pairs it with a Hive5 server, so agents can work on this machine.
-#
-#   # pair with a one-time token (Settings -> Devices, or POST /api/runners/pairing-tokens):
-#   curl -fsSL https://hive5.run/runner.sh -o runner.sh
-#   printf '%s' "$TOKEN" | sudo sh runner.sh --server https://hive.example.com --token-stdin
-#
-#   # or without any secret (device code, PLQ-586): it prints an "Approve in Hive5" link and a
-#   # code; a person signed in to Hive5 approves it and the machine becomes their device:
-#   curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com
-#
-#   # join a tailnet first with a one-time Tailscale auth key, then pair (PLQ-532):
-#   printf '%s\n%s\n' "$TOKEN" "$TS_KEY" | sudo sh runner.sh --server https://hive.tail1234.ts.net \
-#     --token-stdin --tailscale-auth-key-stdin
-#
-# Options:
-#   --server URL          the Hive5 server (https://..., or http:// on a private network)
-#   --token-stdin         read the one-time pairing token (hive_rpt_...) from stdin
-#   --token-file FILE     read it from FILE
-#   --token TOKEN         the token itself (visible in the process list and shell history;
-#                         prefer --token-stdin, --token-file or HIVE5_PAIRING_TOKEN)
-#   --host-secret-stdin   (server.sh, PLQ-590) read this server's host secret (hive_host_...) from
-#                         stdin and install the runner unpaired: it waits in Hive5 as "this
-#                         server's host" until the server's first admin claims it with one click
-#                         ("Run my agents on this host"), then pairs as that admin's own device
-#   --tailscale-auth-key-stdin
-#                         read a one-time Tailscale auth key (tskey-auth-...) from stdin (the
-#                         line after the pairing token when --token-stdin is used too) and join
-#                         the tailnet before pairing; skipped when the machine is in a tailnet
-#   --tailscale-auth-key-file FILE
-#                         read it from FILE
-#   --tailscale-auth-key KEY
-#                         the key itself (visible in the process list and shell history; prefer
-#                         --tailscale-auth-key-stdin, -file or HIVE5_TAILSCALE_AUTH_KEY)
-#   --name NAME           device name (default: the host name; a name set with the token wins)
-#   --project ID=/path    map a Hive5 project to a local checkout (repeatable)
-#   --repo ID=/path       map a project repository to a local checkout (repeatable)
-#   --repair              pair again even when this machine is already paired
-#   --install-deps        install missing git and bubblewrap with apt-get / dnf, the Claude
-#                         Code CLI for the hive5 user and, with an auth key, Tailscale
-#                         (https://tailscale.com/install.sh); otherwise only explains how
-#   --upgrade             only update the hive5-core binary and restart the service
-#   --uninstall           stop and remove the service and the binary (keeps the pairing and
-#                         the state in /var/lib/hive5)
-#   --purge               with --uninstall: also delete /var/lib/hive5 and the hive5 user
-#   --binary FILE         install this hive5-core binary instead of downloading one
-#   --no-start            write everything but do not call systemctl (containers, images)
-#   --user NAME           service user (default hive5)
-#
-# Environment:
-#   HIVE5_PAIRING_TOKEN   the one-time pairing token (instead of --token-*)
-#   HIVE5_TAILSCALE_AUTH_KEY
-#                         the one-time Tailscale auth key (instead of --tailscale-auth-key-*)
-#   HIVE5_BASE_URL        where to download hive5-core from (default https://hive5.run)
-#
-# Safe to run again: it upgrades the binary when a newer one is published, keeps an existing
-# pairing (unless --repair), rewrites the unit and restarts the service. The token and the auth
-# key are never printed; the auth key reaches `tailscale up` as a file only root can read.
-# Exit codes: 0 ok, 1 error, 2 usage, 4 pairing token rejected, 5 joining the tailnet failed.
-# Nothing runs until the whole script has been downloaded: all work happens in main(), called on
-# the last line.
+
+print_help() {
+  cat <<'HELP'
+Hive5 runner installer for Linux servers (https://hive5.run/runner.sh), PLQ-506.
+
+Installs hive5-core as a headless runner (a systemd system service running as the user
+`hive5`) and pairs it with a Hive5 server, so agents can work on this machine.
+
+  # pair with a one-time token (Settings -> Devices, or POST /api/runners/pairing-tokens):
+  curl -fsSL https://hive5.run/runner.sh -o runner.sh
+  printf '%s' "$TOKEN" | sudo sh runner.sh --server https://hive.example.com --token-stdin
+
+  # or without any secret (device code, PLQ-586): it prints an "Approve in Hive5" link and a
+  # code; a person signed in to Hive5 approves it and the machine becomes their device:
+  curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server https://hive.example.com
+
+  # join a tailnet first with a one-time Tailscale auth key, then pair (PLQ-532):
+  printf '%s\n%s\n' "$TOKEN" "$TS_KEY" | sudo sh runner.sh --server https://hive.tail1234.ts.net \
+    --token-stdin --tailscale-auth-key-stdin
+
+Options:
+  --server URL          the Hive5 server (https://..., or http:// on a private network)
+  --token-stdin         read the one-time pairing token (hive_rpt_...) from stdin
+  --token-file FILE     read it from FILE
+  --token TOKEN         the token itself (visible in the process list and shell history;
+                        prefer --token-stdin, --token-file or HIVE5_PAIRING_TOKEN)
+  --host-secret-stdin   (server.sh, PLQ-590) read this server's host secret (hive_host_...) from
+                        stdin and install the runner unpaired: it waits in Hive5 as "this
+                        server's host" until the server's first admin claims it with one click
+                        ("Run my agents on this host"), then pairs as that admin's own device
+  --tailscale-auth-key-stdin
+                        read a one-time Tailscale auth key (tskey-auth-...) from stdin (the
+                        line after the pairing token when --token-stdin is used too) and join
+                        the tailnet before pairing; skipped when the machine is in a tailnet
+  --tailscale-auth-key-file FILE
+                        read it from FILE
+  --tailscale-auth-key KEY
+                        the key itself (visible in the process list and shell history; prefer
+                        --tailscale-auth-key-stdin, -file or HIVE5_TAILSCALE_AUTH_KEY)
+  --name NAME           device name (default: the host name; a name set with the token wins)
+  --project ID=/path    map a Hive5 project to a local checkout (repeatable)
+  --repo ID=/path       map a project repository to a local checkout (repeatable)
+  --repair              pair again even when this machine is already paired
+  --install-deps        install missing git and bubblewrap with apt-get / dnf, the Claude
+                        Code CLI for the hive5 user and, with an auth key, Tailscale
+                        (https://tailscale.com/install.sh); otherwise only explains how
+  --upgrade             only update the hive5-core binary and restart the service
+  --uninstall           stop and remove the service and the binary (keeps the pairing and
+                        the state in /var/lib/hive5)
+  --purge               with --uninstall: also delete /var/lib/hive5 and the hive5 user
+  --binary FILE         install this hive5-core binary instead of downloading one
+  --no-start            write everything but do not call systemctl (containers, images)
+  --user NAME           service user (default hive5)
+
+Environment:
+  HIVE5_PAIRING_TOKEN   the one-time pairing token (instead of --token-*)
+  HIVE5_TAILSCALE_AUTH_KEY
+                        the one-time Tailscale auth key (instead of --tailscale-auth-key-*)
+  HIVE5_BASE_URL        where to download hive5-core from (default https://hive5.run)
+
+Safe to run again: it upgrades the binary when a newer one is published, keeps an existing
+pairing (unless --repair), rewrites the unit and restarts the service. The token and the auth
+key are never printed; the auth key reaches `tailscale up` as a file only root can read.
+Exit codes: 0 ok, 1 error, 2 usage, 4 pairing token rejected, 5 joining the tailnet failed.
+Nothing runs until the whole script has been downloaded: all work happens in main(), called on
+the last line.
+HELP
+}
 
 set -eu
 
@@ -80,10 +85,6 @@ main() {
     exit 2
   }
 
-  # --- host runner set up by server.sh (PLQ-590, D64 2b) ---------------------------------------
-  # server.sh (root) generates the host secret and pipes it here; it is kept only in the runner's
-  # state (0600, the service user) and never printed or put in an argv. Until the runner is paired
-  # the unit runs $claim_helper, which presents the secret to the server and waits for the claim.
   claim_helper=/usr/local/lib/hive5/hive5-host-claim
   read_host_secret() {
     if [ "$token_stdin" != 0 ] || [ "$ts_key_stdin" != 0 ]; then
@@ -95,7 +96,6 @@ main() {
     [ -n "$host_secret" ] || usage "--host-secret-stdin: no host secret on stdin"
     printf '%s' "$host_secret" | grep -Eq '^hive_host_[A-Za-z0-9_-]{22,190}$' || usage "the host secret must look like hive_host_..."
   }
-  # write the secret and the claim settings for the service user (keeps an existing pairing)
   store_host_secret() {
     if [ -s "$state/runner.token" ]; then
       say "Hive5: this runner is paired already; the host secret was not stored"
@@ -116,8 +116,6 @@ main() {
     say "Hive5: stored this host's secret for $server (unpaired; the first admin claims it in Hive5)"
     changed=1
   }
-  # host_claim=1 while the runner is unpaired and has a host secret; a pairing (token or code)
-  # makes the secret pointless, so it is removed then
   host_claim_files() {
     host_claim=0
     if [ -s "$state/runner.token" ]; then
@@ -225,7 +223,6 @@ done
 HELPER
   }
 
-  # --- options --------------------------------------------------------------------------------
   server=''
   token=${HIVE5_PAIRING_TOKEN:-}
   token_src=''
@@ -277,12 +274,11 @@ $2
       --binary) [ $# -ge 2 ] || usage "--binary needs a file"; binary=$2; shift 2 ;;
       --no-start) no_start=1; shift ;;
       --user) [ $# -ge 2 ] || usage "--user needs a name"; svc_user=$2; shift 2 ;;
-      -h | --help) sed -n '2,/^$/p' "$0" 2>/dev/null || say "See https://hive5.run/runner.sh"; exit 0 ;;
+      -h | --help) print_help; exit 0 ;;
       *) usage "unknown option $1" ;;
     esac
   done
   if [ "$host_secret_stdin" = 1 ]; then read_host_secret; fi
-  # stdin: the pairing token on the first line, then the Tailscale auth key (each flag takes one)
   if [ "$token_stdin" = 1 ] || [ "$ts_key_stdin" = 1 ]; then
     stdin_data=$(head -c 8192)
     line=1
@@ -293,7 +289,6 @@ $2
     if [ "$ts_key_stdin" = 1 ]; then ts_key=$(printf '%s\n' "$stdin_data" | sed -n "${line}p"); fi
     stdin_data=''
   fi
-  # strip whitespace / newlines around the token (files and stdin end with one)
   token=$(printf '%s' "$token" | tr -d ' \t\r\n')
   ts_key=$(printf '%s' "$ts_key" | tr -d ' \t\r\n')
   if [ -z "$token" ] && [ "$token_src" = stdin ]; then
@@ -311,7 +306,6 @@ $2
   fi
   if [ -n "$ts_key" ]; then
     if [ "$mode" != install ]; then
-      # a key from the environment is just not needed here; a flag is a mistake
       [ "$ts_key_src" = env ] || usage "a Tailscale auth key goes only with an installation (not --upgrade or --uninstall)"
       ts_key=''
     else
@@ -332,7 +326,6 @@ $2
     *[!A-Za-z0-9._\ -]*) usage "--name may contain letters, digits, spaces and . _ -" ;;
   esac
 
-  # --- platform -------------------------------------------------------------------------------
   [ "$(uname -s)" = Linux ] || fail "this installer is for Linux servers (this is $(uname -s))"
   [ "$(id -u)" = 0 ] || fail "run it as root, e.g. curl -fsSL https://hive5.run/runner.sh | sudo sh -s -- --server URL"
   case $(uname -m) in
@@ -355,7 +348,6 @@ $2
     warn "systemd is not running here: the unit is written, but not started (use --no-start to silence this)"
   fi
 
-  # run a command as the service user with a clean environment (args kept as they are)
   as_user() {
     if command -v runuser >/dev/null 2>&1; then
       runuser -u "$svc_user" -- env -i HOME="$home" USER="$svc_user" LOGNAME="$svc_user" PATH="$user_path" HIVE5_CORE_STATE_DIR="$state" LANG=C.UTF-8 "$@"
@@ -365,9 +357,6 @@ $2
         "$home" "$svc_user" "$user_path" "$state" "$@"
     fi
   }
-  # PLQ-586 (D64 c1): pairing without any secret. hive5-core asks the server for a device code and
-  # prints an "Approve in Hive5" link and the code; a person signed in to Hive5 approves it there and
-  # the machine becomes their device. Neither the link nor the code grants anything on its own.
   pair_by_code() {
     say "Hive5: pairing with $server without a token: approve this machine in Hive5."
     say "  Open the \"Approve in Hive5\" link below while signed in, check the name and address,"
@@ -376,7 +365,6 @@ $2
   }
   systemctl_() { if [ "$have_systemd" = 1 ]; then systemctl "$@"; fi; }
 
-  # --- uninstall ------------------------------------------------------------------------------
   if [ "$mode" = uninstall ]; then
     if [ "$have_systemd" = 1 ] && [ -f "$unit" ]; then
       say "Hive5: stopping $unit_name (running agent turns get up to 60 s to finish) ..."
@@ -401,7 +389,6 @@ $2
     exit 0
   fi
 
-  # --- dependencies ---------------------------------------------------------------------------
   pkg_install() {
     if command -v apt-get >/dev/null 2>&1; then
       DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@" >/dev/null
@@ -440,9 +427,6 @@ $2
   trap 'rm -rf "$tmp"' EXIT
   trap 'exit 130' INT TERM
 
-  # --- Tailscale (PLQ-532) --------------------------------------------------------------------
-  # Join the tailnet before pairing: the server may be reachable only through it. The key is
-  # single use and short-lived; it goes to `tailscale up` as a root-only file, never in argv.
   ts_fail() {
     printf 'hive5: %s\n' "$*" >&2
     exit 5
@@ -482,7 +466,6 @@ $2
   fi
   ts_key=''
 
-  # --- user and directories -------------------------------------------------------------------
   if ! id "$svc_user" >/dev/null 2>&1; then
     say "Hive5: creating the system user $svc_user (home $home) ..."
     useradd --system --user-group --home-dir "$home" --create-home --shell /bin/bash --comment "Hive5 runner" "$svc_user"
@@ -492,15 +475,12 @@ $2
   chmod 0750 "$home"
   chown "$svc_user:" "$state"
   chmod 0700 "$state"
-  # sandbox agent sessions with bubblewrap where it works (docs/HIVE5-CORE.md §9.4); an existing
-  # config.json is the admin's and stays as it is
   if [ ! -e "$state/config.json" ]; then
     printf '{\n  "isolation": { "sandbox": "auto" }\n}\n' >"$state/config.json"
     chown "$svc_user:" "$state/config.json"
     chmod 0600 "$state/config.json"
   fi
 
-  # --- hive5-core binary ----------------------------------------------------------------------
   changed=0
   release=''
   if [ -n "$binary" ]; then
@@ -517,7 +497,6 @@ $2
     fetch() { curl -fsSL --proto "$proto" --proto-redir "$proto" --retry 3 --connect-timeout 15 "$@"; }
     release=$(fetch "$base_url/download/core/LATEST") || fail "could not read $base_url/download/core/LATEST"
     release=$(printf '%s' "$release" | tr -d '\r\n')
-    # strict: <semver>[-<build>], nothing a shell or URL could misread
     if ! printf '%s\n' "$release" | grep -Eqx '[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z][0-9A-Za-z.]{0,39})?' \
       || printf '%s' "$release" | grep -q '\.\.'; then
       fail "unexpected release name in core/LATEST: '$release'"
@@ -534,7 +513,6 @@ $2
       say "Hive5: downloading hive5-core $release ($triple) ..."
       fetch -o "$tmp/hive5-core" "$base_url/download/core/$release/$file" || fail "download failed: $base_url/download/core/$release/$file"
       fetch -o "$tmp/SHA256SUMS" "$base_url/download/core/$release/SHA256SUMS" || fail "download failed: core/$release/SHA256SUMS"
-      # exactly one line for this file: <64 hex>  <name>
       expected=$(grep -E "^[0-9a-f]{64}  \\*?$file\$" "$tmp/SHA256SUMS" | head -n 1 | cut -c1-64) || true
       [ -n "$expected" ] || fail "SHA256SUMS has no entry for $file"
       actual=$(sha256sum "$tmp/hive5-core" | cut -c1-64)
@@ -543,7 +521,6 @@ $2
     fi
     chmod 0755 "$tmp/hive5-core"
     "$tmp/hive5-core" --version >/dev/null 2>&1 || fail "the downloaded hive5-core does not run on this machine"
-    # atomic replace: a running service keeps its old inode until the restart below
     cp "$tmp/hive5-core" "$bin.new"
     chmod 0755 "$bin.new"
     mv -f "$bin.new" "$bin"
@@ -552,7 +529,6 @@ $2
     say "Hive5: installed $("$bin" --version) at $bin"
   fi
 
-  # --- pairing --------------------------------------------------------------------------------
   paired=0
   if [ -s "$state/runner.token" ] && [ -f "$state/runner.json" ]; then paired=1; fi
   paired_server=''
@@ -576,7 +552,6 @@ $2
       if [ -n "$name" ]; then set -- "$@" --name "$name"; fi
       if [ -n "$token" ]; then
         say "Hive5: pairing with $server using the one-time token ..."
-        # the token goes through a pipe (printf is a shell builtin): not in any argv or file
         status=0
         printf '%s\n' "$token" | as_user "$bin" pair "$@" --token-file - || status=$?
         if [ "$status" = 4 ]; then
@@ -591,11 +566,9 @@ $2
     fi
     token=''
 
-    # project / repository mappings
     if [ -n "$mappings" ]; then
       set --
       flag=''
-      # one option and one value per line (paths may contain spaces)
       while IFS= read -r line; do
         if [ -z "$flag" ]; then
           flag=$line
@@ -623,14 +596,12 @@ EOF
     [ "$paired" = 1 ] || warn "this machine is not paired yet: run it again with --server URL"
   fi
 
-  # --- host runner waiting to be claimed (PLQ-590) ----------------------------------------------
   exec_start="$bin daemon --foreground --runner"
   if [ "$mode" = install ] && [ -n "$host_secret" ]; then store_host_secret; fi
   host_secret=''
   host_claim_files
   if [ "$host_claim" = 1 ]; then exec_start=$claim_helper; fi
 
-  # --- systemd unit ---------------------------------------------------------------------------
   cat >"$tmp/unit" <<EOF
 # Hive5 runner: hive5-core as a headless device runner (written by https://hive5.run/runner.sh,
 # PLQ-506; docs/HIVE5-CORE.md §2.5, §10). Re-running runner.sh rewrites this file; put changes
@@ -696,7 +667,6 @@ EOF
     changed=1
   fi
 
-  # --- checks ---------------------------------------------------------------------------------
   claude_ok=0
   if as_user sh -c 'command -v claude' >/dev/null 2>&1; then claude_ok=1; fi
   if [ "$claude_ok" = 0 ] && [ "$install_deps" = 1 ]; then
@@ -713,8 +683,6 @@ EOF
     bwrap_ok=1
   fi
 
-  # --- service --------------------------------------------------------------------------------
-  # restart only when something changed (a restart ends running agent turns after a 60 s drain)
   if [ "$have_systemd" = 1 ]; then
     systemctl daemon-reload
     systemctl enable "$unit_name" >/dev/null 2>&1
@@ -732,7 +700,6 @@ EOF
     say "Hive5: --no-start: not starting the service (start it with: systemctl enable --now $unit_name)"
   fi
 
-  # --- summary --------------------------------------------------------------------------------
   say ""
   if [ -s "$state/runner.token" ]; then
     say "Hive5 runner is installed and paired."

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-635: the per-start device choice (D65) and "Where to run" (PLQ-574), moved from the shell. */
 export const runnerSelectMessages = defineMessages(
   'runnerSelect',
   {

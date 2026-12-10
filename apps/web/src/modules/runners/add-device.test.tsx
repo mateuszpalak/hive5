@@ -24,7 +24,6 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/platform', () => ({ platform: { kind: 'web', openExternal: (u: string) => openExternal(u), absoluteUrl: (p: string) => new URL(p, 'https://hive.example.com').toString() } }));
 
 const { registerModuleSlots } = await import('@/lib/slots');
-// the host steps come from the runners module through the `devices.hostRunner` slot (PLQ-580)
 registerModuleSlots([
   {
     id: 'runners',
@@ -33,7 +32,6 @@ registerModuleSlots([
 ]);
 const { AddDeviceCard, DESKTOP_DOWNLOAD_URL, NoDeviceHint, ownDevices } = await import('./AddDevice');
 const { markOfferHostRunner } = await import('@/app/offer-host-runner');
-// PLQ-635: the shell's "waiting for a device" notice shows this module's NoDeviceHint (`WebModule.provides`)
 const { registerModuleContributions } = await import('@/lib/provides');
 registerModuleContributions([{ id: 'runners', provides: { NoDeviceHint } }]);
 const { DeviceWaitNotice, formatTimeLeft } = await import('@/app/DeviceWait');
@@ -73,7 +71,6 @@ describe('Add a device (PLQ-577, D60)', () => {
     expect(openExternal).toHaveBeenCalledWith(DESKTOP_DOWNLOAD_URL);
     fireEvent.click(screen.getByRole('button', { name: 'Add server (VPS)' }));
     expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'devices', addVps: 1 } });
-    // members do not get the host option
     expect(screen.queryByText("Run agents on this server's host")).toBeNull();
   });
 
@@ -130,7 +127,6 @@ describe('Add a device (PLQ-577, D60)', () => {
       await qc.invalidateQueries();
     });
     expect(screen.getByTestId('host-runner-steps')).toBeTruthy();
-    // the "No device" chip and the other options are gone
     expect(screen.queryByText('No device')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add server (VPS)' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hide "Add a device"' }));

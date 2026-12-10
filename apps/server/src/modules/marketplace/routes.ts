@@ -23,8 +23,6 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     return { id: user.id, name: user.name, role: org.role };
   };
 
-  // D74: members install, update and create; the installer or an admin manages an installation;
-  // app / provider settings (org credentials) stay admin only. Rules: @hive/contracts marketplace-permissions.
   async function installerOf(orgId: string, kind: CatalogKind, slug: string): Promise<{ kind: CatalogKind; slug: string; installedBy: string | null }> {
     const found = await service.installer({ orgId, kind, slug });
     if (!found) throw notFound(sm('itemNotInstalled', { slug }));
@@ -108,7 +106,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     const item = await service.getInstalledItem({ orgId, kind, slug });
     if (!item) throw notFound(sm('itemNotInstalled', { slug }));
     const fields = await service.settingsFields({ orgId, kind, slug });
-    const installation = item.installation as InstallationView; // secrets already stripped
+    const installation = item.installation as InstallationView;
     return { fields, settings: installation.settings, secretsSet: installation.secretsSet, webhookUrl: `${ctx.config.baseUrl}/api/plugins/${slug}/webhook?org=${orgId}` };
   });
 

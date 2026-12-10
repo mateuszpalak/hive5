@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-580 (D60 h3), PLQ-584, PLQ-590: "Register this host as your runner": claim the installer's host runner, over SSH (desktop) or with a one-time pairing token. */
 export const hostRunnerMessages = defineMessages(
   'runners.host',
   {

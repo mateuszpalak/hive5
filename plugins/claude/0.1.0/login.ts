@@ -8,31 +8,15 @@ import type { ProviderLoginStart } from '@hive/contracts';
 import type { PluginLogger } from '@hive/plugin-sdk';
 import { claudeEnv, shellQuote, stripTerminalCodes } from './cli.ts';
 
-/**
- * Claude sign-in through the CLI (`claude auth login --claudeai`), driven from the server:
- *
- * 1. the CLI runs with the user's CLAUDE_CONFIG_DIR inside a pseudo terminal (`script`), because
- *    its "paste code" prompt only reads from a TTY;
- * 2. BROWSER points at a tiny script that records the URL instead of opening a browser on the
- *    server (the user is on another machine);
- * 3. the CLI prints a manual sign-in URL (redirects to a page that shows a code) and waits on
- *    "Paste code here if prompted >" - we hand that URL to the user;
- * 4. the user pastes the code in Hive; we type it into the PTY and wait for the CLI to exit 0,
- *    after which `.credentials.json` exists in the config dir.
- */
-
 export const LOGIN_ARGS = ['auth', 'login', '--claudeai'] as const;
 const MAX_OUTPUT = 64 * 1024;
 const MAX_CODE_LENGTH = 2048;
 
 export interface LoginLauncher {
-  /** spawn `bin args…` with stdin/stdout/stderr pipes */
   spawn(opts: { bin: string; args: readonly string[]; env: Record<string, string>; cwd: string }): ChildProcess;
-  /** line terminator typed after the pasted code */
   newline: string;
 }
 
-/** Runs the CLI in a pseudo terminal via util-linux / BSD `script`. */
 export function ptyLauncher(platform: NodeJS.Platform = process.platform): LoginLauncher {
   return {
     newline: '\r',
@@ -44,7 +28,6 @@ export function ptyLauncher(platform: NodeJS.Platform = process.platform): Login
   };
 }
 
-/** Plain pipes (used in tests with a fake CLI, or where no `script` binary exists). */
 export function pipeLauncher(): LoginLauncher {
   return {
     newline: '\n',
@@ -66,14 +49,12 @@ export class LoginError extends Error {
   }
 }
 
-/** Find the manual sign-in URL once the CLI shows its paste prompt. */
 export function parseLoginPrompt(rawOutput: string): { url: string } | null {
   const text = stripTerminalCodes(rawOutput);
   if (!/paste (?:the authori[sz]ation )?code/i.test(text)) return null;
   for (const match of text.matchAll(/https:\/\/[^\s"'<>]+/g)) {
     const url = URL.parse(match[0]);
     if (!url || url.username || url.password) continue;
-    // the localhost-callback URL only works on the server itself; the printed one shows a code
     if (isLocalCallback(url)) continue;
     return { url: url.href };
   }
@@ -87,7 +68,6 @@ function isLocalCallback(url: URL): boolean {
   return r !== null && ['localhost', '127.0.0.1', '[::1]'].includes(r.hostname);
 }
 
-/** First https URL the CLI handed to $BROWSER (fallback when no manual URL was printed). */
 export function firstBrowserUrl(text: string): string | null {
   for (const line of text.split(/\r?\n/)) {
     const url = URL.parse(line.trim());
@@ -96,10 +76,6 @@ export function firstBrowserUrl(text: string): string | null {
   return null;
 }
 
-/**
- * Normalise what the user pasted: the code shown by claude.ai ("abc…#state"), with whitespace
- * trimmed; a pasted callback URL (`…?code=X&state=Y`) is converted to "X#Y".
- */
 export function normalizeLoginCode(input: string): string {
   let value = input.trim();
   const asUrl = /^https?:\/\//i.test(value) ? URL.parse(value) : null;
@@ -115,7 +91,6 @@ export function normalizeLoginCode(input: string): string {
   return value;
 }
 
-/** Human readable reason from the CLI output after a failed login. */
 export function loginFailureMessage(rawOutput: string): string {
   const text = stripTerminalCodes(rawOutput);
   if (/couldn.t save your login/i.test(text)) return 'Claude could not save the login on the server (check the permissions of the data directory).';
@@ -150,17 +125,12 @@ export interface LoginManagerOptions {
   bin: () => string;
   launcher?: LoginLauncher;
   log: PluginLogger;
-  /** how long to wait for the URL + paste prompt (default 30 s) */
   promptTimeoutMs?: number;
-  /** how long a started login stays valid (default 10 min) */
   loginTtlMs?: number;
-  /** how long to wait for the CLI to finish after the code was typed (default 90 s) */
   exitTimeoutMs?: number;
-  /** extra env for the child (tests) */
   env?: Record<string, string>;
 }
 
-/** One in-flight CLI login per user. */
 export class ClaudeLoginManager {
   readonly #opts: Required<Omit<LoginManagerOptions, 'env' | 'launcher'>> & { env: Record<string, string>; launcher: LoginLauncher };
   readonly #pending = new Map<string, PendingLogin>();
@@ -228,7 +198,6 @@ export class ClaudeLoginManager {
     child.stderr?.on('data', onData);
     this.#pending.set(userId, pending);
     void exited.then(() => {
-      // a login that exits by itself (already signed in, or failure) is no longer pending
       if (!pending.submitted && this.#pending.get(userId) === pending) void this.#cleanup(pending);
     });
 
@@ -255,7 +224,6 @@ export class ClaudeLoginManager {
       if (p.child.exitCode !== null || p.child.signalCode !== null) break;
       await new Promise((r) => setTimeout(r, 100));
     }
-    // Fallback: the URL given to $BROWSER (works only when the user is on the server machine).
     const parsed = parseLoginPrompt(p.output);
     if (parsed) return parsed.url;
     if (p.child.exitCode !== null) return null;
@@ -263,7 +231,6 @@ export class ClaudeLoginManager {
     return firstBrowserUrl(recorded);
   }
 
-  /** Type the pasted code into the CLI and wait until it saved the credentials. */
   async complete(userId: string, loginId: string, rawCode: string): Promise<void> {
     const p = this.#pending.get(userId);
     if (!p || p.id !== loginId) throw new LoginError('not_waiting', 'This login has expired or was cancelled. Start it again.');

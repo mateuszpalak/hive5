@@ -63,7 +63,6 @@ describe('platform.core', () => {
           error: { kind: 'Core' as const, code: -32001, reason: 'session_not_found', message: 'Nie ma takiej sesji' },
         }),
         coreSessionAttach: record('coreSessionAttach', { status: 'error' as const, error: { kind: 'Timeout' as const, message: 'session.attach: przekroczono czas oczekiwania' } }),
-        // Tauri's own failures (unknown command, bad argument) are plain strings
         coreSessionDetach: record('coreSessionDetach', { status: 'error' as const, error: 'invalid args `attachmentId`' as never }),
       }),
       listen: (async () => () => {}) as never,
@@ -87,7 +86,6 @@ describe('platform.core', () => {
     expect(framework).not.toBeInstanceOf(PlatformCommandError);
     expect((framework as Error).message).toBe('invalid args `attachmentId`');
 
-    // a command this build does not have fails instead of resolving undefined
     await expect(core.info()).rejects.toThrow('coreInfo');
     expect(runnerStateLabel('revoked').tone).toBe('danger');
     expect(runnerStateLabel('online').label).toMatch(/Połączone/);
@@ -119,7 +117,6 @@ describe('parseJoinUrl (PLQ-477 invite links)', () => {
 describe('parseSetupUrl (PLQ-583 setup links from the server installer)', () => {
   const TOKEN = 'hive_setup_0123456789abcdef0123456789abcdef';
   it('reads the server from the query and the token from the fragment', () => {
-    // exactly as server.sh prints it (the address percent-encoded)
     expect(parseSetupUrl(`hive5://setup?server=https%3A%2F%2Fhive.example.com%3A8443#token=${TOKEN}`)).toEqual({ serverUrl: 'https://hive.example.com:8443', token: TOKEN });
     expect(parseSetupUrl(`hive5://setup?server=http://127.0.0.1:3000#token=${TOKEN}`)).toEqual({ serverUrl: 'http://127.0.0.1:3000', token: TOKEN });
   });
@@ -129,7 +126,6 @@ describe('parseSetupUrl (PLQ-583 setup links from the server installer)', () => 
     expect(parseSetupUrl('hive5://setup?server=https%3A%2F%2Fhive.example.com')).toBeNull();
     expect(parseSetupUrl('hive5://setup?server=https%3A%2F%2Fhive.example.com#token=hive_setup_')).toBeNull();
     expect(parseSetupUrl('hive5://setup?server=https%3A%2F%2Fhive.example.com#token=hive_rpt_abcdef')).toBeNull();
-    // the token never comes from the query string (it would reach logs on the way)
     expect(parseSetupUrl(`hive5://setup?server=https%3A%2F%2Fhive.example.com&token=${TOKEN}`)).toBeNull();
     expect(parseJoinUrl(`hive5://setup?server=https%3A%2F%2Fhive.example.com#token=${TOKEN}`)).toBeNull();
   });
@@ -154,13 +150,11 @@ describe('followAppLocale (PLQ-485 desktop shell language)', () => {
       setLocalePreference('pl');
       setLocalePreference('en');
       expect(sent).toEqual(['en', 'pl', 'en']);
-      // 'system' is resolved before it reaches the shell
       fail = true;
       setLocalePreference('system');
       expect(sent).toEqual(['en', 'pl', 'en', 'pl']);
       await new Promise((r) => setTimeout(r, 0));
       fail = false;
-      // the shell never got 'pl': the next notification sends it again although the language is the same
       setLocalePreference('pl');
       expect(sent).toEqual(['en', 'pl', 'en', 'pl', 'pl']);
       stop();

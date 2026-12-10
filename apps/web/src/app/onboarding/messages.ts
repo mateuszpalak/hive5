@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** D76: strings of the first-run onboarding (`apps/web/src/app/onboarding`). */
 export const onboardingMessages = defineMessages(
   'onboarding',
   {

@@ -9,7 +9,6 @@ rust-version = "1.80"
 publish = false
 
 [lib]
-# staticlib + cdylib are needed for future iOS/Android builds (`tauri ios|android init`)
 name = "hive_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
@@ -27,9 +26,6 @@ serde_json = "1"
 log = "0.4"
 url = "2"
 tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros", "process", "rt"] }
-# typed Tauri commands (PLQ-423): TS bindings generated from the command signatures into
-# apps/web/src/platform/bindings.ts (`cargo test` fails when the committed file is stale).
-# Pinned exactly: tauri-specta / specta are release candidates and change between rcs.
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 specta-typescript = "=0.0.15"
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
@@ -40,28 +36,18 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
-# folder picker for the project → local repository mapping (Rust API only, no JS package)
 tauri-plugin-dialog = "2"
-# CPU / RAM of this computer for the status bar (host_metrics.rs)
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
-# first-run / change-server probe (webview_guard.rs); same reqwest + rustls/ring as the updater
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
-# random secrets for the local server's .env (local_server.rs, PLQ-526); already in Cargo.lock through tauri
 getrandom = "0.3"
-# SHA256 fingerprints of SSH host keys (vps.rs, PLQ-533); both already in Cargo.lock through tauri
 sha2 = "0.10"
 base64 = "0.23"
 
-# startup window staging (startup.rs, PLQ-469): the NSWindow's alpha, through the safe AppKit
-# bindings tao / wry already use (no new crates in Cargo.lock)
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSApplication", "NSResponder", "NSWindow"] }
 
-# Lints (PLQ-426). `cargo clippy --all-targets -- -D warnings` in CI turns every warning into an
-# error. The desktop shell has no FFI of its own: unsafe is forbidden. unwrap/expect are allowed
-# in tests (clippy.toml).
 [lints.rust]
 unsafe_code = "forbid"
 

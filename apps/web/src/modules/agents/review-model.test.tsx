@@ -5,8 +5,6 @@ import { ReviewModelField, reviewerFromValue, reviewerValue } from './ReviewMode
 import { toAgentBody } from './api';
 import { defaultValues } from './AgentForm';
 
-/** PLQ-540 (D52): the agent's reviewer model setting. */
-
 afterEach(cleanup);
 
 const providers = [

@@ -5,8 +5,6 @@ import type { ReactNode } from 'react';
 import type { AgentRunDetails, ResultVersion, ReviewerChoice } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 
-/** PLQ-542 (D28, D52): author / reviewer models of a result version, a review run's findings, the chat card. */
-
 const get = vi.fn();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),

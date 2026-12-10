@@ -1,6 +1,5 @@
 import type { Actor, Attachment, Channel, Id, IsoDate } from '@hive/contracts';
 
-/** Mirrors `AttachmentListItem` of the chat server module (`GET /api/chat/attachments`). */
 export type FileKindFilter = 'image' | 'media' | 'document' | 'other';
 
 export interface FileItem {

@@ -15,7 +15,6 @@ describe('onboarding gate (D76)', () => {
   it('after the flow: only the project step when the org has no project left, else the shell', () => {
     expect(onboardingGate({ pending: false, projectsReady: true, projectCount: 0 })).toBe('project');
     expect(onboardingGate({ pending: false, projectsReady: true, projectCount: 1 })).toBeNull();
-    // the shell shows while the projects load (no spinner for existing users)
     expect(onboardingGate({ pending: false, projectsReady: false, projectCount: 0 })).toBeNull();
   });
 });
@@ -57,16 +56,15 @@ describe('onboarding plan (D76)', () => {
 
   it('"Finish later" only once the project step is behind, skipping the rest', () => {
     const steps = planOnboarding(base);
-    expect(skipRest(steps, 0)).toBeNull(); // welcome: the project is still ahead
-    expect(skipRest(steps, 1)).toBeNull(); // on the project step
+    expect(skipRest(steps, 0)).toBeNull();
+    expect(skipRest(steps, 1)).toBeNull();
     expect(skipRest(steps, 2)).toEqual(['device', 'ai', 'agents', 'team']);
     expect(skipRest(steps, 4)).toEqual(['agents', 'team']);
-    // no project step in the plan: allowed from the start
     expect(skipRest(['welcome', 'device', 'done'], 0)).toEqual(['device']);
   });
 
   it('counts progress without the welcome and done frames', () => {
-    const steps = planOnboarding({ ...base, role: 'member' }); // welcome project device ai agents done
+    const steps = planOnboarding({ ...base, role: 'member' });
     expect(progressOf(steps, 0)).toEqual({ current: 0, total: 4 });
     expect(progressOf(steps, 1)).toEqual({ current: 1, total: 4 });
     expect(progressOf(steps, 4)).toEqual({ current: 4, total: 4 });

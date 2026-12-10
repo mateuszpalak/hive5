@@ -43,7 +43,6 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     apps: agent?.apps ?? [],
     permissions: agent?.permissions ?? 'ask_first',
     knowledgeScope: agent?.knowledgeScope ?? { kind: 'org' },
-    // D60 (d1, PLQ-577): an agent names no device; a pre-D60 pin is cleared on save
     runnerTarget: 'my-device',
     invocationPolicy: agent?.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
     guards: agent?.guards ?? DEFAULT_AGENT_GUARDS,
@@ -55,7 +54,6 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
 
 const INVOCATION_HELP: Readonly<Record<AgentInvocationMode, string>> = lazyRecord(AGENT_INVOCATION_MODES, (m) => tr(`invocation.${m}`));
 
-/** PLAN §15.1 p.3c: "who may call me" with the allowlist picker. */
 export function InvocationPolicyField({ value, onChange, ownerId }: { value: AgentInvocationPolicy; onChange: (v: AgentInvocationPolicy) => void; ownerId: string | null }) {
   const { org } = useSession();
   const members = useQuery({
@@ -113,7 +111,6 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
   );
 }
 
-/** PLAN §15.1 p.4: guard hooks. */
 export function GuardsField({ value, onChange }: { value: AgentGuardSettings; onChange: (v: AgentGuardSettings) => void }) {
   const row = (label: string, help: string, control: ReactNode) => (
     <div className="flex items-start gap-3">
@@ -161,7 +158,6 @@ export function GuardsField({ value, onChange }: { value: AgentGuardSettings; on
   );
 }
 
-/** one part of the agent form: a flat section with its fields in the faint well (D69); the form's one primary lives in the header (D63) */
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
     <ListSection title={title} description={description}>
@@ -170,7 +166,6 @@ function Section({ title, description, children }: { title: string; description?
   );
 }
 
-/** Searchable multi-select of skills / apps. Items that are not installed can't be picked. */
 export function Picker({
   options,
   value,
@@ -256,7 +251,6 @@ export function Picker({
   );
 }
 
-/** "Permissions": what the agent may change without asking (shared by the form and the setup checklist). */
 export function PermissionsField({ value, onChange }: { value: AgentFormValues['permissions']; onChange: (v: AgentFormValues['permissions']) => void }) {
   return (
     <fieldset className="space-y-2">
@@ -282,22 +276,12 @@ export function PermissionsField({ value, onChange }: { value: AgentFormValues['
   );
 }
 
-/**
- * "Knowledge scope" + "Where it runs" (shared by the form and the setup checklist).
- *
- * D60 (d1, PLQ-577): an agent is shared by the team (D9) and runs on a device of the person who
- * pays for the run, so it no longer names a device. The runner choice (`resolveRunRunner`) does not
- * take agent requirements yet (a repository, a sandbox, an OS), so this is information, not a
- * setting; a stored device or `server` from before D60 is shown as such and cleared on save
- * (`defaultValues` saves `my-device`).
- */
 export function WhereFields({
   knowledgeScope,
   storedRunner,
   onChange,
 }: {
   knowledgeScope: AgentFormValues['knowledgeScope'];
-  /** the agent's stored `runnerTarget` before this edit (a pre-D60 pin is shown until saved) */
   storedRunner?: string | null | undefined;
   onChange: (patch: Partial<Pick<AgentFormValues, 'knowledgeScope'>>) => void;
 }) {
@@ -340,7 +324,6 @@ export function WhereFields({
   );
 }
 
-/** What the page header needs to draw the form's actions (D63: they live in the header, not under the form). */
 export interface AgentFormStatus {
   dirty: boolean;
   pending: boolean;
@@ -353,10 +336,9 @@ export function AgentForm({
   onSaved,
   onStatus,
 }: {
-  /** the form's id: the header's primary button submits it with `form={id}` */
   id: string;
   agent?: AgentDetails | null;
-  /** pre-filled values for a new agent (e.g. from a template) */ initial?: AgentFormValues;
+  initial?: AgentFormValues;
   onSaved: (a: AgentDetails) => void;
   onStatus: (status: AgentFormStatus) => void;
 }) {
@@ -366,7 +348,6 @@ export function AgentForm({
   const [baseline, setBaseline] = useState<AgentFormValues>(() => (agent ? defaultValues(agent) : (initial ?? defaultValues())));
   const [v, setV] = useState<AgentFormValues>(baseline);
   const [nameError, setNameError] = useState<string | null>(null);
-  // reset only when switching agents (status updates refetch the agent and must not wipe edits)
   useEffect(() => {
     const next = agent ? defaultValues(agent) : (initial ?? defaultValues());
     setBaseline(next);
@@ -384,7 +365,6 @@ export function AgentForm({
       setNameError(tr('save.nameRequired'));
       return;
     }
-    // PLQ-433: a provider without a plan mode never gets "Plan first" (the switch shows why)
     const values = v.planFirst && providerPlanSupport(providers, v.provider).status === 'unsupported' ? { ...v, planFirst: false } : v;
     save.mutate(values, {
       onSuccess: (saved) => {
@@ -520,7 +500,6 @@ export function AgentForm({
   );
 }
 
-/** /agents/new and /agents/$agentId/edit */
 export function AgentEditorPage() {
   const params = useParams({ strict: false }) as { agentId?: string };
   const navigate = useNavigate();

@@ -5,12 +5,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 import { writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * D80: `GET /api/agents/runs/active` lists the active runs the viewer pays for (their own and the
- * ones handed off to them), with the run's worktree (`cwd`, `branch`, `repoName`): the Agents
- * section of the sidebar groups them by device. Finished runs and other people's runs stay out.
- */
-
 let t: TestApp;
 let ala: AuthTokenResponse;
 let bob: AuthTokenResponse;
@@ -59,7 +53,6 @@ describe('D80: the active runs of the viewer', () => {
   it('lists the runs the viewer pays for that are still active, with their worktree', async () => {
     const working = await insertRun({ acting: ala.user.id, status: 'running', cwd: `device:${DEVICE}:/Users/ala/shop-web`, branch: 'feat/cart', repo: repoId });
     const waiting = await insertRun({ acting: ala.user.id, status: 'waiting_for_runner', runner: 'my-device' });
-    // handed off to Ala: it runs on her device and her limit (D9)
     const handedOff = await insertRun({ acting: bob.user.id, executor: ala.user.id, status: 'blocked' });
     await insertRun({ acting: ala.user.id, status: 'succeeded' });
     const bobs = await insertRun({ acting: bob.user.id, status: 'running' });

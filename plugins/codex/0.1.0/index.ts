@@ -8,10 +8,6 @@ import { normalizeRateLimits, unknownLimits } from './events.ts';
 import { CodexLoginManager, LoginError } from './login.ts';
 import { CodexSession } from './session.ts';
 
-/**
- * Models offered in the agent form. `default` lets the user's Codex account choose (what
- * `model/list` marks as default); the others are the current Codex catalogue.
- */
 export const CODEX_MODELS = [
   { id: 'default', label: 'Default Codex model (recommended)' },
   { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' },
@@ -21,7 +17,6 @@ export const CODEX_MODELS = [
 ];
 
 export interface CodexProviderDeps {
-  /** path of the codex CLI (default: resolved from HIVE_CODEX_BIN / PATH) */
   bin?: () => string;
   now?: () => number;
   login?: { ttlMs?: number; waitMs?: number };
@@ -59,7 +54,6 @@ export function createCodexProvider(host: PluginHost, deps: CodexProviderDeps = 
     const prev = limitsCache.last(userId);
     const merged = normalizeRateLimits(snapshot, prev);
     limitsCache.set(userId, merged);
-    // Codex repeats the snapshot after every model request: report only changes
     const same = prev && JSON.stringify(prev.windows) === JSON.stringify(merged.windows) && !prev.stale;
     return same ? null : merged;
   };
@@ -106,7 +100,6 @@ export function createCodexProvider(host: PluginHost, deps: CodexProviderDeps = 
         return fresh;
       } catch (err) {
         ctx.log.warn({ err }, 'reading codex rate limits failed');
-        // unknown is shown as "unknown", never as 0 %
         return { ...(limitsCache.last(ctx.userId) ?? unknownLimits()), stale: true };
       }
     },

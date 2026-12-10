@@ -1,6 +1,3 @@
-//! The daemon core: session registry, status machine, approvals, recovery and the operations
-//! behind the JSON-RPC methods (docs/HIVE5-CORE.md §4–§9). Transport lives in `rpc`.
-
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -28,7 +25,6 @@ use crate::util::{now_iso, parse_iso, short_id};
 pub struct DaemonOptions {
     pub paths: Paths,
     pub config: Config,
-    /// absolute path of the hive5-core binary (for the `mcp-permission` MCP server)
     pub self_exe: PathBuf,
     pub runner: bool,
 }
@@ -47,19 +43,14 @@ pub struct Daemon {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     agents: Mutex<HashMap<String, AgentHandle>>,
     terminals: Mutex<HashMap<String, Arc<Terminal>>>,
-    /// running egress proxies by session id (§9.7)
     egress: Mutex<HashMap<String, crate::egress::EgressProxy>>,
     extra_roots: RwLock<Vec<PathBuf>>,
     shutdown_tx: watch::Sender<bool>,
     closed_tx: watch::Sender<bool>,
     pub runner: Mutex<Option<crate::runner::RunnerHandle>>,
-    /// herdr integration state (§17)
     pub herdr: crate::herdr::HerdrHub,
-    /// live views of / typing into imported herdr sessions (§17.8, PLQ-470)
     pub herdr_live: Arc<crate::herdr_live::LiveHub>,
-    /// Orca integration state (§17.9, PLQ-544 import, PLQ-545 export and live view)
     pub orca: crate::workspace::ImportHub,
-    /// Rex integration state (§17.10, PLQ-547: import, export, live view)
     pub rex: crate::workspace::ImportHub,
 }
 
@@ -77,8 +68,6 @@ impl Daemon {
         let cfg = opts.config;
         #[cfg(unix)]
         if nix::unistd::geteuid().is_root() && cfg.isolation.run_as.enabled {
-            // run-as sessions must traverse <state> to reach their HOME and exchange dir; every
-            // daemon-private entry below stays 0700/0600 (sessions/, journal, uids.json …)
             store::set_mode(&paths.state, 0o711)?;
             for d in [paths.homes(), paths.session_runs()] {
                 std::fs::create_dir_all(&d)?;
@@ -133,7 +122,6 @@ impl Daemon {
         self.shutdown_tx.subscribe()
     }
 
-    /// Fires when shutdown completed (listener and connections close).
     pub fn closed_signal(&self) -> watch::Receiver<bool> {
         self.closed_tx.subscribe()
     }
@@ -142,8 +130,6 @@ impl Daemon {
         *self.shutdown_tx.borrow()
     }
 
-    /// Workspace roots: config (or a default) + runner project paths + scratch + the runner's
-    /// worktrees of parallel runs (PLQ-617: a state dir outside the configured roots refused them).
     pub fn workspace_roots(&self) -> Vec<PathBuf> {
         let mut roots = self.cfg.workspace_roots.clone();
         if roots.is_empty() {
@@ -161,7 +147,6 @@ impl Daemon {
         *self.extra_roots.write().unwrap_or_else(|e| e.into_inner()) = roots;
     }
 
-    /// Attachment paths may live in a workspace root or the download dir.
     pub fn attachment_allowed(&self, canon: &Path) -> bool {
         let mut roots = self.workspace_roots();
         roots.push(self.paths.downloads());
@@ -198,7 +183,6 @@ impl Daemon {
         self.agents.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
     }
 
-    /// Emit a session event (journal + subscriptions) and track the session's `lastSeq`.
     pub fn emit(&self, s: &Session, st: &mut SessionState, kind: &str, data: Value) -> u64 {
         let ev = self.bus.publish(Some((&s.id, &st.info.labels)), kind, data);
         st.info.last_seq = ev.seq;
@@ -232,7 +216,6 @@ impl Daemon {
         }
         if lifecycle == Lifecycle::Exited {
             self.stop_egress(&s.id);
-            // kill what is left in the session's cgroup / scopes and remove them (§9.5)
             self.caps.cgroup.release(&s.id);
         }
         let status = st.info.status;
@@ -240,7 +223,6 @@ impl Daemon {
         self.emit(s, st, "session.status", json!({"status": status, "previous": status, "reason": reason, "lifecycle": lifecycle}));
     }
 
-    /// Resolve every pending approval as `cancelled` (Claude gets a deny with `message`).
     pub fn cancel_approvals(&self, s: &Session, st: &mut SessionState, message: &str) {
         let pending: Vec<PendingApproval> = st.pending.drain().map(|(_, p)| p).collect();
         if pending.is_empty() {
@@ -263,9 +245,6 @@ impl Daemon {
         self.start_session_with(p, Vec::new()).await
     }
 
-    /// `session.start` with notices of the caller (the runner's sandbox notices, PLQ-554): they
-    /// follow `session.created` as `agent.event {thinking}` and replace the generic "Sandbox
-    /// unavailable" notice.
     pub async fn start_session_with(self: &Arc<Self>, p: SessionStartParams, notices: Vec<String>) -> RpcResult<(CoreSession, bool)> {
         if let Some(key) = p.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
             if let Some(existing) = self.all_sessions().into_iter().find(|s| s.lock().private.idempotency_key.as_deref() == Some(key)) {
@@ -304,7 +283,6 @@ impl Daemon {
                 )));
             }
         }
-        // PLQ-560: pinned MCP origins only for the session's own http MCP servers
         isolation::check_mcp_origins(&plan, p.agent.as_ref().and_then(|a| a.mcp_servers.as_ref()))?;
 
         let mut fixed: Vec<(&str, String)> = vec![("HIVE5_CORE_SESSION_ID", id.clone())];
@@ -351,8 +329,6 @@ impl Daemon {
                         return Err(RpcError::invalid_params("claudeConfigDir must be an absolute path"));
                     }
                     if plan.uid.is_some() {
-                        // the dir is handed over to the session uid: it must be a dedicated
-                        // config dir under the configured roots (never /etc, never the state dir)
                         let canon = isolation::confine_config_dir(&self.cfg, &roots, &self.paths.state, &dir)?;
                         spec.claude_config_dir = Some(canon.to_string_lossy().into_owned());
                     }
@@ -380,9 +356,6 @@ impl Daemon {
             }
             SessionKind::Terminal => {
                 let spec = p.terminal.clone().unwrap_or_default();
-                if plan.uid.is_some() {
-                    // portable-pty cannot switch uids; plan() only allocates for agents
-                }
                 fixed.push(("TERM", "xterm-256color".into()));
                 let command = terminal::resolve_command(&spec, &self.daemon_env);
                 let info = CoreTerminalInfo {
@@ -423,8 +396,6 @@ impl Daemon {
         store::ensure_private_dir(&dir).map_err(|e| RpcError::internal(format!("Cannot create the session directory: {e}")))?;
         #[cfg(unix)]
         if let Some(uid) = plan.uid {
-            // the session dir (session.json, journal) stays daemon-only; what the session uid
-            // needs lives in its exchange dir (root-owned, readable by the uid's group only)
             self.prepare_exchange_dir(&id, uid)
                 .map_err(|e| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot prepare the session exchange directory: {e}")))?;
             let home = self.paths.homes().join(uid.to_string());
@@ -525,9 +496,6 @@ impl Daemon {
         result
     }
 
-    /// Start the session's egress proxy when its plan asks for one (§9.7) and point the session's
-    /// proxy variables at it (replacing a proxy of an earlier daemon run). Refused connections
-    /// become `agent.event {thinking}` notices on agent sessions (host and port only).
     fn start_egress(self: &Arc<Self>, s: &Arc<Session>) -> RpcResult<()> {
         let (allow, uid, sandboxed, mcp_origins, bridge_port) = {
             let st = s.lock();
@@ -552,10 +520,6 @@ impl Daemon {
             let turn = st.info.agent.as_ref().map_or(0, |a| a.turns);
             d.emit(&s, &mut st, "agent.event", json!({"turn": turn, "event": AgentEvent::Thinking { text: b.message() }}));
         });
-        // a bwrap session has its own network namespace (§9.8): it reaches the proxy only through
-        // the unix socket, bind-mounted and bridged to SANDBOX_PROXY_PORT inside the sandbox.
-        // Without bwrap the session shares the host network and HTTP(S)_PROXY needs a host:port:
-        // the loopback listener.
         let tcp = !(sandboxed && cfg!(target_os = "linux"));
         let policy = crate::egress::ProxyPolicy::new(allow).with_mcp_origins(mcp_origins);
         let proxy =
@@ -576,11 +540,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// The helpers a bwrap session is wrapped in (§9.8): the seccomp filter of `profile` and, for
-    /// a `proxy` session whose egress proxy runs, the bridge to its unix socket. A proxy session
-    /// without a running proxy gets no bridge: it then has no network at all (fails closed).
-    /// Seatbelt (§9.10) takes the proxy's loopback port instead (none: no network either) and the
-    /// state dir, which the profile keeps unreadable.
     pub fn sandbox_helpers(&self, id: &str, profile: crate::seccomp::Profile) -> crate::sandbox::Helpers {
         let (egress_socket, egress_port) = match self.egress.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
             Some(p) => (p.socket_path().map(Path::to_path_buf), p.tcp_addr().map(|a| a.port())),
@@ -601,9 +560,6 @@ impl Daemon {
         drop(proxy);
     }
 
-    /// The CLI rewrites `.credentials.json` with mode 0600 when it refreshes a token: hand the
-    /// session's Claude config dir over again after every turn, so the shared group (hive-server,
-    /// which reads the login state and the limits) keeps read access (§9.3).
     pub fn refresh_config_dir(&self, s: &Session) {
         #[cfg(unix)]
         {
@@ -621,8 +577,6 @@ impl Daemon {
         let _ = s;
     }
 
-    /// Directory with the files a session's process reads (mcp.json, prompt file) and its
-    /// permission socket: `srun/<id>` for run-as sessions, the session dir otherwise.
     pub fn exchange_dir(&self, s: &Session) -> PathBuf {
         if s.lock().private.plan.uid.is_some() {
             self.paths.session_run_dir(&s.id)
@@ -631,8 +585,6 @@ impl Daemon {
         }
     }
 
-    /// `srun/<id>`: owner root, group = the session uid's private group, mode 0750: the uid can
-    /// read and connect inside but never replace anything.
     #[cfg(unix)]
     pub fn prepare_exchange_dir(&self, id: &str, uid: u32) -> std::io::Result<PathBuf> {
         use std::os::unix::fs::{DirBuilderExt, MetadataExt};
@@ -752,7 +704,6 @@ impl Daemon {
             t.kill(sig, "killed").await;
         }
         {
-            // sessions loaded after a restart have no runtime; mark them exited directly
             let mut st = s.lock();
             if st.info.lifecycle != Lifecycle::Exited {
                 self.cancel_approvals(&s, &mut st, "Session ended");
@@ -818,8 +769,6 @@ impl Daemon {
         Ok(st.info.clone())
     }
 
-    /// A `permission.request` from the session's permission socket (§6.4). Waits for a human
-    /// in `ask_first`.
     pub async fn permission_request(&self, session_id: &str, tool: String, input: Value, tool_use_id: Option<String>) -> ApprovalAnswer {
         let Ok(s) = self.get(session_id) else {
             return ApprovalAnswer::Deny { message: "The session does not exist".into() };
@@ -968,7 +917,6 @@ impl Daemon {
         }
     }
 
-    /// Connection closed: drop its subscriptions and attachments (releasing terminal control).
     pub fn connection_closed(&self, conn: &ConnHandle) {
         self.bus.drop_conn(&conn.id);
         self.herdr_live.close_owner(&conn.id);
@@ -1053,29 +1001,23 @@ impl Daemon {
         serde_json::to_value(info).unwrap_or(Value::Null)
     }
 
-    /// Re-read the herdr opt-in (`runner.json` from the server, `config.json` locally).
     pub fn refresh_herdr_settings(&self) {
         self.herdr.set_settings(crate::herdr::effective_settings(&self.paths, &self.cfg));
         if !self.herdr.settings().import {
-            // the owner switched the import off: no live view or typing outlives it
             self.herdr_live.close_source("herdr:");
         }
     }
 
-    /// Re-read the Orca opt-in (`runner.json` from the server, `config.json` locally).
     pub fn refresh_orca_settings(&self) {
         self.orca.set_settings(crate::workspace::orca::effective_settings(&self.paths, &self.cfg));
         if !self.orca.settings().import {
-            // as for herdr: no live view of, or typing into, an Orca terminal outlives the import
             self.herdr_live.close_source("orca:");
         }
     }
 
-    /// Re-read the Rex opt-in (`runner.json` from the server, `config.json` locally).
     pub fn refresh_rex_settings(&self) {
         self.rex.set_settings(crate::workspace::rex::effective_settings(&self.paths, &self.cfg));
         if !self.rex.settings().import {
-            // no live view of, or typing into, a Rex block outlives the import (D38)
             self.herdr_live.close_source("rex:");
         }
     }
@@ -1087,8 +1029,6 @@ impl Daemon {
         }
     }
 
-    /// `providers.report`: the running runner connection sends `device.providers` now; false when
-    /// no runner task is running (nothing to report to).
     pub fn report_providers(&self) -> bool {
         match self.runner.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             Some(r) => {
@@ -1100,7 +1040,6 @@ impl Daemon {
     }
 
     pub fn features(&self) -> Vec<&'static str> {
-        // `codex`: agent sessions with `agent.provider = "codex"` (PLQ-427)
         let mut f = vec!["agent", "terminal", "approvals", "replay", "runner", "herdr", "codex"];
         if self.cfg.isolation.run_as.enabled && self.caps.root {
             f.push("run_as");
@@ -1108,11 +1047,9 @@ impl Daemon {
         if self.caps.bwrap.is_some() {
             f.push("bwrap");
         }
-        // `sandbox: seatbelt` works here (macOS, §9.10, PLQ-553)
         if self.caps.seatbelt.is_some() {
             f.push("seatbelt");
         }
-        // bwrap sessions get the seccomp filter (§9.8, PLQ-551)
         if self.caps.bwrap.is_some() && self.caps.seccomp {
             f.push("seccomp");
         }
@@ -1122,7 +1059,6 @@ impl Daemon {
         f
     }
 
-    /// Load persisted sessions after a (re)start (§8.3).
     pub async fn load_sessions(self: &Arc<Self>) {
         let Ok(entries) = std::fs::read_dir(self.paths.sessions()) else { return };
         let mut recover: Vec<(Arc<Session>, String)> = Vec::new();
@@ -1133,13 +1069,11 @@ impl Daemon {
             }
             #[cfg(unix)]
             if self.caps.root {
-                // dirs of older versions were handed to the session uid; take them back first
                 let _ = nix::unistd::chown(&dir, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0)));
                 let _ = store::set_mode(&dir, 0o700);
             }
             let file = session::load_session_file(&dir).or_else(|| reconstruct_from_events(&dir));
             let Some(SessionFile { session: info, mut private }) = file else { continue };
-            // never trust the persisted plan / env: derive them from the start options + config
             let roots = self.workspace_roots();
             let kind = info.kind;
             #[cfg(unix)]
@@ -1202,7 +1136,6 @@ impl Daemon {
                             if matches!(st.info.lifecycle, Lifecycle::Running | Lifecycle::Starting) {
                                 self.set_lifecycle(&s, &mut st, Lifecycle::Suspended);
                             }
-                            // approvals of the lost process are gone
                             let stale: Vec<CoreApproval> = std::mem::take(&mut st.info.pending_approvals);
                             for a in stale {
                                 self.emit(&s, &mut st, "approval.resolved", json!({"requestId": a.request_id, "decision": "cancelled", "message": "Interrupted by a hive5-core restart", "decidedBy": null}));
@@ -1238,8 +1171,6 @@ impl Daemon {
                     };
                     if let Some(recovery) = recovery {
                         if let Err(e) = self.start_egress(&s) {
-                            // the persisted proxy variables point at the old, closed port: the
-                            // session's requests fail instead of going out directly
                             tracing::warn!(session = %s.id, error = %e, "egress proxy could not be restarted");
                         }
                         match agent::create(self.clone(), s.clone(), false).await {
@@ -1265,7 +1196,6 @@ impl Daemon {
         self.retention();
     }
 
-    /// Remove old exited sessions, exit long-suspended agents (§8.2).
     pub fn retention(&self) {
         let now = time::OffsetDateTime::now_utc();
         let retention = time::Duration::days(self.cfg.session_retention_days as i64);
@@ -1296,11 +1226,9 @@ impl Daemon {
         self.bus.maintain();
     }
 
-    /// Stop the daemon (§5 `server.stop`): optionally wait for running turns, then suspend agents
-    /// and end terminals.
     pub async fn shutdown(&self, drain: bool, timeout: Duration, reason: &str) {
         if self.shutdown_tx.send_replace(true) {
-            return; // already stopping
+            return;
         }
         self.emit_server("server.stopping", json!({"reason": reason}));
         if drain {
@@ -1379,7 +1307,6 @@ pub struct ReadParams {
     pub scrollback_lines: Option<usize>,
 }
 
-/// Page of a session's persisted events with seq > `from` (and whether more follow).
 pub fn read_session_events(dir: &Path, from: u64, limit: usize) -> (Vec<CoreEvent>, bool) {
     let Ok(text) = std::fs::read_to_string(dir.join("events.ndjson")) else { return (vec![], false) };
     let mut out = Vec::new();
@@ -1398,7 +1325,6 @@ pub fn read_session_events(dir: &Path, from: u64, limit: usize) -> (Vec<CoreEven
     (out, more)
 }
 
-/// Readable transcript of user / assistant / tool items.
 pub fn transcript(events: &[CoreEvent]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for e in events {
@@ -1430,8 +1356,6 @@ pub fn transcript(events: &[CoreEvent]) -> String {
     parts.join("\n\n")
 }
 
-/// Rebuild a session from its events when `session.json` is corrupt. Agents lose their private
-/// spec (cannot be respawned) and are marked exited.
 fn reconstruct_from_events(dir: &Path) -> Option<SessionFile> {
     let (events, _) = read_session_events(dir, 0, usize::MAX);
     let mut info: Option<CoreSession> = None;

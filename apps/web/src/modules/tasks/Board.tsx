@@ -28,15 +28,12 @@ const { t: tr } = tasksMessages;
 
 export interface BoardProps {
   columns: TaskColumn[];
-  /** visible (filtered) tasks */
   tasks: Task[];
-  /** every task of the board (for server indexes when filters hide some) */
   allTasks: Task[];
   keyPrefix: string;
   onOpen: (task: Task) => void;
   onMove: (input: { taskId: Id; status: string; index: number }) => void;
   onAdd: (status: string) => void;
-  /** "All boards": the columns of the task's own board (card menu) and its board's name */
   columnsFor?: ((task: Task) => TaskColumn[]) | undefined;
   boardNameFor?: ((task: Task) => string | undefined) | undefined;
 }
@@ -135,7 +132,6 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
   };
 
   const active = activeId ? byId.get(activeId) : undefined;
-  // one bee on the board is charming, five is wallpaper: only the first empty open column gets it
   const mascotColumn = columns.find((c) => !c.isDone && (items[c.key]?.length ?? 0) === 0)?.key ?? null;
 
   return (
@@ -175,7 +171,6 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
             />
           ))}
         </div>
-        {/* more columns off-screen: fade the edge and offer a nudge */}
         {edges.start && <div className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-bg to-transparent" aria-hidden />}
         {edges.end && (
           <>
@@ -202,7 +197,6 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
 function BoardColumn(props: {
   column: TaskColumn;
   ids: Id[];
-  /** tasks shown after filters (stable while dragging) */
   visible: number;
   total: number;
   byId: Map<Id, Task>;
@@ -211,9 +205,7 @@ function BoardColumn(props: {
   boardNameFor?: ((task: Task) => string | undefined) | undefined;
   keyPrefix: string;
   activeId: Id | null;
-  /** the whole board is empty (a banner above already says so): empty lanes stay passive, no bee */
   quiet?: boolean;
-  /** this empty column carries the board's one bee */
   mascot?: boolean;
   onOpen: (task: Task) => void;
   onAdd: () => void;
@@ -226,8 +218,6 @@ function BoardColumn(props: {
     <section
       aria-label={column.name}
       className={cn(
-        // D69: a flat lane on the content plane, no box of its own; a drag over it lays the faint fill under the lane.
-        // Phones: one swipeable column at a time (snap); wider screens: columns share the width (min 13rem) and scroll only when they can't fit
         '-mx-1 flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-xl transition-colors duration-(--motion-normal) motion-reduce:transition-none sm:w-auto sm:min-w-52 sm:flex-1 sm:shrink',
         isOver && 'bg-fill',
       )}
@@ -246,7 +236,6 @@ function BoardColumn(props: {
           <Plus className="size-4" />
         </Button>
       </header>
-      {/* 4 px inside the lane keeps the cards' focus ring clear of the scroll clip */}
       <div ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-1.5 overflow-y-auto p-1 scrollbar-thin">
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {ids.map((id) => {
@@ -264,11 +253,7 @@ function BoardColumn(props: {
             ) : null;
           })}
         </SortableContext>
-        {/* an empty lane: a quiet hint in the faint well (like ListEmpty), sized to its text, never a big dashed box */}
-        {ids.length === 0 && props.quiet && column.isDone && (
-          // whole board empty: the header button and the column "+" already offer "add"; keep the lanes passive
-          <div className="rounded-xl bg-fill px-3 py-4 text-center text-xs text-muted">{tr('finishedTasksLandHere')}</div>
-        )}
+        {ids.length === 0 && props.quiet && column.isDone && <div className="rounded-xl bg-fill px-3 py-4 text-center text-xs text-muted">{tr('finishedTasksLandHere')}</div>}
         {ids.length === 0 && !props.quiet && (
           <button
             type="button"
@@ -330,7 +315,6 @@ function SortableCard({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...attributes}
       {...listeners}
-      // keep our own button semantics/label (attributes set role="button" + aria-describedby)
       role="button"
     />
   );

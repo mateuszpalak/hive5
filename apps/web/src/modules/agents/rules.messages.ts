@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of approval rules, stop rules, plan first, worktree cleanup and learning from people. */
 export const rulesMessages = defineMessages(
   'agents.rules',
   {

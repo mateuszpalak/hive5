@@ -8,7 +8,6 @@ describe('onboarding flow state (D76)', () => {
     expect(onboardingFlowPending({})).toBe(true);
     expect(onboardingFlowPending({ onboardingFlow: { version: 1 } })).toBe(true);
     expect(onboardingFlowPending({ onboardingFlow: { version: 1, completedAt: NOW.toISOString() } })).toBe(false);
-    // migration 034's mark for accounts from before D76
     expect(onboardingFlowPending({ onboardingFlow: { version: 1, completedAt: '2026-12-05 10:00:00.123+00', existing: true } })).toBe(false);
   });
 

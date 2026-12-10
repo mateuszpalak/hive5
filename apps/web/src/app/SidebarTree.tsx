@@ -21,15 +21,6 @@ import { Collapse, CountBadge, Menu, cn, toast, type MenuItem } from '@/ui';
 import { createGroup, deleteGroup, moveGroup, moveItem, newGroupId, renameGroup, type ItemPlace, type SidebarGroupsApi } from './sidebar-groups';
 import { shellMessages } from './messages';
 
-/**
- * Idea U8. The grouped section-sidebar list: an ARIA tree of collapsible groups (channel categories,
- * agent groups) whose rows can be dragged between groups (@dnd-kit, mouse and touch) or moved with
- * the row menu (⋯, right click, Shift+F10) and Alt+↑/↓ from the keyboard.
- *
- * Keyboard (tree pattern): ↑/↓ Home/End move between rows, → opens a group / enters it, ← closes it /
- * goes to the group, Enter opens, F2 renames a group.
- */
-
 const ITEM = 'i:';
 const GROUP = 'g:';
 
@@ -41,7 +32,6 @@ interface DragData {
   kind: TreeGroupKind;
   itemId?: string;
   collapsed?: boolean;
-  /** no rows rendered (collapsed or empty): the header is the drop target */
   empty?: boolean;
 }
 
@@ -55,7 +45,6 @@ export interface TreeContainer {
   id: string;
   kind: TreeGroupKind;
   collapsed: boolean;
-  /** ids of the rows rendered in the group, in order */
   ids: string[];
 }
 
@@ -63,14 +52,11 @@ export interface SidebarTreeProps {
   label: string;
   groups: SidebarGroup[];
   onGroupsChange: (next: SidebarGroup[]) => void;
-  /** rendered groups, top to bottom (the rest / automatic ones included) */
   containers: TreeContainer[];
-  /** what follows the pointer while dragging */
   renderOverlay: (drag: { type: 'item'; id: string } | { type: 'group'; id: string }) => ReactNode;
   children: (order: (groupId: string) => string[], dragging: string | null) => ReactNode;
 }
 
-/** Live order while dragging: a row dragged over another group shows up there right away. */
 type Lists = Record<string, string[]>;
 
 export function SidebarTree({ label, groups, onGroupsChange, containers, renderOverlay, children }: SidebarTreeProps) {
@@ -79,7 +65,6 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
   const [active, setActive] = useState<{ type: 'item' | 'group'; id: string } | null>(null);
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
 
-  // roving tabindex: exactly one row is in the tab order (the open one, else the last focused, else the first)
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -113,14 +98,12 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
   const order = (groupId: string) => lists?.[groupId] ?? byId.get(groupId)?.ids ?? [];
   const containerOf = (itemId: string, from: Lists) => Object.keys(from).find((k) => from[k]!.includes(itemId)) ?? null;
 
-  // a dragged group only lands among the other groups; a dragged row anywhere but the automatic group
   const collision: CollisionDetection = (args) => {
     const data = args.active.data.current as DragData | undefined;
     const droppableContainers = args.droppableContainers.filter((c) => {
       const d = c.data.current as DragData | undefined;
       if (!d) return false;
       if (data?.type === 'group') return d.type === 'group' && d.kind === 'custom';
-      // an open group with rows is covered by its rows; its (tall) box would swallow the drop
       if (d.type === 'group' && !d.empty) return false;
       return d.kind !== 'auto';
     });
@@ -141,7 +124,6 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
       const cur = prev ?? base();
       const from = containerOf(d.itemId!, cur);
       const to = o.groupId;
-      // a collapsed group only lights up; its rows are not rendered
       if (!from || from === to || (o.type === 'group' && o.collapsed) || !(to in cur)) return cur;
       const target = cur[to]!.filter((id) => id !== d.itemId);
       const overIndex = o.type === 'item' ? target.indexOf(o.itemId!) : 0;
@@ -171,7 +153,6 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
     }
     const itemId = d.itemId!;
     if (o.kind === 'auto') return;
-    // which group, and where in it
     let to = o.groupId;
     let place: ItemPlace = o.type === 'group' ? (o.collapsed ? 'end' : 'start') : 'end';
     if (!(o.type === 'group' && o.collapsed)) {
@@ -222,21 +203,15 @@ export interface SidebarTreeGroupProps {
   name: string;
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
-  /** shown next to the name while collapsed (e.g. unread channels in the category) */
   badge?: number;
-  /** screen-reader text of the badge, e.g. "2 unread" */
   badgeLabel?: string;
   menu?: MenuItem[];
-  /** extra header button (e.g. "+" of the rest group) */
   action?: ReactNode;
   renaming?: boolean;
   onRename?: (name: string | null) => void;
-  /** F2 */
   onStartRename?: () => void;
   onMove?: (delta: -1 | 1) => void;
-  /** row ids for the sortable context (the live order) */
   ids: string[];
-  /** a row is being dragged: an empty group shows its drop hint */
   dragging?: boolean;
   emptyHint?: string;
   children: ReactNode;
@@ -394,7 +369,6 @@ export interface SidebarTreeItemProps {
   active?: boolean;
   icon?: ReactNode;
   label: ReactNode;
-  /** accessible name of the row (the visible label may carry styling only) */
   name: string;
   trailing?: ReactNode;
   muted?: boolean;
@@ -485,7 +459,6 @@ export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, 
   );
 }
 
-/** The row (or group heading) following the pointer while dragging. */
 export function SidebarTreeOverlay({ icon, label, heading }: { icon?: ReactNode; label: ReactNode; heading?: boolean }) {
   return (
     <div className={cn('flex w-60 cursor-grabbing items-center gap-2 px-2', heading ? 'h-7 text-xs font-medium text-sidebar-fg' : 'py-1 text-sm text-sidebar-ink')}>
@@ -499,7 +472,6 @@ export function SidebarTreeOverlay({ icon, label, heading }: { icon?: ReactNode;
   );
 }
 
-/** "+N more" / "Show less" as a tree row (so the arrows reach it). */
 export function SidebarTreeMore({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
   if (!expanded && hidden <= 0) return null;
   const toggle = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -526,29 +498,18 @@ export function SidebarTreeMore({ hidden, expanded, onToggle }: { hidden: number
 }
 
 export interface GroupCopy {
-  /** "Move to category" */
   moveTo: string;
-  /** "No category" */
   none: string;
-  /** "New category" */
   create: string;
-  /** "Delete category" */
   remove: string;
-  /** toast after deleting, e.g. "Category "Projects" deleted" */
   removed: (name: string) => string;
-  /** "Restore default categories" */
   reset: string;
-  /** "Set my categories as the default" */
   publish: string;
-  /** "Remove the organization's default categories" */
   unpublish: string;
-  /** toast after publishing */
   published: string;
-  /** hint in an empty group */
   emptyHint: string;
 }
 
-/** Row menu: move to another group (or out of groups, or into a new one), and up / down in the group. */
 export function itemMoveMenu(opts: {
   groups: SidebarGroup[];
   itemId: string;
@@ -587,10 +548,6 @@ export function itemMoveMenu(opts: {
   return items;
 }
 
-/**
- * Create / rename / delete / reorder groups and the layout menu (org default), shared by the Czat
- * and Agents sidebars.
- */
 export function useGroupActions(sg: SidebarGroupsApi, copy: GroupCopy) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const { groups } = sg;
@@ -637,7 +594,6 @@ export function useGroupActions(sg: SidebarGroupsApi, copy: GroupCopy) {
 
   const itemMenu = (itemId: string, extra?: MenuItem[]) => itemMoveMenu({ groups, itemId, copy, onChange: (next) => sg.setGroups(next), onCreate: create, ...(extra ? { extra } : {}) });
 
-  /** the rest group's ⋯: new group, back to the org default, publish (admins) */
   const layoutMenu = (): MenuItem[] => {
     const { layout } = sg;
     const items: MenuItem[] = [{ label: copy.create, icon: <FolderPlus />, onSelect: () => create() }];

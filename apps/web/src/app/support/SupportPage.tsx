@@ -20,17 +20,10 @@ import { releasesUpTo } from '../whats-new/show';
 import { APP_VERSION } from '../whats-new/version';
 import { releaseMeta } from '../whats-new/release-meta';
 
-/**
- * PLQ-466: "Support": how to get help: the server's support contact (HIVE_SUPPORT_URL /
- * HIVE_SUPPORT_EMAIL, hidden when unset), the keyboard shortcuts and "Report a problem", a report with
- * versions and platform only (no secrets, no message content) to copy into a bug report.
- */
-
 export const REPORT_ID = 'zglos-problem';
 
 const connectionLabel = (s: WsStatus): string => supportMessages.t(`conn.${s}`);
 
-/** the most useful shortcuts; the full list is in the ⌘/ dialog */
 const KEY_SHORTCUTS = [
   { keys: 'mod+k', label: 'palette' },
   { keys: 'mod+shift+k', label: 'newMessage' },
@@ -46,13 +39,11 @@ function openOutside(url: string) {
   };
 }
 
-/** mailto: the browser handles it in place; the desktop app hands it to the system (Rust allows `mailto:`) */
 function openMail(href: string) {
   if (platform.isNative) platform.openExternal(href).catch(() => toast.error(supportMessages.t('openMailFailed')));
   else window.location.href = href;
 }
 
-/** `https://example.com/help/` → `example.com/help` */
 function shortUrl(url: string): string {
   return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 }
@@ -60,11 +51,6 @@ function shortUrl(url: string): string {
 const STRETCH =
   'outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset';
 
-/**
- * A link row of a grouped list (D69), drawn like `ListRow`: the link's hit area stretches over the
- * whole row. `ListRow` takes a plain `href`; these links go through the platform (the external
- * browser, the system mail app), so they need their own click handler.
- */
 function LinkRow({
   icon,
   term,
@@ -123,7 +109,6 @@ function ContactSection({ support }: { support: SupportContact }) {
   );
 }
 
-/** D77: the release notes of this version, a row to /whats-new */
 function WhatsNewSection() {
   const latest = releasesUpTo(RELEASES, APP_VERSION)[0];
   return (
@@ -180,10 +165,8 @@ function ReportSection({ serverVersion, email }: { serverVersion: string | null;
     language: navigator.language,
     connection: connectionLabel(connection),
   });
-  // the person writes the description into the text; until they edit it, it follows fresh data
   const [text, setText] = useState<string | null>(null);
   const value = text ?? generated;
-  // ⌘K "Report a problem" opens /support#zglos-problem: bring the report into view
   const hash = useRouterState({ select: (s) => s.location.hash });
   useEffect(() => {
     if (hash === REPORT_ID) focusReport();
@@ -198,7 +181,6 @@ function ReportSection({ serverVersion, email }: { serverVersion: string | null;
   return (
     <div id={REPORT_ID} className="scroll-mt-4">
       <ListSection title={supportMessages.t('report.cardTitle')} description={supportMessages.t('report.cardDescription')}>
-        {/* the report is a form in the faint well (D69): its actions are the well's footer row, the primary rightmost */}
         <SettingsWell
           actions={
             <>
@@ -234,11 +216,6 @@ function ReportSection({ serverVersion, email }: { serverVersion: string | null;
 
 type SupportTab = 'help' | 'report';
 
-/**
- * /support: two tabs (D59): Help (the support contact and the key shortcuts) and Report a problem
- * (`?tab=report`; `#zglos-problem` also opens it and puts the cursor in the report). Flat sections
- * on the content plane (D69).
- */
 export function SupportPage() {
   const health = useQuery({ queryKey: SERVER_HEALTH_KEY, queryFn: fetchServerHealth, retry: false, staleTime: 30_000 });
   const support = health.data?.support ?? null;

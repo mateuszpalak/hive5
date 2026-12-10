@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { messagePayerId } from './components/MessageItem';
 
-/** PLQ-414: "on the limit of: …" on agent messages. */
 describe('messagePayerId', () => {
   const agent = { kind: 'agent' as const, id: 'agent-1' };
   it('uses the payer, then the handoff executor; refusals and older messages have none', () => {

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the shared UI kit (`@/ui`). */
 export const uiMessages = defineMessages(
   'ui',
   {

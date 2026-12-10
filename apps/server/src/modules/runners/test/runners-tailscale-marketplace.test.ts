@@ -4,12 +4,6 @@ import { buildApp, type HiveApp } from '../../../app.ts';
 import { createLogger } from '../../../core/logger.ts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/**
- * PLQ-637 (D86, D51): Tailscale is the built-in Marketplace item `app:tailscale`. Only admins
- * install it; without it the routes refuse; uninstalling it disconnects; orgs connected before get
- * the installation on start. No network: fetch is a fake that only answers the OAuth and device calls.
- */
-
 const CLIENT_ID = 'kTestClient1CNTRL';
 const CLIENT_SECRET = 'tskey-client-kTestClient1CNTRL-s3cr3tOAuthSecretValue';
 
@@ -48,7 +42,7 @@ const rows = async () => (await t.db<{ orgId: string }[]>`SELECT org_id FROM run
 
 beforeAll(async () => {
   t = await createTestApp({ modules: ['runners', 'marketplace'] });
-  admin = await t.login('ola@example.com', 'Ola'); // first user: org owner
+  admin = await t.login('ola@example.com', 'Ola');
   member = await t.login('piotr@example.com', 'Piotr');
 });
 
@@ -80,7 +74,6 @@ describe('Tailscale from the Marketplace (PLQ-637)', () => {
 
     expect((await install(admin.token)).status).toBe(201);
     expect(await status()).toEqual({ connected: false, installed: true });
-    // a member cannot turn it off or uninstall it either
     expect((await api('PATCH', '/api/marketplace/installations/app/tailscale', member.token, { enabled: false })).status).toBe(403);
     expect((await uninstall(member.token)).status).toBe(403);
     expect(calls).toEqual([]);
@@ -99,7 +92,6 @@ describe('Tailscale from the Marketplace (PLQ-637)', () => {
       expect(res.status, `${method} ${url}`).toBe(409);
       expect(errorCode(res), `${method} ${url}`).toBe('tailscale_not_installed');
     }
-    // the install command without Tailscale still works, and DELETE never fails
     expect((await api('POST', '/api/runners/install-command', admin.token, {})).status).toBe(201);
     expect((await api('DELETE', '/api/runners/tailscale', admin.token)).status).toBe(204);
     expect(calls).toEqual([]);
@@ -122,7 +114,6 @@ describe('Tailscale from the Marketplace (PLQ-637)', () => {
     expect((await connect()).body).toMatchObject({ connected: true, installed: true });
     expect(await rows()).toBe(1);
     expect((await uninstall(admin.token)).status).toBe(200);
-    // the routes refuse at once; the secret goes with the uninstall event's listener
     expect(await status()).toEqual({ connected: false, installed: false });
     await t.bus.idle();
     expect(await rows()).toBe(0);
@@ -135,7 +126,6 @@ describe('Tailscale from the Marketplace (PLQ-637)', () => {
   it('orgs connected before get the installation on start, as whoever connected it (idempotent)', async () => {
     await install(admin.token);
     await connect();
-    // the state before PLQ-637: a stored connection and no installation
     await t.db`DELETE FROM installations WHERE kind = 'app' AND slug = 'tailscale'`;
     expect(await status()).toEqual({ connected: false, installed: false });
 
@@ -151,7 +141,6 @@ describe('Tailscale from the Marketplace (PLQ-637)', () => {
     } finally {
       await restarted.close();
     }
-    // a second start changes nothing
     const again = await start();
     await again.close();
     expect((await t.db`SELECT 1 FROM installations WHERE kind = 'app' AND slug = 'tailscale'`).length).toBe(1);

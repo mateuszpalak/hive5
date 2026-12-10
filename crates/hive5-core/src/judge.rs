@@ -1,14 +1,3 @@
-//! Judge jobs (docs/HIVE5-CORE.md §10.7, PLQ-571, D60 option f2): one short, tool-less model turn
-//! on the device user's own provider login. The Hive5 server asks for it (`judge.start` on
-//! `/ws/runner`) instead of calling a model itself: the channel router's scoring (D18), the
-//! workflow draft (PLQ-528) and the multi-review judge (D52). Locally the same job is the
-//! `judge.run` method.
-//!
-//! What a judge job is not: a session. It has no workspace (an empty scratch folder that is
-//! removed afterwards), no tools (`--tools ""`, an empty `--strict-mcp-config`), no Hive5 MCP, no
-//! journal entry and no transcript kept on the device. Prompt and answer are bounded, the turn has
-//! a hard timeout, and only a few judges run at once.
-
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,20 +15,13 @@ use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::util::{tail_utf8, truncate_chars, uuid};
 
-/// longest system prompt (characters)
 pub const MAX_SYSTEM_CHARS: usize = 32_000;
-/// longest prompt (characters); a workflow draft carries the org's catalog
 pub const MAX_PROMPT_CHARS: usize = 200_000;
-/// longest answer passed back (characters); the rest is cut
 pub const MAX_OUTPUT_CHARS: usize = 100_000;
-/// timeout when the caller names none
 pub const DEFAULT_TIMEOUT_MS: u64 = 45_000;
 pub const MIN_TIMEOUT_MS: u64 = 1_000;
-/// a workflow draft on the provider's default model may take minutes
 pub const MAX_TIMEOUT_MS: u64 = 300_000;
-/// judges running at once on this device; more are refused (`max_sessions`)
 pub const MAX_CONCURRENT: usize = 4;
-/// stdout the daemon reads at most from one judge (the CLI's stream-json is far larger than the answer)
 const MAX_STDOUT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_MODEL_CHARS: usize = 100;
 
@@ -99,7 +81,6 @@ impl Drop for Slot {
     }
 }
 
-/// Check the params before anything starts (shared by `judge.run` and the runner).
 pub fn validate(p: &JudgeParams) -> RpcResult<Duration> {
     match p.provider.as_deref() {
         None | Some("") | Some("claude") => {}
@@ -128,7 +109,6 @@ pub fn validate(p: &JudgeParams) -> RpcResult<Duration> {
     Ok(Duration::from_millis(ms))
 }
 
-/// What the CLI said during the turn.
 #[derive(Default)]
 struct Answer {
     model: Option<String>,
@@ -185,12 +165,10 @@ impl Answer {
     }
 }
 
-/// Run one judge turn (validates first).
 pub async fn run(d: &Arc<Daemon>, p: JudgeParams) -> RpcResult<JudgeResult> {
     let timeout = validate(&p)?;
     #[cfg(unix)]
     if nix::unistd::geteuid().is_root() {
-        // a root daemon serves other uids (§9.3); a judge has no session uid and never runs as root
         return Err(RpcError::spawn_failed(ErrorReason::IsolationRequired, "A judge job does not run as root: run Hive5 Core as the device user"));
     }
     let _slot = Slot::take().ok_or_else(|| RpcError::limit(ErrorReason::MaxSessions, "Too many judge jobs at once on this device"))?;
@@ -211,7 +189,6 @@ async fn turn(d: &Arc<Daemon>, program: &Path, dir: &Path, p: &JudgeParams, time
         crate::store::write_atomic(&f, bytes, 0o600).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
         Ok(f)
     };
-    // no tools: nothing built in, no MCP server (not even the permission tool), no Hive5 tools
     let mcp = write("mcp.json", b"{\"mcpServers\":{}}\n")?;
     let system = write("system.txt", p.system.as_bytes())?;
     let mut args: Vec<String> = vec![
@@ -236,7 +213,6 @@ async fn turn(d: &Arc<Daemon>, program: &Path, dir: &Path, p: &JudgeParams, time
     if let Some(m) = p.model.as_ref().filter(|m| !m.is_empty()) {
         args.extend(["--model".into(), m.clone()]);
     }
-    // §9.2: a clean environment; the CLI uses the daemon user's own login (~/.claude)
     let env = isolation::build_env(&d.cfg, &d.daemon_env, None, &[("CLAUDE_CODE_ENTRYPOINT", "hive5-core".into()), ("DISABLE_AUTOUPDATER", "1".into())])?;
     let mut child = Command::new(program)
         .args(&args)
@@ -283,8 +259,6 @@ async fn turn(d: &Arc<Daemon>, program: &Path, dir: &Path, p: &JudgeParams, time
                 break;
             }
         }
-        // stdin stays open until the turn's result (the CLI may stop on end of input); the
-        // process is killed right after
         drop(stdin);
         Ok::<Answer, RpcError>(answer)
     };
@@ -292,7 +266,6 @@ async fn turn(d: &Arc<Daemon>, program: &Path, dir: &Path, p: &JudgeParams, time
         Ok(r) => r,
         Err(_) => Err(RpcError::timeout(format!("The judge did not answer within {} s", timeout.as_secs().max(1)))),
     };
-    // the turn is over (or abandoned): the CLI never outlives the job
     let _ = child.start_kill();
     let _ = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
     let stderr_tail = tokio::time::timeout(Duration::from_secs(2), stderr_task).await.ok().and_then(Result::ok).unwrap_or_default();

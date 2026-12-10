@@ -34,7 +34,6 @@ const { t: tr, rich } = automationsMessages;
 
 const ACTION_ICONS: Record<ActionKind, typeof Bot> = { run_agent: Bot, run_workflow: Workflow, create_task: ListChecks, post_message: MessageSquare };
 
-/** /automations/new and /automations/$automationId/edit */
 export function AutomationEditorPage() {
   const { automationId } = useParams({ strict: false }) as { automationId?: string };
   if (automationId) return <EditExisting id={automationId} />;
@@ -111,9 +110,7 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
           void submit();
         }}
       >
-        {/* flat sections on the content plane, each form in a faint well (D69); the one primary stays in FormHeader (D63) */}
         <div className="mx-auto w-full max-w-3xl space-y-8 p-4 sm:p-6 sm:pb-12">
-          {/* D15: an error is text with a red icon, not a red band */}
           {serverError && <FieldErrorText text={serverError} className="text-sm" />}
 
           <FormSection title={tr('basics')}>
@@ -149,7 +146,6 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
                 )}
               </Field>
             </div>
-            {/* PLQ-574 (D60, b2): automatic starts run on a device of the owner */}
             <RunWhereField value={draft.runWhere ?? null} onChange={(runWhere) => update({ runWhere })} authorId={draft.ownerId} disabled={draft.ownerId !== user.id && !hasRole('admin')} />
             <label className="flex items-center gap-3 border-t border-border-faint pt-4 text-sm">
               <Switch checked={draft.enabled} onChange={(enabled) => update({ enabled })} label={tr('on')} />
@@ -182,7 +178,6 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
                 />
               ))}
             </ol>
-            {/* the action kinds as quiet tiles: one click adds that action at the end */}
             <div className="space-y-1.5">
               <p id="automation-add-action" className="flex items-center gap-1.5 text-xs font-medium text-muted">
                 <Plus className="size-3.5" aria-hidden /> {tr('addAction')}
@@ -239,7 +234,6 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
 
 const AUTOMATION_FORM_ID = 'automation-form';
 
-/** one part of the form: a flat `ListSection` heading over a `SettingsWell` with its fields (D69, like the agent form) */
 function FormSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
     <ListSection title={title} description={description}>
@@ -248,7 +242,6 @@ function FormSection({ title, description, children }: { title: string; descript
   );
 }
 
-/** an error as text with a red icon (D15), never a tinted box or a red border */
 function FieldErrorText({ text, className }: { text: string; className?: string }) {
   return (
     <p role="alert" className={cn('flex items-start gap-1.5 text-xs text-fg', className)}>
@@ -274,7 +267,6 @@ function TriggerSection({ draft, update, options, errors }: { draft: Draft; upda
   const kinds: TriggerKind[] = ['schedule', 'webhook', 'poll', 'event'];
   return (
     <FormSection title={tr('trigger')} description={tr('whenTheAutomationShouldRun')}>
-      {/* the trigger kinds as quiet option tiles; the chosen one has the honey stroke */}
       <OptionTiles
         label={tr('trigger')}
         className="grid-cols-2"
@@ -450,7 +442,6 @@ function WebhookEditor({
   );
 }
 
-/** Trigger conditions: a list of rows, or raw JSON for filters the list cannot show. */
 export function FilterEditor({ draft, update, error, variables }: { draft: Draft; update: (p: Partial<Draft>) => void; error: string | undefined; variables: string[] }) {
   const advanced = draft.filterJson !== null;
   const [jsonError, setJsonError] = useState<string | null>(null);
@@ -572,7 +563,6 @@ function ActionCard({
 }) {
   const Icon = ACTION_ICONS[action.kind];
   return (
-    // nested in the well: the surface with a faint stroke; an error is text with a red icon, not a red border (D15)
     <li className="rounded-lg border border-border-faint bg-surface">
       <div className="flex items-center gap-2 border-b border-border-faint px-3 py-2">
         <span className="grid size-6 place-items-center rounded-md bg-fill text-xs font-semibold text-muted tabular-nums">{index + 1}</span>
@@ -745,6 +735,5 @@ function useDebounced<T>(value: T, ms: number): T {
 
 function withAgent(action: Extract<AutomationActionDef, { kind: 'run_agent' }>, agentId: string): AutomationActionDef {
   const { agentSlug, ...rest } = action;
-  // choosing a concrete agent replaces a catalog slug reference
   return agentId ? { ...rest, agentId } : { ...rest, agentId, ...(agentSlug ? { agentSlug } : {}) };
 }

@@ -35,7 +35,6 @@ const n = (id: string, kind: WorkflowNodeKind, config: WorkflowNode['config'] = 
 const e = (source: string, target: string, condition?: string): WorkflowEdge => ({ id: `${source}->${target}`, source, target, ...(condition ? { condition } : {}) });
 
 const engine = (): WorkflowEngine => workflowsInternals.get(t.services)!.engine;
-/** a new engine on the same database = the server process after a restart */
 const restarted = (): WorkflowEngine => new WorkflowEngine(workflowsInternals.get(t.services)!.ctx);
 
 async function createWorkflow(graph: WorkflowGraph, token = owner.token, name = 'Reliability'): Promise<Id> {
@@ -74,7 +73,6 @@ const actionGraph = (action = 'github.comment'): WorkflowGraph => ({
   edges: [e('start', 'comment'), e('comment', 'end')],
 });
 
-/** Start a run whose action call never returns, i.e. the process "dies" mid-call. */
 async function crashDuringAction(workflowId: Id): Promise<WorkflowRunView> {
   marketplace.hangNext = 1;
   const before = marketplace.actions.length;
@@ -142,7 +140,6 @@ describe('idempotent workflow actions', () => {
       [1, 'failed'],
       [2, 'succeeded'],
     ]);
-    // the new attempt inherits the key → the plugin marks the comment the same way
     expect(steps[1]!.idempotencyKey).toBe(`${r.id}:comment:1`);
     expect(marketplace.actions.at(-1)!.input['idempotencyKey']).toBe(`${r.id}:comment:1`);
     delete marketplace.checks['github.comment'];
@@ -164,7 +161,6 @@ describe('idempotent workflow actions', () => {
     expect(requested.reviewerIds).toContain(owner.id);
     expect(events.some((ev) => ev.type === 'notification')).toBe(true);
 
-    // only the run principal or an admin decides
     const denied = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/comment/review`, headers: t.bearer(member.token), payload: { decision: 'accept' } });
     expect(denied.statusCode).toBe(403);
     const before = marketplace.actions.length;
@@ -191,7 +187,7 @@ describe('idempotent workflow actions', () => {
     await waitFor(r.id, (x) => x.status === 'blocked', fresh);
     const before = marketplace.actions.length;
     const bad = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/comment/review`, headers: t.bearer(owner.token), payload: { decision: 'reject' } });
-    expect(bad.statusCode).toBe(400); // a rejection needs a reason
+    expect(bad.statusCode).toBe(400);
     const res = await t.app.inject({
       method: 'POST',
       url: `/api/workflows/runs/${r.id}/steps/comment/review`,
@@ -222,7 +218,6 @@ describe('idempotent workflow actions', () => {
       nodes: [n('start', 'start'), n('comment', 'action', { action: 'github.comment', params: { repo: 'acme/hive', number: 8, body: 'x' }, retries: 2 }), n('end', 'end')],
       edges: [e('start', 'comment'), e('comment', 'end')],
     });
-    // the first call "fails" (e.g. timeout) although GitHub stored the comment
     marketplace.failNext = 1;
     marketplace.checks['github.comment'] = () => ({ status: 'found', output: { commentId: 5 } });
     const before = marketplace.actions.length;
@@ -242,7 +237,6 @@ describe('idempotent workflow actions', () => {
     const run = await waitFor(r.id, (x) => x.status === 'succeeded');
     const out = latest(run, 'mk').output as { taskId: Id; reused: boolean };
     expect(out.reused).toBe(false);
-    // the same attempt (same key) again: finds the task instead of creating a second one
     const check = await (await import('./executors.ts')).checkActionEffect(workflowsInternals.get(t.services)!.ctx, { orgId } as never, 'hive.create_task', { title: 'Z workflow' }, `${r.id}:mk:1`);
     expect(check).toMatchObject({ status: 'found', output: { taskId: out.taskId } });
     const none = await (await import('./executors.ts')).checkActionEffect(workflowsInternals.get(t.services)!.ctx, { orgId } as never, 'hive.post_message', {}, 'x');
@@ -253,10 +247,6 @@ describe('idempotent workflow actions', () => {
     const slow = agents.add(agentFixture(orgId, 'survivor'), () => ({ hang: true }));
     const id = await createWorkflow({ nodes: [n('start', 'start'), n('work', 'agent', { agentId: slow.id, instruction: 'x' }), n('end', 'end')], edges: [e('start', 'work'), e('work', 'end')] });
     const r = await start(id);
-    // The "crash" may only happen once the step has stored the agent run id: recovery finds the
-    // surviving agent run through `meta.agentRunId`. The executor writes it after `runAgent`
-    // returns, and `engine.idle()` does not wait for that write, so a recorded agent call alone
-    // is not enough (PLQ-489).
     const crashed = await waitFor(r.id, (x) => typeof metaOf(latest(x, 'work'))['agentRunId'] === 'string');
     expect(latest(crashed, 'work').status).toBe('running');
     expect(agents.callsFor('survivor')).toHaveLength(1);
@@ -265,11 +255,9 @@ describe('idempotent workflow actions', () => {
     expect(agents.callsFor('survivor')[0]!.options.idempotencyKey).toBe(`${r.id}:work:1`);
     const fresh = restarted();
     await fresh.recover();
-    // attempt 2 exists as soon as recover() returns, but its executor calls `runAgent` later:
-    // wait until attempt 2 has stored the agent run it joined
     await waitFor(r.id, (x) => attempts(x, 'work').length === 2 && metaOf(latest(x, 'work'))['agentRunId'] === agentRunId, fresh);
     expect(agents.reattached).toContain(agentRunId);
-    expect(agents.callsFor('survivor')).toHaveLength(1); // no second agent run
+    expect(agents.callsFor('survivor')).toHaveLength(1);
     agents.finish(agentRunId, 'finished on the device');
     const run = await waitFor(r.id, (x) => x.status === 'succeeded', fresh);
     expect(latest(run, 'work')).toMatchObject({ attempt: 2, status: 'succeeded', idempotencyKey: `${r.id}:work:1`, output: { result: 'finished on the device' } });
@@ -302,7 +290,6 @@ describe('approval gates are protected', () => {
     const rerouted = gated();
     rerouted.edges = [e('start', 'gate'), e('gate', 'end', 'reject')];
     expect(approvalChanges(gated(), rerouted)[0]!.fields).toEqual(['edges']);
-    // adding a gate is fine
     expect(approvalChanges({ nodes: [n('start', 'start'), n('end', 'end')], edges: [] }, gated())).toEqual([]);
   });
 
@@ -314,12 +301,10 @@ describe('approval gates are protected', () => {
     expect(approvers.json().error.message).toContain('needs admin permissions');
     expect((await put(member.token, gated('starter', 'No criteria'))).statusCode).toBe(403);
     expect((await put(member.token, { nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] })).statusCode).toBe(403);
-    // other changes stay possible for the author
     const withAgent = gated();
     withAgent.nodes.push(n('notify', 'action', { action: 'hive.notify', params: { userIds: 'starter' } }));
     withAgent.edges = [e('start', 'notify'), e('notify', 'gate'), e('gate', 'end')];
     expect((await put(member.token, withAgent)).statusCode).toBe(200);
-    // admin (owner) may change the gate
     const admin = await put(owner.token, { ...withAgent, nodes: withAgent.nodes.map((x) => (x.id === 'gate' ? { ...x, config: { ...x.config, approvers: 'project_admins' } } : x)) });
     expect(admin.statusCode, admin.body).toBe(200);
   });

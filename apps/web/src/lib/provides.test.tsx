@@ -5,11 +5,6 @@ import { orgModules } from './org-modules';
 import { setApiOrg } from './api';
 import { HandoffButton, RunnerField, useAgentList, useRunnerDeviceList, useServerAgents } from '@/app/module-provided';
 
-/**
- * PLQ-635 (PLQ-624): modules provide components, hooks, palette sources and onboarding facts to the
- * shell; without the providing module the '@/shell' facades render nothing and return empty data.
- */
-
 afterEach(() => {
   cleanup();
   registerModuleContributions([]);

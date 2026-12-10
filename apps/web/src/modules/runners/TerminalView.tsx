@@ -9,17 +9,11 @@ import { herdrMessages } from './herdr.messages';
 
 const { t: tr } = herdrMessages;
 
-/** Paint a daemon screen snapshot (text lines + cursor) into a fresh xterm. */
 export function screenToAnsi(screen: CoreScreen): string {
   const body = screen.lines.map((l) => l.replace(/\s+$/, '')).join('\r\n');
-  // ESC[H home, ESC[2J clear, then the lines and the cursor position (1-based)
   return `\x1b[H\x1b[2J${body}\x1b[${screen.cursor.row + 1};${screen.cursor.col + 1}H${screen.cursor.visible ? '\x1b[?25h' : '\x1b[?25l'}`;
 }
 
-/**
- * A fresh xterm.js terminal with Hive5's options, opened in `el` and fitted to it. Shared by
- * Hive5 Core terminals (below) and live herdr sessions (`HerdrLiveView`).
- */
 export function createXterm(el: HTMLElement): { term: Terminal; fit: FitAddon } {
   const term = new Terminal({ convertEol: false, cursorBlink: true, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13, scrollback: 5000, disableStdin: true });
   const fit = new FitAddon();
@@ -42,10 +36,6 @@ const DETACH_REASON: Readonly<Record<string, string>> = lazyRecord(['taken_over'
   tr(r === 'taken_over' ? 'terminal.takenOver' : r === 'slow' ? 'terminal.slow' : r === 'exited' ? 'terminal.exited' : 'terminal.removed'),
 );
 
-/**
- * Live terminal of a local Hive5 Core session (xterm.js): observe (read only), take control
- * (type; one controller at a time) or take over by force from whoever controls it.
- */
 export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId: string; initialMode?: AttachMode }) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
@@ -81,7 +71,6 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
         setState({ kind: 'attached', mode: next });
       } catch (err) {
         const message = (err as Error).message;
-        // someone else controls it: offer a forced take-over
         if (next === 'control' && !force && err instanceof PlatformCommandError && err.reason === 'not_controller') {
           setState({ kind: 'error', message: tr('terminal.busy') });
         } else setState({ kind: 'error', message });
@@ -131,7 +120,6 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
       t.dispose();
       term.current = null;
     };
-    // the terminal is created once per session
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 

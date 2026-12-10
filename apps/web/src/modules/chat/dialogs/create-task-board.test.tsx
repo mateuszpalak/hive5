@@ -67,7 +67,6 @@ describe('„Utwórz zadanie z rozmowy” board (PLQ-459)', () => {
     wrap(<CreateTaskDialog message={message} channel={channel('p1')} onClose={() => {}} />);
     const board = (await screen.findByLabelText('Tablica')) as HTMLSelectElement;
     await waitFor(() => expect(board.value).toBe('main'));
-    // D79: channels have no default board any more, so nothing asks for one
     expect(taskBoards.mock.calls.every(([q]) => !('channelId' in q))).toBe(true);
     fireEvent.change(board, { target: { value: 'bugs' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz zadanie' }));

@@ -106,7 +106,6 @@ describe('D80: the worktree of a run', () => {
     const temp = runWorktree({ cwd: `device:${DEV_LOCAL}:/Users/ala/.hive5/worktrees/0f8b1c2d-1111-4222-8333-444455556666`, branch: null, repoName: 'shop-web' });
     expect(temp).toMatchObject({ temporary: true, folder: null });
     expect(worktreeText(temp, 'temporary worktree')).toBe('shop-web (temporary worktree)');
-    // a device run before its snapshot: only a description, no path
     expect(runWorktree({ cwd: 'local repository Shop (shop) on the device', branch: null, repoName: 'Shop' })).toMatchObject({ path: null, folder: null, repo: 'Shop' });
     expect(worktreeText(runWorktree({ cwd: 'C:\\work\\api', branch: 'main' }), 't')).toBe('api · main');
     expect(worktreeText(runWorktree({ cwd: '/srv/hive/workspaces/runs/r1', branch: 'hive/run-r1' }), 't')).toBe('r1 · hive/run-r1');
@@ -164,7 +163,6 @@ describe('D80: the Agents sidebar section', () => {
     expect(rows[0]!.getAttribute('title')).toContain('/Users/ala/shop-web');
     expect(local.getAllByTestId('dot').map((d) => d.textContent)).toEqual(['working', 'blocked']);
 
-    // only an Orca session on the VPS: no "Nothing running"
     const vps = within(screen.getByTestId(`sessions-group-${DEV_VPS}`));
     expect(vps.getByRole('link').textContent).toBe('claude');
 

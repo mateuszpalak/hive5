@@ -5,7 +5,6 @@ import { PAGE_WIDTH } from './page-width';
 
 afterEach(cleanup);
 
-/** docs/DESIGN.md "Page header": title + one line + the main action, flat, on the content's left edge. */
 describe('PageHeader', () => {
   it('draws the title, one muted line and the actions, with no icon tile and no band', () => {
     render(<PageHeader title="Agents" description="Your team" actions={<button type="button">New agent</button>} />);
@@ -13,7 +12,6 @@ describe('PageHeader', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Agents' })).toBeTruthy();
     expect(screen.getByText('Your team').className).toContain('text-muted');
     expect(screen.getByRole('button', { name: 'New agent' })).toBeTruthy();
-    // flat on the content plane: no surface fill, no border, no icon tile
     expect(header.outerHTML).not.toMatch(/bg-surface|border-b|bg-accent-soft/);
     expect(header.querySelector('svg')).toBeNull();
   });

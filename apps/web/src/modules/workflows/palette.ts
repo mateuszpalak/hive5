@@ -4,7 +4,6 @@ import { Workflow } from 'lucide-react';
 import type { WorkflowDefinition } from '@hive/contracts';
 import { api, GROUP, useSession, type PaletteItem, type PaletteSource, type PaletteSourceInput, type PaletteSourceResult } from '@/shell';
 
-/** PLQ-635 (PLQ-624): workflow definitions in the ⌘K palette, moved out of the shell. */
 function useWorkflowItems({ open }: PaletteSourceInput): PaletteSourceResult {
   const { org } = useSession();
   const workflows = useQuery({

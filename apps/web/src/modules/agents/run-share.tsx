@@ -10,7 +10,6 @@ const { t } = runShareMessages;
 
 const sharesKey = (runId: Id) => ['agents', 'run', runId, 'shares'] as const;
 
-/** PLQ-615: who the run is shared with (only for people who read its content) */
 export function useRunShares(runId: Id, enabled: boolean) {
   return useQuery({ queryKey: sharesKey(runId), enabled, retry: false, queryFn: () => api.get(`/api/agents/runs/${runId}/shares`, runSharesResponseSchema) });
 }
@@ -31,11 +30,6 @@ function useUnshareRun(runId: Id) {
   });
 }
 
-/**
- * PLQ-615 (D66 a2): "Share" in the run page header. The person who started the run (or its
- * executor) shares it with a person or with the channel it answered in, and takes a share back.
- * Someone the run is shared with sees who else reads it. Nothing for a DM run (D11).
- */
 export function RunShareButton({ run }: { run: Pick<AgentRunDetails, 'id' | 'actingUserId' | 'executorUserId'> }) {
   const [open, setOpen] = useState(false);
   const shares = useRunShares(run.id, true);

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Type-check hive5-core (and its tests) for Windows from Linux, in a throwaway container: the
-# named-pipe transport, ConPTY terminals and the Windows daemon bootstrap are cfg(windows) code
-# that the Linux build never compiles. CI runs the real thing on windows-latest (ci.yml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 docker_cmd() {

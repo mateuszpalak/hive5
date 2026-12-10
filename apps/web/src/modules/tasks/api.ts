@@ -10,9 +10,7 @@ const { t: tr } = tasksMessages;
 
 export const tasksKeys = {
   all: ['tasks'] as const,
-  /** every cached view (board / all boards) of a project */
   boards: (projectId: Id) => ['tasks', 'board', projectId] as const,
-  /** view null = the project's default board (also what an older server returns) */
   board: (projectId: Id, view: BoardView | null) => ['tasks', 'board', projectId, view ?? 'default'] as const,
   detail: (taskId: Id) => ['tasks', 'detail', taskId] as const,
   assignees: (orgId: Id) => ['tasks', 'assignees', orgId] as const,
@@ -41,9 +39,7 @@ export interface BoardBody {
   name?: string;
   description?: string;
   team?: string | null;
-  /** PLQ-453 (D36): the board's default repositories */
   defaultRepoIds?: Id[];
-  /** PLQ-456 (D36): Linear team key (ENG) or id whose issues land on the board; null unlinks */
   linearTeam?: string | null;
 }
 
@@ -74,7 +70,6 @@ export function useAssignees() {
   });
 }
 
-/** Workflows for the picker: tasks endpoint, falling back to the workflows module REST list. */
 export function useWorkflowOptions(projectId: Id | null, enabled = true) {
   const { org } = useSession();
   return useQuery({
@@ -108,12 +103,10 @@ export function useLinearStatus() {
   });
 }
 
-/** apply `fn` to every cached view of the project (one board, all boards) */
 function patchBoard(qc: QueryClient, projectId: Id, fn: (tasks: Task[], view: BoardResponse) => Task[]): void {
   qc.setQueriesData<BoardResponse>({ queryKey: tasksKeys.boards(projectId) }, (prev) => (prev ? { ...prev, tasks: fn(prev.tasks, prev) } : prev));
 }
 
-/** a task joins the views that show its board and leaves the others (it moved to another board) */
 function putTask(qc: QueryClient, task: Task): void {
   patchBoard(qc, task.projectId, (tasks, view) => (inView(view, task) ? upsertTask(tasks, task) : tasks.filter((t) => t.id !== task.id)));
   qc.setQueryData<TaskDetailResponse>(tasksKeys.detail(task.id), (prev) => (prev ? { ...prev, task } : prev));
@@ -148,7 +141,6 @@ export function useUpdateTask(task: Pick<Task, 'id' | 'projectId'>) {
     onSuccess: ({ task: fresh }, patch) => {
       putTask(qc, fresh);
       void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });
-      // moved to another board: the lanes of the views it left / joined need a refetch for positions
       if (patch.boardId) void qc.invalidateQueries({ queryKey: tasksKeys.boards(task.projectId) });
     },
   });
@@ -287,7 +279,6 @@ export function useLinearSync() {
   });
 }
 
-/** Keep board + open task in sync with WS events (other users, agents, Linear). */
 export function useTasksRealtime(projectId: Id | null, taskId: Id | null) {
   const qc = useQueryClient();
   const { org } = useSession();
@@ -297,8 +288,6 @@ export function useTasksRealtime(projectId: Id | null, taskId: Id | null) {
     if (forProject(task.projectId)) patchBoard(qc, task.projectId, (tasks, view) => (inView(view, task) ? upsertTask(tasks, task) : tasks));
   });
   useWsEvent('task.updated', ({ task }) => {
-    // server state is authoritative; while our own mutations are in flight, refetch instead of
-    // overwriting optimistic data with a possibly older snapshot
     if (qc.isMutating() === 0) putTask(qc, task);
     else void qc.invalidateQueries({ queryKey: tasksKeys.boards(task.projectId) });
     if (task.id === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });

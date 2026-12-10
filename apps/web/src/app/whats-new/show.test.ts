@@ -66,7 +66,6 @@ describe('the release notes data (D77)', () => {
     const used = RELEASES.flatMap(keysOf);
     for (const k of used) expect(en[k], k).toBeTypeOf('string');
     expect(Object.keys(en).sort()).toEqual([...new Set(used)].sort());
-    // English and Polish parity is checked for every catalog by lib/i18n/i18n.test.tsx
     expect(Object.keys(releaseMessages.catalogs.pl).sort()).toEqual(Object.keys(en).sort());
   });
 });

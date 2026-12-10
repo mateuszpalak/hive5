@@ -15,13 +15,11 @@ export interface TaskCardProps extends HTMLAttributes<HTMLDivElement> {
   columns: TaskColumn[];
   onOpen: () => void;
   onMove?: (status: string) => void;
-  /** "All boards": the board this task is on */
   boardName?: string | undefined;
   dragging?: boolean;
   overlay?: boolean;
 }
 
-/** Kanban card. The whole card is the drag handle; click/Enter opens the task. Labels, due date, source and board are small chips. */
 export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard({ task, taskKey, columns, onOpen, onMove, boardName, dragging, overlay, className, ...rest }, ref) {
   const lookup = useActorLookup();
   const runs = (task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? [];
@@ -42,7 +40,6 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         if (e.key === 'Enter' && e.target === e.currentTarget) onOpen();
       }}
       className={cn(
-        // D68: a quiet card, flat at rest (faint stroke, no shadow); the pointer adds the stronger stroke and the hover overlay; only the drag overlay floats
         'group relative cursor-grab touch-manipulation rounded-xl border border-border-faint bg-surface px-3 py-2.5 text-left transition-colors duration-(--motion-normal) ease-sharp select-none hover:border-border-strong hover:bg-[linear-gradient(var(--color-hover),var(--color-hover))] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:cursor-grabbing motion-reduce:transition-none',
         dragging && 'opacity-40',
         overlay && 'cursor-grabbing border-border-strong shadow-lifted',
@@ -55,7 +52,6 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         <PriorityIcon priority={task.priority} className="mt-0.5" />
         <p className={cn('min-w-0 flex-1 text-sm leading-snug font-medium break-words', column?.isDone && 'text-muted line-through decoration-subtle/60')}>{task.title}</p>
         {onMove && (
-          // events from the menu (also from its portal) must neither open the card nor start a drag
           <span
             className="-mt-1 -mr-1 shrink-0 pointer-coarse:-my-2.5 pointer-coarse:-mr-2"
             onClick={(e) => e.stopPropagation()}

@@ -18,8 +18,6 @@ import { isPendingSuggestion, replyStylePerson } from '../learning.ts';
 import { lessonState, saveLesson } from '../lessons.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** Agents learn from people: private feedback → lessons, reply style per person, instruction proposals. */
-
 const A = '11111111-1111-4111-8111-111111111111';
 
 describe('learning (pure)', () => {
@@ -84,9 +82,9 @@ describe('learning (pure)', () => {
 
 let t: TestApp;
 let pluginsDir: string;
-let ala: AuthTokenResponse; // owner of the agent (first user → org owner)
-let bartek: AuthTokenResponse; // member
-let cezary: AuthTokenResponse; // member, no access to the private channel
+let ala: AuthTokenResponse;
+let bartek: AuthTokenResponse;
+let cezary: AuthTokenResponse;
 let agentId: Id;
 let orgId = '';
 
@@ -179,7 +177,6 @@ describe('feedback on agent replies (F9)', () => {
     expect(mine.visibility).toBe('team');
     expect(mine.tags).toEqual(['lekcja', 'ocena']);
     expect(mine.content).toContain('Cut it down to 3 sentences');
-    // everyone who calls the agent sees (and runs use) the shared lesson
     expect((await memories(bartek.token)).some((x) => x.id === mine.id)).toBe(true);
 
     const ratings = await api<{ ratings: Record<string, string> }>('GET', `/api/agents/feedback/mine?channelId=${ch.id}`, ala.token);
@@ -192,27 +189,23 @@ describe('feedback on agent replies (F9)', () => {
     const res = await api<{ feedback: AgentFeedbackResult }>('PUT', '/api/agents/feedback', bartek.token, { messageId: m.id, rating: 'down', reasons: ['wrong'], comment: 'Check the dates' });
     expect(res.body.feedback.lesson).toBe('suggested');
     const id = res.body.feedback.memoryId!;
-    // bartek does not see the pending suggestion; the owner does
     expect((await memories(bartek.token)).some((x) => x.id === id)).toBe(false);
     const forOwner = (await memories(ala.token)).find((x) => x.id === id)!;
     expect(forOwner.visibility).toBe('owner');
     expect(forOwner.tags).toContain('sugestia');
 
-    // a run of the owner does not use it yet
     fakeState().sessions.length = 0;
     await (
       await agents().runAgent(agentId, { prompt: 'hey', actingUserId: ala.user.id })
     ).done;
     expect(fakeState().sessions.at(-1)!.systemPrompt).not.toContain('Check the dates');
 
-    // the owner accepts it ("Share with the team") → every run uses it
     expect((await api('PATCH', `/api/knowledge/memories/${id}?agentId=${agentId}`, ala.token, { visibility: 'team' })).status).toBe(200);
     await (
       await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id })
     ).done;
     expect(fakeState().sessions.at(-1)!.systemPrompt).toContain('Check the dates');
 
-    // withdrawing a 👎 whose lesson the owner already accepted keeps the lesson
     await api('DELETE', `/api/agents/feedback/${m.id}`, bartek.token);
     expect((await memories(ala.token)).some((x) => x.id === id)).toBe(true);
   });

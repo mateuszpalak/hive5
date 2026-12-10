@@ -5,12 +5,6 @@ import { apiErrorBodyStrictSchema, SERVER_MESSAGES_EN, type Message, type HiveNo
 import { HttpError, notFound, toApiError } from '../src/core/errors.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
-/**
- * PLQ-485 (D42): what the server says to people follows their language. API errors carry a message
- * key (the web translates it), notifications are rendered in the recipient's language, system chat
- * messages store their key for every reader, seeded names follow the creating person.
- */
-
 const SRC = join(import.meta.dirname, '../src');
 
 function sourceFiles(dir: string): string[] {
@@ -23,9 +17,7 @@ function sourceFiles(dir: string): string[] {
 
 describe('API error messages have keys (PLQ-485)', () => {
   it('no error helper gets a hand-written message: new messages go into the catalog (sm)', () => {
-    // a literal first argument: '…' or `…` (templates made of other values only, listed below, are allowed)
     const literal = /\b(?:badRequest|unauthorized|forbidden|notFound|conflict)\(\s*(['`])((?:(?!\1)[^\\]|\\.)*)\1|new HttpError\([^,]+,[^,]+,\s*(['`])((?:(?!\3)[^\\]|\\.)*)\3/g;
-    // a provider plugin's own reason (not our sentence)
     const allowed = [/^\$\{support\.reason\}/];
     const found: string[] = [];
     for (const file of sourceFiles(SRC)) {
@@ -43,9 +35,7 @@ describe('API error messages have keys (PLQ-485)', () => {
     const err = new HttpError(409, 'conflict', { key: 'channelAlreadyExists', params: { name: 'ops' } });
     expect(err.message).toBe('Channel #ops already exists');
     expect(toApiError(err, { exposeInternal: false }).body).toEqual({ error: { code: 'conflict', message: 'Channel #ops already exists', key: 'channelAlreadyExists', params: { name: 'ops' } } });
-    // text the server does not own (an upstream error) has no key
     expect(toApiError(new HttpError(400, 'bad_request', 'upstream said no'), { exposeInternal: false }).body).toEqual({ error: { code: 'bad_request', message: 'upstream said no' } });
-    // framework and unexpected errors have keys too
     expect(toApiError(Object.assign(new Error('x'), { statusCode: 413 }), { exposeInternal: false }).body.error).toMatchObject({ key: 'requestTooLarge' });
     expect(toApiError(new Error('boom'), { exposeInternal: false }).body.error).toEqual({ code: 'internal', message: 'Server error', key: 'serverError' });
   });
@@ -95,7 +85,6 @@ describe('server messages in the person language (PLQ-485)', () => {
     expect((await boardOf(pl.body.project.id)).map((b) => [b.name, b.slug])).toEqual([['Główna', 'glowna']]);
     expect((await columnsOf(en.body.project.id)).map((c) => c.name)).toEqual(['Backlog', 'To do', 'In progress', 'In review', 'Done']);
     expect((await columnsOf(pl.body.project.id)).map((c) => c.name)).toEqual(['Backlog', 'Do zrobienia', 'W toku', 'W przeglądzie', 'Gotowe']);
-    // the keys stay the same, whatever the names
     expect((await columnsOf(pl.body.project.id)).map((c) => c.key)).toEqual(['backlog', 'todo', 'in_progress', 'in_review', 'done']);
   });
 
@@ -112,7 +101,6 @@ describe('server messages in the person language (PLQ-485)', () => {
       expect(toAla.status, toAla.raw).toBe(201);
       await expect.poll(() => heard.length).toBeGreaterThanOrEqual(2);
       expect(heard.find((n) => n.link === `/tasks/${toJan.body.task.id}`)?.title).toBe('Przypisano Ci zadanie');
-      // 'system' is English on the server (the browser language is unknown there)
       expect(heard.find((n) => n.link === `/tasks/${toAla.body.task.id}`)?.title).toBe('You were assigned a task');
     } finally {
       off();
@@ -131,9 +119,7 @@ describe('server messages in the person language (PLQ-485)', () => {
 
   it('creates the default channel #general with a topic in the creating person language', async () => {
     const [general] = await t.db<{ name: string; topic: string }[]>`SELECT name, topic FROM chat_channels WHERE org_id = ${orgId} AND is_default`;
-    // the org was created by the first login, before anybody chose a language: English
     expect(general).toEqual({ name: 'general', topic: 'General conversations of the whole team' });
-    // a missing default channel is created again in the language of the person who needs it
     await t.db`DELETE FROM chat_channels WHERE org_id = ${orgId} AND is_default`;
     await setLocale(jan.token, 'pl');
     expect((await inject('GET', '/api/chat/channels', jan.token)).status).toBe(200);

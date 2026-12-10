@@ -5,17 +5,10 @@ import type { AuthTokenResponse, Id, QuickJudgeInput, RegisterDeviceResponse, Ru
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-571 (D60 f2, HIVE5-CORE §10.7): `agents.quickJudge` runs as a judge job on an online device
- * the payer owns (a fake runner that answers `judge.start` like hive5-core), never in the server
- * process unless the transitional server mode is on, never on someone else's (shared) device.
- */
-
 type JudgeStart = Extract<RunnerServerMessage, { t: 'judge.start' }>;
 
 class FakeDevice {
   readonly jobs: JudgeStart[] = [];
-  /** how the device answers a job (null = never) */
   answer: ((job: JudgeStart) => Record<string, unknown> | null) | null = (job) => ({ text: `judged: ${job.prompt}`, model: job.model ?? null });
   ws!: WebSocket;
   readonly base: string;
@@ -121,7 +114,6 @@ describe('quickJudge on the payer device (default: no server model calls)', () =
 
   it('a device shared with the payer is never used (only the payer own devices)', async () => {
     const shared = await device(bob, 'Bob laptop');
-    // PLQ-573 refuses new shares; a share row from before D60 still grants nothing
     await t.db`INSERT INTO runner_device_shares (device_id, user_id, created_by) VALUES (${shared.id}, ${ala.user.id}, ${bob.user.id})`;
     expect(await judge()).toEqual({ ok: false, reason: 'no_device' });
     expect(shared.fake.jobs).toHaveLength(0);
@@ -141,9 +133,7 @@ describe('quickJudge on the payer device (default: no server model calls)', () =
     expect(res).toEqual({ ok: true, text: 'judged: {"x":1}', model: 'haiku' });
     expect(own.fake.jobs).toHaveLength(1);
     const job = own.fake.jobs[0]!;
-    // the device runs Claude Code only; the fake plugin lists no Haiku, so the CLI alias is used
     expect(job).toMatchObject({ t: 'judge.start', provider: 'claude', model: 'haiku', system: 'Router', prompt: '{"x":1}', timeoutMs: 45_000 });
-    // a workflow draft asks for the provider's default model and a longer timeout (capped at 5 min)
     await judge({ model: 'default', timeoutMs: 10 * 60_000 });
     expect(own.fake.jobs[1]).not.toHaveProperty('model');
     expect(own.fake.jobs[1]!.timeoutMs).toBe(300_000);
@@ -161,7 +151,6 @@ describe('quickJudge on the payer device (default: no server model calls)', () =
     expect(await judge()).toMatchObject({ ok: false, reason: 'unavailable' });
     own.answer = () => ({ code: 'something-new', error: 'boom' });
     expect(await judge()).toEqual({ ok: false, reason: 'error', error: 'boom' });
-    // an exhausted limit stops the call before anything is sent
     const sent = own.jobs.length;
     await t.services.optional('providers')!.recordLimits(ala.user.id, 'claude', {
       provider: 'claude',

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the A2A module (`apps/web/src/modules/a2a`). */
 export const a2aMessages = defineMessages(
   'a2a',
   {

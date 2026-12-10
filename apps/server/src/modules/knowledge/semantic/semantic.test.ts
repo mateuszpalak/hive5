@@ -5,10 +5,6 @@ import { setEmbeddingBackendFactory } from './config.ts';
 import { createFakeBackend, type FakeBackend } from './fake-embedder.ts';
 import type { SemanticStatus } from './index.ts';
 
-/**
- * Semantic + hybrid search end to end with a deterministic fake model: words in SYNONYMS share a
- * "meaning", so a query can find a document that has none of its words.
- */
 const SYNONYMS = {
   samochód: 'car',
   samochody: 'car',
@@ -39,7 +35,6 @@ async function status(app: TestApp, token: string): Promise<SemanticStatus> {
   return (await call<{ status: SemanticStatus }>(app, token, 'GET', '/semantic')).body.status;
 }
 
-/** wait until the background indexer has embedded everything */
 async function indexed(app: TestApp, token: string): Promise<SemanticStatus> {
   const deadline = Date.now() + 10_000;
   for (;;) {
@@ -84,7 +79,6 @@ describe('semantic index', () => {
     const s = await indexed(t, ala.token);
     expect(s).toMatchObject({ available: true, enabled: true, phase: 'ready', total: 3, indexed: 3, pending: 0, model: 'fake/bag-of-words', dimensions: 384, lastError: null });
     expect(s.chunks).toBeGreaterThanOrEqual(3);
-    // passages were embedded with the e5 prefix and the document context
     expect(backend.calls.flat().some((c) => c.startsWith('passage: Flota firmy #flota Każdy samochód'))).toBe(true);
   });
 
@@ -108,9 +102,8 @@ describe('semantic index', () => {
     const top = res.body.hits[0]!;
     expect(top.doc.id).toBe(deploy.id);
     expect(top.matchedBy).toEqual(['fulltext', 'semantic']);
-    expect(top.snippet).toContain('**'); // full-text highlight wins over the chunk excerpt
+    expect(top.snippet).toContain('**');
     expect(top.score).toBeCloseTo(1);
-    // semantic-only mode returns similarities
     const sem = await search('release', '&mode=semantic');
     expect(sem.body.mode).toBe('semantic');
     expect(sem.body.hits[0]!.doc.id).toBe(deploy.id);
@@ -139,7 +132,6 @@ describe('semantic index', () => {
     expect(asAla.body.hits.some((h) => h.doc.id === secret.id)).toBe(false);
     const asBob = await call<SearchResponse>(t, bob.token, 'GET', '/search?q=vehicle&mode=semantic');
     expect(asBob.body.hits.map((h) => h.doc.id)).toContain(secret.id);
-    // filters (scopes/types) apply to the vector retriever too
     const orgOnly = await call<SearchResponse>(t, bob.token, 'GET', '/search?q=vehicle&mode=semantic&scopes=org');
     expect(orgOnly.body.hits.some((h) => h.doc.id === secret.id)).toBe(false);
   });
@@ -200,7 +192,6 @@ describe('settings', () => {
     expect(def.body.mode).toBe('fulltext');
     const asked = await search('pojazdy', '&mode=semantic');
     expect(asked.body).toMatchObject({ mode: 'fulltext', fallback: 'org-disabled', hits: [] });
-    // new content is not embedded while off
     const before = backend.calls.length;
     await createDoc(ala.token, { title: 'Nowy pojazd', body: 'test' });
     await new Promise((r) => setTimeout(r, 100));
@@ -246,8 +237,6 @@ describe('graceful fallback', () => {
 
   it('reports a server without embeddings', async () => {
     setEmbeddingBackendFactory(null);
-    // The server admin's switch, set explicitly: the ambient environment must not decide this test
-    // (CI runs the whole suite with HIVE_EMBEDDINGS=fake, which turns the fake model on).
     vi.stubEnv('HIVE_EMBEDDINGS', 'off');
     const off = await createTestApp({ modules: ['knowledge'] });
     try {

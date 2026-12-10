@@ -96,7 +96,6 @@ describe('gate decision logic', () => {
     expect(art.missingArtifacts).toEqual(['changelog']);
     expect(art.blockReason).toContain('Brakuje artefaktów: changelog');
     expect(gateDecisionState({ ...base, approval: gate({ requiredArtifacts: ['changelog'] }), artifactNames: ['changelog'] }).blockReason).toBeNull();
-    // the server's answer wins
     expect(gateDecisionState({ ...base, approval: gate(), access: { canDecide: true, canApprove: false, reason: 'Jesteś autorem pracy' } }).blockReason).toBe('Jesteś autorem pracy');
   });
 
@@ -130,8 +129,8 @@ describe('gate decision logic', () => {
 
   it('celebrates only a gate that opens or a run that finishes', () => {
     const snap = (runStatus: RunDetail['run']['status'], g: Approval['status']) => ({ runStatus, gates: { g1: g } });
-    expect(celebrationFor(null, snap('succeeded', 'approved'))).toBeNull(); // first load
-    expect(celebrationFor(snap('blocked', 'pending'), snap('blocked', 'pending'))).toBeNull(); // a vote that only counted
+    expect(celebrationFor(null, snap('succeeded', 'approved'))).toBeNull();
+    expect(celebrationFor(snap('blocked', 'pending'), snap('blocked', 'pending'))).toBeNull();
     expect(celebrationFor(snap('blocked', 'pending'), snap('running', 'approved'))).toBe('gate-opened');
     expect(celebrationFor(snap('running', 'approved'), snap('succeeded', 'approved'))).toBe('run-succeeded');
     expect(celebrationFor(snap('blocked', 'pending'), snap('blocked', 'rejected'))).toBeNull();
@@ -171,7 +170,7 @@ describe('GateDecisionCard', () => {
       />,
     );
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true, ctrlKey: true });
-    expect(decideMock).not.toHaveBeenCalled(); // both modifiers: not our shortcut
+    expect(decideMock).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
@@ -198,7 +197,7 @@ describe('GateDecisionCard', () => {
     const box = await screen.findByPlaceholderText('Co trzeba poprawić? (wymagane)');
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
     fireEvent.keyDown(box, { key: 'Enter', metaKey: true });
-    expect(decideMock).not.toHaveBeenCalled(); // no comment yet
+    expect(decideMock).not.toHaveBeenCalled();
     fireEvent.change(box, { target: { value: 'Brak changelogu' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
     fireEvent.keyDown(box, { key: 'Enter', metaKey: true });

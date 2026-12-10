@@ -10,10 +10,8 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (path: string) => readFileSync(join(repo, path), 'utf8');
 const serverSh = join(repo, 'apps/landing/public/server.sh');
 
-// Usage errors and --help exit before the script looks for Docker or the network.
 const run = (...args: string[]) => spawnSync('sh', [serverSh, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HIVE5_BASE_URL: 'http://127.0.0.1:9' } });
 
-// PLQ-525: https://hive5.run/server.sh sets up the stack from compose.yml on a VPS.
 describe('server.sh served by the landing page', () => {
   const script = read('apps/landing/public/server.sh');
 
@@ -33,11 +31,9 @@ describe('server.sh served by the landing page', () => {
     for (const key of ['POSTGRES_PASSWORD', 'SESSION_SECRET', 'HIVE_SETUP_TOKEN', 'HIVE_PORT', 'HIVE_BIND', 'HIVE_PUBLIC_URL', 'HIVE_IMAGE_TAG']) {
       expect(script, key).toMatch(new RegExp(`^${key}=`, 'm'));
     }
-    // compose interpolates these (SESSION_SECRET is read by the server from the mounted .env)
     for (const key of ['POSTGRES_PASSWORD', 'HIVE_SETUP_TOKEN', 'HIVE_PORT', 'HIVE_BIND', 'HIVE_PUBLIC_URL', 'HIVE_IMAGE_TAG']) {
       expect(compose, key).toContain(`\${${key}`);
     }
-    // the server accepts only hive_setup_ + at least 22 characters (PLQ-523)
     expect(script).toContain('setup_token="hive_setup_$(random_hex 32)"');
   });
 
@@ -55,8 +51,6 @@ describe('server.sh served by the landing page', () => {
       expect(r.stdout).toContain(flag);
   });
 
-  // PLQ-590 (D64 2b): the host runner's secret is made here and only ever piped (printf is a shell
-  // builtin) to runner.sh's stdin and to sha256sum; .env gets only the hash; it is never printed
   it('keeps the host secret out of argv, .env and the output', () => {
     const lines = script.split('\n').filter((l) => l.includes('hr_secret') && !l.trimStart().startsWith('#'));
     expect(lines.length).toBeGreaterThan(0);
@@ -67,30 +61,24 @@ describe('server.sh served by the landing page', () => {
     }
     expect(script).toContain('env_set HIVE_HOST_RUNNER_SECRET_HASH "$hr_hash"');
     expect(script).not.toMatch(/env_set HIVE_HOST_RUNNER_SECRET_HASH "\$hr_secret"/);
-    // only on a new install unless asked, and opt-out with --no-host-runner
     expect(script).toContain('if [ "$host_runner" = auto ] && [ "$fresh_env" = 0 ]; then return 0; fi');
     expect(script).toContain('--no-host-runner) host_runner=0; shift ;;');
   });
 
-  // PLQ-583 (D64): a setup link with the token in the #fragment, plus the bare token as a fallback
   it('prints the setup links with the token only in the fragment', () => {
     expect(script).toContain(`printf '  setup link:   %s/#setup=%s\\n' "$1" "$setup_token"`);
     expect(script).toContain(`printf '  desktop app:  hive5://setup?server=%s#token=%s\\n' "$(url_encode "$1")" "$setup_token"`);
     expect(script).toMatch(/printf ' {2}setup token: {2}%s/);
-    // the token is read from .env by sed (file argument) and handed only to printf, a shell builtin:
-    // it never lands in the argv of another program (--print-setup-token, PLQ-585, is tested below)
     for (const line of script.split('\n').filter((l) => l.includes('setup_token') && !l.includes('print_setup_token') && !l.trimStart().startsWith('#'))) {
       expect(line, line).toMatch(/setup_token=|printf '|unset setup_token|\[ \$\{#setup_token\}|HIVE_SETUP_TOKEN=\$setup_token/);
     }
   });
 
-  // PLQ-588: the desktop app sends the compose file it was built with (no download from hive5.run)
   it('takes a local compose file with --compose-file instead of downloading one', () => {
     const body = script.slice(script.indexOf('get_compose() {'), script.indexOf('# --- install directory and compose.yml'));
     expect(body).toContain('cp "$compose_src" "$1"');
     expect(body).toContain('fetch "$base_url/compose.yml" "$1"');
     expect(script).toContain('get_compose "$tmp"');
-    // the copy is checked like a download: it must be a Hive5 compose file
     expect(script).toContain(`grep -q 'ghcr.io/mateuszpalak/hive5-server' "$tmp"`);
   });
 
@@ -119,13 +107,9 @@ describe('server.sh served by the landing page', () => {
   });
 });
 
-// PLQ-585: `server.sh --print-setup-token` (the desktop app runs it over SSH) against a fake
-// `docker` that plays the running containers. Nothing but the token may reach stdout.
 describe('server.sh --print-setup-token', () => {
   const bin = mkdtempSync(join(tmpdir(), 'hive5-fake-docker-'));
   afterAll(() => rmSync(bin, { recursive: true, force: true }));
-  // FAKE_IDS: running hive-server containers (one per line); FAKE_WORKDIR: their compose project
-  // directory; FAKE_NEEDS: what /api/setup says; FAKE_ENV / FAKE_SECRET / FAKE_LOGS: token sources
   writeFileSync(
     join(bin, 'docker'),
     `#!/bin/sh
@@ -217,9 +201,6 @@ exit 0
   });
 });
 
-// PLQ-506 / PLQ-532: https://hive5.run/runner.sh. Only option parsing is exercised here: every
-// case ends in a usage error (exit 2) before the script checks for Linux and root, so nothing is
-// installed even when the tests run as root.
 const runnerSh = join(repo, 'apps/landing/public/runner.sh');
 const runRunner = (args: string[], input = '', env: Record<string, string> = {}) =>
   spawnSync('sh', [runnerSh, ...args], { encoding: 'utf8', input, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HIVE5_BASE_URL: 'http://127.0.0.1:9', ...env } });
@@ -241,7 +222,6 @@ describe('runner.sh option parsing', () => {
     expect(r.stdout).not.toContain('set -eu');
   });
 
-  // `--purge` without `--uninstall` is checked after the secrets: reaching it proves they parsed
   it('reads the pairing token and then the auth key from stdin', () => {
     const r = runRunner(['--server', 'https://hive.example.com', '--token-stdin', '--tailscale-auth-key-stdin', '--purge'], `${token}\n${tsKey}\n`);
     expect(r.status).toBe(2);
@@ -276,7 +256,6 @@ describe('runner.sh option parsing', () => {
     expect(r.stderr).toContain('invalid --user');
   });
 
-  // the server's install command and the desktop's SSH invocation come from these helpers
   it('accepts what the shared install args helpers produce', () => {
     const args = runnerInstallArgsSchema.parse({ serverUrl: 'https://hive.tail1234.ts.net', pairingToken: token, tailscaleAuthKey: tsKey, name: 'Build VPS' });
     const viaEnv = runRunner([...runnerInstallFlags(args), '--purge'], '', runnerInstallEnv(args));
@@ -294,7 +273,6 @@ describe('runner.sh option parsing', () => {
     }
   });
 
-  // PLQ-590 (D64 2b): server.sh pipes the host secret; the runner keeps it 0600 and waits to be claimed
   const hostSecret = `hive_host_${'0123456789abcdef'.repeat(4)}`;
   it('reads the host secret from stdin and never echoes it', () => {
     const r = runRunner(['--server', 'http://127.0.0.1:3000', '--host-secret-stdin', '--purge'], `${hostSecret}\n`);
@@ -320,9 +298,7 @@ describe('runner.sh option parsing', () => {
     const uses = helper.split('\n').filter((l) => /\$secret(?![_A-Za-z])/.test(l) && !l.trimStart().startsWith('#'));
     expect(uses).toHaveLength(1);
     expect(uses[0]).toContain(`printf 'header = "Authorization: Bearer %s"\\n' "$secret" | curl -sS --max-time 20 -K -`);
-    // the one-time pairing token it receives goes to hive5-core on stdin too
     expect(helper).toContain(`printf '%s\\n' "$token" | "$bin" pair --server "$server" --token-file -`);
-    // 410 (removed in Hive5) stops it for good: exit 4 is in RestartPreventExitStatus
     expect(helper).toMatch(/410\)\n\s+rm -f "\$secret_file" "\$conf"/);
     expect(script).toContain('RestartPreventExitStatus=2 3 4');
   });

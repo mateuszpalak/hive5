@@ -18,24 +18,11 @@ interface ShareRow {
   userName: string | null;
 }
 
-/**
- * PLQ-615 (PLQ-604 a2, D66): "Share" a run with a person or a channel (mounted at /api/agents).
- *
- * - `GET /runs/:runId/shares`: whoever reads the run's content sees who else does through a share;
- * - `POST /runs/:runId/shares {userId} | {channelId}`: the person who started the run, or the
- *   executor of a handed-off run; a person of the run's org, or a channel of the org the sharer
- *   reads (its current readers then read the run); idempotent per target;
- * - `DELETE /runs/:runId/shares/:shareId`: the same people take a share back.
- *
- * A run from a DM / group DM is never shared: its content stays with the conversation (D11).
- * Sharing and unsharing are audited (`agent.run.shared`, `agent.run.unshared`).
- */
 export function registerRunShareRoutes(ctx: ModuleContext): void {
   const { app, auth, db } = ctx;
   const signedIn = { preHandler: auth.requireUser };
   const access = createRunAccess(ctx);
 
-  /** a run whose content the caller reads (else 404, as every content route) */
   async function readableRun(req: FastifyRequest) {
     const { runId } = z.object({ runId: uuid }).parse(req.params);
     const user = auth.user(req);
@@ -46,7 +33,6 @@ export function registerRunShareRoutes(ctx: ModuleContext): void {
 
   const canShare = (run: { actingUserId: Id; executorUserId?: Id | null }, userId: Id) => run.actingUserId === userId || run.executorUserId === userId;
 
-  /** the run's own channel, and whether it is a private conversation */
   async function runChannel(run: RunAccessTarget) {
     const channelId = runChannelId(run);
     if (!channelId) return null;
@@ -54,7 +40,6 @@ export function registerRunShareRoutes(ctx: ModuleContext): void {
       .optional('chat')
       ?.getChannel(channelId)
       .catch(() => null);
-    // an unknown channel counts as private: nothing leaves it
     if (!channel) return { id: channelId, name: '', direct: true };
     return { id: channel.id, name: channel.name, direct: channel.kind === 'dm' || channel.kind === 'group_dm' };
   }
@@ -106,7 +91,6 @@ export function registerRunShareRoutes(ctx: ModuleContext): void {
     } else {
       const chat = ctx.services.optional('chat');
       const channel = chat ? await chat.getChannel(body.channelId).catch(() => null) : null;
-      // the sharer names only a channel of the run's org they read themselves
       if (!chat || !channel || channel.orgId !== run.orgId || !(await chat.canRead(user.id, channel.id).catch(() => false))) throw notFound(sm('runShareTargetNotFound'));
       target = { userId: null, channelId: channel.id };
     }

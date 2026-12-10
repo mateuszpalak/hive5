@@ -54,7 +54,6 @@ describe('serveWithRanges', () => {
     'cache-control': 'public, max-age=86400, stale-while-revalidate=604800',
     etag: '"v1"',
   };
-  /** Fake ASSETS binding: like Workers Static Assets it ignores Range and streams the body in chunks. */
   function fakeAssets(init: { status?: number; headers?: Record<string, string>; chunk?: number } = {}) {
     const seen: Request[] = [];
     const assets: AssetFetcher = {
@@ -71,7 +70,6 @@ describe('serveWithRanges', () => {
             i += step;
           },
         });
-        // no Content-Length header: inside a Worker the ASSETS response has none either
         return Promise.resolve(new Response(status === 200 ? body : null, { status, headers: { ...assetHeaders, ...init.headers } }));
       },
     };

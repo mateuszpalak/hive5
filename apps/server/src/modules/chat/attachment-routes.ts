@@ -8,10 +8,8 @@ import { badRequest, HttpError, notFound, unauthorized, sm } from '../../sdk.ts'
 import { CHAT_FILES_NS, type AttachmentRow, type ChatAttachments } from './attachments.ts';
 
 const uuid = z.string().uuid();
-/** hard cap for the multipart parser; the configurable limit is enforced while streaming */
 const MULTIPART_FILE_CAP = 1024 * 1024 * 1024 + 1;
 
-/** MIME types shown inline in the browser (everything else is a download). */
 const INLINE_RE = /^(image\/(png|jpeg|gif|webp|avif|bmp)|application\/pdf|text\/plain|text\/markdown|text\/csv|video\/(mp4|webm|quicktime)|audio\/)/;
 
 const listQuery = z.object({
@@ -27,18 +25,16 @@ const downloadQuery = z.object({
   download: z.enum(['0', '1']).optional(),
 });
 
-/** RFC 6266 / 5987 Content-Disposition with an ASCII fallback. */
 export function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
   const fallback = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_') || 'file';
   const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `${kind}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
-/** Single `bytes=` range → [start, end] inclusive; null = whole file; 'invalid' = 416. */
 export function parseRange(header: string | undefined, size: number): { start: number; end: number } | null | 'invalid' {
   if (!header) return null;
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!m || (m[1] === '' && m[2] === '')) return null; // multi-range / unknown units: send everything
+  if (!m || (m[1] === '' && m[2] === '')) return null;
   let start: number;
   let end: number;
   if (m[1] === '') {
@@ -65,7 +61,6 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     return { maxBytes: limits.maxBytes, perMessage: Math.min(limits.perMessage, ATTACHMENTS_PER_MESSAGE_MAX) };
   });
 
-  // ---- upload: multipart/form-data, field `file` (+ `channelId` as field before it or ?channelId=)
   app.post('/attachments', { ...member, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -89,7 +84,6 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
       }
     } catch (err) {
       if (err instanceof HttpError || err instanceof z.ZodError) throw err;
-      // busboy / @fastify/multipart parse errors (malformed body, limits)
       const e = err as { statusCode?: number; message?: string };
       if (e.statusCode === 413) throw new HttpError(413, 'file_too_large', sm('fileTooLarge'));
       if ((e.statusCode && e.statusCode < 500) || /multipart|boundary|part/i.test(e.message ?? '')) throw badRequest(sm('invalidFormDataMultipart'));
@@ -107,7 +101,6 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     reply.code(204);
   });
 
-  // ---- files browser
   app.get('/attachments', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -121,7 +114,6 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     });
   });
 
-  // ---- signed short-lived link (desktop: open in the system browser, share with a runner …)
   app.post('/attachments/:id/link', member, async (req) => {
     const user = auth.user(req);
     const { id } = z.object({ id: uuid }).parse(req.params);
@@ -134,7 +126,6 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     return { url: new URL(`${signed.url}${extra}`, ctx.config.baseUrl).toString(), expiresAt: signed.expiresAt };
   });
 
-  // ---- download (session/bearer + channel read permission, or a valid signature)
   app.get('/attachments/:id/:name', async (req, reply) => {
     const { id } = z.object({ id: uuid, name: z.string() }).parse(req.params);
     const q = downloadQuery.parse(req.query ?? {});
@@ -148,7 +139,6 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
   async function serve(req: FastifyRequest, reply: FastifyReply, row: AttachmentRow, opts: { thumb: boolean; download: boolean; signed: boolean }) {
     const files = attachments.files;
     reply.header('x-content-type-options', 'nosniff');
-    // a sandboxed CSP also blocks the browser's built-in PDF viewer; PDFs are not web content
     if (opts.thumb || row.mimeType !== 'application/pdf') reply.header('content-security-policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
     reply.header('cache-control', opts.signed ? 'private, max-age=60' : 'private, max-age=300');
     reply.header('vary', 'cookie, authorization');
@@ -174,7 +164,6 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
 
     const forced = ATTACHMENT_FORCE_DOWNLOAD_MIME_RE.test(row.mimeType);
     const inline = !opts.download && !forced && INLINE_RE.test(row.mimeType);
-    // dangerous types are never labelled as what they are (no rendering even if nosniff is ignored)
     const type = forced ? 'application/octet-stream' : row.mimeType.startsWith('text/') ? `${row.mimeType}; charset=utf-8` : row.mimeType;
     reply.header('content-type', type);
     reply.header('content-disposition', contentDisposition(inline ? 'inline' : 'attachment', row.name));

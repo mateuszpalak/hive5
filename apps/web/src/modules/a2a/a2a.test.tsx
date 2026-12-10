@@ -8,7 +8,6 @@ import type { ExposedAgentView } from './types';
 
 const calls: { method: string; url: string; body?: unknown }[] = [];
 let isAdmin = true;
-/** when set, PUT waits for this promise (to observe the saving state / a failed save) */
 let pendingPut: Promise<unknown> | null = null;
 
 const exposed: ExposedAgentView[] = [
@@ -124,7 +123,6 @@ describe('logic', () => {
     expect(validateForm({ ...emptyForm, cardUrl: 'https://x', authKind: 'bearer' }).token).toBeTruthy();
     expect(validateForm({ ...emptyForm, cardUrl: 'https://x', authKind: 'api_key', headerName: 'zły nagłówek', key: 'k' }).headerName).toBeTruthy();
     expect(validateForm({ ...emptyForm, cardUrl: 'https://x', authKind: 'bearer', token: 't' })).toEqual({});
-    // editing keeps stored secrets: empty token is fine
     expect(validateForm({ ...emptyForm, cardUrl: 'whatever', authKind: 'bearer' }, 'edit')).toEqual({});
   });
 
@@ -187,7 +185,6 @@ describe('A2APanel', () => {
   it('shows what each switch does next to it', async () => {
     render(wrap(<A2APanel />));
     await screen.findByText('QA');
-    // published agent: both switches, each with a visible label
     expect(screen.getByText('Karta publiczna', { selector: 'label' })).toBeTruthy();
     expect(screen.getAllByText('Publikuj', { selector: 'label' })).toHaveLength(2);
   });

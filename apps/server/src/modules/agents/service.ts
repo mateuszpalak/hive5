@@ -26,11 +26,6 @@ export function createAgentsService(
   const { runs, providers } = deps;
   const access = createRunAccess(ctx);
 
-  /**
-   * A fixed device runner must be usable by the person saving the agent (own device or shared with
-   * them); otherwise every run would fail later. Sharing a device with a person covers the agents
-   * they run: runs always execute as some person, never as the agent itself.
-   */
   async function validateRunner(orgId: Id, runnerTarget: string | undefined, actingUserId: Id | null): Promise<void> {
     if (!runnerTarget || !runnerTarget.startsWith('device:') || !actingUserId) return;
     const runners = ctx.services.optional('runners');
@@ -41,7 +36,6 @@ export function createAgentsService(
 
   async function validate(orgId: Id, input: Partial<AgentInputParsed>): Promise<void> {
     if (input.provider) assertProviderModel(await providers.info(), input.provider, input.model);
-    // PLQ-540 (D52): a concrete reviewer names an installed provider and one of its models
     for (const spec of input.reviewModels ?? []) if (spec.kind === 'model') assertProviderModel(await providers.info(), spec.provider, spec.model);
     if (input.knowledgeScope?.kind === 'project') {
       const project = await ctx.identity.getProject(input.knowledgeScope.projectId);
@@ -49,19 +43,12 @@ export function createAgentsService(
     }
   }
 
-  /** PLQ-433: "Plan first" only for providers that can plan first (Codex, PLQ-427, cannot) */
   async function validatePlanFirst(provider: string, planFirst: boolean | undefined): Promise<void> {
     if (planFirst !== true) return;
     const support = planFirstSupport((await providers.info()).find((p) => p.id === provider));
     if (support.status === 'unsupported') throw new HttpError(400, 'plan_first_unsupported', support.reason);
   }
 
-  /**
-   * PLQ-562: narrowing is always allowed; widening ("allowlist + extra domains" with domains, "Full
-   * access") only when the org permits it (Settings → Agent network). An unchanged setting is not
-   * checked again, so an agent whose permission was withdrawn later can still be edited (its runs
-   * apply the stricter result).
-   */
   async function validateNetwork(orgId: Id, setting: AgentNetworkSetting | undefined, existing?: AgentNetworkSetting): Promise<void> {
     if (!setting || (existing && existing.mode === setting.mode && sameList(existing.extraDomains, setting.extraDomains))) return;
     if (setting.mode !== 'full' && setting.mode !== 'allowlist_plus') return;
@@ -70,7 +57,6 @@ export function createAgentsService(
     if (refusal) throw new HttpError(403, 'agent_network_not_permitted', sm('agentExtraDomainsNotPermitted'));
   }
 
-  /** v3: owner / allowlist must be members of the org */
   async function validateMembers(orgId: Id, ids: Id[], what: string): Promise<void> {
     for (const id of new Set(ids)) {
       if (!(await ctx.auth.getOrgRole(id, orgId))) throw badRequest(sm('personOutsideOrganization', { what }));
@@ -95,16 +81,13 @@ export function createAgentsService(
       return run !== null && (await access.canRead(userId, run));
     },
     getHandle: (runId: Id) => runs.get(runId),
-    // PLQ-561 (D57) "Decide and report"
     getRunLongFlow: (runId: Id) => getRunLongFlow(ctx.db, runId),
     recordDecision: (input) => recordDecision(ctx, input),
     listDecisions: (query) => listDecisions(ctx.db, query),
-    /** PLAN §15.1 p.8: `ctx.services.agents.usage` */
     usage: createUsageService(ctx.db),
     async cancelRun(runId: Id, reason?: string) {
       await runs.cancel(runId, reason);
     },
-    // PLQ-638 (D88): a deleted chat conversation tab takes the content of its runs with it
     eraseConversationRuns: (input) => eraseConversationRuns(ctx, input),
     async steerRun(runId: Id, text: string, author: { id: Id; name: string }) {
       await runs.steer(runId, text, author);
@@ -112,7 +95,6 @@ export function createAgentsService(
 
     async createAgent(orgId: Id, rawInput: AgentInput, actingUserId: Id | null, source?: AgentCreateSource) {
       const input = agentInputSchema.parse(rawInput);
-      // PLQ-629: a second agent from the same catalog template only on purpose (the dialog's "Create another copy")
       if (source?.source === 'custom' && source.sourceSlug && !source.copy) {
         const existing = await repo.findAgentFromTemplate(ctx.db, orgId, source.sourceSlug);
         if (existing) throw conflict(sm('agentFromTemplateExists', { name: existing.name, slug: existing.slug }), { agentId: existing.id, slug: existing.slug });
@@ -215,8 +197,6 @@ export function createAgentsService(
       };
       const existing = await repo.findAgentFromTemplate(ctx.db, input.orgId, m.slug);
       if (existing && (existing.source !== 'marketplace' || existing.sourceSlug !== m.slug)) {
-        // PLQ-629: the team already made this agent from the template in the "New agent" dialog: installing
-        // the package must not add a second copy (`code-reviewer-2`), and the team's own agent keeps its settings
         ctx.log.info({ orgId: input.orgId, slug: m.slug, agentId: existing.id }, 'marketplace agent already in the team; not creating a copy');
         return existing;
       }

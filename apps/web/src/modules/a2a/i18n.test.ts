@@ -4,7 +4,6 @@ import { setLocalePreference } from '@/lib/i18n';
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')) }));
 const { authLabel, emptyForm, STATUS_TEXT, TASK_STATE_TEXT, validateForm } = await import('./logic');
 
-// PLQ-478: the A2A module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('a2a in English', () => {

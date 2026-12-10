@@ -83,10 +83,10 @@ describe('schedule', () => {
     expect(validateSchedule({ kind: 'schedule', cron: '0 9 * * *', timezone: 'Mars/Olympus' })).toMatch(/time zone/);
   });
   it('computes next runs', () => {
-    const from = new Date('2026-11-26T07:00:00Z'); // 08:00 in Warsaw (CET)
+    const from = new Date('2026-11-26T07:00:00Z');
     const daily = nextRuns(scheduleFromPreset({ type: 'daily', time: '09:00' }), 2, from);
     expect(daily.map((d) => d.toISOString())).toEqual(['2026-11-26T08:00:00.000Z', '2026-11-27T08:00:00.000Z']);
-    const weekdays = nextRuns(scheduleFromPreset({ type: 'weekdays', time: '09:00' }), 3, new Date('2026-11-27T09:00:00Z')); // Friday after 9
+    const weekdays = nextRuns(scheduleFromPreset({ type: 'weekdays', time: '09:00' }), 3, new Date('2026-11-27T09:00:00Z'));
     expect(weekdays.map((d) => d.getUTCDay())).toEqual([1, 2, 3]);
     const interval = nextRuns(scheduleFromPreset({ type: 'interval', minutes: 30 }), 2, new Date('2026-11-26T07:00:30Z'));
     expect(interval[1]!.getTime() - interval[0]!.getTime()).toBe(30 * 60_000);

@@ -185,7 +185,6 @@ describe('profile format', () => {
 });
 
 describe('F11: statuses with an expiry', () => {
-  // Thursday 27 Nov 2025, 13:00 local time
   const now = new Date(2025, 10, 27, 13, 0, 0);
 
   it('hides an expired status and says when it ends', () => {
@@ -206,27 +205,21 @@ describe('F11: statuses with an expiry', () => {
     expect(new Date(statusExpiry('today', '', now)!)).toEqual(new Date(2025, 10, 27, 23, 59));
     expect(new Date(statusExpiry('week', '', now)!)).toEqual(new Date(2025, 10, 30, 23, 59));
     expect(new Date(statusExpiry('custom', '2025-11-27T16:30', now)!)).toEqual(new Date(2025, 10, 27, 16, 30));
-    // the past or an empty field is not a valid choice yet
     expect(statusExpiry('custom', '2025-11-27T09:00', now)).toBeUndefined();
     expect(statusExpiry('custom', '', now)).toBeUndefined();
   });
 
   it('sends the expiry only when it matters', () => {
     const base = { name: 'Ala', title: '', timezone: '', statusEmoji: '', statusText: '', avatarEmoji: '', statusExpiry: 'never' as const, statusCustom: '', statusKeepAt: null };
-    // a new status for an hour
     expect(profilePatch(base, { ...base, statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiry: '1h' }, now)).toEqual({
       statusEmoji: '📅',
       statusText: 'Na spotkaniu',
       statusExpiresAt: new Date(now.getTime() + 3_600_000).toISOString(),
     });
-    // a new status without an expiry: nothing extra (the server resets it)
     expect(profilePatch(base, { ...base, statusText: 'W biurze' }, now)).toEqual({ statusText: 'W biurze' });
-    // editing the text keeps the saved expiry
     const saved = { ...base, statusText: 'Na spotkaniu', statusExpiry: 'keep' as const, statusKeepAt: '2025-11-27T15:00:00.000Z' };
     expect(profilePatch(saved, { ...saved, statusText: 'Na spotkaniu z klientem' }, now)).toEqual({ statusText: 'Na spotkaniu z klientem', statusExpiresAt: '2025-11-27T15:00:00.000Z' });
-    // "Do not clear" drops the saved expiry
     expect(profilePatch(saved, { ...saved, statusExpiry: 'never' }, now)).toEqual({ statusExpiresAt: null });
-    // clearing the status sends no expiry
     expect(profilePatch(saved, { ...saved, statusText: '' }, now)).toEqual({ statusText: '' });
   });
 

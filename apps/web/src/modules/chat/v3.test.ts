@@ -30,7 +30,7 @@ function msg(id: string, at: string, extra: Partial<ChatMessage> = {}): ChatMess
 }
 
 describe('reminder time helpers', () => {
-  const now = new Date(2026, 10, 26, 10, 0); // Thu 26 Nov 2026, 10:00 local
+  const now = new Date(2026, 10, 26, 10, 0);
 
   it('formats the reminder time relative to today', () => {
     expect(formatRemindAt(new Date(2026, 10, 26, 14, 30).toISOString(), now)).toBe('dziś 14:30');
@@ -84,7 +84,6 @@ describe('temporary channel countdown', () => {
   it('restarts the countdown on activity', () => {
     const c = { ttlDays: 2, archivedAt: null, lastActivityAt: '2026-11-25T10:00:00.000Z', expiresAt: '2026-11-27T10:00:00.000Z' };
     expect(bumpActivity(c, '2026-11-26T10:00:00.000Z')).toMatchObject({ lastActivityAt: '2026-11-26T10:00:00.000Z', expiresAt: '2026-11-28T10:00:00.000Z' });
-    // older events don't move it back; permanent channels are untouched
     expect(bumpActivity(c, '2026-11-24T10:00:00.000Z')).toBe(c);
     const perm = { ttlDays: null, archivedAt: null, lastActivityAt: null, expiresAt: null };
     expect(bumpActivity(perm, '2026-11-26T10:00:00.000Z')).toBe(perm);

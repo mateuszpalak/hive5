@@ -27,26 +27,6 @@ import { getRunLongFlow } from './decide-and-report.ts';
 import { openPauseOf, pauseLink } from './limit-pause.ts';
 import { createWindowReader, DEFAULT_PROVIDER } from './window-share.ts';
 
-/**
- * PLQ-561 PR 7 (D57): the flow budget of "Decide and report" flows.
- *
- * A flow is one decide-and-report run, or every agent run that shares a flow id (the agent steps
- * of one workflow run). Its budget (`agent_run_long_flow.budget`, required to switch the mode on)
- * limits four things, counted from the flow's start (`agent_flow_budgets`, migration 264):
- * - agent decisions nobody has reviewed (`agent_run_decisions.status = 'decided'`),
- * - agent runs in the flow,
- * - the share of the payer's 5-hour window per provider (D40), summed over every window the flow
- *   spans (`tallyWindowShare`; the readings are shared with the chain brake, window-share.ts),
- * - wall time.
- * Reaching one parks the flow, like the 95 % pause (D19), which stays as it is:
- * - a chat / task run stops after the current step and waits `blocked` on a pause with reason
- *   `flow_budget` (runner.ts `#park`); it survives restarts like every open pause;
- * - a workflow asks `checkFlowBudget` before each agent step and waits `blocked` (the engine) with a
- *   `flow_budget` decision on the Dashboard.
- * Only the payer (D9) or an admin decides, in an app session: "Continue (+N)" raises every limit
- * that was reached by its grant (`raisedFlowBudget`), "End" ends the flow.
- */
-
 interface FlowRow {
   flowId: Id;
   orgId: Id;
@@ -65,7 +45,6 @@ interface FlowRow {
 
 const iso = (v: string | null): string | null => (v ? new Date(v).toISOString() : null);
 
-/** the card / Dashboard line of one reached limit */
 export function flowHitMessage(hit: FlowBudgetHit): ServerMessage {
   const provider = !hit.provider || hit.provider === DEFAULT_PROVIDER ? 'Claude' : hit.provider === 'codex' ? 'Codex' : hit.provider;
   switch (hit.limit) {
@@ -95,7 +74,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
 
   const budgetOf = (r: FlowRow): FlowBudget => flowBudgetSchema.parse(r.budget);
 
-  /** The flow's row; the first call starts its clock (at its first run, when there is one). */
   async function ensure(input: { orgId: Id; flowId: Id; payerId: Id; budget: FlowBudget; workflowRunId?: Id | null }): Promise<FlowRow> {
     await db`
       INSERT INTO agent_flow_budgets (flow_id, org_id, payer_id, budget, workflow_run_id, started_at)
@@ -103,16 +81,10 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
               coalesce((SELECT min(created_at) FROM agent_run_long_flow WHERE org_id = ${input.orgId} AND flow_id = ${input.flowId}), now()))
       ON CONFLICT (flow_id) DO NOTHING`;
     const r = await row(input.flowId);
-    // a flow id is a run / workflow run id: another org cannot claim it
     if (!r || r.orgId !== input.orgId) throw notFound(sm('flowNotFound'));
     return r;
   }
 
-  /**
-   * What the flow used. `providers`: the windows to read now (the run's provider); the ones the
-   * flow already counts are read too. `fetch`: ask the provider when there is no stored reading
-   * (only for a baseline; checks at step boundaries read the stored limits).
-   */
   async function measure(r: FlowRow, providers: readonly string[], opts: { fetch?: boolean; save?: boolean } = {}): Promise<FlowBudgetUsage> {
     const [[decisions], [runs]] = await Promise.all([
       db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_run_decisions WHERE org_id = ${r.orgId} AND flow_id = ${r.flowId} AND status = 'decided'`,
@@ -170,7 +142,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
     await ctx.bus.emit('agent.flow_budget.changed', { flow }, { audience: channelId ? [{ channel: channelId }, users] : users });
   }
 
-  /** active → parked (null: it was parked or ended meanwhile) */
   async function park(flowId: Id, stop: FlowBudgetStop, where: { runId?: Id | null; workflowRunId?: Id | null }): Promise<FlowBudgetState | null> {
     const [done] = await db<{ flowId: Id }[]>`
       UPDATE agent_flow_budgets SET status = 'parked', stop = ${db.json(stop as never)}, parked_run_id = ${where.runId ?? null},
@@ -183,7 +154,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
     return flow;
   }
 
-  /** PLQ-485 (D42): title and body in the recipient's language; `approval` plays the decision sound */
   async function notify(userId: Id, n: { title: ServerMessage; body: ServerMessage; link: string }): Promise<void> {
     const locale = await ctx.identity.localeOf(userId);
     await ctx.bus.emit(
@@ -194,10 +164,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
   }
 
   return {
-    /**
-     * The runner, at a step boundary of a run: does its flow allow it to go on? `null`: not a
-     * decide-and-report run. A flow another run parked (or ended) stops this run too.
-     */
     async checkRun(runId: Id, input: { payerId: Id; provider: string }): Promise<{ kind: 'ok' } | { kind: 'stop'; flowId: Id; stop: FlowBudgetStop } | { kind: 'ended'; flowId: Id } | null> {
       const lf = await getRunLongFlow(db, runId);
       if (!lf) return null;
@@ -210,12 +176,10 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
       return hits.length ? { kind: 'stop', flowId: r.flowId, stop: stopOf(budget, hits) } : { kind: 'ok' };
     },
 
-    /** The runner parked a run of the flow on a `flow_budget` pause: the flow waits there. */
     async markRunParked(flowId: Id, stop: FlowBudgetStop, runId: Id): Promise<void> {
       await park(flowId, stop, { runId });
     },
 
-    /** `AgentsService.checkFlowBudget`: before a workflow (or anything else) starts one more agent run of a flow */
     async checkStart(input: { orgId: Id; flowId: Id; payerId: Id; budget: FlowBudget; providers?: string[]; workflowRunId?: Id | null; startingRuns?: number }): Promise<FlowBudgetCheck> {
       const r = await ensure(input);
       if (r.status !== 'active') return { allowed: false, flow: await view(r) };
@@ -240,11 +204,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
       return r ? view(r) : null;
     },
 
-    /**
-     * Decide a parked flow (the database part; continuing / ending a parked run is the caller's).
-     * Only the payer or an admin. Returns the flow before the decision's side effects, the run that
-     * waits (if any) and the budget before "Continue" (to revert when the run cannot continue).
-     */
     async decide(flowId: Id, by: { userId: Id; role: OrgRole | null }, action: FlowBudgetAction): Promise<{ flow: FlowBudgetState; parkedRunId: Id | null; previous: FlowBudget }> {
       const r = await row(flowId);
       if (!r || !by.role) throw notFound(sm('flowNotFound'));
@@ -253,7 +212,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
       const previous = budgetOf(r);
       let next = previous;
       if (action === 'continue') {
-        // what is reached now (decisions reviewed meanwhile no longer count); a workflow waits before a step
         const usage = await measure(r, [], { save: false });
         const hits = flowBudgetHits(previous, usage, r.parkedRunId ? 0 : 1);
         const raised = hits.length ? raisedFlowBudget(previous, hits) : previous;
@@ -278,7 +236,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
       return { flow, parkedRunId: r.parkedRunId, previous };
     },
 
-    /** "Continue" could not resume the waiting run: back to parked with the old budget. */
     async revert(flowId: Id, previous: FlowBudget): Promise<void> {
       await db`
         UPDATE agent_flow_budgets SET status = 'parked', budget = ${db.json(previous as never)}, decided_by = NULL, decided_at = NULL, updated_at = now()
@@ -287,7 +244,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
       if (r) await emit(await view(r));
     },
 
-    /** Dashboard / Inbox: parked flows the person pays for (the payer decides; admins act from the card) */
     async decisionsFor(orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
       const rows = await db<FlowRow[]>`${SELECT()} WHERE f.org_id = ${orgId} AND f.status = 'parked' AND f.payer_id = ${userId} ORDER BY f.updated_at DESC LIMIT 20`;
       const out: DashboardDecision[] = [];

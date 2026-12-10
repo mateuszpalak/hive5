@@ -14,7 +14,6 @@ function PinsInHeader({ channelId, canWrite }: ChannelSlotProps) {
   return <ChannelPins channelId={channelId} canEdit={canWrite} className="hidden max-w-[16rem] @3xl:flex" />;
 }
 
-/** The same logo as on marketplace cards, for other modules (Settings → AI accounts, Integrations). */
 function CatalogIcon({ kind, slug, icon, size = 'md' }: CatalogIconSlotProps) {
   return <ItemIcon kind={kind} slug={slug} icon={icon} size={size} />;
 }
@@ -46,12 +45,10 @@ export default defineWebModule({
     }),
   ],
   navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount, placement: 'footer' }],
-  // PLQ-635: the install dialog with its dependency plan (the agents module's catalog agent install)
   provides: { InstallDialog },
   slots: {
     'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],
     'catalog.icon': [{ id: 'marketplace.item-icon', order: 0, component: CatalogIcon }],
-    // D76: the onboarding's "Hire your first agents" step
     'onboarding.agents': [{ id: 'marketplace.onboarding-agents', order: 10, component: OnboardingAgentsStep }],
   },
   paletteCommands: [
@@ -81,6 +78,5 @@ export default defineWebModule({
       },
     ],
   },
-  // app settings live in Settings → "Integrations" (automations module) and on the item page (tab Settings)
   Background: MarketplaceRealtime,
 });

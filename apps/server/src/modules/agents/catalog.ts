@@ -6,7 +6,6 @@ import { z } from 'zod';
 import type { Id, MarketplaceKind } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
-/** Skills / apps that can be assigned to an agent (for the agent form pickers). */
 export interface PickerOption {
   slug: string;
   name: string;
@@ -16,7 +15,6 @@ export interface PickerOption {
   version: string | null;
 }
 
-/** The manifest fields a picker shows; a field of the wrong type falls back to its default. */
 const pickerManifestSchema = z.object({
   name: z.string().optional().catch(undefined),
   description: z.string().optional().catch(undefined),
@@ -79,7 +77,6 @@ export async function pickerOptions(ctx: ModuleContext, orgId: Id, kind: Extract
   if (options.length === 0) {
     options = await scanCatalog(ctx.config.catalogDir, kind, ctx.log);
     if (kind === 'app') {
-      // app plugins present on the server count as available
       const plugins = new Set(
         ctx.plugins
           .available()
@@ -93,7 +90,7 @@ export async function pickerOptions(ctx: ModuleContext, orgId: Id, kind: Extract
         options.push({ slug, name: info.manifest.name, description: info.manifest.description, icon: info.manifest.icon, installed: true, version: info.version });
       }
     } else {
-      for (const o of options) o.installed = true; // built-in catalog skills are usable without installation
+      for (const o of options) o.installed = true;
     }
   }
   return options.sort((a, b) => Number(b.installed) - Number(a.installed) || a.name.localeCompare(b.name, 'pl'));

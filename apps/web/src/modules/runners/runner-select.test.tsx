@@ -4,11 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { setLocalePreference } from '@/lib/i18n';
 
-/**
- * PLQ-597 (D65): every per-start device picker lists only the viewer's own devices, and the empty
- * option is "Default: your preferred device" with a link to Settings → Devices.
- */
-
 const h = vi.hoisted(() => ({ get: vi.fn(), serverAgents: false }));
 vi.mock('@/lib/api', () => ({ api: { get: h.get }, ApiError: class extends Error {} }));
 vi.mock('@/app/session', () => ({ useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => false }) }));
@@ -19,7 +14,6 @@ vi.mock('@tanstack/react-router', () => ({
 const { RunnerField, RunnerSelect } = await import('./RunnerSelect');
 const { registerModuleContributions } = await import('@/lib/provides');
 
-// PLQ-635: the agents module provides the server mode (D60 h2) and the sandbox warning; a stand-in here
 registerModuleContributions([
   {
     id: 'agents',

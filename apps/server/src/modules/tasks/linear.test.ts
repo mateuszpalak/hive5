@@ -214,7 +214,6 @@ describe('linear sync', () => {
     const apiTasks = await tasksOf(apiId);
     expect(apiTasks.map((x) => [x.title, x.status])).toEqual([['Issue 2', 'todo']]);
 
-    // nothing changed → second pull is a no-op
     const again = (await api('POST', '/linear/sync')).json() as { result: { created: number; updated: number } };
     expect(again.result).toMatchObject({ created: 0, updated: 0 });
   });
@@ -229,7 +228,6 @@ describe('linear sync', () => {
     expect(fresh.task.context['linear']).toMatchObject({ stateId: 's-review', stateName: 'In Review' });
     expect(fresh.activity.map((x) => x.kind)).toContain('linear_pushed');
 
-    // the next pull sees the updated issue but keeps the Hive5 status and does not push again
     await api('POST', '/linear/sync');
     await (t.services.tasks as TasksServiceImpl).idle();
     expect(updates).toHaveLength(1);
@@ -296,7 +294,7 @@ describe('linear sync', () => {
     const bridge = createLinearBridge(ctx, t.services.tasks as TasksServiceImpl);
     const pulls = () => fakeFetch.mock.calls.filter(([, init]) => String(init?.body).includes('HiveIssues')).length;
     const before = pulls();
-    await bridge.tick(); // synced moments ago → not due
+    await bridge.tick();
     expect(pulls()).toBe(before);
     await t.db`UPDATE plugin_kv SET value = jsonb_set(value, '{lastSyncAt}', '"2020-01-01T00:00:00.000Z"') WHERE plugin = 'linear' AND key = 'tasks.syncStatus'`;
     await bridge.tick();
@@ -326,7 +324,6 @@ describe('Linear team → board (PLQ-456, D36)', () => {
     expect(dup.statusCode).toBe(409);
     expect(dup.json()).toMatchObject({ error: { message: expect.stringContaining('Linear team') } });
     expect((await api('POST', `/projects/${webId}/boards`, { name: 'Bad', linearTeam: 'a b' })).statusCode).toBe(400);
-    // the same team may link a board in another project (one team serving several projects)
     const other = await api('POST', `/projects/${apiId}/boards`, { name: 'Płatności API', linearTeam: 'QA' });
     expect(other.statusCode, other.body).toBe(201);
     const unlinked = await api('PATCH', `/projects/${apiId}/boards/${(other.json() as { board: TaskBoard }).board.id}`, { linearTeam: null });
@@ -361,7 +358,6 @@ describe('Linear team → board (PLQ-456, D36)', () => {
     const before = updates.length;
     expect((await api('POST', `/${task.id}/move`, { status: 'done', index: 0 })).statusCode).toBe(200);
     await (t.services.tasks as TasksServiceImpl).idle();
-    // (the scheduler test above registered a second bridge, so the push may be recorded twice)
     const pushed = updates.slice(before);
     expect(pushed.length).toBeGreaterThan(0);
     expect(pushed.every((u) => u.id === issue.id && u.input['stateId'] === 's-done')).toBe(true);
@@ -379,7 +375,6 @@ describe('Linear team → board (PLQ-456, D36)', () => {
       });
       expect(repo.statusCode, repo.body).toBe(201);
       const repoId = (repo.json() as { repo: { id: string } }).repo.id;
-      // team OPS would go to the Api project (settings before D36); the label wins
       const issue = makeIssue(6, {
         team: { id: randomUUID(), key: 'OPS', name: 'Ops' },
         labels: {
@@ -394,7 +389,6 @@ describe('Linear team → board (PLQ-456, D36)', () => {
       await api('POST', '/linear/sync');
       const task = await taskOf(issue.id);
       expect(task).toMatchObject({ projectId: webId, boardId: payBoard.id, repoId });
-      // a repository a person cleared is not refilled while the labels stay the same
       expect((await api('PATCH', `/${task!.id}`, { repoId: null })).statusCode).toBe(200);
       issues.set(issue.id, { ...issue, title: 'Changed title', updatedAt: '2027-01-04T00:00:00.000Z' });
       await api('POST', '/linear/sync');

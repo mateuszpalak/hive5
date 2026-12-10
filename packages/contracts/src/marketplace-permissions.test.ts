@@ -41,7 +41,6 @@ describe('Marketplace permissions (D74)', () => {
     expect(canInstallMarketplaceItem('admin', tailscale)).toBe(true);
     expect(canInstallMarketplaceItem('owner', tailscale)).toBe(true);
     expect(canInstallMarketplaceItem('member', { kind: 'app', slug: 'github' })).toBe(true);
-    // even a member who installed it while they were an admin no longer manages it
     expect(canManageInstallation(member, { ...tailscale, installedBy: 'u-member' })).toBe(false);
     expect(canManageInstallation(admin, { ...tailscale, installedBy: 'u-other' })).toBe(true);
     expect(canManageInstallation(member, { kind: 'app', slug: 'github', installedBy: 'u-member' })).toBe(true);

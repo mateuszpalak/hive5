@@ -3,8 +3,6 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, Device, RegisterDeviceResponse, RunnerPairingTokenCreated, RunnerPairingTokensResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/** PLQ-506: one-time runner pairing tokens (non-interactive pairing of a VPS, runner.sh). */
-
 let t: TestApp;
 let base: string;
 let admin: AuthTokenResponse;
@@ -29,7 +27,6 @@ async function api<T = unknown>(
 }
 
 const mint = (body: object = {}, who = admin) => api<RunnerPairingTokenCreated>('POST', '/api/runners/pairing-tokens', who.token, body);
-// redeem is rate limited per IP (10/min): each call comes from its own address here
 let machine = 0;
 const redeem = (token: string, body: object = { name: 'vps-1', os: 'Linux', runnerVersion: '0.2.0' }) =>
   api<RegisterDeviceResponse>('POST', '/api/runners/pairing-tokens/redeem', null, body, { authorization: `Bearer ${token}` }, `10.0.0.${++machine}`);
@@ -43,8 +40,8 @@ beforeAll(async () => {
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
-  admin = await t.login('ola@example.com', 'Ola'); // first user: org owner
-  member = await t.login('piotr@example.com', 'Piotr'); // member of the same org
+  admin = await t.login('ola@example.com', 'Ola');
+  member = await t.login('piotr@example.com', 'Piotr');
 });
 
 afterAll(async () => {
@@ -90,21 +87,17 @@ describe('runner pairing tokens', () => {
 
   it('pairs a device once, owned by the admin, and the device token opens /ws/runner', async () => {
     const created = (await mint({ name: 'Build VPS' })).body;
-    // the token goes only in the Authorization header; a missing / wrong one is 401
     expect((await api('POST', '/api/runners/pairing-tokens/redeem', null, { name: 'x', os: 'Linux' }, {}, '10.0.1.1')).status).toBe(401);
     expect((await redeem('hive_rpt_' + 'x'.repeat(43))).status).toBe(401);
     expect((await redeem(admin.token)).status).toBe(401);
 
     const first = await redeem(created.token);
     expect(first.status).toBe(201);
-    // the admin's name for the device wins over the host name; not a `my-device` target by default
     expect(first.body.device).toMatchObject({ name: 'Build VPS', os: 'Linux', ownerId: admin.user.id, runnerVersion: '0.2.0', myDevice: false });
     expect(first.body.token).toMatch(/^hive_dev_/);
 
-    // single use: a second redeem (a replay, or a parallel one) fails the same way
     const again = await redeem(created.token);
     expect(again.status).toBe(401);
-    // the same answer as for a token that never existed (no oracle for which tokens were real)
     expect(again.body).toEqual((await redeem('hive_rpt_' + 'y'.repeat(43))).body);
 
     const listed = (await api<RunnerPairingTokensResponse>('GET', '/api/runners/pairing-tokens', admin.token)).body.tokens.find((x) => x.id === created.id);

@@ -60,7 +60,6 @@ import { decideAndReportError, useDecideAndReportAvailable } from './start-flow'
 
 const { t: tr } = profileMessages;
 
-/** Agent definition → org marketplace item (AGENT.md = instructions). */
 export function agentPublishPayload(agent: AgentDetails): PublishPayload {
   return {
     kind: 'agent',
@@ -83,7 +82,6 @@ export function agentPublishPayload(agent: AgentDetails): PublishPayload {
   };
 }
 
-/** where a run executed: device runs vs server runs (Hive5 Core / in-process) */
 function RunnerBadge({ run }: { run: AgentRunDetails }) {
   const devices = useRunnerDeviceList();
   if (run.runner.startsWith('device:')) {
@@ -102,7 +100,6 @@ function RunnerBadge({ run }: { run: AgentRunDetails }) {
   );
 }
 
-/** one run of the work history: a grouped-list row (D69) that opens the run page */
 function RunRow({ run }: { run: AgentRunDetails }) {
   return (
     <ListRow
@@ -136,44 +133,35 @@ function RunRow({ run }: { run: AgentRunDetails }) {
   );
 }
 
-function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped to put the cursor in the prompt (setup checklist "First task") */ focusSignal?: number }) {
+function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal?: number }) {
   const { project, settings, user } = useSession();
-  // PLQ-617 (D67 b1): "Wait for me" for this run; the person's default from Settings → Agents
   const resumeServer = useServerCapability('run-resume-window') === true;
   const [waitForMe, setWaitForMe] = useState(() => runEndOf(settings).mode === 'wait');
   const navigate = useNavigate();
   const start = useStartRun(agent.id);
   const [prompt, setPrompt] = useState('');
-  // the run goes to the project chosen in the top bar (D36); "All projects" there = a run without a project
   const projectId = project?.id ?? '';
   const [runner, setRunner] = useState<string | null>(null);
-  // PLQ-453 (D36): the repository the run works in (a git worktree); empty = the agent's own directory
   const repoServer = useServerCapability('task-repos') === true;
   const { repos } = useProjectRepos(repoServer && projectId ? projectId : null);
   const [repoId, setRepoId] = useState('');
   const repoValue = repos.some((r) => r.id === repoId) ? repoId : '';
-  // D84: my own devices for the "where" row (I pay for the run, D60 c1)
   const ownDevices = (useRunnerDeviceList().data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
   const serverAgents = useServerAgents();
   const shellRunnerServer = tr('start.server');
-  // PLQ-433: "Plan first" for this run (an agent that always plans first cannot be switched off here)
   const [planFirst, setPlanFirst] = useState(false);
   const providers = useAgentOptions().data?.providers;
   const planSupport = providerPlanSupport(providers, agent.provider);
-  // PLQ-427: a Codex agent runs on the person's Codex account, not Claude
   const providerName = providers?.find((p) => p.id === agent.provider)?.name ?? null;
   const planFirstOn = Boolean(agent.planFirst) || planFirst;
   const planServer = useServerCapability('plan-first') !== false;
-  // PLQ-561 (D57): "Decide and report" for this run (off by default; the server checks who may)
   const decideAvailable = useDecideAndReportAvailable();
   const [decide, setDecide] = useState(() => decideAndReportDraft());
   const decideOn = decideAvailable && decide.on;
   const planContext: PlanContext = { locked: Boolean(agent.planFirst), unsupported: planSupport.status === 'unsupported' };
   const decideCheck = checkDecideAndReport({ ...decide, on: decideOn }, planContext);
   const decideInvalid = decideOn && !decideCheck.settings;
-  // PLQ-430: the level of this one run (empty = inherited); Full asks for press-and-hold on "Run"
   const [autonomy, setAutonomy] = useState<RunAutonomyChoice>('');
-  // "Assign a task" on a profile card opens the agent with ?task=1: start typing right away
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const wantsTask = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['task'] !== undefined });
   useEffect(() => {
@@ -194,7 +182,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
         ...(projectId && repoValue ? { repoId: repoValue } : {}),
         ...(runner ? { runnerTarget: runner } : {}),
         ...(autonomy ? { autonomyLevel: autonomy } : {}),
-        // with "Decide and report" the plan question of the mode decides (`planFirstAtStart`)
         ...(!decideOn && planFirst && !agent.planFirst ? { planFirst: true } : {}),
         ...(decideOn && decideCheck.settings ? { longFlow: decideCheck.settings } : {}),
         ...(resumeServer && waitForMe ? { waitForMe: true } : {}),
@@ -212,7 +199,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
       },
     );
   };
-  // Full starts only through the press-and-hold button (Enter / Ctrl+Enter must not skip it)
   const submit = () => {
     if (autonomy === 'full') {
       toast.info(tr('start.holdHint'));
@@ -221,7 +207,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
     launch();
   };
   const canRun = Boolean(prompt.trim()) && !decideInvalid;
-  // PLQ-627: the chat composer's round send button; Full still asks for press-and-hold
   const runButton =
     autonomy === 'full' ? (
       <HoldButton
@@ -240,9 +225,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
       <ComposerSendButton type="submit" canSend={canRun} sending={start.isPending} label={tr('start.run')} title={shortcutTooltip(tr('start.run'), 'mod+enter')} testId="start-run" />
     );
   const planAvailable = planServer && !decideOn && planSupport.status === 'supported';
-  // D84, PLQ-627: the start field is the chat composer: the field over a bar with "Plan", "Wait for
-  // me", where it runs (a repository, my device), the level of this run, the model and Run. No row
-  // above the field: the project is the one in the top bar.
   return (
     <ListSection title={tr('start.title')} description={providerName ? tr('start.description', { provider: providerName }) : tr('start.descriptionAi')}>
       <form
@@ -265,7 +247,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
             sending={start.isPending}
             sendLabel={tr('start.run')}
             onKeyDown={(e) => {
-              // D82: ⇧Tab switches "Plan" for this run, as in the chat composer
               if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && planAvailable && !agent.planFirst) {
                 e.preventDefault();
                 setPlanFirst((v) => !v);
@@ -311,7 +292,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
             }
             send={runButton}
           />
-          {/* D65: the only default for where a run goes is the preferred device in Settings → Devices */}
           {!runner && (
             <p className="mt-1.5 px-2 text-xs text-muted">
               {tr('start.whereHelp')} <RunnerSettingsLink />.
@@ -326,7 +306,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   );
 }
 
-/** one fact of the "About" list: a muted icon, the value (13 px, medium) and an optional hint */
 function Fact({ icon, term, children, hint }: { icon: ReactNode; term: string; children: ReactNode; hint?: ReactNode }) {
   return (
     <div className="flex min-h-12 items-start gap-3 px-4 py-2.5">
@@ -342,7 +321,6 @@ function Fact({ icon, term, children, hint }: { icon: ReactNode; term: string; c
   );
 }
 
-/** "About": the description, traits and persona, then the agent's facts as one grouped list (D69) */
 function AboutSection({ agent }: { agent: AgentDetails }) {
   const [showInstructions, setShowInstructions] = useState(false);
   return (
@@ -364,7 +342,6 @@ function AboutSection({ agent }: { agent: AgentDetails }) {
         <Fact icon={<Sparkles />} term={tr('details.model')}>
           {agent.provider} · {agent.model}
         </Fact>
-        {/* D60 (d1, PLQ-577): an agent names no device; it runs on a device of the person who pays */}
         <Fact icon={<Laptop />} term={tr('details.where')} hint={tr('details.payerDeviceHelp')}>
           {tr('details.payerDevice')}
         </Fact>
@@ -413,11 +390,6 @@ function AboutSection({ agent }: { agent: AgentDetails }) {
   );
 }
 
-/**
- * The "Agent profile" block: the agent page's profile column (beside the runs on wide screens, below
- * them on narrow ones, D61), and the agent profile other screens show through the `profile.agent`
- * slot (the chat's profile dialog, PLQ-463). Flat sections on the content plane (D69), like Settings.
- */
 export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {
   return (
     <div className="space-y-8">
@@ -431,7 +403,6 @@ export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; c
   );
 }
 
-/** D71: pin the agent's mascot tile to the top of the chat sidebar (or unpin it) */
 function PinButton({ agentId }: { agentId: string }) {
   const pins = usePinnedAgents();
   const pinned = pins.isPinned(agentId);
@@ -448,7 +419,6 @@ export function AgentPage() {
   const navigate = useNavigate();
   const { data, isLoading, error } = useAgent(agentId);
   const { user, hasRole, project } = useSession();
-  // PLQ-609: the run history follows the project chosen in the top bar; "All projects" there shows every run
   const runs = useAgentRuns(agentId, project?.id);
   const toggle = useSetAgentDisabled();
   const setDisabled = (disabled: boolean) =>
@@ -464,7 +434,6 @@ export function AgentPage() {
   const [taskFocus, setTaskFocus] = useState(0);
   const agent = data?.agent;
 
-  // looking at the agent marks its latest turn as seen (done → idle)
   const status = agent?.status;
   const turn = agent?.turn;
   useEffect(() => {
@@ -481,18 +450,15 @@ export function AgentPage() {
   if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title={tr('page.notFound')} description={(error as Error | null)?.message ?? tr('page.maybeDeleted')} />;
 
   const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
-  // the agent's own recent runs (unfiltered) are the fallback only while the list shows all projects
   const list = runs.data ?? (project ? [] : data.runs);
   const activeRunId = [...list, ...data.runs].find((r) => r.status === 'running' || r.status === 'blocked')?.id ?? null;
   const canManage = (agent.ownerId ?? agent.authorId) === user.id || hasRole('admin');
 
   return (
     <div className="flex h-full flex-col">
-      {/* the page header pattern (flat, aligned with the content's max width); the live avatar is the mascot moment */}
       <div data-page-header className="w-full shrink-0">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
           <AgentAvatar agent={agent} size="lg" withStatus live runId={activeRunId} />
-          {/* phones: the name keeps its room, the actions wrap to the next row */}
           <div className="min-w-[min(12rem,60%)] flex-1">
             <h1 className="truncate text-lg font-semibold sm:text-xl">{agent.name}</h1>
             <p className="truncate text-sm text-muted">{agent.role || tr('agent')}</p>
@@ -522,7 +488,6 @@ export function AgentPage() {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto">
-        {/* turned off: a neutral well with the state in words (D15: no tinted band), aligned with the content */}
         {agent.disabledAt && (
           <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
             <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-fill px-4 py-2.5 text-sm">
@@ -563,7 +528,6 @@ export function AgentPage() {
               )}
             </ListSection>
           </div>
-          {/* the agent's profile (about, autonomy, permission rules, memory, usage, feedback): beside the runs on wide screens, below them otherwise (D61) */}
           <aside aria-labelledby="agent-profile-heading" className="min-w-0 space-y-4">
             <h2 id="agent-profile-heading" className="sr-only">
               {tr('page.profile')}

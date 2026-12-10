@@ -2,31 +2,19 @@ import { API_CONTRACT_REVISION, contractCompatibility, missingCapabilities, type
 import type { PlatformKind } from '@/platform';
 import { supportMessages } from './messages';
 
-/**
- * PLQ-466: the text of "Report a problem" on the Support page. Only what helps to reproduce a bug in
- * the app itself (versions, contract revisions, platform), never a token, a server URL, a name, an
- * e-mail address or any message content. The person adds the description by hand.
- */
-
 export interface ReportInput {
-  /** when the report was prepared */
   now: Date;
   kind: PlatformKind;
-  /** version of the native app (null in the browser) */
   appVersion: string | null;
-  /** from /api/health (null = not known: the server did not answer or does not say) */
   serverVersion: string | null;
-  /** what the server announced (null = not known yet) */
   contract: ServerContract | null;
   userAgent: string;
   language: string;
-  /** live connection (WS) state */
   connection: string;
 }
 
 const kindLabel = (k: PlatformKind): string => supportMessages.t(`kind.${k}`);
 
-/** the operating system, from the user agent (no version details beyond the family) */
 export function osName(ua: string): string {
   if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
   if (/Android/i.test(ua)) return 'Android';
@@ -37,7 +25,6 @@ export function osName(ua: string): string {
   return supportMessages.t('unknownM');
 }
 
-/** browser engine family and major version, e.g. "Chrome 140" (web only; the desktop app is a webview) */
 export function browserName(ua: string): string {
   const pick = (re: RegExp, name: string) => {
     const m = re.exec(ua);

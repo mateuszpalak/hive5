@@ -49,7 +49,6 @@ export function MarketplacePage() {
     if ((search.q ?? '') !== debounced) void navigate({ to: '/marketplace', search: { ...search, ...(debounced ? { q: debounced } : { q: undefined }) }, replace: true });
   }, [debounced]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // each category keeps the search (`?q=`)
   const tabs: NavTabItem<MarketplaceTab>[] = useMarketplaceTabs().map((t) => ({
     ...t,
     to: '/marketplace',
@@ -99,7 +98,6 @@ function KindIcon({ kind }: { kind: CatalogKind }) {
 
 function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; query: string; liveQuery: string }) {
   const items = useItems(kind, query);
-  // instant client-side narrowing while the server search is debounced
   const shown = useMemo(() => filterItems(items.data ?? [], liveQuery.trim()), [items.data, liveQuery]);
 
   if (items.isLoading)
@@ -114,7 +112,6 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
   }
 
   if (!kind && !query) {
-    // grouped by kind
     return (
       <div className="space-y-8">
         {KIND_ORDER.map((k) => {
@@ -199,7 +196,6 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
   return (
     <div className="space-y-4">
       {updates.length > 0 && (
-        // a quiet well with the state in words (D15, D69): no honey-tinted band
         <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-fill px-4 py-2.5 text-sm">
           <ArrowUpCircle className="size-4 text-muted" aria-hidden />
           {tr('updatesAvailable')} {updates.length}

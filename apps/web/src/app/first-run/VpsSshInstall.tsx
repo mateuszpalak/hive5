@@ -18,28 +18,16 @@ function toProblem(err: unknown): SshProblem {
   return { code: vpsErrorCode(err) ?? null, message: err instanceof Error ? err.message : String(err) };
 }
 
-/** problems where SSH itself cannot do it (D64 e1): the one command in a terminal is the way out */
 const TERMINAL_FIRST: readonly (VpsErrorCode | null)[] = ['sudoPasswordRequired', 'sudoMissing', 'authFailed'];
 
 function problemText(p: SshProblem): string {
   if (p.code === 'hostKeyMismatch' && !p.message) return t('ssh.keyChangedAfterTrust');
   if (p.code === 'sudoPasswordRequired') return t('vpsSsh.sudoPassword');
-  // a login check reports a code and ssh's detail; a rejected call already has a translated message
   return p.raw && p.code ? commandErrorMessage({ kind: 'Vps', code: p.code, message: p.message }) : p.message;
 }
 
 type Reach = 'tailscale' | 'url';
 
-/**
- * PLQ-588 (part of PLQ-581, D64): "Set up on your own server (VPS)" over SSH in the desktop app.
- * The person names the server (SSH host), how this computer will reach it (Tailscale or their own
- * HTTPS address) and whether Docker may be installed. The app confirms the host key with them,
- * installs the server with its own `server.sh` (`platform.vps.installServer`), reads the setup
- * token over SSH (never shown: it goes to the admin form for this server only), waits until the
- * server answers at its address and connects the app to it. The sign-in page then asks for the
- * first admin with the token filled in, and the next screen offers this host as a runner over SSH.
- * When SSH cannot do it (no key login, sudo with a password) `onTerminal` shows the one command.
- */
 export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onBack: () => void; onConnected: () => void; onTerminal: () => void; pollMs: number }) {
   const { t } = firstRunMessages.useT();
   const [state, dispatch] = useReducer(vpsSshReducer, { kind: 'form' });
@@ -54,7 +42,6 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
   const url = reach === 'url' ? normalizePublicUrl(publicUrl) : null;
   const urlOk = reach === 'tailscale' || url !== null;
 
-  // is this computer in a tailnet? (only a hint: the server's own check is the one that counts)
   useEffect(() => {
     let live = true;
     platform.vps.tailscaleStatus().then(
@@ -90,7 +77,6 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
     };
   }, [state]);
 
-  // the install: subscribe to progress first, then run; once per install id
   const installId = state.kind === 'installing' ? state.installId : null;
   const installPlan = state.kind === 'installing' ? state.plan : null;
   useEffect(() => {
@@ -115,12 +101,9 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
       live = false;
       off?.();
     };
-    // the plan object is fixed for one install id
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [installId]);
 
-  // the setup token over SSH (PLQ-585); none when the server already has its admin, or on any
-  // failure (the admin form can still read it over SSH or take the setup link)
   const readHost = state.kind === 'reading' ? state.plan.host : null;
   useEffect(() => {
     if (!readHost) return;
@@ -134,7 +117,6 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
     };
   }, [readHost]);
 
-  // wait until the server answers at its address from this computer, then connect to it
   const waitUrl = state.kind === 'waiting' ? state.serverUrl : null;
   useEffect(() => {
     if (state.kind !== 'waiting' || !waitUrl) return;
@@ -170,7 +152,6 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
     return () => {
       live = false;
     };
-    // runs once per address; `attempt` updates must not restart it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waitUrl]);
 

@@ -94,16 +94,13 @@ describe('mentions, threads, state', () => {
       reply: { kind: 'message', channelId, threadId: mentionId },
     });
     expect(res.body.counts).toMatchObject({ all: 1, mentions: 1 });
-    // Bob does not see his own message
     expect((await inbox(bob.token)).body.items).toHaveLength(0);
   });
 
   it('replying in place collapses the mention into the thread and clears it', async () => {
     await post(ala.token, channelId, 'Sure, in a moment', mentionId);
     const ala1 = await inbox(ala.token);
-    // the mention is answered (chat drops it) and nobody else replied since → no thread item
     expect(ala1.body.items.find((i) => i.conversationId === `thread:${channelId}:${mentionId}`)).toBeUndefined();
-    // Bob now has a thread item (Ala replied in a thread he started)
     const bobInbox = await inbox(bob.token, '?filter=threads');
     expect(bobInbox.body.items[0]).toMatchObject({
       id: `thread:${channelId}:${mentionId}`,
@@ -154,7 +151,6 @@ describe('mentions, threads, state', () => {
       snoozedUntil: until,
     });
     expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toBeUndefined();
-    // the snooze ran out → back, unread
     await t.db`UPDATE dashboard_inbox_state SET snoozed_until = now() - interval '1 minute', read_at = now() - interval '1 hour' WHERE user_id = ${bob.id}`;
     expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)?.unread).toBe(true);
 
@@ -171,7 +167,6 @@ describe('mentions, threads, state', () => {
     await post(bob.token, channelId, `${mention(ala, 'Ala')} another thing`);
     const before = await inbox(ala.token);
     expect(before.body.counts.all).toBeGreaterThan(0);
-    // the Inbox tab counter (no decisions waiting here: just the unread items)
     expect((await api('GET', '/api/dashboard/inbox/count', ala.token)).body).toEqual({ count: before.body.counts.all, unread: before.body.counts.all, needsAction: 0 });
     const res = await api<{ marked: number }>('POST', '/api/dashboard/inbox/read-all', ala.token, { filter: 'all' });
     expect(res.body.marked).toBe(before.body.counts.all);
@@ -252,7 +247,6 @@ describe('conversation and drafts', () => {
     expect(drafts.body.counts.drafts).toBe(0);
     const conv = await api<ConversationResponse>('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${root}`, bob.token);
     expect(conv.body.draft).toBe('I will reply tomorrow');
-    // drafts are private
     expect((await inbox(ala.token, '?filter=drafts')).body.items).toHaveLength(0);
     await api('PUT', '/api/dashboard/inbox/drafts', bob.token, {
       channelId,
@@ -272,7 +266,6 @@ describe('system replies in the viewer language (PLQ-491)', () => {
     const res = await t.app.inject({ method: 'GET', url: `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${root}`, headers: { ...t.bearer(token), 'x-hive-locale': locale } });
     return res.json() as ConversationResponse;
   };
-  /** A thread Ala took part in whose latest reply is a system message with this body and metadata. */
   async function threadWithSystemReply(body: string, metadata: object): Promise<Id> {
     const root = (await post(ala.token, channelId, `System thread ${crypto.randomUUID()}`)).body.message.id;
     await post(ala.token, channelId, 'Watching this', root);
@@ -350,7 +343,6 @@ describe('agent activity and usage', () => {
   it('cost today / 7 days per agent; owners see the org, members their own runs', async () => {
     const [{ hasTurns } = { hasTurns: false }] = await t.db<{ hasTurns: boolean }[]>`SELECT to_regclass('agent_turn_usage') IS NOT NULL AS has_turns`;
     if (hasTurns) {
-      // per-turn rows win over the run's own usage; runs without turn rows (before v3) still count
       const [run] = await t.db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE prompt = 'Review the PR'`;
       await t.db`
         INSERT INTO agent_turn_usage (run_id, agent_id, org_id, user_id, turn, provider, input_tokens, output_tokens, cost_usd) VALUES
@@ -509,7 +501,6 @@ describe('reminders (event mirror without the chat module)', () => {
     const res = await call<DashboardUsageResponse>('GET', '/api/dashboard/usage?tzOffset=-60');
     expect(res.body).toMatchObject({ source: 'service', scope: 'org', today: { totals: { costUsd: 0.5 } }, last7Days: { totals: { costUsd: 3.5, turns: 7 } } });
     expect(res.body.last7Days.perAgent).toEqual([{ agentId: 'a1', name: 'Pisarz', totals: expect.objectContaining({ costUsd: 3.5 }) }]);
-    // one report per local day, contiguous, the owner sees the whole org
     expect(calls).toHaveLength(7);
     expect(calls.every((c, k) => k === 0 || c.from === calls[k - 1]!.to)).toBe(true);
     expect(calls.every((c) => !c.userId)).toBe(true);
@@ -540,7 +531,6 @@ describe('contributors', () => {
       collect: async () => Promise.reject(new Error('boom')),
     };
     svc.register(extra);
-    // overriding a built-in source by id replaces it
     svc.register({ id: 'chat-threads', collect: async () => [] });
     const res = await inbox(bob.token, '?filter=needs_action');
     expect(res.body.items[0]).toMatchObject({

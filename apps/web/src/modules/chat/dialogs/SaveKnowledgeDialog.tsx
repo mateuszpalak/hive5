@@ -14,7 +14,6 @@ const { t: tr } = chatDialogMessages;
 
 type Scope = 'org' | 'project' | 'user';
 
-/** "Save to knowledge": stores the message/thread transcript as a knowledge note. */
 export function SaveKnowledgeDialog({ message, channel, onClose }: { message: ChatMessage | null; channel: ChannelSummary | undefined; onClose: () => void }) {
   const { projects, project } = useSession();
   const navigate = useNavigate();

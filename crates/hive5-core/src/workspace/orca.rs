@@ -1,31 +1,3 @@
-//! Orca integration (docs/HIVE5-CORE.md §17.9, PLQ-544, PLQ-545, D54): the second
-//! [`ExternalWorkspace`] adapter.
-//!
-//! Orca (<https://github.com/stablyai/orca>, MIT) is a desktop "IDE for agents" with a headless
-//! runtime. Its local socket protocol is undocumented, so the adapter talks to the `orca` CLI and
-//! only ever runs these commands:
-//!
-//! - `orca status --json`: is the runtime reachable, which version (the probe);
-//! - `orca agent list --json` and `orca terminal list --json`: the agents and the terminals they
-//!   run in (the import);
-//! - `orca terminal read --terminal <handle> --screen --json`: what one terminal shows (the
-//!   preview, and the polled live view in [`super::orca_live`]);
-//! - `orca worktree list --json` and `orca terminal create --worktree=path:<worktree>
-//!   --title=<title> --command=<attach line> --json`: a Hive5 session shown in Orca (the export),
-//!   recognised again after a restart by its title (`Hive5: <name> [<session id>]`);
-//! - `orca terminal send --terminal <handle> --text=<keys> --json`: what a person typed in the
-//!   live view (D38; never anything Hive5 makes up);
-//! - the handoff of a Hive5 task (PLQ-546, [`super::orca_handoff`]): `orca repo list`, `orca agent
-//!   installed`, `orca worktree create … --agent … --prompt …`, `orca agent list --worktree …` and
-//!   `orca agent read`, each only when a person asked for it (or for its result).
-//!
-//! Every call has a timeout and a cap on the output it reads, runs without a shell and without
-//! stdin, and its answer is **data**: ids are checked before they reach an argv, texts are trimmed
-//! and stripped of control characters, nothing the tool says is executed or grants authority.
-//!
-//! The CLI is found as `orcaPath` in `config.json`, else `orca` on `PATH`, else the launcher the
-//! Orca app installs (`~/.orca/cli/bin/orca`, or under `ORCA_USER_DATA_PATH`).
-
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -39,48 +11,35 @@ use std::collections::{HashMap, HashSet};
 use super::{Capabilities, CheckError, ExportCandidate, ExternalWorkspace, ImportHub, ImportSnapshot, IntegrationSettings, LocalSession, Probe};
 use crate::herdr::AttachCommand;
 
-/// `LocalSession.source`, the settings key and the experimental feature id (D54)
 pub const ID: &str = "orca";
-/// the only Orca host the import lists (agents on paired / SSH hosts are not this computer's)
 pub const LOCAL_HOST: &str = "local";
 
-/// how long one CLI call may take (each one starts a Node process)
 const CALL_TIMEOUT: Duration = Duration::from_secs(8);
-/// the most a CLI call may print before it is cut off (and its answer refused)
 const MAX_OUTPUT: usize = 2 * 1024 * 1024;
-/// a pass every 5 s, not 2 s like herdr: every call starts a process
 const TICK: Duration = Duration::from_secs(5);
-/// `orca status` again after this long while Orca answers (every tick while it does not)
 const PROBE_EVERY: Duration = Duration::from_secs(30);
 const MAX_IMPORTED: usize = 200;
 const MAX_READ_LINES: u32 = 400;
 const MAX_HANDLE: usize = 64;
-/// label a Hive5 session carries to stay out of Orca (`hive.orca=off`)
 pub const LABEL_NO_EXPORT: &str = "hive.orca";
-/// the start of an exported terminal's title (`Hive5: <name> [<session id>]`)
 const EXPORT_TITLE_PREFIX: &str = "Hive5: ";
-/// a session outside every Orca worktree is looked at again after this long (not every pass)
 const OUTSIDE_RECHECK: Duration = Duration::from_secs(60);
 const MAX_SESSION_ID: usize = 100;
 
-/// `orca:local:<terminal handle>`
 pub fn local_id(handle: &str) -> String {
     format!("{ID}:{LOCAL_HOST}:{handle}")
 }
 
-/// A terminal handle Orca issued (`term_<uuid>`): the only thing from Orca that reaches an argv.
 pub fn valid_handle(h: &str) -> bool {
     h.len() <= MAX_HANDLE
         && h.strip_prefix("term_").is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
 }
 
-/// `orca:local:<handle>` → the handle.
 pub fn parse_local_id(id: &str) -> Option<&str> {
     let handle = id.strip_prefix(ID)?.strip_prefix(':')?.strip_prefix(LOCAL_HOST)?.strip_prefix(':')?;
     valid_handle(handle).then_some(handle)
 }
 
-/// A text from Orca for people: no control characters, trimmed, bounded.
 pub(crate) fn clean(s: &str, max: usize) -> String {
     let flat: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     crate::util::truncate_chars(flat.trim(), max)
@@ -90,8 +49,6 @@ fn opt_text(v: &Value, key: &str, max: usize) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(|s| clean(s, max)).filter(|s| !s.is_empty())
 }
 
-/// Orca's agent state → [`LocalSession::status`]. `waiting` is Orca's "waiting for the next
-/// prompt" (the turn is over), i.e. idle; `blocked` waits for a person (a permission prompt).
 pub fn map_state(state: &str) -> &'static str {
     match state {
         "working" => "working",
@@ -102,21 +59,16 @@ pub fn map_state(state: &str) -> &'static str {
     }
 }
 
-/// `agent list` + `terminal list` results → local sessions: every agent of this computer that
-/// runs in a live terminal (its state from `agent list`), plus terminals Orca knows an agent runs
-/// in but that have not reported a state yet (`unknown`). Chats (no terminal) are not imported.
 pub fn map_sessions(agents: &Value, terminals: &Value) -> Vec<LocalSession> {
     let empty = Vec::new();
     let terms = terminals.get("terminals").and_then(Value::as_array).unwrap_or(&empty);
     let agents = agents.get("agents").and_then(Value::as_array).unwrap_or(&empty);
     let local = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).is_none_or(|h| h == LOCAL_HOST);
-    // terminal by its pane key (`<tabId>:<leafId>`, what `agent list` names)
     let pane_key = |t: &Value| Some(format!("{}:{}", t.get("tabId")?.as_str()?, t.get("leafId")?.as_str()?));
     let usable = |t: &&Value| {
         local(t, "executionHostId")
             && t.get("orphaned").and_then(Value::as_bool) != Some(true)
             && t.get("handle").and_then(Value::as_str).is_some_and(valid_handle)
-            // our own exported terminals are Hive5 sessions, not Orca's agents
             && t.get("title").and_then(Value::as_str).and_then(exported_session).is_none()
     };
     let mut out: Vec<LocalSession> = Vec::new();
@@ -163,8 +115,6 @@ pub fn map_sessions(agents: &Value, terminals: &Value) -> Vec<LocalSession> {
     out
 }
 
-/// `terminal read --screen` result → the text, last `lines` lines. `draft` (text typed into
-/// Orca's composer but not sent) is never part of it.
 pub fn screen_text(result: &Value, lines: u32) -> String {
     let tail = result.pointer("/terminal/tail").and_then(Value::as_array).cloned().unwrap_or_default();
     let rows: Vec<String> = tail
@@ -176,38 +126,28 @@ pub fn screen_text(result: &Value, lines: u32) -> String {
     rows[skip..].join("\n")
 }
 
-/// Sessions to export: alive, not opted out (`hive.orca=off`).
 pub fn candidates(sessions: &[crate::types::CoreSession]) -> Vec<ExportCandidate> {
     super::candidates(sessions, LABEL_NO_EXPORT)
 }
 
-/// A Hive5 session id that may go into a title and an attach line (`s_<uuid>`; letters, digits,
-/// `-`, `_`).
 pub fn valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_SESSION_ID && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// The title of the Orca terminal that shows a Hive5 session; it is how the export recognises its
-/// terminals after a restart (Orca keeps a custom title over the program's own).
 pub fn export_title(name: &str, session_id: &str) -> String {
     format!("{EXPORT_TITLE_PREFIX}{} [{session_id}]", clean(name, 40))
 }
 
-/// The Hive5 session an exported terminal's title names (`Hive5: <name> [<id>]`), if any.
 pub fn exported_session(title: &str) -> Option<&str> {
     let inner = title.strip_prefix(EXPORT_TITLE_PREFIX)?.strip_suffix(']')?;
     let id = &inner[inner.rfind('[')? + 1..];
     valid_session_id(id).then_some(id)
 }
 
-/// POSIX single quotes (sh, bash, zsh and fish read `'\''` as one quote).
 fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// The line Orca types into the terminal's login shell (`--command` is typed, not executed):
-/// `exec` so the tab ends with the session, the daemon's state dir and socket as flags (the
-/// shell's environment is Orca's, not the daemon's).
 pub fn attach_line(cmd: &AttachCommand, session_id: &str) -> String {
     format!(
         "exec {} --state-dir {} --socket {} attach {} --control",
@@ -218,7 +158,6 @@ pub fn attach_line(cmd: &AttachCommand, session_id: &str) -> String {
     )
 }
 
-/// `worktree list` result → the paths of this computer's worktrees a terminal can open in.
 pub fn worktree_paths(result: &Value) -> Vec<String> {
     let empty = Vec::new();
     result
@@ -234,20 +173,14 @@ pub fn worktree_paths(result: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The Orca worktree a folder belongs to (the deepest one that contains it). Orca opens a
-/// terminal only in a worktree it knows, so a session elsewhere is not exported.
 pub fn worktree_for<'a>(worktrees: &'a [String], cwd: &str) -> Option<&'a str> {
     let cwd = Path::new(cwd);
     worktrees.iter().filter(|w| cwd.starts_with(Path::new(w.as_str()))).max_by_key(|w| w.len()).map(String::as_str)
 }
 
-/// Opens Orca terminals for Hive5 sessions. A session is exported once per daemon lifetime:
-/// closing its terminal in Orca is respected (no reopening). After a daemon restart, terminals
-/// whose title names a live Hive5 session count as exported (no duplicates).
 #[derive(Debug, Default)]
 pub struct Exporter {
     exported: HashSet<String>,
-    /// sessions outside every Orca worktree, and when that was found
     outside: HashMap<String, Instant>,
 }
 
@@ -256,12 +189,10 @@ impl Exporter {
         self.exported.len()
     }
 
-    /// sessions that are not exported because no Orca worktree contains their folder
     pub fn outside_count(&self) -> usize {
         self.outside.len()
     }
 
-    /// One pass; returns how many terminals were opened.
     pub async fn sync(&mut self, program: &Path, sessions: &[ExportCandidate], cmd: &AttachCommand) -> Result<usize, String> {
         let alive: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
         self.exported.retain(|id| alive.contains(id.as_str()));
@@ -274,7 +205,6 @@ impl Exporter {
         if due.is_empty() {
             return Ok(0);
         }
-        // terminals that already show a Hive5 session (after a daemon restart)
         let terminals = call(program, &["terminal", "list"]).await?;
         for t in terminals.get("terminals").and_then(Value::as_array).into_iter().flatten() {
             if t.get("executionHostId").and_then(Value::as_str).is_some_and(|h| h != LOCAL_HOST) {
@@ -316,14 +246,11 @@ impl Exporter {
     }
 }
 
-/// Where to look for the `orca` CLI.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OrcaEnv {
-    /// `orcaPath` from `config.json` (wins)
     pub configured: Option<PathBuf>,
     pub path_var: Option<std::ffi::OsString>,
     pub home: Option<PathBuf>,
-    /// `ORCA_USER_DATA_PATH` (where the app keeps `cli/bin/orca`)
     pub user_data: Option<PathBuf>,
 }
 
@@ -337,7 +264,6 @@ impl OrcaEnv {
         }
     }
 
-    /// candidate executables, in order
     pub fn candidates(&self) -> Vec<PathBuf> {
         let mut out = Vec::new();
         if let Some(c) = &self.configured {
@@ -356,7 +282,6 @@ impl OrcaEnv {
         out
     }
 
-    /// the first candidate that is an executable file
     pub fn locate(&self) -> Option<PathBuf> {
         self.candidates().into_iter().find(|p| is_executable(p))
     }
@@ -380,14 +305,10 @@ pub fn not_found_message() -> String {
     "Orca was not found on this computer (looked for the orca CLI on PATH and in ~/.orca/cli/bin; set orcaPath in config.json)".into()
 }
 
-/// Run one read-only `orca … --json` command and return its `result` (Orca's envelope is
-/// `{ok, result}` or `{ok: false, error: {code, message}}`).
 pub async fn call(program: &Path, args: &[&str]) -> Result<Value, String> {
     call_with(program, args, CALL_TIMEOUT).await
 }
 
-/// [`call`] with its own timeout (creating a worktree and starting an agent takes longer than a
-/// read, PLQ-546).
 pub async fn call_with(program: &Path, args: &[&str], timeout: Duration) -> Result<Value, String> {
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args).arg("--json").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
@@ -395,7 +316,6 @@ pub async fn call_with(program: &Path, args: &[&str], timeout: Duration) -> Resu
     let mut stdout = child.stdout.take().ok_or("The orca CLI has no output")?;
     let run = async {
         let mut buf = Vec::new();
-        // read one byte past the cap to tell "exactly the cap" from "more"
         (&mut stdout).take(MAX_OUTPUT as u64 + 1).read_to_end(&mut buf).await.map_err(|e| format!("Reading the orca CLI failed: {e}"))?;
         if buf.len() > MAX_OUTPUT {
             return Err("The orca CLI printed too much; the answer was ignored".to_string());
@@ -424,12 +344,10 @@ pub async fn call_with(program: &Path, args: &[&str], timeout: Duration) -> Resu
     })
 }
 
-/// What `orca status` says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
     pub reachable: bool,
     pub version: Option<String>,
-    /// why Orca does not answer, for people
     pub error: Option<String>,
 }
 
@@ -444,15 +362,11 @@ pub fn parse_status(result: &Value) -> Status {
     Status { reachable, version, error }
 }
 
-/// Orca as an [`ExternalWorkspace`]: `orca status` probe, `agent list` + `terminal list` import,
-/// `terminal read --screen` reads, `terminal create` export (PLQ-545) and a polled live view
-/// ([`super::orca_live`]).
 pub struct OrcaWorkspace {
     env: OrcaEnv,
     program: Option<PathBuf>,
     status: Status,
     probed_at: Option<Instant>,
-    /// how an exported terminal reaches the daemon (None: no export)
     cmd: Option<AttachCommand>,
     exporter: Exporter,
 }
@@ -462,18 +376,15 @@ impl OrcaWorkspace {
         Self { env, program: None, status: Status::default(), probed_at: None, cmd: None, exporter: Exporter::default() }
     }
 
-    /// Export Hive5 sessions with this attach command (the daemon's own executable and socket).
     pub fn with_export(mut self, cmd: AttachCommand) -> Self {
         self.cmd = Some(cmd);
         self
     }
 
-    /// sessions not exported because no Orca worktree contains their folder
     pub fn outside_count(&self) -> usize {
         self.exporter.outside_count()
     }
 
-    /// what the last probe found
     pub fn status(&self) -> &Status {
         &self.status
     }
@@ -519,7 +430,6 @@ impl ExternalWorkspace for OrcaWorkspace {
         match (agents, terminals) {
             (Ok(a), Ok(t)) => ImportSnapshot { available: true, sessions: map_sessions(&a, &t), error: None },
             (Err(e), _) | (_, Err(e)) => {
-                // Orca went away between two probes: look again next pass
                 self.status.reachable = false;
                 self.status.error = Some(e.clone());
                 ImportSnapshot { available: false, sessions: Vec::new(), error: Some(e) }
@@ -527,8 +437,6 @@ impl ExternalWorkspace for OrcaWorkspace {
         }
     }
 
-    /// Orca answers and there is an attach command; not on Windows, where Orca's shell is not a
-    /// POSIX one and the attach line would need other quoting.
     fn can_export(&self) -> bool {
         cfg!(unix) && self.cmd.is_some() && self.program.is_some() && self.status.reachable
     }
@@ -560,21 +468,15 @@ pub fn check_message(e: CheckError) -> String {
     .into()
 }
 
-/// Recent text of an imported Orca session (the server's `local.read`): only while the import is
-/// on and only for a terminal the last import found.
 pub async fn read(hub: &ImportHub, env: OrcaEnv, id: &str, lines: Option<u32>) -> Result<String, String> {
     hub.check(id, |i| parse_local_id(i).is_some()).map_err(check_message)?;
     OrcaWorkspace::new(env).read(id, lines).await
 }
 
-/// Effective settings: `runner.json` (server) OR `config.json` (local).
 pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Config) -> IntegrationSettings {
     crate::runner::RunnerConfig::load(paths).orca.or(cfg.orca)
 }
 
-/// Background loop of the daemon: a pass every 5 s while the import or the export is on (import:
-/// Orca's agents; export: Hive5 sessions as Orca terminals). Nothing runs (no process is started)
-/// while both are off.
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
     let mut stop = d.shutdown_signal();
     let mut wake = d.orca.wake_signal();

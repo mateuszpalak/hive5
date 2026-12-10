@@ -39,7 +39,6 @@ describe('LimitsWidget', () => {
     expect(screen.getByText('Kończy się')).toBeTruthy();
   });
 
-  // PLQ-576 (D60): limits come from the person's devices; the widget says which one
   it('says which device the limits came from', () => {
     render(
       <LimitsWidget

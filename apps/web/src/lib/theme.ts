@@ -2,7 +2,6 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { ThemePreference } from '@hive/contracts';
 
 const KEY = 'hive.theme';
-/** dispatched on `window` after every applyTheme() (the macOS desktop window follows it natively) */
 export const THEME_EVENT = 'hive:theme';
 const listeners = new Set<() => void>();
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -25,9 +24,7 @@ export function applyTheme(pref: ThemePreference = getTheme()): void {
 export function setTheme(pref: ThemePreference): void {
   try {
     localStorage.setItem(KEY, pref);
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   applyTheme(pref);
   listeners.forEach((l) => l());
 }
@@ -46,7 +43,6 @@ export function useTheme(): [ThemePreference, (t: ThemePreference) => void] {
   return [theme, setTheme];
 }
 
-/** Keep the theme in sync with the server-side user setting when it changes. */
 export function useSyncedTheme(serverTheme: ThemePreference | undefined): void {
   useEffect(() => {
     if (serverTheme && serverTheme !== getTheme()) setTheme(serverTheme);

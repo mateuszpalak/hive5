@@ -1,6 +1,3 @@
-//! Session registry entries: public `CoreSession` + private state persisted in
-//! `sessions/<id>/session.json`, pending approvals and live attachments.
-
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -22,11 +19,9 @@ pub enum DetachReason {
     Removed,
     Shutdown,
     Slow,
-    // the other side (herdr, PLQ-470) closed the stream or stopped answering
     Lost,
 }
 
-/// Max messages held with `mode: queue`.
 pub const MAX_QUEUE: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -38,7 +33,6 @@ pub struct QueuedSend {
     pub attachments: Vec<AttachmentInput>,
 }
 
-/// Private per-session state (never sent to clients).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PrivateState {
@@ -46,17 +40,10 @@ pub struct PrivateState {
     pub terminal_spec: Option<TerminalSessionSpec>,
     pub idempotency_key: Option<String>,
     pub queue: VecDeque<QueuedSend>,
-    /// full child environment (0600 file; needed to respawn `claude --resume` after a restart)
     pub env: BTreeMap<String, String>,
-    /// isolation applied to the last spawn (informational: recomputed from `isolation` on load,
-    /// never trusted from disk)
     pub plan: Plan,
-    /// isolation options of `session.start` (run-as key …); the plan is derived from these and
-    /// the current config every time the daemon loads the session
     pub isolation: Option<IsolationOptions>,
-    /// input of the turn in progress (recovery)
     pub current_input: Option<String>,
-    /// approvals that were decided (answer `already_decided` for repeats)
     pub decided: Vec<String>,
 }
 
@@ -68,7 +55,6 @@ pub struct SessionFile {
     pub private: PrivateState,
 }
 
-/// Human decision delivered to the permission socket.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ApprovalAnswer {
     Allow { updated_input: Option<serde_json::Value> },
@@ -124,7 +110,6 @@ impl Session {
         self.lock().info.clone()
     }
 
-    /// Write `session.json` atomically (0600: it holds the child env).
     pub fn persist_locked(&self, st: &SessionState) {
         if !self.dir.exists() {
             return;
@@ -139,7 +124,6 @@ impl Session {
         self.persist_locked(&st);
     }
 
-    /// Live attachments (dropping those whose connection is gone).
     pub fn live_attachments(&self) -> Vec<(String, Arc<ConnHandle>, AttachMode)> {
         let mut a = self.attachments.lock().unwrap_or_else(|e| e.into_inner());
         a.retain(|x| x.conn.upgrade().is_some_and(|c| !c.is_closed()));
@@ -157,7 +141,6 @@ impl Session {
         x.conn.upgrade().map(|c| (c, x.mode))
     }
 
-    /// End every attachment with `session.detached {reason}`.
     pub fn detach_all(&self, reason: DetachReason) {
         let list: Vec<Attachment> = std::mem::take(&mut *self.attachments.lock().unwrap_or_else(|e| e.into_inner()));
         for a in list {
@@ -169,12 +152,9 @@ impl Session {
     }
 }
 
-/// Load `session.json`; a corrupt file is moved aside (`session.json.corrupt`).
 pub fn load_session_file(dir: &std::path::Path) -> Option<SessionFile> {
     let path = dir.join("session.json");
     if path.exists() && !store::is_trusted_private_file(&path) {
-        // session.json holds the child env and isolation options: only a file the daemon wrote
-        // itself (owner = euid, 0600, no symlink) is loaded
         tracing::warn!(path = %path.display(), "session.json is not owned by the daemon (or not private), ignored");
         let _ = std::fs::rename(&path, dir.join("session.json.untrusted"));
         return None;

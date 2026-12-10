@@ -5,8 +5,6 @@ import { createDb, type Db } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/** PLQ-457 (D36): migration 023 moves a project's Sentry project to its primary repository. */
-
 describe('repository Sentry project migration (023 core)', () => {
   let url: string;
   let db: Db;
@@ -51,13 +49,10 @@ describe('repository Sentry project migration (023 core)', () => {
       { slug: 'worker', sentryProject: null },
       { slug: 'zly', sentryProject: null },
     ]);
-    // the project-level setting stays (fallback for projects without repositories)
     const [b] = await db<{ settings: Record<string, unknown> }[]>`SELECT settings FROM projects WHERE id = ${bare}`;
     expect(b!.settings).toEqual({ sentryProject: 'bare' });
-    // invalid slugs are refused by the column
     await expect(db`UPDATE project_repos SET sentry_project = 'a b' WHERE slug = 'pusty'`).rejects.toThrow();
 
-    // idempotent: a second run changes nothing
     await db`UPDATE projects SET settings = settings || '{"sentryProject": "changed"}'::jsonb WHERE id = ${shop}`;
     await db.unsafe(target!.sql);
     expect(await db`SELECT slug, sentry_project FROM project_repos ORDER BY slug`).toEqual(rows);

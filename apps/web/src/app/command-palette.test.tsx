@@ -37,8 +37,6 @@ import { CommandPaletteHost } from './CommandPalette';
 import { GlobalShortcuts } from './GlobalShortcuts';
 import { loadRecents } from '@/lib/recents';
 import { registerModuleContributions } from '@/lib/provides';
-// PLQ-635: the palette's channels, DMs, agents, messages, tasks, documents and workflows come from the
-// modules' palette sources, and Alt+↑/↓ / Esc from the chat module (this test covers the whole palette)
 import { ChatShortcuts, chatPaletteSources, useChatChannels, useChatDirectory } from '../modules/chat/palette';
 import { tasksPaletteSources } from '../modules/tasks/palette';
 import { knowledgePaletteSources } from '../modules/knowledge/palette';
@@ -77,7 +75,6 @@ const directory = {
 };
 
 beforeAll(() => {
-  // cmdk scrolls the selected item into view
   Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 });
 
@@ -182,7 +179,6 @@ describe('⌘K palette', () => {
     press('k', { ctrlKey: true });
     const input = await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…');
     fireEvent.change(input, { target: { value: 'from:@al' } });
-    // the people autocomplete shows up as a palette group; picking keeps the palette open
     fireEvent.click(await screen.findByText('ala@acme.pl'));
     expect(await screen.findByLabelText('Usuń filtr Autor: Ala Kowalska')).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText('Szukaj w wiadomościach…'), { target: { value: 'has:link ' } });
@@ -203,7 +199,7 @@ describe('⌘K palette', () => {
     fireEvent.click(await screen.findByText('Ala Kowalska'));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith(`/chat/${CH_NEW}`));
     expect(http.post).toHaveBeenCalledWith('/api/chat/dms', { members: [{ kind: 'user', id: 'u2' }] });
-    expect(screen.queryByText('Ja')).toBeNull(); // never offers a DM with yourself
+    expect(screen.queryByText('Ja')).toBeNull();
   });
 
   it('Esc closes the palette', async () => {
@@ -238,7 +234,6 @@ describe('global shortcuts', () => {
     press('Escape', {}, composer);
     expect(http.post).not.toHaveBeenCalled();
     composer.remove();
-    // the channel list may still be loading under a busy test run; press again until it is
     await waitFor(
       () => {
         press('Escape');
@@ -254,7 +249,6 @@ describe('global shortcuts', () => {
     expect(await screen.findByText('Skróty klawiaturowe')).toBeTruthy();
     expect(screen.getByText('Poprzedni nieprzeczytany kanał')).toBeTruthy();
     expect(screen.getAllByText('Ctrl').length).toBeGreaterThan(0);
-    // D61: no right sidebar, so no "show / hide the options panel" shortcut in the help
     expect(screen.queryByText(/panel opcji/)).toBeNull();
   });
 });

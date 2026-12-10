@@ -33,7 +33,6 @@ import { buildAgentCard, cardToJson, cardToLegacyJson, humanize, LEGACY_PROTOCOL
 import { agentMessage, fromSdkState, partsToText, textPart } from './mapping.ts';
 import * as repo from './repo.ts';
 
-/** Authenticated A2A caller: a Hive5 user (API token owner) talking to one published agent. */
 export class HiveA2AUser implements User {
   readonly userId: Id;
   readonly orgId: Id;
@@ -48,7 +47,6 @@ export class HiveA2AUser implements User {
   get isAuthenticated(): boolean {
     return true;
   }
-  /** scope key of the SDK's in-memory event buses */
   get userName(): string {
     return this.userId;
   }
@@ -60,11 +58,6 @@ function caller(context: ServerCallContext): HiveA2AUser {
   return user;
 }
 
-/**
- * TaskStore of @a2a-js/sdk on Postgres (`a2a_server_tasks`). Every task belongs to the token
- * owner and the published agent: other users get "task not found". The task is stored as text
- * JSON (the db client's camel-case transform would rewrite jsonb keys, e.g. inside data parts).
- */
 export class PgTaskStore implements TaskStore {
   readonly #ctx: ModuleContext;
   constructor(ctx: ModuleContext) {
@@ -112,7 +105,6 @@ export class PgTaskStore implements TaskStore {
   }
 }
 
-/** Hive5 run status → final SDK state. */
 function finalState(status: RunStatus): TaskState {
   switch (status) {
     case 'succeeded':
@@ -124,11 +116,6 @@ function finalState(status: RunStatus): TaskState {
   }
 }
 
-/**
- * Executes A2A messages as Hive5 agent runs (`ctx.services.agents.runAgent`) on behalf of the
- * token owner. One A2A context = one Hive5 conversation (`conversationKey`), so follow-up
- * messages resume the same provider session.
- */
 export class HiveAgentExecutor implements AgentExecutor {
   readonly #ctx: ModuleContext;
   readonly #running = new Map<string, AgentRunHandle>();
@@ -235,7 +222,6 @@ export class HiveAgentExecutor implements AgentExecutor {
   cancelTask = async (taskId: string, bus: ExecutionEventBus): Promise<void> => {
     const handle = this.#running.get(taskId);
     if (handle) {
-      // execute() publishes the final CANCELED status once the run stops
       await handle.cancel('Cancelled by the A2A client');
       return;
     }
@@ -256,8 +242,6 @@ export class HiveAgentExecutor implements AgentExecutor {
   }
 }
 
-// exposure resolution & cards
-
 export interface Published {
   org: { id: Id; name: string; slug: string };
   agent: Agent;
@@ -276,7 +260,6 @@ export function cardUrl(baseUrl: string, orgSlug: string, agentSlug: string): st
   return `${endpointUrl(baseUrl, orgSlug, agentSlug)}/.well-known/agent-card.json`;
 }
 
-/** Skills advertised for an agent: exposure override, else the agent's skills (names from the marketplace). */
 export async function advertisedSkills(ctx: ModuleContext, agent: Agent, override: AdvertisedSkill[] | null): Promise<AdvertisedSkill[]> {
   if (override && override.length) return override;
   const marketplace = ctx.services.optional('marketplace');
@@ -325,7 +308,6 @@ function isArchived(agent: Agent): boolean {
   return Boolean((agent as Agent & { archivedAt?: string | null }).archivedAt);
 }
 
-/** PLQ-640 (D86): the a2a module is on in the org (no modules service, e.g. a unit test: on). */
 export async function a2aOn(ctx: Pick<ModuleContext, 'services'>, orgId: Id): Promise<boolean> {
   return (await ctx.services.optional('modules')?.isEnabled(orgId, 'a2a')) ?? true;
 }
@@ -333,8 +315,6 @@ export async function a2aOn(ctx: Pick<ModuleContext, 'services'>, orgId: Id): Pr
 export async function resolvePublished(ctx: ModuleContext, orgSlug: string, agentSlug: string): Promise<Published | null> {
   const org = await repo.orgBySlug(ctx.db, orgSlug);
   if (!org) return null;
-  // PLQ-640 (D86): while the a2a module is off in the org its agents are not published (plain 404,
-  // a stranger does not learn that the org switched the module off)
   if (!(await a2aOn(ctx, org.id))) return null;
   const agents = ctx.services.optional('agents');
   if (!agents) return null;
@@ -344,8 +324,6 @@ export async function resolvePublished(ctx: ModuleContext, orgSlug: string, agen
   if (!exposure || !exposure.enabled) return null;
   return { org, agent, exposure };
 }
-
-// HTTP binding (Fastify): card + JSON-RPC (v1.0 and v0.3 over the same endpoint)
 
 const PARSE_ERROR = Symbol('a2a-parse-error');
 type ParsedBody = Record<string, unknown> | typeof PARSE_ERROR;
@@ -363,7 +341,6 @@ function isLegacyRequest(req: FastifyRequest): boolean {
   return !version || version.trim() === '' || version.trim().startsWith('0.');
 }
 
-/** Bearer API token of an org member, or null (with the reason). */
 async function authenticate(ctx: ModuleContext, req: FastifyRequest, orgId: Id): Promise<{ userId: Id; name: string } | { error: string; status: number }> {
   const header = req.headers.authorization;
   if (!header || !/^Bearer\s+\S+/i.test(header) || !req.user) {
@@ -383,13 +360,9 @@ export interface A2AServer {
 export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
   const store = new PgTaskStore(ctx);
   const executor = new HiveAgentExecutor(ctx);
-  // buses are scoped by owner (userName = Hive5 user id) and live only while a task runs here
   const buses = new DefaultExecutionEventBusManager();
   const handlerFor = (card: AgentCard) => new DefaultRequestHandler(card, store, executor, buses);
 
-  // Routes live on the root instance (outside /api/a2a), like /mcp of the knowledge module.
-  // The default JSON parser handles `application/json`; v1.0 peers may send
-  // `application/a2a+json`, which gets its own parser. Body errors become JSON-RPC errors.
   const scope = ctx.rootApp;
   if (!scope.hasContentTypeParser('application/a2a+json')) {
     scope.addContentTypeParser('application/a2a+json', { parseAs: 'string', bodyLimit: 4 * 1024 * 1024 }, (_req, body, done) => {
@@ -447,7 +420,6 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
     const auth = await authenticate(ctx, req, published.org.id);
     if ('error' in auth) {
       reply.header('www-authenticate', 'Bearer realm="hive-a2a"');
-      // Hive-specific codes in the JSON-RPC server range: -32040 unauthenticated, -32043 forbidden
       return rpcError(reply, auth.status, auth.status === 403 ? -32043 : -32040, auth.error, rpcId);
     }
 
@@ -468,7 +440,6 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
       const result = await transport.handle(body, context);
       if (!isAsyncIterable(result)) return reply.code(200).type('application/json').send(result);
 
-      // SSE: read the first event before committing to a stream so early errors stay JSON
       const iterator = result[Symbol.asyncIterator]();
       let first: IteratorResult<unknown>;
       try {
@@ -485,7 +456,6 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
       let closed = false;
       res.on('close', () => {
         closed = true;
-        // a client disconnect does not cancel the task (A2A §3.1.2); just stop streaming
         void iterator.return?.(undefined);
       });
       try {

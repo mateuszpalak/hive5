@@ -8,29 +8,16 @@ import { StepHeader } from './StepHeader';
 import { clearPendingSetupToken, looksLikeSetupToken, savePendingSetupToken } from './setup-token';
 import { VpsSshInstall } from './VpsSshInstall';
 
-/** PLQ-525: the VPS installer (docs/SELF-HOSTING.md); it needs root (PLQ-583: as the docs say) */
 export const VPS_INSTALL_COMMAND = 'curl -fsSL https://hive5.run/server.sh | sudo sh';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/**
- * PLQ-527, PLQ-588 (D64): set Hive5 up on a VPS. In the desktop app (`platform.vps`) the server is
- * installed over SSH without a terminal (`VpsSshInstall`); the one command in a terminal stays as
- * the fallback (no SSH key login, sudo with a password: D64 e1) and is the only way elsewhere.
- */
 export function VpsStep({ onBack, onConnected, pollMs, ssh = platform.vps.available }: { onBack: () => void; onConnected: () => void; pollMs: number; ssh?: boolean }) {
   const [mode, setMode] = useState<'ssh' | 'terminal'>(ssh ? 'ssh' : 'terminal');
   if (mode === 'ssh') return <VpsSshInstall onBack={onBack} onConnected={onConnected} onTerminal={() => setMode('terminal')} pollMs={pollMs} />;
   return <VpsTerminalSteps onBack={onBack} onConnected={onConnected} pollMs={pollMs} onSsh={ssh ? () => setMode('ssh') : undefined} />;
 }
 
-/**
- * PLQ-527: shows the installer command, takes the address and setup token it printed, and checks
- * the address until the server answers (the installer may still be starting it). Then switches the
- * app to the server; the sign-in page asks for the first admin (with this token) or, on a server
- * that already has one, for a normal sign-in. On the desktop (`onSsh`) it is "the only step in a
- * terminal" after the SSH install could not do it.
- */
 function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack: () => void; onConnected: () => void; pollMs: number; onSsh?: () => void }) {
   const { t } = firstRunMessages.useT();
   const [url, setUrl] = useState('');
@@ -114,7 +101,6 @@ function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack: () =
         <li>
           <p>{t('vps.step2')}</p>
         </li>
-        {/* PLQ-577 (D60, h3): the server does not run agents; the host becomes the admin's runner after setup */}
         <li>
           <p>{t('vps.step3')}</p>
         </li>

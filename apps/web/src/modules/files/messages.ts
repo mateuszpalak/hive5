@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the Files module (`apps/web/src/modules/files`). */
 export const filesMessages = defineMessages(
   'files',
   {

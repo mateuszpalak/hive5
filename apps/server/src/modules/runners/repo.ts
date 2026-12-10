@@ -25,13 +25,10 @@ interface DeviceRow {
   revokedAt: string | null;
   sharedWith: Id[] | null;
   myDevice: boolean;
-  /** `runner_devices.integrations` (migration 811): switches per external workspace tool */
   integrations: unknown;
-  /** `runner_devices.sandbox` (migration 813): the owner's sandbox settings; null = the default */
   sandbox: unknown;
 }
 
-/** PLQ-576: one provider login as stored in `runner_devices.provider_logins` */
 export interface StoredProviderLogin {
   loggedIn: boolean | null;
   email?: string;
@@ -40,14 +37,12 @@ export interface StoredProviderLogin {
   checkedAt: string;
 }
 
-/** the stored sandbox settings; missing or unreadable = the default (on, no extra paths: D53) */
 export function toSandbox(raw: unknown): DeviceSandboxSettings {
   if (raw === null || raw === undefined) return DEFAULT_DEVICE_SANDBOX;
   const parsed = deviceSandboxSettingsSchema.safeParse(raw);
   return parsed.success ? parsed.data : DEFAULT_DEVICE_SANDBOX;
 }
 
-/** the stored switches, every known tool present (a missing or unreadable one = off) */
 export function toIntegrations(raw: unknown): Required<DeviceIntegrationSettings> {
   const parsed = deviceIntegrationSettingsSchema.safeParse(raw ?? {});
   const stored = parsed.success ? parsed.data : {};
@@ -108,10 +103,6 @@ export class DevicesRepo {
     return rows[0] ? toDevice(rows[0], false) : null;
   }
 
-  /**
-   * devices a user may see: their own; admins: every device of the org. D60 (c1): a share no
-   * longer lets anyone run on (or see) another person's device; the rows stay, unused.
-   */
   async listVisible(orgId: Id, userId: Id, admin: boolean): Promise<DeviceRecord[]> {
     const rows = await this.#db.unsafe<DeviceRow[]>(
       `${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL AND ($3::boolean OR d.owner_id = $2)
@@ -121,7 +112,6 @@ export class DevicesRepo {
     return rows.map((r) => toDevice(r, false));
   }
 
-  /** D60 (c1): the devices a user may run on: only their own, most recently seen first */
   async ownIn(orgId: Id, userId: Id): Promise<DeviceRecord[]> {
     const rows = await this.#db.unsafe<DeviceRow[]>(
       `${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL AND d.owner_id = $2
@@ -131,7 +121,6 @@ export class DevicesRepo {
     return rows.map((r) => toDevice(r, false));
   }
 
-  /** D60 (d1): the person's preferred device in the org (null = none, or it was revoked) */
   async preferred(orgId: Id, userId: Id): Promise<Id | null> {
     const [row] = await this.#db<{ deviceId: Id }[]>`
       SELECT p.device_id FROM runner_preferred_devices p JOIN runner_devices d ON d.id = p.device_id
@@ -139,7 +128,6 @@ export class DevicesRepo {
     return row?.deviceId ?? null;
   }
 
-  /** D60 (d1): set or clear the preferred device (the caller checked it is the person's own) */
   async setPreferred(orgId: Id, userId: Id, deviceId: Id | null): Promise<void> {
     if (!deviceId) {
       await this.#db`DELETE FROM runner_preferred_devices WHERE org_id = ${orgId} AND user_id = ${userId}`;
@@ -150,13 +138,11 @@ export class DevicesRepo {
       ON CONFLICT (org_id, user_id) DO UPDATE SET device_id = excluded.device_id, updated_at = now()`;
   }
 
-  /** a person's devices in every org (not revoked) */
   async ownedBy(userId: Id): Promise<DeviceRecord[]> {
     const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.owner_id = $1 AND d.revoked_at IS NULL`, [userId]);
     return rows.map((r) => toDevice(r, false));
   }
 
-  /** every device of an org (not revoked) */
   async ofOrg(orgId: Id): Promise<DeviceRecord[]> {
     const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL`, [orgId]);
     return rows.map((r) => toDevice(r, false));
@@ -170,19 +156,16 @@ export class DevicesRepo {
     await this.#db`UPDATE runner_devices SET my_device = ${myDevice} WHERE id = ${id}`;
   }
 
-  /** PLQ-554: the owner's sandbox switch and extra paths (already validated) */
   async setSandbox(id: Id, settings: DeviceSandboxSettings): Promise<void> {
     const value = { enabled: settings.enabled, paths: settings.paths.map((p) => ({ path: p.path, access: p.access })) };
     await this.#db`UPDATE runner_devices SET sandbox = ${this.#db.json(value as never)} WHERE id = ${id}`;
   }
 
-  /** store one tool's switches; the other tools' stay as they are */
   async setIntegration(id: Id, source: ExternalWorkspaceSource, settings: DeviceWorkspaceSettings): Promise<void> {
     const value = { export: settings.export, import: settings.import };
     await this.#db`UPDATE runner_devices SET integrations = integrations || ${this.#db.json({ [source]: value } as never)} WHERE id = ${id}`;
   }
 
-  /** PLQ-576: what the device reported about its provider logins (merged per provider) */
   async setProviderLogins(id: Id, reports: DeviceProviderReport[]): Promise<void> {
     if (!reports.length) return;
     const checkedAt = new Date().toISOString();
@@ -192,7 +175,6 @@ export class DevicesRepo {
     await this.#db`UPDATE runner_devices SET provider_logins = coalesce(provider_logins, '{}'::jsonb) || ${this.#db.json(value as never)} WHERE id = ${id}`;
   }
 
-  /** PLQ-576: a person's own devices (every org, not revoked) with their reported provider logins */
   async providerLoginsOf(userId: Id): Promise<{ id: Id; name: string; providerLogins: Record<string, StoredProviderLogin> | null }[]> {
     return this.#db<{ id: Id; name: string; providerLogins: Record<string, StoredProviderLogin> | null }[]>`
       SELECT id, name, provider_logins FROM runner_devices WHERE owner_id = ${userId} AND revoked_at IS NULL ORDER BY last_seen_at DESC NULLS LAST, created_at`;

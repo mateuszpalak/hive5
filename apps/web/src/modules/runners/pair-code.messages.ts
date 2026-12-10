@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-586 (D64 c1): add a machine with a command that carries no secret, approved by device code. */
 export const pairCodeMessages = defineMessages(
   'runners.pairCode',
   {

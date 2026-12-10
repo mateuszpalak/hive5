@@ -72,7 +72,6 @@ describe('project repositories form (PLQ-451)', () => {
   });
 
   it('PLQ-457: the Sentry project of a repository (optional, validated, "" clears it)', () => {
-    // a server from before PLQ-457 sends no sentryProject
     const old = repo();
     delete (old as Partial<ProjectRepo>).sentryProject;
     expect(repoDraftOf(old).sentryProject).toBe('');

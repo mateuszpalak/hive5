@@ -16,18 +16,12 @@ import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat, FakeTasks } from './test-fakes.ts';
 import type { WorkflowRunView } from './types.ts';
 
-/**
- * PLQ-561 (D57) part 5: the advisory decision node and "Decide and report" per workflow.
- * Real Postgres, fake agents (no provider, no network).
- */
-
 let t: TestApp;
-let ala: { token: string; id: Id }; // org owner (admin)
-let bob: { token: string; id: Id }; // member
+let ala: { token: string; id: Id };
+let bob: { token: string; id: Id };
 let orgId: Id;
 const agents = new FakeAgents();
 const events: { type: string; payload: unknown }[] = [];
-/** what the `chooser` agent answers at a decision point */
 let pick: { choice: string; reason?: string; impact?: string } | null = { choice: 'B', reason: 'B is safer', impact: 'reversible' };
 
 const n = (id: string, kind: WorkflowNodeKind, config: WorkflowNode['config'] = {}, label = id): WorkflowNode => ({ id, kind, label, position: { x: 0, y: 0 }, config });
@@ -35,7 +29,6 @@ const e = (source: string, target: string, label?: string): WorkflowEdge => ({ i
 
 const SETTINGS = { mode: 'decide_and_report', budget: DEFAULT_FLOW_BUDGET, toolApprovalPolicy: 'wait', planFirstAtStart: true, resumeAfterReset: false } as const;
 
-/** start → work (chooser) → pick (decision) → A: after → end, B: other → end2 */
 function pickGraph(decision: WorkflowNode['config'] = { question: 'Which way?' }): WorkflowGraph {
   return {
     nodes: [
@@ -100,7 +93,6 @@ beforeAll(async () => {
   const b = await t.login('bob@example.com', 'Bob');
   bob = { token: b.token, id: b.user.id };
   orgId = (await api<{ orgs: { id: Id }[] }>('GET', '/api/orgs', ala.token)).body.orgs[0]!.id;
-  // PLQ-574 (D60): automatic starts run on the author's sandboxed device
   runners.add(ala.id, orgId);
   runners.add(bob.id, orgId);
   t.services.provide('runners', runners.service());
@@ -133,22 +125,18 @@ describe('decision point in ask mode (the default)', () => {
       waiting: true,
       options: [
         { key: 'A', label: 'Keep it simple', edgeId: 'pick->after' },
-        // an unlabelled option takes the next step's name
         { key: 'B', label: 'Path B step', edgeId: 'pick->other' },
       ],
       recommendation: { key: 'B', reason: 'B is safer', impact: 'reversible' },
       agentName: 'Chooser',
     });
-    // the agent of the step before recommends, in ask mode (no long flow), and is told a person decides
     const deciderCall = callsOf(run.id).find((c) => c.options.context?.workflowNodeId === 'pick')!;
     expect(deciderCall.options.longFlow).toBeUndefined();
     expect(deciderCall.options.prompt).toContain('A person makes the choice');
     expect(agents.decisions.filter((d) => d.flowId === run.id)).toEqual([]);
-    // the run principal and admins are notified (waiting for a person)
     const notes = events.filter((x) => x.type === 'notification').map((x) => (x.payload as { notification: { title: string; link: string } }).notification);
     expect(notes.some((m) => m.title.includes('Pick a way') && m.link === `/workflows/runs/${run.id}`)).toBe(true);
 
-    // a member who is not the run principal cannot choose; an API token cannot either
     const byBob = await api<{ error: { key: string } }>('POST', `/api/workflows/runs/${run.id}/steps/pick/choose`, bob.token, { key: 'A' });
     expect(byBob.status).toBe(403);
     expect(byBob.body.error.key).toBe('decisionChosenByStarterOrAdmin');
@@ -156,10 +144,8 @@ describe('decision point in ask mode (the default)', () => {
     const byToken = await api<{ error: { key: string } }>('POST', `/api/workflows/runs/${run.id}/steps/pick/choose`, token, { key: 'A' });
     expect(byToken.status).toBe(403);
     expect(byToken.body.error.key).toBe('decisionChosenInApp');
-    // only an existing option
     expect((await api('POST', `/api/workflows/runs/${run.id}/steps/pick/choose`, ala.token, { key: 'C' })).status).toBe(400);
 
-    // the person picks A, not the recommendation: the A edge is taken, B is skipped
     const chosen = await api('POST', `/api/workflows/runs/${run.id}/steps/pick/choose`, ala.token, { key: 'A', comment: 'Simple is enough' });
     expect(chosen.status).toBe(200);
     const done = await waitFor(run.id, settled);
@@ -168,7 +154,6 @@ describe('decision point in ask mode (the default)', () => {
     expect(step(done, 'after').status).toBe('succeeded');
     expect(step(done, 'other').status).toBe('skipped');
     expect(done.edgeStates).toMatchObject({ 'pick->after': 'taken', 'pick->other': 'skipped' });
-    // a second choice is refused: the point no longer waits
     expect((await api('POST', `/api/workflows/runs/${run.id}/steps/pick/choose`, ala.token, { key: 'B' })).status).toBe(409);
   });
 
@@ -201,7 +186,6 @@ describe('decision point in "Decide and report" mode', () => {
     expect(step(run, 'pick').output).toMatchObject({ mode: 'decide_and_report', choice: 'B', edgeId: 'pick->other', decidedBy: 'agent', reason: 'B is safer' });
     expect(step(run, 'other').status).toBe('succeeded');
     expect(step(run, 'after').status).toBe('skipped');
-    // recorded through the part 1 path: on the deciding agent run, flow = the workflow run
     const recorded = agents.decisions.filter((d) => d.flowId === run.id);
     expect(recorded).toHaveLength(1);
     expect(recorded[0]!.decision).toMatchObject({
@@ -218,8 +202,6 @@ describe('decision point in "Decide and report" mode', () => {
       ],
     });
     expect(step(run, 'pick').output?.['agentDecisionId']).toBe(recorded[0]!.id);
-    // every agent run of the flow gets the mode with flowId = the workflow run and the right enabledBy / via;
-    // "plan first" is one stop at the start: only the first agent run plans
     const calls = callsOf(run.id);
     for (const c of calls) expect(c.options.longFlow).toMatchObject({ enabledBy: ala.id, via: 'app', flowId: run.id, settings: { mode: 'decide_and_report', budget: DEFAULT_FLOW_BUDGET } });
     const plan = Object.fromEntries(calls.map((c) => [c.options.context?.workflowNodeId, (c.options.longFlow?.settings as { planFirstAtStart: boolean }).planFirstAtStart]));
@@ -239,7 +221,6 @@ describe('decision point in "Decide and report" mode', () => {
     const run2 = await waitFor((await startRun(id, ala.token)).body.run.id, settled);
     expect(step(run2, 'pick').status).toBe('blocked');
     expect(step(run2, 'pick').log).toContain('did not name one of the options');
-    // a person still decides
     expect((await api('POST', `/api/workflows/runs/${run2.id}/steps/pick/choose`, ala.token, { key: 'B' })).status).toBe(200);
     expect((await waitFor(run2.id, settled)).status).toBe('succeeded');
   });
@@ -259,14 +240,12 @@ describe('flow budget (PLQ-561 PR 7)', () => {
     expect(callsOf(parked.id)).toEqual([]);
     expect(agents.budgetChecks.at(-1)).toMatchObject({ orgId, flowId: parked.id, workflowRunId: parked.id, payerId: ala.id, budget: DEFAULT_FLOW_BUDGET, startingRuns: 1, providers: ['fake'] });
 
-    // "Continue (+N)": the parked step starts again (checking the raised budget first)
     agents.budgetAllowed = true;
     await t.bus.emit('agent.flow_budget.decided', { flowId: parked.id, orgId, workflowRunId: parked.id, action: 'continue', decidedBy: ala.id });
     const done = await waitFor(parked.id, (r) => r.status === 'succeeded' || r.status === 'failed');
     expect(done.status).toBe('succeeded');
     expect(step(done, 'work').attempt).toBe(2);
 
-    // "End": the run is cancelled
     agents.budgetAllowed = false;
     const second = await waitFor((await startRun(id, ala.token)).body.run.id, settled);
     expect(second.status).toBe('blocked');
@@ -294,7 +273,6 @@ describe('who switches the mode on (D57)', () => {
     const byToken = await setDefault(id, token);
     expect(byToken.status).toBe(403);
     expect(byToken.body.error?.key).toBe('decideAndReportApiToken');
-    // a budget is part of switching it on
     expect((await setDefault(id, ala.token, { mode: 'decide_and_report', toolApprovalPolicy: 'wait', planFirstAtStart: false })).status).toBe(400);
     const on = await setDefault(id, ala.token);
     expect(on.body.workflow.longFlow).toMatchObject({ settings: SETTINGS, setBy: ala.id });
@@ -306,17 +284,14 @@ describe('who switches the mode on (D57)', () => {
   it('a start by hand: the default applies in the app, may be switched off; a token never switches it on', async () => {
     const id = await createWorkflow(pickGraph());
     await setDefault(id, ala.token);
-    // another member starts it in the app: they pay, so it is on for them
     const byBob = await startRun(id, bob.token);
     expect(byBob.body.run.longFlow).toMatchObject({ enabledBy: bob.id, via: 'app', source: 'workflow_default' });
     await waitFor(byBob.body.run.id, settled);
-    // switched off for one run
     const off = await startRun(id, bob.token, { longFlow: { mode: 'ask' } });
     expect(off.body.run.longFlow).toBeNull();
     const offRun = await waitFor(off.body.run.id, settled);
     expect(step(offRun, 'start').log).toContain('switched "Decide and report" off for this run');
     expect(callsOf(offRun.id).every((c) => c.options.longFlow === undefined)).toBe(true);
-    // a personal API token: the default does not apply, and asking for it is refused
     const token = (await t.auth.createApiToken(bob.id, 'script')).token;
     const viaToken = await startRun(id, token);
     expect(viaToken.status).toBe(201);
@@ -325,7 +300,6 @@ describe('who switches the mode on (D57)', () => {
     const askedViaToken = await startRun(id, token, { longFlow: SETTINGS });
     expect(askedViaToken.status).toBe(403);
     expect(askedViaToken.body.error?.key).toBe('decideAndReportApiToken');
-    // without a default, the person may switch it on for their own run (they pay)
     const plain = await createWorkflow(pickGraph(), bob.token);
     const own = await startRun(plain, bob.token, { longFlow: SETTINGS });
     expect(own.body.run.longFlow).toMatchObject({ enabledBy: bob.id, source: 'start' });
@@ -338,17 +312,14 @@ describe('who switches the mode on (D57)', () => {
     const scheduled = await t.services.workflows.startRun({ workflowId: byAuthor, orgId, startedBy: { kind: 'system' }, provenance: { kind: 'schedule', sourceId: 'cron', onBehalfOfOwner: false } });
     expect(scheduled.longFlow).toEqual({ settings: SETTINGS, enabledBy: bob.id, via: 'app', source: 'workflow_default' });
     const done = await waitFor(scheduled.id, settled);
-    // still no owner authority (D5): the steps run with onBehalfOfOwner false
     const call = callsOf(done.id).find((c) => c.options.context?.workflowNodeId === 'work')!;
     expect(call.options.actingUserId).toBe(bob.id);
     expect(call.options.context?.provenance).toMatchObject({ onBehalfOfOwner: false });
     expect(call.options.longFlow).toMatchObject({ enabledBy: bob.id, flowId: done.id });
-    // a caller's request does not matter for an unattended start
     const ignored = await t.services.workflows.startRun({ workflowId: byAuthor, orgId, startedBy: { kind: 'system' }, longFlow: { via: 'app', settings: { mode: 'ask' } } });
     expect(ignored.longFlow).toMatchObject({ source: 'workflow_default' });
     await waitFor(ignored.id, settled);
 
-    // the admin set it on someone else's workflow: an automatic start asks
     const notByAuthor = await createWorkflow(pickGraph(), bob.token);
     expect((await setDefault(notByAuthor, ala.token)).status).toBe(200);
     const webhook = await t.services.workflows.startRun({ workflowId: notByAuthor, orgId, startedBy: { kind: 'system' }, provenance: { kind: 'webhook', sourceId: 'gh', onBehalfOfOwner: false } });
@@ -356,7 +327,6 @@ describe('who switches the mode on (D57)', () => {
     const webhookRun = await waitFor(webhook.id, settled);
     expect(step(webhookRun, 'start').log).toContain('its author did not set it');
 
-    // started by an agent: never
     const byAgent = await t.services.workflows.startRun({ workflowId: byAuthor, orgId, startedBy: { kind: 'agent', id: agents.agents[0]!.id }, context: { actingUserId: bob.id } });
     expect(byAgent.longFlow).toBeNull();
     await waitFor(byAgent.id, settled);
@@ -378,19 +348,16 @@ describe('gate protection (approvalChanges)', () => {
     expect(byAuthor.status).toBe(403);
     expect(byAuthor.body.error.key).toBe('changingApproversCriteriaApprovalGateNeeds');
     expect(byAuthor.body.error.message).toContain('"Ship?" (removed)');
-    // adding a decision point elsewhere is fine for the author
     const added: WorkflowGraph = {
       nodes: [...gated.nodes, n('pick', 'decision', { question: 'Which?' }), n('c', 'end')],
       edges: [...gated.edges.filter((x) => x.id !== 'g1'), { id: 'g1', source: 'gate', target: 'pick', condition: 'approve' }, e('pick', 'a', 'A'), e('pick', 'c', 'C')],
     };
-    // (re-routing the approve path is a gate change too, so keep the gate's edges and hang the point after "a")
     const addedAfter: WorkflowGraph = {
       nodes: [...gated.nodes.filter((x) => x.id !== 'a'), n('a', 'agent', { agentSlug: 'writer' }), n('pick', 'decision', { question: 'Which?' }), n('c', 'end'), n('d', 'end')],
       edges: [...gated.edges, e('a', 'pick'), e('pick', 'c', 'C'), e('pick', 'd', 'D')],
     };
     expect((await api('PUT', `/api/workflows/${id}`, bob.token, { graph: added })).status).toBe(403);
     expect((await api('PUT', `/api/workflows/${id}`, bob.token, { graph: addedAfter })).status).toBe(200);
-    // an admin may turn the gate into a decision point
     expect((await api('PUT', `/api/workflows/${id}`, ala.token, { graph: softened })).status).toBe(200);
   });
 });

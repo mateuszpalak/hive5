@@ -23,8 +23,6 @@ export function TasksPage() {
   const navigate = useNavigate();
   const { project, projects, setProject, user } = useSession();
   const detail = useTaskDetail(taskId ?? null);
-  // D36: the top bar is the only project context (no project select here). A deep link to a task
-  // shows its project and selects it in the top bar; "All projects" asks to pick one.
   const linkedProjectId = taskId ? detail.data?.task.projectId : undefined;
   const projectId: Id | null = linkedProjectId ?? project?.id ?? null;
   useEffect(() => {
@@ -32,7 +30,6 @@ export function TasksPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedProjectId]);
 
-  // D36: the board shown, remembered per person and project (UserSettings.tasks.lastBoard); null = default board
   const { remembered, setView } = useRememberedBoard(projectId);
   const [missing, setMissing] = useState<BoardView | null>(null);
   const view: BoardView | null = remembered && remembered !== missing ? remembered : null;
@@ -40,7 +37,6 @@ export function TasksPage() {
   const boards = board.data?.boards;
   const move = useMoveTask(projectId ?? 'none');
   useTasksRealtime(projectId, taskId ?? null);
-  // the remembered board was deleted (404), or only one board is left: show the default board
   useEffect(() => {
     if (view && board.error instanceof ApiError && board.error.status === 404) setMissing(view);
   }, [view, board.error]);
@@ -49,12 +45,11 @@ export function TasksPage() {
   }, [view, boards, setView]);
 
   const [filters, setFilters] = useState<TaskFilters>(EMPTY_FILTERS);
-  const [createFor, setCreateFor] = useState<string | null | undefined>(undefined); // undefined = closed, null = default column
+  const [createFor, setCreateFor] = useState<string | null | undefined>(undefined);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [boardsOpen, setBoardsOpen] = useState(false);
   useEffect(() => setFilters(EMPTY_FILTERS), [projectId]);
 
-  // a deep link to a task on another board opens that board
   const linkedBoardId = taskId ? detail.data?.task.boardId : undefined;
   useEffect(() => {
     if (!linkedBoardId || !boards || boards.length < 2 || view === 'all') return;
@@ -80,13 +75,11 @@ export function TasksPage() {
     return c;
   }, [allTasks]);
 
-  // new task: on the shown board; in "All boards" on the default board
   const createBoardId = shownBoard?.id ?? boards?.find((b) => b.isDefault)?.id ?? null;
   const createColumns = (createBoardId && boardColumns?.[createBoardId]) || board.data?.columns || [];
 
   const open = useCallback((task: Task) => void navigate({ to: `/tasks/${task.id}` }), [navigate]);
   const close = useCallback(() => void navigate({ to: '/tasks' }), [navigate]);
-  // the board's own panel keeps the last task while it slides out (phones)
   const [drawerTaskId, setDrawerTaskId] = useState(taskId);
   if (taskId && taskId !== drawerTaskId) setDrawerTaskId(taskId);
   const drawer = usePresence(!!taskId);
@@ -107,7 +100,6 @@ export function TasksPage() {
   const projectName = board.data?.project.name ?? projects.find((p) => p.id === projectId)?.name ?? '';
 
   return (
-    // D78: the same centered column as the other list pages (Agents, Workflows, Automations)
     <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col">
       <header data-page-header className="flex flex-col gap-2 px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
         <div className="flex flex-wrap items-center gap-2">
@@ -158,7 +150,6 @@ export function TasksPage() {
             <EmptyState className="h-full" title={tr('couldNotLoadTheBoard')} description={board.error.message} action={<Button onClick={() => void board.refetch()}>{tr('tryAgain')}</Button>} />
           ) : board.data ? (
             <div className="flex h-full min-h-0 flex-col">
-              {/* no button of its own: the header's "Nowe zadanie" stays the one primary action on screen */}
               {allTasks.length === 0 && (
                 <div className="mx-4 mt-1 mb-2 flex items-center gap-5 rounded-xl bg-fill px-5 py-4 sm:mx-6">
                   <HiveScene size="sm" className="ml-6 hidden shrink-0 sm:block" />
@@ -186,7 +177,6 @@ export function TasksPage() {
                     }
                     const doneKeys = new Set((board.data?.columns ?? []).filter((c) => c.isDone).map((c) => c.key));
                     const from = allTasks.find((t) => t.id === input.taskId)?.status ?? '';
-                    // the bee flies only when finishing the last task of a column clears it
                     const clearsColumn = doneKeys.has(input.status) && !doneKeys.has(from) && !allTasks.some((t) => t.id !== input.taskId && t.status === from);
                     move.mutate(input, clearsColumn ? { onSuccess: () => void celebrate({ kind: 'task-column-cleared' }) } : undefined);
                   }}
@@ -196,7 +186,6 @@ export function TasksPage() {
             </div>
           ) : null}
         </div>
-        {/* the open task: the board's own panel beside the columns (full screen on phones), D61 */}
         {drawer.mounted && drawerTaskId && (
           <div ref={drawer.ref} className="contents">
             <TaskDrawer taskId={drawerTaskId} state={drawer.state} onClose={close} labelSuggestions={labels} />

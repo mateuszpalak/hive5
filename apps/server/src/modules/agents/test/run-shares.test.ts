@@ -5,13 +5,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { runAccessLevelWith, type RunAccessTarget } from '../access.ts';
 
-/**
- * PLQ-615 (PLQ-604 a2, D66): "Share" a run with a person or a channel. A person share gives that
- * person the run's content; a channel share gives it to the channel's current readers; a DM run
- * is never shared (D11). Only the person who started the run (or its executor) shares and
- * unshares, both audited; a revoked share takes the content back.
- */
-
 describe('run access level with a share (pure)', () => {
   const run: RunAccessTarget = { id: crypto.randomUUID(), orgId: 'o', actingUserId: 'me', context: { channelId: 'dm' } };
   it('a share never opens a DM run to a non-member (D11)', async () => {
@@ -26,7 +19,6 @@ describe('run access level with a share (pure)', () => {
 
 let t: TestApp;
 let pluginsDir: string;
-/** ala: org owner (admin) · bartek: starts the runs · cezary: reads the public channel · dorota: owns the agent · eryk: another member */
 let ala: AuthTokenResponse;
 let bartek: AuthTokenResponse;
 let cezary: AuthTokenResponse;
@@ -75,7 +67,6 @@ async function run(context: Record<string, unknown>, extra: Record<string, unkno
 const share = (runId: Id, token: string, body: unknown) => api<{ share: RunShare }>('POST', `/api/agents/runs/${runId}/shares`, token, body);
 const unshare = (runId: Id, token: string, shareId: Id) => api('DELETE', `/api/agents/runs/${runId}/shares/${shareId}`, token);
 const detail = (runId: Id, token: string) => api<{ run: AgentRunDetails; events: unknown[] }>('GET', `/api/agents/runs/${runId}`, token);
-/** does the user read the run's content, everywhere the rule is asked */
 async function reads(runId: Id, who: AuthTokenResponse): Promise<boolean> {
   const activity = (await api('GET', `/api/agents/runs/${runId}/activity`, who.token)).status === 200;
   const page = await detail(runId, who.token);
@@ -121,15 +112,12 @@ describe('share with a person', () => {
     const row = (await api<{ runs: AgentRunDetails[] }>('GET', '/api/agents/runs', eryk.token)).body.runs.find((r) => r.id === runId);
     expect(row).toMatchObject({ prompt: 'the secret prompt' });
     expect(row?.privateView).toBeUndefined();
-    // a share is for that one person: the admin and others still do not read it
     expect(await reads(runId, ala)).toBe(false);
     expect(await reads(runId, cezary)).toBe(false);
 
-    // the same share again is the same share
     const again = await share(runId, bartek.token, { userId: eryk.user.id });
     expect(again.body.share.id).toBe(made.body.share.id);
 
-    // eryk sees who the run is shared with, but cannot share or unshare it
     const list = await api<RunSharesResponse>('GET', `/api/agents/runs/${runId}/shares`, eryk.token);
     expect(list.body).toMatchObject({ canShare: false, blocked: null, channel: null });
     expect(list.body.shares.map((s) => s.id)).toEqual([made.body.share.id]);
@@ -151,7 +139,6 @@ describe('share with a person', () => {
 
   it('only the person who started the run or its executor shares; others who see it get 404 or 403', async () => {
     const runId = await run({ trigger: 'manual' }, { executorUserId: cezary.user.id });
-    // the admin and the agent owner see usage, not content: the share routes are content routes
     for (const who of [ala, dorota]) {
       expect((await api('GET', `/api/agents/runs/${runId}/shares`, who.token)).status).toBe(404);
       expect((await share(runId, who.token, { userId: eryk.user.id })).status).toBe(404);
@@ -159,7 +146,6 @@ describe('share with a person', () => {
     const byExecutor = await share(runId, cezary.token, { userId: eryk.user.id });
     expect(byExecutor.status).toBe(200);
     expect(await reads(runId, eryk)).toBe(true);
-    // the person who started it takes back what the executor shared
     expect((await unshare(runId, bartek.token, byExecutor.body.share.id)).status).toBe(200);
     expect(await reads(runId, eryk)).toBe(false);
   });
@@ -177,7 +163,6 @@ describe('share with a channel', () => {
   it("gives the run's content to the channel's current readers, and takes it back when they leave or it is revoked", async () => {
     const pub = channel('public', [bartek.user.id, cezary.user.id], 'general');
     const runId = await run({ channelId: pub });
-    // a reader of the run's channel sees that it ran, not its content (b1)
     expect((await detail(runId, cezary.token)).body.run.privateView).toBe('status');
 
     const shares = await api<RunSharesResponse>('GET', `/api/agents/runs/${runId}/shares`, bartek.token);
@@ -190,12 +175,10 @@ describe('share with a channel', () => {
     expect(await reads(runId, eryk)).toBe(false);
     expect(await reads(runId, cezary)).toBe(false);
 
-    // "current readers": dorota leaves the channel and no longer reads the run
     channels.get(priv)!.members = [bartek.user.id];
     expect(await reads(runId, dorota)).toBe(false);
     channels.get(priv)!.members = [bartek.user.id, dorota.user.id];
 
-    // "With this channel": the readers of the channel the run answered in
     const own = await share(runId, bartek.token, { channelId: pub });
     expect(await reads(runId, cezary)).toBe(true);
     expect(await reads(runId, eryk)).toBe(true);
@@ -225,7 +208,6 @@ describe('a DM run (D11)', () => {
     const pub = channel('public', [bartek.user.id]);
     expect((await share(runId, bartek.token, { channelId: pub })).status).toBe(400);
 
-    // even a row written behind the routes' back opens nothing
     await t.db`INSERT INTO agent_run_shares (org_id, run_id, shared_with_user_id, shared_by) VALUES (${orgId}, ${runId}, ${eryk.user.id}, ${bartek.user.id})`;
     expect(await reads(runId, eryk)).toBe(false);
     expect(await reads(runId, cezary)).toBe(true);

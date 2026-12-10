@@ -13,13 +13,10 @@ export interface SessionValue {
   me: Me;
   user: User;
   settings: UserSettings;
-  /** current org (selected in the sidebar) */
   org: OrgWithRole;
   orgs: OrgWithRole[];
   projects: Project[];
-  /** D76: the project list has loaded (an empty `projects` then really means "no project") */
   projectsReady: boolean;
-  /** current project or null = all projects */
   project: Project | null;
   setOrg(orgId: string): void;
   setProject(projectId: string | null): void;
@@ -29,14 +26,12 @@ export interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null);
 
-/** Current user, org and project. Only available inside the authenticated shell. */
 export function useSession(): SessionValue {
   const v = useContext(SessionContext);
   if (!v) throw new Error('useSession() outside SessionProvider');
   return v;
 }
 
-/** Fetch /api/me; resolves to null when not signed in. */
 export function useMeQuery() {
   return useQuery({
     queryKey: coreKeys.me,
@@ -56,7 +51,7 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   const qc = useQueryClient();
   const navigate = useNavigate();
   const org = me.orgs.find((o) => o.id === me.settings.currentOrgId) ?? me.orgs[0]!;
-  setApiOrg(org.id); // synchronously, before children fire queries
+  setApiOrg(org.id);
 
   useEffect(() => onUnauthorized(() => qc.setQueryData(coreKeys.me, null)), [qc]);
 
@@ -77,12 +72,10 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
 
   useWsEvent('project.created', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
   useWsEvent('project.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
-  // PLQ-631 (D89): an admin deleted an archived project; its tasks, documents and links are gone too
   useWsEvent('project.deleted', ({ orgId }) => {
     if (orgId === org.id) void qc.invalidateQueries();
   });
   useWsEvent('org.member.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.me }));
-  // PLQ-477: people joining (accepted invite), leaving, and invite changes
   useWsEvent('org.member.added', ({ member }) => {
     if (member.orgId === org.id) void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) });
   });
@@ -92,7 +85,6 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   useWsEvent('org.invites.changed', ({ orgId }) => {
     if (orgId === org.id) void qc.invalidateQueries({ queryKey: coreKeys.invites(org.id) });
   });
-  // settings changed in another tab / on another device (e.g. the notification sound)
   useWsEvent('user.settings.changed', ({ userId, settings }) => {
     if (userId === me.user.id) qc.setQueryData<Me | null>(coreKeys.me, (prev) => (prev ? { ...prev, settings } : prev));
   });
@@ -127,8 +119,6 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
     [me, org, projects, projectsQuery.isSuccess, project, updateSettings, qc, navigate],
   );
 
-  // PLQ-632: keyed by the org, so a switch (here, or from another device through
-  // user.settings.changed) remounts the shell: no component keeps the old org's state or topics
   return (
     <SessionContext.Provider value={value}>
       <Fragment key={org.id}>{children}</Fragment>

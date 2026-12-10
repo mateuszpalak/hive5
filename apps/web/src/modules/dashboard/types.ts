@@ -1,10 +1,5 @@
 import type { Id, IsoDate, Reminder, UsageTotals } from '@hive/contracts';
 
-/**
- * Response shapes of the dashboard module's v3 routes (apps/server/src/modules/dashboard/
- * inbox-routes.ts and usage.ts). Kept here because the web cannot import server code.
- */
-
 export interface ConversationMessage {
   id: Id;
   threadId: Id | null;
@@ -14,7 +9,6 @@ export interface ConversationMessage {
   replyCount: number;
 }
 
-/** GET /api/dashboard/inbox/conversation */
 export interface ConversationResponse {
   channel: { id: Id; name: string; kind: string; projectId: Id | null };
   threadId: Id | null;
@@ -23,7 +17,6 @@ export interface ConversationResponse {
   draft: string;
 }
 
-/** GET /api/dashboard/reminders */
 export interface RemindersWidgetResponse {
   due: Reminder[];
   upcoming: Reminder[];
@@ -36,7 +29,6 @@ export interface AgentUsageRow {
   totals: UsageTotals;
 }
 
-/** GET /api/dashboard/usage */
 export interface DashboardUsageResponse {
   scope: 'mine' | 'org';
   source: 'service' | 'turns' | 'runs';

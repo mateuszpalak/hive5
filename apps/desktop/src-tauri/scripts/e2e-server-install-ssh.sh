@@ -1,22 +1,4 @@
 #!/usr/bin/env bash
-# End-to-end test of "Set up on your own server (VPS)" over SSH (PLQ-588): the desktop app's Rust
-# code (vps_probe / vps_trust_host / vps_install_server / vps_read_setup_token, without the
-# webview) against a throwaway Docker-in-Docker container with sshd. The real bundled server.sh and
-# compose.yml install the real Hive5 server image and Postgres in it; then the setup token read
-# over SSH must be the one in /opt/hive5/.env, and it must create the first admin over HTTP.
-#
-#   apps/desktop/src-tauri/scripts/e2e-server-install-ssh.sh
-#
-# Needs docker (privileged containers) with the images docker:dind, pgvector/pgvector:pg17 and a
-# Hive5 server image (HIVE5_E2E_IMAGE, default ghcr.io/mateuszpalak/hive5-server:latest; a locally
-# built hive-server:latest works too, it is only read with `docker save`), and ssh, ssh-keygen,
-# ssh-agent and curl. Inside the throwaway host the image is preloaded under the name compose.yml
-# uses and `docker compose pull` is skipped (the published image may not be public yet); everything
-# else is the real install. A fake `tailscale` stands in for the tailnet scenario. Touches nothing
-# but the container it starts. Never point the test at a real server.
-#
-# Environment: DOCKER (default docker), HIVE5_E2E_PORT (local ssh port, default 2298),
-# HIVE5_E2E_IMAGE (the server image to preload).
 # shellcheck disable=SC2016,SC2015 # in_c scripts expand inside the container; `check && ok || fail`: ok never fails
 set -euo pipefail
 
@@ -86,7 +68,6 @@ agent_pid=$SSH_AGENT_PID
 ssh-add -q "$work/id"
 (cd "$crate" && cargo test --locked --quiet --lib --no-run >/dev/null 2>&1)
 
-# one install: user, public URL (empty: the tailnet), install Docker (0/1), expected result
 install() {
   local name=$1 user=$2 url=$3 docker_flag=$4 expect=$5
   rm -f "$work/token.sha"

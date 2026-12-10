@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the decision tokens card (`apps/web/src/modules/chat/decisions`). */
 export const chatDecisionMessages = defineMessages(
   'chat.decisions',
   {

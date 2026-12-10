@@ -1,41 +1,46 @@
 #!/usr/bin/env bash
-# Builds static Linux binaries of hive5-core (x86_64 and aarch64, musl) for headless runners and
-# (optionally) publishes them to the R2 bucket behind https://hive5.run/download/* (PLQ-506).
-# apps/landing/public/runner.sh (https://hive5.run/runner.sh) installs them on a VPS, and
-# Settings -> Devices -> "Add VPS" gives a command that runs it. Release steps: docs/RUNNER-VPS.md
-# ("Releasing hive5-core").
-#
-#   packaging/core/release.sh                 # build + check only, into $HIVE5_DIST/core/<release>/
-#   packaging/core/release.sh --upload        # build + check, then upload to R2 and move core/LATEST
-#   packaging/core/release.sh --upload-only   # upload the newest release already in $HIVE5_DIST/core
-#
-# Steps:
-#   1. `cargo build --release --locked --target <arch>-unknown-linux-musl` of crates/hive5-core for
-#      every architecture in ONE `rust:1-alpine` container of the host's own platform: clang + lld
-#      cross-compile against a musl sysroot of the target architecture taken from Alpine's own
-#      packages (`apk --arch`), so no emulation (binfmt / QEMU) is needed (PLQ-579). musl links
-#      statically: the binary runs on any Linux distribution (glibc or not). Built in /build inside
-#      the container, so no host paths end up in the binary.
-#   2. Checks: `file` says statically linked and the right architecture; `--version` says the
-#      crate version and runs in a plain debian:stable-slim container (an architecture this docker
-#      cannot run, e.g. aarch64 on an x86_64 host without QEMU, gets a note instead); `strings`
-#      shows no /home/, user name, host name or ts.net.
-#   3. Writes $HIVE5_DIST/core/<release>/hive5-core-<triple> and SHA256SUMS, where <release> is
-#      `<crate version>-g<commit>` (a clean checkout is required for --upload).
-#   4. With --upload: only a commit that is on origin/main (reviewed and merged) is published.
-#      `npx wrangler r2 object put` of both binaries and SHA256SUMS into
-#      $HIVE5_R2_BUCKET/core/<release>/, then core/LATEST (one line: <release>) last, so a client
-#      never sees a release whose files are not there yet. A release already published with
-#      other checksums is refused (released files are cached as immutable).
-#
-# Environment:
-#   HIVE5_DIST        output dir (default: hive-dist next to the main checkout, e.g. ~/plq/hive-dist)
-#   HIVE5_R2_BUCKET   R2 bucket (default hive5-downloads, the DOWNLOADS binding in apps/landing/wrangler.toml)
-#   DOCKER            docker command (default docker; on a host where your user is not in the
-#                     docker group wrap the whole release in `sg docker -c '...'`)
-#   HIVE5_CORE_ARCHS  architectures to build (default "x86_64 aarch64")
-#
-# Uploading needs a logged-in Wrangler (`npx wrangler login`) or CLOUDFLARE_API_TOKEN.
+
+print_help() {
+  cat <<'HELP'
+Builds static Linux binaries of hive5-core (x86_64 and aarch64, musl) for headless runners and
+(optionally) publishes them to the R2 bucket behind https://hive5.run/download/* (PLQ-506).
+apps/landing/public/runner.sh (https://hive5.run/runner.sh) installs them on a VPS, and
+Settings -> Devices -> "Add VPS" gives a command that runs it. Release steps: docs/RUNNER-VPS.md
+("Releasing hive5-core").
+
+  packaging/core/release.sh                 # build + check only, into $HIVE5_DIST/core/<release>/
+  packaging/core/release.sh --upload        # build + check, then upload to R2 and move core/LATEST
+  packaging/core/release.sh --upload-only   # upload the newest release already in $HIVE5_DIST/core
+
+Steps:
+  1. `cargo build --release --locked --target <arch>-unknown-linux-musl` of crates/hive5-core for
+     every architecture in ONE `rust:1-alpine` container of the host's own platform: clang + lld
+     cross-compile against a musl sysroot of the target architecture taken from Alpine's own
+     packages (`apk --arch`), so no emulation (binfmt / QEMU) is needed (PLQ-579). musl links
+     statically: the binary runs on any Linux distribution (glibc or not). Built in /build inside
+     the container, so no host paths end up in the binary.
+  2. Checks: `file` says statically linked and the right architecture; `--version` says the
+     crate version and runs in a plain debian:stable-slim container (an architecture this docker
+     cannot run, e.g. aarch64 on an x86_64 host without QEMU, gets a note instead); `strings`
+     shows no /home/, user name, host name or ts.net.
+  3. Writes $HIVE5_DIST/core/<release>/hive5-core-<triple> and SHA256SUMS, where <release> is
+     `<crate version>-g<commit>` (a clean checkout is required for --upload).
+  4. With --upload: only a commit that is on origin/main (reviewed and merged) is published.
+     `npx wrangler r2 object put` of both binaries and SHA256SUMS into
+     $HIVE5_R2_BUCKET/core/<release>/, then core/LATEST (one line: <release>) last, so a client
+     never sees a release whose files are not there yet. A release already published with
+     other checksums is refused (released files are cached as immutable).
+
+Environment:
+  HIVE5_DIST        output dir (default: hive-dist next to the main checkout, e.g. ~/plq/hive-dist)
+  HIVE5_R2_BUCKET   R2 bucket (default hive5-downloads, the DOWNLOADS binding in apps/landing/wrangler.toml)
+  DOCKER            docker command (default docker; on a host where your user is not in the
+                    docker group wrap the whole release in `sg docker -c '...'`)
+  HIVE5_CORE_ARCHS  architectures to build (default "x86_64 aarch64")
+
+Uploading needs a logged-in Wrangler (`npx wrangler login`) or CLOUDFLARE_API_TOKEN.
+HELP
+}
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -52,12 +57,11 @@ for arg in "$@"; do
   case "$arg" in
     --upload) upload=1 ;;
     --upload-only) upload=1; build=0 ;;
-    -h | --help) sed -n '2,38p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h | --help) print_help; exit 0 ;;
     *) echo "error: unknown argument $arg" >&2; exit 2 ;;
   esac
 done
 
-# Release names runner.sh accepts: <semver>[-<build>] (apps/landing/public/runner.sh)
 release_re='^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z][0-9A-Za-z.]{0,39})?$'
 
 host_data() {
@@ -67,7 +71,7 @@ host_data() {
   strings -a "$@" | grep -E -i -e '/home/' -e '/Users/' -e "(^|[^a-z])$user([^a-z]|$)" -e 'ts\.net' -e "(^|[^a-z])$host([^a-z]|$)" || true
 }
 
-build_all() { # <out dir> <arch>...: one native container cross-compiles every architecture
+build_all() {
   local out=$1
   shift
   echo "[core] building hive5-core for $* (musl, one rust:1-alpine container, no emulation) ..."
@@ -100,7 +104,7 @@ build_all() { # <out dir> <arch>...: one native container cross-compiles every a
       done' sh "$@"
 }
 
-check_one() { # <arch> <file> <crate version>
+check_one() {
   local arch=$1 f=$2 version=$3 platform elf hits out
   case $arch in
     x86_64) platform=linux/amd64 elf='x86-64' ;;
@@ -151,7 +155,6 @@ fi
 
 [[ $upload == 1 ]] || { echo "[core] built into $out (not uploaded; pass --upload to publish)"; exit 0; }
 
-# only reviewed code is published: the release's commit must be on origin/main
 commit=$(git -C "$repo" rev-parse HEAD)
 git -C "$repo" fetch -q origin main || { echo "error: could not fetch origin/main" >&2; exit 1; }
 git -C "$repo" merge-base --is-ancestor "$commit" origin/main || {
@@ -170,7 +173,6 @@ for f in "$out"/hive5-core-*; do
   [[ -n "$(host_data "$f")" ]] && { echo "error: host data in $f" >&2; exit 1; }
 done
 
-# Released files are immutable (cached for a year): never replace a published release with other bytes.
 public=https://hive5.run/download/core/$release
 if remote=$(curl -fsSL "$public/SHA256SUMS" 2>/dev/null); then
   if [[ "$remote" != "$(cat "$out/SHA256SUMS")" ]]; then
@@ -180,7 +182,7 @@ if remote=$(curl -fsSL "$public/SHA256SUMS" 2>/dev/null); then
   echo "[core] core/$release is already published with the same checksums; uploading again"
 fi
 
-put() { # <local file> <key> <content type> <cache control>
+put() {
   echo "[core] r2 put $bucket/$2"
   (cd "$repo/apps/landing" && npx wrangler r2 object put "$bucket/$2" --remote --file "$1" --content-type "$3" --cache-control "$4")
 }

@@ -6,11 +6,6 @@ import { useServerCapability } from '@/lib/server-contract';
 import { useSession } from './session';
 import { projectRepoKeys } from './project-repos';
 
-/**
- * PLQ-453 (D36): the repositories of a project for pickers in modules ("Assign a task", tasks).
- * Empty while loading, without a project, or against a server without `project-repos`. Kept fresh
- * by `project.repos.updated`. Shares its cache with Settings → Projects → "Repositories".
- */
 export function useProjectRepos(projectId: Id | null | undefined): { repos: ProjectRepo[]; isLoading: boolean } {
   const { org } = useSession();
   const qc = useQueryClient();

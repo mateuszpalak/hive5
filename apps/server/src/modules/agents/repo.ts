@@ -30,8 +30,6 @@ import { slugify } from '../../sdk.ts';
 import { viewerStatus } from './status.ts';
 import type { AgentApproval, AgentDetails, AgentInputParsed, AgentRunDetails, ApprovalStatus, PersistedRunEvent } from './types.ts';
 
-/** Database access for the agents module (rows come back camelCased; timestamps are ISO strings). */
-
 interface AgentRow {
   id: Id;
   orgId: Id;
@@ -63,21 +61,16 @@ interface AgentRow {
   createdAt: IsoDate;
   updatedAt: IsoDate;
   seenTurn?: number | null;
-  // v3 (PLAN §15.1 p.3, p.4)
   ownerId: Id | null;
   invocationPolicy: AgentInvocationPolicy | null;
   disabledAt: IsoDate | null;
   disabledBy: Id | null;
   guards: AgentGuardSettings | null;
   sessionResetAt?: IsoDate | null;
-  // PLQ-433 (235_agents_plan_first.sql)
   planFirst: boolean;
-  // PLQ-540 (243_agents_review_models.sql)
   reviewModels: ReviewerSpec[] | null;
-  // PLQ-562 (255_agents_network_access.sql)
   networkAccess: AgentNetworkMode;
   networkExtraDomains: string[];
-  // F11 (214_agents_status_line.sql)
   lineEmoji?: string | null;
   lineText?: string | null;
   lineExpiresAt?: IsoDate | null;
@@ -85,7 +78,6 @@ interface AgentRow {
   lineRunId?: Id | null;
 }
 
-/** the stored status line, or null when there is none or it expired */
 export function statusLineOf(row: Pick<AgentRow, 'lineEmoji' | 'lineText' | 'lineExpiresAt' | 'lineSetAt' | 'lineRunId'>, now: Date = new Date()): AgentStatusLine | null {
   if (!row.lineSetAt || (!row.lineEmoji && !row.lineText)) return null;
   return activeAgentStatus({ emoji: row.lineEmoji ?? null, text: row.lineText ?? '', expiresAt: row.lineExpiresAt ?? null, setAt: row.lineSetAt, runId: row.lineRunId ?? null }, now);
@@ -133,11 +125,6 @@ export async function getAgentBySlug(db: Queryable, orgId: Id, slug: string): Pr
   return row ? toAgent(row, false) : null;
 }
 
-/**
- * PLQ-629: the active agent made from catalog template `template`, if the team already has one.
- * Agents from the "New agent" dialog carry the template in `source_slug`; older ones only kept its
- * slug, so an agent whose slug is the template's slug counts too. A marketplace agent wins, then the oldest.
- */
 export async function findAgentFromTemplate(db: Queryable, orgId: Id, template: string): Promise<AgentDetails | null> {
   const [row] = await db<AgentRow[]>`
     SELECT * FROM agents
@@ -147,7 +134,6 @@ export async function findAgentFromTemplate(db: Queryable, orgId: Id, template: 
   return row ? toAgent(row, false) : null;
 }
 
-/** Unique slug in the org: base, base-2, base-3 … */
 export async function uniqueSlug(db: Queryable, orgId: Id, wanted: string, excludeId?: Id): Promise<string> {
   const base = (slugify(wanted) || 'agent').slice(0, 56);
   const rows = await db<{ slug: string }[]>`
@@ -248,7 +234,6 @@ export async function setAgentStatus(
   return row ?? null;
 }
 
-/** F11 `set_status`: set (or, with no emoji and text, clear) the agent's status line. */
 export async function setStatusLine(db: Queryable, agentId: Id, input: { emoji: string | null; text: string; expiresAt: IsoDate | null; runId: Id | null }): Promise<AgentStatusLine | null> {
   const clear = !input.emoji && !input.text;
   const [row] = await db<AgentRow[]>`
@@ -261,7 +246,6 @@ export async function setStatusLine(db: Queryable, agentId: Id, input: { emoji: 
   return row ? statusLineOf(row) : null;
 }
 
-/** F11: the run ended: drop the status line it set unless that line has its own expiry. true = cleared. */
 export async function clearRunStatusLine(db: Queryable, agentId: Id, runId: Id): Promise<boolean> {
   const rows = await db`
     UPDATE agents SET line_emoji = NULL, line_text = NULL, line_expires_at = NULL, line_set_at = NULL, line_run_id = NULL
@@ -282,14 +266,10 @@ interface RunRow {
   provider: string;
   model: string | null;
   runner: string;
-  /** who executes it: sdk (in-process), core (hive5-core daemon) or device */
   runtime: 'sdk' | 'core' | 'device';
-  /** PLQ-556: OS sandbox of a server run ('bwrap' | 'none'); null = device run or unknown */
   sandbox: AgentRunSandbox | null;
-  /** PLQ-562: the network the run got; null = not recorded */
   network: AgentRunNetwork | null;
   cwd: string | null;
-  /** D80: the git branch the run works on (migration 289); null = not recorded / detached */
   branch: string | null;
   providerSessionId: string | null;
   result: string | null;
@@ -300,9 +280,7 @@ interface RunRow {
   finishedAt: IsoDate | null;
   provenance: RunProvenance | null;
   planPhase: RunPlanPhase | null;
-  /** D60 (PLQ-573): until when a waiting run waits for a device (migration 279) */
   runnerWaitUntil: IsoDate | null;
-  /** PLQ-609: the run's project (migration 284) */
   projectId: Id | null;
 }
 
@@ -327,7 +305,6 @@ export async function insertRun(
     idempotencyKey?: string | null;
     provenance?: RunProvenance | null;
     planPhase?: RunPlanPhase | null;
-    /** PLQ-609: the run's project (runner.ts `resolveRunProject`) */
     projectId?: Id | null;
   },
 ): Promise<AgentRunDetails & { created: boolean }> {
@@ -344,7 +321,6 @@ export async function insertRun(
   return { ...existing, created: false };
 }
 
-/** run of the agent started with this idempotency key (RunAgentOptions.idempotencyKey) */
 export async function findRunByIdempotencyKey(db: Queryable, agentId: Id, key: string): Promise<AgentRunDetails | null> {
   const [row] = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE agent_id = ${agentId} AND idempotency_key = ${key}`;
   return row ? toRun(row) : null;
@@ -356,9 +332,7 @@ export async function updateRun(
   patch: Partial<{
     status: RunStatus;
     cwd: string;
-    /** D80: the git branch of the run's worktree (null = none / detached) */
     branch: string | null;
-    /** PLQ-458: the project repository the run works in (null = none) */
     repoId: Id | null;
     providerSessionId: string | null;
     result: string | null;
@@ -411,36 +385,30 @@ export async function getRunnerJob(db: Queryable, runId: Id): Promise<RunnerJob 
   return row?.runnerJob ?? null;
 }
 
-/** next free event sequence number of a run */
 export async function maxEventSeq(db: Queryable, runId: Id): Promise<number> {
   const [row] = await db<{ next: number }[]>`SELECT coalesce(max(seq) + 1, 0)::int AS next FROM agent_run_events WHERE run_id = ${runId}`;
   return row?.next ?? 0;
 }
 
-/** D60 (PLQ-573, a1): until when a run waits for a device (kept when it is already set) */
 export async function setRunnerWaitUntil(db: Queryable, runId: Id, until: Date): Promise<void> {
   await db`UPDATE agent_runs SET runner_wait_until = coalesce(runner_wait_until, ${until}) WHERE id = ${runId}`;
 }
 
-/** PLQ-617 (D67 c1): the run went to a device that keeps its session folder for this long */
 export async function setResumeWindow(db: Queryable, runId: Id, windowMs: number): Promise<void> {
   await db`UPDATE agent_runs SET resume_window_ms = ${Math.max(0, Math.round(windowMs))} WHERE id = ${runId}`;
 }
 
-/** PLQ-617: the run's resume window (null: no such run) */
 export async function getResumeWindow(db: Queryable, runId: Id): Promise<{ finishedAt: IsoDate | null; windowMs: number | null; releasedAt: IsoDate | null } | null> {
   const [row] = await db<{ finishedAt: IsoDate | null; windowMs: number | null; releasedAt: IsoDate | null }[]>`
     SELECT finished_at, resume_window_ms AS window_ms, resume_released_at AS released_at FROM agent_runs WHERE id = ${runId}`;
   return row ?? null;
 }
 
-/** PLQ-617: "End" (or a same-session continuation took the session over): the window ends now; false when it already had */
 export async function releaseResumeWindow(db: Queryable, runId: Id): Promise<boolean> {
   const rows = await db`UPDATE agent_runs SET resume_released_at = now() WHERE id = ${runId} AND resume_released_at IS NULL RETURNING id`;
   return rows.length > 0;
 }
 
-/** D60 (PLQ-573, a1): waiting runs whose deadline passed */
 export async function expiredRunnerWaits(db: Queryable, now: Date = new Date()): Promise<Id[]> {
   const rows = await db<{ id: Id }[]>`
     SELECT id FROM agent_runs WHERE status = 'waiting_for_runner' AND runner_wait_until IS NOT NULL AND runner_wait_until <= ${now}
@@ -448,7 +416,6 @@ export async function expiredRunnerWaits(db: Queryable, now: Date = new Date()):
   return rows.map((r) => r.id);
 }
 
-/** runs waiting for this device, or for any device of its owner (`my-device`) */
 export async function waitingRunsFor(db: Queryable, input: { deviceId: Id; ownerId: Id; orgId: Id }): Promise<Id[]> {
   const rows = await db<{ id: Id }[]>`
     SELECT id FROM agent_runs
@@ -458,8 +425,6 @@ export async function waitingRunsFor(db: Queryable, input: { deviceId: Id; owner
   return rows.map((r) => r.id);
 }
 
-/** Runs that only acknowledge an owner chat command (`!off`, …) are left out unless asked for: they are not work. */
-/** display names (name, else e-mail) of these users */
 export async function userNames(db: Queryable, ids: Id[]): Promise<Map<Id, string>> {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map();
@@ -467,7 +432,6 @@ export async function userNames(db: Queryable, ids: Id[]): Promise<Map<Id, strin
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
-/** PLQ-414: runs with their payer ("on the limit of: …"); see `resolveRunPayer` */
 export async function withPayers<T extends Pick<AgentRunDetails, 'actingUserId' | 'executorUserId' | 'context'>>(db: Queryable, runs: T[]): Promise<(T & { payer: RunPayer })[]> {
   const payers = runs.map((r) => resolveRunPayer(r));
   const names = await userNames(
@@ -477,7 +441,6 @@ export async function withPayers<T extends Pick<AgentRunDetails, 'actingUserId' 
   return runs.map((r, i) => ({ ...r, payer: { ...payers[i]!, name: names.get(payers[i]!.userId) ?? null } }));
 }
 
-/** PLQ-609: a run list's project filter: one project, or the runs without a project */
 export type RunProjectFilter = Id | 'none';
 
 export async function listRuns(
@@ -496,13 +459,6 @@ export async function listRuns(
   return rows.map(toRun);
 }
 
-/**
- * Provider session id of the latest finished run of this conversation on `provider` (for
- * resuming). Runs that started before the agent's `!reset` (session_reset_at) are not resumed, and
- * a session of another provider never is (PLQ-539: a Claude session id means nothing to Codex).
- * With `runner`, only a session created there (PLQ-621: a Claude session lives on the device, and
- * account, that created it; another device cannot resume it and starts a new session).
- */
 export async function findConversationSession(db: Queryable, agentId: Id, userId: Id, key: string, provider: string, runner?: string): Promise<string | null> {
   const [row] = await db<{ providerSessionId: string | null }[]>`
     SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
@@ -514,10 +470,6 @@ export async function findConversationSession(db: Queryable, agentId: Id, userId
   return row?.providerSessionId ?? null;
 }
 
-/**
- * Provider session of a run when it belongs to this agent, ran on this account and on `provider`
- * (not across a `!reset`), and with `runner`, ran there (PLQ-621).
- */
 export async function findRunSession(db: Queryable, runId: Id, input: { agentId: Id; executorId: Id; provider: string; runner?: string }): Promise<string | null> {
   const [row] = await db<{ providerSessionId: string | null }[]>`
     SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
@@ -528,10 +480,6 @@ export async function findRunSession(db: Queryable, runId: Id, input: { agentId:
   return row?.providerSessionId ?? null;
 }
 
-/**
- * PLQ-540 (D52): providers / models of the runs that produced result versions (D28) in a task's
- * worktree: who wrote the task's code, revisions included. Newest first, distinct.
- */
 export async function codeAuthorsOfTask(db: Queryable, taskId: Id): Promise<AuthorModel[]> {
   const rows = await db<{ provider: string; model: string | null; at: IsoDate }[]>`
     SELECT r.provider, r.model, max(v.created_at) AS at
@@ -545,7 +493,6 @@ export async function codeAuthorsOfTask(db: Queryable, taskId: Id): Promise<Auth
   return rows.map((r) => ({ provider: r.provider, model: r.model }));
 }
 
-/** Active runs of an agent (`!stop`), those of one conversation first. */
 export async function activeRunsOf(db: Queryable, agentId: Id, channelId?: Id | null): Promise<{ id: Id; channelId: Id | null }[]> {
   return db<{ id: Id; channelId: Id | null }[]>`
     SELECT id, context ->> 'channelId' AS channel_id FROM agent_runs
@@ -553,11 +500,6 @@ export async function activeRunsOf(db: Queryable, agentId: Id, channelId?: Id | 
     ORDER BY (context ->> 'channelId') IS NOT DISTINCT FROM ${channelId ?? null} DESC, started_at DESC`;
 }
 
-/**
- * D80: the active runs one person pays for in the org (`coalesce(executor, acting)`: under D60 they
- * run on that person's own devices), newest first, with the name of the project repository they
- * work in. Owner commands are left out like in every run list.
- */
 export async function listActiveRunsOfPayer(db: Queryable, input: { orgId: Id; userId: Id; limit?: number }): Promise<(AgentRunDetails & { repoName: string | null })[]> {
   const rows = await db<(RunRow & { repoName: string | null })[]>`
     SELECT ${db.unsafe(RUN_COLS.replace(/(^|,\s*)(\w+)/g, '$1r.$2'))}, pr.name AS repo_name
@@ -584,11 +526,6 @@ export async function getRuns(db: Queryable, runIds: Id[]): Promise<AgentRunDeta
   return rows.map(toRun);
 }
 
-/**
- * Events of many runs for their activity summary (idea W1). Only the events that make activity
- * rows; tool outputs are cut to their head and tail (enough for counts, exit codes and test
- * summaries) so a page of chat replies does not pull whole file contents.
- */
 export async function listSummaryEvents(db: Queryable, runIds: Id[]): Promise<Map<Id, PersistedRunEvent[]>> {
   const out = new Map<Id, PersistedRunEvent[]>();
   if (!runIds.length) return out;
@@ -612,21 +549,10 @@ export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Pr
   return db<PersistedRunEvent[]>`SELECT seq, type, data, created_at FROM agent_run_events WHERE run_id = ${runId} AND seq > ${afterSeq} ORDER BY seq`;
 }
 
-/**
- * Runs left active by a previous server process: mark failed, cancel approvals, reset agents.
- * `keep` = runs that survive the restart (executed by hive5-core / a device that may resume);
- * their approvals stay pending and their agents keep their status.
- */
 export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<number> {
   return (await recoverRestartedRuns(db, keep)).failed;
 }
 
-/**
- * PLQ-436: runs a server restart interrupted while they worked (`running` / `blocked`, not part of
- * a workflow; workflow steps have their own retry) wait in `blocked` with a `restart` pause for
- * "Continue" instead of failing; queued runs and workflow steps fail as before. Returns the ids of
- * the new pauses (announced by the caller) and how many runs failed.
- */
 export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ failed: number; pauseIds: Id[] }> {
   return db.begin(async (tx) => {
     const pauses = await tx<{ id: Id; runId: Id }[]>`
@@ -639,7 +565,6 @@ export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ f
       SELECT id, org_id, agent_id, coalesce(executor_user_id, acting_user_id), acting_user_id, 'restart', 'Restart', 0, NULL, 'restart' FROM paused
       ON CONFLICT DO NOTHING
       RETURNING id, run_id`;
-    // approvals of the paused runs died with the process: they are asked again after "Continue"
     await tx`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE status = 'pending' AND NOT (run_id = ANY(${keep}::uuid[]))`;
     keep = [...keep, ...pauses.map((p) => p.runId)];
     const runs = await tx<{ id: Id; agentId: Id }[]>`
@@ -678,7 +603,6 @@ export async function decideApprovalRow(db: Queryable, id: Id, input: { status: 
   return row ?? null;
 }
 
-/** Approvals of runs started from a chat channel (newest first), with the chat turn they belong to. */
 export async function listChannelApprovals(db: Queryable, filter: { orgId: Id; channelId: Id; limit?: number }): Promise<AgentApproval[]> {
   const rows = await db<(AgentApproval & { chatThreadId: Id | null; chatMessageId: Id | null; chatConversationId: Id | null })[]>`
     SELECT ap.*, r.context ->> 'threadId' AS chat_thread_id, r.context ->> 'chatMessageId' AS chat_message_id,

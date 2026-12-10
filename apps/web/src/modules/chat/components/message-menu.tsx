@@ -4,7 +4,6 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/** What one message offers; an absent handler means the action is not available here. */
 export interface MessageMenuActions {
   copyText?: () => void;
   replyInThread?: () => void;
@@ -17,13 +16,6 @@ export interface MessageMenuActions {
   delete?: () => void;
 }
 
-/**
- * The message's actions, in one order, for the place they are shown:
- * - `menu`: the "…" of the hover toolbar (mouse). The toolbar already has its own "Reply in
- *   thread" button, so the menu leaves it out.
- * - `sheet`: the actions sheet on touch screens (long press). There is no toolbar there, so the
- *   sheet holds everything, plus "Copy text" (a long press cannot select the text).
- */
 export function messageMenuItems(a: MessageMenuActions, surface: 'menu' | 'sheet'): MenuItem[] {
   const sheet = surface === 'sheet';
   const own: MenuItem[] = [

@@ -1,14 +1,8 @@
 import type { DashboardContributor, Id } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
-/** PR actions after which the pull request waits for a review */
 const AWAITING = ['opened', 'reopened', 'ready_for_review', 'synchronize', 'review_requested'];
 
-/**
- * Dashboard contribution of the automations module (PLAN §14): enabled automations whose last run
- * failed, and pull requests awaiting review (from GitHub deliveries seen in the last 14 days:
- * the latest action of each PR decides).
- */
 export function automationsDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'automations',

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of autonomy levels, the limit pause and the agent chain brake. */
 export const guardMessages = defineMessages(
   'agents.guard',
   {

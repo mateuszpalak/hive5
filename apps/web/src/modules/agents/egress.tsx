@@ -8,12 +8,6 @@ import { egressMessages } from './egress.messages';
 import { networkMessages } from './network.messages';
 import { relativeTime } from './format';
 
-/**
- * PLQ-555 (D53) Settings → Agent network: the org's egress allowlist (admins), the default list
- * Hive5 Core adds, and the project overrides that narrow or extend it. The combination rule is
- * `effectiveEgress` in `@hive/contracts`; this panel shows its result per project.
- */
-
 export const egressKeys = { settings: (orgId: Id) => ['agents', 'egress', orgId] as const };
 
 export function useEgressSettings() {
@@ -31,7 +25,6 @@ function useInvalidate() {
   return () => void qc.invalidateQueries({ queryKey: egressKeys.settings(org.id) });
 }
 
-/** Chips of domain entries, each with a remove button when `onRemove` is given. */
 export function EntryChips({ entries, onRemove, empty }: { entries: readonly string[]; onRemove?: (entry: string) => void; empty?: string }) {
   const { t } = egressMessages.useT();
   if (!entries.length) return empty ? <p className="text-sm text-muted">{empty}</p> : null;
@@ -58,7 +51,6 @@ export function EntryChips({ entries, onRemove, empty }: { entries: readonly str
   );
 }
 
-/** An input that adds one validated entry (`parseEgressEntry`) to a list. */
 export function EntryAdder({
   label,
   help,
@@ -74,7 +66,6 @@ export function EntryAdder({
   onAdd: (entry: string) => void;
   suggestions?: readonly string[];
   disabled?: boolean;
-  /** inside another form (the agent form, PLQ-562): no form of its own, Enter adds without submitting the outer one */
   nested?: boolean;
 }) {
   const { t } = egressMessages.useT();
@@ -170,7 +161,6 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
       description={t('description')}
       actions={<Badge tone={data.org.enforced ? 'success' : 'neutral'}>{data.org.enforced ? t('state.restricted') : t('state.open')}</Badge>}
     >
-      {/* the form sits in the faint well, its actions in the well's footer row (DESIGN.md "Settings sections") */}
       <SettingsWell
         actionsStart={data.updatedAt ? t('updated', { when: relativeTime(data.updatedAt) }) : undefined}
         actions={
@@ -179,7 +169,6 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
               <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(data.org)}>
                 {t('reset')}
               </Button>
-              {/* PLQ-560: the unsaved default can be saved as it is, which makes it binding */}
               <Button variant="primary" loading={save.isPending} disabled={!dirty && data.updatedAt !== null} onClick={() => save.mutate(draft)}>
                 {t('save')}
               </Button>
@@ -206,7 +195,6 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
   );
 }
 
-/** PLQ-562: what an agent's own "Network access" may widen (both off by default). */
 function AgentPermissions({ draft, disabled, onChange }: { draft: EgressOrgPolicy; disabled: boolean; onChange: (p: EgressOrgPolicy) => void }) {
   const { t } = networkMessages.useT();
   if (useServerCapability('agent-network') === false) return null;
@@ -239,13 +227,8 @@ function DefaultsSection({ data }: { data: EgressSettingsResponse }) {
 
 const EMPTY_PROJECT: EgressProjectPolicy = { enforce: false, add: [], remove: [] };
 
-/** what the override dialog edits: a project that has one, or a new one (the project is picked in the dialog) */
 type OverrideTarget = { projectId: Id; projectName: string; initial: EgressProjectPolicy } | 'new';
 
-/**
- * D63: a project override is a dialog form, [Cancel] [Save] in the footer. A new one picks its
- * project first; the effective list shows what that project's runs may reach.
- */
 function ProjectOverrideDialog({ data, target, free, onClose }: { data: EgressSettingsResponse; target: OverrideTarget; free: readonly { id: Id; name: string }[]; onClose: () => void }) {
   const { t } = egressMessages.useT();
   const invalidate = useInvalidate();
@@ -418,7 +401,6 @@ function ProjectsSection({ data }: { data: EgressSettingsResponse }) {
   );
 }
 
-/** Settings → Agent network: three flat sections (D69), the org's list, the default list and the project overrides */
 export function AgentNetworkPanel() {
   const { t } = egressMessages.useT();
   const { supported, query } = useEgressSettings();
@@ -445,7 +427,6 @@ export function AgentNetworkPanel() {
   );
 }
 
-/** PLQ-602 `project.settings`: the project's network override, read only, with a link to Settings → Agent network. */
 export function ProjectNetworkSummary({ projectId }: ProjectSlotProps) {
   const { t } = egressMessages.useT();
   const { supported, query } = useEgressSettings();

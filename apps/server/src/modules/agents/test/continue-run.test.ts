@@ -9,15 +9,13 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { changedFiles, continuationContext, continuationPrompt } from '../continue-run.ts';
 import { runnerBlockedError } from '../runner-choice.ts';
 
-/** PLQ-612 (D67): continue a finished run: who may, who pays, which session and device, review runs. */
-
 let t: TestApp;
 let pluginsDir: string;
 let root: string;
-let ala: AuthTokenResponse; // org owner (admin)
-let bartek: AuthTokenResponse; // member: starts the runs
-let cezary: AuthTokenResponse; // member
-let dorota: AuthTokenResponse; // member
+let ala: AuthTokenResponse;
+let bartek: AuthTokenResponse;
+let cezary: AuthTokenResponse;
+let dorota: AuthTokenResponse;
 let orgId = '';
 let agentId = '';
 
@@ -66,7 +64,6 @@ async function settled(h: Handle | null): Promise<void> {
   await t.bus.idle();
 }
 
-/** a finished run of `by`, optionally in a conversation */
 async function finishedRun(prompt: string, by: AuthTokenResponse, ch?: Channel): Promise<Id> {
   let context: Record<string, unknown> = {};
   if (ch) {
@@ -135,13 +132,11 @@ describe('who may continue a run', () => {
     expect((await continueRun(ala.token, runId, { text: 'more' })).status).toBe(404);
     expect((await continueRun(dorota.token, runId, { text: 'more' })).status).toBe(404);
     expect((await continueRun(bartek.token, runId, { text: '   ' })).status).toBe(400);
-    // the other DM member may continue: on their own limit
     const ok = await continueRun(cezary.token, runId, { text: 'and the tests' });
     expect(ok.status).toBe(201);
     expect(ok.body.run.actingUserId).toBe(cezary.user.id);
     await settled(agents().getHandle(ok.body.run.id));
 
-    // a run that is still working is corrected while it works, not continued
     await t.db`UPDATE agent_runs SET status = 'running' WHERE id = ${runId}`;
     const busy = await continueRun(bartek.token, runId, { text: 'more' });
     expect(busy.status).toBe(409);
@@ -170,10 +165,8 @@ describe('how a continuation runs', () => {
   });
 
   it('another reader: a new session with the context, on their own limit and devices (D9, D60 c1)', async () => {
-    // a group DM: cezary reads the run (D66: a public channel's readers do not, PLQ-607)
     const ch = channel('group_dm', [bartek.user.id, cezary.user.id]);
     const runId = await finishedRun('Refactor the date helpers', bartek, ch);
-    // the source ran on Bartek's device
     const dev = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Bartek laptop', os: 'linux' });
     await t.db`UPDATE agent_runs SET runner = ${`device:${dev.body.device.id}`}, context = context || ${t.db.json({ runnerTarget: `device:${dev.body.device.id}`, conversationKey: 'k1' })} WHERE id = ${runId}`;
     fakeState().sessions.length = 0;
@@ -206,7 +199,6 @@ describe('how a continuation runs', () => {
     expect(row.context['runnerTarget']).toBe(`device:${dev.body.device.id}`);
     expect(row.context['resumeRunId']).toBe(runId);
     expect(row.runner).toBe(`device:${dev.body.device.id}`);
-    // the device is offline: the continuation waits for it (D60 a1), it does not move elsewhere
     const until = Date.now() + 5000;
     while ((await runRow(same.body.run.id)).status !== 'waiting_for_runner' && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
     expect((await runRow(same.body.run.id)).status).toBe('waiting_for_runner');
@@ -253,8 +245,6 @@ describe('how a continuation would go (GET, PLQ-613)', () => {
     const runId = await finishedRun('Draft the release notes', bartek);
     expect((await preview(bartek.token, runId)).body).toEqual({ runId, mode: 'same_session', payer: true, outsideWorkflow: false, direct: false, windowEndsAt: null, waiting: false, canEnd: false });
 
-    // D66 (PLQ-607): another participant (a group DM member) gets a new session; a public channel
-    // reader who is no participant sees the status only, so cannot continue (404)
     const group = channel('group_dm', [bartek.user.id, cezary.user.id]);
     const inGroup = await finishedRun('Sum up the thread', bartek, group);
     expect((await preview(cezary.token, inGroup)).body).toMatchObject({ mode: 'new_session', payer: false, direct: true });

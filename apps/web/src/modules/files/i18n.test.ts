@@ -3,7 +3,6 @@ import { setLocalePreference } from '@/lib/i18n';
 import { formatBytes, placeLabel, postedLabel } from './format';
 import { FILE_TABS } from './tabs';
 
-// PLQ-478: the files module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('files in English', () => {

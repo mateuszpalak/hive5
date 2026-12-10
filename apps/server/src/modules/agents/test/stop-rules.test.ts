@@ -90,19 +90,15 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
     const approval = await asked(runId);
     expect(approval.title).toContain('git push --force');
     expect(approval.stopRule).toMatchObject({ id: 'git_force_push', builtin: true, label: 'Forced push (git push --force)' });
-    // the executor got ask_first, so the server sees every call
     expect(fakeState().sessions[0]!.permissionMode).toBe('ask_first');
-    // no "Always allow" for a stopped call
     const opts = await api<{ options: PermissionRuleOptions }>('GET', `/api/agents/approvals/${approval.id}/rule-options`, ala.token);
     expect(opts.body.options).toMatchObject({ eligible: false });
     expect(opts.body.options.eligible === false && opts.body.options.reason).toContain('Stop rule');
     expect((await decide(ala.token, approval.id, { decision: 'approve', rule: { key: 'bash_exact:sudo git push --force origin main', scope: 'agent' } })).status).toBe(400);
-    // the API returns the stop rule on the approval
     const listed = await api<{ approvals: AgentApproval[] }>('GET', '/api/agents/approvals', ala.token);
     expect(listed.body.approvals.find((a) => a.id === approval.id)?.stopRule?.id).toBe('git_force_push');
     expect((await decide(ala.token, approval.id, { decision: 'approve' })).status).toBe(200);
     expect(await finished(runId)).toEqual([true, true, true]);
-    // only the stopped call left an approval row: the rest ran as before
     const rows = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_approvals WHERE run_id = ${runId}`;
     expect(rows[0]!.n).toBe(1);
   });
@@ -117,7 +113,6 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
     expect(push.stopRule).toMatchObject({ id: 'git_push_default_branch', builtin: true });
     expect((await decide(ala.token, push.id, { decision: 'reject' })).status).toBe(200);
     expect(await finished(runId)).toEqual([true, true, false]);
-    // the feature branch push ran without asking
     const rows = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_approvals WHERE run_id = ${runId}`;
     expect(rows[0]!.n).toBe(2);
   });
@@ -129,14 +124,12 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
       await mkdir(join(repo, '.git'), { recursive: true });
       await writeFile(join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
       expect(await checkedOutBranch(repo)).toBe('main');
-      // a worktree: .git is a file naming the real git directory
       const wt = join(root, 'wt');
       await mkdir(join(root, 'gitdirs', 'wt'), { recursive: true });
       await mkdir(wt);
       await writeFile(join(wt, '.git'), 'gitdir: ../gitdirs/wt\n');
       await writeFile(join(root, 'gitdirs', 'wt', 'HEAD'), 'ref: refs/heads/hive/agent/task-1\n');
       expect(await checkedOutBranch(wt)).toBe('hive/agent/task-1');
-      // detached HEAD, no repository, a device's description instead of a path
       await writeFile(join(repo, '.git', 'HEAD'), '4b825dc642cb6eb9a060e54bf8d69288fbee4904\n');
       expect(await checkedOutBranch(repo)).toBeNull();
       expect(await checkedOutBranch(root)).toBeNull();
@@ -169,9 +162,7 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
     expect(prefix.pattern).toBe('docker system');
     expect((await decide(ala.token, a.id, { decision: 'approve', rule: { key: prefix.key, scope: 'project' } })).status).toBe(200);
     await finished(runId);
-    // the rule allows `docker system df` from now on …
     expect(await finished(await start(ala.token, agent.id, [bash('docker system info')]))).toEqual([true]);
-    // … until an admin adds a custom stop rule: then it stops again, with the rule named
     const created = await api<{ rule: AgentStopRule }>('POST', '/api/agents/stop-rules', admin.token, { label: 'Docker cleanup', pattern: 'docker system prune', projectId });
     expect(created.status).toBe(200);
     const r2 = await start(ala.token, agent.id, [bash('cd app && sudo docker system prune -af')]);
@@ -179,7 +170,6 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
     expect(stopped.stopRule).toMatchObject({ id: created.body.rule.id, label: 'Docker cleanup', builtin: false });
     await decide(ala.token, stopped.id, { decision: 'reject' });
     expect(await finished(r2)).toEqual([false]);
-    // project-scoped: another project is not stopped by it (and has no allow rule either)
     const r3 = await start(ala.token, agent.id, [bash('docker system prune')], otherProjectId);
     expect((await asked(r3)).stopRule ?? null).toBeNull();
     await decide(ala.token, (await asked(r3)).id, { decision: 'reject' });
@@ -205,7 +195,6 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
     expect(adminList.body.canManage).toBe(true);
     expect(adminList.body.custom.find((r) => r.id === made.body.rule.id)).toMatchObject({ createdByName: 'Ola Admin', projectName: null });
 
-    // the org-wide rule stops a full-access run in any project
     const agent = await newAgent(ala.token, 'Gh', 'full');
     const runId = await start(ala.token, agent.id, [bash('gh repo delete acme/shop --yes')], otherProjectId);
     expect((await asked(runId)).stopRule).toMatchObject({ label: 'Repository deletion' });
@@ -219,7 +208,6 @@ describe('Stop rules (PLQ-434)', { timeout: 30_000 }, () => {
     const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${made.body.rule.id} ORDER BY created_at`;
     expect(audit.map((a) => a.action)).toEqual(['agent.stop_rule.created', 'agent.stop_rule.revoked']);
 
-    // removed: the next call runs without asking
     expect(await finished(await start(ala.token, agent.id, [bash('gh repo delete acme/shop --yes')], otherProjectId))).toEqual([true]);
   });
 });

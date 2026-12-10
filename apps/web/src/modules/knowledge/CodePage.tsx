@@ -16,14 +16,12 @@ const { t } = knowledgeMessages;
 interface CodeParams {
   q?: string | undefined;
   projectId?: string | undefined;
-  /** PLQ-454: only this repository */
   repoId?: string | undefined;
   mode?: SearchMode | undefined;
 }
 
 const clean = (p: CodeParams) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string>;
 
-/** /knowledge/code: search the indexed code of project repositories + index status per repository. */
 export function CodePage() {
   const params = useSearchParams();
   const filters = useMemo<CodeParams>(() => ({ q: params['q'], projectId: params['projectId'], repoId: params['repoId'], mode: parseMode(params['mode']) }), [params]);
@@ -44,9 +42,7 @@ export function CodePage() {
   const searching = !!filters.q?.trim();
   const search = useCodeSearch(filters, searching);
   const indexedRepos = overview.data?.repos.filter((r) => r.enabled && r.files > 0) ?? [];
-  // one entry per project in the project filter (several repositories of a project are one project)
   const indexedProjects = [...new Map(indexedRepos.map((r) => [r.projectId, r.projectName])).entries()];
-  // the repository filter: only when the shown projects have more than one indexed repository
   const repoChoices = indexedRepos.filter((r) => r.repoId && (!filters.projectId || r.projectId === filters.projectId));
 
   return (
@@ -112,7 +108,6 @@ export function CodePage() {
                 <ListSection
                   title={t('whatTheKnowledgeSearchCovers')}
                   actions={
-                    // PLQ-598: back to Settings → Knowledge, which links here for the per-repository switch
                     <Link to="/settings" search={{ tab: 'knowledge-search' } as never} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
                       <Sparkles className="size-3.5" aria-hidden /> {t('knowledgeSearchSettings')}
                     </Link>
@@ -153,7 +148,6 @@ function NothingIndexed({ overview }: { overview: CodeIndexOverview }) {
 }
 
 function Repositories({ overview }: { overview: CodeIndexOverview }) {
-  // PLQ-454: rows are repositories, grouped by project; older servers send one row per project
   const groups = new Map<string, { name: string; repos: CodeRepoInfo[] }>();
   for (const p of overview.projects ?? []) groups.set(p.id, { name: p.name, repos: [] });
   for (const r of overview.repos) {
@@ -344,7 +338,6 @@ function CodeResults({ loading, result, query, onOpen }: { loading: boolean; res
 function FileDialog({ hit, onClose }: { hit: CodeSearchHit | null; onClose: () => void }) {
   const file = useCodeFile(hit?.projectId ?? null, hit?.path ?? null, hit?.repoId ?? null);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
-  // open at the matching lines
   useEffect(() => {
     if (!box || !hit || !file.data) return;
     box.querySelector(`[data-line="${hit.startLine}"]`)?.scrollIntoView({ block: 'center' });

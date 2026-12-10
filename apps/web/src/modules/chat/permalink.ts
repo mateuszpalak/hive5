@@ -4,18 +4,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ChatPermalink {
   channelId: Id;
-  /** the message itself (`?message=`), else the thread root (`?thread=`) */
   messageId: Id | null;
   threadId: Id | null;
-  /** PLQ-407: tab of a DM (`?c=`) */
   conversationId: Id | null;
   search: { c?: Id; thread?: Id; message?: Id };
 }
 
-/**
- * A Hive5 link to a message or a DM tab: `/chat/<channel>?message=…` / `?thread=…` / `?c=…`, as a path
- * or as an absolute URL of this app (`origin`). A plain channel link is not a permalink.
- */
 export function parsePermalink(href: string | undefined, origin: string): ChatPermalink | null {
   if (!href) return null;
   let url: URL;
@@ -44,7 +38,6 @@ export function parsePermalink(href: string | undefined, origin: string): ChatPe
   };
 }
 
-/** The link is shown as its own address (pasted / autolinked), not under a label of the author. */
 export function isBareLink(href: string, text: string): boolean {
   const norm = (s: string) => s.trim().replace(/\/$/, '');
   if (norm(text) === norm(href)) return true;

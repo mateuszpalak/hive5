@@ -20,13 +20,6 @@ import {
 import { lazyRecord } from '@/lib/i18n';
 import { libMessages } from './messages';
 
-/**
- * Search operators as chips (message search dialog and ⌘K). The parser lives in
- * `@hive/contracts` (chat-search.ts); this file turns typed operators into chips resolved against
- * the directory and the channel list, builds autocomplete suggestions and the query string of
- * `GET /api/chat/search`. Plain data in, plain data out; shared by the shell and the chat module.
- */
-
 export interface ChipDirectory {
   users: { id: Id; name: string; email: string; avatarUrl: string | null }[];
   agents: { id: Id; slug: string; name: string; avatar: string | null }[];
@@ -77,7 +70,6 @@ export function chipKey(c: SearchChip): string {
   }
 }
 
-/** "Author" + "Ala Smoke", "Contains" + "link" … */
 export function chipText(c: SearchChip): { prefix: string; value: string } {
   const prefix = CHIP_PREFIX[c.op];
   switch (c.op) {
@@ -95,7 +87,6 @@ export function chipAriaLabel(c: SearchChip): string {
   return `${t.prefix}: ${t.value}`;
 }
 
-/** The chip as operator text (copy / tooltip). */
 export function chipSyntax(c: SearchChip): string {
   switch (c.op) {
     case 'from':
@@ -113,14 +104,12 @@ export function chipSyntax(c: SearchChip): string {
 export function addChip(chips: readonly SearchChip[], chip: SearchChip): SearchChip[] {
   const key = chipKey(chip);
   if (chips.some((c) => chipKey(c) === key)) return [...chips];
-  // one date of each kind: a new `after:` replaces the old one
   const rest = isDateOperator(chip.op) ? chips.filter((c) => c.op !== chip.op) : chips;
   return [...rest, chip];
 }
 
 const isDirect = (kind: string) => kind === 'dm' || kind === 'group_dm';
 
-/** lowercase, no diacritics, letters/digits only: `Ala Smoke` ≈ `alasmoke` ≈ `ala.smoke` */
 export function normalizeHandle(s: string): string {
   return s
     .toLowerCase()
@@ -162,7 +151,6 @@ function people(ctx: ChipContext): Person[] {
       avatar: { name: u.name, src: u.avatarUrl, kind: 'user' },
     });
   }
-  // people first (the person searching, too), then agents
   return [...out.filter((p) => p.ref.kind === 'user'), ...out.filter((p) => p.ref.kind === 'agent')];
 }
 
@@ -206,12 +194,10 @@ function matchPlaces(ctx: ChipContext, value: string): { exact: Place[]; prefix:
   const v = normalizeHandle(value.replace(/^[@#]/, ''));
   const all = places(ctx).filter((p) => (dmOnly ? isDirect(p.channel.kind) : channelOnly ? !isDirect(p.channel.kind) : true) && !p.channel.archivedAt);
   if (!v) return { exact: [], prefix: all };
-  // DMs: prefer the 1:1 conversation over group DMs that contain the person
   const exact = all.filter((p) => (isDirect(p.channel.kind) ? p.channel.kind === 'dm' && p.handles.includes(v) : p.handles[0] === v));
   return { exact, prefix: all.filter((p) => p.handles.some((h) => h.startsWith(v))) };
 }
 
-/** A typed operator as a chip, or null when its value does not resolve (yet). */
 export function resolveToken(token: Pick<ChatSearchToken, 'op' | 'value'>, ctx: ChipContext): SearchChip | null {
   const { op, value } = token;
   if (op === 'has') {
@@ -236,10 +222,6 @@ export function resolveToken(token: Pick<ChatSearchToken, 'op' | 'value'>, ctx: 
   return hit ? placeChip(hit) : null;
 }
 
-/**
- * Moves every operator of `text` that resolves into chips; what does not resolve stays as typed
- * (shown as "unrecognized filter"). `keepActive` leaves the piece under the caret alone while typing.
- */
 export function absorbOperators(
   text: string,
   chips: readonly SearchChip[],
@@ -279,7 +261,6 @@ export interface OperatorHelp {
 }
 
 const { t: lt } = libMessages;
-/** operator rows of the autocomplete; label and hint are translated when read */
 export const OPERATOR_HELP: readonly OperatorHelp[] = [
   {
     op: 'from',
@@ -345,7 +326,6 @@ export const OPERATOR_HELP: readonly OperatorHelp[] = [
   },
 ];
 
-/** Suggestions for the piece under the caret (`from:@al`, `has:`, or `fr` → operators). */
 export function chipSuggestions(text: string, ctx: ChipContext, caret: number = text.length, limit = 8): { suggestions: ChipSuggestion[]; start: number; end: number } | null {
   const active = activeOperator(text, caret);
   if (!active) {
@@ -393,7 +373,6 @@ export function chipSuggestions(text: string, ctx: ChipContext, caret: number = 
   return { suggestions: out.slice(0, limit), start, end };
 }
 
-/** Text after picking a suggestion: the active piece is replaced (an operator stub, or removed for a chip). */
 export function applySuggestion(text: string, s: ChipSuggestion, range: { start: number; end: number }): string {
   const insert = s.type === 'operator' ? s.insert : '';
   const after = text.slice(range.end).replace(/^\s+/, '');
@@ -411,10 +390,6 @@ export interface ChatSearchQuery {
   before?: string;
 }
 
-/**
- * Chips + free text → query of `GET /api/chat/search`. Unresolved operators are dropped (they are
- * shown in the UI), so the server never filters by something the person cannot see.
- */
 export function chatSearchQuery(text: string, chips: readonly SearchChip[], now: Date = new Date()): ChatSearchQuery {
   const parsed = parseChatSearch(text);
   const q: ChatSearchQuery = { q: freeText(parsed) };

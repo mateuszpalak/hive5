@@ -87,7 +87,6 @@ describe('<Sidebar> (PLQ-493)', () => {
     const group = within(nav).getByRole('group', { name: 'Czat' });
     expect(within(group).getByRole('link', { name: 'ogólny' })).toBeTruthy();
     expect(within(group).getByRole('link', { name: 'Ola' })).toBeTruthy();
-    // the lists sit between the active row and the next section
     expect(chat.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(group.compareDocumentPosition(marketplace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

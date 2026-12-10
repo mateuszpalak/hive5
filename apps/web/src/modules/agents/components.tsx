@@ -8,7 +8,6 @@ import { agentsMessages } from './messages';
 type AvatarAgent = Pick<AgentDetails, 'name' | 'avatar' | 'status'> & { slug?: string; id?: Id };
 type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
-/** In lists: a still bee (+ status dot). `live` (the one avatar in focus) makes the plush bee follow its state (W2). */
 export function AgentAvatar({ agent, size = 'md', withStatus = false, live = false, runId }: { agent: AvatarAgent; size?: AvatarSize; withStatus?: boolean; live?: boolean; runId?: Id | null }) {
   if (live && agent.id) return <LiveAgentAvatar agent={agent} agentId={agent.id} size={size} withStatus={withStatus} runId={runId ?? null} />;
   return <Avatar name={agent.name} src={agent.avatar} slug={agent.slug ?? null} kind="agent" size={size} {...(withStatus ? { status: agent.status } : {})} />;
@@ -34,7 +33,6 @@ export function RunStatusBadge({ status }: { status: RunStatus }) {
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
-/** Chip list editor (traits). Enter or comma adds, Backspace removes the last one. */
 export function ChipsInput({ value, onChange, placeholder, max = 20, id }: { value: string[]; onChange: (v: string[]) => void; placeholder?: string; max?: number; id?: string }) {
   const add = (raw: string) => {
     const items = raw

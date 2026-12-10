@@ -8,14 +8,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { accountFromDevices } from '../providers.ts';
 
-/**
- * PLQ-576 (D60): the server keeps no provider login. Outside the transitional server mode "has an
- * account" comes from the person's own devices (`device.providers`, HIVE5-CORE §10.9), sign-in on the
- * server is refused, limits come only from device runs and say which device they came from. Stored
- * server logins are never deleted on their own: "Remove server login" (the person, or an admin for
- * every member). With `HIVE_LEGACY_SERVER_RUNTIME=1` today's server login keeps working.
- */
-
 class FakeDevice {
   ws!: WebSocket;
   readonly base: string;
@@ -129,7 +121,7 @@ describe('without the transitional server mode (default)', () => {
   const serverLoginDir = (userId: Id) => join(t.config.dataDir, 'users', userId, 'claude');
 
   it('no device: not connected, and the server login is neither offered nor asked', async () => {
-    fakeState().connected = true; // the server-side plugin would say "connected": it is not asked
+    fakeState().connected = true;
     const s = await status(ala);
     expect(s).toMatchObject({ connected: false, source: 'devices', devices: [], serverLogin: { stored: false, allowed: false } });
     expect(s.error).toBeUndefined();
@@ -147,12 +139,11 @@ describe('without the transitional server mode (default)', () => {
   it('reads no limits from a server login: only what device runs pushed', async () => {
     const limits = await api<{ limits: ProviderLimits }>('GET', '/api/agents/providers/claude/limits?force=1', ala.token);
     expect(limits.status).toBe(200);
-    expect(limits.body.limits.windows).toEqual([]); // the fake plugin would read 37 %
+    expect(limits.body.limits.windows).toEqual([]);
   });
 
   it('"has an account" comes from the device report (feature provider_status)', async () => {
     const { fake, id } = await device(ala, 'Ala laptop', ['seq', 'resume', 'provider_status']);
-    // connected, not reported yet: counted (the device checks its own login when a run starts)
     expect((await status(ala)).devices).toEqual([expect.objectContaining({ deviceId: id, name: 'Ala laptop', online: true, loggedIn: null })]);
     expect((await status(ala)).connected).toBe(true);
 
@@ -168,10 +159,8 @@ describe('without the transitional server mode (default)', () => {
     expect(s).toMatchObject({ connected: true, account: { email: 'ala@example.com', plan: 'max' }, source: 'devices' });
     expect(s.devices![0]).toMatchObject({ loggedIn: true, checkedAt: expect.any(String) });
 
-    // the report is the device owner's: Bob sees nothing of Ala's device
     expect(await status(bob)).toMatchObject({ connected: false, devices: [] });
 
-    // offline, the last report stays
     await fake.close();
     await waitFor(async () => (await status(ala)).devices?.[0]?.online === false);
     expect((await status(ala)).connected).toBe(true);
@@ -192,12 +181,10 @@ describe('without the transitional server mode (default)', () => {
     const [run] = await t.db<{ id: Id }[]>`
       INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, provider, runner)
       VALUES (${agent.body.agent.id}, ${orgId}, ${ala.user.id}, 'x', 'claude', ${`device:${dev!.id}`}) RETURNING id`;
-    // whatever the device claims as the origin is replaced
     await providers.recordLimits(ala.user.id, 'claude', { ...window5h(41), origin: { kind: 'server' } }, { runId: run!.id });
     const limits = await api<{ limits: ProviderLimits }>('GET', '/api/agents/providers/claude/limits', ala.token);
     expect(limits.body.limits).toMatchObject({ windows: [{ id: 'five_hour', usedPercent: 41 }], origin: { kind: 'device', deviceId: dev!.id, deviceName: 'Ala laptop' } });
     expect((await providers.latestLimits([ala.user.id], 'claude')).get(ala.user.id)?.origin).toMatchObject({ kind: 'device', deviceName: 'Ala laptop' });
-    // the dashboard's "My limits" shows the same reading, never a server CLI read
     const dash = await api<{ limits: ProviderLimits | null }>('GET', '/api/dashboard', ala.token);
     expect(dash.body.limits).toMatchObject({ windows: [{ usedPercent: 41 }], origin: { kind: 'device', deviceName: 'Ala laptop' } });
     expect((await api<{ limits: ProviderLimits | null }>('GET', '/api/dashboard', bob.token)).body.limits).toBeNull();
@@ -224,7 +211,6 @@ describe('without the transitional server mode (default)', () => {
     const fiveHour = (l: ProviderLimits | undefined) => l?.windows.find((w) => w.id === 'five_hour')?.usedPercent;
     const scoped = async (scope: { runId?: Id; deviceId?: Id }) => fiveHour((await providers.latestLimits([ala.user.id], 'claude', scope)).get(ala.user.id));
 
-    // a reading stored before PLQ-619 (account unknown) is used until a keyed one replaces it
     await t.db`DELETE FROM provider_limit_snapshots WHERE user_id = ${ala.user.id}`;
     await t.db`INSERT INTO provider_limit_snapshots (user_id, provider, account_key, limits, source) VALUES (${ala.user.id}, 'claude', '', ${t.db.json(window5h(50) as never)}, 'push')`;
     expect(await scoped({ deviceId: home.id })).toBe(50);
@@ -234,26 +220,20 @@ describe('without the transitional server mode (default)', () => {
     const homeRun = await runOn(home.id);
     await providers.recordLimits(ala.user.id, 'claude', { ...window5h(12), windows: [] }, { runId: homeRun });
 
-    // the work account is exhausted, the home account is not: each run sees its own account
     expect(await scoped({ runId: workRun })).toBe(97);
-    expect(await scoped({ runId: homeRun })).toBeUndefined(); // home pushed no window; work's 97 % is not borrowed
+    expect(await scoped({ runId: homeRun })).toBeUndefined();
     await providers.recordLimits(ala.user.id, 'claude', window5h(12), { runId: homeRun });
     expect(await scoped({ runId: homeRun })).toBe(12);
     expect(await scoped({ deviceId: home.id })).toBe(12);
-    // another device on the same account (email case ignored) shares the reading
     expect(await scoped({ deviceId: sameAsWork.id })).toBe(97);
-    // the legacy reading is gone once a keyed one exists
     expect((await t.db`SELECT 1 FROM provider_limit_snapshots WHERE user_id = ${ala.user.id} AND account_key = ''`).length).toBe(0);
     const keys = await t.db<{ accountKey: string }[]>`SELECT account_key FROM provider_limit_snapshots WHERE user_id = ${ala.user.id} ORDER BY account_key`;
     expect(keys.map((k) => k.accountKey)).toEqual(['email:ala@home.example', 'email:ala@work.example']);
-    // without a scope: the freshest reading of any of the person's accounts
     expect(fiveHour((await providers.latestLimits([ala.user.id], 'claude')).get(ala.user.id))).toBe(12);
-    // PLQ-620: the AI accounts panel reads one device's account
     const viaRoute = async (who: AuthTokenResponse, deviceId: string) =>
       fiveHour((await api<{ limits: ProviderLimits }>('GET', `/api/agents/providers/claude/limits?deviceId=${deviceId}`, who.token)).body.limits);
     expect(await viaRoute(ala, work.id)).toBe(97);
     expect(await viaRoute(ala, home.id)).toBe(12);
-    // Ala's device read by Bob is none of Bob's accounts: nothing of Ala's leaks
     expect(await viaRoute(bob, work.id)).toBeUndefined();
     expect((await api('GET', '/api/agents/providers/claude/limits?deviceId=not-a-uuid', ala.token)).status).toBe(400);
     await Promise.all([work.fake.close(), home.fake.close(), sameAsWork.fake.close()]);
@@ -263,7 +243,6 @@ describe('without the transitional server mode (default)', () => {
     await mkdir(serverLoginDir(ala.user.id), { recursive: true });
     await writeFile(join(serverLoginDir(ala.user.id), '.credentials.json'), '{"fake":true}');
     expect((await status(ala)).serverLogin).toEqual({ stored: true, allowed: false });
-    // reading the status never deletes it
     expect(existsSync(serverLoginDir(ala.user.id))).toBe(true);
 
     const before = fakeState().loggedOut.length;
@@ -271,7 +250,6 @@ describe('without the transitional server mode (default)', () => {
     expect(removed.status).toBe(200);
     expect(removed.body).toMatchObject({ removed: true, status: { serverLogin: { stored: false } } });
     expect(existsSync(serverLoginDir(ala.user.id))).toBe(false);
-    // outside the transitional mode the server does not run the provider to sign out
     expect(fakeState().loggedOut.length).toBe(before);
 
     const again = await api<{ removed: boolean }>('DELETE', '/api/agents/providers/claude/server-login', ala.token);
@@ -281,7 +259,6 @@ describe('without the transitional server mode (default)', () => {
   it('admins see and remove the server logins of every member', async () => {
     await mkdir(serverLoginDir(bob.user.id), { recursive: true });
     await writeFile(join(serverLoginDir(bob.user.id), '.credentials.json'), '{"fake":true}');
-    // Ala signed in first (the org's owner); Bob joined it as a member
     expect((await t.identity.listOrgs(bob.user.id)).map((o) => o.id)).toEqual([orgId]);
     const admin = ala;
 
@@ -333,7 +310,6 @@ describe('with the transitional server mode (HIVE_LEGACY_SERVER_RUNTIME=1)', () 
     const limits = await api<{ limits: ProviderLimits }>('GET', '/api/agents/providers/claude/limits?force=1', ala.token);
     expect(limits.body.limits).toMatchObject({ windows: [{ id: 'five_hour', usedPercent: 37 }], origin: { kind: 'server' } });
 
-    // the old "Sign out" route removes the server login (the plugin signs out first)
     const out = await api<{ status: { connected: boolean } }>('POST', '/api/agents/providers/claude/logout', ala.token);
     expect(out.body.status.connected).toBe(false);
     expect(fakeState().loggedOut).toContain(ala.user.id);

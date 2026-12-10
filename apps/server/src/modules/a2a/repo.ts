@@ -4,7 +4,6 @@ import type { Queryable } from '../../sdk.ts';
 import type { AdvertisedSkill } from './card.ts';
 import type { Encrypted } from './secrets.ts';
 
-/** Stored form of `RemoteAgent.auth` (secret encrypted, never leaves the server). */
 export type StoredAuth = { kind: 'none' } | { kind: 'bearer'; secret?: Encrypted } | { kind: 'api_key'; headerName: string; secret?: Encrypted };
 
 interface RemoteAgentRow {
@@ -14,7 +13,6 @@ interface RemoteAgentRow {
   name: string;
   cardUrl: string;
   card: A2AAgentCardSummary | null;
-  /** read as text: the camel transform of the db client would rewrite jsonb keys */
   cardRawJson: string | null;
   auth: StoredAuth;
   enabled: boolean;
@@ -27,7 +25,6 @@ interface RemoteAgentRow {
 }
 
 export interface StoredRemoteAgent extends RemoteAgent {
-  /** v1.0 card JSON as normalised by the SDK (clients are built from it) */
   cardRaw: JsonObject | null;
   storedAuth: StoredAuth;
 }
@@ -45,10 +42,6 @@ export function publicAuth(auth: StoredAuth): RemoteAgentAuth {
 
 const cardRawSchema: z.ZodType<JsonObject> = z.record(z.string(), z.json());
 
-/**
- * The stored v1.0 card (jsonb read as text). Anything that is not a JSON object reads as "no
- * fetched card": sending is then refused with "refresh the card" instead of failing later.
- */
 export function parseStoredCardRaw(text: string | null): JsonObject | null {
   if (!text) return null;
   try {
@@ -80,7 +73,6 @@ function toRemoteAgent(row: RemoteAgentRow): StoredRemoteAgent {
   };
 }
 
-/** Strip server-only fields before a remote agent leaves the module (API, events, service). */
 export function toPublic(agent: StoredRemoteAgent): RemoteAgent {
   const { cardRaw: _raw, storedAuth: _auth, ...rest } = agent;
   return rest;
@@ -206,7 +198,6 @@ export async function listRemoteTasks(db: Queryable, filter: { remoteAgentId: Id
     ORDER BY created_at DESC LIMIT ${Math.min(filter.limit ?? 20, 100)}`;
 }
 
-/** Latest remote task started from a chat thread (to continue the remote conversation). */
 export async function lastThreadTask(db: Queryable, remoteAgentId: Id, threadId: Id): Promise<RemoteAgentTask | null> {
   const [row] = await db<RemoteAgentTask[]>`
     SELECT * FROM a2a_remote_tasks
@@ -215,11 +206,6 @@ export async function lastThreadTask(db: Queryable, remoteAgentId: Id, threadId:
   return row ?? null;
 }
 
-/**
- * Tasks left running by a server restart (single Hive5 server: nothing runs at boot). Remote
- * tasks become `unknown` (the peer may still finish them); served tasks become `failed`, also in
- * their stored A2A JSON so `tasks/get` reports it.
- */
 export async function markInterruptedTasks(db: Queryable): Promise<{ remote: number; served: number }> {
   const remote = await db`
     UPDATE a2a_remote_tasks SET state = 'unknown', error = 'Interrupted by a Hive5 server restart'

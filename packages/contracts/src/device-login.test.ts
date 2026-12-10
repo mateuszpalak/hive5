@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isDeviceProviderLoginUrl, normalizeDeviceLoginCode, runnerClientMessageSchema } from './index.ts';
 
-/** PLQ-589 (D64 f1 4a): the sign-in URL a device hands out and the code the person pastes back. */
 describe('device provider login', () => {
   it('opens only https pages of Claude, without credentials', () => {
     for (const ok of [

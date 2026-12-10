@@ -6,7 +6,6 @@ import { chatAttachmentMessages } from './messages';
 
 const { t: tr } = chatAttachmentMessages;
 
-/** Save a file: browser download (cookie) or the system browser with a signed link (desktop). */
 export async function downloadAttachment(a: Attachment): Promise<void> {
   try {
     if (platform.isNative) {
@@ -26,7 +25,6 @@ export async function downloadAttachment(a: Attachment): Promise<void> {
   }
 }
 
-/** Open a file in a new tab / the system browser (PDF, text, full-size image). */
 export async function openAttachment(a: Attachment): Promise<void> {
   try {
     if (platform.isNative) {
@@ -40,10 +38,6 @@ export async function openAttachment(a: Attachment): Promise<void> {
   }
 }
 
-/**
- * The bytes of a file already shared in a conversation, as a `File` the composer uploads again
- * ("Attach, From Files"): a sent attachment belongs to its message, so the new message gets a copy.
- */
 export async function fetchAttachmentFile(a: Pick<Attachment, 'url' | 'name' | 'mimeType'>, signal?: AbortSignal): Promise<File> {
   const token = platform.token();
   const res = await fetch(apiUrl(a.url), { headers: token ? { authorization: `Bearer ${token}` } : {}, credentials: platform.isNative ? 'omit' : 'include', ...(signal ? { signal } : {}) });

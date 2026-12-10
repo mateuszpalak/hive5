@@ -10,11 +10,8 @@ import { profileMessages } from './profile.messages';
 
 const { t: tr } = profileMessages;
 
-/** PLAN §15.1 p.8. Token use and cost: per agent (per day, per run) and per run (per turn). */
-
 const triggerLabel = (k: string | null | undefined): string | null => (k && k in RUN_TRIGGER_LABEL ? RUN_TRIGGER_LABEL[k as RunTriggerKind] : null);
 
-/** One bar per UTC day; height by cost (tokens when there is no cost data). */
 export function DailyBars({ days }: { days: { day: string; totals: UsageTotals }[] }) {
   const byCost = days.some((d) => d.totals.costUsd > 0);
   const value = (t: UsageTotals) => (byCost ? t.costUsd : totalTokens(t));
@@ -35,7 +32,6 @@ export function DailyBars({ days }: { days: { day: string; totals: UsageTotals }
   );
 }
 
-/** one quiet stat row: the label muted on the left, the value on the right in tabular numerals */
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-h-10 items-center gap-3 px-4 py-2 text-sm">
@@ -45,10 +41,6 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/**
- * PLQ-414: the agent is shared, the caller pays: whose Claude limit the turns used, per person
- * (owner and admins; everyone else sees only their own usage).
- */
 export function PerPersonUsage({ people }: { people: { userId: string; name: string; totals: UsageTotals }[] }) {
   const byCost = people.some((p) => p.totals.costUsd > 0);
   const value = (t: UsageTotals) => (byCost ? t.costUsd : totalTokens(t));
@@ -74,7 +66,6 @@ export function PerPersonUsage({ people }: { people: { userId: string; name: str
   );
 }
 
-/** Agent page: usage of the last N days (owner and admins; `agent.usage30d` is null for others), a flat section (D69). */
 export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
   const [days, setDays] = useState(30);
   const visible = agent.usage30d !== null && agent.usage30d !== undefined;
@@ -97,7 +88,6 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
         <Spinner />
       ) : (
         <>
-          {/* quiet stat rows: the label on the left, the number on the right in tabular numerals */}
           <div data-list-group className="overflow-hidden rounded-xl bg-fill">
             <dl className="divide-y divide-border-faint">
               <Stat label={tr('usage.costLabel')} value={formatCost(report.totals.costUsd, report.totals.costPartial)} />
@@ -137,7 +127,6 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
   );
 }
 
-/** Run page: totals and the per-turn breakdown (hidden when the viewer may not see the cost). */
 export function RunUsageSummary({ runId }: { runId: string }) {
   const usage = useRunUsage(runId);
   const [open, setOpen] = useState(false);

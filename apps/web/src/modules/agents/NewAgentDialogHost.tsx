@@ -3,7 +3,6 @@ import { closeNewAgent, useNewAgentRequest } from './team-templates';
 
 const NewAgentDialog = lazy(() => import('./NewAgentDialog').then((m) => ({ default: m.NewAgentDialog })));
 
-/** Mounted once in the shell: the "New agent" dialog, opened from anywhere with `openNewAgent()`. */
 export function NewAgentDialogHost() {
   const request = useNewAgentRequest();
   if (!request) return null;

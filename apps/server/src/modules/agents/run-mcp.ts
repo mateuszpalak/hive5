@@ -8,27 +8,12 @@ import type { ModuleContext } from '../../sdk.ts';
 import { hmac, randomToken } from '../../sdk.ts';
 import { deleteExpiredRunTokens, expireRunTokens, insertRunToken, runIdForToken } from './runtime-repo.ts';
 
-/**
- * Run-scoped MCP (docs/HIVE5-CORE.md §11.4): `POST /mcp/run` with `Authorization: Bearer hive_run_…`
- * serves exactly the tools of one agent run (Hive5 tools + the agent's app tools) with the acting
- * user's rights. Used by agent sessions outside this process: hive5-core sessions on the server and
- * device runners. Stateless streamable HTTP (JSON responses), like the knowledge module's `/mcp`.
- */
-
 export const RUN_MCP_PATH = '/mcp/run';
-/** tokens stay valid this long after the run finished (late tool results) */
 export const RUN_TOKEN_GRACE_SECONDS = 15 * 60;
-/** hard upper bound of a run token's life */
 const RUN_TOKEN_TTL_MS = 7 * 24 * 3600_000;
-/**
- * Tools that wait for a person (PLQ-432). Their calls are answered as an SSE stream with a comment
- * line every KEEPALIVE_MS: HTTP clients (Node's fetch: 300 s headers / body timeouts, proxies) would
- * otherwise drop a JSON response that only arrives once someone decides.
- */
 export const LONG_RUNNING_TOOLS: ReadonlySet<string> = new Set(['request_decision', 'request_approval']);
 export const KEEPALIVE_MS = 20_000;
 
-/** Is this JSON-RPC body (or batch) a call of a tool that waits for a person? */
 export function callsLongRunningTool(body: unknown): boolean {
   const messages: unknown[] = Array.isArray(body) ? body : [body];
   return messages.some((m) => {
@@ -66,7 +51,6 @@ export class RunTokens {
     return runIdForToken(this.#ctx.db, this.#hash(token));
   }
 
-  /** the run finished: its tokens expire after the grace period */
   async finish(runId: Id): Promise<void> {
     await expireRunTokens(this.#ctx.db, runId, RUN_TOKEN_GRACE_SECONDS);
   }
@@ -76,7 +60,6 @@ export class RunTokens {
   }
 }
 
-/** Absolute URL of /mcp/run for sessions on this machine (hive5-core) and for devices (public URL). */
 export function runMcpUrls(ctx: ModuleContext): { local: string; public: string } {
   const local = ctx.config.moduleEnv['HIVE5_CORE_MCP_URL'] || `http://127.0.0.1:${ctx.config.port}${RUN_MCP_PATH}`;
   return { local, public: `${ctx.config.baseUrl.replace(/\/+$/, '')}${RUN_MCP_PATH}` };
@@ -86,7 +69,6 @@ function toText(result: ToolResult): string {
   return typeof result.content === 'string' ? result.content : JSON.stringify(result.content, null, 2);
 }
 
-/** MCP server exposing one run's tools (exported for tests). */
 export function buildRunMcpServer(set: RunToolSet, signal: AbortSignal): McpServer {
   const server = new McpServer({ name: 'hive', version: '1.0.0' }, { instructions: 'Hive5 tools: organization knowledge, memory, tasks, team chat and approvals.' });
   for (const def of set.tools) {
@@ -120,7 +102,6 @@ function rpcError(reply: FastifyReply, status: number, message: string, code = -
   return reply.status(status).send({ jsonrpc: '2.0', error: { code, message }, id: null });
 }
 
-/** Register POST /mcp/run. `toolsFor` returns null when the run is not active anymore. */
 export function registerRunMcp(ctx: ModuleContext, deps: { tokens: RunTokens; toolsFor: (runId: Id) => Promise<RunToolSet | null> }): void {
   ctx.rootApp.post(RUN_MCP_PATH, { config: { rateLimit: { max: 1200, timeWindow: '1 minute' } } }, async (req, reply) => {
     const token = bearer(req);
@@ -138,7 +119,6 @@ export function registerRunMcp(ctx: ModuleContext, deps: { tokens: RunTokens; to
     const keepalive = streaming
       ? setInterval(() => {
           const res = reply.raw;
-          // an SSE comment between events: ignored by every SSE parser, keeps the connection busy
           if (res.headersSent && !res.writableEnded) res.write(': keepalive\n\n');
         }, KEEPALIVE_MS)
       : null;

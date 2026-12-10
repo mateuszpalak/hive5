@@ -1,7 +1,3 @@
-//! Headless device pairing (`hive5-core pair`, docs/HIVE5-CORE.md §10.2): device-code flow
-//! against `/api/runners/pairings`, or (PLQ-506) a one-time pairing token an admin minted,
-//! redeemed at `/api/runners/pairing-tokens/redeem` without anybody at the screen.
-
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -34,17 +30,12 @@ pub fn os_name() -> String {
     }
 }
 
-/// The server refused the one-time pairing token (unknown, used, expired or revoked): exit code 4.
 #[derive(Debug, thiserror::Error)]
 #[error("the server rejected the pairing token (invalid, expired or already used): create a new one")]
 pub struct TokenRejected;
 
-/// Prefix of one-time runner pairing tokens (contracts `RUNNER_PAIRING_TOKEN_PREFIX`).
 pub const PAIRING_TOKEN_PREFIX: &str = "hive_rpt_";
 
-/// Pair with a one-time pairing token (PLQ-506): one request, no person needed. The token goes
-/// only in the `Authorization` header. Stores the device token and enables the runner like
-/// [`pair`]. Returns the device id.
 pub async fn redeem(paths: &Paths, server: &str, name: &str, pairing_token: &str) -> anyhow::Result<String> {
     let base = server.trim().trim_end_matches('/').to_string();
     let pairing_token = pairing_token.trim();
@@ -84,13 +75,10 @@ fn store_pairing(paths: &Paths, base: &str, token: &str, device_id: &str, name: 
     Ok(())
 }
 
-/// What `pair` prints (PLQ-586): the "Approve in Hive5" link and the code to type on the approve
-/// screen. Neither is a secret: approving needs a signed-in person, and the device becomes theirs.
 pub fn approve_prompt(verification_url: &str, user_code: &str) -> String {
     format!("Approve in Hive5: {verification_url}\n  Open the link signed in to Hive5, check the name and address, and type this code: {user_code}\n")
 }
 
-/// Run the pairing flow; stores the token and enables the runner. Returns the device id.
 pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<String> {
     let base = server.trim().trim_end_matches('/').to_string();
     let client = http_client()?;

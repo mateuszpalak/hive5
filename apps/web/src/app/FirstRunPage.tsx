@@ -11,19 +11,10 @@ import { Logo } from './Logo';
 
 type Step = 'choice' | FirstRunPath;
 
-/**
- * Native apps only: choose the Hive5 server before signing in (PLQ-527, D50): connect to an
- * existing one, run one on this computer (desktop, Docker) or set one up on a VPS.
- *
- * Every path ends in `onDone` once the server URL is saved; the caller reloads the page (the
- * desktop webview's CSP is built per load from the saved server, PLQ-420). The sign-in page that
- * follows creates the first admin when the server still needs one, else it signs in.
- */
 export function FirstRunPage({ onDone, onCancel, initial, pollMs = 3000 }: { onDone: () => void; onCancel?: () => void; initial?: string; pollMs?: number }) {
   const { t } = firstRunMessages.useT();
   const [step, setStep] = useState<Step>('choice');
   const [url, setUrl] = useState(initial || DEFAULT_SERVER_URL);
-  // PLQ-477: an invite link (hive5://join?server=…) fills in the team's server
   useEffect(
     () =>
       platform.onJoinLink((joined) => {
@@ -32,8 +23,6 @@ export function FirstRunPage({ onDone, onCancel, initial, pollMs = 3000 }: { onD
       }),
     [],
   );
-  // PLQ-583 (D64): the installer's hive5://setup link fills in the server; the sign-in page after
-  // connecting finds the token for that server (only for that server: an edited address asks again)
   useEffect(
     () =>
       platform.onSetupLink((link) => {

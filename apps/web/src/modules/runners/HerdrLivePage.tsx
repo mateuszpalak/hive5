@@ -21,26 +21,18 @@ function safeDecode(s: string): string {
   }
 }
 
-/** the herdr command that opens the session in a terminal (the way to answer without Hive5) */
 export function attachCommand(s: Pick<LocalSession, 'workspace' | 'herdrSession' | 'paneId'>): string {
-  // servers older than PLQ-543 send only `herdrSession`
   const session = (s.workspace as string | undefined) ?? s.herdrSession ?? 'default';
   if (session === 'hc') return `hc attach ${s.paneId}`;
   if (session.startsWith('hc-')) return `HC_SESSION=${session.slice(3)} hc attach ${s.paneId}`;
   return `herdr ${session === 'default' ? '' : `--session ${session} `}agent attach ${s.paneId}`;
 }
 
-/**
- * /herdr/<device>/<session> (PLQ-470): one herdr session of my own device: live, with
- * "Take control". Servers or devices without the live relay keep today's preview.
- */
 export function HerdrLivePage() {
   const { deviceId, sessionId: raw } = useParams({ strict: false }) as { deviceId: string; sessionId: string };
-  // the router decodes path params; a link pasted with an encoded id is decoded once more
   const sessionId = raw.includes('%') ? safeDecode(raw) : raw;
   const devices = useLocalSessions();
   const serverLive = useServerCapability('herdr-live') !== false;
-  // D46: herdr is an experimental feature, off by default
   const features = useFeatures();
   if (features.isLoading || devices.isLoading) return <FullPageSpinner />;
   if (!isFeatureOn(features.features, PREVIEW_FEATURE_IDS.herdr)) return <HerdrOff />;
@@ -87,12 +79,10 @@ export function HerdrLivePage() {
   );
 }
 
-/** the experimental herdr feature is off: no session, no request to the device */
 function HerdrOff() {
   return <ExperimentOff title={t('off.title')} hint={t('off.hint')} openExperimental={t('off.open')} openDevices={t('off.devices')} />;
 }
 
-/** the read-only preview (pane text every 5 s) for an older server or hive5-core */
 function Preview({ device, session, reason }: { device: DeviceLocalSessions; session: LocalSession; reason: 'server' | 'device' }) {
   const screen = useQuery({
     queryKey: ['runners', 'local-sessions', 'screen', device.deviceId, session.id],

@@ -33,12 +33,6 @@ import { FULL_CAPABILITIES, type RunCapabilities } from './policy.ts';
 import { channelInProject, channelOutsideProject, createOutsideProject, taskOutsideProject, type RunProjectRef } from './tool-project.ts';
 import type { AgentDetails } from './types.ts';
 
-/**
- * Hive5 tools given to every agent run (served in-process as the "hive" MCP server by the provider).
- * Other modules are reached lazily through ctx.services; a missing module yields a tool error
- * instead of failing the run.
- */
-
 export interface HiveToolsContext {
   services: ServiceRegistry;
   agent: Pick<AgentDetails, 'id' | 'name' | 'orgId' | 'knowledgeScope'>;
@@ -47,35 +41,15 @@ export interface HiveToolsContext {
   runId: Id;
   context: AgentRunContext;
   requestApproval(input: { title: string; detail: string }): Promise<ApprovalOutcome>;
-  /** v3 (PLAN §15.1 p.3b): what the run's provenance allows (default: everything, v2) */
   capabilities?: RunCapabilities;
-  /** F11 `set_status`: store the agent's status line for this run (absent = tool unavailable) */
   setStatusLine?(input: { emoji: string | null; text: string; expiresAt: string | null }): Promise<AgentStatusLine | null>;
-  /**
-   * U5 `list_open_questions`: questions agents asked a person (`person`: user id, e-mail or name;
-   * absent = the person the run works for), filtered to what the acting user may read.
-   */
   listOpenQuestions?(person: string | null): Promise<{ person: { id: Id; name: string } | null; questions: OpenQuestion[] }>;
-  /**
-   * PLQ-561 (D57): the run's decision mode (default `ask`). In `decide_and_report`
-   * `request_decision` and `ask_choices` don't wait: the agent's recommended option is recorded
-   * (`recordDecision`) and returned at once; an `irreversible` choice still waits for a person.
-   */
   decisionMode?: DecisionMode;
-  /** PLQ-561: record an agent decision of this run (absent: the mode is unavailable, the tools ask) */
   recordDecision?(decision: AgentDecisionInput): Promise<AgentDecision>;
-  /**
-   * PLQ-614 (D66 e2): the run's project (`agent_runs.project_id`); the task tools and
-   * `post_message` stay inside it. Absent or null: the run has no project, no boundary.
-   */
   runProject?(): Promise<RunProjectRef | null>;
-  /** PLQ-641 (D86): optional modules turned off in the run's org; their tools are not given */
   modulesOff?: readonly string[];
 }
 
-/** PLQ-641 (D86): tools that belong to an optional module (left out while it is off in the org) */
-// PLQ-640: while `knowledge` is off the run gets no knowledge base or code index tools; memory
-// (`remember` / `recall`) is the agent's, not the knowledge base, and stays (D10, D16)
 const TOOL_MODULE: Readonly<Record<string, string>> = {
   workflow_gate_decide: 'workflows',
   search_knowledge: 'knowledge',
@@ -85,7 +59,6 @@ const TOOL_MODULE: Readonly<Record<string, string>> = {
   read_code: 'knowledge',
 };
 
-/** PLQ-561 (D57): what the agent hands over when it decides on its own (agent output: bounded data) */
 interface DecideInput {
   source: AgentDecisionSource;
   question: string;
@@ -97,7 +70,6 @@ interface DecideInput {
 const DECIDE_RULES =
   'In this run you decide on your own ("Decide and report"): give 2-6 options, mark exactly one as recommended, and give a reason. The recommended option is recorded, returned at once and reported to people, who may change it later; continue the work with it. If the choice cannot be undone (deleting data, sending something outside, spending money), set impact "irreversible": then the question waits for a person as usual.';
 
-/** Check and record an agent decision; the tool result the agent gets (the chosen option) or an error to fix the call. */
 async function decideAndReport(record: (d: AgentDecisionInput) => Promise<AgentDecision>, input: DecideInput): Promise<ToolResult> {
   const { options } = input;
   const recommended = options.flatMap((o, i) => (o.recommended ? [i] : []));
@@ -148,7 +120,6 @@ const NO_PERSONAL_MEMORY = 'This run has no access to the personal memory or pri
 
 const KNOWLEDGE_TYPES = ['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact'] as const;
 const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const satisfies readonly TaskPriority[];
-/** a repository reference that is an id (PLQ-454): it names its own project */
 const UUID_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ok = (value: unknown): ToolResult => ({ content: JSON.parse(JSON.stringify(value ?? null)) as never });
@@ -162,7 +133,6 @@ function docSummary(doc: KnowledgeDoc) {
   return { id: doc.id, title: doc.title, type: doc.type, scope: doc.scope.kind, tags: doc.tags, version: doc.version, updatedAt: doc.updatedAt };
 }
 
-/** Can this agent (acting for the user) read the document? Used when knowledge has no access-checked read. */
 export function canAgentRead(doc: KnowledgeDoc, orgId: Id, agentId: Id, actingUserId: Id): boolean {
   if (doc.scope.orgId !== orgId) return false;
   if (doc.scope.kind === 'user') return doc.scope.userId === actingUserId;
@@ -170,11 +140,6 @@ export function canAgentRead(doc: KnowledgeDoc, orgId: Id, agentId: Id, actingUs
   return true;
 }
 
-/**
- * PLQ-610: is the run in a private conversation (DM / group DM)? When the channel cannot be
- * checked (no chat module, channel gone) it counts as private: an agent memory then waits for the
- * person instead of reaching the team (safe default).
- */
 async function isPrivateConversation(c: HiveToolsContext): Promise<boolean> {
   const channelId = c.context.channelId;
   if (!channelId) return false;
@@ -186,16 +151,12 @@ async function isPrivateConversation(c: HiveToolsContext): Promise<boolean> {
 export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const agentActor: Actor = { kind: 'agent', id: c.agent.id };
   const caps = c.capabilities ?? FULL_CAPABILITIES;
-  /** knowledge scopes the run may touch */
-  // the `agent` knowledge scope stays owner-only (PLQ-414): it was never shared with callers
   const allowedScopes = (['org', 'project', 'user', 'agent'] as const).filter((k) => (k === 'user' ? caps.personalMemory : k === 'agent' ? caps.agentPrivateMemory : true));
   const scopeRefusal = (kind: 'org' | 'project' | 'user' | 'agent'): string | null =>
     kind === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : kind === 'agent' && !caps.agentPrivateMemory ? NO_AGENT_MEMORY : null;
-  /** remember / recall about=agent: the shared agent memory (PLQ-414) */
   const memoryRefusal = (about: 'user' | 'agent'): string | null => (about === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : about === 'agent' && !caps.agentMemory ? NO_AGENT_MEMORY : null);
   const docAllowed = (doc: KnowledgeDoc): boolean => scopeRefusal(doc.scope.kind as 'org') === null;
   const defaultProjectId = c.context.projectId ?? (c.agent.knowledgeScope.kind === 'project' ? c.agent.knowledgeScope.projectId : undefined);
-  /** PLQ-640 (D86): a module switch may change during a run: the tool re-checks it when called */
   const moduleOff = async (id: string): Promise<boolean> =>
     (
       await c.services
@@ -203,7 +164,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         ?.offIds(c.orgId)
         .catch((): string[] => [])
     )?.includes(id) ?? false;
-  /** PLQ-614: the project the run works in (null = none: the task and chat tools are not limited) */
   const runProject = async (): Promise<RunProjectRef | null> => (c.runProject ? await c.runProject() : null);
 
   const scopeFor = (kind: 'org' | 'project' | 'user' | 'agent', projectId?: Id): KnowledgeScope | string => {
@@ -221,7 +181,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }
   };
 
-  // PLQ-561 (D57): in "Decide and report" the agent's own questions decide instead of waiting
   const recordDecision = c.recordDecision;
   const decide = c.decisionMode === 'decide_and_report' && Boolean(recordDecision);
   const decideFields = decide
@@ -316,7 +275,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge?.searchCode) return unavailable('knowledge');
         if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
-        // a repository id names its project itself; slugs and GitHub names are read in the current project
         const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
         let res;
         try {
@@ -429,7 +387,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       name: 'remember',
       description:
         'Remember a lasting fact: about the user you act for (about=user, e.g. preferences), or your own conclusion for the future (about=agent: the shared agent memory, visible to the whole team that talks to you). In a private conversation (DM / group DM) an about=agent memory is only a suggestion: the person you talk to decides whether the team sees it, keeps it personal or drops it.',
-      // internal memory only: no external side effects, so it never needs an approval
       readOnly: true,
       inputSchema: z.object({
         content: z.string().min(1).max(4000),
@@ -442,7 +399,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const refused = memoryRefusal(input.about);
         if (refused) return fail(refused);
         const owner = input.about === 'user' ? { kind: 'user' as const, id: c.actingUserId } : { kind: 'agent' as const, id: c.agent.id };
-        // PLQ-610 (D66, amends D10): from a private conversation the shared memory waits for the person who asked
         const pending = owner.kind === 'agent' && (await isPrivateConversation(c));
         const item = await knowledge.remember({
           orgId: c.orgId,
@@ -477,7 +433,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (input.about !== 'agent' && caps.personalMemory) owners.push({ kind: 'user', id: c.actingUserId });
         if (input.about !== 'user' && caps.agentMemory) owners.push({ kind: 'agent', id: c.agent.id });
         if (owners.length === 0) return fail(input.about === 'agent' ? NO_AGENT_MEMORY : NO_PERSONAL_MEMORY);
-        // someone other than the owner reads only the memories shared with the team (PLQ-414)
         const sharedOnly = !caps.agentPrivateMemory;
         const items = (
           await Promise.all(
@@ -488,7 +443,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
                 limit: input.limit,
                 ...(input.query ? { query: input.query } : {}),
                 ...(owner.kind === 'agent' && sharedOnly ? { sharedOnly } : {}),
-                // PLQ-610: the current project ranks first (no filter)
                 ...(defaultProjectId ? { projectId: defaultProjectId } : {}),
               }),
             ),
@@ -535,7 +489,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           {
             orgId: c.orgId,
             projectId,
-            // PLQ-459 (D36): a task an agent creates while answering in a channel lands on the channel's default board
             ...(c.context.channelId ? { channelId: c.context.channelId } : {}),
             title: input.title,
             description: input.description,
@@ -597,14 +550,12 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (!chat) return unavailable('chat');
         const channelId = input.channelId ?? c.context.channelId;
         if (!channelId) return fail('No channel; give channelId.');
-        // PLAN §15.1 p.3b: without the owner's authority only this conversation and public channels
         if (!caps.postAnywhere && channelId !== c.context.channelId) {
           const channel = await chat.getChannel(channelId).catch(() => null);
           if (!channel || channel.kind !== 'public' || channel.orgId !== c.orgId) {
             return fail('This run can write only in the conversation the request comes from and in public channels; it was started by a webhook, an event or someone other than the owner.');
           }
         }
-        // PLQ-614 (D66 e2): a project run writes only in its own conversation and in channels of its project or without one
         if (channelId !== c.context.channelId) {
           const project = await runProject();
           if (project) {
@@ -614,13 +565,11 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           }
         }
         const threadId = input.threadId ?? (input.channelId ? undefined : c.context.threadId);
-        // PLQ-407: replying into the conversation of the run keeps its DM tab
         const conversationId = !input.channelId || input.channelId === c.context.channelId ? c.context['conversationId'] : undefined;
         const message = await chat.postMessage({
           channelId,
           author: agentActor,
           body: input.body,
-          // the agent may only post where the person it works for may post
           orgId: c.orgId,
           onBehalfOf: c.actingUserId,
           ...(threadId ? { threadId } : {}),
@@ -633,7 +582,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     defineTool({
       name: 'request_approval',
       description: 'Ask a person (the person you act for) for approval, a decision or information and wait for the answer. Use it before risky steps or when you need a decision.',
-      // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
         title: z.string().min(1).max(300).describe('a short question / what should be approved'),
@@ -649,7 +597,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       name: 'propose_instructions_change',
       description:
         'Propose a change to your own instructions (e.g. after a correction from a person or when you see a missing rule). Give the FULL new text of the instructions and a short rationale. Nothing changes right away: the agent owner sees the differences and accepts, edits or rejects the proposal. A new proposal replaces an earlier one that is not decided yet.',
-      // only a proposal: a person decides; never needs a tool approval itself
       readOnly: true,
       inputSchema: z.object({
         instructions: z.string().min(1).max(50_000).describe('the full new text of the instructions (markdown); keep what should stay unchanged'),
@@ -675,7 +622,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       description: decide
         ? `Choose between a few clear options (2-6, letters A-F) and keep working. ${DECIDE_RULES} Only with impact "irreversible" a choice card goes to the person in this conversation and you end the turn as usual.`
         : 'Ask the person in this conversation a question with ready answers (a choice card A-F, max 6 options, optionally "Other answer…"). Use it when you need a decision between a few clear options, instead of a numbered list in the text. After the call end the turn and do not repeat the options in the reply: the choice comes as an ordinary message from that person and starts you again.',
-      // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
         question: z.string().min(1).max(500).describe('the question, briefly'),
@@ -736,7 +682,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       description: decide
         ? `Decide a question you cannot go on without and keep working. ${DECIDE_RULES} Returns {status: "decided", decided_by: "agent", key, choice, reason, decision_id}. With impact "irreversible" the question goes to a person as a choice card and this call WAITS for the answer (default 30m, max 24h): {status: "answered", choice, key, …} or {status: "timed_out"} / {status: "cancelled"}. A decision never replaces a required approval (gates, tool permissions).`
         : 'Ask a person for a decision and WAIT for the answer (this call blocks until the answer or until the time runs out). The question goes as a choice card to this conversation (without a conversation: to a direct message with the person you work for), to the Notice Island and to the Inbox, with a waiting sound. Returns {status: "answered", choice, key, text, answered_by, answered_at} or {status: "timed_out"} / {status: "cancelled"}. Without options the question is Yes / No. Use it when you cannot go on without this decision; when you can end the turn and wait for a message, use ask_choices. A person decision does not replace a required approval (gates, tool permissions).',
-      // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
         question: z.string().trim().min(1).max(500).describe('the question, briefly'),
@@ -794,13 +739,11 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         }
         const final = await decisions.wait(requested.id, { timeoutMs: seconds * 1000 + 1000, ...(call?.signal ? { signal: call.signal } : {}) });
         if (final.status === 'pending') {
-          // the run is going away (cancelled / stopped): the card stops taking answers
           await decisions.cancel(final.id).catch(() => undefined);
           return fail('Waiting for the decision was stopped; the run was stopped.');
         }
         const outcome = decisionOutcome(final);
         if (outcome.status !== 'timed_out') return ok(outcome);
-        // PLQ-561: nobody answered; whatever the agent does next must leave a trace in the transcript
         const recommended = input.options.findIndex((o) => o.recommended);
         return ok({
           ...outcome,
@@ -826,7 +769,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const ownRun = typeof fromContext === 'string' ? fromContext : undefined;
         const runId = input.runId ?? ownRun;
         if (!runId) return fail('No workflow run; give runId.');
-        // only the gate of the workflow run the agent works in; other gates need the owner's authority
         if (runId !== ownRun && !caps.ownerAuthority) return fail('You can record an opinion only on a gate of the workflow run you work in.');
         const run = await workflows.getRun(runId).catch(() => null);
         if (!run || run.orgId !== c.orgId) return fail('Workflow run not found.');
@@ -853,7 +795,6 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         name: 'set_status',
         description:
           'Set your short status visible to the whole team next to your name (e.g. the emoji "🔍" and the text "Reviewing PR #42"). Without expiresInMinutes the status disappears by itself when you finish this run; with expiresInMinutes it stays until then. Empty text and no emoji clear the status. Do not put private details from the conversation in the status; the whole organization sees it.',
-        // only the agent's own status: no external side effects
         readOnly: true,
         inputSchema: z.object({
           text: z.string().trim().max(MAX_AGENT_STATUS_TEXT).describe(`what you are doing, briefly (max ${MAX_AGENT_STATUS_TEXT} characters); empty = clear the status`),

@@ -48,12 +48,6 @@ import { DASHBOARD_CONTENT } from './layout';
 
 const { t: tr } = dashboardMessages;
 
-/**
- * Inbox (PLAN §15.1 p.9): one list for mentions, threads, decisions, agent activity, reminders
- * and drafts; every item is answered in place in the details panel. j/k move, r replies, e marks
- * as done. Behind the preview feature `inbox`.
- */
-
 const inboxKey = (orgId: string, filter: InboxFilter, projectId: string | null) => ['dashboard', orgId, 'inbox', filter, projectId ?? ''] as const;
 
 type StatePatch = {
@@ -72,7 +66,6 @@ function useInboxState() {
         ...patch,
       }),
     onMutate: ({ items, patch }) => {
-      // optimistic: read flag updates in place, done / snoozed items leave the list
       const ids = new Set(items.map((i) => i.id));
       qc.setQueriesData<{ pages: InboxResponse[]; pageParams: unknown[] }>({ queryKey: ['dashboard', org.id, 'inbox'] }, (data) =>
         data
@@ -94,20 +87,13 @@ function useInboxState() {
   });
 }
 
-/**
- * The project comes only from the app's context (top bar). "Project" narrows the list to that
- * project's own items and is offered only while a project is chosen there.
- */
-/** `lead`: shown above the list in the scrolling area (the onboarding bar, the add-device card) */
 export function InboxView({ lead }: { lead?: ReactNode } = {}) {
   const { t } = dashboardMessages.useT();
   const { org, project } = useSession();
   const projectId = project?.id ?? null;
   const qc = useQueryClient();
-  // a link (notification, dashboard counter) may open a filter and an item: `?filter=&item=`
   const [linked] = useState(() => (typeof window === 'undefined' ? { filter: null, item: null } : inboxLinkParams(window.location.search)));
   const [filterChoice, setFilter] = useState<InboxFilter>(linked.filter ?? 'all');
-  // "Project" without a project in the context falls back to "All" (e.g. after switching to all projects)
   const filter: InboxFilter = filterChoice === 'project' && !projectId ? 'all' : filterChoice;
   const [selectedId, setSelectedId] = useState<string | null>(linked.item);
   const [detailOpen, setDetailOpen] = useState(linked.item !== null);
@@ -133,9 +119,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
   const counts = first?.counts ?? {};
   const selected = items.find((i) => i.id === selectedId) ?? null;
 
-  // keep a selection on wide screens; drop it when the item left the list
   useEffect(() => {
-    // not before the list is loaded: a linked item (`?item=`) would be dropped
     if (!query.data) return;
     if (selectedId && !items.some((i) => i.id === selectedId)) setSelectedId(items[0]?.id ?? null);
     else if (!selectedId && items.length && window.matchMedia?.('(min-width: 1024px)').matches) setSelectedId(items[0]!.id);
@@ -217,7 +201,6 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
         filters={
           <Tabs
             variant="pill"
-            // from sm the pills wrap; on a phone the toolbar's filter row scrolls them on one line
             className="max-w-full min-w-0 flex-wrap gap-y-1.5 max-sm:overflow-visible"
             value={filter}
             onChange={(f) => {
@@ -234,7 +217,6 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
         }
         actions={
           <>
-            {/* an icon on a phone (the label stays its name), so the filter pills keep the line */}
             <Button variant="ghost" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()} title={t('inbox.markAllRead')}>
               <span className="max-sm:sr-only">{t('inbox.markAllRead')}</span>
             </Button>
@@ -244,9 +226,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
           </>
         }
       />
-      {/* a size container: on wide screens the detail pane sticks and scrolls within its height (`cqh`) */}
       <div className="min-h-0 flex-1 overflow-y-auto [container-type:size]">
-        {/* the same column as the Overview, so the lead cards sit at the same width and position */}
         <div className={DASHBOARD_CONTENT}>
           {lead}
 
@@ -255,16 +235,12 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
               <Spinner />
             </div>
           ) : query.error ? (
-            // D15: an error is text with its red icon, in the list's own faint well
             <ListEmpty icon={<ShieldAlert className="text-danger" />} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>}>
               <span className="block font-medium text-fg">{t('inbox.loadFailed')}</span>
               <span className="block break-words">{(query.error as Error).message}</span>
             </ListEmpty>
           ) : (
-            // like an issue tracker's inbox: the grouped list on the left, the flat detail pane on the right (lg+);
-            // on a phone the list, then the detail as its own full view
             <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              {/* a grouped list (D69): one faint well, hairlines between rows; a listbox for j / k selection */}
               <section ref={listRef} aria-label={t('inbox.list')} className={cn('min-w-0 space-y-2 self-start', detailOpen && selected ? 'hidden lg:block' : '')}>
                 {items.length === 0 ? (
                   <ListEmpty icon={<CheckCheck />}>{t('inbox.emptyTitle')}</ListEmpty>
@@ -284,7 +260,6 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
                 )}
                 {first && first.unavailable.length > 0 && <p className="px-4 text-xs text-muted">{t('inbox.unavailable', { list: first.unavailable.join(', ') })}</p>}
               </section>
-              {/* flat on the content plane (no box): a hairline parts it from the list on wide screens */}
               <section
                 aria-label={t('inbox.details')}
                 className={cn(
@@ -335,8 +310,6 @@ const KIND_ICON: Record<InboxItem['kind'], React.ReactNode> = {
 function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boolean; onSelect: () => void }) {
   const { t } = dashboardMessages.useT();
   return (
-    // a `ListRow` look (D69: 48 px, the 32 px quiet icon tile, title, one muted line, trailing meta) on a
-    // listbox option, so j / k selection and `aria-selected` stay; a state is a chip (D15), never a tint
     <li role="option" aria-selected={selected} data-item-id={item.id}>
       <button
         type="button"
@@ -358,7 +331,6 @@ function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boo
                 {t('inbox.needsDecision')}
               </Badge>
             )}
-            {/* PLQ-617 (D67 e1): a "Wait for me" run: a neutral chip, not "needs a decision" */}
             {item.ref?.['waiting'] === '1' && (
               <Badge tone="neutral" className="shrink-0" data-testid="inbox-waiting">
                 <Hourglass aria-hidden />
@@ -376,7 +348,6 @@ function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boo
         </span>
         <span className="flex shrink-0 items-center gap-2 text-xs text-muted tabular-nums">
           <time dateTime={item.at}>{relativeTime(item.at)}</time>
-          {/* a fixed slot, so the times line up whether the row is read or not */}
           <span className="grid size-2 place-items-center">{item.unread && <span className="size-2 rounded-full bg-accent" aria-label={t('inbox.unread')} />}</span>
         </span>
       </button>
@@ -485,8 +456,6 @@ export function InboxDetail({
   });
 
   return (
-    // flat sections on the content plane (no box): the header (back on a phone, chips, title, actions)
-    // over a hairline, then the content; on a phone the header stays on top while the content scrolls
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-col gap-3 border-b border-border-faint pb-4 max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:-mx-4 max-lg:bg-bg max-lg:px-4 max-lg:pt-2 sm:max-lg:-mx-6 sm:max-lg:px-6">
         <div className="flex items-start gap-2">
@@ -542,9 +511,7 @@ export function InboxDetail({
         {item.reply.kind === 'message' ? (
           <Conversation item={item} channelId={item.reply.channelId} threadId={item.reply.threadId} replyRef={replyRef} />
         ) : (
-          // the decision: its text, then the quiet card a module puts in the slot, then the actions
           <div className="min-h-0 flex-1 space-y-4 py-4 text-sm lg:overflow-y-auto">
-            {/* PLQ-561 (D57): the agents module lists the flow's decisions: keep or change each one */}
             {agentDecisions && <ModuleSlot name="dashboard.decision" props={{ decision: agentDecisions, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id] }) }} />}
             {agentDecisions || (decision && DECIDED_IN_SLOT.has(decision.kind)) ? null : item.preview ? (
               <p className="whitespace-pre-wrap break-words">{item.preview}</p>
@@ -552,7 +519,6 @@ export function InboxDetail({
               <p className="text-muted">{t('inbox.noDetails')}</p>
             )}
             {decision && decision.kind === 'tool_approval' && <RiskChips risk={riskFromRef(decision.ref)} />}
-            {/* modules add the content of their decisions here (e.g. the diff of agent instructions) */}
             {decision && <ModuleSlot name="dashboard.decision" props={{ decision, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id] }) }} />}
             {decision && (
               <div className="flex flex-wrap gap-2">
@@ -614,9 +580,6 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
     if (m?.channelId === channelId) void qc.invalidateQueries({ queryKey: key });
   });
   const endRef = useRef<HTMLDivElement | null>(null);
-  // Block body on purpose: Chromium's scrollIntoView returns a Promise, and an effect must never
-  // On wide screens the conversation scrolls in its own box: scroll only that box, so the page and
-  // the list keep their place. On a phone the page scrolls (the detail header stays on top).
   useEffect(() => {
     const end = endRef.current;
     const box = end?.closest<HTMLElement>('[data-inbox-scroll]');
@@ -642,7 +605,6 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
     <div className="flex min-h-0 flex-1 flex-col">
       <ol data-inbox-scroll className="min-h-0 flex-1 space-y-3 py-4 lg:overflow-y-auto" aria-label={t('inbox.conversation')}>
         {data.messages.map((m) => (
-          // the message the item points at: the neutral selected fill, never a honey tint (D15)
           <li key={m.id} aria-current={m.id === item.messageId || undefined} className={cn('text-sm', m.id === item.messageId && 'rounded-lg bg-selected px-3 py-2')}>
             <p className="text-xs text-muted">
               <span className="font-medium text-fg">{m.author.name}</span> · {relativeTime(m.createdAt)}
@@ -707,7 +669,6 @@ export function ReplyComposer({
     },
     [channelId, threadId, qc, org.id],
   );
-  // flush the draft when leaving the conversation
   const latest = useRef(body);
   latest.current = body;
   useEffect(
@@ -766,7 +727,6 @@ export function ReplyComposer({
             timer.current = setTimeout(() => saveDraft(text), DRAFT_DEBOUNCE_MS);
           }}
           onKeyDown={(e) => {
-            // same as the chat composer: Enter sends, Shift+Enter adds a new line
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();

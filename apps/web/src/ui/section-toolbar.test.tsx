@@ -29,7 +29,6 @@ describe('SectionToolbar', () => {
     expect(box.getAttribute('title')).toBe('Name or role');
     expect(screen.getByText('filters')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New group' })).toBeTruthy();
-    // no clear button while the field is empty
     expect(screen.queryByRole('button', { name: 'Wyczyść wyszukiwanie' })).toBeNull();
   });
 
@@ -65,7 +64,6 @@ describe('SectionToolbar', () => {
     function Filters({ value = 'all' }: { value?: string }) {
       return <SectionToolbar filters={<Tabs variant="pill" value={value} onChange={() => {}} items={items} />} actions={<button type="button">Mark all read</button>} />;
     }
-    /** jsdom has no layout: a 200 px wide box over 600 px of pills, each 100 px wide */
     function fakeLayout(box: HTMLElement) {
       Object.defineProperty(box, 'clientWidth', { configurable: true, value: 200 });
       Object.defineProperty(box, 'scrollWidth', { configurable: true, value: 600 });
@@ -83,11 +81,9 @@ describe('SectionToolbar', () => {
       const { container } = render(<Filters />);
       const cls = scrollBox(container).className;
       for (const c of ['flex-wrap', 'max-sm:flex-nowrap', 'max-sm:overflow-x-auto', 'max-sm:[&>*]:shrink-0']) expect(cls.split(' ')).toContain(c);
-      // the row (not the page) scrolls: no sideways scroll from sm up
       expect(cls).not.toMatch(/(^| )overflow-x-auto/);
       const row = container.querySelector<HTMLElement>('[data-filter-row]')!;
       expect(row.className).toContain('max-sm:basis-40');
-      // every filter stays reachable: all pills are rendered, the tablist keeps its semantics
       expect(screen.getAllByRole('tab')).toHaveLength(items.length);
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('all');
     });
@@ -116,7 +112,6 @@ describe('SectionToolbar', () => {
       const box = scrollBox(container);
       fakeLayout(box);
       rerender(<Filters value="reminders" />);
-      // "reminders" is the 6th pill (500-600 px): its right edge ends 32 px clear of the fade
       expect(box.scrollLeft).toBe(600 - 200 + 32);
       rerender(<Filters value="all" />);
       expect(box.scrollLeft).toBe(0);
@@ -133,13 +128,11 @@ describe('SectionToolbar', () => {
         />
       );
     }
-    /** the prototype in the DOM's chain that defines `key` (it differs between DOM implementations) */
     function owner(key: string): HTMLElement {
       let proto: object | null = HTMLElement.prototype;
       while (proto && !Object.prototype.hasOwnProperty.call(proto, key)) proto = Object.getPrototypeOf(proto) as object | null;
       return (proto ?? HTMLElement.prototype) as HTMLElement;
     }
-    /** the same 200 px box over six 100 px selects; layout is stubbed on the prototype, so it holds from the first render */
     function stubSelectLayout() {
       const box = { clientWidth: 200, scrollWidth: 600 };
       const scrollEl = () => document.querySelector<HTMLElement>('[data-filter-scroll]')!;
@@ -162,15 +155,11 @@ describe('SectionToolbar', () => {
       try {
         const { container, rerender } = render(<Selects active={['due']} />);
         const box = scrollBox(container);
-        // "due" is the 5th select (400-500 px) and active from the start
         expect(box.scrollLeft).toBe(500 - 200 + 32);
-        // "assignee" turns active as well: the one that just changed wins, back at the start
         rerender(<Selects active={['assignee', 'due']} />);
         expect(box.scrollLeft).toBe(0);
-        // "board" (the last one) joins: scrolled to the end
         rerender(<Selects active={['assignee', 'due', 'board']} />);
         expect(box.scrollLeft).toBe(600 - 200 + 32);
-        // no change in what is active: the row stays where the person left it
         box.scrollLeft = 100;
         rerender(<Selects active={['assignee', 'due', 'board']} />);
         expect(box.scrollLeft).toBe(100);

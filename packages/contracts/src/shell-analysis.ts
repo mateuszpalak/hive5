@@ -1,36 +1,14 @@
-/**
- * PLQ-434: a tolerant reading of a shell command for the stop rules. Unlike `parseShellWords`
- * (permission-rules.ts), which refuses anything but a simple command, this reads *everything* a
- * shell would run: lists and pipelines (`;`, `&&`, `||`, `|`, `&`, newlines), subshells and
- * groups, command / process substitution, here-documents, `bash -c "…"`, `eval`, `ssh host "…"`,
- * wrappers (`sudo`, `env`, `nohup`, `timeout`, `xargs`, `find -exec`, `bundle exec`, `npx`, …),
- * variable assignments made earlier in the same call, brace expansion, ANSI-C quoting and
- * `git -c alias.x=…` / `git config alias.x …` aliases.
- *
- * The result is a flat list of every command found (nested ones included). It is used to decide
- * "stop and ask a person", so when in doubt it errs on the side of finding more: unknown variables
- * stay as literal `$NAME` text, a program name that cannot be known is flagged `dynamic`, and input
- * that is too large or nested too deep is reported as `opaque`.
- */
-
 export interface ShellCommand {
-  /** words after unwrapping wrappers (`sudo`, `env`, `nohup`, …); quotes resolved */
   readonly argv: readonly string[];
-  /** variables in effect: assignments before the command, `env X=…`, and assignments / exports made earlier in the call */
   readonly env: Readonly<Record<string, string>>;
-  /** the program name came from an expansion that cannot be resolved (`$X`, `$(…)`) */
   readonly dynamic: boolean;
-  /** the commands before this one in its pipeline (`curl … | tee x | sh` → curl, tee for `sh`) */
   readonly pipeFrom: readonly ShellCommand[];
-  /** here-document / here-string body fed to the command */
   readonly stdin: string | null;
-  /** commands run inside its words' substitutions (`$(…)`, backticks, `<(…)`), at any depth */
   readonly subs: readonly ShellCommand[];
 }
 
 export interface ShellAnalysis {
   readonly commands: readonly ShellCommand[];
-  /** too long, too deeply nested or too many commands to read completely */
   readonly opaque: boolean;
 }
 
@@ -58,7 +36,6 @@ type Tok = { t: 'word'; word: Word } | { t: 'op'; op: Op } | { t: 'redir'; op: s
 const OP_START = new Set([';', '&', '|', '(', ')', '<', '>']);
 const BLANK = new Set([' ', '\t', '\r', '\n']);
 
-/** index of the `)` closing a `(` whose content starts at `from` (quotes and escapes skipped) */
 function findClose(src: string, from: number): number {
   let depth = 1;
   let j = from;
@@ -101,7 +78,6 @@ function findBacktick(src: string, from: number): number {
 
 const ANSI_SIMPLE: Record<string, string> = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' };
 
-/** `$'…'` starting at the quote; returns the decoded text and the index after the closing quote */
 function readAnsiC(src: string, quote: number): { text: string; end: number } {
   let out = '';
   let j = quote + 1;
@@ -145,7 +121,6 @@ class WordBuilder {
   }
 }
 
-/** `$…` at `i` (the dollar sign); returns the index after it */
 function readDollar(src: string, i: number, w: WordBuilder, quoted: boolean): number {
   const n = src[i + 1];
   if (n === '(') {
@@ -387,7 +362,6 @@ function child(scope: Scope): Scope {
   return { vars: new Map(scope.vars), gitAliases: new Map(scope.gitAliases), depth: scope.depth + 1, out: scope.out, state: scope.state };
 }
 
-/** Run the analysis of nested source (a substitution, `bash -c`, `eval`, …); returns the commands it found. */
 function nested(src: string, scope: Scope, pipeIn: readonly ShellCommand[] = []): ShellCommand[] {
   const before = scope.out.length;
   analyzeInto(src, child(scope), pipeIn);
@@ -400,7 +374,6 @@ function braceExpand(text: string): string[] {
   return m[2]!.split(',').map((alt) => `${m[1]}${alt}${m[3]}`);
 }
 
-/** Expand a word into fields; substitutions are analysed into `subs`. */
 function expandWord(word: Word, scope: Scope, subs: ShellCommand[], split: boolean): Field[] {
   const only = word.pieces.length === 1 ? word.pieces[0] : undefined;
   if (only && only.k === 'lit' && !only.quoted && split) return braceExpand(only.text).map((value) => ({ value, dynamic: false }));
@@ -435,7 +408,6 @@ function expandWord(word: Word, scope: Scope, subs: ShellCommand[], split: boole
     } else {
       const inner = nested(p.src, scope);
       subs.push(...inner);
-      // `$(echo git push -f)`: the printed text is known
       const printed = inner.length === 1 && !inner[0]!.dynamic ? printedText(inner[0]) : null;
       if (printed !== null) add(printed.replace(/\n+$/, ''), !p.quoted, false);
       else add('$(…)', false, true);
@@ -449,7 +421,6 @@ function baseName(program: string): string {
   return (program.split('/').at(-1) ?? program).toLowerCase().replace(/\.exe$/, '');
 }
 
-/** index of the first non-option argument from `start` (`--` ends options) */
 function skipOptions(argv: readonly string[], start: number, withValue: ReadonlySet<string> = new Set()): number {
   let i = start;
   while (i < argv.length) {
@@ -546,7 +517,6 @@ function shellScriptOf(argv: readonly string[]): { inline: string | null; readsS
   return { inline: null, readsStdin: i >= argv.length };
 }
 
-/** echo / printf feeding a shell through a pipe: the text it prints */
 function printedText(cmd: ShellCommand | undefined): string | null {
   if (!cmd) return null;
   const p = baseName(cmd.argv[0] ?? '');
@@ -556,11 +526,6 @@ function printedText(cmd: ShellCommand | undefined): string | null {
   return null;
 }
 
-/**
- * Remove wrappers that run another command with the same arguments (`sudo`, `env`, `nohup`, …),
- * expand git aliases and analyse the code that interpreters (`bash -c`, `eval`, `ssh host …`,
- * `watch`, `find -exec`) will run. Returns the command that remains.
- */
 function unwrap(argvIn: string[], dynIn: boolean, envIn: Record<string, string>, scope: Scope, extra: ShellCommand[]): { argv: string[]; dynamic: boolean; env: Record<string, string> } {
   let argv = argvIn;
   let dynamic = dynIn;
@@ -811,10 +776,8 @@ function unwrap(argvIn: string[], dynIn: boolean, envIn: Record<string, string>,
   return { argv, dynamic, env };
 }
 
-/** global git options that take a separate value */
 const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path']);
 
-/** `git -c alias.p='push -f' p` and aliases set earlier with `git config alias.p …` */
 function expandGitAlias(argv: string[], scope: Scope, runNested: (src: string) => void): string[] {
   const local = new Map(scope.gitAliases);
   let i = 1;
@@ -968,14 +931,12 @@ function analyzeInto(src: string, scope: Scope, pipeIn: readonly ShellCommand[])
   parseList(lex(src), 0, scope, false, pipeIn);
 }
 
-/** Every command a shell would run for `command` (see the file comment). */
 export function analyzeShellCommand(command: string): ShellAnalysis {
   const scope: Scope = { vars: new Map(), gitAliases: new Map(), depth: 0, out: [], state: { opaque: false } };
   analyzeInto(command, scope, []);
   return { commands: scope.out, opaque: scope.state.opaque };
 }
 
-/** Plain words of a stop-rule pattern, or null when it uses shell syntax (operators, quotes are fine). */
 export function patternWords(pattern: string): string[] | null {
   const toks = lex(pattern);
   const words: string[] = [];

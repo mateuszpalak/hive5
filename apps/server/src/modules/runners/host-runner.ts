@@ -13,22 +13,6 @@ import {
 import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type ModuleContext, type Queryable } from '../../sdk.ts';
 import type { PairingTokensRepo, TokenBox } from './pairing.ts';
 
-/**
- * PLQ-590 (D64 2b, extends D48): the host runner `server.sh` installs at install time, unpaired.
- *
- *   POST /api/runners/host/poll    runner: Authorization: Bearer hive_host_… → unclaimed | claimed (pairing token once)
- *   GET  /api/runners/host         admin: HostRunnerInfo (only the server's first org sees it)
- *   POST /api/runners/host/claim   the first admin: one click, once, audited → the host becomes their own device
- *   POST /api/runners/host/remove  the first admin: the runner stops at its next poll (audited)
- *
- * The host secret stays on the host (the runner's state, 0600); the server knows only its SHA-256
- * (`HIVE_HOST_RUNNER_SECRET_HASH`). An unclaimed host runner has no device, so it gets no runs.
- * Claiming mints an ordinary one-time pairing token (D48) for the claimant with `useAsMyDevice`;
- * the runner picks it up on its next poll and redeems it like `runner.sh --token-stdin` would, so
- * the device, its owner and the audit trail are the ones of any other pairing.
- */
-
-/** the runner counts as connected while it asked within this window (three poll intervals) */
 const ONLINE_WINDOW_MS = 3 * HOST_RUNNER_POLL_INTERVAL_S * 1000;
 
 interface ClaimRow {
@@ -42,7 +26,6 @@ interface ClaimRow {
   name: string | null;
   os: string | null;
   runnerVersion: string | null;
-  // the claim's pairing token (LEFT JOIN runner_pairing_tokens)
   tokenUsedAt: IsoDate | null;
   tokenExpiresAt: IsoDate | null;
   tokenRevokedAt: IsoDate | null;
@@ -63,7 +46,6 @@ class HostClaimsRepo {
     return row ?? null;
   }
 
-  /** exactly one claim or removal wins */
   async insert(input: {
     secretHash: string;
     orgId: Id;
@@ -82,7 +64,6 @@ class HostClaimsRepo {
     return rows.length === 1;
   }
 
-  /** a claim whose pairing token was never redeemed in time: back to unclaimed */
   async dropLapsed(secretHash: string): Promise<boolean> {
     const rows = await this.#db`
       DELETE FROM runner_host_claims c USING runner_pairing_tokens t
@@ -92,7 +73,6 @@ class HostClaimsRepo {
     return rows.length === 1;
   }
 
-  /** hand the pairing token out once: claimed → delivered, sealed token wiped */
   async deliver(secretHash: string): Promise<string | null> {
     const [row] = await this.#db<{ tokenEnc: string | null }[]>`
       UPDATE runner_host_claims c SET status = 'delivered', token_enc = NULL
@@ -101,7 +81,6 @@ class HostClaimsRepo {
     return row?.tokenEnc ?? null;
   }
 
-  /** claimed but not paired yet → removed (the claim's token is revoked by the caller) */
   async removeUnpaired(secretHash: string, userId: Id): Promise<boolean> {
     const rows = await this.#db`
       UPDATE runner_host_claims c SET status = 'removed', token_enc = NULL, decided_by = ${userId}, decided_at = now()
@@ -111,10 +90,6 @@ class HostClaimsRepo {
     return rows.length === 1;
   }
 
-  /**
-   * The server's first admin: an owner or admin (not disabled) of the oldest org, the earliest
-   * account first. On a fresh install that is the account created with the setup token (D50).
-   */
   async firstAdmin(): Promise<{ orgId: Id; userId: Id } | null> {
     const [row] = await this.#db<{ orgId: Id; userId: Id }[]>`
       SELECT m.org_id, m.user_id FROM org_members m
@@ -125,7 +100,6 @@ class HostClaimsRepo {
   }
 }
 
-/** `HIVE_HOST_RUNNER_SECRET_HASH`: 64 hex characters, or null (no host runner was set up) */
 export function hostSecretHash(raw: string | undefined): string | null {
   const v = (raw ?? '').trim().toLowerCase();
   return /^[0-9a-f]{64}$/.test(v) ? v : null;
@@ -147,7 +121,6 @@ export function registerHostRunner(
   const claims = new HostClaimsRepo(ctx.db);
   const admin = { preHandler: ctx.auth.requireOrgRole('admin') };
 
-  // what the unclaimed runner said last (in memory: it asks every few seconds)
   let seen: { at: number; name: string; os: string; runnerVersion: string | null } | null = null;
   const online = () => seen !== null && Date.now() - seen.at < ONLINE_WINDOW_MS;
 
@@ -188,8 +161,6 @@ export function registerHostRunner(
     return secretHash;
   }
 
-  // No session: the host secret is the credential (Authorization header only). Unknown secret:
-  // 401; removed or already paired: 410, and the runner stops asking.
   ctx.app.post('/host/poll', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<HostRunnerPollResponse> => {
     const header = req.headers.authorization ?? '';
     const presented = /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i, '').trim() : '';
@@ -207,7 +178,6 @@ export function registerHostRunner(
       const sealed = await claims.deliver(hash);
       if (sealed) return { status: 'claimed', pairingToken: deps.box.open(sealed) };
     }
-    // no claim yet, or the token is on its way (delivered, not redeemed yet)
     return { status: 'unclaimed', intervalSeconds: HOST_RUNNER_POLL_INTERVAL_S };
   });
 
@@ -272,11 +242,9 @@ export function registerHostRunner(
         runnerVersion: seen?.runnerVersion ?? null,
       });
     } else if (row.status !== 'removed' && !row.tokenUsedAt) {
-      // claimed, not paired yet: the token must not pair it any more
       removed = await claims.removeUnpaired(hash, user.id);
       if (removed && row.pairingTokenId) await deps.pairingTokens.revoke(row.pairingTokenId, row.orgId);
     } else {
-      // removed already, or a device now: that one is revoked in Settings → Devices
       removed = false;
     }
     if (!removed) throw conflict(sm('hostRunnerNotAvailable'));

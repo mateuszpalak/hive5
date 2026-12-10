@@ -56,7 +56,6 @@ describe('approving a device-code pairing (PLQ-586)', () => {
     expect(details.textContent).toContain('203.0.113.7');
     expect(details.textContent).toContain('hive5-core/0.9.0');
     expect(screen.getByText('Check before approving')).toBeTruthy();
-    // the code is not shown; approving needs the one the machine prints
     expect(screen.queryByText('KQ7M-4XPD')).toBeNull();
     const approve = screen.getByRole('button', { name: 'Pair with my account' }) as HTMLButtonElement;
     expect(approve.disabled).toBe(true);
@@ -65,8 +64,6 @@ describe('approving a device-code pairing (PLQ-586)', () => {
     fireEvent.change(screen.getByLabelText('Retype the code shown on the device'), { target: { value: 'kq7m4xpd' } });
     expect(approve.disabled).toBe(false);
     fireEvent.click(approve);
-    // the device becomes the approver's own, but not their "My device" target unless they tick it:
-    // someone could have talked them into typing this code (PLQ-580)
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: false }));
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith({ id: 'dev-1', name: 'vps-1' }));

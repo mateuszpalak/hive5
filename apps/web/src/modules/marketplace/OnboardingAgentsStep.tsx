@@ -7,7 +7,6 @@ import { cn, Spinner, toast } from '@/ui';
 import { useInstall, useItems } from './api';
 import { ItemIcon } from './components';
 
-/** D76: how many agents the onboarding offers to add at once. */
 export const ONBOARDING_MAX_AGENTS = 3;
 
 const messages = defineMessages(
@@ -28,32 +27,20 @@ const messages = defineMessages(
   },
 );
 
-/** Toggle `slug` in the picked list, never past the limit. */
 export function togglePick(picked: readonly string[], slug: string, max = ONBOARDING_MAX_AGENTS): string[] {
   if (picked.includes(slug)) return picked.filter((s) => s !== slug);
   return picked.length >= max ? [...picked] : [...picked, slug];
 }
 
-/**
- * The agent templates the step offers: installable ones the team has no agent from yet. PLQ-629: an agent
- * made from the template in the "New agent" dialog does not install the marketplace package, so `installed`
- * alone offered it again and installing it made a second copy (`code-reviewer-2`).
- */
 export function offeredTemplates(items: readonly CatalogItemView[], agents: readonly Pick<AgentDetails, 'slug' | 'sourceSlug'>[]): CatalogItemView[] {
   const taken = new Set(agents.flatMap((a) => [a.slug, a.sourceSlug ?? '']));
   return items.filter((i) => i.kind === 'agent' && !i.installed && i.installable && !taken.has(i.slug));
 }
 
-/**
- * D76: the onboarding's "Hire your first agents" step (slot `onboarding.agents`): the agent templates
- * of the catalog as plush bee cards; pick up to three and they are installed for the org (D74: members
- * install too). Installed ones are left out.
- */
 export function OnboardingAgentsStep({ formId, onStatus, next }: OnboardingStepSlotProps) {
   const { t } = messages.useT();
   const { org } = useSession();
   const items = useItems('agent');
-  // same cache key as the agents module's list, so a created agent shows up here too
   const agents = useQuery({ queryKey: ['agents', 'list', org.id], queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents });
   const install = useInstall();
   const [picked, setPicked] = useState<string[]>([]);

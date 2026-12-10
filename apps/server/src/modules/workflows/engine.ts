@@ -35,22 +35,17 @@ import { restrictRunView } from './participants.ts';
 import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
-/** step states that wait for something (an executor, a person), not settled yet */
 const OPEN_STEP = new Set<string>(['running', 'blocked', 'needs_review']);
-/** agent run states in which the run may still finish (e.g. on a device / Hive5 Core session) */
 const LIVE_AGENT_RUN = new Set<string>(['pending', 'running', 'blocked', 'waiting_for_runner', 'queued']);
-/** max attempts of a node inside loops (protects against endless reject → redo cycles) */
 export const DEFAULT_MAX_ITERATIONS = 20;
 const LOG_FLUSH_MS = 600;
 
-/** PLQ-561 (D57): why a start by hand may not switch "Decide and report" on */
 const LONG_FLOW_REFUSALS: Record<LongFlowRefusal, ReturnType<typeof sm>> = {
   api_token: sm('decideAndReportApiToken'),
   agent: sm('decideAndReportAgent'),
   not_payer_or_admin: sm('decideAndReportPayerOrAdmin'),
 };
 
-/** started by an event, a schedule or a webhook (also through a person's automation), not by hand */
 function isUnattendedStart(input: Pick<StartRunInput, 'startedBy' | 'provenance'>): boolean {
   const kind = input.provenance?.kind;
   if (kind === 'schedule' || kind === 'webhook' || kind === 'event') return true;
@@ -64,22 +59,17 @@ export interface StartRunInput {
   taskId?: Id | null;
   context?: JsonObject;
   startedBy: Actor;
-  /** a second start with the same key (same org) returns the existing run */
   idempotencyKey?: string;
-  /** v3: why the run starts (derived from `startedBy` when absent) */
   provenance?: RunProvenance;
-  /** PLQ-561 (D57): a start by hand: the person's client and choice ("Decide and report") */
   longFlow?: StartWorkflowRunInput['longFlow'];
 }
 
-/** A gate's rules card as shown in the task panel / PR context. */
 export interface GateCardEntry {
   runId: Id;
   nodeId: string;
   title: string;
   workflowName: string;
   card: GateCard;
-  /** the pull request whose CI the gate checks */
   pullRequest?: { repo: string; number: number };
 }
 
@@ -124,7 +114,6 @@ function taskSummary(task: Task): JsonObject {
   };
 }
 
-/** Start-node inputs ({ key, label, required }); catalog workflows declare them. */
 export function startInputs(graph: WorkflowGraph): { key: string; label: string; required: boolean }[] {
   const out: { key: string; label: string; required: boolean }[] = [];
   for (const n of graph.nodes) {
@@ -137,20 +126,11 @@ export function startInputs(graph: WorkflowGraph): { key: string; label: string;
   return out;
 }
 
-/**
- * Durable workflow engine.
- *
- * All state lives in Postgres (workflow_runs.state.edges + one workflow_steps row per node attempt);
- * the process only holds in-flight executors. Every state transition of a run happens inside a
- * per-run in-process lock and a DB transaction holding `SELECT … FOR UPDATE` on the run row.
- * After a restart `recover()` re-queues interrupted steps and continues.
- */
 export class WorkflowEngine {
   readonly #ctx: ModuleContext;
   readonly #locks = new Map<Id, Promise<unknown>>();
-  readonly #active = new Map<Id, ActiveStep>(); // stepId -> executor
+  readonly #active = new Map<Id, ActiveStep>();
   readonly #inflight = new Set<Promise<unknown>>();
-  /** running executors (may take minutes: agent runs) */
   readonly #executors = new Set<Promise<unknown>>();
   readonly #graphs = new Map<string, WorkflowGraph>();
   readonly #logBuffers = new Map<Id, { runId: Id; text: string; timer: ReturnType<typeof setTimeout> | null }>();
@@ -170,7 +150,6 @@ export class WorkflowEngine {
     return p;
   }
 
-  /** Serialize work per run. */
   #withLock<T>(runId: Id, fn: () => Promise<T>): Promise<T> {
     const prev = this.#locks.get(runId) ?? Promise.resolve();
     const next = prev.catch(() => {}).then(fn);
@@ -182,7 +161,6 @@ export class WorkflowEngine {
     return next;
   }
 
-  /** Resolves when no state transition / log flush is in flight (executors may still be running). */
   async idle(): Promise<void> {
     while (this.#inflight.size || this.#locks.size) {
       await Promise.allSettled([...this.#inflight, ...this.#locks.values()]);
@@ -198,7 +176,6 @@ export class WorkflowEngine {
       if (buf.timer) clearTimeout(buf.timer);
       await this.#flushLog(stepId).catch(() => {});
     }
-    // executors aborted by shutdown are recovered on next start; don't wait for long agent runs
     await Promise.race([Promise.allSettled([...this.#inflight, ...this.#executors]), new Promise((r) => setTimeout(r, 2000))]);
   }
 
@@ -225,17 +202,12 @@ export class WorkflowEngine {
     if (events.run) {
       const view = await this.view(run.id, workflowName);
       if (view) {
-        // PLQ-608 (D66): the org hears the run's status only; its participants (topic) the full view
         await this.#toOrg(run.orgId, 'workflow.run.updated', { run: restrictRunView(view, { showError: false }) });
         await this.#ctx.bus.emit('workflow.run.updated', { run: view }, { audience: { topic } });
       }
     }
   }
 
-  /**
-   * PLQ-608 (D66): a WebSocket-only copy of an event for the whole org (lists, dashboard refresh),
-   * without content; in-process listeners and the run's topic get the full event from `emit`.
-   */
   async #toOrg<K extends 'workflow.run.updated' | 'workflow.approval.decided' | 'workflow.review.decided'>(orgId: Id, type: K, payload: HiveEventMap[K]): Promise<void> {
     await this.#ctx.bus.deliver({ org: orgId }, { t: 'event', type, payload, ts: new Date().toISOString() } as WsServerMessage);
   }
@@ -245,35 +217,29 @@ export class WorkflowEngine {
     if (!run) return null;
     const steps = await store.allSteps(db, runId);
     const view = store.toRunView(run, steps, workflowName ?? (await this.#workflowName(run.workflowId)), await store.listRevisions(db, runId));
-    // v3: rules card of every approval step
     const cards = new Map((await store.listApprovals(db, runId)).filter((a) => a.card).map((a) => [a.stepId, a.card!]));
     if (cards.size) view.steps = view.steps.map((st) => (cards.has(st.id) ? { ...st, rules: cards.get(st.id)! } : st));
     return view;
   }
 
-  /** Scope for templates and conditions. */
   async buildScope(db: Queryable, run: RunRow, latest: StepRow[], idx: GraphIndex, workflowName: string): Promise<Record<string, unknown>> {
     const steps: Record<string, unknown> = {};
     for (const st of latest) {
       const out = (st.output ?? {}) as Record<string, unknown>;
       steps[st.nodeId] = { ...out, status: st.status, attempt: st.attempt, error: st.error, output: out, label: idx.nodes.get(st.nodeId)?.label ?? st.nodeId };
     }
-    // {{artifacts.<name>}} = content (catalog convention); metadata under artifactDocs
     const artifacts: Record<string, unknown> = {};
     const artifactDocs: Record<string, unknown> = {};
     for (const a of await store.listArtifacts(db, run.id)) {
       artifacts[a.name] = a.body ?? '';
       artifactDocs[a.name] = { id: a.id, title: a.title, docId: a.docId };
     }
-    // {{approvals.<nodeId>.decision|comment}} = latest decision on each gate
     const approvals: Record<string, unknown> = {};
-    // gates not decided yet (e.g. a later gate referenced in a loop) read as empty, not as missing
     for (const node of idx.nodes.values()) {
       if (node.kind === 'approval') approvals[node.id] = { decision: '', status: 'pending', comment: '', decidedBy: null, decidedAt: null };
     }
     for (const a of await store.listApprovals(db, run.id)) {
       if (a.status !== 'approved' && a.status !== 'rejected') continue;
-      // the comment is optional: an empty string, never a "missing variable" warning
       approvals[a.nodeId] = { decision: a.status === 'approved' ? 'approve' : 'reject', status: a.status, comment: a.comment ?? '', decidedBy: a.decidedBy, decidedAt: a.decidedAt };
     }
     const [rejection] = await db<{ nodeId: string; comment: string | null; decidedBy: Id | null; decidedAt: string }[]>`
@@ -297,10 +263,6 @@ export class WorkflowEngine {
     };
   }
 
-  /**
-   * PLQ-641 (D86): no new run, revision or agent gate opinion in an org where an admin turned the
-   * module off (404 `module_off`, like its routes). Runs that already run go on and finish.
-   */
   async #assertModuleOn(orgId: Id): Promise<void> {
     const modules = this.#ctx.services.optional('modules');
     if (modules && !(await modules.isEnabled(orgId, 'workflows'))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'workflows' }), { module: 'workflows' });
@@ -330,13 +292,9 @@ export class WorkflowEngine {
     }
 
     const context: JsonObject = { ...(input.context ?? {}) };
-    // server-derived keys: never taken from the caller's context
     delete context['task'];
     delete context['project'];
     delete context[TRUSTED_CI_KEY];
-    // The run's project decides which project gate rules apply (PLAN §15.1 p.12), so it must be
-    // the project of the linked task and of a project-bound workflow: a starter cannot pick a
-    // project without rules for work of a project with rules.
     if (input.projectId && def.projectId && input.projectId !== def.projectId) throw badRequest(sm('workflowAssignedAnotherProject'));
     let projectId = input.projectId ?? def.projectId ?? null;
     const taskId = input.taskId ?? null;
@@ -355,9 +313,6 @@ export class WorkflowEngine {
         linkedTask = task;
       }
     }
-    // CI target of gates from trusted sources only: a verified integration payload (webhook
-    // provenance, which only server modules such as automations can pass) or the task's linked PR.
-    // Free-form start context (a manual start, a manual automation run) never points CI checks.
     const fromWebhook = input.provenance?.kind === 'webhook' ? resolveCiTarget({}, (input.context ?? {}) as JsonObject, { triggerOnly: true }) : null;
     const trustedCi = fromWebhook ?? (linkedTask ? ciTargetOfTask(linkedTask) : null);
     if (trustedCi) context[TRUSTED_CI_KEY] = toJsonObject(trustedCi);
@@ -371,10 +326,7 @@ export class WorkflowEngine {
     if (missingInputs.length) throw badRequest(sm('missingRequiredInputs', { inputs: missingInputs.map((i) => i.label).join(', ') }));
     const actingUserId = await this.#resolveActingUser(input, def.createdBy, context);
     const derived = runProvenance(input, actingUserId);
-    // PLQ-414: an event / schedule start pays from the workflow author's limit, but the author did
-    // not set up that trigger (e.g. someone else's automation): no owner authority then
     const provenance = isUnattendedStart(input) && input.startedBy.kind === 'user' && input.startedBy.id !== actingUserId ? { ...derived, onBehalfOfOwner: false } : derived;
-    // PLQ-561 (D57): the run's "Decide and report" mode, fixed now (see long-flow.ts)
     const startKind: WorkflowStartKind = input.startedBy.kind === 'agent' || input.provenance?.kind === 'agent' ? 'agent' : isUnattendedStart(input) ? 'unattended' : 'manual';
     const starterId = input.startedBy.kind === 'user' ? input.startedBy.id : null;
     const mode = resolveRunLongFlow({
@@ -389,8 +341,6 @@ export class WorkflowEngine {
     });
     if (!mode.ok) throw forbidden(LONG_FLOW_REFUSALS[mode.reason]);
     const modeLog = mode.note ? `[${clock()}] ${describeLongFlowNote(mode.note)}\n` : mode.longFlow ? `[${clock()}] "Decide and report": the agents decide their own questions and report them\n` : '';
-    // PLQ-574 (D60, a1): a schedule occurrence while an earlier one still waits for the author's
-    // device folds into it (missed occurrences collapse into one run)
     if (provenance.kind === 'schedule') {
       const folded = await this.#foldIntoWaitingRun(def.id, provenance.sourceId ?? null);
       if (folded) return folded;
@@ -410,7 +360,7 @@ export class WorkflowEngine {
         provenance,
         longFlow: mode.longFlow,
       });
-      if (!row) return null; // lost a race against a start with the same key
+      if (!row) return null;
       await store.insertSteps(
         tx,
         row.id,
@@ -442,13 +392,6 @@ export class WorkflowEngine {
     return (await this.view(run.id, def.name))!;
   }
 
-  /**
-   * Whose account the run acts on, and pays from (PLQ-414, `resolveRunPayer` rule `workflow`):
-   * - a person started it → that person;
-   * - an event / schedule / webhook (an automation, a system trigger) → the workflow's author;
-   * - an agent started it → the human behind the agent (`context.actingUserId`), else the author.
-   * Never the org owner: without a member to pay, agent steps refuse to run (no silent fallback).
-   */
   async #resolveActingUser(input: StartRunInput, createdBy: Id | null, context: JsonObject): Promise<Id | null> {
     if (input.startedBy.kind === 'user' && !isUnattendedStart(input)) return input.startedBy.id;
     const members = await this.#ctx.identity.listMembers(input.orgId);
@@ -470,7 +413,6 @@ export class WorkflowEngine {
     }
   }
 
-  /** Re-evaluate a run (start ready nodes, skip dead paths, detect completion). */
   advance(runId: Id): Promise<void> {
     return this.#track(this.#withLock(runId, () => this.#advanceLocked(runId)));
   }
@@ -522,7 +464,6 @@ export class WorkflowEngine {
       let updatedRun: RunRow;
       let runChanged = false;
       if (derived === 'idle') {
-        // nothing running, blocked or ready → finished (no end node reached, but no failure either)
         updatedRun = await store.updateRun(tx, runId, { status: 'succeeded', edges, finished: true });
         runChanged = true;
       } else {
@@ -586,7 +527,7 @@ export class WorkflowEngine {
         outcome = { status: 'failed', error: errMsg(err) };
       }
       this.#active.delete(step.id);
-      if (controller.signal.aborted && this.#closed) return; // shutdown: recovered on next start
+      if (controller.signal.aborted && this.#closed) return;
       await this.completeStep(step.id, outcome);
     })();
     this.#executors.add(job);
@@ -605,7 +546,6 @@ export class WorkflowEngine {
     this.#logBuffers.set(stepId, entry);
   }
 
-  /** Take buffered log text for a step (used when its final update is written). */
   #takeLog(stepId: Id): string {
     const buf = this.#logBuffers.get(stepId);
     if (!buf) return '';
@@ -623,7 +563,6 @@ export class WorkflowEngine {
     await this.#ctx.bus.emit('workflow.step.updated', { runId: buf.runId, step: store.toStep(step) }, { audience: { topic: `workflow.run:${buf.runId}` } });
   }
 
-  /** Report the outcome of a step (executors, approvals, human tasks). Stale reports are ignored. */
   async completeStep(stepId: Id, outcome: StepOutcome): Promise<void> {
     const step = await store.getStep(this.#ctx.db, stepId);
     if (!step) return;
@@ -640,12 +579,11 @@ export class WorkflowEngine {
       const step = (await store.getStep(tx, stepId))!;
       const latest = await store.latestSteps(tx, run.id);
       const isCurrent = latest.some((s) => s.id === step.id);
-      if (!isCurrent || !OPEN_STEP.has(step.status)) return null; // stale
+      if (!isCurrent || !OPEN_STEP.has(step.status)) return null;
       const log = this.#takeLog(stepId) + (outcome.log ? `[${clock()}] ${outcome.log}\n` : '');
       const changed: StepRow[] = [];
 
       if (TERMINAL.has(run.status)) {
-        // run already finished (cancelled while this step was running): record the outcome only
         const upd = await store.updateStep(tx, stepId, {
           status: outcome.status === 'blocked' || outcome.status === 'needs_review' ? 'failed' : outcome.status,
           ...(outcome.status === 'failed' ? { error: outcome.error } : outcome.status === 'blocked' || outcome.status === 'needs_review' ? { error: 'The run ended' } : {}),
@@ -671,7 +609,6 @@ export class WorkflowEngine {
         const runtime = new Map<string, NodeRuntime>(latest.map((s) => [s.nodeId, { status: s.id === stepId ? 'blocked' : s.status, attempt: s.attempt }]));
         const status = deriveRunStatus(runtime) === 'running' ? 'running' : 'blocked';
         const updatedRun = status !== run.status ? await store.updateRun(tx, run.id, { status }) : run;
-        // PLQ-561: a decision point waits for a person to choose an option
         const choice = node?.kind === 'decision' ? { nodeId: step.nodeId, title: node.label || step.nodeId, question: String(outcome.output?.['question'] ?? '') } : undefined;
         return { run: updatedRun, changed, runChanged: status !== run.status, advance: false, ...(choice ? { choice } : {}) };
       }
@@ -734,7 +671,6 @@ export class WorkflowEngine {
         return { run: updatedRun, changed, runChanged: true, advance: false };
       }
 
-      // decide outgoing edges
       const latestNow = latest.map((s) => (s.id === stepId ? upd : s));
       const workflowName = await this.#workflowName(run.workflowId);
       const scope = await this.buildScope(tx, { ...run, context }, latestNow, idx, workflowName);
@@ -762,7 +698,6 @@ export class WorkflowEngine {
           changed.push(...(await this.#interruptActive(tx, run.id, latestNow, stepId, 'Stopped: repeat limit', toAbort)));
           return { run: updatedRun, changed, runChanged: true, advance: false };
         }
-        // stop whatever is still running inside the loop body, then reset it to fresh attempts
         const inBody = latestNow.filter((s) => body.has(s.nodeId));
         changed.push(...(await this.#interruptActive(tx, run.id, inBody, stepId, 'Stopped: going back in the loop', toAbort, 'skipped')));
         const cleared = new Set(edgesFrom(idx, body));
@@ -788,7 +723,6 @@ export class WorkflowEngine {
     if (result.advance) await this.#advanceLocked(result.run.id);
   }
 
-  /** People who may decide a `needs_review` step: the run's principal(s) and the org admins. */
   async reviewersOf(run: RunRow): Promise<Id[]> {
     const members = await this.#ctx.identity.listMembers(run.orgId);
     const ids = new Set<Id>(members.filter((m) => m.role === 'owner' || m.role === 'admin').map((m) => m.userId));
@@ -807,7 +741,6 @@ export class WorkflowEngine {
         { runId: run.id, nodeId: review.nodeId, reviewerIds, title: review.title, reason: review.reason },
         { audience: [{ users: reviewerIds }, { topic: `workflow.run:${run.id}` }] },
       );
-      // PLQ-485 (D42): each reviewer gets the notification in their own language
       for (const userId of reviewerIds) {
         const locale = await this.#ctx.identity.localeOf(userId);
         await this.#ctx.bus.emit(
@@ -815,7 +748,6 @@ export class WorkflowEngine {
           {
             notification: {
               id: crypto.randomUUID(),
-              // a decision waiting for the reviewer (like a gate): plays the notification sound (PLQ-411)
               kind: 'approval',
               title: renderServerMessage(locale, sm('notify.workflowReview', { title: review.title })),
               body: `${workflowName}: ${review.reason.slice(0, 200)}`,
@@ -831,7 +763,6 @@ export class WorkflowEngine {
     }
   }
 
-  /** PLQ-561 (D57): a decision point waits for a person: the people who may choose get a notification. */
   async #requestChoice(run: RunRow, choice: { nodeId: string; title: string; question: string }): Promise<void> {
     try {
       const userIds = await this.reviewersOf(run);
@@ -843,7 +774,6 @@ export class WorkflowEngine {
           {
             notification: {
               id: crypto.randomUUID(),
-              // waiting for a person (PLQ-411): like a gate or a review
               kind: 'approval',
               title: renderServerMessage(locale, sm('notify.workflowChoice', { title: choice.title })),
               body: `${workflowName}: ${choice.question.slice(0, 200)}`,
@@ -859,11 +789,6 @@ export class WorkflowEngine {
     }
   }
 
-  /**
-   * PLQ-561 (D57): a person chooses an option of a decision point that waits (`ask` mode, or an
-   * agent that could not or may not decide). Not a gate (D7): no rules card, no approvers list;
-   * the caller checks who may choose. The option must be one of the node's outgoing edges.
-   */
   async chooseOption(input: { runId: Id; nodeId: string; key: string; actingUserId: Id; comment?: string }): Promise<WorkflowRunView> {
     const user = await this.#ctx.identity.getUser(input.actingUserId);
     const who = user?.name ?? input.actingUserId;
@@ -906,12 +831,6 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /**
-   * PLQ-561 part 6 (D57): a revision run from a decision point (see revision.ts). The person who
-   * clicked starts it (and pays: D9, the starter of a manual start); only from the app. The same
-   * `requestId` returns the same revision. Runs of the flow that still run are stopped first when
-   * `stopRunning` is set, else 409 `workflow_run_running`: two runs of one flow never work at once.
-   */
   async startRevision(input: StartWorkflowRevisionInput): Promise<StartWorkflowRevisionResult> {
     if (input.via !== 'app') throw forbidden(sm('revisionApiToken'));
     const original = await store.getRunRow(this.#ctx.db, input.runId);
@@ -935,7 +854,6 @@ export class WorkflowEngine {
     if (previousKey === input.key) throw badRequest(sm('revisionSameOption'));
     const nodeLabel = node.label || node.id;
 
-    // two runs of one flow never work at once (the task worktree): stop the running ones first
     const flowId = flowIdOf(original);
     const running = await store.activeFlowRuns(this.#ctx.db, flowId);
     if (running.length && !input.stopRunning) {
@@ -950,7 +868,6 @@ export class WorkflowEngine {
         await this.cancelRun({ runId: r.id, actingUserId: input.actingUserId, reason: `Stopped by ${who} for a revision from "${nodeLabel}"` });
         stoppedRunIds.push(r.id);
       } catch (err) {
-        // finished meanwhile: nothing to stop
         if (!(err instanceof HttpError && err.status === 409)) throw err;
       }
     }
@@ -961,12 +878,8 @@ export class WorkflowEngine {
     const context = revisionContext(original, planned.copy);
     const comment = input.comment?.trim() || null;
     const info: WorkflowRunRevision = { runId: original.id, nodeId: input.nodeId, key: input.key, previousKey, decisionId: input.decisionId ?? null, requestedBy: input.actingUserId, comment };
-    // D9: a person's start: they act and pay. The authority never rises above the original's (a
-    // webhook-started flow keeps working without the owner's authority, D5).
     const derived = runProvenance({ startedBy: { kind: 'user', id: input.actingUserId } }, input.actingUserId);
     const provenance = { ...derived, sourceId: original.id, onBehalfOfOwner: derived.onBehalfOfOwner && original.provenance?.onBehalfOfOwner !== false };
-    // the flow's mode carries on, switched on by the person who clicked (its payer, in the app);
-    // the flow's one "plan first" stop was at its start
     const lf = runLongFlowOf(original);
     const longFlow: WorkflowRunLongFlow | null = lf ? { settings: { ...lf.settings, planFirstAtStart: false }, enabledBy: input.actingUserId, via: 'app', source: lf.source } : null;
     const clockNow = clock();
@@ -1001,7 +914,7 @@ export class WorkflowEngine {
         edges: planned.edges,
         revision: { of: original.id, fromNode: input.nodeId, flowId, info },
       });
-      if (!row) return null; // a concurrent click with the same key won
+      if (!row) return null;
       const stepMap = new Map<Id, Id>();
       for (const st of planned.copy) {
         const copy = await store.copyStep(tx, row.id, st, `[${clockNow}] Copied from run ${short} (revision from "${nodeLabel}")\n`);
@@ -1022,7 +935,6 @@ export class WorkflowEngine {
           log: `[${clockNow}] Revision of run ${short}: ${who} changed the choice from ${previousKey} to ${option.key}. ${option.label}${comment ? `: ${comment}` : ''}\n`,
         },
       ]);
-      // kept in meta, so a restart before the choice is applied finishes it (#recoveryPlan)
       await store.updateStep(tx, point!.id, { input: decided.input, started: true, meta: { revisionChoice: choice } });
       await store.copyArtifacts(tx, original.id, row.id, stepMap, planned.rerun);
       return { row, pointId: point!.id };
@@ -1051,13 +963,11 @@ export class WorkflowEngine {
     if (created.row.taskId) void this.#track(this.#linkRunToTask(created.row.taskId, created.row.id));
     const name = def?.name ?? 'Workflow';
     await this.#emit(created.row, { steps: [], run: true }, name);
-    // the original's page shows "Revised in …"
     await this.#emit(original, { steps: [], run: true }, name);
     await this.completeStep(created.pointId, { status: 'succeeded', output: choice, log: `Continues along ${option.key}. ${option.label}` });
     return { run: (await this.view(created.row.id, name))!, stoppedRunIds, replayed: false };
   }
 
-  /** Mark running/blocked steps (except `exceptId`) as interrupted; returns changed rows. */
   async #interruptActive(tx: Queryable, runId: Id, steps: StepRow[], exceptId: Id | null, reason: string, toAbort: Id[], status: 'failed' | 'skipped' = 'failed'): Promise<StepRow[]> {
     const out: StepRow[] = [];
     const ids: Id[] = [];
@@ -1080,9 +990,6 @@ export class WorkflowEngine {
     for (const fn of a.cancelHooks) await Promise.resolve(fn()).catch((err: unknown) => this.#ctx.log.warn({ err, stepId }, 'cancel hook failed'));
   }
 
-  // approvals (gate rules card, PLAN §15.1 p.3a, p.12) & manual completion
-
-  /** Run, current approval step and its gate (no locks): to prefetch the evaluation context. */
   async #openGate(runId: Id, nodeId: string): Promise<{ run: RunRow; step: StepRow; approval: WorkflowApproval }> {
     const run = await store.getRunRow(this.#ctx.db, runId);
     if (!run) throw notFound(sm('runNotFound'));
@@ -1094,7 +1001,6 @@ export class WorkflowEngine {
     return { run, step, approval };
   }
 
-  /** Lock-side validation shared by every gate transition. */
   async #lockGate(tx: Queryable, runId: Id, nodeId: string): Promise<{ run: RunRow; step: StepRow; approval: WorkflowApproval }> {
     const run = await store.getRunRow(tx, runId, { forUpdate: true });
     if (!run) throw notFound(sm('runNotFound'));
@@ -1107,7 +1013,6 @@ export class WorkflowEngine {
     return { run, step, approval };
   }
 
-  /** Close a gate whose card became green / that was rejected; returns the step outcome. */
   async #closeGate(
     tx: Queryable,
     ctx: { run: RunRow; step: StepRow; approval: WorkflowApproval; decisions: ApprovalDecisionEntry[]; card: GateCard; checklist: ChecklistItem[] },
@@ -1146,20 +1051,9 @@ export class WorkflowEngine {
   }
 
   async #emitCard(run: RunRow, nodeId: string, card: GateCard): Promise<void> {
-    await this.#ctx.bus.emit(
-      'workflow.gate.rules.changed',
-      // the card's `criteria` items extend the contract kinds (see gate-rules.ts)
-      { runId: run.id, nodeId, card },
-      { audience: [{ topic: `workflow.run:${run.id}` }, { org: run.orgId }] },
-    );
+    await this.#ctx.bus.emit('workflow.gate.rules.changed', { runId: run.id, nodeId, card }, { audience: [{ topic: `workflow.run:${run.id}` }, { org: run.orgId }] });
   }
 
-  /**
-   * A person decides on a gate. Every decision is recorded; the gate passes only when its rules
-   * card is green (approvals of the right people, CI, checklist, artifacts …) and any eligible
-   * person's rejection closes it. With independent review the work's authors cannot approve.
-   * `checkedCriteria`: checklist items the approver confirms (omitted = approving confirms all).
-   */
   async approveGate(input: { runId: Id; nodeId: string; decision: 'approve' | 'reject'; comment?: string; actingUserId: Id; checkedCriteria?: string[] }): Promise<WorkflowRunView> {
     const comment = input.comment?.trim() || null;
     const pre = await this.#openGate(input.runId, input.nodeId);
@@ -1213,7 +1107,6 @@ export class WorkflowEngine {
       }),
     );
     if (emitted) await this.#emitCard((emitted as { run: RunRow }).run, input.nodeId, (emitted as { card: GateCard }).card);
-    // PLQ-608 (D66): the comment only to the run's participants
     await this.#toOrg(decided.run.orgId, 'workflow.approval.decided', { runId: input.runId, nodeId: input.nodeId, decision: input.decision, userId: input.actingUserId });
     await this.#ctx.bus.emit(
       'workflow.approval.decided',
@@ -1230,11 +1123,6 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /**
-   * PLAN §15.1 p.3a: an agent's decision on a gate. It is recorded as an opinion attributed to the
-   * agent's owner and shown on the rules card, but it never counts toward a required human
-   * approval (and so never passes or rejects the gate).
-   */
   async decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRunView> {
     const comment = input.comment?.trim() || null;
     const pre = await this.#openGate(input.runId, input.nodeId);
@@ -1244,8 +1132,6 @@ export class WorkflowEngine {
       ?.getAgent(input.agentId)
       .catch(() => null);
     if (!agent || agent.orgId !== pre.run.orgId) throw notFound(sm('agentNotFound'));
-    // an opinion from a run without the owner's authority (webhook, someone else's workflow…) is
-    // the agent's alone: it is not presented as the owner's decision
     const ownerId = input.onBehalfOfOwner === false ? null : (agent.ownerId ?? agent.authorId ?? null);
     const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
     const res = await this.#track(
@@ -1277,7 +1163,6 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /** Tick / untick an item of the gate's criteria checklist (approvers, required people, admins). */
   async setGateCriterion(input: { runId: Id; nodeId: string; itemId: string; checked: boolean; actingUserId: Id }): Promise<WorkflowRunView> {
     const pre = await this.#openGate(input.runId, input.nodeId);
     const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
@@ -1296,20 +1181,17 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /** Re-evaluate a gate's card (CI states, artifacts, assignee …); `freshCi` skips the CI cache. */
   async refreshGate(input: { runId: Id; nodeId: string; freshCi?: boolean }): Promise<WorkflowRunView> {
     const pre = await this.#openGate(input.runId, input.nodeId);
     if (pre.approval.status === 'pending') {
       const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci, { freshCi: input.freshCi ?? false });
       await this.#gateChange(input.runId, input.nodeId, env, () => ({})).catch((err: unknown) => {
-        // the gate closed meanwhile: nothing to refresh
         if (!(err instanceof Error && /is not waiting for a decision|already finished/.test(err.message))) throw err;
       });
     }
     return (await this.view(input.runId))!;
   }
 
-  /** Evaluate and store the card of a freshly opened gate (called by the approval executor). */
   async #refreshGateById(approvalId: Id): Promise<void> {
     const approval = await store.getApproval(this.#ctx.db, approvalId);
     if (!approval || approval.status !== 'pending') return;
@@ -1321,10 +1203,6 @@ export class WorkflowEngine {
     await this.#emitCard(run, approval.nodeId, card);
   }
 
-  /**
-   * Apply a change to a pending gate under the run lock, re-evaluate the card and close the gate
-   * when it became green (the last approver's decision then counts as the gate's decision).
-   */
   async #gateChange(runId: Id, nodeId: string, env: GateEnv, change: (approval: WorkflowApproval) => { checklist?: ChecklistItem[] }): Promise<void> {
     let emitted: { run: RunRow; card: GateCard; changed: boolean } | null = null;
     await this.#track(
@@ -1352,7 +1230,6 @@ export class WorkflowEngine {
     if (e?.changed) await this.#emitCard(e.run, nodeId, e.card);
   }
 
-  /** Re-check pending gates with CI requirements (GitHub checks change without a decision). */
   async pollCiGates(): Promise<number> {
     if (this.#closed) return 0;
     let n = 0;
@@ -1376,7 +1253,6 @@ export class WorkflowEngine {
     this.#gateTimer.unref?.();
   }
 
-  /** Who may decide on a gate and why not (UI explanation for the viewer). */
   async gateAccess(approval: WorkflowApproval, run: RunRow, userId: Id): Promise<{ canDecide: boolean; canApprove: boolean; reason: string | null }> {
     if (approval.status !== 'pending') return { canDecide: false, canApprove: false, reason: null };
     const [members, authors] = await Promise.all([memberMaps(this.#ctx, run.orgId), gateAuthors(this.#ctx, run)]);
@@ -1392,10 +1268,6 @@ export class WorkflowEngine {
     return { canDecide: true, canApprove: true, reason: null };
   }
 
-  /**
-   * Cards of the open gates of a task: gates of runs linked to the task and, when the task is
-   * linked to a GitHub pull request (its source URL), gates that check that PR.
-   */
   async gateCardsForTask(orgId: Id, taskId: Id): Promise<GateCardEntry[]> {
     const gates = await store.listPendingApprovals(this.#ctx.db, orgId, { all: true, taskId });
     const out: GateCardEntry[] = gates
@@ -1421,7 +1293,6 @@ export class WorkflowEngine {
     return out;
   }
 
-  /** Cards of the open gates that check a pull request (PR context). */
   async gateCardsForPullRequest(orgId: Id, repo: string, number: number): Promise<GateCardEntry[]> {
     const gates = await store.listPendingApprovals(this.#ctx.db, orgId, { all: true });
     return gates
@@ -1429,7 +1300,6 @@ export class WorkflowEngine {
       .map((g) => ({ runId: g.runId, nodeId: g.nodeId, title: g.title, workflowName: g.workflowName, card: g.card!, pullRequest: { repo: g.ciTarget!.repo!, number } }));
   }
 
-  /** Manually finish a blocked human_task (or mark it failed). */
   async completeHumanTask(input: { runId: Id; nodeId: string; actingUserId: Id; comment?: string; failed?: boolean }): Promise<WorkflowRunView> {
     const latest = await store.latestSteps(this.#ctx.db, input.runId);
     const step = latest.find((s) => s.nodeId === input.nodeId);
@@ -1451,12 +1321,6 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /**
-   * Human override for an agent / action step that failed or is still waiting (e.g. the acting
-   * user has no Claude account connected): a person provides the result by hand and the run
-   * continues as if the step succeeded. The text becomes `output.result` (+ fields of a trailing
-   * ```json block) and is saved as the node's artifact when the node declares one.
-   */
   async completeStepManually(input: { runId: Id; nodeId: string; actingUserId: Id; output: string; comment?: string }): Promise<WorkflowRunView> {
     const text = input.output.trim();
     if (!text) throw badRequest(sm('giveStepResult'));
@@ -1475,7 +1339,6 @@ export class WorkflowEngine {
           let target = step;
           const changed: StepRow[] = [];
           if (step.status === 'failed') {
-            // a failed step is final: open a fresh attempt and (re)activate the run
             const [fresh] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Filled in by hand\n` }]);
             target = (await store.updateStep(tx, fresh!.id, { status: 'running', started: true }))!;
             changed.push(target);
@@ -1527,12 +1390,6 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /**
-   * Decide a `needs_review` step ("Review manually"): `accept` = the effect happened / the output
-   * is fine → the step succeeds and the run continues; `retry` = run the step again (same
-   * idempotency key, so an integration that can tell skips an effect that exists after all);
-   * `reject` = the step fails (and with it the run).
-   */
   async reviewStep(input: { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; comment?: string; actingUserId: Id }): Promise<WorkflowRunView> {
     const comment = input.comment?.trim() || null;
     const user = await this.#ctx.identity.getUser(input.actingUserId);
@@ -1555,7 +1412,6 @@ export class WorkflowEngine {
           };
           const reviewed = await store.updateStep(tx, step.id, { review });
           if (input.decision !== 'retry') return { run, step: reviewed, changed: [] as StepRow[] };
-          // a fresh attempt that inherits the key; the planner starts it (its incoming edges are taken)
           const closed = await store.updateStep(tx, step.id, {
             status: 'failed',
             error: 'Retried after review',
@@ -1599,7 +1455,6 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /** Bus hook: a task linked to a blocked human_task changed. */
   async onTaskChanged(task: Task): Promise<void> {
     const rows = await this.#ctx.db<StepRow[]>`
       SELECT * FROM workflow_steps WHERE status = 'blocked' AND node_kind = 'human_task' AND meta->>'taskId' = ${task.id}`;
@@ -1651,12 +1506,10 @@ export class WorkflowEngine {
       name: input.name,
       title: input.title,
       docId,
-      // kept even when stored in knowledge: {{artifacts.<name>}} renders the content
       body: input.body,
       createdBy: input.author,
     });
     await this.#ctx.bus.emit('workflow.artifact.created', { runId: input.runId, artifact }, { audience: { topic: `workflow.run:${input.runId}` } });
-    // artifact requirements on open gates of the run
     for (const a of await store.listApprovals(this.#ctx.db, input.runId)) {
       if (a.status === 'pending' && a.card) void this.#track(this.refreshGate({ runId: input.runId, nodeId: a.nodeId }).catch(() => {}));
     }
@@ -1675,8 +1528,6 @@ export class WorkflowEngine {
       this.#ctx.log.warn({ err, taskId, docId }, 'linking artifact to task failed');
     }
   }
-
-  // cancel / retry / recovery
 
   async cancelRun(input: { runId: Id; actingUserId: Id | null; reason?: string }): Promise<WorkflowRunView> {
     const toAbort: Id[] = [];
@@ -1706,17 +1557,6 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /** Retry a failed / cancelled run: failed steps get a fresh attempt and the run continues. */
-  /**
-   * PLQ-414: an agent step waits (`blocked`, `meta.payerBlocked`) because the payer has no account
-   * or no limit left; an accepted handoff (`stepExecutors[nodeId]`) starts it again: a fresh
-   * attempt with a new idempotency key (the blocked agent run is finished).
-   */
-  /**
-   * PLQ-561 PR 7 (D57): the payer or an admin decided the flow budget stop of this workflow run
-   * (`agent.flow_budget.decided`). `continue`: every step parked at the budget starts again as a
-   * new attempt (it checks the raised budget first); `end`: the run is cancelled.
-   */
   async onFlowBudgetDecided(input: { workflowRunId: Id; action: 'continue' | 'end'; decidedBy: Id | null }): Promise<void> {
     if (input.action === 'end') {
       const run = await store.getRunRow(this.#ctx.db, input.workflowRunId);
@@ -1749,9 +1589,6 @@ export class WorkflowEngine {
     );
   }
 
-  // PLQ-574 (D60, a1): unattended steps waiting for the author's device
-
-  /** A newer schedule occurrence joins the waiting run of the same schedule (no second run). */
   async #foldIntoWaitingRun(workflowId: Id, sourceId: string | null): Promise<WorkflowRunView | null> {
     const res = await this.#ctx.db.begin(async (tx) => {
       const waiting = await store.scheduleRunWaitingForRunner(tx, workflowId, sourceId);
@@ -1773,12 +1610,6 @@ export class WorkflowEngine {
     return (await this.view(res.run.id))!;
   }
 
-  /**
-   * A device of `ownerId` came online: every step of their runs in the org that waits for a runner
-   * (this device, or any of theirs) gets a fresh attempt; the executor resolves the runner again
-   * (the device now reports its sandbox and network restriction, b1). The first deadline and the
-   * folded occurrences carry over.
-   */
   async resumeRunnerHolds(device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
     const held = await store.runnerHeldSteps(this.#ctx.db, { orgId: device.orgId, payerId: device.ownerId });
     let resumed = 0;
@@ -1796,7 +1627,6 @@ export class WorkflowEngine {
     return resumed;
   }
 
-  /** Waits past their deadline become `blocked` (`timeout`) and the payer is told (Notice Island). */
   async expireRunnerHolds(at: Date = new Date()): Promise<number> {
     let expired = 0;
     for (const h of await store.runnerHeldSteps(this.#ctx.db)) {
@@ -1828,7 +1658,6 @@ export class WorkflowEngine {
     return expired;
   }
 
-  /** "Try again" on a step blocked without a runner (after adding a device or changing "Where to run"). */
   async retryRunnerHold(input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {
     const ok = await this.#restartHeldStep(input.runId, input.nodeId, { reason: 'Tried again', log: 'Tried again by a person', carry: {}, only: 'any' });
     if (ok) {
@@ -1838,7 +1667,6 @@ export class WorkflowEngine {
     return ok;
   }
 
-  /** The periodic deadline sweep (a1); `intervalMs <= 0` = off. */
   startRunnerHoldSweep(intervalMs: number): void {
     if (this.#holdTimer || intervalMs <= 0) return;
     this.#holdTimer = setInterval(() => void this.#track(this.expireRunnerHolds()).catch(() => {}), intervalMs);
@@ -1876,7 +1704,6 @@ export class WorkflowEngine {
           const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
           if (!run || TERMINAL.has(run.status)) return null;
           const step = (await store.latestSteps(tx, run.id)).find((st) => st.nodeId === input.nodeId);
-          // PLQ-574: a step waiting for the author's device may be handed off too (a1)
           if (!step || step.status !== 'blocked' || (!step.meta?.['payerBlocked'] && !step.meta?.['runnerHold'])) return null;
           const closed = await store.updateStep(tx, step.id, {
             status: 'failed',
@@ -1885,7 +1712,6 @@ export class WorkflowEngine {
             finished: true,
           });
           const [inserted] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Retry after the handoff\n` }]);
-          // PLQ-541: a multi-model review keeps the reviews that already finished
           const fresh = step.meta['reviewCarry'] ? await store.updateStep(tx, inserted!.id, { meta: { reviewCarry: step.meta['reviewCarry'] } }) : inserted!;
           const updated = await store.updateRun(tx, run.id, { status: 'running' });
           return { run: updated, changed: [closed, fresh] };
@@ -1898,11 +1724,6 @@ export class WorkflowEngine {
     );
   }
 
-  /**
-   * PLQ-541 (D52): a person skips one blocked reviewer of a multi-model review. The step gets a
-   * fresh attempt that keeps the finished reviews, leaves this reviewer out and runs the others
-   * again (on the same payer: a reviewer still blocked waits again).
-   */
   async skipReviewer(input: { runId: Id; nodeId: string; index: number; actingUserId: Id }): Promise<void> {
     await this.#track(
       this.#withLock(input.runId, async () => {
@@ -1969,16 +1790,6 @@ export class WorkflowEngine {
     return (await this.view(input.runId))!;
   }
 
-  /**
-   * What to do with a step that was `running` when the process died:
-   * - agent: its agent run succeeded → take the result; still alive (device / Hive5 Core session)
-   *   → re-attach (new attempt with the same idempotency key); else run it again;
-   * - approval with an opened gate → keep waiting;
-   * - action that may have called its integration (`actionStartedAt`) → ask the integration by the
-   *   idempotency key: found → succeeded, provably not executed → run again (same key),
-   *   unknown → `needs_review` ("Review manually");
-   * - anything else (never reached its side effect) → run again.
-   */
   async #recoveryPlan(run: RunRow, st: StepRow): Promise<{ kind: 'complete'; outcome: StepOutcome } | { kind: 'requeue'; inheritKey: boolean; log: string }> {
     if (st.nodeKind === 'agent' && typeof st.meta['agentRunId'] === 'string') {
       const agentRun = await this.#ctx.services
@@ -1995,15 +1806,12 @@ export class WorkflowEngine {
       return { kind: 'requeue', inheritKey: false, log: 'Resumed after a server restart' };
     }
     if (st.nodeKind === 'decision' && st.meta['revisionChoice'] && typeof st.meta['revisionChoice'] === 'object') {
-      // PLQ-561 part 6: the changed choice of a revision run, not applied before the restart
       return { kind: 'complete', outcome: { status: 'succeeded', output: st.meta['revisionChoice'] as JsonObject, log: 'The changed choice applied after a restart' } };
     }
     if (st.nodeKind === 'decision' && typeof st.meta['agentRunId'] === 'string') {
-      // PLQ-561: re-attach to the recommending agent run (same key returns it), then decide again
       return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the agent run that recommends' };
     }
     if (st.nodeKind === 'approval' && typeof st.meta['approvalId'] === 'string') {
-      // approval row exists → the gate was opened, just mark it blocked
       return { kind: 'complete', outcome: { status: 'blocked', log: 'Gate resumed after a restart' } };
     }
     if (st.nodeKind === 'action' && typeof st.meta['actionStartedAt'] === 'string') {
@@ -2025,12 +1833,9 @@ export class WorkflowEngine {
         },
       };
     }
-    // human tasks / actions that never reached the integration: running them again is safe
-    // (human tasks reuse the task created under the same key)
     return { kind: 'requeue', inheritKey: st.nodeKind === 'human_task', log: 'Resumed after a server restart' };
   }
 
-  /** Resume runs after a restart (see #recoveryPlan), re-check blocked human tasks, advance. */
   async recover(): Promise<number> {
     const ids = await store.activeRunIds(this.#ctx.db);
     for (const runId of ids) {
@@ -2059,7 +1864,6 @@ export class WorkflowEngine {
               for (const { step } of requeue) {
                 out.push(await store.updateStep(tx, step.id, { status: 'failed', error: 'Stopped by a server restart', finished: true }));
               }
-              // a gate opened by the dead attempt (approval row written, meta not yet) is closed
               await store.cancelPendingApprovals(
                 tx,
                 runId,
@@ -2085,7 +1889,6 @@ export class WorkflowEngine {
           await this.#advanceLocked(runId);
         }),
       );
-      // PLQ-561 PR 7: a flow budget stop decided while we were down
       const parked = (await store.latestSteps(this.#ctx.db, runId)).some((s) => s.status === 'blocked' && s.meta['flowBudgetParked'] === true);
       if (parked) {
         const flow = await this.#ctx.services
@@ -2095,7 +1898,6 @@ export class WorkflowEngine {
         if (flow?.status === 'active') await this.onFlowBudgetDecided({ workflowRunId: runId, action: 'continue', decidedBy: null });
         else if (flow?.status === 'ended') await this.onFlowBudgetDecided({ workflowRunId: runId, action: 'end', decidedBy: null });
       }
-      // blocked human tasks whose task finished while we were down
       const blocked = (await store.latestSteps(this.#ctx.db, runId)).filter((s) => s.status === 'blocked' && s.nodeKind === 'human_task' && typeof s.meta['taskId'] === 'string');
       for (const st of blocked) {
         const task = await this.#ctx.services

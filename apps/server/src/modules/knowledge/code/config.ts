@@ -1,17 +1,5 @@
-/**
- * Server-wide limits of the code index (`ctx.config.moduleEnv`, PLQ-530). Projects opt in individually
- * (Knowledge → Code, admins); these bound what one repository may cost.
- *
- * - `HIVE_CODE_INDEX`                 `on` (default) | `off` - server switch
- * - `HIVE_CODE_INDEX_MAX_FILE_KB`     larger files are skipped (default 256)
- * - `HIVE_CODE_INDEX_MAX_FILES`       files per repository (default 5000)
- * - `HIVE_CODE_INDEX_MAX_TOTAL_MB`    indexed text per repository (default 40)
- * - `HIVE_CODE_INDEX_INTERVAL_MIN`    how often enabled repositories are checked for new commits
- *                                     (default 15; 0 = only on demand / merged pull requests)
- */
 export interface CodeIndexConfig {
   enabled: boolean;
-  /** why it is off ('' when on) */
   reason: string;
   maxFileBytes: number;
   maxFiles: number;

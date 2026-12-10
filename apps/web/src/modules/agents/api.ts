@@ -25,7 +25,6 @@ import type {
   ProviderLoginStart,
 } from './types';
 
-/** Query keys: every key starts with 'agents'. */
 export const agentKeys = {
   all: ['agents'] as const,
   list: (orgId: Id) => ['agents', 'list', orgId] as const,
@@ -34,7 +33,6 @@ export const agentKeys = {
   run: (runId: Id) => ['agents', 'run', runId] as const,
   options: (orgId: Id) => ['agents', 'options', orgId] as const,
   approvals: (orgId: Id) => ['agents', 'approvals', orgId] as const,
-  /** approvals of agent turns in one chat channel (cards in the conversation) */
   chatApprovals: (channelId: Id) => ['agents', 'chat-approvals', channelId] as const,
   chatApprovalsAll: ['agents', 'chat-approvals'] as const,
   providers: ['agents', 'providers'] as const,
@@ -45,7 +43,6 @@ export const agentKeys = {
   runUsage: (runId: Id) => ['agents', 'run-usage', runId] as const,
   activity: (runId: Id) => ['agents', 'activity', runId] as const,
   workSummary: (runId: Id) => ['agents', 'work-summary', runId] as const,
-  /** D80: the runs I pay for that are still active (the Agents sidebar) */
   activeRuns: (orgId: Id) => ['agents', 'active-runs', orgId] as const,
 };
 
@@ -65,7 +62,6 @@ export function useAgent(agentId: Id | undefined) {
   });
 }
 
-/** PLQ-609: `projectId` = a project's id, `none` (runs without a project) or undefined (all projects) */
 export function useAgentRuns(agentId: Id, projectId?: string) {
   return useQuery({
     queryKey: [...agentKeys.runs(agentId), projectId ?? 'all'],
@@ -91,7 +87,6 @@ export function useApprovals() {
   });
 }
 
-/** Org scoped: `installed` follows the org's marketplace installations. */
 export function useProviders() {
   const { org } = useSession();
   return useQuery({ queryKey: [...agentKeys.providers, org.id], queryFn: async () => (await api.get<{ providers: ProviderInfo[] }>('/api/agents/providers')).providers });
@@ -106,7 +101,6 @@ export function useProviderStatus(provider: string, enabled = true) {
   return useQuery({ ...providerStatusQuery(provider), enabled });
 }
 
-/** PLQ-620 (D85): with `deviceId`, the limits of the account that device is signed in to */
 export function useProviderLimits(provider: string, enabled: boolean, deviceId?: Id) {
   return useQuery({
     queryKey: deviceId ? [...agentKeys.providerLimits(provider), deviceId] : agentKeys.providerLimits(provider),
@@ -137,12 +131,10 @@ export function toAgentBody(v: AgentFormValues) {
     guards: v.guards,
     planFirst: v.planFirst,
     reviewModels: v.reviewModels?.length ? v.reviewModels : null,
-    // PLQ-562: extra domains only with `allowlist_plus`
     network: { mode: v.network.mode, extraDomains: v.network.mode === 'allowlist_plus' ? v.network.extraDomains : [] },
   };
 }
 
-/** PLAN §15.1 p.8: usage of an agent per day and per run (owner and admins; 403 otherwise) */
 export function useAgentUsage(agentId: Id, days: number, enabled: boolean) {
   return useQuery({
     queryKey: agentKeys.usage(agentId, days),
@@ -152,7 +144,6 @@ export function useAgentUsage(agentId: Id, days: number, enabled: boolean) {
   });
 }
 
-/** per-turn usage of a run; null when the viewer may not see it */
 export function useRunUsage(runId: Id) {
   return useQuery({
     queryKey: agentKeys.runUsage(runId),
@@ -161,7 +152,6 @@ export function useRunUsage(runId: Id) {
   });
 }
 
-/** PLAN §15.1 p.13: readable activity rows of a run */
 export function useRunActivity(runId: Id, enabled = true) {
   return useQuery({
     queryKey: agentKeys.activity(runId),
@@ -181,7 +171,6 @@ async function flushSummaries(): Promise<void> {
   const ids = [...batch.keys()];
   for (let i = 0; i < ids.length; i += SUMMARY_BATCH) {
     const chunk = ids.slice(i, i + SUMMARY_BATCH);
-    // a run the viewer may not read (another person's DM) is simply missing from the answer
     const found = await api
       .get<{ summaries: AgentRunWorkSummary[] }>('/api/agents/runs/summaries', { query: { ids: chunk.join(',') } })
       .then((r) => new Map(r.summaries.map((s) => [s.runId, s])))
@@ -190,7 +179,6 @@ async function flushSummaries(): Promise<void> {
   }
 }
 
-/** Summaries of the replies on screen are fetched together (one request per ~50 runs). */
 export function loadWorkSummary(runId: Id): Promise<AgentRunWorkSummary | null> {
   return new Promise((resolve) => {
     const waiting = queued.get(runId);
@@ -209,7 +197,6 @@ export function useWorkSummary(runId: Id | null) {
   });
 }
 
-/** `!off` / `!on` from the agent page */
 export function useSetAgentDisabled() {
   const qc = useQueryClient();
   return useMutation({
@@ -265,7 +252,6 @@ export function useCancelRun() {
   return useMutation({ mutationFn: (runId: Id) => api.post(`/api/agents/runs/${runId}/cancel`) });
 }
 
-/** waiting_for_runner → try the device again / run it on the server instead (PLAN §4a) */
 export function useRunnerAction() {
   const qc = useQueryClient();
   return useMutation({
@@ -274,15 +260,12 @@ export function useRunnerAction() {
   });
 }
 
-/** Devices the user can pick as a runner (own + shared). Empty when the runners module is off. */
-/** D80: my active runs (queued, running, waiting for me or for a device) with their worktree. */
 export function useActiveRuns() {
   const { org } = useSession();
   return useQuery({
     queryKey: agentKeys.activeRuns(org.id),
     queryFn: async () => (await api.get('/api/agents/runs/active', agentRunsResponseSchema)).runs,
     staleTime: 10_000,
-    // the branch arrives after the start (the device's snapshot); events cover the rest
     refetchInterval: 30_000,
   });
 }
@@ -295,7 +278,6 @@ export function useRunnerDevices() {
   });
 }
 
-/** What happened to the lesson from a rejection reason (server lessons.ts; null: no reason / not saved). */
 export type LessonScope = 'shared' | 'suggested';
 
 export function useDecideApproval() {
@@ -317,7 +299,6 @@ export function useDecideApproval() {
   });
 }
 
-/** Approvals (pending and decided) of the agent turns in a chat channel. */
 export function useChannelApprovals(channelId: Id) {
   return useQuery({
     queryKey: agentKeys.chatApprovals(channelId),
@@ -347,7 +328,6 @@ export function useProviderLogin(provider: string) {
       mutationFn: async (input: { loginId: string; code: string }) => (await api.post<{ status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/login/complete`, input)).status,
       onSettled: refresh,
     }),
-    /** PLQ-576 (D60): delete the deprecated login stored on the server */
     removeServerLogin: useMutation({
       mutationFn: async () => await api.delete<{ removed: boolean; status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/server-login`),
       onSettled: refresh,
@@ -355,7 +335,6 @@ export function useProviderLogin(provider: string) {
   };
 }
 
-/** PLQ-576 (D60): org members who still have a login stored on the server, per provider (admins) */
 export interface ServerLoginsCount {
   provider: string;
   members: number;

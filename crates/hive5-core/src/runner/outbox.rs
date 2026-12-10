@@ -1,7 +1,3 @@
-//! Per-run outbox (docs/HIVE5-CORE.md §10.4): every `run.*` message with a seq is appended to
-//! `runner/outbox/<runId>.ndjson` before it is sent; `run.ack` truncates it. Plus the runner's
-//! persisted run table (`runner/runs.json`).
-
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -47,7 +43,6 @@ impl Outbox {
         self.entries(run_id).into_iter().filter(|m| m.get("seq").and_then(Value::as_u64).is_some_and(|s| s > seq)).collect()
     }
 
-    /// Drop entries with seq ≤ `seq`.
     pub fn ack(&self, run_id: &str, seq: u64) -> std::io::Result<()> {
         let Some(p) = self.file(run_id) else { return Ok(()) };
         if !p.exists() {
@@ -75,58 +70,33 @@ pub struct RunState {
     pub run_id: String,
     pub session_id: Option<String>,
     pub idempotency_key: Option<String>,
-    /// last per-run seq assigned
     pub seq: u64,
-    /// highest seq the server acknowledged
     pub acked: u64,
     pub finished: bool,
-    /// seq of the run.done message (when finished)
     pub done_seq: Option<u64>,
     pub recovery: bool,
-    /// mapped local project directory the run works in (None = scratch dir)
     pub project_path: Option<String>,
-    /// git worktree created for this run (a concurrent run already used the project's checkout)
     pub worktree: Option<String>,
-    /// PLQ-617 (feature `resume_window`): how long the worktree stays after the run ends, for a
-    /// continuation in the same session (`job.resumeWindowMs`); `None` = removed at once
     pub keep_ms: Option<u64>,
-    /// PLQ-595 (feature `private_retention`, D11): a run of a private conversation (DM / group DM):
-    /// its content on the device goes when the resume window ends (`KeptRun.private`)
     pub private: bool,
-    /// PLQ-595: the private conversation's own scratch folder the run works in
-    /// (`<state>/scratch/private/<channelId>/<agentId>`), removed with the run's content
     pub scratch: Option<String>,
 }
 
-/// PLQ-617 (D67 c1): a parallel run's worktree kept after the run ended, for its resume window.
-/// It is saved on `refs/hive/runs/<runId>` and removed when the window ends, on `run.release`, or
-/// handed to the continuation that resumes the run (`job.continuesRunId`).
-///
-/// PLQ-595: a run of a private conversation (DM / group DM) is kept too, with or without a
-/// worktree: when its window ends its hive5-core session (state, transcript, logs) and its private
-/// scratch folder are removed as well.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KeptRun {
-    /// the mapped repository the worktree belongs to (empty: no worktree)
     pub project_path: String,
-    /// the run's temporary worktree (empty: none, e.g. a private run in its scratch folder)
     pub worktree: String,
-    /// end of the window, unix milliseconds
     pub until_ms: u64,
-    /// PLQ-595: a private conversation's run: its session and scratch folder go with the window
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub private: bool,
-    /// PLQ-595: the hive5-core session removed when the window ends (private runs only)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
-    /// PLQ-595: the private scratch folder removed when the window ends, unless another run uses it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scratch: Option<String>,
 }
 
 impl KeptRun {
-    /// the run kept a temporary worktree (a parallel run)
     pub fn has_worktree(&self) -> bool {
         !self.worktree.is_empty() && !self.project_path.is_empty()
     }
@@ -135,11 +105,9 @@ impl KeptRun {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunsFile {
-    /// last daemon journal seq processed by the runner
     pub cursor: u64,
     pub daemon_id: Option<String>,
     pub runs: BTreeMap<String, RunState>,
-    /// PLQ-617: worktrees of ended runs kept for their resume window (run id → worktree)
     pub kept: BTreeMap<String, KeptRun>,
 }
 

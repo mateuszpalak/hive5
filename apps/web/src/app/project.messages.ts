@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the project dialogs and project repositories (`apps/web/src/app`). */
 export const projectMessages = defineMessages(
   'project',
   {

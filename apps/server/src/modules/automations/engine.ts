@@ -13,14 +13,12 @@ import { slotOf } from './schedule.ts';
 import { getPath, renderDeep, renderTemplate } from './template.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, RunStep, RunTriggerKind } from './types.ts';
 
-/** Marker an agent answers with when there is nothing new to report. */
 export const NO_CHANGES_MARKER = '[[brak-zmian]]';
 const NO_CHANGES_RE = /\[\[\s*(brak[\s_-]*zmian|no[\s_-]*updates?|no[\s_-]*changes|silent)\s*\]\]/gi;
 
 export const NO_CHANGES_HINT =
   `\n\n---\nThis task was started by a Hive5 automation. If there is nothing new or worth reporting, ` + `reply with only the marker ${NO_CHANGES_MARKER}; then nobody gets a notification.`;
 
-/** True when an agent answer means "nothing to report". */
 export function isNoChangesResult(result: string | null | undefined, customMarker?: string): boolean {
   if (!result || !result.trim()) return true;
   if (customMarker && result.trim().toLowerCase().startsWith(customMarker.trim().toLowerCase())) return true;
@@ -33,22 +31,12 @@ export function isNoChangesResult(result: string | null | undefined, customMarke
   return rest.length <= 80;
 }
 
-/**
- * PLQ-574 (D60, b2 with b1): does this start need the owner's runner? Only an automatic start
- * (schedule, webhook, poll, event, or no owner authority) of an automation that runs an agent.
- */
 export function needsUnattendedRunner(automation: Pick<AutomationDef, 'actions'>, provenance: RunProvenance | null): boolean {
   return automation.actions.some((a) => a.kind === 'run_agent') && isUnattendedProvenance(provenance);
 }
 
-/** Events never used as triggers (too chatty or would loop). */
 const IGNORED_EVENTS = new Set<string>(['presence.changed', 'notification', 'chat.message.streaming', 'chat.unread.changed', 'chat.reaction.changed', 'agent.run.event', 'user.settings.changed']);
 
-/**
- * The only internal events that may trigger automations. User-scoped events (private memories,
- * user settings …) are never deliverable; payloads of the rest are checked against what the
- * automation's owner may read (see #ownerMayRead).
- */
 export const TRIGGERABLE_EVENTS: ReadonlySet<string> = new Set(INTERNAL_EVENTS.map((e) => e.event));
 
 const MAX_CHAIN_DEPTH = 3;
@@ -74,7 +62,6 @@ function isUuid(v: unknown): v is string {
   return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 
-/** Make an arbitrary value JSON-safe (drops functions/undefined, caps depth). */
 function toJson(value: unknown, depth = 0): Json {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string') return value.length > 20_000 ? `${value.slice(0, 20_000)}…` : value;
@@ -90,7 +77,6 @@ function toJson(value: unknown, depth = 0): Json {
   return null;
 }
 
-/** Org-wide run events carry no payload/outputs (only the owner and admins may read those via the API). */
 export function redactRun(run: AutomationRunRecord): AutomationRunRecord {
   return { ...run, triggerPayload: {}, output: null, steps: run.steps.map((st) => ({ ...st, output: null })) };
 }
@@ -108,14 +94,11 @@ export interface StartOptions {
   triggerEvent: string | null;
   source?: string | null;
   payload: JsonObject;
-  /** manual runs ignore de-duplication */
   skipDedupe?: boolean;
   actingUserId?: Id;
-  /** explicit run de-duplication key (poll item key) */
   dedupeKey?: string | null;
 }
 
-/** Comment added to a reused task when its event happens again. */
 function recurrenceComment(automation: AutomationDef, vars: JsonObject): string {
   const event = getPath(vars, 'trigger.event');
   const url = getPath(vars, 'payload.external.url');
@@ -127,10 +110,6 @@ function recurrenceComment(automation: AutomationDef, vars: JsonObject): string 
     .join('\n\n');
 }
 
-/**
- * Executes automations: matching triggers, de-duplication, the action pipeline, run history,
- * "no changes" handling and notifications.
- */
 export class AutomationEngine {
   readonly #ctx: ModuleContext;
   readonly #repo: AutomationsRepo;
@@ -138,7 +117,6 @@ export class AutomationEngine {
   readonly #chain = new AsyncLocalStorage<Chain>();
   readonly #inflight = new Set<Promise<unknown>>();
   readonly #runningScheduled = new Set<Id>();
-  /** run id → its execution (catch-up `all` waits for each run before the next) */
   readonly #runPromises = new Map<Id, Promise<unknown>>();
   readonly #catchingUp = new Set<Id>();
   readonly #abort = new AbortController();
@@ -153,20 +131,10 @@ export class AutomationEngine {
     this.#seen = seen ?? null;
   }
 
-  /**
-   * PLQ-641 (D86): is the module on in the org? While an admin has it off, no trigger (webhook,
-   * poll, event, schedule) starts a run there; runs that already run finish.
-   */
   async #moduleOn(orgId: Id): Promise<boolean> {
     return (await this.#ctx.services.optional('modules')?.isEnabled(orgId, 'automations')) ?? true;
   }
 
-  // Trigger entry points
-
-  /**
-   * Webhook (from app plugins), polled integration event (`via: 'poll'`, already de-duplicated by
-   * the poller) or explicit internal event. Returns started run ids.
-   */
   async emitTrigger(input: EmitTriggerInput, opts: { via?: 'webhook' | 'poll' } = {}): Promise<{ runIds: Id[] }> {
     if (this.#closed) return { runIds: [] };
     if (!(await this.#moduleOn(input.orgId))) return { runIds: [] };
@@ -175,7 +143,6 @@ export class AutomationEngine {
       await this.#seen.recordWebhook(input.orgId, source, input.event).catch((err) => this.#ctx.log.warn({ err }, 'webhook activity not recorded'));
       const key = input.idempotencyKey ?? (typeof input.payload['dedupeKey'] === 'string' ? input.payload['dedupeKey'] : '');
       if (key) {
-        // the poller delivered this event already → do not run the automations a second time
         const first = await this.#seen.claim(input.orgId, source, key, 'webhook').catch(() => null);
         if (first === 'poll') {
           this.#ctx.log.info({ source, event: input.event, key }, 'webhook event already delivered by polling');
@@ -203,14 +170,12 @@ export class AutomationEngine {
     return { runIds };
   }
 
-  /** bus.onAny listener → event-triggered automations. */
   async onBusEvent(type: HiveEventType, payload: unknown): Promise<void> {
     if (this.#closed || IGNORED_EVENTS.has(type) || type.startsWith('automation.') || !TRIGGERABLE_EVENTS.has(type)) return;
     const patterns = await this.#patterns();
     if (!patterns.some((p) => matchesEventName(p, type))) return;
     const chain = this.#chain.getStore();
     if (chain && chain.automationIds.length >= MAX_CHAIN_DEPTH) return;
-    // By default only messages written by people trigger automations (agents/system replies would loop).
     const orgId = await this.#resolveOrg(payload);
     if (!orgId) {
       this.#ctx.log.debug({ type }, 'event without resolvable org; automations skipped');
@@ -223,7 +188,6 @@ export class AutomationEngine {
     const candidates = await this.#repo.listCandidates(orgId, 'event', null);
     for (const automation of candidates) {
       const trigger = automation.trigger;
-      // exact names only: wildcards ("*", "chat.*") from older definitions never match
       if (trigger.kind !== 'event' || trigger.event !== type) continue;
       if (type === 'chat.message.created' && !this.#filterMentions(trigger.filter, 'message.author') && getPath(json, 'message.author.kind') !== 'user') continue;
       if (!this.#projectMatches(automation, enriched)) continue;
@@ -234,11 +198,9 @@ export class AutomationEngine {
     }
   }
 
-  /** Scheduler tick. */
   async fireSchedule(automationId: Id, slot: Date): Promise<Id | null> {
     if (this.#closed) return null;
     if (this.#runningScheduled.has(automationId) || this.#catchingUp.has(automationId)) {
-      // claimed anyway: a tick skipped on purpose is not "missed" for the catch-up
       await this.#repo.claimSlot(automationId, slot);
       this.#ctx.log.info({ automationId }, 'previous scheduled run still running; tick skipped');
       return null;
@@ -246,15 +208,10 @@ export class AutomationEngine {
     if (!(await this.#repo.claimSlot(automationId, slot))) return null;
     const automation = await this.#repo.get(automationId);
     if (!automation || !automation.enabled || automation.trigger.kind !== 'schedule') return null;
-    // module off: the tick is claimed above and dropped, so turning it on again replays nothing
     if (!(await this.#moduleOn(automation.orgId))) return null;
     return this.start(automation, { triggerKind: 'schedule', triggerEvent: null, payload: { scheduledAt: slot.toISOString() } });
   }
 
-  /**
-   * Run ticks of a schedule missed while the server was down / asleep, per its catch-up policy
-   * (`skip` / `once` (default) / `all`). Idempotent: every handled tick is claimed in the DB.
-   */
   async catchUp(automationId: Id, now: Date = new Date()): Promise<{ missed: number; runIds: Id[] }> {
     if (this.#closed || this.#catchingUp.has(automationId) || this.#runningScheduled.has(automationId)) return { missed: 0, runIds: [] };
     const automation = await this.#repo.get(automationId);
@@ -268,7 +225,6 @@ export class AutomationEngine {
     const toRun = ticksToRun(policy, missed);
     const latest = slotOf(missed.slots.at(-1)!);
     if (!(await this.#moduleOn(automation.orgId))) {
-      // module off (D86): missed ticks are claimed, never run later (no backlog when it is on again)
       await this.#repo.claimSlot(automationId, latest);
       return { missed: missed.total, runIds: [] };
     }
@@ -283,7 +239,7 @@ export class AutomationEngine {
       for (const [i, tick] of toRun.entries()) {
         if (this.#closed) break;
         const slot = slotOf(tick);
-        if (!(await this.#repo.claimSlot(automationId, slot))) continue; // another instance / tick handled it
+        if (!(await this.#repo.claimSlot(automationId, slot))) continue;
         const runId = await this.start(automation, {
           triggerKind: 'schedule',
           triggerEvent: null,
@@ -294,10 +250,8 @@ export class AutomationEngine {
         });
         if (!runId) continue;
         runIds.push(runId);
-        // one after another: each run sees the results of the previous one
         await this.waitForRun(runId);
       }
-      // everything up to the latest missed tick is handled (including ticks beyond the `all` cap)
       await this.#repo.claimSlot(automationId, latest);
       this.#ctx.log.info({ automationId, missed: missed.total, policy, runs: runIds.length }, 'missed schedule ticks caught up');
       return { missed: missed.total, runIds };
@@ -306,7 +260,6 @@ export class AutomationEngine {
     }
   }
 
-  /** Catch up every enabled schedule (boot + watchdog). */
   async catchUpAll(now: Date = new Date()): Promise<number> {
     let runs = 0;
     for (const automation of await this.#repo.listEnabledSchedules()) {
@@ -319,7 +272,6 @@ export class AutomationEngine {
     return runs;
   }
 
-  /** Poll trigger: one new item of the app's poller (already de-duplicated by the poller). */
   async firePoll(automation: AutomationDef, event: string, source: string, payload: JsonObject, key: string | null): Promise<Id | null> {
     if (this.#closed || automation.trigger.kind !== 'poll') return null;
     if (!(await this.#moduleOn(automation.orgId))) return null;
@@ -328,7 +280,6 @@ export class AutomationEngine {
     return this.start(automation, { triggerKind: 'poll', triggerEvent: event, source, payload, ...(key ? { dedupeKey: key } : {}) });
   }
 
-  /** Resolves when the run has finished executing (immediately for unknown / finished runs). */
   async waitForRun(runId: Id): Promise<void> {
     await this.#runPromises.get(runId)?.catch(() => {});
   }
@@ -337,13 +288,10 @@ export class AutomationEngine {
     this.#eventPatterns = null;
   }
 
-  /** Create a run and execute it in the background. Returns the run id (null when skipped). */
   async start(automation: AutomationDef, opts: StartOptions): Promise<Id | null> {
     const vars = this.#vars(automation, opts);
     let dedupeKey: string | null = null;
     if (!opts.skipDedupe) {
-      // run-level: the same delivery never runs twice. A create_task `dedupeKey` is task-level
-      // instead (an open task with the key is reused, a closed one gets a successor).
       const fromTemplate = automation.dedupeKey ? renderTemplate(automation.dedupeKey, vars).trim() : '';
       const fromPayload = typeof opts.payload['dedupeKey'] === 'string' ? opts.payload['dedupeKey'] : '';
       dedupeKey = (fromTemplate || opts.dedupeKey || fromPayload).slice(0, 500) || null;
@@ -354,13 +302,10 @@ export class AutomationEngine {
       triggerKind: opts.triggerKind,
       triggerEvent: opts.triggerEvent,
       payload: opts.payload,
-      // v3 (PLAN §15.1 p.3b): why the run exists, and whether it acts with the owner's authority
       provenance: automationRunProvenance(automation, opts),
     };
-    // PLQ-574 (D60, b2 with b1): an automatic start of an agent action runs on the owner's device
     const unattended = needsUnattendedRunner(automation, base.provenance);
     if (unattended && opts.triggerKind === 'schedule') {
-      // a1: a missed occurrence folds into the run that already waits for the device
       const waiting = await this.#runs.waitingOf(automation.id);
       const folded = waiting ? await this.#runs.foldInto(waiting.id) : null;
       if (folded) {
@@ -394,7 +339,6 @@ export class AutomationEngine {
     return run.id;
   }
 
-  /** Execute a created run in the background (its runner is already decided). */
   #launch(automation: AutomationDef, run: AutomationRunRecord, vars: JsonObject, opts: StartOptions, runnerTarget: string | null): void {
     if (opts.triggerKind === 'schedule') this.#runningScheduled.add(automation.id);
     const parent = this.#chain.getStore();
@@ -411,9 +355,6 @@ export class AutomationEngine {
     this.#runPromises.set(run.id, p);
   }
 
-  // PLQ-574 (D60, b2 with b1, a1): automatic starts on the owner's device
-
-  /** The owner's runner for an automatic start (`resolveRunRunner` through `unattendedRunnerOf`). */
   async #placeUnattended(automation: AutomationDef): Promise<ReturnType<typeof unattendedRunnerOf>> {
     const runners = this.#ctx.services.optional('runners');
     const devices = runners?.runRunnerDevices ? await runners.runRunnerDevices(automation.ownerId, automation.orgId) : null;
@@ -421,7 +362,6 @@ export class AutomationEngine {
     return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, preferredDeviceId, serverMode: agentServerMode(this.#ctx.config) });
   }
 
-  /** Park a run without a runner: `waiting` (nothing executed yet) or `blocked` (owner told on the Notice Island). */
   async #holdRun(automation: AutomationDef, run: AutomationRunRecord, hold: RunnerHold): Promise<void> {
     const held = await this.#runs.hold(run.id, hold, describeRunnerHold(hold));
     this.#ctx.log.info({ automationId: automation.id, runId: run.id, hold }, "automatic start waits for the owner's device");
@@ -437,7 +377,6 @@ export class AutomationEngine {
       {
         notification: {
           id: crypto.randomUUID(),
-          // waiting for the owner (add a device, hand it off, "Where to run"): the Notice Island keeps it
           kind: 'approval',
           title: renderServerMessage(locale, sm('notify.automationNoRunner', { name: automation.name })),
           body: renderServerMessage(locale, sm(`runnerHold.${hold.reason}`)),
@@ -449,10 +388,6 @@ export class AutomationEngine {
     );
   }
 
-  /**
-   * A device of `ownerId` came online: their waiting runs in the org (for this device, or for any
-   * of theirs) are placed again; the device now reports its sandbox and network restriction (b1).
-   */
   async resumeWaiting(device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
     if (this.#closed) return 0;
     let started = 0;
@@ -463,12 +398,11 @@ export class AutomationEngine {
       if (!automation) continue;
       const placed = await this.#placeUnattended(automation);
       if (placed.kind === 'hold') {
-        // still waiting (keeps the first deadline), or now blocked (e.g. the device has no sandbox)
         if (placed.hold.state === 'blocked') await this.#holdRun(automation, waiting, placed.hold);
         continue;
       }
       const run = await this.#runs.unhold(waiting.id);
-      if (!run) continue; // another instance / event took it
+      if (!run) continue;
       const opts: StartOptions = {
         triggerKind: run.triggerKind,
         triggerEvent: run.triggerEvent,
@@ -482,7 +416,6 @@ export class AutomationEngine {
     return started;
   }
 
-  /** Waits past their deadline (24 h) become `blocked` (`timeout`) and the owner is told (a1). */
   async expireWaiting(now: Date = new Date()): Promise<number> {
     let expired = 0;
     for (const waiting of await this.#runs.waiting()) {
@@ -501,7 +434,6 @@ export class AutomationEngine {
     let status: Exclude<AutomationRunStatus, 'running'> = 'succeeded';
     let error: string | null = null;
     const outputs: Json[] = [];
-    // {{actions.0.…}} and {{actions.<id>.…}}
     const byKey: JsonObject = {};
     vars['actions'] = byKey;
     const record = (index: number, action: AutomationActionDef, output: JsonObject) => {
@@ -545,7 +477,6 @@ export class AutomationEngine {
     const output: JsonObject = { steps: steps.length, results: outputs };
     let finished = await this.#runs.finish(run.id, { status, steps, output, error });
 
-    // Collapse consecutive scheduled "no changes" runs into one history row.
     if (status === 'no_changes' && opts.triggerKind === 'schedule') {
       const [previous] = await this.#ctx.db<{ id: Id; status: string; triggerKind: string }[]>`
         SELECT id, status, trigger_kind FROM automation_runs
@@ -564,7 +495,6 @@ export class AutomationEngine {
     await this.#ctx.bus.emit('automation.run.finished', { run: redactRun(run) }, { audience: { org: automation.orgId } });
     if (updated) await this.#ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: automation.orgId } });
     if (run.status === 'failed') {
-      // PLQ-485 (D42): in the owner's language
       const locale = await this.#ctx.identity.localeOf(automation.ownerId);
       await this.#ctx.bus.emit(
         'notification',
@@ -603,12 +533,8 @@ export class AutomationEngine {
         const prompt = `${instruction}\n\n<trigger_data>\n${payloadText}\n</trigger_data>` + NO_CHANGES_HINT;
         const projectId = typeof vars['projectId'] === 'string' && vars['projectId'] ? vars['projectId'] : undefined;
         const taskId = typeof getPath(vars, 'task.id') === 'string' ? (getPath(vars, 'task.id') as string) : undefined;
-        // webhook / event / third-person runs: no owner authority (D5). PLQ-574 (D60): an automatic
-        // start runs on the owner's device placed at the run's start ("Where to run", b1)
         const provenance = actionProvenance(automation.id, run);
-        // D65: an action names no device; a start by hand runs on the owner's preferred device (D60 d1)
         const runnerTarget = unattendedRunner;
-        // PLQ-457 (D36): the repository the webhook named (GitHub repo / Sentry project) is the run's repository
         const repoId = await this.#repoOf(automation.orgId, projectId, vars);
         const handle = await agents.runAgent(agentId, {
           prompt,
@@ -670,9 +596,7 @@ export class AutomationEngine {
           taskId: isUuid(taskId) ? taskId : null,
           context,
           startedBy: owner,
-          // the workflow inherits why this run exists (a webhook-triggered workflow has no owner authority)
           provenance: actionProvenance(automation.id, run),
-          // one workflow run per automation run & action, even if the action is retried
           idempotencyKey: `automation:${run.id}:${action.id ?? 'action'}:${workflowId}`,
         });
         return { workflowRunId: wfRun.id, workflowId, status: wfRun.status };
@@ -689,7 +613,6 @@ export class AutomationEngine {
         const external = (vars['payload'] as JsonObject | undefined)?.['external'] as { kind?: string; id?: string; url?: string } | undefined;
         const sourceKind = (['sentry', 'github', 'linear'].includes(external?.kind ?? '') ? external!.kind : 'hive') as TaskSourceKind;
         const taskKey = action.dedupeKey ? renderTemplate(action.dedupeKey, vars).trim().slice(0, 500) : '';
-        // PLQ-457 (D36): a task from a webhook gets the repository the webhook named (same project only)
         const repoId = await this.#repoOf(automation.orgId, projectId, vars);
         const input: CreateTaskInput = {
           orgId: automation.orgId,
@@ -714,7 +637,6 @@ export class AutomationEngine {
         }
         const summary: JsonObject = { id: task.id, number: task.number, title: task.title, projectId: task.projectId, reused };
         if (reused) {
-          // the event belongs to work already in progress: note it on the task, start nothing new
           await services.tasks
             .addComment(task.id, recurrenceComment(automation, vars), { kind: 'system' }, { automationId: automation.id, automationRunId: run.id })
             .catch((err: unknown) => this.#ctx.log.warn({ err, taskId: task.id }, 'recurrence comment failed'));
@@ -732,7 +654,6 @@ export class AutomationEngine {
           channelId,
           author: { kind: 'system' },
           body,
-          // rendered from a template (maybe from webhook data): re-checked against the owner every time
           orgId: automation.orgId,
           onBehalfOf: automation.ownerId,
           metadata: { automationId: automation.id, automationRunId: run.id, automationName: automation.name },
@@ -742,10 +663,6 @@ export class AutomationEngine {
     }
   }
 
-  /**
-   * PLQ-457 (D36): the payload's `repoId` (set from core data for webhooks, see
-   * `Integrations.withProject`) when it is a repository of this org and of `projectId`; else null.
-   */
   async #repoOf(orgId: Id, projectId: string | undefined, vars: JsonObject): Promise<Id | null> {
     const repoId = vars['repoId'];
     if (!isUuid(repoId) || !isUuid(projectId)) return null;
@@ -778,10 +695,6 @@ export class AutomationEngine {
     return agent && agent.orgId === orgId ? { kind: 'agent', id: agent.id } : null;
   }
 
-  /**
-   * An event reaches an automation only when its owner could see it: the payload ends up in
-   * templates, agent prompts and the run history.
-   */
   async #ownerMayRead(automation: AutomationDef, type: string, payload: JsonObject): Promise<boolean> {
     const owner = automation.ownerId;
     try {
@@ -810,7 +723,7 @@ export class AutomationEngine {
         case 'task.updated':
         case 'project.created':
         case 'org.member.added':
-          return true; // org-wide visibility; the org itself was matched above
+          return true;
         default:
           return false;
       }
@@ -848,7 +761,6 @@ export class AutomationEngine {
     return null;
   }
 
-  /** Find the org of a bus event payload. */
   async #resolveOrg(payload: unknown): Promise<Id | null> {
     if (!payload || typeof payload !== 'object') return null;
     const direct = getPath(payload, 'orgId');
@@ -876,7 +788,6 @@ export class AutomationEngine {
       orgId = (await chat.getChannel(channelId).catch(() => null))?.orgId ?? null;
     }
     if (!orgId) {
-      // Fallback for the chat module's table (if present); tolerate a different schema.
       try {
         const [row] = await this.#ctx.db<{ orgId: Id }[]>`SELECT org_id FROM chat_channels WHERE id = ${channelId}`;
         orgId = row?.orgId ?? null;
@@ -889,7 +800,6 @@ export class AutomationEngine {
     return orgId;
   }
 
-  /** Resolves when every run started so far has finished (tests, shutdown). */
   async idle(): Promise<void> {
     while (this.#inflight.size > 0) await Promise.allSettled([...this.#inflight]);
   }

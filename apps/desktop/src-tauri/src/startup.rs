@@ -1,30 +1,3 @@
-//! Startup order of the main window (PLQ-469): the first frame anyone sees is the painted splash.
-//!
-//! WKWebView does not render a page whose window is not on screen: `document.visibilityState` is
-//! `hidden`, `requestAnimationFrame` never fires and nothing is committed until the window is
-//! ordered in. Showing a hidden window therefore always shows it *before* its first frame, and for
-//! the frames until WebKit commits one the window is see-through: with the transparent window and
-//! the sidebar vibrancy of `tauri.macos.conf.json` that is an empty, frosted Hive5 window with
-//! traffic lights, and only then the meadow of the splash.
-//!
-//! So the window goes through three states:
-//!
-//! 1. **hidden**: built from its `tauri.conf.json` entry with `visible: false`
-//!    ([`crate::webview_guard::build_window`] enforces it);
-//! 2. **staged** (macOS): ordered in at alpha 0 and click-through, right after it is built. WebKit
-//!    treats it as visible, so the page loads, paints the splash and runs its animation frames, but
-//!    nothing reaches the screen;
-//! 3. **revealed**: alpha 1 and focused, when the web side reports (command `app_window_reveal`)
-//!    that a frame with the splash has been painted (`public/splash/splash.js`), or that the app
-//!    painted when there is no splash (`src/main.tsx`). A deep link, the tray, the dock or a second
-//!    instance reveal it too, and a safety net does after [`SAFETY_NET`] in case the page never gets
-//!    that far.
-//!
-//! Windows / Linux keep the window hidden until the reveal and then show it (no staging).
-//!
-//! Every step is traced with the time since the process started (`log` + stderr in debug builds),
-//! so the order can be read from a debug run.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -33,17 +6,14 @@ use serde::Deserialize;
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
-/// The page did not report in time: show the window anyway.
 pub const SAFETY_NET: Duration = Duration::from_secs(4);
 
 static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
-/// Call first thing in `run()`, so traces count from the process start.
 pub fn mark_process_start() {
     PROCESS_START.get_or_init(Instant::now);
 }
 
-/// One startup step, with milliseconds since the process started.
 pub fn trace(step: &str) {
     let ms = PROCESS_START.get_or_init(Instant::now).elapsed().as_millis();
     log::info!("startup +{ms}ms: {step}");
@@ -51,13 +21,10 @@ pub fn trace(step: &str) {
     eprintln!("[hive5 startup +{ms}ms] {step}");
 }
 
-/// Who asks for the reveal (logged).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum RevealSource {
-    /// the startup splash painted its first frame
     Splash,
-    /// the app painted (no splash on this load)
     App,
 }
 
@@ -70,14 +37,12 @@ impl RevealSource {
     }
 }
 
-/// Whether the main window has been revealed once (managed state).
 #[derive(Debug, Default)]
 pub struct StartupState {
     revealed: AtomicBool,
 }
 
 impl StartupState {
-    /// `true` exactly once: for the first caller, who then reveals the window.
     pub fn claim_reveal(&self) -> bool {
         !self.revealed.swap(true, Ordering::SeqCst)
     }
@@ -87,7 +52,6 @@ impl StartupState {
     }
 }
 
-/// Right after the window is built: order it in invisibly so WebKit renders the page (macOS).
 pub fn stage<R: Runtime>(window: &WebviewWindow<R>) {
     #[cfg(target_os = "macos")]
     {
@@ -103,7 +67,6 @@ pub fn stage<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window;
 }
 
-/// Reveal the main window if nobody has yet. Returns whether this call revealed it.
 pub fn reveal<R: Runtime>(app: &AppHandle<R>, by: &str) -> bool {
     let Some(state) = app.try_state::<StartupState>() else { return false };
     if !state.claim_reveal() {
@@ -126,7 +89,6 @@ pub fn reveal<R: Runtime>(app: &AppHandle<R>, by: &str) -> bool {
     true
 }
 
-/// Safety net: reveal after [`SAFETY_NET`] unless the page (or the user) already did.
 pub fn spawn_safety_net<R: Runtime>(app: &AppHandle<R>) {
     let handle = app.clone();
     std::thread::spawn(move || {
@@ -137,7 +99,6 @@ pub fn spawn_safety_net<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// Alpha 0 + click-through while staged, alpha 1 + normal clicks once revealed.
 #[cfg(target_os = "macos")]
 fn set_see_through<R: Runtime>(window: &WebviewWindow<R>, see_through: bool) {
     use objc2::rc::Retained;
@@ -149,8 +110,6 @@ fn set_see_through<R: Runtime>(window: &WebviewWindow<R>, see_through: bool) {
         return;
     };
     let Ok(target) = window.ns_window() else { return };
-    // look the NSWindow up among the app's windows instead of dereferencing the raw pointer
-    // (this crate forbids unsafe code)
     let windows = NSApplication::sharedApplication(mtm).windows().to_vec();
     let Some(ns_window) = windows.iter().find(|w| Retained::as_ptr(w).cast::<std::ffi::c_void>() == target.cast_const()) else {
         log::warn!("main NSWindow not found");
