@@ -122,6 +122,8 @@ export * from './schemas/runner-integrations.ts';
 export * from './schemas/dashboard.ts';
 export * from './schemas/agent-flow.ts';
 export * from './schemas/agent-policies.ts';
+export * from './schemas/marketplace.ts';
 export * from './schemas/a2a.ts';
 export * from './schemas/chat.ts';
 export * from './schemas/canvas.ts';
+export * from './schemas/core.ts';

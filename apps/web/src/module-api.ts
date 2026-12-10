@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { AnyRoute } from '@tanstack/react-router';
 import type { LucideIcon } from 'lucide-react';
-import type { CatalogKind, ChatChannelView, Device, HandoffSourceKind, Handoff, Id, OrgRole } from '@hive/contracts';
+import type { AgentDetails, CatalogItemDetail, CatalogItemView, CatalogKind, ChatChannelView, DashboardData, Device, HandoffSourceKind, Handoff, Id, OrgRole } from '@hive/contracts';
 import type { ButtonProps } from './ui';
 import type { PaletteItem } from './lib/palette';
 import type { ChatSearchQuery, ChipDirectory } from './lib/search-chips';
@@ -308,6 +308,38 @@ export interface InstallDialogProps {
 
 export type NewAgentRequest = { template?: string; team?: string; start?: 'blank' };
 
+export interface ProvidedQuery<T> {
+  data: T | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  error: Error | null;
+}
+
+export type DmMember = { kind: 'user' | 'agent'; id: Id };
+
+export type PublishKind = 'agent' | 'skill' | 'workflow' | 'automation' | 'guideline';
+export type VersionBump = 'patch' | 'minor' | 'major';
+
+export interface PublishPayload {
+  kind: PublishKind;
+  slug: string;
+  name: string;
+  description?: string;
+  icon?: string | null;
+  category?: string;
+  tags?: string[];
+  content: string;
+  agent?: { role: string; persona?: string; model?: string; provider?: string; permissions?: 'read_only' | 'ask_first' | 'full'; skills?: string[]; apps?: string[]; avatar?: string | null };
+}
+
+export interface PublishButtonProps {
+  kind: PublishKind;
+  slug: string;
+  name: string;
+  build: () => Promise<PublishPayload> | PublishPayload;
+  disabledReason?: string;
+}
+
 export interface ModuleProvides {
   useRunnerDevices: () => { data: Device[] | undefined };
   RunnerSelect: ComponentType<RunnerSelectProps>;
@@ -326,6 +358,14 @@ export interface ModuleProvides {
   useChatChannels: () => { data: ChatChannelView[] | undefined; isLoading: boolean };
   useChatDirectory: (enabled?: boolean) => { data: ChipDirectory | undefined };
   InstallDialog: ComponentType<InstallDialogProps>;
+  useAgentProfile: (agentId: Id | null | undefined) => ProvidedQuery<{ agent: AgentDetails }>;
+  useOrgAgents: () => ProvidedQuery<AgentDetails[]>;
+  useProviderNames: () => Record<string, string>;
+  startDm: (members: DmMember[]) => Promise<{ id: Id }>;
+  fetchDashboard: () => Promise<DashboardData>;
+  useCatalogItems: (kind?: CatalogKind, q?: string) => ProvidedQuery<CatalogItemView[]>;
+  useCatalogItem: (kind: string, slug: string, version?: string) => ProvidedQuery<CatalogItemDetail>;
+  PublishButton: ComponentType<PublishButtonProps>;
 }
 export type ModuleProvidesKey = keyof ModuleProvides;
 

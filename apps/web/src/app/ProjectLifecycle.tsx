@@ -1,7 +1,8 @@
+import { projectResponseSchema, projectsResponseSchema } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Trash2 } from 'lucide-react';
-import type { Project, ProjectsResponse } from '@hive/contracts';
+import type { Project } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/i18n';
 import { coreKeys } from '@/lib/query';
@@ -20,7 +21,7 @@ export function useSetProjectArchived(onDone?: () => void) {
   const { t } = projectMessages.useT();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ project, archived }: { project: Project; archived: boolean }) => api.patch<{ project: Project }>(`/api/projects/${project.id}`, { archived }),
+    mutationFn: ({ project, archived }: { project: Project; archived: boolean }) => api.patch(`/api/projects/${project.id}`, { archived }, projectResponseSchema),
     onSuccess: ({ project }, { archived }) => {
       void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
       if (archived) toast.success(t('edit.archived', { name: project.name }), { description: t('archive.whereRestore') });
@@ -109,7 +110,7 @@ export function ArchivedProjects({ orgId }: { orgId: string }) {
   const [deleting, setDeleting] = useState<Project | null>(null);
   const all = useQuery({
     queryKey: [...coreKeys.projects(orgId), 'with-archived'],
-    queryFn: () => api.get<ProjectsResponse>('/api/projects?archived=1'),
+    queryFn: () => api.get('/api/projects?archived=1', projectsResponseSchema),
   });
   const restore = useSetProjectArchived();
   const archived = (all.data?.projects ?? []).filter((p) => p.archivedAt !== null);

@@ -40,6 +40,7 @@ export const agentKeys = {
   chatApprovals: (channelId: Id) => ['agents', 'chat-approvals', channelId] as const,
   chatApprovalsAll: ['agents', 'chat-approvals'] as const,
   providers: ['agents', 'providers'] as const,
+  providerNames: (orgId: Id) => ['agents', 'provider-names', orgId] as const,
   providerStatus: (provider: string) => ['agents', 'provider-status', provider] as const,
   providerLimits: (provider: string) => ['agents', 'provider-limits', provider] as const,
   serverLogins: ['agents', 'server-logins'] as const,

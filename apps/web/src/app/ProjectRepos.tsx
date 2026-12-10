@@ -1,3 +1,4 @@
+import { projectReposResponseSchema } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GitBranch, Pencil, Plus, Star, Trash2 } from 'lucide-react';
@@ -29,7 +30,7 @@ export function ProjectReposSection({ project }: { project: Project }) {
   const { t } = projectMessages.useT();
   const qc = useQueryClient();
   const key = projectRepoKeys.project(org.id, project.id);
-  const repos = useQuery({ queryKey: key, queryFn: () => api.get<ProjectReposResponse>(`/api/projects/${project.id}/repos`) });
+  const repos = useQuery({ queryKey: key, queryFn: () => api.get(`/api/projects/${project.id}/repos`, projectReposResponseSchema) });
   useWsEvent('project.repos.updated', ({ projectId, repos: list }) => {
     if (projectId === project.id) qc.setQueryData<ProjectReposResponse>(key, { repos: list });
   });
@@ -41,7 +42,7 @@ export function ProjectReposSection({ project }: { project: Project }) {
     void qc.invalidateQueries({ queryKey: projectRepoKeys.org(org.id) });
   };
   const makePrimary = useMutation({
-    mutationFn: (repo: ProjectRepo) => api.patch<ProjectReposResponse>(`/api/projects/${project.id}/repos/${repo.id}`, { primary: true }),
+    mutationFn: (repo: ProjectRepo) => api.patch(`/api/projects/${project.id}/repos/${repo.id}`, { primary: true }, projectReposResponseSchema),
     onSuccess: ({ repos: list }, repo) => {
       done(list);
       toast.success(t('repos.primarySet', { name: repo.name }));
@@ -49,7 +50,7 @@ export function ProjectReposSection({ project }: { project: Project }) {
     onError: (err) => toast.error(t('repos.primaryFailed'), { description: (err as Error).message }),
   });
   const remove = useMutation({
-    mutationFn: (repo: ProjectRepo) => api.delete<ProjectReposResponse>(`/api/projects/${project.id}/repos/${repo.id}`),
+    mutationFn: (repo: ProjectRepo) => api.delete(`/api/projects/${project.id}/repos/${repo.id}`, projectReposResponseSchema),
     onSuccess: ({ repos: list }, repo) => {
       done(list);
       setRemoving(null);
@@ -151,7 +152,9 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
   const patch = repo ? updateRepoBody(repo, draft) : null;
   const save = useMutation({
     mutationFn: () =>
-      repo ? api.patch<ProjectReposResponse>(`/api/projects/${project.id}/repos/${repo.id}`, patch) : api.post<ProjectReposResponse>(`/api/projects/${project.id}/repos`, createRepoBody(draft)),
+      repo
+        ? api.patch(`/api/projects/${project.id}/repos/${repo.id}`, patch, projectReposResponseSchema)
+        : api.post(`/api/projects/${project.id}/repos`, createRepoBody(draft), projectReposResponseSchema),
     onSuccess: ({ repos }) => {
       toast.success(repo ? t('repos.saved') : t('repos.added'));
       onDone(repos);

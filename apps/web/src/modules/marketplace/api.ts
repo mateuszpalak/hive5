@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, catalogKeys as mkKeys, useSession } from '@/shell';
 import type { OrgItemInput, OrgItemKind, CatalogKind } from './types';
 import {
+  catalogItemResponseSchema,
+  catalogItemsResponseSchema,
   marketplaceInstallationSettingsSchema,
   marketplaceInstallationsResponseSchema,
   marketplaceInstallResultSchema,
@@ -14,7 +16,24 @@ import {
 
 const BASE = '/api/marketplace';
 
-export { catalogKeys as mkKeys, useCatalogItem as useItem, useCatalogItems as useItems } from '@/shell';
+export { catalogKeys as mkKeys } from '@/shell';
+
+export function useItems(kind?: CatalogKind, q?: string) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: mkKeys.items(org.id, kind, q),
+    queryFn: () => api.get(`${BASE}/items`, catalogItemsResponseSchema, { query: { kind, q: q || undefined } }).then((r) => r.items),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useItem(kind: string, slug: string, version?: string) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: mkKeys.item(org.id, kind, slug, version),
+    queryFn: () => api.get(`${BASE}/items/${kind}/${slug}`, catalogItemResponseSchema, { query: { version } }).then((r) => r.item),
+  });
+}
 
 export function usePlan(kind: string, slug: string, version: string | undefined, enabled: boolean) {
   const { org } = useSession();
