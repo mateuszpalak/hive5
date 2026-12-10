@@ -245,6 +245,7 @@ impl Daemon {
         self.start_session_with(p, Vec::new()).await
     }
 
+    #[allow(clippy::too_many_lines)]
     pub async fn start_session_with(self: &Arc<Self>, p: SessionStartParams, notices: Vec<String>) -> RpcResult<(CoreSession, bool)> {
         if let Some(key) = p.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
             if let Some(existing) = self.all_sessions().into_iter().find(|s| s.lock().private.idempotency_key.as_deref() == Some(key)) {
@@ -1059,6 +1060,7 @@ impl Daemon {
         f
     }
 
+    #[allow(clippy::too_many_lines)]
     pub async fn load_sessions(self: &Arc<Self>) {
         let Ok(entries) = std::fs::read_dir(self.paths.sessions()) else { return };
         let mut recover: Vec<(Arc<Session>, String)> = Vec::new();

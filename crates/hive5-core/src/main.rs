@@ -854,6 +854,7 @@ enum Input {
     Eof,
 }
 
+#[allow(clippy::too_many_lines)]
 async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     use base64::Engine;
     use hive5_core::herdr::Reporter;
