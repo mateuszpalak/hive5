@@ -146,11 +146,6 @@
       "createLinearBridge": 363
     }
   },
-  "apps/server/src/modules/team/service.ts": {
-    "functions": {
-      "createTeamService": 457
-    }
-  },
   "apps/server/src/modules/workflows/dashboard.ts": {
     "functions": {
       "workflowsDashboard": 121
