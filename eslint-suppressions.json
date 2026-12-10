@@ -97,111 +97,6 @@
       "count": 1
     }
   },
-  "apps/web/src/modules/agents/agent-decisions.tsx": {
-    "hive/api-response-schema": {
-      "count": 5
-    }
-  },
-  "apps/web/src/modules/agents/AgentForm.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/agents/AgentMemoryCard.tsx": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
-  "apps/web/src/modules/agents/api.ts": {
-    "hive/api-response-schema": {
-      "count": 18
-    }
-  },
-  "apps/web/src/modules/agents/autonomy.tsx": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
-  "apps/web/src/modules/agents/continue-run.tsx": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
-  "apps/web/src/modules/agents/create-agents.ts": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/agents/egress.tsx": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
-  "apps/web/src/modules/agents/flow-budget.tsx": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
-  "apps/web/src/modules/agents/learning.tsx": {
-    "hive/api-response-schema": {
-      "count": 4
-    }
-  },
-  "apps/web/src/modules/agents/limit-guard.tsx": {
-    "hive/api-response-schema": {
-      "count": 9
-    }
-  },
-  "apps/web/src/modules/agents/network.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/agents/permission-rules.tsx": {
-    "hive/api-response-schema": {
-      "count": 4
-    }
-  },
-  "apps/web/src/modules/agents/plan-first.tsx": {
-    "hive/api-response-schema": {
-      "count": 7
-    }
-  },
-  "apps/web/src/modules/agents/provides.ts": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
-  "apps/web/src/modules/agents/run-share.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/agents/ServerSandbox.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/agents/stop-rules.tsx": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
-  "apps/web/src/modules/agents/template-parts.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/agents/tool-refusals.tsx": {
-    "hive/api-response-schema": {
-      "count": 2
-    }
-  },
-  "apps/web/src/modules/agents/worktree-cleanup.tsx": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
   "apps/web/src/modules/canvas/api.ts": {
     "hive/api-response-schema": {
       "count": 8
@@ -260,16 +155,6 @@
   "apps/web/src/modules/files/api.ts": {
     "hive/api-response-schema": {
       "count": 3
-    }
-  },
-  "apps/web/src/modules/marketplace/api.ts": {
-    "hive/api-response-schema": {
-      "count": 16
-    }
-  },
-  "apps/web/src/modules/marketplace/templates/api.ts": {
-    "hive/api-response-schema": {
-      "count": 5
     }
   },
   "apps/web/src/modules/runners/AddDevice.tsx": {

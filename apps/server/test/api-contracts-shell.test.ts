@@ -4,13 +4,13 @@ import type { z } from 'zod';
 import {
   agentDetailResponseSchema,
   agentResponseSchema,
-  catalogItemDetailResponseSchema,
+  catalogItemResponseSchema,
   catalogItemsResponseSchema,
   chatChannelsResponseSchema,
   dashboardDataSchema,
-  orgItemRefsResponseSchema,
-  orgItemVersionRefResponseSchema,
-  providerNamesResponseSchema,
+  marketplaceOrgItemsResponseSchema,
+  marketplaceOrgItemResponseSchema,
+  providersResponseSchema,
   type AuthTokenResponse,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from './helpers.ts';
@@ -47,7 +47,7 @@ describe('responses the web shell reads through module provides match the contra
   it('agent profile, provider names and opening a DM', async () => {
     const { agent } = expectContract(agentResponseSchema, await call('POST', '/api/agents', { name: 'Profil', permissions: 'ask_first' }));
     expectContract(agentDetailResponseSchema, await call('GET', `/api/agents/${agent.id}`));
-    expect(expectContract(providerNamesResponseSchema, await call('GET', '/api/agents/providers')).providers.length).toBeGreaterThan(0);
+    expect(expectContract(providersResponseSchema, await call('GET', '/api/agents/providers')).providers.length).toBeGreaterThan(0);
     const dm = await call('POST', '/api/chat/dms', { members: [{ kind: 'agent', id: agent.id }] });
     expectContract(chatChannelsResponseSchema, { channels: [(dm as { channel: unknown }).channel] });
   });
@@ -60,17 +60,17 @@ describe('responses the web shell reads through module provides match the contra
     const { items } = expectContract(catalogItemsResponseSchema, await call('GET', '/api/marketplace/items?kind=agent'));
     const first = items[0];
     expect(first).toBeTruthy();
-    expectContract(catalogItemDetailResponseSchema, await call('GET', `/api/marketplace/items/${first!.kind}/${first!.slug}`));
+    expectContract(catalogItemResponseSchema, await call('GET', `/api/marketplace/items/${first!.kind}/${first!.slug}`));
   });
 
   it('publishing to the organization marketplace', async () => {
     const editable = { name: 'Shell skill', description: 'From the contract test', content: '# Skill' };
-    const created = expectContract(orgItemVersionRefResponseSchema, await call('POST', '/api/marketplace/org-items', { kind: 'skill', slug: 'shell-skill', version: '0.1.0', ...editable }));
-    expectContract(orgItemVersionRefResponseSchema, await call('PATCH', `/api/marketplace/org-items/${created.item.id}`, editable));
-    expectContract(orgItemVersionRefResponseSchema, await call('POST', `/api/marketplace/org-items/${created.item.id}/publish`, { notes: '' }));
-    const next = expectContract(orgItemVersionRefResponseSchema, await call('POST', '/api/marketplace/org-items/skill/shell-skill/versions', { bump: 'patch' }));
+    const created = expectContract(marketplaceOrgItemResponseSchema, await call('POST', '/api/marketplace/org-items', { kind: 'skill', slug: 'shell-skill', version: '0.1.0', ...editable }));
+    expectContract(marketplaceOrgItemResponseSchema, await call('PATCH', `/api/marketplace/org-items/${created.item.id}`, editable));
+    expectContract(marketplaceOrgItemResponseSchema, await call('POST', `/api/marketplace/org-items/${created.item.id}/publish`, { notes: '' }));
+    const next = expectContract(marketplaceOrgItemResponseSchema, await call('POST', '/api/marketplace/org-items/skill/shell-skill/versions', { bump: 'patch' }));
     expect(next.item.version).toBe('0.1.1');
-    const refs = expectContract(orgItemRefsResponseSchema, await call('GET', '/api/marketplace/org-items?kind=skill'));
+    const refs = expectContract(marketplaceOrgItemsResponseSchema, await call('GET', '/api/marketplace/org-items?kind=skill'));
     expect(refs.items.find((i) => i.slug === 'shell-skill')).toMatchObject({ latestPublished: '0.1.0', draft: { id: next.item.id, version: '0.1.1' } });
   });
 });

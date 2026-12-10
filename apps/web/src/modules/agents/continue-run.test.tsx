@@ -1,3 +1,4 @@
+import { continueRunPreviewSchema, continueRunResponseSchema, releaseRunResponseSchema } from '@hive/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -65,13 +66,13 @@ describe('run page: Add an instruction', () => {
     wrap(<RunContinueBox run={run()} status="succeeded" />);
     const chip = await screen.findByText('Done, can continue');
     expect(chip.closest('[data-tone]')?.getAttribute('data-tone')).toBe('neutral');
-    expect(get).toHaveBeenCalledWith('/api/agents/runs/r1/continue');
+    expect(get).toHaveBeenCalledWith('/api/agents/runs/r1/continue', continueRunPreviewSchema);
     expect(screen.getByText(/^Same session/)).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: 'Start fresh' }));
     fireEvent.change(screen.getByLabelText('Instruction for the agent'), { target: { value: '  now the tests ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agents/runs/$runId', params: { runId: 'r2' } }));
-    expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', expect.objectContaining({ text: 'now the tests', fresh: true, requestId: expect.any(String) }));
+    expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', expect.objectContaining({ text: 'now the tests', fresh: true, requestId: expect.any(String) }), continueRunResponseSchema);
   });
 
   it('D70: the field works like the chat composer: a muted round Send while empty, Shift+Enter adds a line, Enter sends', async () => {
@@ -90,7 +91,7 @@ describe('run page: Add an instruction', () => {
     expect(fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })).toBe(true);
     expect(post).not.toHaveBeenCalled();
     fireEvent.keyDown(field, { key: 'Enter' });
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', expect.objectContaining({ text: 'now add the tests' })));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', expect.objectContaining({ text: 'now add the tests' }), continueRunResponseSchema));
     expect(post).toHaveBeenCalledTimes(1);
   });
 
@@ -105,7 +106,7 @@ describe('run page: Add an instruction', () => {
     expect(chip.closest('[data-tone]')?.getAttribute('data-tone')).toBe('neutral');
     expect(screen.getByText(`Same session (until ${windowEndLabel(end.toISOString())}): the agent picks up where it stopped, in the same folder.`)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'End' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/release', {}));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/release', {}, releaseRunResponseSchema));
     expect(screen.getByLabelText('Instruction for the agent')).toBeTruthy();
   });
 
@@ -174,7 +175,7 @@ describe('run page: Add an instruction', () => {
     });
     wrap(<RunContinueBox run={blocked} status="failed" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Start fresh on another device' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', { text: 'And a changelog', fresh: true, requestId: 'fresh:r2' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', { text: 'And a changelog', fresh: true, requestId: 'fresh:r2' }, continueRunResponseSchema));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agents/runs/$runId', params: { runId: 'r3' } }));
   });
 
@@ -204,7 +205,7 @@ describe('chat work block: Add instruction', () => {
 
     get.mockResolvedValue(preview({ direct: true }));
     const dm = wrap(<WorkBlockContinueButton runId="r9" status="succeeded" onOpen={onOpen} />);
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/agents/runs/r9/continue'));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/agents/runs/r9/continue', continueRunPreviewSchema));
     expect(dm.container.innerHTML).toBe('');
   });
 });
