@@ -3,13 +3,13 @@ import type { LimitVisibility, TeamSettings, TeamSettingsBody } from '@hive/cont
 import { api, RunnerField, useSession } from '@/shell';
 import { Button, Field, Input, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
-import type { OrgMembersResponse } from '@hive/contracts';
+import { orgMembersResponseSchema } from '@hive/contracts';
 import { useSaveTeamSettings, useTeamSettings } from './api';
 import { teamMessages } from './messages';
 
 function useMembers() {
   const { org } = useSession();
-  return useQuery({ queryKey: ['team', 'members', org.id], queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`), staleTime: 60_000 });
+  return useQuery({ queryKey: ['team', 'members', org.id], queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema), staleTime: 60_000 });
 }
 
 export function TeamSettingsPanel() {

@@ -116,7 +116,7 @@ async function listUsers(d: AccessDeps, orgId: Id): Promise<DirectoryUser[]> {
 async function listAgents(d: AccessDeps, orgId: Id, { fresh = false }: { fresh?: boolean } = {}): Promise<DirectoryAgent[]> {
   const cached = d.agentDirCache.get(orgId);
   if (!fresh && cached && Date.now() - cached.at < 15_000) return cached.agents;
-  const agents = d.ctx.services.optional('agents');
+  const agents = d.ctx.services.optional('chatAgents');
   if (!agents) return [];
   try {
     const list = await agents.listAgents(orgId);
@@ -130,7 +130,7 @@ async function listAgents(d: AccessDeps, orgId: Id, { fresh = false }: { fresh?:
 }
 
 async function agentInOrg(d: AccessDeps, agentId: Id, orgId: Id): Promise<boolean> {
-  const agents = d.ctx.services.optional('agents');
+  const agents = d.ctx.services.optional('chatAgents');
   if (!agents) return false;
   try {
     const a = await agents.getAgent(agentId);

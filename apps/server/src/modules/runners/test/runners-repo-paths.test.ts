@@ -163,6 +163,8 @@ beforeAll(async () => {
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-repo-paths-catalog-'));
   t = await createTestApp({ modules: ['agents', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
   t.services.provide('tasks', fakeTasks);
+  t.services.provide('chatTasks', fakeTasks);
+  t.services.provide('agentTasks', fakeTasks);
   t.services.provide('chat', { decisions } as never);
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();

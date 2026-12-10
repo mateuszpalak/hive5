@@ -112,7 +112,7 @@ async function createMessage(d: MessageDeps, input: PostMessageInput & { alsoSen
     const member = await d.self.getMember(channel.id, 'agent', author.id);
     if (!member) {
       const agent = await d.ctx.services
-        .optional('agents')
+        .optional('chatAgents')
         ?.getAgent(author.id)
         .catch(() => null);
       if (!agent || agent.orgId !== channel.orgId) throw forbidden(sm('agentDoesNotBelongOrganizationChannel'));

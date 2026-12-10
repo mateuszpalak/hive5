@@ -61,7 +61,7 @@ export class ChatActions {
     const title = (input.title?.trim() || suggestTitle(root.body)).slice(0, 200);
     const description = input.description?.trim() || '';
 
-    const task = await this.#ctx.services.tasks.createTask(
+    const task = await this.#ctx.services.chatTasks.createTask(
       {
         orgId: input.orgId,
         projectId: project.id,
@@ -151,7 +151,7 @@ export class ChatActions {
   }
 
   async taskBoards(input: { orgId: Id; projectId?: Id }): Promise<{ boards: { id: Id; name: string; isDefault: boolean }[] }> {
-    const tasks = this.#ctx.services.tasks;
+    const tasks = this.#ctx.services.chatTasks;
     let boards: { id: Id; name: string; isDefault: boolean }[] = [];
     if (input.projectId) {
       const project = await this.#ctx.identity.getProject(input.projectId);
@@ -164,7 +164,7 @@ export class ChatActions {
   async taskOptions(orgId: Id): Promise<{ agents: { id: Id; name: string; slug: string }[]; workflows: { id: Id; name: string }[] }> {
     const agents = (await this.#chat.listAgents(orgId)).map((a) => ({ id: a.id, name: a.name, slug: a.slug }));
     let workflows: { id: Id; name: string }[] = [];
-    const svc = this.#ctx.services.optional('workflows');
+    const svc = this.#ctx.services.optional('chatWorkflows');
     if (svc && !(await this.#ctx.services.optional('modules')?.offIds(orgId))?.includes('workflows')) {
       try {
         workflows = (await svc.listDefinitions(orgId)).map((w) => ({ id: w.id, name: w.name }));

@@ -145,7 +145,7 @@ describe('ChannelCanvas', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Edytuj/ }));
     fireEvent.change(screen.getByLabelText('Treść dokumentu (markdown)'), { target: { value: '# Incydent\n\n- a\n- b\n' } });
     fireEvent.click(screen.getByRole('button', { name: /Zapisz/ }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/canvas/channels/ch1', { body: '# Incydent\n\n- a\n- b\n', title: 'Incydent', expectedRevision: 2 }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/canvas/channels/ch1', { body: '# Incydent\n\n- a\n- b\n', title: 'Incydent', expectedRevision: 2 }, expect.anything()));
     expect(await screen.findByText(/Wersja 3 · Ty/)).toBeTruthy();
   });
 
@@ -166,7 +166,7 @@ describe('ChannelCanvas', () => {
     put.mockImplementation(async (_url: string, body: { body: string; expectedRevision: number }) => ({ canvas: doc({ body: body.body, revision: 4 }) }));
     fireEvent.change(area, { target: { value: '# Incydent\n\n- a\n- moje\n- ich\n' } });
     fireEvent.click(screen.getByRole('button', { name: /Zapisz/ }));
-    await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/canvas/channels/ch1', expect.objectContaining({ expectedRevision: 3 })));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/canvas/channels/ch1', expect.objectContaining({ expectedRevision: 3 }), expect.anything()));
   });
 
   it('on a conflict can keep mine (overwrite) or take theirs', async () => {
@@ -178,7 +178,7 @@ describe('ChannelCanvas', () => {
     fireEvent.change(screen.getByLabelText('Treść dokumentu (markdown)'), { target: { value: 'moje\n' } });
     fireEvent.click(screen.getByRole('button', { name: /Zapisz/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Zachowaj moją' }));
-    await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/canvas/channels/ch1', expect.objectContaining({ body: 'moje\n', expectedRevision: 5 })));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/canvas/channels/ch1', expect.objectContaining({ body: 'moje\n', expectedRevision: 5 }), expect.anything()));
 
     put.mockRejectedValueOnce(new FakeApiError(409, 'canvas_conflict', 'konflikt', { expectedRevision: 6, current: doc({ revision: 7, body: 'nowe ich\n' }) }));
     fireEvent.click(await screen.findByRole('button', { name: /Edytuj/ }));

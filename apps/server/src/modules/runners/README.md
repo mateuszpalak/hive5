@@ -81,9 +81,9 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `run.approval.request` → the agents module asks the run's requester, `run.approval.decision` goes
   back. Disconnects keep v2 runs for `RUNNER_RESUME_GRACE_MS` (steer / decisions queue meanwhile);
   the reconnect hello's `activeRuns` gets `run.resume {resume|abandon}`; runs the device no longer has
-  fail. After a server restart unknown runs are offered to the agents module (`setOrphanHandler`).
-- Service `runners` (`RunnersServiceImpl`): `resolveDevice`, `deviceRunner`, `onlineDeviceOf` + v2
-  extras `setOrphanHandler`, `protocolOf`, `supportsFeature` (PLQ-455).
+  fail. After a server restart unknown runs are offered to the agents module (the `runOrphans` port, D95).
+- Service `runners` (`RunnersService`): `resolveDevice`, `deviceRunner`, `onlineDeviceOf` + v2
+  extras `protocolOf`, `supportsFeature` (PLQ-455).
 - **Repository paths** (PLQ-455, D36, `test/runners-repo-paths.test.ts`): the server announces
   feature `repo_paths`; jobs carry the routed repository (`RunnerJob.repo`) and the device maps it
   through `runner.json` `repos` (the project key stays the primary repository's fallback). The

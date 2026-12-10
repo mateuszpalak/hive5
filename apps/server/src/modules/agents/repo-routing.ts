@@ -29,7 +29,7 @@ export function isUuid(value: unknown): value is string {
 
 export async function planRunRepo(ctx: ModuleContext, orgId: Id, context: AgentRunContext): Promise<RunRepoPlan | null> {
   if (context.workspace === 'none') return null;
-  const tasks = ctx.services.optional('tasks');
+  const tasks = ctx.services.optional('agentTasks');
   const task = context.taskId ? await tasks?.getTask(context.taskId).catch(() => null) : null;
   if (task && task.orgId !== orgId) return null;
   const runRepoId = isUuid(context.repoId) ? context.repoId : null;
