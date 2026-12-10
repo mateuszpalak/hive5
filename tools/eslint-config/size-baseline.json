@@ -223,13 +223,6 @@
       "registerRoutes": 266
     }
   },
-  "apps/server/src/modules/tasks/service.ts": {
-    "lines": 1076,
-    "functions": {
-      "createTasksService": 981,
-      "createTasksService > updateTask": 130
-    }
-  },
   "apps/server/src/modules/team/service.ts": {
     "functions": {
       "createTeamService": 457
