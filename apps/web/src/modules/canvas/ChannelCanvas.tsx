@@ -80,7 +80,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     );
   if (q.isError || !canvas) {
     const err = q.error;
-    const disabled = err instanceof ApiError && err.code === 'feature_disabled';
+    const disabled = err instanceof ApiError && (err.code === 'feature_disabled' || err.code === 'module_off');
     return (
       <Shell layout={layout} onClose={onClose} title={t('channelDocument')}>
         <EmptyState icon={<FileText />} title={disabled ? t('error.disabled') : t('error.load')} description={disabled ? t('error.disabledHint') : (err as Error | null)?.message} />
