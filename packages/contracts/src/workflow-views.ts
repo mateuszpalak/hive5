@@ -1,4 +1,5 @@
-import type { Id, IsoDate, WorkflowGraph } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { WorkflowGraph } from './workflows.ts';
 import type { WorkflowDraftIssue } from './workflow-draft.ts';
 
 export type GraphIssue = WorkflowDraftIssue;

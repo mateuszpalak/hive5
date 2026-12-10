@@ -12,7 +12,7 @@ Marketplace (PLAN §6): the catalog from `catalog/` + organization items, instal
   The module is skipped until `index.ts` exists.
 - Routes: `ctx.app` is mounted at **`/api/marketplace`**.
 - Migrations: `migrations/NNN_marketplace_<description>.sql`, numbers **300-399**.
-- Services: provides `marketplace` (MarketplaceService): interfaces in `packages/contracts/src/services.ts`.
+- Services: provides `marketplace` (MarketplaceService): interfaces in `packages/contracts/src/services/marketplace.ts`.
 - Events: `marketplace.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
 - Web: /marketplace; nav Marketplace (60); app settings on the item page (tab "Settings"); Settings → "Integrations" is the automations module's panel.

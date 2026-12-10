@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Channel, ChannelKind, ChannelNotificationLevel, Id, IsoDate } from './domain.ts';
+import type { Channel, ChannelKind, ChannelNotificationLevel } from './chat.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export const DEFAULT_CHANNEL_TTL_DAYS = 7;
 export const MIN_CHANNEL_TTL_DAYS = 1;

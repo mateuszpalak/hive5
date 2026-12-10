@@ -18,7 +18,7 @@ a decision, add or move the path here.
 ## D7: Workflow gates are decided only on their run page
 
 - `apps/server/src/modules/workflows/`: `draft.ts`, `engine.ts`, `graph.ts`, `revision.ts`, `routes.ts`
-- `packages/contracts/src/`: `agent-decisions.ts`, `domain.ts`, `workflow-draft.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`, `workflow-draft.ts`, `workflows.ts`
 
 ## D9: Shared agent, the caller pays; no silent fallback
 
@@ -31,7 +31,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
 - `apps/web/src/modules/workflows/`: `DescribeWorkflowDialog.tsx`, `RunPage.tsx`
 - `crates/hive5-core/src/workspace/`: `orca_handoff.rs`
-- `packages/contracts/src/`: `agent-decisions.ts`, `api-responses.ts`, `code-review.ts`, `domain.ts`, `run-continue.ts`, `run-runner.ts`, `run-where.ts`, `runners.ts`, `services.ts`, `tool-refusals.ts`, `workflow-draft.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`, `api-responses.ts`, `code-review.ts`, `run-continue.ts`, `run-runner.ts`, `run-where.ts`, `runner-protocol.ts`, `tool-refusals.ts`, `workflow-draft.ts`, `workflows.ts`
+- `packages/contracts/src/services/`: `workflows.ts`
 - `scripts/`: `e2e-smoke.ts`
 
 ## D10: Agent memory: new entries shared, old ones private to the owner
@@ -52,14 +53,15 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/`: `outbox.rs`
 - `crates/hive5-core/src/runner/client/`: `cleanup.rs`, `jobs.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
-- `packages/contracts/src/`: `agent-decisions.ts`, `core-contract.ts`, `run-shares.ts`, `runners.ts`, `services.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`, `core-contract.ts`, `run-shares.ts`, `runner-jobs.ts`, `runner-protocol.ts`
+- `packages/contracts/src/services/`: `agents.ts`
 
 ## D12: herdr integration, opt-in per device, both directions
 
 - `apps/server/src/modules/runners/test/`: `runners-herdr-experimental.test.ts`, `runners-orca.test.ts`
 - `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`
 - `crates/hive5-core/src/workspace/`: `mod.rs`
-- `packages/contracts/src/`: `features.ts`, `runners.ts`
+- `packages/contracts/src/`: `devices.ts`, `features.ts`
 
 ## D14: A mentioned agent answers a DM as a guest; DM membership is identity
 
@@ -85,7 +87,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/runners/`: `OrcaHandoffPanel.tsx`, `ProviderLogin.tsx`, `herdr-live.ts`
 - `apps/web/src/modules/workflows/`: `LongFlowSettings.tsx`, `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `meta.ts`, `run-status-badge.test.tsx`
 - `apps/web/src/ui/`: `AvatarStack.tsx`
-- `packages/contracts/src/`: `domain.ts`, `run-where.ts`
+- `packages/contracts/src/`: `run-where.ts`, `workflows.ts`
 
 ## D16: Lessons: owner → shared, anyone else → suggestion
 
@@ -110,7 +112,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/test/`: `flow-budget.test.ts`
 - `apps/web/src/app/`: `DecideAndReport.tsx`
 - `apps/web/src/modules/agents/`: `flow-budget.tsx`
-- `packages/contracts/src/`: `agent-decisions.ts`, `services.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`
+- `packages/contracts/src/services/`: `agents.ts`
 
 ## D23: Desktop updates are served through the Hive5 server proxy
 
@@ -143,7 +146,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/`: `RunPage.tsx`
 - `crates/hive5-core/src/`: `review_git.rs`
 - `crates/hive5-core/src/runner/client/`: `jobs.rs`, `server.rs`
-- `packages/contracts/src/`: `agent-decisions.ts`, `code-review-view.ts`, `device-review.ts`, `diff-comments.ts`, `domain.ts`, `result-review.ts`, `run-continue.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`, `code-review-view.ts`, `device-review.ts`, `diff-comments.ts`, `result-review.ts`, `run-continue.ts`, `runs.ts`
 
 ## D29: Codex is the second agent provider, driven by `codex app-server`
 
@@ -210,7 +213,8 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/`: `mod.rs`
 - `crates/hive5-core/src/runner/client/`: `jobs.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
-- `packages/contracts/src/`: `core.ts`, `dashboard.ts`, `domain.ts`, `events.ts`, `gates.ts`, `modules.ts`, `permission-rules.ts`, `repo-routing.ts`, `runners.ts`, `search.ts`, `server-contract.ts`, `services.ts`, `worktree-cleanup.ts`
+- `packages/contracts/src/`: `core.ts`, `dashboard.ts`, `events.ts`, `gates.ts`, `modules.ts`, `permission-rules.ts`, `projects.ts`, `repo-routing.ts`, `runner-jobs.ts`, `runs.ts`, `search.ts`, `server-contract.ts`, `tasks.ts`, `user-settings.ts`, `worktree-cleanup.ts`
+- `packages/contracts/src/services/`: `tasks.ts`
 - `packages/hive5-core-client/src/`: `protocol.ts`
 - `plugins/linear/0.1.0/`: `mapping.ts`
 
@@ -222,7 +226,7 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/`: `daemon.rs`
 - `crates/hive5-core/src/workspace/`: `herdr_live.rs`, `orca.rs`, `orca_live.rs`, `rex.rs`
 - `crates/hive5-core/tests/`: `herdr.rs`, `orca.rs`, `runner.rs`
-- `packages/contracts/src/`: `runners.ts`, `server-contract.ts`
+- `packages/contracts/src/`: `local-sessions.ts`, `server-contract.ts`
 - `packages/hive5-core-client/src/`: `protocol.ts`
 
 ## D40: The chain brake's 15 % rule counts the window of the agent's provider
@@ -270,13 +274,13 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
 - `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `DevicesPanel.tsx`, `HerdrLivePage.tsx`, `herdr-gate.test.tsx`, `herdr-live.ts`
 - `crates/hive5-core/src/workspace/`: `herdr.rs`, `mod.rs`
-- `packages/contracts/src/`: `features.ts`, `runners.ts`
+- `packages/contracts/src/`: `device-sandbox.ts`, `features.ts`
 
 ## D48: Runners on a VPS: one-time admin tokens, the device belongs to the admin
 
 - `apps/desktop/src-tauri/src/`: `ipc.rs`
 - `apps/server/src/modules/runners/`: `host-runner.ts`
-- `packages/contracts/src/`: `runner-install.ts`, `runners.ts`
+- `packages/contracts/src/`: `runner-install.ts`, `runner-pairing.ts`
 
 ## D49: Landing page languages are separate URLs, no automatic language redirect
 
@@ -312,7 +316,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/review/`: `CodeReview.tsx`, `ResultReviewPanel.tsx`, `code-review.test.tsx`
 - `apps/web/src/modules/workflows/`: `ConfigPanel.tsx`, `RunPage.tsx`
 - `crates/hive5-core/src/`: `judge.rs`, `review_git.rs`
-- `packages/contracts/src/`: `agents-v3.ts`, `code-review-merge.test.ts`, `code-review-merge.ts`, `code-review-view.test.ts`, `code-review-view.ts`, `code-review.test.ts`, `code-review.ts`, `device-review.ts`, `domain.ts`, `result-review.ts`, `services.ts`
+- `packages/contracts/src/`: `agents-v3.ts`, `agents.ts`, `code-review-merge.test.ts`, `code-review-merge.ts`, `code-review-view.test.ts`, `code-review-view.ts`, `code-review.test.ts`, `code-review.ts`, `device-review.ts`, `result-review.ts`, `runs.ts`
+- `packages/contracts/src/services/`: `agents.ts`
 
 ## D53: Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later
 
@@ -328,7 +333,7 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/`: `sandbox.rs`
 - `crates/hive5-core/src/runner/client/`: `jobs.rs`, `session.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
-- `packages/contracts/src/`: `device-sandbox.test.ts`, `egress.ts`, `modules.ts`, `run-runner.ts`, `runners.ts`, `server-contract.ts`
+- `packages/contracts/src/`: `device-sandbox.test.ts`, `device-sandbox.ts`, `devices.ts`, `egress.ts`, `modules.ts`, `run-runner.ts`, `runner-jobs.ts`, `server-contract.ts`
 
 ## D54: External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default
 
@@ -340,7 +345,7 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/client/`: `live.rs`, `server.rs`, `session.rs`
 - `crates/hive5-core/src/workspace/`: `mod.rs`, `orca.rs`, `orca_handoff.rs`, `orca_live.rs`, `rex.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
-- `packages/contracts/src/`: `features.ts`, `orca-handoff.test.ts`, `orca-handoff.ts`, `runners.ts`, `server-contract.ts`
+- `packages/contracts/src/`: `device-sandbox.ts`, `devices.ts`, `features.ts`, `orca-handoff.test.ts`, `orca-handoff.ts`, `runner-protocol.ts`, `server-contract.ts`
 
 ## D55: Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin
 
@@ -359,7 +364,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `CountersWidget.tsx`, `InboxView.tsx`, `inbox-logic.ts`, `logic.ts`
 - `apps/web/src/modules/workflows/`: `ConfigPanel.tsx`, `DecisionBox.tsx`, `LongFlowSettings.tsx`, `RunPage.tsx`, `StartRunDialog.tsx`, `WorkflowEditor.tsx`, `api.ts`, `decide-and-report.test.tsx`, `graph-utils.ts`
 - `crates/hive5-core/src/`: `review_git.rs`
-- `packages/contracts/src/`: `agent-decisions.ts`, `api-errors.ts`, `dashboard.ts`, `device-review.ts`, `domain.ts`, `events.ts`, `flow-budget.test.ts`, `inbox.ts`, `limit-guard.ts`, `server-contract.ts`, `services.ts`, `tool-refusals.ts`
+- `packages/contracts/src/`: `agent-decisions.ts`, `api-errors.ts`, `dashboard.ts`, `device-review.ts`, `events.ts`, `flow-budget.test.ts`, `inbox.ts`, `limit-guard.ts`, `server-contract.ts`, `tool-refusals.ts`, `workflows.ts`
+- `packages/contracts/src/services/`: `agents.ts`, `workflows.ts`
 - `scripts/`: `e2e-smoke.ts`
 
 ## D58: Merging a pull request and pushing to the default branch are stop rules
@@ -412,7 +418,8 @@ a decision, add or move the path here.
 - `crates/hive5-core/tests/`: `runner.rs`
 - `deploy/`: `compose.yml`
 - `docker/`: `hive-entrypoint.sh`
-- `packages/contracts/src/`: `agent-network.ts`, `api-errors.ts`, `api-responses.ts`, `device-review.ts`, `domain.ts`, `modules.ts`, `payer.ts`, `quick-judge.ts`, `run-continue.ts`, `run-runner.ts`, `run-where.ts`, `runners.ts`, `server-messages.en.ts`, `server-messages.pl.ts`, `services.ts`, `team.ts`
+- `packages/contracts/src/`: `agent-network.ts`, `api-errors.ts`, `api-responses.ts`, `automations.ts`, `device-provider-login.ts`, `device-review.ts`, `devices.ts`, `modules.ts`, `payer.ts`, `providers.ts`, `quick-judge.ts`, `run-continue.ts`, `run-runner.ts`, `run-where.ts`, `runner-protocol.ts`, `server-messages.en.ts`, `server-messages.pl.ts`, `team.ts`, `workflows.ts`
+- `packages/contracts/src/services/`: `agents.ts`, `runners.ts`
 - `scripts/`: `e2e-smoke.ts`
 
 ## D61: No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel
@@ -457,7 +464,7 @@ a decision, add or move the path here.
 - `apps/web/src/platform/`: `index.ts`, `vps.ts`
 - `crates/hive5-core/src/`: `provider_login.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
-- `packages/contracts/src/`: `device-login.test.ts`, `runner-install.ts`, `runners.ts`
+- `packages/contracts/src/`: `device-login.test.ts`, `device-provider-login.ts`, `runner-install.ts`, `runner-pairing.ts`, `runner-protocol.ts`
 - `packaging/core/`: `test-server-host-runner.sh`, `test-setup-no-secrets.sh`
 
 ## D65: One default for where a person's runs go: the preferred device; a device is chosen only per start
@@ -478,7 +485,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `index.ts`, `participants.test.ts`, `participants.ts`, `routes.ts`, `store.ts`
 - `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`, `RunPage.tsx`, `run-share.messages.ts`, `run-share.tsx`
 - `apps/web/src/modules/workflows/`: `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `api.ts`, `run-private.test.ts`, `types.ts`
-- `packages/contracts/src/`: `agents-v3.ts`, `domain.ts`, `result-review.ts`, `run-shares.ts`, `services.ts`
+- `packages/contracts/src/`: `agents-v3.ts`, `knowledge.ts`, `result-review.ts`, `run-shares.ts`, `runs.ts`, `workflows.ts`
+- `packages/contracts/src/services/`: `knowledge.ts`
 
 ## D67: Continue a finished run: a new linked run, the caller pays; "End by itself" or "Wait for me"
 
@@ -494,7 +502,8 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/`: `outbox.rs`
 - `crates/hive5-core/src/runner/client/`: `cleanup.rs`, `jobs.rs`
 - `crates/hive5-core/tests/`: `runner.rs`
-- `packages/contracts/src/`: `domain.ts`, `modules.ts`, `run-continue.ts`, `runners.ts`, `server-contract.ts`, `services.ts`
+- `packages/contracts/src/`: `modules.ts`, `run-continue.ts`, `runner-jobs.ts`, `runner-protocol.ts`, `runs.ts`, `server-contract.ts`, `user-settings.ts`
+- `packages/contracts/src/services/`: `agents.ts`
 
 ## D68: a code editor / a chat app density and type: system UI font, Nunito only for brand moments, a theme-following sidebar, flat surfaces with alpha strokes, colours unchanged
 
@@ -553,13 +562,13 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `AgentGroups.tsx`, `AgentPage.tsx`
 - `apps/web/src/modules/chat/`: `ChatRealtime.tsx`, `PinnedAgents.tsx`, `Sidebar.tsx`, `module.tsx`, `sidebar-rows.tsx`, `welcome-art.ts`
 - `apps/web/src/ui/`: `Avatar.tsx`, `mascots.ts`
-- `packages/contracts/src/`: `api-responses.ts`, `chat-sidebar.ts`, `domain.ts`
+- `packages/contracts/src/`: `api-responses.ts`, `chat-sidebar.ts`, `user-settings.ts`
 
 ## D72: A chat layout saved as Flat before the appearance had a version moves to Bubbles once
 
 - `apps/server/test/`: `chat-layout-migration.test.ts`
 - `apps/web/src/modules/chat/appearance/`: `appearance.ts`
-- `packages/contracts/src/`: `chat-appearance.ts`, `domain.ts`
+- `packages/contracts/src/`: `chat-appearance.ts`, `user-settings.ts`
 
 ## D73: The landing page follows the app's design language
 
@@ -589,7 +598,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
 - `apps/web/src/modules/marketplace/`: `OnboardingAgentsStep.tsx`, `module.tsx`
 - `apps/web/src/modules/runners/`: `OnboardingDeviceStep.tsx`, `module.tsx`, `provides.ts`
-- `packages/contracts/src/`: `domain.ts`, `onboarding-flow.test.ts`, `onboarding-flow.ts`
+- `packages/contracts/src/`: `onboarding-flow.test.ts`, `onboarding-flow.ts`, `user-settings.ts`
 
 ## D77: "What's new" after an update: release notes in the repo, one app version, shown once per person per version
 
@@ -601,7 +610,7 @@ a decision, add or move the path here.
 - `apps/web/src/app/support/`: `SupportPage.tsx`
 - `apps/web/src/app/whats-new/`: `WhatsNew.tsx`, `WhatsNewPage.tsx`, `messages.ts`, `release-meta.ts`, `releases.messages.ts`, `releases.ts`, `show.ts`, `version.ts`
 - `apps/web/src/ui/`: `Dialog.tsx`
-- `packages/contracts/src/`: `domain.ts`, `release.ts`
+- `packages/contracts/src/`: `release.ts`, `user-settings.ts`
 
 ## D78: Channel settings hold only the settings; list pages share one centred width; onboarding actions always in the footer
 
@@ -656,7 +665,8 @@ a decision, add or move the path here.
 
 - `apps/server/src/modules/agents/`: `providers.ts`, `routes.ts`, `runner.ts`
 - `apps/web/src/modules/agents/`: `AiAccountsPanel.tsx`, `api.ts`, `composer-context.tsx`, `device-accounts.ts`
-- `packages/contracts/src/`: `services.ts`
+- `packages/contracts/src/`: 
+- `packages/contracts/src/services/`: `agents.ts`
 
 ## D86: Optional modules are switched per org by an admin; Tailscale comes from the Marketplace, admin only
 
@@ -685,7 +695,8 @@ a decision, add or move the path here.
 - `apps/web/src/app/onboarding/`: `use-onboarding-facts.ts`
 - `apps/web/src/lib/`: `api.ts`, `org-modules.ts`, `provides.ts`, `slots.ts`, `ws.ts`
 - `apps/web/src/modules/runners/`: `TailscaleSettings.tsx`
-- `packages/contracts/src/`: `api-errors.ts`, `events.ts`, `marketplace-permissions.ts`, `org-modules.ts`, `server-contract.ts`, `services.ts`, `tailscale.ts`
+- `packages/contracts/src/`: `api-errors.ts`, `events.ts`, `marketplace-permissions.ts`, `org-modules.ts`, `server-contract.ts`, `tailscale.ts`
+- `packages/contracts/src/services/`: `registry.ts`
 - `packages/plugin-sdk/src/`: `manifest.ts`
 
 ## D88: A conversation with an agent can be deleted, only by the person alone in it
@@ -695,7 +706,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/chat/`: `conversations.ts`, `routes.ts`
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`, `ChatRealtime.tsx`, `api.ts`
 - `apps/web/src/modules/chat/components/`: `ConversationTabs.tsx`
-- `packages/contracts/src/`: `events.ts`, `services.ts`
+- `packages/contracts/src/`: `events.ts`
+- `packages/contracts/src/services/`: `agents.ts`
 
 ## D89: Archived projects are read-only; an admin deletes an archived project for good
 

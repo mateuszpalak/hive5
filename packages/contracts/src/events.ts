@@ -3,44 +3,27 @@ import type { ChainBrake, LimitPause } from './limit-guard.ts';
 import type { ResultReviewStatus } from './result-review.ts';
 import type { PlanFirstChannelSetting, RunPlan } from './plan-first.ts';
 import type { AgentDecision, AgentDecisionStatus, FlowBudgetAction, FlowBudgetState } from './agent-decisions.ts';
-import type {
-  Agent,
-  AgentRunEvent,
-  AgentStatus,
-  Automation,
-  AutomationRun,
-  Channel,
-  ChannelMember,
-  ChatConversation,
-  HiveNotification,
-  Id,
-  Installation,
-  KnowledgeDoc,
-  Message,
-  OrgMember,
-  PresenceStatus,
-  Project,
-  ProjectRepo,
-  Reaction,
-  RunStatus,
-  Task,
-  User,
-  UserSettings,
-  WorkflowRun,
-  WorkflowStep,
-  WorkflowDefinition,
-  IsoDate,
-  MemoryItem,
-  ProviderAccountStatus,
-  ProviderLimits,
-} from './domain.ts';
+import type { Agent, AgentStatus } from './agents.ts';
+import type { AgentRunEvent, RunStatus } from './runs.ts';
+import type { Automation, AutomationRun, AutomationPollState } from './automations.ts';
+import type { Channel, ChannelMember, ChatConversation, Message, Reaction, ChannelNotificationLevel } from './chat.ts';
+import type { HiveNotification } from './notifications.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { Installation } from './marketplace.ts';
+import type { KnowledgeDoc, MemoryItem } from './knowledge.ts';
+import type { OrgMember, PresenceStatus, User } from './identity.ts';
+import type { Project, ProjectRepo } from './projects.ts';
+import type { Task } from './tasks.ts';
+import type { UserSettings } from './user-settings.ts';
+import type { WorkflowRun, WorkflowStep, WorkflowDefinition } from './workflows.ts';
+import type { ProviderAccountStatus, ProviderLimits } from './providers.ts';
 import type { AgentStatusLine } from './statuses.ts';
-import type { Device, ExternalWorkspaceSource, LocalLiveEndReason } from './runners.ts';
+import type { Device } from './devices.ts';
+import type { ExternalWorkspaceSource, LocalLiveEndReason } from './local-sessions.ts';
 import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
 import type { CoreSessionSummary } from './core.ts';
 import type { Handoff, TeamSettings } from './team.ts';
 import type { CodeRepoInfo, EmbeddingIndexStatus } from './search.ts';
-import type { AutomationPollState } from './domain.ts';
 import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskBoard, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
 import type { Reminder } from './reminders.ts';
 import type { Decision } from './decisions.ts';
@@ -49,7 +32,6 @@ import type { AgentActivityRow, AgentTurnUsage } from './agents-v3.ts';
 import type { CanvasDocument } from './canvas.ts';
 import type { ChannelPinView } from './channel-templates.ts';
 import type { GateRulesCard } from './gates.ts';
-import type { ChannelNotificationLevel } from './domain.ts';
 import { modulesOffSchema, type ModuleState } from './org-modules.ts';
 
 export interface HiveEventMap {

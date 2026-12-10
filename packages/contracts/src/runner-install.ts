@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RUNNER_PAIRING_TOKEN_TTL_DEFAULT_MIN, RUNNER_PAIRING_TOKEN_TTL_MAX_MIN, type RunnerPairingTokenInfo } from './runners.ts';
+import { RUNNER_PAIRING_TOKEN_TTL_DEFAULT_MIN, RUNNER_PAIRING_TOKEN_TTL_MAX_MIN, type RunnerPairingTokenInfo } from './runner-pairing.ts';
 import { TAILSCALE_AUTH_KEY_RE, TAILSCALE_AUTH_KEY_TTL_DEFAULT_MIN, TAILSCALE_AUTH_KEY_TTL_MAX_MIN, TAILSCALE_DEFAULT_TAG, tailscaleTagsSchema, type TailscaleAuthKeyInfo } from './tailscale.ts';
 
 export const RUNNER_INSTALL_SCRIPT_URL = 'https://hive5.run/runner.sh';

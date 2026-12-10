@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Id, IsoDate, ProviderLimits } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { ProviderLimits } from './providers.ts';
 import type { FlowBudgetStop } from './agent-decisions.ts';
 
 export const LIMIT_PAUSE_PERCENT = 95;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export const MAX_PLAN_CHARS = 40_000;
 export const MAX_PLAN_FEEDBACK_CHARS = 4000;
