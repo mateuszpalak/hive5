@@ -138,16 +138,13 @@ export class ResultReviews {
   readonly #git: ReviewGit;
   readonly #access: ReturnType<typeof createRunAccess>;
   readonly #locks = createKeyedLock();
-  #startRun: ((request: ReviseRequest) => Promise<{ runId: Id }>) | null = null;
+  readonly #startRun: (request: ReviseRequest) => Promise<{ runId: Id }>;
 
-  constructor(ctx: ModuleContext, opts: { git?: ReviewGit } = {}) {
+  constructor(ctx: ModuleContext, opts: { startRun: (request: ReviseRequest) => Promise<{ runId: Id }>; git?: ReviewGit }) {
     this.#ctx = ctx;
+    this.#startRun = opts.startRun;
     this.#git = opts.git ?? reviewGitFor(ctx);
     this.#access = createRunAccess(ctx);
-  }
-
-  setRunStarter(start: (request: ReviseRequest) => Promise<{ runId: Id }>): void {
-    this.#startRun = start;
   }
 
   async beginRun(runId: Id, workspace: WorkspaceInfo): Promise<void> {
@@ -480,7 +477,6 @@ export class ResultReviews {
     if (row.status === 'revising') refuse(sm('agentAlreadyRevising'));
     const source = runs.find((r) => r.id === latest.runId);
     if (!source) throw notFound(sm('runVersionNotFound'));
-    if (!this.#startRun) throw new HttpError(503, 'unavailable', sm('runningAgentsUnavailable'));
     const claimed = await this.#ctx.db.begin(async (tx) => {
       const [r] = await tx<{ id: Id }[]>`
         UPDATE agent_result_reviews SET status = 'revising', revision_run_id = NULL, accepted_version = NULL, accepted_by = NULL, accepted_at = NULL, updated_at = now()

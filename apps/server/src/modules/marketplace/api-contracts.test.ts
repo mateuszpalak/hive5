@@ -82,10 +82,14 @@ beforeAll(async () => {
     listAgents: async () => [agent],
   };
   t.services.provide('agents', agents as AgentsService);
+  t.services.provide('chatAgents', agents as AgentsService);
   const workflows: Partial<WorkflowsService> = {
     getDefinitionBySlug: async (_o, slug) => (slug === 'fix' ? ({ id: WORKFLOW_ID, slug, name: 'Fix' } as WorkflowDefinition) : null),
   };
   t.services.provide('workflows', workflows as WorkflowsService);
+  t.services.provide('chatWorkflows', workflows as WorkflowsService);
+  t.services.provide('agentWorkflows', workflows as WorkflowsService);
+  t.services.provide('taskWorkflows', workflows as WorkflowsService);
 });
 
 afterAll(async () => {

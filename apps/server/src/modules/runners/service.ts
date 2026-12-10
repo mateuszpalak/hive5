@@ -3,11 +3,8 @@ import type { RunnersRuntime } from './runtime.ts';
 
 const REVIEW_GIT_TIMEOUT_MS = 120_000;
 
-export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices' | 'runRunnerDevices' | 'preferredDeviceOf' | 'providerLogins'>>;
-
-export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): RunnersServiceImpl {
+export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): RunnersService {
   return {
-    setOrphanHandler: (handler) => hub.setOrphanHandler(handler),
     protocolOf: (deviceId) => hub.protocolOf(deviceId),
     supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
     releaseRun: (deviceId, runId) => hub.releaseRun(deviceId, runId),

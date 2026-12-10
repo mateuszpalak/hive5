@@ -11,11 +11,12 @@ import type { TasksService } from './tasks.ts';
 import type { WorkflowsService } from './workflows.ts';
 import type { AutomationsService } from './automations.ts';
 import type { KnowledgeService } from './knowledge.ts';
-import type { RunnersService } from './runners.ts';
+import type { RunOrphansPort, RunnersService } from './runners.ts';
 import type { A2AService } from './a2a.ts';
 import type { CanvasService } from './canvas.ts';
+import type { HivePorts } from './ports.ts';
 
-export interface HiveServices {
+export interface HiveServices extends HivePorts {
   chat: ChatService;
   agents: AgentsService;
   providers: ProvidersService;
@@ -33,6 +34,7 @@ export interface HiveServices {
   features: FeaturesService;
   modules: ModulesService;
   canvas: CanvasService;
+  runOrphans: RunOrphansPort;
 }
 
 export type HiveServiceName = keyof HiveServices & string;

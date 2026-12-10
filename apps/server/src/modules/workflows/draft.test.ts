@@ -143,6 +143,7 @@ const agents = new DraftAgents();
 beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'] });
   t.services.provide('agents', agents as unknown as AgentsService);
+  t.services.provide('chatAgents', agents as unknown as AgentsService);
   const a = await t.login('ala@draft.test', 'Ala');
   owner = { token: a.token, id: a.user.id };
   orgId = (await t.identity.listOrgs(owner.id))[0]!.id;

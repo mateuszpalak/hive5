@@ -57,8 +57,8 @@ export interface KnowledgeService {
     pendingFor?: Id;
   }): Promise<MemoryItem[]>;
   guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
-  searchCode?(input: CodeSearchInput): Promise<CodeSearchResult>;
-  readCode?(input: CodeReadInput): Promise<CodeFileContent | null>;
+  searchCode(input: CodeSearchInput): Promise<CodeSearchResult>;
+  readCode(input: CodeReadInput): Promise<CodeFileContent | null>;
 }
 
 export interface CodeSearchInput {
