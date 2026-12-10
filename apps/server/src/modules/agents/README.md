@@ -117,16 +117,26 @@ as described in the rest of this section; overview in `docs/ARCHITECTURE.md` "Wh
 - PLQ-572: `reviews.beginRun` and the result snapshots work for device runs (today only the
   `core` and `sdk` paths call it), so D28 / D52 / D57 review works on devices.
 - PLQ-575 (done): without `HIVE_LEGACY_SERVER_RUNTIME=1` no server runtime exists: `index.ts`
-  builds no `CoreBridge`, `RunManager.#executeOnServer` (the one entry to `#executeOnCore` and
-  `#executeOnSdk`) blocks the run with `runnerBlockedError('server_disabled')`, `GET /runtime`
+  builds no `CoreBridge`, `RunManager.#executeOnServer` (the one entry to the `core` and `sdk`
+  backends, `chooseServerBackend` in `run/backends/backend.ts`) blocks the run with `runnerBlockedError('server_disabled')`, `GET /runtime`
   answers `server: 'off'`. `HIVE_AGENT_RUNTIME` stays a separate setting that only picks the server
   runtime inside the mode. Test: `test/server-runtime-off.test.ts`.
 - PLQ-576 (done): no sign-in on the server outside the transitional mode, limits only from devices, "Remove
   server login" (the stored logins go with the server runtime, not automatically).
 
+Each execution path is a `RunBackend` (`run/backends/backend.ts`): `sdk.ts`, `core.ts` and `device.ts`.
+`RunManager` looks the backend up by kind: a run on a `device:` runner uses `device`, any other run
+asks `chooseServerBackend` (blocked without the server mode, `core` when Hive5 Core answers and
+supports the provider, else `sdk`).
+Placement and finishing sit beside it: `run/routing.ts` (runner choice `placeRun`, repository
+routing, the workspace, the reviewer choice and the "waiting for a device" paths: resume, expiry,
+"Move to the server"), `run/finalize.ts` (the run's event IO, usage and activity rows, agent status
+and `finalize`), `run/invocation.ts` (chat trigger, invocation policy, owner commands),
+`run/prompt-input.ts` and `run/live.ts` (`LiveRun`).
+
 Server runs (transitional server mode only, `HIVE_LEGACY_SERVER_RUNTIME=1`, D60 h2) execute in one of two runtimes (`agent_runs.runtime`):
 
-- **`core`**: a session of the **hive5-core** daemon (`core-bridge.ts`, `RunManager.#executeOnCore`).
+- **`core`**: a session of the **hive5-core** daemon (`core-bridge.ts`, `run/backends/core.ts`).
   `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when `HIVE5_CORE_SOCKET` /
   `<HIVE_DATA_DIR>/core/run/hive5-core.sock` answers, else SDK). The session runs as a per-user uid
   (`isolation.runAsKey = user:<id>`, `HIVE5_CORE_REQUIRE_ISOLATION=1` to require it,
@@ -653,7 +663,7 @@ NULL for every older row, so they keep the old rule). Capability `run-resume-win
 
 - **Window.** Every device run sent to a device with runner feature `resume_window` gets
   `job.resumeWindowMs` = the payer's `runEnd.window` (`runEndOf`, Settings → Agents → "When a run
-  ends": 1 h / 24 h / 7 days, default 24 h) and records it in `resume_window_ms` (`#dispatch`); an
+  ends": 1 h / 24 h / 7 days, default 24 h) and records it in `resume_window_ms` (`dispatch` in `run/backends/device.ts`); an
   older device gets neither field nor a recorded window. The window ends at `finished_at + window`
   (`resumeWindowEndsAt`) or when `resume_released_at` is set. For the payer, `same_session` needs
   the window open (else `new_session`); a run without a recorded window keeps the old rule (the
@@ -941,7 +951,7 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
     reaches exactly that origin (`127.0.0.1:<port>`) through the daemon's bridge (bwrap) or an
     allowed port (Seatbelt), HIVE5-CORE §9.7.
   - device runs: `RunnerJob.network` with `mcpOrigins: [origin of the server's public MCP URL]`,
-    also when it is a LAN or tailnet address (feature `egress_mcp`). `#dispatch` adapts the job to
+    also when it is a LAN or tailnet address (feature `egress_mcp`). `dispatch` (`run/backends/device.ts`) adapts the job to
     the device (HIVE5-CORE §10.1).
   - **Executors that cannot enforce it** (the in-process runtime, a daemon without `egress-proxy`
     or `egress-mcp`, a device without `egress_proxy` or `egress_mcp`):

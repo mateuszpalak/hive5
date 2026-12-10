@@ -67,6 +67,7 @@ a decision, add or move the path here.
 
 - `apps/server/src/modules/chat/`: `conversations.ts`
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`, `format.ts`
+- `apps/web/src/modules/chat/channel/`: `channel-view-model.ts`
 - `apps/web/src/modules/chat/panel/`: `ConversationMembers.tsx`
 
 ## D15: Design: state in a chip, amber only for "waiting on a person", three control heights
@@ -434,6 +435,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `AgentPage.tsx`, `AgentProfileSlot.tsx`, `module.tsx`
 - `apps/web/src/modules/automations/`: `AutomationDetail.tsx`
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`, `header-menu.tsx`, `profile-panel.ts`
+- `apps/web/src/modules/chat/channel/`: `ChannelDialogs.tsx`, `ChannelHeader.tsx`
 - `apps/web/src/modules/chat/components/`: `ChatProfileDialog.tsx`, `ProfileLink.tsx`
 - `apps/web/src/modules/chat/panel/`: `ChannelOptions.tsx`, `fields.tsx`
 - `apps/web/src/modules/chat/people/`: `PeoplePage.tsx`
@@ -549,8 +551,10 @@ a decision, add or move the path here.
 - `apps/web/src/app/`: `DeviceWait.tsx`
 - `apps/web/src/modules/agents/`: `AgentSetup.tsx`, `ApprovalCard.tsx`, `RunPage.tsx`, `WorkBlock.tsx`, `continue-run.tsx`, `learning.tsx`
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`
+- `apps/web/src/modules/chat/channel/`: `ChannelFooter.tsx`, `ChannelHeader.tsx`
 - `apps/web/src/modules/chat/appearance/`: `appearance.css`, `appearance.ts`
 - `apps/web/src/modules/chat/components/`: `AttachMenu.tsx`, `Composer.tsx`, `ComposerHints.tsx`, `ConversationStateBar.tsx`, `DaySeparator.tsx`, `ImportedConversationBar.tsx`, `MessageItem.tsx`, `tools-placement.ts`
+- `apps/web/src/modules/chat/components/composer/`: `SendControls.tsx`
 - `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DecisionsWidget.tsx`, `OnboardingBar.tsx`
 - `apps/web/src/modules/runners/`: `AddDevice.tsx`
 - `apps/web/src/modules/tasks/`: `CommentBody.tsx`, `TaskDrawer.tsx`
@@ -589,6 +593,7 @@ a decision, add or move the path here.
 ## D75: The conversation header has a Members button; DMs have no details dialog
 
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`, `header-menu.tsx`, `menus.test.tsx`
+- `apps/web/src/modules/chat/channel/`: `ChannelDialogs.tsx`, `ChannelHeader.tsx`
 - `apps/web/src/modules/chat/panel/`: `ChannelOptions.tsx`, `channel-options.test.tsx`
 
 ## D76: First-run onboarding; every user ends it with a project
@@ -651,7 +656,9 @@ a decision, add or move the path here.
 - `apps/web/src/lib/`: `composer-options.ts`
 - `apps/web/src/modules/agents/`: `AgentPage.tsx`, `composer-tools.tsx`, `composer.messages.ts`, `module.tsx`, `plan-first.tsx`
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`, `useChatActions.ts`
+- `apps/web/src/modules/chat/channel/`: `ChannelFooter.tsx`, `use-channel-commands.ts`
 - `apps/web/src/modules/chat/components/`: `Composer.tsx`
+- `apps/web/src/modules/chat/components/composer/`: `composer-keys.ts`, `use-composer-submit.ts`
 - `apps/web/src/modules/chat/panel/`: `ChannelOptions.tsx`
 - `apps/web/src/ui/`: `ComposerField.tsx`
 
@@ -710,6 +717,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/test/`: `conversation-delete.test.ts`
 - `apps/server/src/modules/chat/`: `conversations.ts`, `routes.ts`
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`, `ChatRealtime.tsx`, `api.ts`
+- `apps/web/src/modules/chat/channel/`: `ChannelDialogs.tsx`, `ChannelTabs.tsx`, `use-tab-mutations.ts`
 - `apps/web/src/modules/chat/components/`: `ConversationTabs.tsx`
 - `packages/contracts/src/`: `events.ts`
 - `packages/contracts/src/services/`: `agents.ts`
