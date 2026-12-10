@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "kind": "guideline",
+  "slug": "go",
+  "name": "Go",
+  "version": "0.1.0",
+  "description": "gofmt and golangci-lint, small consumer-side interfaces, errors wrapped with %w, context and errgroup, slog, table tests with -race.",
+  "author": "Hive5",
+  "icon": "🐹",
+  "category": "guidelines",
+  "tags": [
+    "go",
+    "golang"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "guideline": {
+    "entry": "GUIDELINE.md",
+    "appliesTo": [
+      "go"
+    ]
+  }
+}

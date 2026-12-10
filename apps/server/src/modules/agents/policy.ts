@@ -243,7 +243,7 @@ export function effectivePermissionMode(mode: AgentPermissionMode, caps: Pick<Ru
  * The mode handed to the executor (Agent SDK session, Hive5 Core, device). PLQ-434: with stop
  * rules on the server a "full" run runs as `ask_first`, so every non-read-only call reaches the
  * server, which allows it at once unless it hits a stop rule (`RunManager.#approvalRequester`).
- * Codex keeps `full` (network on) and asks by itself in that mode (`untrusted`, plugin 1.1.0 and
+ * Codex keeps `full` (network on) and asks by itself in that mode (`untrusted`, the codex plugin and
  * Hive5 Core's codex session), so it is not downgraded.
  */
 export function executorPermissionMode(mode: AgentPermissionMode, caps: Pick<RunCapabilities, 'autoApproveTools'>, serverStops: boolean, provider: string): AgentPermissionMode {

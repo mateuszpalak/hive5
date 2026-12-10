@@ -59,7 +59,7 @@ paragraph below says what works today. A self-hosted server registers its own ho
    fallback ("Use a one-time token instead") for a machine where nobody can open the link, and for
    joining a tailnet (the auth key must travel with the token).
 3. Log in to Claude Code on the device, once: "Log in to Claude" in Hive5 (the host card, or
-   Settings → Devices for your own online device; D64, PLQ-589, hive5-core 0.4.0) starts the login
+   Settings → Devices for your own online device; D64, PLQ-589, feature `provider_login`) starts the login
    on the device through a runner job; you open claude.ai and paste the code it shows into Hive5.
    The credentials are created and stay on the device (D60). In a terminal instead:
    `sudo -iu hive5 claude` (then `/login`).
@@ -303,7 +303,7 @@ the binary this way; nothing else publishes it.
 
 | URL | content |
 |---|---|
-| `/download/core/LATEST` | one line: the release name `<crate version>-g<commit>`, e.g. `0.3.0-g1a2b3c4d5e` (cached 60 s) |
+| `/download/core/LATEST` | one line: the release name `<crate version>-g<commit>`, e.g. `0.1.0-g1a2b3c4d5e` (cached 60 s) |
 | `/download/core/<release>/hive5-core-x86_64-unknown-linux-musl` | static binary for x86_64 (cached as immutable) |
 | `/download/core/<release>/hive5-core-aarch64-unknown-linux-musl` | static binary for aarch64 / arm64 (cached as immutable) |
 | `/download/core/<release>/SHA256SUMS` | `sha256sum` lines for both binaries (cached as immutable) |
@@ -324,15 +324,10 @@ trust anchor is the hive5.run domain (HTTPS) and the R2 bucket's credentials.
 
 - The version lives in `crates/hive5-core/Cargo.toml` (mirrored in `Cargo.lock` and
   `schema/hive5-core.openrpc.json`, which a test compares). Bump the minor version whenever the
-  runner protocol or the daemon's JSON-RPC gains something a server or the desktop relies on;
-  0.3.0 is the D60 protocol (`judge`, `result_snapshots` with `review.git` / `run.snapshot`,
-  `provider_status` with `device.providers`); 0.4.0 adds `provider_login` (`provider.login.*`, the
-  owner signs the device in to Claude from Hive5, PLQ-589, HIVE5-CORE.md §10.10); 0.5.0 adds
-  `resume_window` (a parallel run's worktree stays for the resume window, `run.release`, PLQ-617,
-  HIVE5-CORE.md §10.3); 0.6.0 adds `private_retention` (a DM / group DM run's session, scratch
-  folder and worktree go when its resume window ends, PLQ-595, HIVE5-CORE.md §10.3); 0.7.0 reports
-  `maxConcurrentRuns` in `runner.status` (D81) and starts a new Claude session when the old one
-  cannot be resumed (PLQ-622).
+  runner protocol or the daemon's JSON-RPC gains something a server or the desktop relies on.
+  0.1.0 is the first release (D90): it already has everything the server and the desktop use today
+  (the D60 features, `provider_login`, `resume_window`, `private_retention`, `maxConcurrentRuns`
+  in `runner.status`); the next protocol change makes it 0.2.0.
 - A bump matters beyond the label: a starting daemon (and the desktop app) reuses a running
   hive5-core whose version is the same or newer (`process.rs` `take_over`, `HIVE5-CORE.md` §12),
   so without a bump a new sidecar keeps an old daemon running.

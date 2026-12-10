@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { AgentRunEvent } from '@hive/contracts';
 import { defineTool, type PluginHost, type ProviderSessionOptions, type ProviderUserContext } from '@hive/plugin-sdk';
-import { appServerArgs, codexEnv } from '../1.2.0/cli.ts';
-import { CodexTurnMapper, normalizeRateLimits, unknownLimits } from '../1.2.0/events.ts';
-import { createCodexProvider } from '../1.2.0/index.ts';
-import { approvalTitle, codexModel, forbiddenPaths, permissionPolicy } from '../1.2.0/session.ts';
+import { appServerArgs, codexEnv } from '../0.1.0/cli.ts';
+import { CodexTurnMapper, normalizeRateLimits, unknownLimits } from '../0.1.0/events.ts';
+import { createCodexProvider } from '../0.1.0/index.ts';
+import { approvalTitle, codexModel, forbiddenPaths, permissionPolicy } from '../0.1.0/session.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-codex.mjs');
 const log = { debug() {}, info() {}, warn() {}, error() {} };

@@ -5,7 +5,7 @@ import { DEFAULT_AGENT_GUARDS, agentGuardSettingsSchema, type AgentGuardSettings
  * PLAN §15.1 p.4: guard hooks that keep an agent on task. The server decides what applies to a
  * run and hands the same `RunGuardSpec` to every runtime:
  *
- * - in-process Agent SDK → `ProviderSessionOptions.guards` → SDK hooks (plugins/claude ≥ 1.4.0);
+ * - in-process Agent SDK → `ProviderSessionOptions.guards` → SDK hooks (plugins/claude);
  * - hive5-core (server) and device runs → `agent.guards` / `RunnerJob.guards` → the daemon writes a
  *   settings file with command hooks (`hive5-core hook`) into the session's per-run directory and
  *   passes it with `--settings` (repository settings stay off).

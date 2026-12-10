@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "incremental-implementation",
+  "name": "Incremental implementation",
+  "version": "0.1.0",
+  "description": "Implementation in small steps in the task worktree: test → minimal code → refactor → verification → commit, ending with a PR ready for review.",
+  "author": "Hive5",
+  "icon": "🛠️",
+  "category": "engineering",
+  "tags": [
+    "implementation",
+    "tdd",
+    "pull-request"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

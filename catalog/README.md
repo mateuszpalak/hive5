@@ -16,7 +16,7 @@ catalog/
 
 ## Rules
 
-- **Versions are immutable.** A change = a new version directory (semver) + an entry in the manifest's `changelog`
+- **Versions are immutable** (from the first release on; every item started again at 0.1.0 before it, D90). A change = a new version directory (semver) + an entry in the manifest's `changelog`
   (newest on top, with the history of previous ones). Organizations with an older version installed see
   "Update available" and the changelog since their version.
 - The manifest is validated by `manifestSchema` from `@hive/plugin-sdk` (`kind`, `slug` = directory name,
@@ -24,7 +24,7 @@ catalog/
   `tags`, `changelog`, `dependencies`).
 - `sha256` is computed automatically (`hashPluginDir`: all files except manifest.json). If
   the manifest declares `sha256`, it must match; otherwise the version is rejected.
-- **Dependencies:** `dependencies.skills | apps | agents | guidelines` as `"slug"` or `"slug@^1.0.0"`.
+- **Dependencies:** `dependencies.skills | apps | agents | guidelines` as `"slug"` or `"slug@^0.1.0"`.
   For agents `agent.skills` and `agent.apps` are dependencies too. Automations can also
   declare `dependencies.workflows` (a marketplace module extension). Installing an item
   installs the missing dependencies (the highest version matching the range), uninstalling removes

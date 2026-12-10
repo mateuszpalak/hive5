@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext, PluginHost, WebhookRequest } from '@hive/plugin-sdk';
-import pluginModule from '../1.0.0/index.ts';
-import { LinearClient, LinearError } from '../1.0.0/client.ts';
-import { priorityFromLinear, priorityToLinear, projectRefsFor, stateForStatus, statusFromLinear, toTaskFields } from '../1.0.0/mapping.ts';
-import { linearSettingsSchema, parsePairs, parseTeams, type LinearSettings } from '../1.0.0/settings.ts';
-import type { LinearAppPlugin, LinearIssueSnapshot, LinearState } from '../1.0.0/types.ts';
-import { issueFromWebhook, parseLinearWebhook, signBody, verifyLinearSignature } from '../1.0.0/webhook.ts';
+import pluginModule from '../0.1.0/index.ts';
+import { LinearClient, LinearError } from '../0.1.0/client.ts';
+import { priorityFromLinear, priorityToLinear, projectRefsFor, stateForStatus, statusFromLinear, toTaskFields } from '../0.1.0/mapping.ts';
+import { linearSettingsSchema, parsePairs, parseTeams, type LinearSettings } from '../0.1.0/settings.ts';
+import type { LinearAppPlugin, LinearIssueSnapshot, LinearState } from '../0.1.0/types.ts';
+import { issueFromWebhook, parseLinearWebhook, signBody, verifyLinearSignature } from '../0.1.0/webhook.ts';
 
 const STATES: LinearState[] = [
   { id: 's-triage', name: 'Triage', type: 'triage', position: 0 },
@@ -249,7 +249,7 @@ describe('plugin', () => {
     expect((ok.content as { state: string }).state).toBe('Done');
     const bad = await tool.handler(tool.inputSchema.parse({ id: 'ENG-12', state: 'Nope' }), { orgId: 'o', actingUserId: 'u' });
     expect(bad.isError).toBe(true);
-    expect(String(bad.content)).toMatch(/Nieznany stan/);
+    expect(String(bad.content)).toMatch(/Unknown state/);
   });
 
   it('turns webhooks into integration events', async () => {

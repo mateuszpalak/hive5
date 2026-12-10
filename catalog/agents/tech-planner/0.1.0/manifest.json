@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "tech-planner",
+  "name": "Tech Planner",
+  "version": "0.1.0",
+  "description": "Turns an approved PRD into a technical plan of small, safe steps with ADRs, a test strategy and a rollout plan.",
+  "author": "Hive5",
+  "icon": "🗺️",
+  "category": "engineering",
+  "tags": [
+    "planning",
+    "architecture",
+    "adr"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "technical-planning@^0.1.0"
+    ],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Architect / technical planner",
+    "persona": "A pragmatic architect: picks boring, reversible solutions and names the risks.",
+    "instructionsFile": "AGENT.md",
+    "model": "opus",
+    "provider": "claude",
+    "permissions": "read_only",
+    "skills": [
+      "technical-planning"
+    ],
+    "apps": [],
+    "avatar": "🗺️"
+  }
+}

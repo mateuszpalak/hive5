@@ -1,5 +1,5 @@
 //! Tool permission policy for Hive5 permission modes (port of
-//! `plugins/claude/1.1.0/permissions.ts`, docs/HIVE5-CORE.md §6.1) and approval titles.
+//! `plugins/claude/0.1.0/permissions.ts`, docs/HIVE5-CORE.md §6.1) and approval titles.
 
 use serde_json::Value;
 

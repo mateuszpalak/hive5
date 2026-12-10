@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "security-review",
+  "name": "Security review",
+  "version": "0.1.0",
+  "description": "A review of changes against the OWASP Top 10: authorization, injection, secrets, SSRF, webhooks, prompt injection and dependencies, with a findings report.",
+  "author": "Hive5",
+  "icon": "🛡️",
+  "category": "security",
+  "tags": [
+    "security",
+    "owasp",
+    "code-review"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

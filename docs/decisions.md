@@ -818,6 +818,7 @@ follows in code and product), **links**.
   released plugin / catalog versions keep the old name in their text; the next plugin release
   updates its comments. Decisions above keep their original wording.
 - **Links:** PR #106.
+- Superseded in part by D90 (the pre-release reset to 0.1.0 replaced the released plugin / catalog versions).
 
 <a id="d38"></a>
 ## D38 (2026-11-29) herdr sessions are interactive in Hive5: live view and the owner's typing
@@ -1012,6 +1013,7 @@ follows in code and product), **links**.
   `apps/web/src/lib/i18n/README.md` records it with the rest of the Polish terminology. Published
   plugin and catalog versions keep their text until their next version.
 - **Links:** PLQ-495, D42.
+- Superseded in part by D90 (the pre-release reset to 0.1.0 replaced the published plugin / catalog versions).
 
 <a id="d46"></a>
 ## D46 (2026-11-30) The herdr integration is experimental: opt-in in Settings → Experimental, off by default
@@ -2292,6 +2294,7 @@ follows in code and product), **links**.
   band above the header). The first-run onboarding change adds its own settings field; the two
   meet only in `UserSettings` and in the "not on a first run" rule above.
 - **Links:** D23, D42, D68, D69, D70, D71.
+- Superseded in part by D90 (the app version is reset to 0.1.0; the 0.2.0 notes became the 0.1.0 entry).
 
 <a id="d78"></a>
 ## D78 (2026-12-06) Channel settings hold only the settings; list pages share one centred width; onboarding actions always in the footer
@@ -2681,3 +2684,38 @@ follows in code and product), **links**.
   "create a task in project X") are not rewritten and fail at run time until edited.
 - **Links:** PLQ-631, D9, D24, D36, D76, D86.
 
+<a id="d90"></a>
+## D90 (2026-12-10) Every version starts again at 0.1.0 before the first release
+
+- **Context:** PLQ-642, the owner (2026-12-10): nothing has been released to other people and only
+  the owner uses Hive5, so the app, the desktop app, hive5-core, the code plugins and the
+  Marketplace catalog all start at 0.1.0. The issue named this decision D87; that number was taken
+  on `main` the same day (one composer), so it is D90.
+- **Decision:**
+  - **One-time reset, before the first release.** The npm workspaces, the desktop app
+    (`apps/desktop/package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, the Arch
+    `PKGBUILD`), `apps/web/package.json` (D77: the same number) and the hive5-core crate
+    (`Cargo.toml`, `Cargo.lock`, `schema/hive5-core.openrpc.json`) are 0.1.0.
+  - **Plugins and catalog:** for every code plugin (`plugins/<slug>/`) and catalog item
+    (`catalog/<kind>/<slug>/`) only the newest version's content stays, moved to `0.1.0/`, with its
+    own `version` 0.1.0, one changelog entry ("First release.") and dependency ranges `^0.1.0`;
+    `manifest.sha256` is recomputed with `hashPluginDir`. Older version directories are deleted.
+  - **Immutability starts with the first release.** This reset overrides "published plugin /
+    catalog versions are immutable" once; from the first release on a change is a new version again
+    (AGENTS.md §2, §3).
+  - **hive5-core:** 0.1.0 already has every protocol feature the server and the desktop use; the
+    minor version is still bumped with every protocol change from now on (the next one makes it
+    0.2.0), because a running daemon with the same or a newer version is reused (`take_over`).
+    Nothing compares hive5-core version numbers: features and capabilities decide.
+  - **"What's new" (D77):** the 0.2.0 release notes became the 0.1.0 entry (same text, date
+    2026-12-10); the owner rewrites them for the first release if needed. The `lastSeenRelease`
+    logic is unchanged.
+  - **Unchanged:** applied migrations (checksummed; core migration 034 still stamps `0.1.0`), the
+    A2A `protocolVersion`, the runner protocol number, the OpenRPC spec version, the default
+    `version` of an agent row (`1.0.0`, an entity version in an applied migration).
+- **Consequences:** installations in an existing database point to versions that no longer exist,
+  so the owner's server and the demo get a fresh database; old hive5-core releases (0.3.0 to 0.7.0)
+  are removed from hive5.run and 0.1.0 is published; runners and the desktop app are reinstalled on
+  devices (a running daemon with a higher version would otherwise be reused). Tests that pinned old
+  plugin versions test 0.1.0 and its English texts.
+- **Links:** PLQ-642, D37, D45, D77.

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "kind": "guideline",
+  "slug": "ruby",
+  "name": "Ruby",
+  "version": "0.1.0",
+  "description": "Ruby 3.3+/Rails: rubocop, service objects, thin controllers, no N+1, safe migrations, idempotent jobs, RSpec.",
+  "author": "Hive5",
+  "icon": "💎",
+  "category": "guidelines",
+  "tags": [
+    "ruby",
+    "rails"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "guideline": {
+    "entry": "GUIDELINE.md",
+    "appliesTo": [
+      "ruby",
+      "rails"
+    ]
+  }
+}

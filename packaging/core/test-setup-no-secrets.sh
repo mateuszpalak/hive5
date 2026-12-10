@@ -180,7 +180,7 @@ done
 [[ -n "$hostdev" ]] || { in_h journalctl -u hive5-runner --no-pager | tail -20; die "no device online after the claim"; }
 read -r host_id owner my plogin _ <<<"$hostdev"
 [[ "$owner" == "$admin_id" && "$my" == True ]] && ok "the host is online as the admin's own device (myDevice)" || die "device: $hostdev"
-[[ "$plogin" == True ]] && ok "hive5-core 0.4.0 on the host: providerLogin offered" || die "providerLogin $plogin"
+[[ "$plogin" == True ]] && ok "hive5-core on the host: providerLogin offered" || die "providerLogin $plogin"
 
 # --- 4. Claude login on the host runner, started from Hive5 ----------------------------------------
 step "provider login on the host runner through Hive5 (stand-in Claude CLI)"

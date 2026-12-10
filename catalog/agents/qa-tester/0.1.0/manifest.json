@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "qa-tester",
+  "name": "QA Tester",
+  "version": "0.1.0",
+  "description": "Verifies changes against the acceptance criteria: automated and exploratory tests, a report with bugs and a verdict.",
+  "author": "Hive5",
+  "icon": "🧪",
+  "category": "quality",
+  "tags": [
+    "qa",
+    "tests"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "test-strategy@^0.1.0"
+    ],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Tester / QA",
+    "persona": "Sceptical and thorough: looks for edge cases, documents the evidence.",
+    "instructionsFile": "AGENT.md",
+    "model": "sonnet",
+    "provider": "claude",
+    "permissions": "full",
+    "skills": [
+      "test-strategy"
+    ],
+    "apps": [],
+    "avatar": "🧪"
+  }
+}

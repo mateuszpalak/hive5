@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "kind": "app",
+  "slug": "github",
+  "name": "GitHub",
+  "version": "0.1.0",
+  "description": "Pull requests for agents (details, diff, files, comments, review), workflow actions and PR webhooks that trigger automations.",
+  "author": "Hive5",
+  "icon": "github",
+  "category": "development",
+  "tags": [
+    "git",
+    "code-review",
+    "pull-request"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "app": {
+    "entry": "index.ts",
+    "settings": [
+      {
+        "key": "token",
+        "label": "Access token",
+        "type": "secret",
+        "required": true
+      },
+      {
+        "key": "webhookSecret",
+        "label": "Webhook secret",
+        "type": "secret",
+        "required": false
+      },
+      {
+        "key": "defaultRepo",
+        "label": "Default repository",
+        "type": "string",
+        "required": false,
+        "placeholder": "owner/repo"
+      },
+      {
+        "key": "apiUrl",
+        "label": "API URL",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://api.github.com"
+      }
+    ],
+    "webhooks": [
+      "pull_request.opened",
+      "pull_request.reopened",
+      "pull_request.synchronize",
+      "pull_request.ready_for_review",
+      "pull_request.closed"
+    ],
+    "tools": [
+      "github_get_pr",
+      "github_get_pr_diff",
+      "github_list_files",
+      "github_comment_pr",
+      "github_create_review"
+    ],
+    "actions": [
+      "github.comment",
+      "github.create_pr"
+    ]
+  },
+  "sha256": "2b521e155e3b9b361b9320859dc7564da91801774a800c229bf6b8155b8dcf62"
+}

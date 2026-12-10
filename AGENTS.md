@@ -42,7 +42,8 @@ Where the details live:
 - Language: the repository is **English**: code, comments, log and error messages, docs, catalog
   and plugin content, commits, pull requests and GitHub issues. English is the default UI language;
   Polish exists only as a translation (the `pl` translation files). Applied migrations and published
-  plugin / catalog versions stay as they are (immutable). Discuss with the owner in the language
+  plugin / catalog versions stay as they are (immutable; for plugin / catalog versions from the
+  first release on, after the one-time pre-release reset to 0.1.0, D90). Discuss with the owner in the language
   they use.
 - No em dash (U+2014) anywhere: code, comments, docs, UI strings, catalog and plugin content,
   commits and PR text. Use a colon, comma, period and a new sentence, parentheses, or a plain
@@ -77,7 +78,8 @@ Where the details live:
 - The `hive5-core` protocol changes in three places at once: `docs/HIVE5-CORE.md`,
   `packages/hive5-core-client/src/protocol.ts` and `crates/hive5-core/schema/hive5-core.openrpc.json`.
 - Code plugins pin `manifest.sha256`; changing a released plugin version's files fails the test;
-  bump the version instead.
+  bump the version instead. Every version started again at 0.1.0 before the first release (D90);
+  released versions are immutable from the first release on.
 - Known violations exist in a few server tests (cross-module test imports). Don't add new ones;
   automated boundary checks are coming with PLQ-418.
 

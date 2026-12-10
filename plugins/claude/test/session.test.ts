@@ -3,9 +3,9 @@ import { z } from 'zod';
 import type { Options, Query } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentRunEvent } from '@hive/contracts';
 import { defineTool, type ProviderSessionOptions, type ProviderUserContext } from '@hive/plugin-sdk';
-import { UsageGate } from '../1.1.0/limits.ts';
-import { SdkEventMapper } from '../1.1.0/sdk-events.ts';
-import { ClaudeSession, toSdkTool, type QueryFn } from '../1.1.0/session.ts';
+import { UsageGate } from '../0.1.0/limits.ts';
+import { SdkEventMapper } from '../0.1.0/sdk-events.ts';
+import { ClaudeSession, toSdkTool, type QueryFn } from '../0.1.0/session.ts';
 
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 const ctx: ProviderUserContext = { userId: 'u1', configDir: '/tmp/hive-none', log };
@@ -50,10 +50,10 @@ describe('SdkEventMapper', () => {
     const evs = [assistant([{ type: 'text', text: 'Invalid API key' }], { error: 'authentication_failed' }), result({ subtype: 'error_during_execution', errors: ['x'] })].flatMap((x) => m.map(x));
     expect(evs.filter((e) => e.type === 'error')).toHaveLength(1);
     expect(m.status).toBe('failed');
-    expect(m.error).toMatch(/Konta AI/);
+    expect(m.error).toMatch(/AI accounts/);
     const t = new SdkEventMapper();
     t.map(result({ subtype: 'error_max_turns' }));
-    expect(t.error).toMatch(/maksymalną liczbę/);
+    expect(t.error).toMatch(/maximum number of steps/);
   });
 });
 
@@ -81,7 +81,7 @@ describe('toSdkTool', () => {
       actingUserId: 'u',
     }));
     const res = await boom.handler({ input: 'x' } as never, {});
-    expect(res).toMatchObject({ isError: true, content: [{ text: 'Błąd narzędzia boom: zepsute' }] });
+    expect(res).toMatchObject({ isError: true, content: [{ text: 'Tool error boom: zepsute' }] });
   });
 });
 
@@ -120,7 +120,7 @@ describe('ClaudeSession', () => {
     });
     const session = new ClaudeSession(ctx, baseOptions({ requestApproval: async (r) => (approvals.push(r.title), true) }), { bin: '/bin/true', gate: new UsageGate(), query: fn });
     const events = await collect(session.run('zrób coś'));
-    expect(approvals).toEqual(['Uruchomienie polecenia: rm -rf build']);
+    expect(approvals).toEqual(['Run command: rm -rf build']);
     expect(events.at(-1)).toEqual({ type: 'done', result: 'allow', status: 'succeeded' });
     expect(session.id).toBe('sess-1');
     expect(calls[0]).toMatchObject({ cwd: '/tmp', permissionMode: 'default', systemPrompt: { type: 'preset', append: 'Jesteś agentem Hive5.' } });
@@ -142,7 +142,7 @@ describe('ClaudeSession', () => {
     expect(asked).toBe(false);
     expect(calls[0]!.disallowedTools).toContain('Write');
     expect(events.find((e) => e.type === 'message')).toEqual({ type: 'message', text: 'deny' });
-    expect(events.find((e) => e.type === 'error')).toEqual({ type: 'error', message: 'Błąd Claude: CLI crashed' });
+    expect(events.find((e) => e.type === 'error')).toEqual({ type: 'error', message: 'Claude error: CLI crashed' });
     expect(events.at(-1)).toMatchObject({ type: 'done', status: 'failed' });
   });
 

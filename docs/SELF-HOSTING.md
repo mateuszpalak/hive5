@@ -155,7 +155,7 @@ No step of the setup asks you to copy a secret (D64, PLQ-581). What each step do
 | this host as a runner, desktop app | the host card installs `runner.sh` over SSH, the pairing token on ssh's stdin | PLQ-584 |
 | this host as a runner, any browser | `server.sh` also installs the host runner unpaired, with a host secret that never leaves the host; the first admin claims it with one click (see [Agents on this host](#agents-on-this-host)) | PLQ-590 |
 | another machine from a browser | "Add server (VPS)" and the host card give a command with **no secret**; the machine prints an "Approve in Hive5" link and a code, approved by a signed-in person ([`RUNNER-VPS.md`](RUNNER-VPS.md)) | PLQ-586 |
-| Claude login on a device | the desktop app signs this computer in with one click (PLQ-587); Hive5 signs a remote device in through the runner (`provider.login.*`, hive5-core 0.4.0): you open claude.ai and paste the code it shows into Hive5, the credentials stay on the device | PLQ-587, PLQ-589 |
+| Claude login on a device | the desktop app signs this computer in with one click (PLQ-587); Hive5 signs a remote device in through the runner (`provider.login.*`, feature `provider_login`): you open claude.ai and paste the code it shows into Hive5, the credentials stay on the device | PLQ-587, PLQ-589 |
 | the whole install from the desktop app | "From the desktop app over SSH" above: the server over SSH, the setup token, the address, the first admin, then the host runner claim or an SSH install | PLQ-588 |
 
 SSH from the desktop app uses keys only and root only through `sudo -n`; the app never asks for
