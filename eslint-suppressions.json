@@ -227,11 +227,6 @@
       "count": 3
     }
   },
-  "apps/web/src/modules/automations/api.ts": {
-    "hive/api-response-schema": {
-      "count": 16
-    }
-  },
   "apps/web/src/modules/canvas/api.ts": {
     "hive/api-response-schema": {
       "count": 8
