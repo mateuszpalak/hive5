@@ -1,17 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, GraduationCap, Lock, Share2, Trash2, User, Users } from 'lucide-react';
-import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Id, type MemoryItem, type PendingMemoryChoice } from '@hive/contracts';
+import {
+  LESSON_SUGGESTION_TAG,
+  LESSON_TAG,
+  knowledgeMemoriesResponseSchema,
+  knowledgeMemoryResponseSchema,
+  resolvedMemoryResponseSchema,
+  type Id,
+  type MemoryItem,
+  type PendingMemoryChoice,
+} from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, ListEmpty, ListGroup, ListSection, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
 import { profileMessages } from './profile.messages';
 
 const { t } = profileMessages;
-
-interface AgentMemoriesResponse {
-  memories: MemoryItem[];
-  canShare?: boolean;
-}
 
 const memoryKey = (agentId: Id) => ['agents', 'memory', agentId] as const;
 
@@ -25,10 +29,10 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
   const query = useQuery({
     queryKey: memoryKey(agentId),
     staleTime: 30_000,
-    queryFn: () => api.get<AgentMemoriesResponse>('/api/knowledge/memories', { query: { agentId, limit: 50 } }),
+    queryFn: () => api.get('/api/knowledge/memories', knowledgeMemoriesResponseSchema, { query: { agentId, limit: 50 } }),
   });
   const share = useMutation({
-    mutationFn: (id: Id) => api.patch<{ memory: MemoryItem }>(`/api/knowledge/memories/${id}`, { visibility: 'team' }, { query: { agentId } }),
+    mutationFn: (id: Id) => api.patch(`/api/knowledge/memories/${id}`, { visibility: 'team' }, knowledgeMemoryResponseSchema, { query: { agentId } }),
     onSuccess: () => {
       toast.success(t('memory.shared'));
       void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
@@ -44,7 +48,7 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
     onError: (err) => toast.error(t('memory.dropFailed'), { description: (err as Error).message }),
   });
   const resolve = useMutation({
-    mutationFn: ({ id, choice }: { id: Id; choice: PendingMemoryChoice }) => api.post<{ memory: MemoryItem | null }>(`/api/knowledge/memories/${id}/resolve`, { choice }),
+    mutationFn: ({ id, choice }: { id: Id; choice: PendingMemoryChoice }) => api.post(`/api/knowledge/memories/${id}/resolve`, { choice }, resolvedMemoryResponseSchema),
     onSuccess: (_res, { choice }) => {
       toast.success(t(`memory.resolved.${choice}`));
       void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
