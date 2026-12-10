@@ -256,6 +256,30 @@ function ChannelView({ channelId }: { channelId: Id }) {
     updateTab.mutate({ conversation: c, patch: { archived: false, hidden: false } });
     selectTab(c.id);
   };
+  // PLQ-638 (D88): delete a tab for good, after the confirmation; then the tab to its left or "Main"
+  const [deletingTab, setDeletingTab] = useState<ChatConversationSummary | null>(null);
+  const deleteTab = useMutation({
+    mutationFn: (c: ChatConversationSummary) => chatApi.deleteConversation(c.id),
+    onSuccess: (_r, c) => {
+      deletedHere.current = c.id;
+      if (c.id === conversationId) selectTab(tabAfterClose(openIds, c.id), { replace: true });
+      qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) => (d ? { ...d, conversations: d.conversations.filter((x) => x.id !== c.id) } : d));
+      qc.removeQueries({ queryKey: chatKeys.messages(channelId, c.id) });
+      refreshTabs();
+      setDeletingTab(null);
+      toast.success(t('deleteTab.done', { name: conversationLabel(c) }));
+    },
+    onError: (err) => toast.error(t('deleteTab.failed'), { description: (err as Error).message }),
+  });
+  // the tab on screen was deleted (here or in another window): go to "Main"
+  const listedIds = useRef<Set<Id> | null>(null);
+  const deletedHere = useRef<Id | null>(null);
+  useEffect(() => {
+    if (!tabList) return;
+    const ids = new Set(tabList.conversations.map((c) => c.id));
+    if (conversationId && listedIds.current?.has(conversationId) && !ids.has(conversationId) && deletedHere.current !== conversationId) selectTab(null, { replace: true });
+    listedIds.current = ids;
+  }, [tabList, conversationId, selectTab]);
 
   // a link to a message (notification, search, inbox, reminder) opens the tab it belongs to
   const linkTarget = !search.c ? (search.message ?? search.thread ?? null) : null;
@@ -408,6 +432,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
       : null;
   const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;
   const canAttach = canWrite && isMember && !channel.archivedAt;
+  const people = (channel.members ?? []).filter((m) => m.kind === 'user');
+  const canDeleteTabs = direct && isMember && people.length === 1 && people[0]?.id === user.id;
   const tabsProps = {
     list: tabList,
     activeId: conversationId,
@@ -419,6 +445,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
     onClose: closeTab,
     onArchive: archiveTab,
     onReopen: reopenTab,
+    // D88: only when I am the only person here (the others are agents); never in a conversation with other people
+    ...(canDeleteTabs ? { onDelete: (c: ChatConversationSummary) => setDeletingTab(c) } : {}),
   };
   // D75: channels and group DMs have a Members button; a 1:1 DM has nobody to add (D14), its profile is the pill
   const hasMembersButton = !peer;
@@ -761,6 +789,16 @@ function ChannelView({ channelId }: { channelId: Id }) {
         title={t('deleteTitle')}
         description={t('deleteHint')}
         confirmLabel={t('delete')}
+      />
+      <ConfirmDialog
+        open={deletingTab !== null}
+        onClose={() => !deleteTab.isPending && setDeletingTab(null)}
+        onConfirm={() => deletingTab && deleteTab.mutate(deletingTab)}
+        loading={deleteTab.isPending}
+        danger
+        title={t('deleteTab.title', { name: conversationLabel(deletingTab ?? deleteTab.variables ?? { title: '' }) })}
+        description={t('deleteTab.description')}
+        confirmLabel={t('deleteTab.confirm')}
       />
     </div>
   );

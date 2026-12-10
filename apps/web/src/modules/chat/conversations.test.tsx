@@ -148,6 +148,31 @@ describe('ConversationTabs', () => {
     expect(h.onReopen).toHaveBeenCalledWith(expect.objectContaining({ id: 'z' }));
   });
 
+  it('PLQ-638: "Delete" on the active tab and on archived entries, only when allowed', () => {
+    const h = handlers();
+    const onDelete = vi.fn();
+    const l = list([conv('a', { title: 'Budżet' }), conv('z', { title: 'Archiwum', archivedAt: '2026-11-03T00:00:00Z' })]);
+    render(<ConversationTabs list={l} activeId="a" canWrite {...h} onDelete={onDelete} />);
+    fireEvent.click(screen.getByRole('button', { name: /Karty rozmowy/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Usuń rozmowę…' }));
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Karty rozmowy/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń „Archiwum”' }));
+    expect(onDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'z' }));
+    // the delete button does not reopen the entry
+    expect(h.onReopen).not.toHaveBeenCalled();
+  });
+
+  it('PLQ-638: no "Delete" in a conversation with other people (no onDelete)', () => {
+    const h = handlers();
+    const l = list([conv('a', { title: 'Budżet' }), conv('z', { title: 'Archiwum', archivedAt: '2026-11-03T00:00:00Z' })]);
+    render(<ConversationTabs list={l} activeId="a" canWrite {...h} />);
+    fireEvent.click(screen.getByRole('button', { name: /Karty rozmowy/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Usuń rozmowę…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Usuń „Archiwum”' })).toBeNull();
+  });
+
   it('read-only conversations get no „+” and no rename', () => {
     const h = handlers();
     render(<ConversationTabs list={list([conv('a')])} activeId={null} canWrite={false} {...h} />);

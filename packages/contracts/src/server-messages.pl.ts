@@ -293,6 +293,8 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   conversationArchived: 'Rozmowa jest zarchiwizowana',
   conversationNotImported: 'Ta rozmowa nie została zaimportowana',
   onlyPersonWhoImportedConversationContinue: 'Kontynuować rozmowę może tylko osoba, która ją zaimportowała',
+  conversationDeleteOnlyAlone: 'Rozmowę można usunąć tylko wtedy, gdy jesteś w niej jedyną osobą',
+  conversationRunActive: 'Agent nadal pracuje w tej rozmowie. Najpierw go zatrzymaj, potem usuń rozmowę',
   channelNamedNotFound: 'Nie znaleziono kanału #{name}',
   decisionRequestNotFound: 'Nie znaleziono prośby o decyzję',
   tokenBoundOnlyChannelNotDirect: 'Token można powiązać tylko z kanałem, nie z rozmową bezpośrednią',

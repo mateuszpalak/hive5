@@ -127,6 +127,12 @@ export function ChatRealtime() {
   });
   useWsEvent('chat.conversation.created', ({ conversation }) => refreshTabs(conversation.channelId));
   useWsEvent('chat.conversation.updated', ({ conversation }) => refreshTabs(conversation.channelId));
+  // PLQ-638 (D88): a tab deleted for good, here or in another window
+  useWsEvent('chat.conversation.deleted', ({ channelId, conversationId }) => {
+    qc.removeQueries({ queryKey: chatKeys.messages(channelId, conversationId) });
+    refreshTabs(channelId);
+    void qc.invalidateQueries({ queryKey: channelsKey });
+  });
 
   const refreshChannel = (channelId: Id) => {
     void qc.invalidateQueries({ queryKey: channelsKey });

@@ -256,13 +256,21 @@ Code: `conversations.ts`, migration `106_chat_conversations.sql`.
 - Links: `?c=<tab id>` (notifications, search); the client also opens the right tab for
   older `?message=` links (it asks about the message).
 - Events: `chat.conversation.created`, `chat.conversation.updated` (closing a tab: only to
-  that person).
+  that person), `chat.conversation.deleted`.
+- Delete (PLQ-638, D88): `DELETE /conversations/:id` removes a tab for good, only when the caller
+  is the only person in the DM (the others are agents). Its messages, thread replies, attachments
+  (the stored bytes when nothing else uses them; younger than 60 s: at the next sweep) and
+  decision requests go; the agents service (`eraseConversationRuns`) removes the content of its
+  runs and keeps their usage and cost (D11). Refused with 409 `conflict`, key `conversationRunActive` while a
+  run of the tab has not finished. Audited as `chat.conversation.delete` (counts only). The main
+  tab is the DM itself and is never deleted.
 
 | method | path | description |
 |---|---|---|
 | GET | `/channels/:id/conversations` | `{main: {unread, mentions, …}, conversations: ChatConversationSummary[]}` (also closed and archived ones) |
 | POST | `/channels/:id/conversations` | `{title?}` → new tab |
 | PATCH | `/conversations/:id` | `{title?, archived?, hidden?}` |
+| DELETE | `/conversations/:id` | delete for good (only alone with agents; 204) |
 | GET/POST | `/channels/:id/messages` | `?conversation=<id>` / `{conversationId}` |
 
 ## Known gaps

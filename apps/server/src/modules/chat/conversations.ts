@@ -227,6 +227,49 @@ export class ChatConversations {
   }
 
   /**
+   * PLQ-638 (D88): delete a tab for good: its messages (thread replies too), their attachments and
+   * the stored files nothing else uses, and, through the agents service, the content of its runs
+   * (their usage and cost stay, D11). Only in a DM / group DM where the caller is the only person
+   * (the others are agents); a conversation with other people keeps archive and close only (D14).
+   * The main tab is the DM itself and is not a conversation row, so it cannot be deleted here.
+   * While an agent still works in the tab the delete is refused (409) and nothing changes.
+   */
+  async remove(userId: Id, conversationId: Id): Promise<void> {
+    const conversation = await this.get(conversationId);
+    if (!conversation) throw notFound(sm('conversationNotFound'));
+    const a = await this.#requireDirect(userId, conversation.channelId);
+    if (!a.member) throw forbidden(sm('notParticipantConversation'));
+    const people = await this.#chat.getChannelUserIds(conversation.channelId);
+    if (people.length !== 1 || people[0] !== userId) throw forbidden(sm('conversationDeleteOnlyAlone'));
+    const agents = this.#ctx.services.optional('agents');
+    // first: refuses while a run is not finished, before anything is deleted
+    const { runs } = (await agents?.eraseConversationRuns?.({ orgId: a.channel.orgId, conversationId })) ?? { runs: 0 };
+    const removed = await this.#db.begin(async (tx) => {
+      // new messages of the tab touch this row: they wait for the delete (or it waits for them)
+      const [row] = await tx`SELECT id FROM chat_conversations WHERE id = ${conversationId} FOR UPDATE`;
+      if (!row) return null;
+      const scope = () => tx`
+        SELECT id FROM chat_messages WHERE conversation_id = ${conversationId}
+        UNION SELECT r.id FROM chat_messages r JOIN chat_messages root ON root.id = r.thread_id WHERE root.conversation_id = ${conversationId}`;
+      const files = await tx<{ sha256: string }[]>`SELECT sha256 FROM chat_attachments WHERE message_id IN (${scope()})`;
+      await tx`DELETE FROM chat_decisions WHERE message_id IN (${scope()})`;
+      const messages = await tx`DELETE FROM chat_messages WHERE id IN (${scope()})`;
+      await tx`DELETE FROM chat_conversations WHERE id = ${conversationId}`;
+      return { shas: files.map((f) => f.sha256), messages: messages.count };
+    });
+    if (!removed) throw notFound(sm('conversationNotFound'));
+    await this.#chat.attachments.removeBlobsIfUnreferenced(removed.shas);
+    await this.#ctx.audit({
+      orgId: a.channel.orgId,
+      actor: { kind: 'user', id: userId },
+      action: 'chat.conversation.delete',
+      target: `conversation:${conversationId}`,
+      data: { channelId: conversation.channelId, messages: removed.messages, attachments: removed.shas.length, runs },
+    });
+    await this.#ctx.bus.emit('chat.conversation.deleted', { channelId: conversation.channelId, conversationId }, { audience: this.#chat.audience(a.channel) });
+  }
+
+  /**
    * PLQ-436: a new tab in the person's DM with the agent holding a Claude Code CLI conversation
    * from their device. The messages are copied as they were (user → the person, assistant → the
    * agent) without mentions, notifications or agent runs; the tab is read-only until "Continue in
