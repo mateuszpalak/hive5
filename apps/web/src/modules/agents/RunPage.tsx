@@ -11,7 +11,7 @@ import { RunUsageSummary } from './UsagePanel';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApprovalCard } from './ApprovalCard';
 import { AutonomyButton } from './autonomy';
-import { RunLimitPause } from './limit-guard';
+import { RunLimitPause } from './limit-cards';
 import { RunPlans } from './plan-first';
 import { RunToolRefusals } from './tool-refusals';
 import { DecidesAloneChip, RunDecisions } from './agent-decisions';
