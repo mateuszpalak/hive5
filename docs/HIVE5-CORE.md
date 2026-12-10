@@ -1321,7 +1321,7 @@ repository's working copy).
 {mode: 'proxy', allow, includeDefaults, mcpOrigins}` (the org's allowlist with the project's
 override, and the origin of `job.mcp.url`), which the runner passes as the session's
 `isolation.network` (§9.7); everything else in `isolation` stays the daemon default. What the
-server sends depends on the device (`agents/runner.ts`, `#dispatch`):
+server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`):
 
 | device | explicit restriction (an admin saved it, or a project switched it on) | default restriction (the org never saved its settings, D55) |
 |---|---|---|

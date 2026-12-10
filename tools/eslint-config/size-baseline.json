@@ -4,16 +4,6 @@
       "buildApp": 135
     }
   },
-  "apps/server/src/core/auth/routes.ts": {
-    "functions": {
-      "registerAuthRoutes": 181
-    }
-  },
-  "apps/server/src/core/core-routes.ts": {
-    "functions": {
-      "registerCoreRoutes": 323
-    }
-  },
   "apps/server/src/modules/a2a/remote.ts": {
     "functions": {
       "createRemoteAgents": 320,
@@ -76,9 +66,8 @@
     }
   },
   "apps/server/src/modules/agents/runner.ts": {
-    "lines": 2166,
+    "lines": 1325,
     "functions": {
-      "RunManager.#executeOnCore": 127,
       "RunManager.start": 131
     }
   },
@@ -123,21 +112,6 @@
       "registerAttachmentRoutes": 121
     }
   },
-  "apps/server/src/modules/chat/routes.ts": {
-    "functions": {
-      "registerRoutes": 325
-    }
-  },
-  "apps/server/src/modules/dashboard/inbox-routes.ts": {
-    "functions": {
-      "registerInbox": 312
-    }
-  },
-  "apps/server/src/modules/knowledge/routes.ts": {
-    "functions": {
-      "registerRoutes": 304
-    }
-  },
   "apps/server/src/modules/marketplace/org-items.ts": {
     "functions": {
       "createOrgItems": 202
@@ -146,12 +120,6 @@
   "apps/server/src/modules/marketplace/routes.ts": {
     "functions": {
       "registerRoutes": 154
-    }
-  },
-  "apps/server/src/modules/marketplace/service.ts": {
-    "lines": 676,
-    "functions": {
-      "createMarketplaceService": 583
     }
   },
   "apps/server/src/modules/marketplace/template-channels.ts": {
@@ -178,11 +146,6 @@
       "createLinearBridge": 363
     }
   },
-  "apps/server/src/modules/tasks/routes.ts": {
-    "functions": {
-      "registerRoutes": 266
-    }
-  },
   "apps/server/src/modules/team/service.ts": {
     "functions": {
       "createTeamService": 457
@@ -207,12 +170,6 @@
   "apps/server/src/modules/workflows/multi-review.ts": {
     "functions": {
       "multiReviewStep": 141
-    }
-  },
-  "apps/server/src/modules/workflows/routes.ts": {
-    "lines": 601,
-    "functions": {
-      "registerRoutes": 531
     }
   },
   "apps/server/src/modules/workflows/service.ts": {
