@@ -1,30 +1,11 @@
-# Hive5 server from the published image (PLQ-524): Postgres with pgvector + ghcr.io/mateuszpalak/hive5-server.
-# Also served as https://hive5.run/compose.yml (apps/landing/public/compose.yml must stay identical;
-# a test checks it). Guide: docs/SELF-HOSTING.md.
-#
-#   mkdir hive5 && cd hive5
-#   curl -fsSLO https://hive5.run/compose.yml
-#   # .env next to this file, chmod 600: POSTGRES_PASSWORD and SESSION_SECRET (see deploy/.env.example)
-#   docker compose up -d
-#
-# Configuration comes from `.env` in this directory (compose reads it for the ${...} values below and
-# mounts it read-only as the server's secrets file). The server listens on
-# ${HIVE_BIND:-127.0.0.1}:${HIVE_PORT:-3000}, so only this machine reaches it until you set HIVE_BIND
-# or put an HTTPS proxy in front. Postgres has no published port: only the server reaches it, over
-# the compose network.
-
 services:
   hive-postgres:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-hive}
-      # Mandatory, at least 16 characters (the server refuses a short or default one in production).
-      # Agent sessions share hive-server's network, so this password is the only barrier between them
-      # and the database.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env (at least 16 random characters)}
       POSTGRES_DB: ${POSTGRES_DB:-hive}
-    # no `ports:` on purpose: the database is never reachable from outside the compose network
     volumes:
       - hive-pg:/var/lib/postgresql/data
     healthcheck:
@@ -36,65 +17,46 @@ services:
   hive-server:
     image: ghcr.io/mateuszpalak/hive5-server:${HIVE_IMAGE_TAG:-latest}
     restart: unless-stopped
-    # the entrypoint runs the hive5-core daemon as root (it drops every agent session to its own uid)
-    # and hive-server as `node` (docker/hive-entrypoint.sh in the repository)
     user: '0:0'
-    # time for hive-server to stop and hive5-core to drain running agent turns
     stop_grace_period: 60s
     depends_on:
       hive-postgres:
         condition: service_healthy
-    # optional server settings from .env (HIVE_SUPPORT_URL, HIVE_CORS_ORIGINS, ...); the values below win
     env_file:
       - path: .env
         required: true
     environment:
-      # Secrets never sit in the process environment (readable via /proc/<pid>/environ by anything
-      # running as the same uid): hive-server reads them from the mounted .env (HIVE_SECRETS_FILE),
-      # which fills the keys that are empty here.
       SESSION_SECRET: ''
       GOOGLE_CLIENT_SECRET: ''
       POSTGRES_PASSWORD: ''
-      # the URL is assembled at startup from HIVE_DATABASE_HOST + POSTGRES_PASSWORD (secrets file)
       DATABASE_URL: ''
       TEST_DATABASE_URL: ''
       HIVE_DATABASE_HOST: hive-postgres:5432
       POSTGRES_USER: ${POSTGRES_USER:-hive}
       POSTGRES_DB: ${POSTGRES_DB:-hive}
       HIVE_SECRETS_FILE: /run/secrets/hive-env
-      # first-run setup token (one-time; the first admin is created with it)
       HIVE_SETUP_TOKEN: ${HIVE_SETUP_TOKEN:-}
-      # public address of the server (OAuth redirect, links); default: this machine on HIVE_PORT
       HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-http://localhost:${HIVE_PORT:-3000}}
-      # X-Forwarded-For is trusted only from loopback and private networks (a proxy on the host)
       HIVE_TRUST_PROXY: ${HIVE_TRUST_PROXY:-loopback,uniquelocal}
       HIVE_DESKTOP_UPDATE_MANIFEST_URL: ${HIVE_DESKTOP_UPDATE_MANIFEST_URL:-https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json}
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: '3560'
       LOG_LEVEL: ${HIVE_LOG_LEVEL:-info}
-      # dev login (any e-mail, no password) is never on in this deployment
       ALLOW_DEV_LOGIN: '0'
       HIVE_PLUGINS_DIR: /app/plugins
       HIVE_CATALOG_DIR: /app/catalog
       HIVE_DATA_DIR: /data
       HIVE_WEB_DIST: /app/apps/web/dist
-      # D60 (PLQ-575): agents run on the devices (desktop app, VPS runner) of the person who pays for
-      # them; this server starts no agent session. HIVE_LEGACY_SERVER_RUNTIME=1 is the transitional
-      # server mode (one release, then removed): the entrypoint starts the hive5-core session daemon
-      # and agents may run here WITHOUT an OS sandbox (docs/SELF-HOSTING.md). HIVE_AGENT_RUNTIME then
-      # picks the server runtime: auto = hive5-core, else the in-process Agent SDK; core; sdk.
       HIVE_AGENT_RUNTIME: ${HIVE_AGENT_RUNTIME:-auto}
       HIVE_LEGACY_SERVER_RUNTIME: ${HIVE_LEGACY_SERVER_RUNTIME:-0}
       HIVE5_CORE_STATE_DIR: /data/core
       HIVE5_CORE_SOCKET: /run/hive5-core/hive5-core.sock
-      # transitional server mode only: each Hive5 user's agent sessions run as their own unprivileged uid
       HIVE5_CORE_RUN_AS: ${HIVE5_CORE_RUN_AS:-1}
     ports:
       - '${HIVE_BIND:-127.0.0.1}:${HIVE_PORT:-3000}:3560'
     volumes:
       - hive-data:/data
-    # private copy of the secrets file when `node` cannot read the mount (a root-owned .env)
     tmpfs:
       - /run/hive-secrets:mode=0700
     secrets:

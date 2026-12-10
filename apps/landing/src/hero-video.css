@@ -1,4 +1,3 @@
-/* The media box fills the hero (which has a fixed min-height), so nothing shifts while the poster or video loads. */
 .hero-media {
   position: absolute;
   inset: 0;
@@ -23,7 +22,6 @@
 .hero-media.is-playing video {
   opacity: 1;
 }
-/* blend into the page above and below */
 .hero-media::after {
   content: '';
   position: absolute;

@@ -1,14 +1,3 @@
-/**
- * `npm run dev`: runs the API server (node --watch, :3560), the Vite dev server (:5173) and the
- * Hive5 Core daemon (state in data/core, socket data/core/run/hive5-core.sock) together with
- * prefixed output. Ctrl+C stops all of them.
- *
- * The daemon is the same runtime production uses (`HIVE_AGENT_RUNTIME=auto` picks it up), so
- * local agent runs exercise the hive5-core path instead of silently falling back to the in-process
- * SDK. It needs the binary: `npm run core:build` (or `cargo build --manifest-path
- * crates/hive5-core/Cargo.toml`). `HIVE_DEV_CORE=0` skips it; an already running daemon on the
- * socket is reused.
- */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -20,7 +9,6 @@ const DATA = resolve(REPO, process.env['HIVE_DATA_DIR'] || 'data');
 const CORE_STATE = process.env['HIVE5_CORE_STATE_DIR'] || join(DATA, 'core');
 const CORE_SOCKET = process.env['HIVE5_CORE_SOCKET'] || join(CORE_STATE, 'run', 'hive5-core.sock');
 
-/** first existing hive5-core binary (HIVE5_CORE_BIN, release, debug) */
 export function coreBinary(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string | null {
   const candidates = [env['HIVE5_CORE_BIN'], join(REPO, 'crates/hive5-core/target/release/hive5-core'), join(REPO, 'crates/hive5-core/target/debug/hive5-core')].filter((p): p is string => Boolean(p));
   return candidates.find((p) => exists(p)) ?? null;
@@ -76,7 +64,6 @@ function prefix(name: string, color: string, chunk: Buffer) {
 }
 
 function start(p: (typeof procs)[number]) {
-  // own process group, so shutdown also stops grandchildren (npm → node/vite)
   const child = spawn(p.cmd[0]!, p.cmd.slice(1), { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, FORCE_COLOR: '1', ...p.env } });
   child.stdout?.on('data', (c: Buffer) => prefix(p.name, p.color, c));
   child.stderr?.on('data', (c: Buffer) => prefix(p.name, p.color, c));

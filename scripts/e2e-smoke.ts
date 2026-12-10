@@ -1,73 +1,3 @@
-/**
- * End-to-end smoke test of a running Hive5 server (HTTP + WebSocket, optionally the UI in Chrome).
- *
- *   node scripts/e2e-smoke.ts                       # against http://127.0.0.1:3560
- *   HIVE_URL=http://127.0.0.1:3571 node scripts/e2e-smoke.ts
- *   node scripts/e2e-smoke.ts --screenshots /tmp/hive-shots   # + Playwright (headless Chrome)
- *
- * Requirements: the server runs with ALLOW_DEV_LOGIN=1 and the first dev user of the script
- * (SMOKE_ADMIN, default ala@smoke.test) is an owner/admin of the org, i.e. run it against a
- * fresh database. Agent steps run without a connected Claude account: since PLQ-414 (D9) a
- * workflow agent step then waits as `blocked` with `payerBlocked: no_account` (no fallback to
- * another account); the workflow part completes the step by hand and approves the first gate,
- * after which the next agent step waits on the payer the same way.
- *
- * Parts that cannot run against the server are printed as "– … skipped (reason)" and counted
- * as skipped, never as passed.
- *
- * v2 parts (each can be skipped, see the env below):
- * - chat attachments: upload (text + PNG), post, download with channel permission, outsider
- *   denied, signed link, search by file content, files list;
- * - semantic knowledge search: status, a document found by meaning (mode=semantic) or a clean
- *   full-text fallback when the model is off / not ready (SMOKE_SEMANTIC_WAIT_MS, default 120 s);
- * - A2A: a fake v0.3 peer served by this script (127.0.0.1, random port) registered as a remote
- *   agent (test message, chat @mention answered in the thread), a Hive5 agent published with its
- *   Agent Card fetched over HTTP with a personal API token. The server blocks private targets of
- *   remote agents (SSRF guard): start the test server with HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1
- *   (or set SMOKE_PEER_HOST to a public address of this machine); otherwise the remote agent
- *   checks are skipped with that hint and only the published agent card is checked;
- * - dashboard (PLAN §14) and a team handoff request (PLAN §5a) between two users;
- * - device runner: `hive5-core pair` (device code approved through the API), `hive5-core runner`
- *   with that token, one agent turn and one ask-first tool approval round trip on the device.
- *   SMOKE_HIVE5_CORE_BIN (default crates/hive5-core/target/{release,debug}/hive5-core; skipped when
- *   missing), SMOKE_CLAUDE = path of the Claude CLI for the device (default: the crate's fake
- *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login, uses 2 real turns).
- *   With the fake CLI the device also checks the permission decisions on real tool calls: a
- *   "Always allow" rule created from an approval (D25), autonomy Auto (D32), a stop rule that
- *   waits for a person even with Full (D33) and a read-only plan-first run (D35), and "Decide and
- *   report" (D57): the fake CLI calls request_decision / ask_choices through the run-scoped MCP, the
- *   recommended options are recorded and reported (Inbox "Agent decisions"), "OK, keep it",
- *   "Change to" (revision turn paid by the clicker, a second click 409), a flow budget park with
- *   "Continue", a workflow decision point that takes the recommended edge and its "Change to"
- *   revision run, and a personal API token refused (403).
- *
- * v3 parts (PLAN §15.1):
- * - reminders: create → fired (due) with a `reminder` notification; start the server with
- *   HIVE_CHAT_REMINDER_TICK_MS=1000 (default tick 20 s, the check waits up to 45 s);
- * - temporary channel archived after its TTL: needs SMOKE_DATABASE_URL (the dev instance's
- *   database, never production) to shift the channel's last activity 2 days back, and
- *   HIVE_CHAT_TTL_SWEEP_MS=1000 (skipped without SMOKE_DATABASE_URL);
- * - thread follow + "Also send to the channel", agent invocation policy refusal, `!stop`, gate rules
- *   card (blocked until met, an agent opinion never counts), channel from a template with its
- *   canvas, canvas conflict (409), inbox items (preview features switched on for the users).
- *
- * Agent governance (API level, no Claude account needed): consent rules (Permission rules, D25), stop
- * rules (Stop rules, D33: built-ins, admin-only custom rules), autonomy levels (D32: own
- * level, no org-wide Full, "for everyone" only by admins), plan-first (D35: conversation and agent
- * defaults) and decision requests (D30: decision token, first answer wins, the token is no session).
- *
- * D60 (PLQ-578): the mode of the server decides what agent steps expect (`GET /api/agents/runtime`;
- * SMOKE_SERVER_RUNTIME=on|off fails on a mismatch). Without HIVE_LEGACY_SERVER_RUNTIME (the default)
- * the device part also checks "agents only on devices": the device's provider login report, a chat
- * run on the device, a webhook-started workflow on the author's device with the network restriction
- * forced, a code result reviewed and accepted on the device (mapped repository + bare origin), a
- * person without a device blocked at once, and an offline device: wait with a deadline, then
- * `no_runner` (the deadline is moved through SMOKE_DATABASE_URL; start the server with
- * HIVE_LIMIT_PAUSE_SWEEP_MS=1000).
- *
- * Exit code 0 = all checks passed. Every check prints one line.
- */
-
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -86,7 +16,6 @@ const OUTSIDER_EMAIL = process.env['SMOKE_OUTSIDER'] ?? 'cezary@smoke.test';
 const shotsIdx = process.argv.indexOf('--screenshots');
 const SHOTS_DIR = shotsIdx > 0 ? process.argv[shotsIdx + 1] : undefined;
 const RUN = Date.now().toString(36);
-/** extra pages for the UI screenshots, filled while the scenario runs */
 const pages: [string, string][] = [];
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -94,7 +23,6 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 let failures = 0;
 let passed = 0;
 let skipped = 0;
-/** D60: the server runs agents itself (the transitional mode, HIVE_LEGACY_SERVER_RUNTIME=1) */
 let SERVER_AGENTS = false;
 
 function ok(name: string, detail = ''): void {
@@ -107,7 +35,6 @@ function fail(name: string, err: unknown): void {
   console.log(`  ✗ ${name}: ${err instanceof Error ? err.message : String(err)}`);
 }
 
-/** A part that cannot run against this server: printed with the reason, counted apart from passes. */
 function skip(name: string, reason: string): void {
   skipped++;
   console.log(`  – ${name}: skipped (${reason})`);
@@ -194,7 +121,6 @@ class Client {
     return json;
   }
 
-  /** multipart upload (field `file`) */
   async upload(path: string, file: { name: string; type: string; data: Uint8Array | string }, fields: Record<string, string> = {}, expect = 201): Promise<Json> {
     const form = new FormData();
     for (const [k, v] of Object.entries(fields)) form.append(k, v);
@@ -205,7 +131,6 @@ class Client {
     return text ? (JSON.parse(text) as Json) : {};
   }
 
-  /** raw GET with this user's token (downloads) */
   raw(path: string, init: RequestInit = {}): Promise<Response> {
     return fetch(path.startsWith('http') ? path : `${BASE}${path}`, {
       ...init,
@@ -249,7 +174,6 @@ class Client {
   }
 }
 
-/** POST /mcp (streamable HTTP, stateless): returns the JSON-RPC result. */
 async function mcp(token: string, orgId: string, method: string, params: Json, id = 1): Promise<Json> {
   const res = await fetch(`${BASE}/mcp`, {
     method: 'POST',
@@ -263,7 +187,6 @@ async function mcp(token: string, orgId: string, method: string, params: Json, i
   });
   const text = await res.text();
   assert(res.ok, `/mcp ${method} → ${res.status}: ${text.slice(0, 300)}`);
-  // either plain JSON or an SSE stream with `data:` lines
   const payload = text.trim().startsWith('{')
     ? text
     : (text
@@ -293,7 +216,6 @@ async function main(): Promise<void> {
   assert(role === 'owner' || role === 'admin', `${ADMIN_EMAIL} must be an org admin (is ${role}); use a fresh database`);
   ok('dev login (3 users)', `${ala.name} = ${role}`);
 
-  // D60 (PLQ-578): the server runtime is off unless the server runs with HIVE_LEGACY_SERVER_RUNTIME=1
   const runtime = await ala.get('/api/agents/runtime');
   SERVER_AGENTS = runtime['serverAgents'] === true;
   const wanted = env('SMOKE_SERVER_RUNTIME');
@@ -384,7 +306,6 @@ async function main(): Promise<void> {
     ] as const) {
       assert(has(k, s), `${k}:${s} not installed`);
     }
-    // the agent itself is created by the agents module from the marketplace.installed event
     await waitUntil('agent code-reviewer created', async () => ((await ala.get('/api/agents'))['agents'] as Json[]).some((a) => a['slug'] === 'code-reviewer'));
     return `${res['steps'].length} plan steps (${(plan['steps'] ?? plan['plan'] ?? []).length} in the preview)`;
   });
@@ -399,12 +320,8 @@ async function main(): Promise<void> {
     const { run } = await ala.post(`/api/workflows/${def['id']}/runs`, { taskId: runTask['id'], projectId: project['id'] }, 201);
     pages.push(['workflow-run', `/workflows/runs/${run.id}`], ['workflow-editor', `/workflows/${def['id']}`], ['task', `/tasks/${runTask['id']}`]);
     const stepOf = (d: Json, nodeId: string) => (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === nodeId);
-    /** PLQ-414 / D9: without a Claude account the agent step does not fail and does not fall back to
-     * another account; it waits (`blocked`, `payerBlocked: no_account`) for "Hand off…". D60 with the
-     * server runtime off: the payer has no device yet, so the step waits with `payerBlocked: no_runner` */
     const expectBlocked = SERVER_AGENTS ? 'no_account' : 'no_runner';
     const payerBlocked = (step: Json | undefined) => (step?.['status'] === 'blocked' ? ((step['output'] ?? {}) as Json) : null);
-    // 1) the first agent step: the payer (Ala) has no Claude account
     const waiting = await waitUntil('requirements step waiting on the payer', async () => {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
       const step = stepOf(d, 'requirements');
@@ -415,7 +332,6 @@ async function main(): Promise<void> {
     assert(info['payerBlocked'] === expectBlocked, `payerBlocked ${JSON.stringify(info['payerBlocked'])} (expected ${expectBlocked})`);
     assert(info['payerId'] === ala.user['id'], `the payer should be the run's author (is ${info['payerId']})`);
     ok('  agent step waits on the payer', `payerBlocked: ${info['payerBlocked']}, ${String(info['error'] ?? '').slice(0, 70)}`);
-    // 2) a human completes the step by hand → the run continues to the first gate
     await ala.post(`/api/workflows/runs/${run.id}/steps/requirements/complete`, {
       output: `# PRD\n\nGoogle sign-in in the desktop app (${RUN}).\n\n- MUST: the hive5://auth redirect works (Given/When/Then)`,
       comment: 'Filled in by hand (smoke test)',
@@ -434,7 +350,6 @@ async function main(): Promise<void> {
       pending.some((a) => a['runId'] === run.id),
       'gate not in my pending approvals',
     );
-    // 3) approve → the next agent step (plan) starts and waits on the payer the same way
     await ala.post(`/api/workflows/runs/${run.id}/approvals/gate_requirements`, { decision: 'approve', comment: 'OK' });
     const after = await waitUntil('plan step waiting on the payer', async () => {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
@@ -471,7 +386,6 @@ async function main(): Promise<void> {
       JSON.stringify(found).includes(doc.id) || JSON.stringify(found).includes(word) || JSON.stringify(found).includes('ADR'),
       `MCP search did not return the doc: ${JSON.stringify(found).slice(0, 300)}`,
     );
-    // the MCP endpoint never accepts the browser cookie / anonymous calls
     const anon = await fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     assert(anon.status === 401, `anonymous /mcp should be 401 (is ${anon.status})`);
     return `${hits.length} hits, MCP ${init['serverInfo']['name']}`;
@@ -522,11 +436,8 @@ async function main(): Promise<void> {
   process.exit(failures ? 1 : 0);
 }
 
-// v3: PLAN §15.1
-
 const mentionOf = (kind: 'user' | 'agent', id: string, name: string) => `@[${name}](${kind}:${id})`;
 
-/** Last agent reply in a channel (finished, not streaming) after `afterId`. */
 async function agentReply(client: Client, channelId: string, agentId: string, sinceIso: string, timeoutMs = 20_000): Promise<Json> {
   return waitUntil(
     'agent reply',
@@ -541,7 +452,6 @@ async function agentReply(client: Client, channelId: string, agentId: string, si
 }
 
 async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void> {
-  // preview features for both people (Inbox, Channel document)
   for (const c of [ala, bartek]) {
     await c.put('/api/me/features/inbox', { enabled: true });
     await c.put('/api/me/features/channel-canvas', { enabled: true });
@@ -564,7 +474,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     const summary = await ala.get('/api/chat/reminders/summary');
     assert(summary['due'] >= 1, 'summary.due should count the fired reminder');
     await ala.waitEvent('notification', (p) => p['notification']?.kind === 'reminder', 10_000);
-    // nobody else sees it
     await bartek.get(`/api/chat/reminders/${reminder.id}`, 404);
     pages.push(['reminders', '/chat/reminders']);
     return `${fired['status']}, due=${summary['due']}`;
@@ -581,7 +490,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
       const { default: postgres } = await import('postgres');
       const sql = postgres(dbUrl, { max: 1, onnotice: () => {} });
       try {
-        // shift the last activity 2 days back (the instance's clock stays real)
         const res = await sql`UPDATE chat_channels SET last_activity_at = now() - interval '2 days', created_at = now() - interval '2 days' WHERE id = ${channel.id}`;
         assert(res.count === 1, 'time shift did not hit the channel');
       } finally {
@@ -679,7 +587,6 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     };
     await waitUntil('gate blocked', async () => (await gateState()).d['run']['status'] === 'blocked');
     pages.push(['gate', `/workflows/runs/${run.id}`]);
-    // an agent "approves": recorded as an opinion of its owner, never a human approval
     if (agent) {
       await ala.post(`/api/workflows/runs/${run.id}/approvals/gate/agent`, { agentId: agent['id'], decision: 'approve', comment: 'Agent: looks good' });
       const s = await gateState();
@@ -690,13 +597,11 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
       );
       assert(s.req('no_agent_substitute')?.['state'] !== 'met' || s.approval['status'] === 'pending', 'agent opinion satisfied a requirement');
     }
-    // Ala approves confirming only the first criterion → still blocked (Bartek + criterion 2 missing)
     await ala.post(`/api/workflows/runs/${run.id}/approvals/gate`, { decision: 'approve', checkedCriteria: ['c1'] });
     let s = await gateState();
     assert(s.d['run']['status'] === 'blocked' && s.approval['card']?.satisfied === false, 'gate passed with requirements missing');
     assert(s.req('criteria:c2')?.['state'] === 'pending', `criterion 2: ${JSON.stringify(s.req('criteria:c2'))}`);
     const met = (s.approval['card'].requirements as Json[]).filter((r) => r['state'] === 'met').length;
-    // Bartek approves (confirms all) → card green → run finishes
     await bartek.post(`/api/workflows/runs/${run.id}/approvals/gate`, { decision: 'approve' });
     const done = await waitUntil('gate passed', async () => {
       const x = await gateState();
@@ -770,15 +675,10 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
   });
 }
 
-// agent governance (API level, no Claude account needed): "Permission rules" (D25), "Stop
-// rules" (D33), autonomy levels (D32), "Plan first" (D35), decision requests (D30).
-// The device part exercises the same decisions on real tool calls.
-
 async function governancePart(ala: Client, bartek: Client, cezary: Client, project: Json): Promise<void> {
   await check('consent rules (D25): listed, created only from a pending approval of the person', async () => {
     const { rules } = await ala.get('/api/agents/permission-rules');
     assert(Array.isArray(rules), 'rules list missing');
-    // there is no route that creates a rule without an approval; an unknown approval is 404
     await ala.post('/api/agents/permission-rules', { key: 'bash_exact:echo x', scope: 'agent' }, 404);
     await ala.get('/api/agents/approvals/00000000-0000-4000-8000-000000000000/rule-options', 404);
     await ala.post('/api/agents/approvals/00000000-0000-4000-8000-000000000000', { decision: 'approve', rule: { key: 'bash_exact:echo x', scope: 'agent' } }, 404);
@@ -819,7 +719,6 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     await bartek.put('/api/agents/autonomy', { scope: 'project', scopeId: project['id'], level: 'auto', forEveryone: true }, 403);
     const { view } = await ala.put('/api/agents/autonomy', { scope: 'project', scopeId: project['id'], level: 'auto' });
     assert(view['effective']?.level === 'auto' && view['effective']?.reason === 'set', `Ala's view ${JSON.stringify(view['effective'])}`);
-    // Ala's own value covers only her runs
     const other = await bartek.get(`/api/agents/autonomy${q}`);
     assert(other['effective']?.level === 'ask', `Bartek got Ala's level: ${JSON.stringify(other['effective'])}`);
     const { view: reset } = await ala.put('/api/agents/autonomy', { scope: 'project', scopeId: project['id'], level: null });
@@ -852,7 +751,6 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     assert(String(token).startsWith('hive_dec_') && info['channelId'] === channel.id, `token info ${JSON.stringify(info)}`);
     const asDecider = (method: string, path: string, body?: unknown, bearer: string = token) =>
       fetch(`${BASE}${path}`, { method, headers: { authorization: `Bearer ${bearer}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    // a decision token never works as a session, a session token never asks
     assert((await asDecider('GET', '/api/me')).status === 401, 'decision token accepted as a session');
     assert((await asDecider('POST', '/api/chat/decisions', { question: 'x?' }, ala.token)).status === 401, 'session token accepted by /api/chat/decisions');
     const created = await asDecider('POST', '/api/chat/decisions', {
@@ -878,8 +776,6 @@ async function governancePart(ala: Client, bartek: Client, cezary: Client, proje
     return `${final['answer']['label']} (${final['answer']['answeredBy']['name']})`;
   });
 }
-
-// PLAN §14 dashboard + §5a team limits / handoffs
 
 async function dashboardAndTeamPart(ala: Client, bartek: Client): Promise<void> {
   await check('dashboard: decisions, counters and activity for the signed-in person', async () => {
@@ -918,9 +814,6 @@ async function dashboardAndTeamPart(ala: Client, bartek: Client): Promise<void> 
   });
 }
 
-// v2: chat attachments
-
-/** 1×1 PNG */
 const PNG_1PX = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/ePQ3bwAAAABJRU5ErkJggg==', 'base64'));
 
 async function attachmentsPart(ala: Client, bartek: Client, cezary: Client, project: Json): Promise<void> {
@@ -957,8 +850,6 @@ async function attachmentsPart(ala: Client, bartek: Client, cezary: Client, proj
   });
 }
 
-// v2: semantic knowledge search (the document and the query are Polish on purpose: they check the multilingual model)
-
 async function semanticPart(ala: Client, bartek: Client): Promise<void> {
   await check('semantic search: found by meaning (or clean full-text fallback)', async () => {
     const { status } = await ala.get('/api/knowledge/semantic');
@@ -993,7 +884,6 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
       assert(res['fallback'] || res['mode'] === 'fulltext', 'not ready but no full-text fallback reported');
       return `model not ready (${ready.message}) → full-text`;
     }
-    // no shared word with the document: only the vector retriever can find it
     const query = 'ile przysługuje dni odpoczynku zatrudnionym';
     const res = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent(query)}&mode=semantic&minScore=0`);
     const hits = (res['hits'] ?? []) as Json[];
@@ -1006,9 +896,6 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
   });
 }
 
-// v2: A2A (fake v0.3 peer served by this script + a published Hive5 agent)
-
-/** Minimal A2A v0.3 agent: card + blocking `message/send` (completes immediately) + `tasks/get`. */
 async function startFakePeer(): Promise<{ url: string; texts: string[]; close(): Promise<void> }> {
   const texts: string[] = [];
   const tasks = new Map<string, Json>();
@@ -1068,7 +955,6 @@ async function startFakePeer(): Promise<{ url: string; texts: string[]; close():
   return { url: origin, texts, close: () => new Promise((r) => server.close(() => r())) };
 }
 
-/** The server refused the fake peer's address with its SSRF guard (private / local network). */
 const SSRF_BLOCKED_RE = /private or local network|connection is blocked/;
 
 async function a2aPart(ala: Client, bartek: Client): Promise<void> {
@@ -1079,8 +965,6 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
   const peer = await startFakePeer();
   try {
     const slug = `echo-${RUN}`.toLowerCase();
-    // the fake peer listens on 127.0.0.1 (SMOKE_PEER_HOST): a server without
-    // HIVE_A2A_ALLOWED_PRIVATE_HOSTS refuses it, which is the right production behaviour → skip
     const registered = await fetch(`${BASE}/api/a2a/remote-agents`, {
       method: 'POST',
       headers: { authorization: `Bearer ${ala.token}`, 'x-hive-org': ala.orgId, 'content-type': 'application/json' },
@@ -1140,8 +1024,6 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
   }
 }
 
-// v2: device runner (real hive5-core binary: pair → runner → agent turn + approval on the device)
-
 function hive5CoreBin(): string | null {
   const explicit = env('SMOKE_HIVE5_CORE_BIN');
   if (explicit) return existsSync(explicit) ? explicit : null;
@@ -1161,7 +1043,6 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
   const real = !claude.endsWith('fake_claude.py');
   const state = await mkdtemp(join(tmpdir(), 'hive-smoke-device-'));
   const socket = join(state, 'hive5-core.sock');
-  // the real CLI needs the user's own login (~/.claude); the fake one gets an empty home
   const childEnv: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: real ? (process.env['HOME'] ?? state) : state, HIVE5_CORE_CLAUDE_PATH: claude, RUST_LOG: 'warn' };
   if (process.env['LANG']) childEnv['LANG'] = process.env['LANG'];
   let runner: ChildProcess | null = null;
@@ -1178,15 +1059,12 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
         const code = await waitUntil('pairing code printed', async () => /(?:kod|code):\s*(\S+)/.exec(out)?.[1], 15_000);
         const { pairing } = await ala.get(`/api/runners/pairings/${encodeURIComponent(code)}`);
         assert(pairing['status'] === 'pending', `pairing ${pairing['status']}`);
-        // D60: only devices the owner uses as their own take runs without an explicit choice
         const { device } = await ala.post('/api/runners/pairings/approve', { userCode: code, useAsMyDevice: true });
         const exit = await Promise.race([exited, sleep(20_000).then(() => -2)]);
         assert(exit === 0, `hive5-core pair exited with ${exit}: ${out.slice(-300)}`);
         return device['id'] as string;
       })) ?? '';
     if (!deviceId) return;
-    // PLQ-578 (D60, i1): a git repository mapped to the smoke project on the device (Device → Projects),
-    // with a bare `origin`, for the result review that is accepted and committed on the device
     repoDir = await mkdtemp(join(tmpdir(), 'hive-smoke-repo-'));
     const repo = join(repoDir, 'shop');
     const gitIn = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Smoke', '-c', 'user.email=smoke@localhost', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -1212,7 +1090,6 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
     });
     if (!online) return;
     await check('device: workflow draft written by a judge job on the device (PLQ-571)', async () => {
-      // the fake CLI answers the `reply:` line of the prompt (the description is part of it)
       const graph = {
         nodes: [
           { id: 'start', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
@@ -1277,7 +1154,6 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
         180_000,
       );
       assert(done['run']['status'] === 'succeeded', `run ${done['run']['status']}: ${done['run']['error']}`);
-      // run details list open approvals only: the decided one is gone, the transcript has the tool call
       assert(!(done['approvals'] as Json[]).some((a) => a['id'] === approval['id'] && a['status'] === 'pending'), 'approval still pending');
       const types = (done['events'] as Json[]).map((e) => e['type']);
       assert(types.includes('approval_request') || types.includes('tool_use'), `no approval/tool in the transcript: ${types.join(',')}`);
@@ -1314,15 +1190,6 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
   }
 }
 
-/**
- * PLQ-578 (D60): with the server runtime off (HIVE_LEGACY_SERVER_RUNTIME unset) every agent session
- * and every model call runs on the payer's own device. Real `hive5-core` paired as Ala's device
- * (fake or real Claude CLI): the device reports its provider login, a chat run lands on it, a
- * webhook-started workflow runs on the author's device with the network restriction forced (b1), a
- * code result is reviewed and accepted on the device (i1), a person without a device is blocked at
- * once and an offline device makes a run wait with a deadline, then blocks it with "Hand off..." (a1).
- * (The judge job on the device is the "workflow draft" check above.)
- */
 async function d60Part(c: {
   ala: Client;
   bartek: Client;
@@ -1362,7 +1229,6 @@ async function d60Part(c: {
     assert(status['serverLogin']?.['allowed'] === false, `the server login is offered: ${JSON.stringify(status['serverLogin'])}`);
     const d = ((status['devices'] as Json[]) ?? []).find((x) => x['deviceId'] === deviceId)!;
     if (!real) assert(d['loggedIn'] === true && status['connected'] === true, `fake CLI login not reported: loggedIn ${d['loggedIn']}`);
-    // never print the account (email) of a real login
     return `loggedIn ${d['loggedIn']}, connected ${status['connected']}`;
   });
 
@@ -1413,7 +1279,6 @@ async function d60Part(c: {
       },
       sender: { login: 'smoke' },
     });
-    // unsigned: refused before anything starts
     const unsigned = await fetch(`${BASE}/api/plugins/github/webhook?org=${ala.orgId}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request' }, body });
     assert(unsigned.status === 401, `unsigned webhook HTTP ${unsigned.status}`);
     const res = await fetch(`${BASE}/api/plugins/github/webhook?org=${ala.orgId}`, {
@@ -1528,13 +1393,7 @@ async function d60Part(c: {
   });
 }
 
-/**
- * The permission decisions on real tool calls of the device (fake CLI: `tool:Bash:<command>` asks
- * the permission tool, the protocol v2 runner asks the server). Order of the single decision path
- * (D25 / D32 / D33 / D35): stops → planning → "Always allow" rules → autonomy level.
- */
 async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string) => Promise<Json>): Promise<void> {
-  // no projectId: the device has no local folder for the smoke project (Device → Projects)
   const start = async (prompt: string, extra: Json = {}) => (await ala.post(`/api/agents/${agent['id']}/runs`, { prompt, ...extra }, 201))['run'] as Json;
   const finished = (runId: string) =>
     waitUntil(
@@ -1555,7 +1414,6 @@ async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string)
       },
       180_000,
     );
-  /** run events carry their fields under `data` */
   const eventsOf = (d: Json, type: string) => (d['events'] as Json[]).filter((e) => e['type'] === type).map((e) => (e['data'] ?? e) as Json);
   const autoEvents = (d: Json) => eventsOf(d, 'approval_auto');
 
@@ -1636,13 +1494,6 @@ async function deviceGovernance(ala: Client, agent: Json, runOf: (runId: string)
   });
 }
 
-/**
- * PLQ-561 (D57) "Decide and report" on a device run. The fake CLI calls Hive5 tools through the
- * run-scoped MCP (`hive:<tool>:<json>` lines, `wait:<sec>` keeps the turn open): the agent's own
- * questions are decided with its recommended option, recorded and reported (Inbox), "OK, keep it"
- * and "Change to" (first click wins, the clicker pays), the flow budget parks the run and
- * "Continue" resumes it, and a personal API token cannot switch the mode on.
- */
 async function deviceDecideAndReport(ala: Client, agent: Json, runOf: (runId: string) => Promise<Json>): Promise<void> {
   const budget = { maxUnreviewedDecisions: 20, maxRuns: 50, maxWindowSharePercent: 60, maxDurationHours: 24 };
   const longFlow = (b: Json = budget) => ({ mode: 'decide_and_report', budget: b, toolApprovalPolicy: 'wait', planFirstAtStart: false });
@@ -1722,7 +1573,6 @@ async function deviceDecideAndReport(ala: Client, agent: Json, runOf: (runId: st
 
   await check('decide and report: "Change to" delivers a revision turn paid by the clicker, a second click gets 409', async () => {
     const res = await ala.post(`/api/agents/decisions/${change['id']}/change`, { key: 'A', text: 'We already run Redis.', requestId: crypto.randomUUID() });
-    // first click wins: a different second click, while the revision runs, is refused
     await ala.post(`/api/agents/decisions/${change['id']}/change`, { key: 'B', requestId: crypto.randomUUID() }, 409);
     assert(res['payer']?.['id'] === ala.user['id'], `payer ${JSON.stringify(res['payer'])}`);
     assert(['turn', 'new_run'].includes(res['delivery']), `delivery ${res['delivery']}`);
@@ -1771,7 +1621,6 @@ async function deviceDecideAndReport(ala: Client, agent: Json, runOf: (runId: st
   await check('decide and report: a workflow decision point takes the recommended edge and records a workflow_node decision', async () => {
     const node = (id: string, kind: string, config: Json = {}, label = id) => ({ id, kind, label, position: { x: 0, y: 0 }, config });
     const edge = (source: string, target: string, label?: string) => ({ id: `${source}->${target}`, source, target, ...(label ? { label } : {}) });
-    // the fake CLI answers the `reply:` line of the context (`\\n` = newline): the recommendation of option B
     const recommendation = `reply:Checked both ways.\\n\`\`\`json\\n${JSON.stringify({ choice: 'B', reason: 'The careful path fits a release day.', impact: 'reversible' })}\\n\`\`\``;
     const graph = {
       nodes: [
@@ -1805,7 +1654,6 @@ async function deviceDecideAndReport(ala: Client, agent: Json, runOf: (runId: st
     assert(recorded?.['source'] === 'workflow_node' && recorded['workflowRunId'] === run.id && recorded['chosenKey'] === 'B', `decision ${JSON.stringify(recorded).slice(0, 300)}`);
     pages.push(['decide-and-report-workflow', `/workflows/runs/${run.id}`]);
 
-    // "Change to" on the node's decision: a revision run of the workflow, started (and paid) by the clicker
     const res = await ala.post(`/api/agents/decisions/${recorded['id']}/change`, { key: 'A', requestId: crypto.randomUUID() });
     assert(res['delivery'] === 'workflow_revision' && res['revisionWorkflowRunId'], `delivery ${res['delivery']} ${res['revisionWorkflowRunId']}`);
     assert(res['payer']?.['id'] === ala.user['id'], `payer ${JSON.stringify(res['payer'])}`);
@@ -1843,8 +1691,6 @@ async function deviceDecideAndReport(ala: Client, agent: Json, runOf: (runId: st
   });
 }
 
-// UI screenshots (optional): playwright + system Chrome
-
 async function screenshots(dir: string, email: string, project: Json): Promise<void> {
   const { mkdirSync } = await import('node:fs');
   mkdirSync(dir, { recursive: true });
@@ -1866,7 +1712,6 @@ async function screenshots(dir: string, email: string, project: Json): Promise<v
         const context = await browser.newContext({ colorScheme: scheme, viewport, deviceScaleFactor: 1 });
         const page = await context.newPage();
         page.on('pageerror', (e) => errors.push(`${scheme}/${viewport.tag}: ${e.message}`));
-        // dev login through the API sets the session cookie in this context
         const res = await page.request.post(`${BASE}/auth/dev-login`, { data: { email, name: 'Ala Smoke' } });
         assert(res.ok(), `dev-login in browser: ${res.status()}`);
         for (const [name, path] of [
@@ -1887,8 +1732,6 @@ async function screenshots(dir: string, email: string, project: Json): Promise<v
           if (overflow) errors.push(`${name} ${scheme}/${viewport.tag}: horizontal overflow`);
           await page.screenshot({ path: `${dir}/${name}-${viewport.tag}-${scheme}.png` });
         }
-        // Inbox: open an item (its conversation scrolls into view) and click every filter tab:
-        // Chromium's scrollIntoView returns a Promise, which once crashed the view on a re-render
         if (pages.some(([n]) => n === 'inbox')) {
           await page.goto(`${BASE}/dashboard?tab=inbox`, { waitUntil: 'networkidle' });
           const first = page.locator('[role="listbox"] [role="option"] button').first();

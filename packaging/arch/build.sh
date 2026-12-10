@@ -1,24 +1,29 @@
 #!/usr/bin/env bash
-# Builds the Arch Linux package of the Hive5 desktop app (PLQ-499) from the Linux .deb, in an
-# archlinux Docker container, so it works on any Linux host with Docker (e.g. Ubuntu).
-#
-#   npm run desktop:build -- --bundles deb      # the .deb with the hive5-core sidecar
-#   npm run desktop:arch                         # = packaging/arch/build.sh
-#
-#   packaging/arch/build.sh [path/to/Hive5_<version>_amd64.deb] [--no-test]
-#
-# Steps: stage PKGBUILD + launcher + .install + NOTICE + .deb in a temp dir, set pkgver / _debver from the
-# .deb name, install the runtime depends (so namcap can check them), refresh the checksums
-# (updpkgsums), run makepkg as the non-root user `builder`, run namcap on the PKGBUILD and the
-# package, then copy hive5-<ver>-<rel>-x86_64.pkg.tar.zst and its .sha256 to the output dir and run
-# packaging/arch/test.sh on it (install / files / ldd / desktop-file-validate / hive5:// handler /
-# launch under Xvfb / remove, in a fresh container) unless --no-test is given.
-#
-# Environment:
-#   HIVE5_ARCH_OUT    output dir (default apps/desktop/src-tauri/target/release/bundle/arch, git-ignored)
-#   HIVE5_ARCH_IMAGE  container image (default archlinux:latest)
-#   DOCKER            docker command (default docker; on hosts where your user is not in the
-#                     docker group run the script under `sg docker -c '...'`)
+
+print_help() {
+  cat <<'HELP'
+Builds the Arch Linux package of the Hive5 desktop app (PLQ-499) from the Linux .deb, in an
+archlinux Docker container, so it works on any Linux host with Docker (e.g. Ubuntu).
+
+  npm run desktop:build -- --bundles deb      # the .deb with the hive5-core sidecar
+  npm run desktop:arch                         # = packaging/arch/build.sh
+
+  packaging/arch/build.sh [path/to/Hive5_<version>_amd64.deb] [--no-test]
+
+Steps: stage PKGBUILD + launcher + .install + NOTICE + .deb in a temp dir, set pkgver / _debver from the
+.deb name, install the runtime depends (so namcap can check them), refresh the checksums
+(updpkgsums), run makepkg as the non-root user `builder`, run namcap on the PKGBUILD and the
+package, then copy hive5-<ver>-<rel>-x86_64.pkg.tar.zst and its .sha256 to the output dir and run
+packaging/arch/test.sh on it (install / files / ldd / desktop-file-validate / hive5:// handler /
+launch under Xvfb / remove, in a fresh container) unless --no-test is given.
+
+Environment:
+  HIVE5_ARCH_OUT    output dir (default apps/desktop/src-tauri/target/release/bundle/arch, git-ignored)
+  HIVE5_ARCH_IMAGE  container image (default archlinux:latest)
+  DOCKER            docker command (default docker; on hosts where your user is not in the
+                    docker group run the script under `sg docker -c '...'`)
+HELP
+}
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -32,7 +37,7 @@ run_test=1
 for arg in "$@"; do
   case "$arg" in
     --no-test) run_test=0 ;;
-    -h | --help) sed -n '2,25p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h | --help) print_help; exit 0 ;;
     *) deb=$arg ;;
   esac
 done
@@ -48,7 +53,6 @@ deb=$(cd "$(dirname "$deb")" && pwd)/$(basename "$deb")
 debname=$(basename "$deb")
 debver=${debname#Hive5_}
 debver=${debver%_amd64.deb}
-# pkgver may not contain '-' (0.2.0-beta.1 -> 0.2.0_beta.1)
 pkgver=${debver//-/_}
 echo "[arch] $debname -> pkgver $pkgver"
 

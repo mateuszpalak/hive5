@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-# End-to-end test of PLQ-590 (D64 2b) in a throwaway container: apps/landing/public/server.sh on a
-# fresh "host" (Debian with systemd and Docker) sets up the Hive5 server and, next to it, the host
-# runner unpaired with a host secret; the first admin claims it with one click and it becomes their
-# own device. Then: the secret is gone, a restart keeps the pairing, and a host runner set up again
-# with --host-runner is removed in Hive5 and stops.
-#
-#   packaging/core/test-server-host-runner.sh <core dist dir> <server image>
-#
-# <core dist dir> is what packaging/core/release.sh wrote (LATEST + <release>/ with the musl
-# binaries); <server image> a hive5-server image built from this checkout
-# (docker build -f apps/server/Dockerfile -t hive5-server-e2e .). Everything runs inside one
-# privileged container with its own Docker daemon and a download mirror container on a private
-# docker network; nothing on this machine is touched except those containers and the network.
-#
-# Environment: DOCKER (docker command, default docker)
 # shellcheck disable=SC2015,SC2001 # `A && ok || die` pairs; indented output
 set -euo pipefail
 
@@ -40,7 +25,6 @@ ok() { pass=$((pass + 1)); echo "  ok - $*"; }
 die() { echo "  FAIL - $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
-# --- mirror: compose.yml, runner.sh and download/core/ as https://hive5.run serves them ----------
 mkdir -p "$work/mirror/download"
 cp "$repo/apps/landing/public/compose.yml" "$repo/apps/landing/public/runner.sh" "$work/mirror/"
 cp -R "$dist" "$work/mirror/download/core"
@@ -48,7 +32,6 @@ chmod -R a+rX "$work"
 $docker network create "$net" >/dev/null
 $docker run -d --name "$mirror" --network "$net" -v "$work/mirror:/srv:ro" python:3-alpine python3 -m http.server 8000 --directory /srv >/dev/null
 
-# --- the host: Debian 13 with systemd and Docker -----------------------------------------------
 step "host image"
 cat >"$work/Dockerfile.host" <<'EOF'
 FROM debian:trixie
@@ -77,8 +60,6 @@ $docker save "$image" | in_h docker load -q >/dev/null
 in_h docker tag "$image" ghcr.io/mateuszpalak/hive5-server:e2e
 ok "server image $image and pgvector loaded into the host's Docker"
 
-# --- HTTP from inside the host (the server listens on its 127.0.0.1:3000) -------------------------
-# api <method> <path> [bearer] [json body on stdin]: prints "<status> <body>"
 cat >"$work/api.py" <<'EOF'
 import json, sys, urllib.request, urllib.error
 method, path = sys.argv[1], sys.argv[2]
@@ -96,12 +77,11 @@ except urllib.error.HTTPError as e:
 EOF
 $docker cp "$work/api.py" "$host:/api.py" >/dev/null
 api() { in_h python3 /api.py "$@"; }
-field() { # <a.b.c>: one value of the JSON body of "<status> <body>"
+field() {
   python3 -c $'import json,sys\nv=json.loads(sys.stdin.read().split(" ",1)[1])\nfor k in sys.argv[1].split("."):\n    v=v[int(k)] if k.isdigit() else v[k]\nprint(str(v).lower() if isinstance(v,bool) else v)' "$1"
 }
 status() { cut -d' ' -f1; }
 
-# --- 1. server.sh on a fresh host -----------------------------------------------------------------
 step "server.sh on a fresh host: server + host runner, unpaired"
 out=$(in_h env HIVE5_BASE_URL="http://$mirror:8000" sh /server.sh --tag e2e --no-pull --timeout 300 2>&1) || { echo "$out"; die "server.sh failed"; }
 echo "$out" | sed 's/^/    | /'
@@ -123,7 +103,6 @@ grep -q 'not claimed yet' <<<"$(in_h journalctl -u hive5-runner --no-pager)" && 
 grep -q 'hive_host_' <<<"$(in_h journalctl --no-pager)" && die "the secret is in the journal" || ok "secret not in the journal"
 grep -q 'hive_host_' <<<"$(in_h sh -c 'docker logs hive5-hive-server-1 2>&1')" && die "the secret is in the server log" || ok "secret not in the server log"
 
-# --- 2. the first admin, then one click ----------------------------------------------------------
 step "first admin (setup token), claim with one click"
 setup=$(in_h sed -n 's/^HIVE_SETUP_TOKEN=//p' /opt/hive5/.env)
 r=$(printf '{"token":"%s","email":"owner@example.com","name":"Owner","password":"correct horse battery staple"}' "$setup" | api POST /api/setup/admin)
@@ -163,7 +142,6 @@ for _ in $(seq 1 30); do
 done
 grep -q 'hive5-core daemon' <<<"$(in_h ps -o args= -p "$(in_h systemctl show -p MainPID --value hive5-runner)")" && ok "after a restart the paired runner starts the daemon directly" || die "restart"
 
-# --- 3. a new host runner (--host-runner), removed in Hive5 ---------------------------------------
 step "server.sh --host-runner after an uninstall; removed in Hive5"
 in_h sh /runner.sh --uninstall --purge >/dev/null
 out=$(in_h env HIVE5_BASE_URL="http://$mirror:8000" sh /server.sh --tag e2e --no-pull --timeout 300 --host-runner 2>&1) || { echo "$out"; die "server.sh --host-runner failed"; }

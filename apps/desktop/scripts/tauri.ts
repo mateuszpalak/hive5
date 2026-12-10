@@ -1,16 +1,3 @@
-/**
- * `npm run tauri -w @hive/desktop -- <dev|build|…>` wrapper (docs/HIVE5-CORE.md §12).
- *
- * For `dev` and `build` it makes sure the Hive5 Core sidecar exists as
- * `src-tauri/binaries/hive5-core-<target-triple>[.exe]` (built from crates/hive5-core with cargo when
- * missing or older than the crate sources) and merges `src-tauri/tauri.sidecar.conf.json`
- * (`bundle.externalBin`). Everything else is passed to the Tauri CLI unchanged.
- *
- *   HIVE_DESKTOP_SIDECAR=0   run without the sidecar (the app then uses a daemon already running
- *                            on this machine, or none)
- *
- * Plain `cargo check` / `cargo test` of src-tauri never needs the binary.
- */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -29,7 +16,6 @@ export function hostTriple(): string {
   return m[1]!;
 }
 
-/** `--target <triple>` from the Tauri args (release builds), else the host. */
 export function targetTriple(args: string[]): string {
   const i = args.indexOf('--target');
   const t = i >= 0 ? args[i + 1] : undefined;
@@ -77,7 +63,6 @@ function main(): number {
   const args = process.argv.slice(2);
   const command = args[0];
   const finalArgs = [...args];
-  // every desktop platform ships the Hive5 Core sidecar (Windows: named-pipe transport)
   const wantsSidecar = (command === 'dev' || command === 'build') && process.env['HIVE_DESKTOP_SIDECAR'] !== '0';
   if (wantsSidecar && !args.includes(sidecarConfig)) {
     try {
