@@ -100,7 +100,7 @@ slots. Reasons:
   `chat.postEphemeral`, `conversations.open`, `conversations.info`, `views.open`, `oauth.v2.access`,
   `auth.test`), so no new dependency is needed.
 
-Alternative: a code plugin `plugins/slack/1.0.0` such as `linear`. It fits the "integration" mental
+Alternative: a code plugin `plugins/slack/0.1.0` such as `linear`. It fits the "integration" mental
 model and the existing webhook route, but the plugin context would need new hooks into chat,
 approvals and decisions. This is open question Q1.
 

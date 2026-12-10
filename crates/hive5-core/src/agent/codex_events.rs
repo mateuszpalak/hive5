@@ -1,5 +1,5 @@
 //! `codex app-server` notifications → Hive5 agent events (docs/HIVE5-CORE.md §6.7). Mirrors
-//! `plugins/codex/1.0.0/events.ts`: tool names follow Claude Code's (Bash, Edit, Write,
+//! `plugins/codex/0.1.0/events.ts`: tool names follow Claude Code's (Bash, Edit, Write,
 //! WebSearch, `mcp__<server>__<tool>`), so approval titles, risk chips and the work block need no
 //! Codex special case.
 

@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "kind": "app",
+  "slug": "sentry",
+  "name": "Sentry",
+  "version": "0.1.0",
+  "description": "Error monitoring: the new-error webhook triggers an automation (task + bugfix workflow), agents fetch the details and the stack trace.",
+  "author": "Hive5",
+  "icon": "bug",
+  "category": "monitoring",
+  "tags": [
+    "errors",
+    "monitoring",
+    "bugfix"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "app": {
+    "entry": "index.ts",
+    "settings": [
+      {
+        "key": "authToken",
+        "label": "Auth token",
+        "type": "secret",
+        "required": true
+      },
+      {
+        "key": "org",
+        "label": "Organization (slug)",
+        "type": "string",
+        "required": true
+      },
+      {
+        "key": "webhookSecret",
+        "label": "Integration Client Secret",
+        "type": "secret",
+        "required": false
+      },
+      {
+        "key": "baseUrl",
+        "label": "Sentry URL",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://sentry.io"
+      }
+    ],
+    "webhooks": [
+      "issue.created",
+      "issue.unresolved",
+      "issue.resolved",
+      "issue.assigned",
+      "event_alert.triggered"
+    ],
+    "tools": [
+      "sentry_get_issue",
+      "sentry_get_latest_event"
+    ],
+    "actions": [
+      "sentry.resolve",
+      "sentry.comment"
+    ]
+  },
+  "sha256": "643811b7eec7faf03c4ba7d02c55476d13c78cee9cb525abf7d3351d8eb4e249"
+}

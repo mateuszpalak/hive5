@@ -16,7 +16,7 @@ function fakeMarketplace() {
     },
     async install({ orgId, slug }: { orgId: string; slug: string }) {
       calls.install++;
-      installs.set(key(orgId, slug), { enabled: true, version: '1.0.0', settings: {} });
+      installs.set(key(orgId, slug), { enabled: true, version: '0.1.0', settings: {} });
       return {};
     },
     async getAppSettings({ orgId, slug }: { orgId: string; slug: string }) {
@@ -201,14 +201,14 @@ describe('integrations through the marketplace', () => {
   });
 
   it('turns an installed catalog automation into an automation (disabled until settings are complete)', async () => {
-    const dir = new URL('../../../../../catalog/automations/sentry-bugfix/1.0.0/', import.meta.url).pathname;
+    const dir = new URL('../../../../../catalog/automations/sentry-bugfix/0.1.0/', import.meta.url).pathname;
     const original = mp.service.getInstalledItem;
     const installation = {
       id: 'i1',
       orgId,
       kind: 'automation' as const,
       slug: 'sentry-bugfix',
-      version: '1.0.0',
+      version: '0.1.0',
       enabled: true,
       settings: {} as JsonObject,
       installedBy: (await t.identity.listMembers(orgId))[0]!.userId,

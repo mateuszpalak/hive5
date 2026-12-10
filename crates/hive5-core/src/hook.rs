@@ -12,7 +12,7 @@
 //! - `UserPromptSubmit` resets the counters, `PostToolUse` / `TaskCreated` / `TaskCompleted`
 //!   track the TODO list and whether the agent posted to the chat.
 //!
-//! The same rules run in-process for Agent SDK sessions (plugins/claude 1.4.0 `guards.ts`).
+//! The same rules run in-process for Agent SDK sessions (plugins/claude/0.1.0 `guards.ts`).
 //! A hook never fails the turn: errors are reported on stderr and the turn goes on.
 
 use std::collections::BTreeMap;

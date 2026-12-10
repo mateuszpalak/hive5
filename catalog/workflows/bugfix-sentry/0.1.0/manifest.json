@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "kind": "workflow",
+  "slug": "bugfix-sentry",
+  "name": "Bugfix from Sentry",
+  "version": "0.1.0",
+  "description": "Handling an error from Sentry: triage and cause analysis → (noise ends the run) → fix with a regression test → review → QA → gate → deploy and monitoring.",
+  "author": "Hive5",
+  "icon": "🩹",
+  "category": "delivery",
+  "tags": [
+    "bugfix",
+    "sentry",
+    "gates"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [
+      "sentry"
+    ],
+    "agents": [
+      "bug-triager@^0.1.0",
+      "implementer@^0.1.0",
+      "code-reviewer@^0.1.0",
+      "qa-tester@^0.1.0"
+    ],
+    "guidelines": []
+  },
+  "workflow": {
+    "entry": "workflow.json"
+  }
+}

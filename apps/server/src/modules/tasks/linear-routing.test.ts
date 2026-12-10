@@ -66,7 +66,7 @@ describe('linear routing (PLQ-456, D36)', () => {
     expect(routeIssue(fields(), {}, only, [board('b-x', 'p-gone', 'ENG')])).toEqual({ projectId: 'p-web', boardId: null, via: 'only_project' });
   });
 
-  it('splits references of plugins before 1.3.0 using the settings', () => {
+  it('splits references of a plugin that sends one list using the settings', () => {
     const legacy = { projectRefs: ['web', 'api', 'ops'], teamId: null, teamKey: null, linearProjectId: null };
     expect(splitRefs(legacy, { projectMapping: 'Website => web, * => api', defaultProject: 'ops' })).toEqual({ mapped: ['web'], fallback: ['api', 'ops'] });
     expect(splitRefs({ ...legacy, mappedProjectRefs: ['a'], fallbackProjectRefs: ['b'] }, {})).toEqual({ mapped: ['a'], fallback: ['b'] });

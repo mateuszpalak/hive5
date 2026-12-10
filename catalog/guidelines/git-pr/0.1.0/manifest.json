@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "kind": "guideline",
+  "slug": "git-pr",
+  "name": "Git and pull requests",
+  "version": "0.1.0",
+  "description": "Short-lived branches, Conventional Commits, small PRs with a description template, review comment levels, squash merge and prohibitions (secrets, force-push).",
+  "author": "Hive5",
+  "icon": "🔀",
+  "category": "guidelines",
+  "tags": [
+    "git",
+    "pull-request",
+    "code-review"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "guideline": {
+    "entry": "GUIDELINE.md",
+    "appliesTo": [
+      "git",
+      "all"
+    ]
+  }
+}

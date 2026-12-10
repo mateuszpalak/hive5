@@ -95,7 +95,7 @@ let webId: string;
 let apiId: string;
 let ownerEmail: string;
 let installed = true;
-let pluginVersion = '1.0.0';
+const pluginVersion = '0.1.0';
 let settings: Record<string, unknown> = {};
 
 const api = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown) =>
@@ -367,8 +367,7 @@ describe('Linear team → board (PLQ-456, D36)', () => {
     expect(pushed.every((u) => u.id === issue.id && u.input['stateId'] === 's-done')).toBe(true);
   });
 
-  it('plugin 1.3.0: a label decides the project and board, and a label maps to a repository', async () => {
-    pluginVersion = '1.3.0';
+  it('a label decides the project and board, and a label maps to a repository', async () => {
     const prev = settings;
     settings = { ...settings, projectMapping: 'Website => web, etykieta:Płatności => web/platnosci', repoMapping: 'backend => api-svc' };
     try {
@@ -402,7 +401,6 @@ describe('Linear team → board (PLQ-456, D36)', () => {
       expect(await taskOf(issue.id)).toMatchObject({ title: 'Changed title', repoId: null });
     } finally {
       settings = prev;
-      pluginVersion = '1.0.0';
     }
   });
 });

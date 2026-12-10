@@ -6,7 +6,7 @@ import { RELEASES, type Release } from './releases';
 import { releasesUpTo, whatsNewFor } from './show';
 import { APP_VERSION } from './version';
 
-const rel = (version: string): Release => ({ version, date: '2026-12-05', title: '0.2.0.title', summary: '0.2.0.summary', highlights: [] });
+const rel = (version: string): Release => ({ version, date: '2026-12-05', title: '0.1.0.title', summary: '0.1.0.summary', highlights: [] });
 const versions = (d: ReturnType<typeof whatsNewFor>) => (d.kind === 'show' ? d.releases.map((r) => r.version) : d.kind);
 
 describe('whatsNewFor (D77)', () => {

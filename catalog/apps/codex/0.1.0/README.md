@@ -1,7 +1,7 @@
-# Codex (OpenAI) — wkrótce
+# Codex (OpenAI): coming soon
 
-Provider Codex pozwoli uruchamiać agentów Hive na koncie OpenAI użytkownika, tak jak dziś działa
-provider Claude (osobny katalog konfiguracji per użytkownik, status konta, limity).
+The Codex provider will let Hive run agents on the user's OpenAI account, the same way the
+Claude provider works today (a separate configuration directory per user, account status, limits).
 
-Interfejs `ProviderPlugin` (`@hive/plugin-sdk`) jest gotowy; plugin `plugins/codex/<wersja>`
-pojawi się w kolejnej iteracji. Do tego czasu elementu nie można zainstalować.
+The `ProviderPlugin` interface (`@hive/plugin-sdk`) is ready; the plugin `plugins/codex/<version>`
+will arrive in a later iteration. Until then the item cannot be installed.

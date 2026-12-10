@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "daily-digest",
+  "name": "Daily digest",
+  "version": "0.1.0",
+  "description": "A short morning team summary: what needs attention (gates, errors, blockers), what happened and what is planned; BRAK_ZMIAN when there is nothing new.",
+  "author": "Hive5",
+  "icon": "☀️",
+  "category": "team",
+  "tags": [
+    "digest",
+    "report",
+    "team"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

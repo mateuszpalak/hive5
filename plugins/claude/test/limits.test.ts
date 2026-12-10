@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readVerifiedManifest } from '@hive/plugin-sdk/node';
-import { readAccountStatus } from '../1.1.0/credentials.ts';
-import { applyRateLimitInfo, LimitsUnavailableError, normalizeUsage, UsageGate, USAGE_READ_INTERVAL_MS, USAGE_RETRY_MS } from '../1.1.0/limits.ts';
-import { claudeEnv, stripTerminalCodes } from '../1.1.0/cli.ts';
-import { decidePermission, describeToolCall } from '../1.1.0/permissions.ts';
+import { readAccountStatus } from '../0.1.0/credentials.ts';
+import { applyRateLimitInfo, LimitsUnavailableError, normalizeUsage, UsageGate, USAGE_READ_INTERVAL_MS, USAGE_RETRY_MS } from '../0.1.0/limits.ts';
+import { claudeEnv, stripTerminalCodes } from '../0.1.0/cli.ts';
+import { decidePermission, describeToolCall } from '../0.1.0/permissions.ts';
 
 describe('usage normalisation', () => {
   it('keeps the known windows with percentages and ISO resets', () => {
@@ -21,10 +21,9 @@ describe('usage normalisation', () => {
       },
     });
     expect(windows).toEqual([
-      { id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: 42.3, resetsAt: '2026-11-26T05:00:00.000Z' },
-      { id: 'seven_day', label: 'Tydzień (wszystkie modele)', usedPercent: 100, resetsAt: null },
-      // the published 1.1.0 label keeps its em dash; escaped so scripts/check-em-dash.ts passes
-      { id: 'seven_day_sonnet', label: 'Tydzień \u2014 Sonnet', usedPercent: null, resetsAt: null },
+      { id: 'five_hour', label: 'Session (5 hours)', usedPercent: 42.3, resetsAt: '2026-11-26T05:00:00.000Z' },
+      { id: 'seven_day', label: 'Week (all models)', usedPercent: 100, resetsAt: null },
+      { id: 'seven_day_sonnet', label: 'Week: Sonnet', usedPercent: null, resetsAt: null },
     ]);
     expect(normalizeUsage({ rate_limits_available: false, rate_limits: null })).toEqual([]);
     expect(normalizeUsage(null)).toEqual([]);
@@ -32,7 +31,7 @@ describe('usage normalisation', () => {
 
   it('merges pushed rate-limit events (fraction + epoch seconds)', () => {
     const merged = applyRateLimitInfo([], { rateLimitType: 'seven_day', utilization: 0.5, resetsAt: 1_800_000_000 });
-    expect(merged).toEqual([{ id: 'seven_day', label: 'Tydzień (wszystkie modele)', usedPercent: 50, resetsAt: new Date(1_800_000_000_000).toISOString() }]);
+    expect(merged).toEqual([{ id: 'seven_day', label: 'Week (all models)', usedPercent: 50, resetsAt: new Date(1_800_000_000_000).toISOString() }]);
     const again = applyRateLimitInfo(merged!, { rateLimitType: 'five_hour', status: 'rejected' });
     expect(again!.map((w) => [w.id, w.usedPercent])).toEqual([
       ['five_hour', 100],
@@ -93,9 +92,9 @@ describe('credentials', () => {
     try {
       expect(await readAccountStatus(dir)).toMatchObject({ connected: false });
       await writeFile(join(dir, '.credentials.json'), '{oops');
-      expect((await readAccountStatus(dir)).error).toMatch(/uszkodzony/);
+      expect((await readAccountStatus(dir)).error).toMatch(/damaged/);
       await writeFile(join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { refreshToken: 'r', refreshTokenExpiresAt: 10, accessToken: 'a', expiresAt: 10 } }));
-      expect(await readAccountStatus(dir, 100)).toMatchObject({ connected: false, error: expect.stringMatching(/wygasło/) });
+      expect(await readAccountStatus(dir, 100)).toMatchObject({ connected: false, error: expect.stringMatching(/has expired/) });
       await writeFile(join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { refreshToken: 'r', subscriptionType: 'pro' } }));
       const s = await readAccountStatus(dir);
       expect(s).toMatchObject({ connected: true, account: { plan: 'Pro' } });
@@ -128,14 +127,14 @@ describe('cli helpers & permissions', () => {
     expect(decidePermission('ask_first', 'Edit', ro)).toBe('ask');
     expect(decidePermission('full', 'Bash', ro)).toBe('allow');
     expect(decidePermission('full', 'AskUserQuestion', ro)).toBe('deny');
-    expect(describeToolCall('Bash', { command: 'ls -la' })).toBe('Uruchomienie polecenia: ls -la');
-    expect(describeToolCall('mcp__hive__create_task', {})).toBe('Narzędzie create_task (hive)');
+    expect(describeToolCall('Bash', { command: 'ls -la' })).toBe('Run command: ls -la');
+    expect(describeToolCall('mcp__hive__create_task', {})).toBe('Tool create_task (hive)');
   });
 });
 
 describe('manifest', () => {
   it('is valid and its sha256 matches the content', async () => {
-    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../1.1.0'));
-    expect(manifest).toMatchObject({ kind: 'provider', slug: 'claude', version: '1.1.0' });
+    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../0.1.0'));
+    expect(manifest).toMatchObject({ kind: 'provider', slug: 'claude', version: '0.1.0' });
   });
 });

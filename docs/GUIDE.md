@@ -326,7 +326,7 @@ Logout: user menu → Log out (the token is revoked on the server).
 Under D60 provider logins live on your runners, not on the server (PLQ-576); the steps below are
 the transitional server mode. On a runner (D64): the desktop app logs in on this computer with
 one click (PLQ-587), and Hive5 starts the login on a remote runner through a runner job, where you
-only paste the code claude.ai shows (PLQ-589; the device needs hive5-core 0.4.0). `claude` in a
+only paste the code claude.ai shows (PLQ-589; the device needs a hive5-core with the `provider_login` feature). `claude` in a
 terminal on the runner works too.
 
 Agents run on the **Claude account of the person on whose behalf they work** (the caller or the
@@ -377,7 +377,7 @@ branch (`git push`, the credential helper reads `$HIVE_GIT_TOKEN`).
 
 ## Webhooks or polling
 
-Webhooks need a public server address. Without one (tailnet only) versions **1.1.0** of the
+Webhooks need a public server address. Without one (tailnet only) the
 GitHub, Sentry and Linear apps can **poll** the integration API:
 
 - **Settings → Integrations → app → Polling** (admin): turn it on, pick the interval,
@@ -394,12 +394,11 @@ GitHub, Sentry and Linear apps can **poll** the integration API:
 | Sentry | new errors (issues) |
 | Linear | created / changed issues |
 
-Reliability (the same version 1.1.0): workflow actions have an idempotency key: after a server crash Hive5
+Reliability: workflow actions have an idempotency key: after a server crash Hive5
 checks in the integration whether the action already ran (a hidden marker in the GitHub comment, a
 `hive:` reference in Sentry, a deterministic id in Linear); when that cannot be determined, the step goes to
 **"Review manually"** (Retry / Mark as done / Reject). Missed scheduled runs
-are caught up (the option "After server downtime": skip / once / all, max. 24). Update older
-1.0.0 installations in the **Marketplace**.
+are caught up (the option "After server downtime": skip / once / all, max. 24).
 
 ## Hive5 Core: the agent runtime
 
@@ -454,7 +453,7 @@ npm run core:test
   only to the card's origin. Exceptions: `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
 - Automation **polling parameters** see only the non-secret integration settings (no tokens),
   and polling errors are scrubbed of secret values before they reach the database and the organization.
-- **File system sandbox** (plugin `claude` 1.1.0+, Agent SDK runtime): the Read/Glob/Grep/LS/Edit/Write tools work
+- **File system sandbox** (plugin `claude`, Agent SDK runtime): the Read/Glob/Grep/LS/Edit/Write tools work
   only in the run's working directory; other users' data (`HIVE_DATA_DIR/users`), the server
   code, `.env`, the secrets file and `/proc` are blocked in every permission mode (a
   PreToolUse hook: it also works against `allow` rules from the repository's `.claude/settings.json`). Bash

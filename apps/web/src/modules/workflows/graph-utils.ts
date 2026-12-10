@@ -102,7 +102,7 @@ export function edgeKind(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: Work
 }
 
 /**
- * Edge labels shipped by early catalog workflows (feature-delivery, bugfix-sentry 1.0.0), shown in
+ * Edge labels shipped by early catalog workflows (feature-delivery, bugfix-sentry), shown in
  * the app language like the rest of the diagram. Labels people typed themselves stay as they are.
  */
 const LEGACY_EDGE_LABELS: Readonly<Record<string, EdgeLabelKey>> = {

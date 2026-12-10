@@ -17,7 +17,7 @@
 //! 10 minutes in all, 90 s for the CLI to confirm after the code was typed, 64 KiB of output kept
 //! for an error message. The URL and the code are never logged; an error message never carries a
 //! line with a URL in it (the OAuth URL holds its state). Ported from the server-side login of the
-//! Claude plugin (`plugins/claude/1.7.0/login.ts`, disabled on the server by D60).
+//! Claude plugin (`plugins/claude/0.1.0/login.ts`, disabled on the server by D60).
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

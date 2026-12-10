@@ -138,7 +138,7 @@ Server runs (transitional server mode only, `HIVE_LEGACY_SERVER_RUNTIME=1`, D60 
   `hive_run_…` tokens, HMAC in `agent_run_tokens`, expire 15 min after the run). Read-only tools are
   `allowedTools`; ask-first prompts arrive as `approval.requested` → `ApprovalCenter` (row with
   `external_id` = core request id) → `session.approve`. Steer works (`POST /runs/:id/steer`).
-- **`sdk`**: fallback: in-process Agent SDK through the provider plugin (`plugins/claude/1.2.0`:
+- **`sdk`**: fallback: in-process Agent SDK through the provider plugin (`plugins/claude/0.1.0`:
   no repository settings, clean allowlisted env, skills as a local plugin).
 
 **Restarts**: one event subscription (`hive.source = server`) with a persisted cursor
@@ -287,7 +287,7 @@ The run page shows the missing ones (`GET /runs/:id` → `restrictions`).
 (defaults: TODO continuation max 3 per prompt, reply guard, re-injection after compaction): the reply
 guard applies to chat runs only (`context.chatMessageId`); the re-injected context is the prompt, the
 task and its "Acceptance criteria" (task description section or `context.acceptanceCriteria`). SDK runs:
-`ProviderSessionOptions.guards` → SDK hooks (`plugins/claude/1.4.0/guards.ts`; guard interventions come
+`ProviderSessionOptions.guards` → SDK hooks (`plugins/claude/0.1.0/guards.ts`; guard interventions come
 back as `{type: 'guard'}` run events). hive5-core and device runs: `agent.guards` / `RunnerJob.guards` →
 the daemon's `--settings` file with `hive5-core hook` command hooks (crates/hive5-core `hook.rs`).
 
@@ -529,7 +529,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   (`executorPermissionMode`) and the server allows every call at once (no approval row, as
   before) unless it hits a stop rule. A failing check asks a person. Codex keeps `full` (network
   on) but asks in it (approval `untrusted`, external MCP servers `prompt`: plugin
-  `codex/1.1.0` and Hive5 Core's codex session), so it reaches the same check.
+  `codex` and Hive5 Core's codex session), so it reaches the same check.
 - **Known gaps:** protocol v1 devices still get `full` (they decide locally); scripts run from a
   file (`bash deploy.sh`, `make`, `npm run x` whose script is destructive) and git aliases from the
   user's own git config are not seen; obfuscation the analyser can't resolve (`eval "$X"` with an
@@ -689,7 +689,7 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   (`400 plan_first_unsupported`); saving an agent with `planFirst` for it is refused too.
 - **Read-only on every runtime** while `agent_runs.plan_phase = 'planning'`:
   `#permissionMode` gives the runtime `read_only` (SDK: plus `planMode`/`submitPlan`, the Claude
-  plugin ≥ 1.5.0 runs `permissionMode: 'plan'` and intercepts `ExitPlanMode`); `#approvalRequester`
+  plugin runs `permissionMode: 'plan'` and intercepts `ExitPlanMode`); `#approvalRequester`
   follows the order of `decideToolPermission` (`planning` option): an `ExitPlanMode` arriving there
   hands the plan over, a stop rule still asks a person, everything else is refused before rules,
   autonomy levels and full access (`#refuseWhilePlanning`; `PermissionRules.autoAllow` passes

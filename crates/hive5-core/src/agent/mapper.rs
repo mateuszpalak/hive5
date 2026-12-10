@@ -1,5 +1,5 @@
 //! Claude Code `stream-json` output → normalized agent events (docs/HIVE5-CORE.md §6.3). Mirrors
-//! `plugins/claude/1.1.0/sdk-events.ts` + `limits.ts`; reads a stable subset of loosely typed
+//! `plugins/claude/0.1.0/sdk-events.ts` + `limits.ts`; reads a stable subset of loosely typed
 //! messages on purpose (the CLI's message union evolves quickly).
 
 use serde_json::{Map, Value};

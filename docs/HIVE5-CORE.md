@@ -98,7 +98,7 @@ hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sand
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive5-core --version                            # "hive5-core 0.7.0 (protocol 1)"
+hive5-core --version                            # "hive5-core 0.1.0 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
@@ -382,7 +382,7 @@ claude -p --verbose
       "…": "spec.mcpServers (validated: no name 'hive5_core')"
   } }
   ```
-- Permission policy (same as `plugins/claude/1.1.0/permissions.ts`, ported to Rust):
+- Permission policy (same as `plugins/claude/0.1.0/permissions.ts`, ported to Rust):
   read-only built-ins (`Read, Glob, Grep, LS, NotebookRead, WebSearch, TodoWrite, TodoRead, Skill,
   ToolSearch, BashOutput, ListMcpResourcesTool, ReadMcpResourceTool`) + `spec.allowedTools` run
   without asking; interactive built-ins (`AskUserQuestion, ExitPlanMode, EnterPlanMode`) are
@@ -410,7 +410,7 @@ claude -p --verbose
 
 ### 6.3 Output mapping (stdout stream-json → events)
 
-The Rust mapper mirrors `plugins/claude/1.1.0/sdk-events.ts`:
+The Rust mapper mirrors `plugins/claude/0.1.0/sdk-events.ts`:
 
 | Claude message | events |
 |---|---|
@@ -508,7 +508,7 @@ daemons: the in-process provider plugin `plugins/codex`).
   `turn/interrupt` (no turn end within 10 s → the process group is killed, turn `cancelled`).
   Inline images are saved under `<cwd>/.hive/attachments/<turn>/` and passed as `localImage`.
 - **Events** (same `AgentEvent`s as Claude; mapper `agent/codex_events.rs`, mirrored by
-  `plugins/codex/1.0.0/events.ts`): `item/agentMessage/delta` → `text_delta`; completed
+  `plugins/codex/0.1.0/events.ts`): `item/agentMessage/delta` → `text_delta`; completed
   `agentMessage` → `message` (the last one is the result); `reasoning` → `thinking`;
   `commandExecution` → `tool_use Bash {command, cwd}` + `tool_result`; `fileChange` →
   `tool_use Edit|Write {file_path, files, changes}`; `mcpToolCall` → `mcp__<server>__<tool>`;
@@ -1438,7 +1438,7 @@ worktree outlives the run only for its resume window and `review.git` works in m
 only, so a review of a parallel run still needs its own design (PLQ-617 follow-up).
 
 **Resume window (PLQ-617, D67 c1).** Both sides announce feature `resume_window` (daemon
-capability `resume-window`, hive5-core 0.5.0). A job's `resumeWindowMs` (the payer's window: 1 h,
+capability `resume-window`). A job's `resumeWindowMs` (the payer's window: 1 h,
 24 h or 7 days; capped at 8 days) keeps a parallel run's worktree after `run.done` instead of the
 steps above: it is recorded in `runner/runs.json` (`kept: {<runId>: {projectPath, worktree,
 untilMs}}`, survives a daemon restart). The session itself still ends with its turn; the provider
@@ -1454,7 +1454,7 @@ workspace root like the scratch folder, so a parallel run also starts when the s
 outside the configured roots.
 
 **Private conversations (PLQ-595, D11, D67 c1).** Both sides announce feature
-`private_retention` (daemon capability `private-retention`, hive5-core 0.6.0). The server puts
+`private_retention` (daemon capability `private-retention`). The server puts
 `privateConversation: {channelId}` on a job from a DM or group DM (a channel it cannot check
 counts as private) and only for a device with the feature. Such a run:
 
@@ -1646,7 +1646,7 @@ A device the person cannot easily reach with a terminal (a VPS, the server's own
 to Claude from Hive5. The CLI runs **on the device, as the daemon user, in a pseudo terminal**; only
 the sign-in URL and the code the person pastes from claude.ai pass through the server, and the
 credentials the CLI saves stay on the device (D60). Both sides announce feature `provider_login`
-(hive5-core 0.4.0; capability `provider-login` in the local `server.hello`). A device without it is
+(capability `provider-login` in the local `server.hello`). A device without it is
 shown as "update Hive5 Core on this device" and keeps the terminal command
 (`sudo -iu hive5 claude` on a host runner).
 
@@ -1781,7 +1781,7 @@ URL (`http://hive-server:3560/mcp/run`).
 - Version: the sidecar is built from `crates/hive5-core` at the desktop build's commit, so it has
   that commit's crate version. Because a running daemon with the same or a newer version is reused
   (below, and `process.rs` `take_over`), the crate's minor version is bumped with every protocol
-  change (0.3.0: D60, PLQ-579; 0.4.0: `provider_login`, PLQ-589; 0.5.0: `resume_window`, PLQ-617; 0.6.0: `private_retention`, PLQ-595; 0.7.0: `runner.status` reports `maxConcurrentRuns`, D81). Headless runners get the same crate as static musl binaries from
+  change. 0.1.0 is the first release (D90); the next protocol change makes it 0.2.0. Headless runners get the same crate as static musl binaries from
   `packaging/core/release.sh` (`docs/RUNNER-VPS.md`, "Releasing hive5-core").
 - `scripts/build-core-sidecar.ts [--target <triple>] [--debug]` (`npm run core:sidecar`, release by
   default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path
