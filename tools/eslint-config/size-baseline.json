@@ -123,16 +123,6 @@
       "registerAttachmentRoutes": 121
     }
   },
-  "apps/server/src/modules/chat/routes.ts": {
-    "functions": {
-      "registerRoutes": 325
-    }
-  },
-  "apps/server/src/modules/knowledge/routes.ts": {
-    "functions": {
-      "registerRoutes": 304
-    }
-  },
   "apps/server/src/modules/marketplace/org-items.ts": {
     "functions": {
       "createOrgItems": 202
@@ -173,11 +163,6 @@
       "createLinearBridge": 363
     }
   },
-  "apps/server/src/modules/tasks/routes.ts": {
-    "functions": {
-      "registerRoutes": 266
-    }
-  },
   "apps/server/src/modules/team/service.ts": {
     "functions": {
       "createTeamService": 457
@@ -202,12 +187,6 @@
   "apps/server/src/modules/workflows/multi-review.ts": {
     "functions": {
       "multiReviewStep": 141
-    }
-  },
-  "apps/server/src/modules/workflows/routes.ts": {
-    "lines": 601,
-    "functions": {
-      "registerRoutes": 531
     }
   },
   "apps/server/src/modules/workflows/service.ts": {
