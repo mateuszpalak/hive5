@@ -56,7 +56,7 @@
   },
   "apps/server/src/modules/agents/routes.ts": {
     "functions": {
-      "registerRoutes": 458
+      "registerRoutes": 450
     }
   },
   "apps/server/src/modules/agents/runner.ts": {
@@ -155,7 +155,7 @@
     }
   },
   "apps/server/src/modules/workflows/store.ts": {
-    "lines": 671
+    "lines": 659
   },
   "apps/web/src/app/CommandPalette.tsx": {
     "functions": {

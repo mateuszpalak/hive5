@@ -113,7 +113,7 @@ export class EngineCore {
     const run = await store.getRunRow(db, runId);
     if (!run) return null;
     const steps = await store.allSteps(db, runId);
-    const view = store.toRunView(run, steps, workflowName ?? (await this.workflowName(run.workflowId)), await store.listRevisions(db, runId));
+    const view = store.toRunView(run, this.ctx.log, steps, workflowName ?? (await this.workflowName(run.workflowId)), await store.listRevisions(db, runId));
     const cards = new Map((await store.listApprovals(db, runId)).filter((a) => a.card).map((a) => [a.stepId, a.card!]));
     if (cards.size) view.steps = view.steps.map((st) => (cards.has(st.id) ? { ...st, rules: cards.get(st.id)! } : st));
     return view;

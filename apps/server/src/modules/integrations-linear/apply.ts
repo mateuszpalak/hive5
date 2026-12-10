@@ -1,5 +1,6 @@
 import { toJsonObject, type Id, type JsonObject, type ProjectSettings, type Task, type UpdateTaskInput } from '@hive/contracts';
 import { resolveStatus } from './plugin.ts';
+import { storedLinearContext, storedLinearObject } from './stored-json.ts';
 import { repoForRefs, routeIssue, teamMatches, type IssueTarget, type RoutingBoard } from './routing.ts';
 import { LINEAR, SYSTEM, type LinearDeps, type LinearIssueLike, type LinearTaskContext, type LinearTaskFieldsLike, type ParsedWebhookLike, type Ready } from './types.ts';
 
@@ -63,7 +64,7 @@ function linearContext(fields: LinearTaskFieldsLike, issue: LinearIssueLike): Li
 }
 
 async function updateExisting(d: LinearDeps, r: Ready, existing: Task, fields: LinearTaskFieldsLike, lin: LinearTaskContext): Promise<Applied> {
-  const prev = (existing.context['linear'] ?? null) as LinearTaskContext | null;
+  const prev = storedLinearContext(existing.context, d.ctx.log, existing.id);
   if (prev?.updatedAt && fields.updatedAt && prev.updatedAt >= fields.updatedAt && prev.stateId === lin.stateId) return 'skipped';
   const patch: UpdateTaskInput = {
     title: fields.title,
@@ -148,9 +149,9 @@ async function applyIssueEvent(d: LinearDeps, r: Ready, parsed: ParsedWebhookLik
   if (parsed.action === 'remove') {
     const task = await d.sync().findBySource(r.appCtx.orgId, 'linear', id);
     if (!task) return 'skipped';
-    const lin = (task.context['linear'] ?? {}) as JsonObject;
+    const lin = storedLinearObject(task.context, d.ctx.log, task.id);
     await d.sync().updateTask(task.id, { context: { ...task.context, linear: { ...lin, removed: true } } }, SYSTEM, { ...LINEAR, silent: true });
-    await d.sync().recordActivity(task, SYSTEM, 'linear_removed', { identifier: (lin['identifier'] as string | undefined) ?? id });
+    await d.sync().recordActivity(task, SYSTEM, 'linear_removed', { identifier: typeof lin['identifier'] === 'string' ? lin['identifier'] : id });
     return 'removed';
   }
   let issue: LinearIssueLike | null = null;

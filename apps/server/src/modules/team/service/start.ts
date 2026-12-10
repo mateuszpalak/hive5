@@ -1,7 +1,17 @@
-import { parseRunnerTarget, type AgentRunContext, type Handoff, type Id } from '@hive/contracts';
-import { badRequest, conflict, sm } from '../../../sdk.ts';
+import { parseRunnerTarget, storedRunProvenanceSchema, UNTRUSTED_RUN_PROVENANCE, type AgentRunContext, type Handoff, type Id } from '@hive/contracts';
+import { z } from 'zod';
+import type { JsonColumnLog } from '../../../sdk.ts';
+import { badRequest, conflict, decodeJsonColumn, sm } from '../../../sdk.ts';
 import * as repo from '../repo.ts';
 import type { TeamDeps } from './deps.ts';
+
+const handoffContextSchema = z.looseObject({
+  provenance: storedRunProvenanceSchema.nullish().transform((v) => v ?? undefined),
+});
+
+export function handoffRunContext(row: Pick<repo.HandoffRow, 'id' | 'context'>, log: JsonColumnLog): AgentRunContext {
+  return decodeJsonColumn(handoffContextSchema, row.context, { ...row.context, provenance: UNTRUSTED_RUN_PROVENANCE }, { log, column: 'team_handoffs.context', rowId: row.id });
+}
 
 export function createHandoffStarter(deps: Pick<TeamDeps, 'ctx' | 'db' | 'emit' | 'notify'>) {
   const { ctx, db, emit, notify } = deps;
@@ -16,7 +26,7 @@ export function createHandoffStarter(deps: Pick<TeamDeps, 'ctx' | 'db' | 'emit' 
     }
     const agents = ctx.services.optional('agents');
     if (!agents || !row.agentId) throw badRequest(sm('agentsModuleUnavailable'));
-    const context: AgentRunContext = { ...(row.context as AgentRunContext), handoffId: row.id, trigger: 'handoff' };
+    const context: AgentRunContext = { ...handoffRunContext(row, ctx.log), handoffId: row.id, trigger: 'handoff' };
     const handle = await agents.runAgent(row.agentId, {
       prompt: row.prompt,
       actingUserId: row.requesterId,
