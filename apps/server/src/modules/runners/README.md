@@ -39,7 +39,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
 - **Host runner from the installer** (PLQ-590, D64 2b, extends D48; migration 825, `routes/host-runner.ts`,
   `test/runners-host-claim.test.ts`): `server.sh` installs `runner.sh` on its host unpaired with a
   host secret (`hive_host_…`) that stays on the host (the runner's state, 0600); `.env` holds only
-  its SHA-256 (`HIVE_HOST_RUNNER_SECRET_HASH`, a `MODULE_ENV_KEYS` entry). The runner's claim helper
+  its SHA-256 (`HIVE_HOST_RUNNER_SECRET_HASH`, in `settings.ts`). The runner's claim helper
   polls `POST /host/poll` (Bearer secret, no session, 30/min) every 10 s: unknown secret 401,
   removed or already paired 410 (it stops), else `unclaimed` (liveness kept in memory). `GET /host`
   (admins of the server's first org) says `none | unclaimed | connecting | claimed | removed`,

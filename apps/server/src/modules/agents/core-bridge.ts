@@ -2,12 +2,13 @@ import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { CORE_LABELS, type AgentRunEvent, type Id, type TokenUsage } from '@hive/contracts';
 import { CORE_ERROR, CoreIncompatibleError, CoreRpcError, Hive5CoreClient, type CoreApproval, type CoreEvent, type CoreSession, type CoreSubscription } from '@hive/hive5-core-client';
-import type { AgentRuntimeMode, Db, Logger, ModuleEnvKey } from '../../sdk.ts';
+import type { Db, Logger } from '../../sdk.ts';
+import type { AgentRuntimeMode } from './settings.ts';
 import { getCoreCursor, setCoreCursor, setCoreLastSeq } from './runtime-repo.ts';
 
 export type { AgentRuntimeMode };
 
-export function coreSocketPath(dataDir: string, env: Partial<Record<ModuleEnvKey, string>>): string {
+export function coreSocketPath(dataDir: string, env: Readonly<Record<string, string | undefined>>): string {
   return env['HIVE5_CORE_SOCKET'] || join(env['HIVE5_CORE_STATE_DIR'] || join(dataDir, 'core'), 'run', 'hive5-core.sock');
 }
 
