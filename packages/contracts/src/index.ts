@@ -108,3 +108,5 @@ export * from './schemas/chat-dm.ts';
 export * from './schemas/memories.ts';
 export * from './schemas/catalog-item.ts';
 export * from './stored-runs.ts';
+export * from './schemas/agent-flow.ts';
+export * from './schemas/agent-policies.ts';
