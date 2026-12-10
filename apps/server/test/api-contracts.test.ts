@@ -9,6 +9,23 @@ import {
   agentRunResponseSchema,
   agentRunsResponseSchema,
   agentsResponseSchema,
+  agentChainSettingsResponseSchema,
+  agentFeedbackSummarySchema,
+  autoDecisionsResponseSchema,
+  autonomyViewSchema,
+  chainBrakesResponseSchema,
+  continueRunPreviewSchema,
+  egressSettingsResponseSchema,
+  instructionProposalsResponseSchema,
+  limitPausesResponseSchema,
+  permissionRulesResponseSchema,
+  planFirstChannelResponseSchema,
+  runDecisionsResponseSchema,
+  runLimitPauseResponseSchema,
+  runPlansResponseSchema,
+  runToolRefusalsResponseSchema,
+  stopRulesListingSchema,
+  worktreeCleanupListingSchema,
   agentOptionsResponseSchema,
   agentsRuntimeResponseSchema,
   agentUsageResponseSchema,
@@ -132,6 +149,34 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(catalogItemResponseSchema, await get('/api/marketplace/items/agent/implementer'));
     const me = meResponseSchema.parse(await get('/api/me'));
     expectContract(orgMembersResponseSchema, await get(`/api/orgs/${me.orgs[0]!.id}/members`));
+  });
+
+  it('agent decisions, limits, plans and policies', async () => {
+    const agentId = agentResponseSchema.parse(await send('POST', '/api/agents', { name: 'Policies', permissions: 'ask_first' })).agent.id;
+    const runId = agentRunResponseSchema.parse(await send('POST', `/api/agents/${agentId}/runs`, { prompt: 'hi' })).run.id;
+    await t.bus.idle();
+    const channelId = chatChannelsResponseSchema.parse(await get('/api/chat/channels')).channels[0]!.id;
+    expectContract(runDecisionsResponseSchema, await get(`/api/agents/runs/${runId}/decisions`));
+    expectContract(runPlansResponseSchema, await get(`/api/agents/runs/${runId}/plans`));
+    expectContract(runPlansResponseSchema, await get(`/api/agents/plans/channel/${channelId}`));
+    expectContract(planFirstChannelResponseSchema, await get(`/api/agents/plan-first/channels/${channelId}`));
+    expectContract(runLimitPauseResponseSchema, await get(`/api/agents/runs/${runId}/limit-pause`));
+    expectContract(limitPausesResponseSchema, await get(`/api/agents/limit-pauses/channel/${channelId}`));
+    expectContract(chainBrakesResponseSchema, await get(`/api/agents/chain-brakes/channel/${channelId}`));
+    expectContract(agentChainSettingsResponseSchema, await get('/api/agents/chain-settings'));
+    expectContract(continueRunPreviewSchema, await get(`/api/agents/runs/${runId}/continue`));
+    expectContract(runToolRefusalsResponseSchema, await get(`/api/agents/runs/${runId}/tool-refusals`));
+    expectContract(autonomyViewSchema, await get(`/api/agents/autonomy?agent=${agentId}`));
+    expectContract(autoDecisionsResponseSchema, await get('/api/agents/autonomy/decisions?limit=50'));
+    expectContract(egressSettingsResponseSchema, await get('/api/agents/egress'));
+    await send('POST', '/api/agents/stop-rules', { label: 'No deploys', pattern: 'deploy prod' });
+    const stops = await get('/api/agents/stop-rules');
+    expectContract(stopRulesListingSchema, stops);
+    expect(stopRulesListingSchema.parse(stops).custom).toHaveLength(1);
+    expectContract(worktreeCleanupListingSchema, await get('/api/agents/worktree-cleanups'));
+    expectContract(permissionRulesResponseSchema, await get('/api/agents/permission-rules'));
+    expectContract(instructionProposalsResponseSchema, await get(`/api/agents/${agentId}/proposals?status=pending`));
+    expectContract(agentFeedbackSummarySchema, await get(`/api/agents/${agentId}/feedback?days=30`));
   });
 
   it('team settings, limits and handoffs', async () => {
