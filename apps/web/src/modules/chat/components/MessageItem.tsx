@@ -1,31 +1,34 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { CornerDownRight, Gauge, ListChecks, MessageSquareReply, MoreHorizontal, PauseCircle, SmilePlus } from 'lucide-react';
-import type { Id } from '@hive/contracts';
-import { DeviceWaitNotice, HandoffButton, markdownToPlain, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
+import { memo, useState } from 'react';
+import { CornerDownRight } from 'lucide-react';
+import { markdownToPlain, useSession } from '@/shell';
 import { ChatProfileLink } from './ProfileLink';
-import { Avatar, Button, cn, Menu, toast } from '@/ui';
-import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
+import { Avatar, cn, toast } from '@/ui';
+import { fullDateLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
-import { AttachmentList } from '../attachments/AttachmentList';
-import { FeedbackButtons, FeedbackPanel, isRateableAgentReply, MyRatingMark, useMyRating, useRateAgentReply } from './AgentFeedback';
-import { ChoiceCard } from './ChoiceCard';
+import { FeedbackPanel } from './AgentFeedback';
 import { cardChoices } from '../choices';
-import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
-import { Composer } from './Composer';
-import { GuestBadge, GuestNote, isGuestReply } from './GuestNote';
-import { SteerMark, steerMark } from './SteerMark';
-import { MessageBody } from './MessageBody';
+import { isGuestReply } from './GuestNote';
+import { steerMark } from './SteerMark';
 import { chatComponentMessages } from './messages';
-import { MessageActionsSheet } from './MessageActionsSheet';
 import { messageMenuItems, type MessageMenuActions } from './message-menu';
 import { useLongPress } from './long-press';
-import { measureToolsPlacement, type ToolsPlacement } from './tools-placement';
+import { MessageHeader } from './message/MessageHeader';
+import { MessageEditor, MessageMain } from './message/MessageMain';
+import { MessageReactions } from './message/MessageReactions';
+import { MessageTools } from './message/MessageTools';
+import { ThreadSummary } from './message/MessageExtras';
+import { DeletedRow, SystemRow } from './message/SimpleRows';
+import { TouchActions } from './message/TouchActions';
+import { messageFlags } from './message/message-flags';
+import { messagePayerId } from './message/payer';
+import { useMessageRating } from './message/use-message-rating';
+import { useToolsPlacement } from './message/use-tools-placement';
+
+export { EMOJIS, QUICK_REACTIONS } from './message/reactions';
+export { messagePayerId } from './message/payer';
 
 const { t: tr } = chatComponentMessages;
-
-export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
-export const EMOJIS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🎉', '🔥', '👀', '✅', '❌', '🙏', '🚀', '💯', '🤔', '👏', '😅', '🙌', '⚠️', '🐛', '💡', '📌', '⏳', '🤖'];
 
 export interface MessageActions {
   onReply?: (m: ChatMessage) => void;
@@ -54,128 +57,28 @@ export interface MessageItemProps {
   preview?: boolean;
 }
 
-function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
-  return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-label={tr('message.pickReaction')}
-      className="absolute top-full right-0 z-30 mt-1 grid w-64 animate-pop-in grid-cols-8 gap-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-pop"
-    >
-      {EMOJIS.map((e) => (
-        <button
-          key={e}
-          type="button"
-          onClick={() => {
-            onPick(e);
-            onClose();
-          }}
-          className="grid size-7 place-items-center rounded-md text-lg hover:bg-surface-2"
-        >
-          {e}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function StreamingIndicator({
-  messageId,
-  withTool = true,
-  paused = false,
-  restart = false,
-  planWaiting = false,
-  drafting = false,
-  avatar,
-  className,
-}: {
-  messageId: Id;
-  withTool?: boolean;
-  paused?: boolean;
-  restart?: boolean;
-  planWaiting?: boolean;
-  drafting?: boolean;
-  avatar?: ReactNode;
-  className?: string;
-}) {
-  const tool = useAgentActivity(messageId);
-  const activity = withTool ? tool : null;
-  if (planWaiting) {
-    return (
-      <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
-        <ListChecks className="size-4 text-waiting-ink" aria-hidden />
-        {tr('message.planWaiting')}
-      </span>
-    );
-  }
-  if (paused) {
-    return (
-      <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
-        <PauseCircle className="size-4 text-waiting-ink" aria-hidden />
-        {restart ? tr('message.restartPaused') : tr('message.limitPaused')}
-      </span>
-    );
-  }
-  return (
-    <span className={cn('inline-flex max-w-full min-w-0 items-center gap-2 text-sm', className)} data-testid="agent-working">
-      {avatar}
-      <span className="text-shimmer min-w-0 truncate font-medium">{activity ? tr('message.usingTool', { tool: activity }) : drafting ? tr('message.drafting') : tr('message.working')}</span>
-    </span>
-  );
-}
-
-export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id | null {
-  if (m.author.kind !== 'agent') return null;
-  const md = m.metadata ?? {};
-  for (const key of ['payerId', 'executorId'] as const) {
-    const v = md[key];
-    if (typeof v === 'string' && v) return v;
-  }
-  return null;
-}
-
-function PayerLabel({ payerId, lookup }: { payerId: Id; lookup: NameLookup }) {
-  return (
-    <span className="min-w-0 truncate text-xs text-subtle" title={tr('message.payerTitle')}>
-      {tr('message.payerOther', { name: lookup.userName(payerId) })}
-    </span>
-  );
-}
-
-function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id | null; lookup: NameLookup; me: Id }) {
-  const reason = m.metadata?.['payerBlocked'];
-  const runId = m.metadata?.['runId'];
-  if ((reason !== 'limit' && reason !== 'no_account' && reason !== 'no_runner') || typeof runId !== 'string') return null;
-  const mine = payerId === me;
-  const handoff = mine ? (
-    <HandoffButton size="sm" variant="outline" target={{ kind: 'run', id: runId, title: tr('message.handoffTitle', { name: lookup.actorName(m.author) }) }} agentId={m.author.id ?? null} />
-  ) : null;
-  if (reason === 'no_runner')
-    return (
-      <DeviceWaitNotice state="blocked" compact noDevice={mine} actions={handoff} className="mt-1.5 max-w-2xl" data-testid="chat-no-device">
-        {mine ? tr('message.noRunnerMine') : tr('message.noRunnerOther', { name: payerId ? lookup.userName(payerId) : tr('message.unknownPerson') })}
-      </DeviceWaitNotice>
-    );
-  const what = reason === 'limit' ? tr('message.limitExhausted') : tr('message.noAccount');
-  const text = mine ? tr('message.blockedMine', { what }) : tr('message.blockedOther', { name: payerId ? lookup.userName(payerId) : tr('message.unknownPerson'), what });
-  return (
-    <div className="card-quiet mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-      <Gauge className="size-4 shrink-0 text-warning" aria-hidden />
-      <span className="min-w-0 flex-1 text-fg">{text}</span>
-      {handoff}
-    </div>
-  );
+function menuActionsFor(
+  m: ChatMessage,
+  a: MessageActions,
+  o: { inThread: boolean | undefined; streaming: boolean; canWrite: boolean; mine: boolean; canModerate: boolean; edit: () => void },
+): MessageMenuActions {
+  const copyText = () => {
+    void navigator.clipboard
+      ?.writeText(fromMarkup(m.body).text)
+      .then(() => toast.success(tr('message.textCopied')))
+      .catch(() => toast.error(tr('message.textCopyFailed')));
+  };
+  return {
+    ...(m.body ? { copyText } : {}),
+    ...(a.onReply && !o.inThread ? { replyInThread: () => a.onReply!(m) } : {}),
+    ...(a.onRemind ? { remind: () => a.onRemind!(m) } : {}),
+    createTask: () => a.onCreateTask(m),
+    saveKnowledge: () => a.onSaveKnowledge(m),
+    copyLink: () => a.onCopyLink(m),
+    ...(o.streaming && o.canWrite ? { stopReply: () => a.onCancelAgent(m) } : {}),
+    ...(o.mine && !m.pending ? { edit: o.edit } : {}),
+    ...((o.mine || o.canModerate) && !m.pending ? { delete: () => a.onDelete(m) } : {}),
+  };
 }
 
 export const MessageItem = memo(function MessageItem({
@@ -196,147 +99,43 @@ export const MessageItem = memo(function MessageItem({
   const [picker, setPicker] = useState(false);
   const [sheet, setSheet] = useState(false);
   const mine = m.author.kind === 'user' && m.author.id === user.id;
-  const streaming = m.metadata?.['streaming'] === true;
-  const limitPaused = streaming && m.metadata?.['limitPaused'] === true;
-  const restartPaused = limitPaused && m.metadata?.['pauseReason'] === 'restart';
-  const planWaiting = streaming && !limitPaused && m.metadata?.['planWaiting'] === true;
-  const system = m.author.kind === 'system';
+  const flags = messageFlags(m);
+  const { streaming } = flags;
   const name = lookup.actorName(m.author);
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
   const payerId = messagePayerId(m);
   const guest = isGuestReply(m);
   const steer = steerMark(m);
-  const feedbackSupported = useServerCapability('agent-learning') !== false;
-  const rateable = !preview && feedbackSupported && isRateableAgentReply(m);
-  const rating = useMyRating(m.channelId, m.id, rateable);
-  const rate = useRateAgentReply(m);
-  const [improve, setImprove] = useState(false);
-  const rateUp = () => {
-    setImprove(false);
-    rate.mutate({ rating: rating === 'up' ? null : 'up' });
-  };
-  const rateDown = () => {
-    if (rating === 'down' && !improve) {
-      rate.mutate({ rating: null });
-      return;
-    }
-    if (rating !== 'down') rate.mutate({ rating: 'down' });
-    setImprove(true);
-  };
-  const react = (emoji: string) => (rateable && emoji === '👎' ? rateDown() : actions.onReact(m, emoji));
+  const rating = useMessageRating(m, preview);
+  const { rateable } = rating;
+  const react = (emoji: string) => (rateable && emoji === '👎' ? rating.rateDown() : actions.onReact(m, emoji));
   const reactions = rateable ? m.reactions.filter((r) => r.emoji !== '👎') : m.reactions;
-  const runId = typeof m.metadata?.['runId'] === 'string' ? (m.metadata['runId'] as Id) : null;
   const choices = cardChoices(m);
   const hasActions = !m.deletedAt && m.author.kind !== 'system' && !editing && !m.pending && !preview;
   const longPress = useLongPress(() => setSheet(true), hasActions);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
-  const toolsRef = useRef<HTMLDivElement>(null);
-  const [toolsAt, setToolsAt] = useState<{ placement: ToolsPlacement; offset: number }>({ placement: 'beside', offset: 6 });
-  const placeTools = () => {
-    const el = toolsRef.current;
-    const next = el?.parentElement?.getAttribute('data-chat-part') === 'bubble' ? measureToolsPlacement(el) : null;
-    if (next) setToolsAt((prev) => (prev.placement === next.placement && prev.offset === next.offset ? prev : next));
-  };
-  useLayoutEffect(() => {
-    if (highlighted) placeTools();
-  }, [highlighted]);
-  const mood = m.author.kind === 'agent' && streaming ? (limitPaused || planWaiting ? 'waiting' : m.body ? 'typing' : 'working') : undefined;
+  const { toolsRef, toolsAt, placeTools } = useToolsPlacement(highlighted);
+  const mood = m.author.kind === 'agent' && streaming ? (flags.limitPaused || flags.planWaiting ? 'waiting' : m.body ? 'typing' : 'working') : undefined;
+  const openThread = !inThread && m.replyCount > 0 && actions.onReply ? () => actions.onReply?.(m) : null;
 
-  if (m.deletedAt) {
-    return (
-      <div className="px-4 py-1 md:px-5" data-chat-row="" data-deleted="" {...(mine ? { 'data-mine': '' } : {})}>
-        <div className="flex items-center gap-3 pl-12 text-sm text-subtle italic">{tr('message.deleted')}</div>
-        {!inThread && m.replyCount > 0 && actions.onReply && <ThreadSummary m={m} onOpen={() => actions.onReply?.(m)} />}
-      </div>
-    );
-  }
+  if (m.deletedAt) return <DeletedRow m={m} mine={mine} onOpenThread={openThread} />;
+  if (m.author.kind === 'system') return <SystemRow m={m} me={user.id} highlighted={highlighted} preview={preview} />;
 
-  if (system) {
-    return (
-      <div className={cn('group px-4 py-1 md:px-5', highlighted && 'bg-accent-soft/60 dark:bg-accent/10')} data-message-id={m.id} data-chat-row="" data-system="">
-        <div className="flex items-start gap-3 pl-1 text-sm text-muted">
-          <span className="w-9 shrink-0 text-right text-[11px] leading-6 text-subtle" title={fullDateLabel(m.createdAt)}>
-            {timeLabel(m.createdAt)}
-          </span>
-          <div className="min-w-0 flex-1" data-chat-part="content">
-            <MessageBody body={systemMessageBody(m, user.id)} className="text-sm text-muted" />
-            {!preview && <MessageCards m={m} />}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const copyText = () => {
-    void navigator.clipboard
-      ?.writeText(fromMarkup(m.body).text)
-      .then(() => toast.success(tr('message.textCopied')))
-      .catch(() => toast.error(tr('message.textCopyFailed')));
-  };
-  const menuActions: MessageMenuActions = {
-    ...(m.body ? { copyText } : {}),
-    ...(actions.onReply && !inThread ? { replyInThread: () => actions.onReply!(m) } : {}),
-    ...(actions.onRemind ? { remind: () => actions.onRemind!(m) } : {}),
-    createTask: () => actions.onCreateTask(m),
-    saveKnowledge: () => actions.onSaveKnowledge(m),
-    copyLink: () => actions.onCopyLink(m),
-    ...(streaming && canWrite ? { stopReply: () => actions.onCancelAgent(m) } : {}),
-    ...(mine && !m.pending ? { edit: () => setEditing(true) } : {}),
-    ...((mine || canModerate) && !m.pending ? { delete: () => actions.onDelete(m) } : {}),
-  };
-  const menu = messageMenuItems(menuActions, 'menu');
-  const sheetItems = messageMenuItems(menuActions, 'sheet');
-  const myReactions = reactions.filter((r) => r.userIds.includes(user.id)).map((r) => r.emoji);
-
+  const menuActions = menuActionsFor(m, actions, { inThread, streaming, canWrite, mine, canModerate, edit: () => setEditing(true) });
   const tools =
     !editing && !m.pending && !preview ? (
-      <div
-        ref={toolsRef}
-        data-chat-part="tools"
-        data-placement={toolsAt.placement}
-        style={{ '--chat-tools-offset': `${toolsAt.offset}px` } as CSSProperties}
-        className={cn(
-          'absolute -top-[1.375rem] -right-2 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-surface p-0.5 shadow-lifted transition-opacity duration-150',
-          'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden',
-          (picker || highlighted || improve) && 'opacity-100',
-        )}
-      >
-        {rateable && <FeedbackButtons rating={rating} onUp={rateUp} onDown={rateDown} />}
-        {canWrite &&
-          (rateable ? QUICK_REACTIONS.slice(1, 3) : QUICK_REACTIONS.slice(0, 3)).map((e) => (
-            <button
-              key={e}
-              type="button"
-              className="hidden size-control-sm place-items-center rounded-md text-sm hover:bg-hover sm:grid"
-              onClick={() => react(e)}
-              aria-label={tr('message.reaction', { emoji: e })}
-            >
-              {e}
-            </button>
-          ))}
-        {canWrite && (
-          <div className="relative">
-            <Button variant="ghost" size="icon-sm" aria-label={tr('message.addReaction')} title={tr('message.addReaction')} onClick={() => setPicker((p) => !p)}>
-              <SmilePlus className="size-4" />
-            </Button>
-            {picker && <EmojiPicker onPick={react} onClose={() => setPicker(false)} />}
-          </div>
-        )}
-        {actions.onReply && !inThread && (
-          <Button variant="ghost" size="icon-sm" aria-label={tr('message.replyInThread')} title={tr('message.replyInThread')} onClick={() => actions.onReply?.(m)}>
-            <MessageSquareReply className="size-4" />
-          </Button>
-        )}
-        <Menu
-          align="end"
-          items={menu}
-          trigger={(p) => (
-            <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('message.more')} title={tr('message.moreTitle')}>
-              <MoreHorizontal className="size-4" />
-            </Button>
-          )}
-        />
-      </div>
+      <MessageTools
+        toolsRef={toolsRef}
+        toolsAt={toolsAt}
+        picker={picker}
+        setPicker={setPicker}
+        highlighted={highlighted}
+        rating={rating}
+        canWrite={canWrite}
+        react={react}
+        onReply={actions.onReply && !inThread ? () => actions.onReply?.(m) : null}
+        menu={messageMenuItems(menuActions, 'menu')}
+      />
     ) : null;
   const toolsOnBubble = !choices && !!m.body;
 
@@ -385,190 +184,45 @@ export const MessageItem = memo(function MessageItem({
               {threadRootPreview ? <span className="truncate">{tr('message.threadReplyTo', { preview: threadRootPreview })}</span> : tr('message.threadReply')}
             </button>
           )}
-          {!compact && (
-            <div className="flex items-baseline gap-2" data-chat-part="header">
-              <ChatProfileLink
-                target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }}
-                name={name}
-                labelled
-                className="min-w-0 truncate text-[13px] font-semibold text-fg underline-offset-2 hover:underline"
-              >
-                {name}
-              </ChatProfileLink>
-              {m.author.kind === 'agent' && <span className="rounded-sm bg-hover px-1 text-[10px] leading-4 font-medium text-muted">{tr('message.agentBadge')}</span>}
-              {guest && <GuestBadge />}
-              <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
-                {timeLabel(m.createdAt)}
-              </time>
-              {rating && <MyRatingMark rating={rating} />}
-              {payerId && payerId !== user.id && !m.metadata?.['payerBlocked'] && <PayerLabel payerId={payerId} lookup={lookup} />}
-            </div>
-          )}
+          {!compact && <MessageHeader m={m} name={name} guest={guest} rating={rating.rating} payerId={payerId} me={user.id} lookup={lookup} />}
           {editing ? (
-            <div className="py-1">
-              <Composer
-                channelId={m.channelId}
-                threadId={m.threadId}
-                initial={fromMarkup(m.body)}
-                autoFocus
-                compact
-                onCancel={() => setEditing(false)}
-                onSubmit={async (body) => {
-                  await actions.onEdit(m, body);
-                  setEditing(false);
-                }}
-              />
-            </div>
+            <MessageEditor m={m} onDone={() => setEditing(false)} onEdit={actions.onEdit} />
           ) : (
-            <>
-              {choices ? (
-                <ChoiceCard message={m} choices={choices} lookup={lookup} canWrite={canWrite} />
-              ) : m.body ? (
-                <div className="relative" data-chat-part="bubble">
-                  <MessageBody body={m.body} className="chat-msg-text" />
-                  {streaming && !limitPaused && !planWaiting && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
-                  {compact && (
-                    <time
-                      data-chat-part="hover-time"
-                      dateTime={m.createdAt}
-                      title={fullDateLabel(m.createdAt)}
-                      className="absolute top-1/2 right-full mr-2 -translate-y-1/2 text-[10px] whitespace-nowrap text-subtle opacity-0 transition-opacity group-hover:opacity-100"
-                    >
-                      {timeLabel(m.createdAt)}
-                    </time>
-                  )}
-                  {tools}
-                </div>
-              ) : streaming ? (
-                <StreamingIndicator
-                  className="px-1 pt-0.5"
-                  messageId={m.id}
-                  withTool={!runId}
-                  paused={limitPaused}
-                  restart={restartPaused}
-                  planWaiting={planWaiting}
-                  avatar={compact && m.author.kind === 'agent' ? <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind="agent" size="xs" /> : undefined}
-                />
-              ) : null}
-              {streaming && m.body && (
-                <div className="mt-1 px-1">
-                  <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} restart={restartPaused} planWaiting={planWaiting} drafting />
-                </div>
-              )}
-              {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
-              {!preview && m.author.kind === 'agent' && m.author.id && (
-                <ModuleSlot name="chat.agent-reply" props={{ messageId: m.id, channelId: m.channelId, agentId: m.author.id, runId, streaming }} />
-              )}
-              {!preview && m.author.kind === 'agent' && <MessageCards m={m} />}
-              {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={user.id} />}
-              {guest && !streaming && <GuestNote m={m} lookup={lookup} />}
-              {steer && <SteerMark mark={steer} lookup={lookup} />}
-              {m.editedAt && <span className="text-[11px] text-subtle">{tr('message.edited')}</span>}
-              {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">{tr('message.alsoSent')}</span>}
-              {m.failed && (
-                <div className="text-xs text-danger">
-                  {tr('message.notSent')}{' '}
-                  {actions.onRetry && (
-                    <button type="button" className="font-medium underline" onClick={() => actions.onRetry?.(m)}>
-                      {tr('retry')}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
+            <MessageMain
+              m={m}
+              compact={compact}
+              flags={flags}
+              choices={choices}
+              tools={toolsOnBubble ? tools : null}
+              agentAvatar={compact && m.author.kind === 'agent' ? <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind="agent" size="xs" /> : undefined}
+              lookup={lookup}
+              canWrite={canWrite}
+              preview={preview}
+              payerId={payerId}
+              me={user.id}
+              guest={guest}
+              steer={steer}
+              inThread={inThread}
+              actions={actions}
+            />
           )}
-          {improve && rateable && <FeedbackPanel m={m} agentName={name} onClose={() => setImprove(false)} />}
-          {reactions.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1 px-0.5 pointer-coarse:gap-1.5">
-              {reactions.map((r) => {
-                const reacted = r.userIds.includes(user.id);
-                const who = r.userIds.map((id) => lookup.userName(id)).join(', ');
-                return (
-                  <button
-                    key={r.emoji}
-                    type="button"
-                    disabled={!canWrite}
-                    title={who}
-                    onClick={() => actions.onReact(m, r.emoji)}
-                    className={cn(
-                      'relative inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors',
-                      'pointer-coarse:after:absolute pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-2 pointer-coarse:after:content-[""]',
-                      reacted ? 'border-accent/60 bg-accent-soft text-fg dark:bg-accent/15' : 'border-border-faint bg-hover text-muted hover:border-border hover:text-fg',
-                    )}
-                  >
-                    <span>{r.emoji}</span>
-                    <span className="font-medium">{r.userIds.length}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {!inThread && m.replyCount > 0 && actions.onReply && <ThreadSummary m={m} onOpen={() => actions.onReply?.(m)} />}
+          {rating.improve && rateable && <FeedbackPanel m={m} agentName={name} onClose={() => rating.setImprove(false)} />}
+          {reactions.length > 0 && <MessageReactions reactions={reactions} me={user.id} lookup={lookup} canWrite={canWrite} onReact={(emoji) => actions.onReact(m, emoji)} />}
+          {openThread && <ThreadSummary m={m} onOpen={openThread} />}
         </div>
       </div>
-
       {hasActions && (
-        <div className="absolute top-1 right-3 hidden pointer-coarse:block">
-          <div className="sr-only focus-within:not-sr-only">
-            <Button variant="outline" size="icon-sm" className="bg-surface shadow-sm" aria-haspopup="dialog" aria-expanded={sheet} aria-label={tr('message.actions')} onClick={() => setSheet(true)}>
-              <MoreHorizontal className="size-4" />
-            </Button>
-          </div>
-        </div>
-      )}
-      {hasActions && (
-        <MessageActionsSheet
-          open={sheet}
-          onClose={() => setSheet(false)}
+        <TouchActions
+          sheet={sheet}
+          setSheet={setSheet}
           summary={m.body ? `${name}: ${markdownToPlain(m.body).slice(0, 140)}` : name}
-          quickReactions={canWrite ? QUICK_REACTIONS.filter((e) => !(rateable && e === '👍')) : []}
-          allReactions={EMOJIS}
-          mine={myReactions}
-          onReact={react}
-          lead={
-            rateable ? (
-              <FeedbackButtons
-                rating={rating}
-                onUp={() => {
-                  setSheet(false);
-                  rateUp();
-                }}
-                onDown={() => {
-                  setSheet(false);
-                  rateDown();
-                }}
-              />
-            ) : undefined
-          }
-          items={sheetItems}
+          canWrite={canWrite}
+          rating={rating}
+          myReactions={reactions.filter((r) => r.userIds.includes(user.id)).map((r) => r.emoji)}
+          react={react}
+          items={messageMenuItems(menuActions, 'sheet')}
         />
       )}
     </div>
   );
 });
-
-function MessageCards({ m }: { m: ChatMessage }) {
-  return (
-    <ModuleSlot
-      name="chat.message.after"
-      props={{
-        messageId: m.id,
-        channelId: m.channelId,
-        threadId: m.threadId,
-        author: { kind: m.author.kind, id: m.author.id ?? null },
-        metadata: m.metadata ?? {},
-        streaming: m.metadata?.['streaming'] === true,
-      }}
-    />
-  );
-}
-
-function ThreadSummary({ m, onOpen }: { m: ChatMessage; onOpen: () => void }) {
-  return (
-    <button type="button" onClick={onOpen} className="mt-1 inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-sm font-medium text-accent-hover hover:bg-accent-soft dark:text-accent">
-      <MessageSquareReply className="size-3.5" />
-      {replyLabel(m.replyCount)}
-      {m.lastReplyAt && <span className="font-normal text-subtle">{tr('thread.lastReply', { time: timeLabel(m.lastReplyAt) })}</span>}
-    </button>
-  );
-}
