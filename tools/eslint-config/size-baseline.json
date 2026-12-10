@@ -449,12 +449,6 @@
   "packages/contracts/src/stop-rules.ts": {
     "lines": 840
   },
-  "packages/hive5-core-client/src/fake.ts": {
-    "lines": 858,
-    "functions": {
-      "FakeCore.#handle": 190
-    }
-  },
   "scripts/check-comments.ts": {
     "functions": {
       "rustComments": 145
