@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { agentRunSandbox } from './modules.ts';
-import { deviceSandboxSettingsSchema, isSensitiveSandboxPath, runnerClientMessageSchema, runnerJobSandbox, sandboxPathProblem, updateDeviceBodySchema } from './runners.ts';
+import { deviceSandboxSettingsSchema, isSensitiveSandboxPath, runnerJobSandbox, sandboxPathProblem } from './device-sandbox.ts';
+import { runnerClientMessageSchema } from './runner-protocol.ts';
+import { updateDeviceBodySchema } from './devices.ts';
 
 describe('device sandbox settings', () => {
   it('accepts absolute and home paths, normalized', () => {

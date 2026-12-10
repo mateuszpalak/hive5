@@ -1,4 +1,5 @@
-import type { Id, IsoDate, TokenUsage } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { TokenUsage } from './runs.ts';
 
 export type CoreSessionKind = 'agent' | 'terminal';
 

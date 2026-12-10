@@ -1,6 +1,6 @@
 import { approvalRisk, type ApprovalRiskInput } from './approval-risk.ts';
 import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
 
 export type PermissionRuleKind = 'bash_exact' | 'bash_prefix' | 'edit_path' | 'write_path' | 'mcp_tool' | 'web_domain';

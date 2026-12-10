@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { JsonObject, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind } from './domain.ts';
+import type { JsonObject } from './primitives.ts';
+import type { WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind } from './workflows.ts';
 import { conforms, idSchema, unvalidatedObject } from './wire-schema.ts';
 
 export const WORKFLOW_DRAFT_DESCRIPTION_MAX = 4000;

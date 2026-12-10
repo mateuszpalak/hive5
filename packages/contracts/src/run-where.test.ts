@@ -1,4 +1,5 @@
-import type { JsonObject, WorkflowStepStatus } from './domain.ts';
+import type { JsonObject } from './primitives.ts';
+import type { WorkflowStepStatus } from './workflows.ts';
 import { describe, expect, it } from 'vitest';
 import type { RunRunnerDevice } from './run-runner.ts';
 import { expiredRunnerHold, isUnattendedProvenance, parseRunnerHold, runDeviceHold, runWhereChoice, runWhereDeviceId, runWhereSchema, unattendedRunnerOf } from './run-where.ts';
