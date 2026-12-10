@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, ChevronDown, Eye, Hash, Lock, MessageCircle, MoreHorizontal, Search, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { composerTargetKey, HandoffDialog, ModuleSlot, platform, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
-import { Avatar, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Menu, PlushArt, StatusText, agentStatus, personStatus, toast } from '@/ui';
+import { Avatar, AvatarStack, Button, cn, ConfirmDialog, Dialog, EmptyState, FullPageSpinner, Menu, PlushArt, StatusText, agentStatus, personStatus, toast } from '@/ui';
 import { welcomeArt } from './welcome-art';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -30,7 +30,7 @@ import { showChatProfile } from './profile-panel';
 import { CreateTaskDialog } from './dialogs/CreateTaskDialog';
 import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
 import { SearchDialog } from './dialogs/SearchDialog';
-import { channelTitle, dmPeer, isDirect } from './format';
+import { channelTitle, dmPeer, groupMembers, isDirect } from './format';
 import { useChannelDetails, useChannels, useChannelSummary, useConversations, useDirectory, useLookup, useMessages } from './hooks';
 import { activeChannel, activeConversation, lastChannel, lastTab, rememberChannel, rememberTab, useAgentBatching } from './store';
 import { afterDaysLabel } from './ttl';
@@ -73,7 +73,12 @@ function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me
   if (channel.kind === 'public') return <Hash className={icon} />;
   if (channel.kind === 'private') return <Lock className={icon} />;
   const peer = dmPeer(channel, me);
-  if (!peer) return <Users className={icon} />;
+  if (!peer) {
+    // PLQ-628: a group DM shows its members' faces, overlapping (the header pill, the tab bar, the intro)
+    const group = groupMembers(channel, me, data);
+    if (group.length) return <AvatarStack members={group} size={size === 'xl' ? 'md' : size} />;
+    return <Users className={icon} />;
+  }
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
     return <Avatar name={a?.name ?? t('agent')} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size={size} />;
@@ -410,6 +415,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const canManage = details.data?.canManage ?? false;
   const canModerate = hasRole('admin') || canManage;
   const peer = dmPeer(channel, user.id);
+  // PLQ-628: a group DM with others in it shows their stacked faces, without the round icon tile
+  const grouped = !peer && direct && groupMembers(channel, user.id, directory).length > 0;
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
   // F11: the DM header says what the other side is up to
   const peerStatus = agentPeer ? agentStatus(agentPeer) : peer?.kind === 'user' ? personStatus(directory?.users.find((u) => u.id === peer.id)) : null;
@@ -510,7 +517,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   // D70: the start of the conversation, centred in the column: a big avatar (the agent's bee) or #, the name, one line
   const intro = (
     <div className="flex flex-col items-center px-6 pt-10 pb-6 text-center" data-testid="chat-intro">
-      {peer ? (
+      {peer || grouped ? (
         <ChannelIcon channel={channel} me={user.id} size="xl" />
       ) : (
         <span className="grid size-16 place-items-center rounded-2xl bg-hover">
@@ -550,7 +557,11 @@ function ChannelView({ channelId }: { channelId: Id }) {
         <header className="flex h-12 shrink-0 items-center gap-2 px-2 sm:px-3 pointer-coarse:h-14" data-testid="chat-header">
           <div className="min-w-0 flex-1 basis-0 max-sm:hidden" aria-hidden />
           <div className="flex h-control-lg min-w-0 shrink items-center rounded-full transition-colors duration-150 has-[button:hover]:bg-hover">
-            {peer ? (
+            {grouped ? (
+              <span className="flex shrink-0 items-center pl-1">
+                <ChannelIcon channel={channel} me={user.id} size="xs" />
+              </span>
+            ) : peer ? (
               <ChatProfileLink target={peer} name={title} className="flex shrink-0 items-center rounded-full p-0.5 transition-[filter] hover:brightness-95 pointer-coarse:p-1.5">
                 <ChannelIcon channel={channel} me={user.id} />
               </ChatProfileLink>

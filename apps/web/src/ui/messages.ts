@@ -76,6 +76,7 @@ export const uiMessages = defineMessages(
     'form.leaveTitle': 'Discard unsaved changes?',
     'form.leaveDescription': 'Your changes on this page have not been saved and will be lost.',
     'form.leave': 'Discard changes',
+    'avatars.more': '{count} more',
   },
   {
     close: 'Zamknij',
@@ -150,5 +151,6 @@ export const uiMessages = defineMessages(
     'form.leaveTitle': 'Odrzucić niezapisane zmiany?',
     'form.leaveDescription': 'Zmiany na tej stronie nie zostały zapisane i przepadną.',
     'form.leave': 'Odrzuć zmiany',
+    'avatars.more': 'i jeszcze {count}',
   },
 );
