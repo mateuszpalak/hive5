@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useBlocker, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider, useEdgesState, useNodesState, useReactFlow } from '@xyflow/react';
 import { Sparkles } from 'lucide-react';
-import type { WorkflowDraftResponse, WorkflowGraph } from '@hive/contracts';
+import { workflowVersionResponseSchema, type WorkflowDraftResponse } from '@hive/contracts';
 import { api, useLeaveGuard, useServerCapability, useSession } from '@/shell';
 import { EmptyState, FullPageSpinner, toast } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -89,7 +89,7 @@ function useFetchVersionGraph(workflowId: string) {
   return (version: number) =>
     qc.fetchQuery({
       queryKey: wfKeys.version(workflowId, version),
-      queryFn: () => api.get<{ version: { graph: WorkflowGraph } }>(`/api/workflows/${workflowId}/versions/${version}`).then((r) => r.version),
+      queryFn: () => api.get(`/api/workflows/${workflowId}/versions/${version}`, workflowVersionResponseSchema).then((r) => r.version),
     });
 }
 

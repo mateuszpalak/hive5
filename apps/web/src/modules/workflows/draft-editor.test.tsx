@@ -64,6 +64,23 @@ const refined: WorkflowDraftResponse = {
 };
 
 type FetchCall = { url: string; method: string; body: unknown };
+const savedWorkflow = {
+  id: 'wf-9',
+  orgId: 'org-1',
+  projectId: null,
+  slug: 'bug-fix',
+  name: 'Bug fix',
+  description: '',
+  version: 1,
+  graph,
+  source: 'custom',
+  createdBy: null,
+  createdAt: '2026-12-10T10:00:00.000Z',
+  updatedAt: '2026-12-10T10:00:00.000Z',
+  sourceRef: null,
+  archivedAt: null,
+};
+
 let calls: FetchCall[] = [];
 
 beforeEach(() => {
@@ -76,7 +93,7 @@ beforeEach(() => {
       if (url === '/api/workflows/catalog') return new Response(JSON.stringify({ agents: [], members: [], actions: [] }));
       if (url === '/api/workflows/validate') return new Response(JSON.stringify({ issues: [] }));
       if (url === '/api/workflows/draft') return new Response(JSON.stringify(refined));
-      if (url === '/api/workflows' && call.method === 'POST') return new Response(JSON.stringify({ workflow: { id: 'wf-9', name: 'Bug fix' } }), { status: 201 });
+      if (url === '/api/workflows' && call.method === 'POST') return new Response(JSON.stringify({ workflow: savedWorkflow }), { status: 201 });
       return new Response(JSON.stringify({ error: { code: 'not_found', message: 'no' } }), { status: 404 });
     }),
   );
