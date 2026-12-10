@@ -75,6 +75,7 @@ beforeAll(async () => {
     },
   };
   t.services.provide('agents', agents as AgentsService);
+  t.services.provide('chatAgents', agents as AgentsService);
 });
 
 afterAll(() => t.close());

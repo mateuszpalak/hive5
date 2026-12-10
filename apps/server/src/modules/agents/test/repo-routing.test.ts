@@ -254,6 +254,8 @@ describe('repository routing of server runs', () => {
     pluginsDir = await writeFakePlugins();
     t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
     t.services.provide('tasks', fakeTasks);
+    t.services.provide('chatTasks', fakeTasks);
+    t.services.provide('agentTasks', fakeTasks);
     t.services.provide('chat', { decisions } as never);
     owner = await t.login('owner@example.com', 'Ola');
     const p = await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Platform' });

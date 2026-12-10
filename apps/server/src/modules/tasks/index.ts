@@ -12,7 +12,7 @@ export const LINEAR_WEBHOOK_PATH = '/api/plugins/linear/webhook';
 
 export async function register(ctx: ModuleContext): Promise<void> {
   const service = createTasksService(ctx);
-  ctx.services.provide('tasks', service);
+  for (const name of ['tasks', 'chatTasks', 'agentTasks'] as const) ctx.services.provide(name, service);
 
   const linear = createLinearBridge(ctx, service);
   registerRoutes(ctx, service, linear);

@@ -8,7 +8,7 @@ export function registerDirectoryRoutes(rt: ChatRoutes): void {
   app.get('/directory', member, async (req) => {
     const org = auth.org(req);
     const [users, all] = await Promise.all([chat.listUsers(org.id), chat.listAgents(org.id, { fresh: true })]);
-    const runs = ctx.services.optional('agents');
+    const runs = ctx.services.optional('chatAgents');
     const userId = auth.user(req).id;
     const agents = await Promise.all(all.map(async (a) => (a.statusLine?.runId && !(runs && (await runs.canReadRun(userId, a.statusLine.runId).catch(() => false))) ? { ...a, statusLine: null } : a)));
     return { users, agents };

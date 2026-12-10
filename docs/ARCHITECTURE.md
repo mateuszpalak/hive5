@@ -721,6 +721,20 @@ const knowledge = ctx.services.optional('knowledge');       // undefined when no
 Never call another service inside `register()` itself (it may not be provided yet); use
 `ctx.onReady` for startup work that needs other services.
 
+Service interfaces have no optional members: a method a service declares is implemented, and
+callers check whether the module is there (`ctx.services.optional(...)`), never whether a method
+exists. Dependencies are passed at construction (arguments, closures), never wired later through a
+setter (D95).
+
+**Layers (D95):** `chat` < `agents` < `tasks` < `workflows`. A module calls lower layers' services
+directly; it reaches a higher layer only through a **port** from
+`packages/contracts/src/services/ports.ts` (`chatAgents`, `chatTasks`, `chatWorkflows`,
+`agentTasks`, `agentWorkflows`, `taskWorkflows`): a narrow `Pick` of the higher service, provided by
+the higher module next to its service. `runOrphans` (runners → agents, device runs the server does
+not know after a restart) is provided by agents in `onReady`. ESLint `hive/service-layers` checks
+production code. A test that replaces a higher module with a fake provides its ports too (the same
+object).
+
 What each service offers beyond the basics (all typed in contracts):
 
 | service | notable methods used across modules |
@@ -733,7 +747,7 @@ What each service offers beyond the basics (all typed in contracts):
 | `workflows` | `startRun`, `approveGate`, `getRun`, `cancelRun`, `getDefinition(BySlug)`, `listDefinitions`, `listRuns` |
 | `automations` | `emitTrigger`, `createAutomation`, `runNow`, `appTools` (app tools with project ↔ repo mapping), `runAppAction` |
 | `knowledge` | `search` / `recall` (hybrid by default when semantic search is on), `write`, `get`, `remember`, `guidelinesFor` |
-| `runners` | `resolveDevice`, `deviceRunner`, `onlineDeviceOf`, `setOrphanHandler`, `protocolOf` |
+| `runners` | `resolveDevice`, `deviceRunner`, `onlineDeviceOf`, `protocolOf`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
 | `files` | `prepareRunInput`, `toRunAttachments`, `signUrl`/`verifyUrl` (+ server-only blob storage by declaration merging) |
 | `a2a` | `listRemoteAgents`, `getRemoteAgent(BySlug)`, `send`, `cancel`, `mentionables` (+ server-only `agentTools`) |
 

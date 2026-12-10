@@ -25,6 +25,7 @@ export * from './services/knowledge.ts';
 export * from './services/runners.ts';
 export * from './services/a2a.ts';
 export * from './services/canvas.ts';
+export * from './services/ports.ts';
 export * from './services/registry.ts';
 export * from './api.ts';
 export * from './api-errors.ts';
