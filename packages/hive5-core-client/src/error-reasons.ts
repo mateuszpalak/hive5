@@ -1,8 +1,3 @@
-/**
- * `error.data.reason` values of Hive5 Core (mirror of Rust `ErrorReason` in
- * `crates/hive5-core/src/error.rs`, OpenRPC `components.schemas.ErrorReason`). The strings are the
- * wire contract; a reason this client does not know (newer daemon) reads as `unknown`.
- */
 export const CORE_ERROR_REASONS = [
   'parse_error',
   'invalid_request',
@@ -43,7 +38,6 @@ export const CORE_ERROR_REASONS = [
   'codex_not_found',
   'invalid_provider',
   'claude_unavailable',
-  /** PLQ-470: input to a herdr pane faster than the per-attachment limit */
   'rate_limited',
   'unknown',
 ] as const;
@@ -54,5 +48,4 @@ const REASON_SET: ReadonlySet<string> = new Set(CORE_ERROR_REASONS);
 
 export const isCoreErrorReason = (value: unknown): value is CoreErrorReason => typeof value === 'string' && REASON_SET.has(value);
 
-/** Narrow an untrusted `data.reason`: missing → undefined, unknown string → `unknown`. */
 export const toCoreErrorReason = (value: unknown): CoreErrorReason | undefined => (value === undefined || value === null ? undefined : isCoreErrorReason(value) ? value : 'unknown');

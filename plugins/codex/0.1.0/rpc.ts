@@ -1,12 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 
-/**
- * JSON-RPC peer of `codex app-server` over stdio (one JSON object per line; the app-server omits
- * the `"jsonrpc": "2.0"` member). Codex sends three kinds of messages: responses to our requests,
- * notifications (`turn/started`, `item/agentMessage/delta` …) and server requests that expect an
- * answer (`item/commandExecution/requestApproval`, `item/tool/call` …).
- */
-
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [k: string]: JsonValue };
 type Rec = Record<string, unknown>;
 
@@ -30,14 +23,11 @@ export class CodexRpcError extends Error {
   }
 }
 
-/** the process ended (or could not start) while requests were pending */
 export class CodexExitedError extends Error {
   override name = 'CodexExitedError';
 }
 
-/** one stdout line longer than this is dropped (a broken frame, never a valid message) */
 const MAX_LINE = 16 * 1024 * 1024;
-/** last stderr bytes kept for error messages */
 const STDERR_TAIL = 8 * 1024;
 
 export interface SpawnSpec {
@@ -49,7 +39,6 @@ export interface SpawnSpec {
 
 export interface PeerHandlers {
   onNotification?(n: RpcNotification): void;
-  /** answer a server request; a thrown error becomes a JSON-RPC error response */
   onRequest?(r: RpcServerRequest): Promise<unknown>;
   onExit?(info: { code: number | null; signal: string | null; stderr: string }): void;
 }
@@ -74,7 +63,6 @@ export class AppServerPeer {
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: false,
       windowsHide: true,
-      // own process group: interrupting / killing reaches the commands Codex started
       detached: process.platform !== 'win32',
     });
     this.#child.stdout.setEncoding('utf8');
@@ -84,7 +72,6 @@ export class AppServerPeer {
       this.#stderr = (this.#stderr + chunk).slice(-STDERR_TAIL);
     });
     this.#child.stdin.on('error', () => {
-      /* EPIPE after exit: reported through the exit handler */
     });
     this.exited = new Promise((resolve) => {
       const done = (code: number | null, signal: string | null) => {
@@ -112,7 +99,6 @@ export class AppServerPeer {
     return this.#exited === null;
   }
 
-  /** human readable reason of the exit (with the last stderr lines, secrets stripped) */
   exitMessage(): string {
     const lines = redact(this.#stderr).trim().split('\n').slice(-5).join('\n');
     const how = this.#exited?.signal ? `signal ${this.#exited.signal}` : `code ${this.#exited?.code ?? '?'}`;
@@ -205,7 +191,6 @@ export class AppServerPeer {
     }
   }
 
-  /** SIGTERM to the process group, SIGKILL after `graceMs` */
   async kill(graceMs = 3000): Promise<void> {
     if (this.#exited) return;
     this.#signal('SIGTERM');
@@ -225,13 +210,11 @@ export class AppServerPeer {
       try {
         this.#child.kill(sig);
       } catch {
-        /* already gone */
       }
     }
   }
 }
 
-/** strip tokens and e-mail addresses from text that may reach the UI */
 export function redact(value: string): string {
   return value
     .replace(/(?:sk-|sess-|eyJ)[A-Za-z0-9._-]{12,}/g, '[hidden]')

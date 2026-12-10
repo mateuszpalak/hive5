@@ -359,15 +359,11 @@ describe('file rules per repository (PLQ-458, D36)', () => {
     const call = edit('/data/workspaces/t1/src/a.ts');
     expect(matchesPermissionRule(dirRule, call, web)).toBe(true);
     expect(matchesPermissionRule(dirRule, call, payments)).toBe(false);
-    // a run without a repository (the agent's own directory) is not the repository either
     expect(matchesPermissionRule(dirRule, call, { ...wt, repoId: null })).toBe(false);
-    // a rule made without a repository applies only to runs without one
     const noRepo: PermissionRuleSpec = { kind: 'edit_path', pattern: 'src/**', repoId: null };
     expect(matchesPermissionRule(noRepo, call, { ...wt, repoId: null })).toBe(true);
     expect(matchesPermissionRule(noRepo, call, web)).toBe(false);
-    // the run's repository is known but the rule has none recorded: no match either
     expect(matchesPermissionRule({ kind: 'edit_path', pattern: 'src/**' }, call, web)).toBe(false);
-    // neither side knows a repository (callers before PLQ-458): path only, as before
     expect(matchesPermissionRule({ kind: 'edit_path', pattern: 'src/**' }, call, wt)).toBe(true);
     expect(matchesPermissionRule({ kind: 'write_path', pattern: 'src/a.ts', repoId: 'repo-web' }, edit('/data/workspaces/t1/src/a.ts', 'Write'), payments)).toBe(false);
   });

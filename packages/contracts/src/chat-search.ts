@@ -1,23 +1,5 @@
 import { z } from 'zod';
 
-/**
- * Search operators of the chat message search (dialog "Search messages" and the message
- * results of ⌘K). The text a person types is split into operator tokens and free text:
- *
- *   from:@ala in:#general has:link before:wczoraj "baza danych" -test
- *
- * - `from:@osoba|@agent` author, `in:#kanał` / `in:@osoba` (DM) conversation, resolved to ids by
- *   the client (chips); the server only accepts ids for them
- * - `has:link|plik|obraz|wzmianka|zadanie`, `is:nieprzeczytane|wątek`
- * - `before:` / `after:` / `on:` with a Polish date: `12.03.2026`, `12.03`, `2026-03-12`,
- *   `12-marca`, `marzec`, `03.2026`, `2026`, or relative `dziś`, `wczoraj`, `przedwczoraj`,
- *   `7d`, `2t` (weeks), `3m` (months), `1r` (years)
- * - free text: words (prefix match), `"quoted phrases"` and `-exclusions`
- *
- * The operator values, aliases and labels are Polish search syntax on purpose; English aliases
- * are accepted as well.
- */
-
 export const CHAT_SEARCH_OPERATORS = ['from', 'in', 'has', 'is', 'before', 'after', 'on'] as const;
 export type ChatSearchOperator = (typeof CHAT_SEARCH_OPERATORS)[number];
 
@@ -29,7 +11,6 @@ export type ChatSearchIs = (typeof CHAT_SEARCH_IS)[number];
 
 export type ChatSearchDateOperator = 'before' | 'after' | 'on';
 
-/** Polish (and English) spellings accepted in front of the colon. */
 const OPERATOR_ALIASES: Record<string, ChatSearchOperator> = {
   from: 'from',
   autor: 'from',
@@ -120,9 +101,7 @@ export function isDateOperator(op: ChatSearchOperator): op is ChatSearchDateOper
 
 export interface ChatSearchToken {
   op: ChatSearchOperator;
-  /** value after the colon, quotes removed (may be '' while typing) */
   value: string;
-  /** the token as typed */
   raw: string;
   start: number;
   end: number;
@@ -130,11 +109,8 @@ export interface ChatSearchToken {
 
 export interface ParsedChatSearch {
   tokens: ChatSearchToken[];
-  /** plain words (prefix-matched) */
   terms: string[];
-  /** "quoted phrases" */
   phrases: string[];
-  /** -excluded words or "-phrases" */
   excludes: string[];
 }
 
@@ -144,7 +120,6 @@ interface RawPiece {
   end: number;
 }
 
-/** Splits on whitespace; a double-quoted run (also after `op:` or `-`) stays one piece. */
 function pieces(input: string): RawPiece[] {
   const out: RawPiece[] = [];
   let i = 0;
@@ -164,7 +139,6 @@ function pieces(input: string): RawPiece[] {
 
 const unquote = (s: string) => s.replace(/^"/, '').replace(/"$/, '').trim();
 
-/** `op:value` → token, or null when the piece is not an operator. */
 export function parseOperatorPiece(text: string): { op: ChatSearchOperator; value: string } | null {
   const m = /^([\p{L}]+):(.*)$/u.exec(text);
   if (!m) return null;
@@ -195,15 +169,10 @@ export function parseChatSearch(input: string): ParsedChatSearch {
   return parsed;
 }
 
-/** Free text back as a string (what the full-text query is built from). */
 export function freeText(p: Pick<ParsedChatSearch, 'terms' | 'phrases' | 'excludes'>): string {
   return [...p.terms, ...p.phrases.map((x) => `"${x}"`), ...p.excludes.map((x) => (/\s/.test(x) ? `-"${x}"` : `-${x}`))].join(' ');
 }
 
-/**
- * The piece under the caret when it is an operator being typed (`from:@al`, `has:`), for the
- * autocomplete. `partialOp` is set for a bare word that could still become an operator (`fr`).
- */
 export function activeOperator(input: string, caret: number = input.length): { op: ChatSearchOperator; value: string; start: number; end: number } | null {
   const before = input.slice(0, caret);
   const start = Math.max(before.lastIndexOf(' '), before.lastIndexOf('\t'), before.lastIndexOf('\n')) + 1;
@@ -213,11 +182,9 @@ export function activeOperator(input: string, caret: number = input.length): { o
   return { ...parsed, value: text.slice(text.indexOf(':') + 1).replace(/^"/, ''), start, end: caret };
 }
 
-/** A local calendar range `[from, to)` that a date value stands for. */
 export interface SearchDateRange {
   from: Date;
   to: Date;
-  /** human label, e.g. „wczoraj”, „7 dni temu”, „12 mar 2026”, „marzec 2026” */
   label: string;
 }
 
@@ -270,10 +237,6 @@ function plural(n: number, forms: [string, string, string]): string {
   return t >= 2 && t <= 4 && (h < 12 || h > 14) ? forms[1] : forms[2];
 }
 
-/**
- * A date value of `before:` / `after:` / `on:` as a local range, or null when it is not a date.
- * Relative values (`7d`) stand for the day that many units ago.
- */
 export function parseSearchDate(value: string, now: Date = new Date()): SearchDateRange | null {
   const v = value.trim().toLowerCase().replace(/\s+/g, ' ');
   if (!v) return null;
@@ -296,38 +259,32 @@ export function parseSearchDate(value: string, now: Date = new Date()): SearchDa
             : new Date(today.getFullYear() - n, today.getMonth(), today.getDate());
     return day(d, `${n} ${plural(n, UNIT_LABEL[unit]!)} temu`);
   }
-  // 2026-03-12
   m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
   if (m) {
     const d = validDay(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
     return d ? day(d) : null;
   }
-  // 12.03.2026, 12/03/2026, 12-03-2026, 12.03.26
   m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/.exec(v);
   if (m) {
     const y = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
     const d = validDay(y, Number(m[2]) - 1, Number(m[1]));
     return d ? day(d) : null;
   }
-  // 12.03 (this year)
   m = /^(\d{1,2})[./](\d{1,2})$/.exec(v);
   if (m) {
     const d = validDay(today.getFullYear(), Number(m[2]) - 1, Number(m[1]));
     return d ? day(d) : null;
   }
-  // 2026-03, 03.2026
   m = /^(\d{4})-(\d{1,2})$/.exec(v) ?? null;
   if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return month(Number(m[1]), Number(m[2]) - 1);
   m = /^(\d{1,2})[./](\d{4})$/.exec(v);
   if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12) return month(Number(m[2]), Number(m[1]) - 1);
-  // 2026
   m = /^(\d{4})$/.exec(v);
   if (m) {
     const y = Number(m[1]);
     if (y < 1970 || y > 2999) return null;
     return { from: new Date(y, 0, 1), to: new Date(y + 1, 0, 1), label: String(y) };
   }
-  // 12 marca [2026], 12-marca-2026, 12.mar
   m = /^(\d{1,2})[ .-]?([\p{L}]+)\.?(?:[ .-](\d{4}))?$/u.exec(v);
   if (m) {
     const mi = monthIndex(m[2]!);
@@ -335,12 +292,10 @@ export function parseSearchDate(value: string, now: Date = new Date()): SearchDa
     const d = validDay(m[3] ? Number(m[3]) : today.getFullYear(), mi, Number(m[1]));
     return d ? day(d) : null;
   }
-  // marzec [2026], marca-2026
   m = /^([\p{L}]+)(?:[ .-](\d{4}))?$/u.exec(v);
   if (m) {
     const mi = monthIndex(m[1]!);
     if (mi < 0) return null;
-    // a bare month name means the last such month (not one in the future)
     let y = m[2] ? Number(m[2]) : today.getFullYear();
     if (!m[2] && mi > today.getMonth()) y -= 1;
     return month(y, mi);
@@ -348,7 +303,6 @@ export function parseSearchDate(value: string, now: Date = new Date()): SearchDa
   return null;
 }
 
-/** Suggestions for the date autocomplete (value to insert + label). */
 export function dateSuggestions(partial: string, now: Date = new Date()): { value: string; label: string }[] {
   const base = ['dziś', 'wczoraj', '7d', '30d', '3m'];
   const p = partial.trim().toLowerCase();
@@ -363,10 +317,6 @@ export function dateSuggestions(partial: string, now: Date = new Date()): { valu
   return out.slice(0, 6);
 }
 
-/**
- * Combines date filters into one `[after, before)` window: `after:` = from the start of its range,
- * `before:` = until the start of its range, `on:` = within its range.
- */
 export function dateWindow(filters: { op: ChatSearchDateOperator; range: SearchDateRange }[]): { after: Date | null; before: Date | null } {
   let after: Date | null = null;
   let before: Date | null = null;
@@ -383,8 +333,6 @@ export function dateWindow(filters: { op: ChatSearchDateOperator; range: SearchD
   return { after, before };
 }
 
-// API: GET /api/chat/search
-
 const csv = <T>(item: z.ZodType<T, string>, max: number) =>
   z
     .string()
@@ -399,15 +347,8 @@ const csv = <T>(item: z.ZodType<T, string>, max: number) =>
 
 const UUID = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
-/**
- * Query string of `GET /api/chat/search`. `q` is free text; operators typed into it are applied
- * too (`has:`, `is:` and dates, dates relative to the server clock), `from:` / `in:` only as ids
- * (`from=user:<id>,agent:<id>`, `in=<channel id>,…`). Lists are comma-separated; several authors
- * or channels widen the search (OR), several `has` / `is` narrow it (AND).
- */
 export const chatSearchParamsSchema = z.object({
   q: z.string().max(300).default(''),
-  /** legacy: one channel (same as `in=<id>`) */
   channelId: UUID.optional(),
   in: csv(UUID, 20).optional(),
   from: csv(z.string().regex(/^(user|agent):[0-9a-f-]{36}$/i), 20).optional(),
@@ -419,7 +360,6 @@ export const chatSearchParamsSchema = z.object({
 });
 export type ChatSearchParams = z.infer<typeof chatSearchParamsSchema>;
 
-/** What the server search applies after merging params and operators typed into `q`. */
 export interface ChatSearchFilters {
   terms: string[];
   phrases: string[];
@@ -468,7 +408,6 @@ export function chatSearchFilters(params: ChatSearchParams, now: Date = new Date
   };
 }
 
-/** Nothing to search for (no text and no filter); the endpoint answers with no results. */
 export function isEmptyChatSearch(f: ChatSearchFilters): boolean {
   return !f.terms.length && !f.phrases.length && !f.excludes.length && !f.from.length && !f.channelIds.length && !f.has.length && !f.is.length && !f.after && !f.before;
 }

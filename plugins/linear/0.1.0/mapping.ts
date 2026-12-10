@@ -1,7 +1,6 @@
 import type { HiveTaskPriority, LinearIssueSnapshot, LinearState, LinearTaskFields } from './types.ts';
 import { parsePairs, type LinearSettings } from './settings.ts';
 
-/** Linear priority (0 none, 1 urgent, 2 high, 3 medium, 4 low) → Hive priority. */
 export function priorityFromLinear(p: number | null | undefined): HiveTaskPriority {
   switch (p) {
     case 1:
@@ -36,7 +35,6 @@ const REVIEW_RE = /review|przegl|qa\b|testing|verify|weryfik/i;
 
 const norm = (s: string) => s.trim().toLowerCase();
 
-/** Linear workflow state → Hive column key (default columns), honouring the statusMapping setting. */
 export function statusFromLinear(state: LinearState | null, statusMapping = ''): string {
   if (!state) return 'backlog';
   const override = parsePairs(statusMapping).find((p) => norm(p.from) === norm(state.name));
@@ -57,10 +55,6 @@ export function statusFromLinear(state: LinearState | null, statusMapping = ''):
   }
 }
 
-/**
- * Hive column → Linear workflow state of the issue's team.
- * Order: explicit statusMapping (reverse), state named like the column, then by state type.
- */
 export function stateForStatus(states: LinearState[], status: string, columnName: string, statusMapping = ''): LinearState | null {
   if (states.length === 0) return null;
   const byName = (name: string) => states.find((s) => norm(s.name) === norm(name)) ?? null;
@@ -96,10 +90,6 @@ export function stateForStatus(states: LinearState[], status: string, columnName
 
 const LABEL_PREFIX_RE = /^\s*(?:label|etykieta)\s*:\s*/i;
 
-/**
- * Mapping pairs with an optional `label:` / `etykieta:` prefix on the left side. The prefix is
- * taken off before the pair is parsed, because `:` is also a pair separator.
- */
 export function parseMapping(input: string): { from: string; to: string; label: boolean }[] {
   const out: { from: string; to: string; label: boolean }[] = [];
   for (const raw of input.split(/[\n,;]+/)) {
@@ -109,12 +99,6 @@ export function parseMapping(input: string): { from: string; to: string; label: 
   return out;
 }
 
-/**
- * Candidate Hive project references for an issue (slugs, ids or `slug/board`, most specific
- * first) from the projectMapping setting. D36: one Linear team may serve several Hive5 projects;
- * then the Linear project or a label decides, so the order is Linear project, label
- * (`label:Name` or `etykieta:Name`), team. `fallback` holds the `*` mapping and defaultProject.
- */
 export function projectRefsSplit(
   issue: LinearIssueSnapshot,
   settings: Pick<LinearSettings, 'projectMapping' | 'defaultProject'>,
@@ -147,7 +131,6 @@ export function projectRefsFor(issue: LinearIssueSnapshot, settings: Pick<Linear
   return [...mapped, ...fallback];
 }
 
-/** PLQ-456: repository references from repoMapping ("label => repository"), in label order. */
 export function repoRefsFor(issue: LinearIssueSnapshot, repoMapping: string): string[] {
   const pairs = parseMapping(repoMapping);
   const refs: string[] = [];

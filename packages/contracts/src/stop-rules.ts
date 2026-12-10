@@ -2,18 +2,6 @@ import type { Id, IsoDate } from './domain.ts';
 import type { PermissionEnv, PermissionToolCall } from './permission-rules.ts';
 import { analyzeShellCommand, patternWords, shellProgramName, type ShellAnalysis, type ShellCommand } from './shell-analysis.ts';
 
-/**
- * PLQ-434 "Stop rules": commands that always stop and wait for a person, whatever else
- * would allow them: an "Always allow…" rule (PLQ-428), an autonomy level (PLQ-430) or the
- * agent's "full access" mode. Built-in rules can't be switched off; admins add their own
- * patterns for the organisation or one project (`CustomStopRuleSpec`).
- *
- * Detection works on the commands a shell would really run (`analyzeShellCommand`): `sudo`, env
- * prefixes, `bash -c "…"`, chains and pipelines, subshells and substitutions. Any command of the
- * call that matches stops the whole call. Everything here is pure; the server stores the match on
- * the approval (`AgentApproval.stopRule`) so the card can name it.
- */
-
 export type BuiltinStopRuleId =
   | 'git_force_push'
   | 'git_push_delete'
@@ -34,7 +22,6 @@ export type BuiltinStopRuleId =
   | 'disk_wipe'
   | 'unreadable_command';
 
-/** What the card and the lists show about a rule (built-in or custom). */
 export interface StopRuleInfo {
   id: string;
   label: string;
@@ -43,10 +30,8 @@ export interface StopRuleInfo {
   examples?: string[];
 }
 
-/** The rule a call stopped on (stored on the approval). */
 export type StopRuleRef = Omit<StopRuleInfo, 'examples'>;
 
-/** An admin-defined stop rule: program name followed by words that must appear in order (`*` = any text). */
 export interface CustomStopRuleSpec {
   id: string;
   label: string;
@@ -54,10 +39,8 @@ export interface CustomStopRuleSpec {
   description?: string | null;
 }
 
-/** A stored custom stop rule (Settings › Stop rules). */
 export interface AgentStopRule extends CustomStopRuleSpec {
   orgId: Id;
-  /** null: every project of the organisation (and runs without a project) */
   projectId: Id | null;
   description: string | null;
   createdBy: Id | null;
@@ -66,11 +49,9 @@ export interface AgentStopRule extends CustomStopRuleSpec {
   createdByName?: string | null;
 }
 
-/** GET /api/agents/stop-rules */
 export interface StopRulesListing {
   builtin: StopRuleInfo[];
   custom: AgentStopRule[];
-  /** the viewer may add and remove custom rules (admins) */
   canManage: boolean;
 }
 
@@ -81,13 +62,11 @@ export interface StopRule {
   readonly examples: readonly string[];
   readonly matchCommand?: (cmd: ShellCommand, env: PermissionEnv) => boolean;
   readonly matchAnalysis?: (analysis: ShellAnalysis, env: PermissionEnv) => boolean;
-  /** non-shell tools (database MCP tools) */
   readonly matchTool?: (call: PermissionToolCall) => boolean;
 }
 
 const prog = (cmd: ShellCommand): string => shellProgramName(cmd.argv[0] ?? '');
 
-/** a short-option cluster (`-rf`, `-uf`) */
 const SHORT = /^-[A-Za-z0-9]+$/;
 
 function hasFlag(args: readonly string[], short: string | null, longs: readonly string[]): boolean {
@@ -115,7 +94,6 @@ function positional(args: readonly string[]): string[] {
 
 const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path']);
 
-/** `git [global options] <sub> <args>` */
 function git(cmd: ShellCommand): { sub: string; args: readonly string[] } | null {
   if (prog(cmd) !== 'git') return null;
   let i = 1;
@@ -129,7 +107,6 @@ function git(cmd: ShellCommand): { sub: string; args: readonly string[] } | null
   return sub ? { sub: sub.toLowerCase(), args: cmd.argv.slice(i + 1) } : null;
 }
 
-/** first non-option word after `start`, skipping the values of `withValue` options */
 function subcommand(argv: readonly string[], start: number, withValue: ReadonlySet<string> = new Set()): { sub: string; at: number } | null {
   let i = start;
   while (i < argv.length) {
@@ -163,7 +140,6 @@ function insideCwd(target: string, cwd: string | null): boolean {
   return full !== root && full.startsWith(`${root}/`);
 }
 
-/** a target of a recursive delete / permission change that reaches beyond the workspace */
 function dangerousTarget(t: string, env: PermissionEnv): boolean {
   if (ROOTISH.test(t)) return true;
   if (t === '.' || t === './' || t === '..' || t.startsWith('../') || t.includes('/../') || t.endsWith('/..')) return true;
@@ -273,7 +249,6 @@ const ENV_NAME_VARS =
 const URL_VARS = /(DATABASE_URL|DB_URL|_DSN|DB_HOST|PGHOST|DATABASE_HOST|DIRECT_URL)$/;
 const ENV_OPTS = /^--?(env|environment|stage|profile|e|settings|config|url|database|database-url|db-url|connection|target)$/;
 
-/** the call is aimed at production: env variables, `--env production`, `RAILS_ENV=production` arguments, prod env files */
 function targetsProduction(cmd: ShellCommand): boolean {
   for (const [k, v] of Object.entries(cmd.env)) {
     if (ENV_NAME_VARS.test(k) && PROD_VALUE.test(v)) return true;
@@ -325,7 +300,6 @@ function isMigration(cmd: ShellCommand): boolean {
   return MIGRATION_TOOLS.has(p) && args.some((a) => MIGRATION_ACTIONS.test(a));
 }
 
-/** migrations that only ever run against a deployed database */
 function alwaysProductionMigration(cmd: ShellCommand): boolean {
   const p = prog(cmd);
   const words = positional(cmd.argv.slice(1)).map((w) => w.toLowerCase());
@@ -363,7 +337,6 @@ function sqlMatch(cmd: ShellCommand): boolean {
   return DESTRUCTIVE_SQL.test(commandText(cmd));
 }
 
-/** a numeric or symbolic mode that makes files writable by everyone */
 function worldWritable(mode: string): boolean {
   if (/^[0-7]{3,4}$/.test(mode)) return [2, 3, 6, 7].includes(Number(mode.at(-1)));
   return mode.split(',').some((part) => {
@@ -402,7 +375,6 @@ const PUBLISHERS: Record<string, readonly string[][]> = {
   hatch: [['publish']],
 };
 
-/** the branch names that are always treated as a repository's default branch */
 const DEFAULT_BRANCH_NAMES = ['main', 'master'];
 
 function defaultBranches(env: PermissionEnv): string[] {
@@ -412,7 +384,6 @@ function defaultBranches(env: PermissionEnv): string[] {
   return names;
 }
 
-/** a branch name (or `refs/heads/…`) is one of the default branches */
 function isDefaultBranch(name: string | null | undefined, env: PermissionEnv): boolean {
   if (!name) return false;
   const short = name.replace(/^refs\/heads\//, '');
@@ -420,7 +391,6 @@ function isDefaultBranch(name: string | null | undefined, env: PermissionEnv): b
   return defaultBranches(env).some((b) => b.toLowerCase() === short.toLowerCase());
 }
 
-/** a destination with a glob (`refs/heads/*`) that covers a default branch */
 function globCoversDefault(dst: string, env: PermissionEnv): boolean {
   const full = dst.startsWith('refs/') ? dst : `refs/heads/${dst}`;
   if (!full.startsWith('refs/heads/')) return false;
@@ -428,15 +398,11 @@ function globCoversDefault(dst: string, env: PermissionEnv): boolean {
   return defaultBranches(env).some((b) => re.test(`refs/heads/${b}`));
 }
 
-/** options of `git push` that take the next word as their value */
 const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
 
 interface PushShape {
-  /** refspecs after the repository */
   refspecs: string[];
-  /** `--all` / `--branches`: every local branch */
   allBranches: boolean;
-  /** `--tags` with no refspecs pushes tags only */
   tagsOnly: boolean;
   deletes: boolean;
   dryRun: boolean;
@@ -467,15 +433,10 @@ function pushShape(args: readonly string[]): PushShape {
     }
     words.push(a);
   }
-  // `--repo=origin` names the repository, so every word is a refspec
   const refspecs = repoOption ? words : words.slice(1);
   return { refspecs, allBranches, tagsOnly: tags && refspecs.length === 0, deletes, dryRun };
 }
 
-/**
- * The branch a refspec updates on the remote: the part after `:`, else the name itself.
- * `HEAD` / `@` without a destination mean the current branch (`current`, null when unknown).
- */
 function refspecTargetsDefault(spec: string, current: string | null, env: PermissionEnv): boolean {
   const s = spec.replace(/^\+/, '');
   const colon = s.indexOf(':');
@@ -487,7 +448,6 @@ function refspecTargetsDefault(spec: string, current: string | null, env: Permis
   return isDefaultBranch(dst, env);
 }
 
-/** a `git push` that updates a default branch, given the current branch when it is known */
 function pushesToDefault(cmd: ShellCommand, current: string | null, env: PermissionEnv): boolean {
   const g = git(cmd);
   if (!g || g.sub !== 'push') return false;
@@ -499,7 +459,6 @@ function pushesToDefault(cmd: ShellCommand, current: string | null, env: Permiss
   return shape.refspecs.some((r) => refspecTargetsDefault(r, current, env));
 }
 
-/** git global options that point the command at another repository */
 function otherRepository(cmd: ShellCommand): boolean {
   for (const a of cmd.argv.slice(1)) {
     if (a === '-C' || a === '--git-dir' || a === '--work-tree' || a.startsWith('--git-dir=') || a.startsWith('--work-tree=')) return true;
@@ -508,7 +467,6 @@ function otherRepository(cmd: ShellCommand): boolean {
   return false;
 }
 
-/** the branch a `git checkout` / `git switch` moves to; undefined when the command does not switch branches */
 function switchedBranch(cmd: ShellCommand): string | null | undefined {
   const g = git(cmd);
   if (!g || (g.sub !== 'checkout' && g.sub !== 'switch')) return undefined;
@@ -524,17 +482,10 @@ function switchedBranch(cmd: ShellCommand): string | null | undefined {
   if (words.length !== 1) return words.length ? undefined : null;
   const target = words[0]!;
   if (target === '-') return null;
-  // `--track origin/main` creates and checks out the local branch `main`
   if (g.args.includes('-t') || g.args.includes('--track') || g.args.some((a) => a.startsWith('--track='))) return target.replace(/^(refs\/remotes\/)?[^/]+\//, '');
   return target;
 }
 
-/**
- * A push without a destination (`git push`, `git push origin`, `git push origin HEAD`) goes to the
- * current branch. It is known from the environment (`env.currentBranch`, the workspace's checked
- * out branch) or from a `git checkout` / `git switch` earlier in the same call; a `cd` or a git
- * command aimed at another repository makes it unknown, and an unknown branch does not stop.
- */
 function implicitPushToDefault(analysis: ShellAnalysis, env: PermissionEnv): boolean {
   let current: string | null = env.currentBranch ?? null;
   for (const cmd of analysis.commands) {
@@ -553,7 +504,6 @@ function implicitPushToDefault(analysis: ShellAnalysis, env: PermissionEnv): boo
   return false;
 }
 
-/** options of `gh` (and `glab`) that take the next word as their value */
 const GH_VALUE_OPTS = new Set([
   '-R',
   '--repo',
@@ -579,7 +529,6 @@ const GH_VALUE_OPTS = new Set([
 const MERGE_MUTATION = /\b(mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/;
 const MERGE_PATH = /(^|\/)repos\/[^/\s]+\/[^/\s]+\/(pulls\/[^/\s]+\/merge|merges)\/?(\?.*)?$/i;
 
-/** the HTTP method of a `gh api` call: `-X`, else POST when fields are sent, else GET */
 function ghApiMethod(args: readonly string[]): string {
   let fields = false;
   for (let i = 0; i < args.length; i += 1) {
@@ -592,7 +541,6 @@ function ghApiMethod(args: readonly string[]): string {
   return fields ? 'POST' : 'GET';
 }
 
-/** the HTTP method of a `curl` call: `-X`, else POST when data is sent, else GET */
 function curlMethod(args: readonly string[]): string {
   let data = false;
   for (let i = 0; i < args.length; i += 1) {
@@ -842,7 +790,6 @@ export const STOP_RULES: readonly StopRule[] = [
   },
 ];
 
-/** program names tried when a command's program cannot be known (`$X -rf /`, `$(echo git) push -f`) */
 const DYNAMIC_CANDIDATES = ['rm', 'git', 'gh', 'chmod', 'kubectl', 'terraform', 'npm', 'psql', 'sh', 'prisma'];
 
 function ruleMatches(rule: StopRule, cmd: ShellCommand, env: PermissionEnv): boolean {
@@ -856,12 +803,6 @@ export const MAX_STOP_PATTERN = 300;
 export const MAX_STOP_LABEL = 120;
 const PROGRAM_WORD = /^[A-Za-z0-9._+-]+$/;
 
-/**
- * Validate an admin's stop pattern: a program name, then words that must appear in this order
- * among its arguments (other words may come between), `*` matching any text inside a word and
- * `NAME=value` matching a variable of the command (`NODE_ENV=prod*`). Examples:
- * `docker system prune`, `gh repo delete`, `aws s3 rm --recursive`, `npm run deploy:*`.
- */
 export function parseStopPattern(pattern: string): { ok: true; words: string[] } | { ok: false; reason: string } {
   const text = pattern.trim();
   if (!text) return { ok: false, reason: 'Enter a command, e.g. "docker system prune".' };
@@ -919,7 +860,6 @@ function compileCustom(pattern: string): ((cmd: ShellCommand) => boolean) | null
   return fn;
 }
 
-/** Tools that run a shell command, by name; `command` is a string or an argv array (Codex). */
 const SHELL_TOOLS = /^(bash|shell|exec_command|local_shell|run_shell_command|terminal|run_terminal_cmd)$/i;
 
 function str(v: unknown): string {
@@ -930,7 +870,6 @@ function quote(a: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`;
 }
 
-/** the shell command of a call, or null when the tool does not run one */
 export function shellCommandOf(call: PermissionToolCall): string | null {
   if (!call.tool || !SHELL_TOOLS.test(call.tool)) return null;
   const input = call.input && typeof call.input === 'object' && !Array.isArray(call.input) ? (call.input as Record<string, unknown>) : {};
@@ -947,7 +886,6 @@ function ref(rule: StopRule): StopRuleRef {
   return { id: rule.id, label: rule.label, description: rule.description, builtin: true };
 }
 
-/** The first stop rule (built-in first, then custom) the call matches, or null. */
 export function matchStopRule(call: PermissionToolCall, env: PermissionEnv, custom: readonly CustomStopRuleSpec[] = []): StopRuleRef | null {
   if (call.kind !== 'tool' || !call.tool) return null;
   const command = shellCommandOf(call);
@@ -967,7 +905,6 @@ export function matchStopRule(call: PermissionToolCall, env: PermissionEnv, cust
   return null;
 }
 
-/** The built-in rules as the lists show them. */
 export function builtinStopRuleInfos(): StopRuleInfo[] {
   return STOP_RULES.map((r) => ({ id: r.id, label: r.label, description: r.description, builtin: true, examples: [...r.examples] }));
 }

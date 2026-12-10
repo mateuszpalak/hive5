@@ -4,11 +4,6 @@ export class LineTooLongError extends Error {
   override name = 'LineTooLongError';
 }
 
-/**
- * Splits a byte stream into NDJSON lines. Incomplete lines are kept until the next chunk; a line
- * longer than `maxLineBytes` throws (the connection must then be closed; the stream can not be
- * resynchronised reliably).
- */
 export class NdjsonDecoder {
   readonly #max: number;
   #parts: Buffer[] = [];
@@ -18,7 +13,6 @@ export class NdjsonDecoder {
     this.#max = maxLineBytes;
   }
 
-  /** Feed a chunk; returns the complete, non-empty lines it finished. */
   push(chunk: Buffer | string): string[] {
     const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
     const lines: string[] = [];
@@ -43,19 +37,16 @@ export class NdjsonDecoder {
       throw new LineTooLongError(`NDJSON line exceeds ${this.#max} bytes`);
     }
     if (piece.length) {
-      // copy: the caller may reuse the chunk buffer
       this.#parts.push(Buffer.from(piece));
       this.#size += piece.length;
     }
   }
 
-  /** bytes of the pending incomplete line */
   get pending(): number {
     return this.#size;
   }
 }
 
-/** Serialize one message as an NDJSON line. */
 export function encodeLine(message: unknown): string {
   return `${JSON.stringify(message)}\n`;
 }

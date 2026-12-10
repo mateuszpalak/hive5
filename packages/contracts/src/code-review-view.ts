@@ -1,23 +1,13 @@
 import type { AuthorModel, ReviewerChoice } from './code-review.ts';
 import { mergeReviews, parseFindings, REVIEW_SEVERITIES, type MergedFinding, type MergedReview, type ReviewerResult, type ReviewSeverity } from './code-review-merge.ts';
 
-/**
- * PLQ-542 (D52, D28): one shape for showing a code review with its models, whatever produced it:
- * a multi-model workflow step (merged findings), a single reviewer step or one agent run (chat,
- * automation). Pure; reads untrusted agent output defensively (agent output is data).
- */
-
-/** A reviewer as the UI shows it. */
 export interface ReviewerView {
-  /** 0-based position in the step's reviewer list */
   index: number;
   provider: string;
   model: string | null;
   status: ReviewerResult['status'];
   agentRunId: string | null;
-  /** how many findings it reported (before merging) */
   findings: number;
-  /** how its model was chosen ("different from the author" notices) */
   choice: ReviewerChoice | null;
   error: string | null;
 }
@@ -25,18 +15,14 @@ export interface ReviewerView {
 export interface ReviewView {
   verdict: 'approve' | 'request_changes' | null;
   securityRisk: boolean;
-  /** ranked: severity first, then the number of models (D52) */
   findings: MergedFinding[];
   reviewers: ReviewerView[];
-  /** the models that wrote the code under review (empty: unknown) */
   authors: AuthorModel[];
-  /** multi-model reviews only: how unclear pairs were matched */
   judge: MergedReview['judge'] | null;
 }
 
 const SEVERITY_ORDER: Record<ReviewSeverity, number> = Object.fromEntries(REVIEW_SEVERITIES.map((s, i) => [s, i])) as Record<ReviewSeverity, number>;
 
-/** D52 ranking: severity first, then the number of models that found it (stable otherwise). */
 export function rankFindings<T extends Pick<MergedFinding, 'severity' | 'models'>>(findings: readonly T[]): T[] {
   return findings
     .map((f, i) => ({ f, i }))
@@ -44,14 +30,12 @@ export function rankFindings<T extends Pick<MergedFinding, 'severity' | 'models'
     .map((x) => x.f);
 }
 
-/** How many findings of each severity. */
 export function severityCounts(findings: readonly Pick<MergedFinding, 'severity'>[]): Record<ReviewSeverity, number> {
   const out = Object.fromEntries(REVIEW_SEVERITIES.map((s) => [s, 0])) as Record<ReviewSeverity, number>;
   for (const f of findings) out[f.severity] += 1;
   return out;
 }
 
-/** The last ```json block of an answer (the reviewer's verdict and findings), else a trailing `{…}`. */
 export function lastJsonBlock(text: string): Record<string, unknown> | null {
   const asObject = (raw: string): Record<string, unknown> | null => {
     try {
@@ -97,7 +81,6 @@ function choiceOf(raw: unknown): ReviewerChoice | null {
 
 const STATUSES: readonly ReviewerResult['status'][] = ['succeeded', 'blocked', 'failed', 'skipped'];
 
-/** Merged findings as stored in a step output (server-made, still checked: it passed through JSON). */
 function mergedFindingsOf(raw: unknown): MergedFinding[] {
   if (!Array.isArray(raw)) return [];
   const out: MergedFinding[] = [];
@@ -120,7 +103,6 @@ function mergedFindingsOf(raw: unknown): MergedFinding[] {
   return out;
 }
 
-/** One reviewer's own answer as a view (its findings ranked; one model each). */
 function singleView(input: { provider: string; model: string | null; agentRunId: string | null; fields: Record<string, unknown>; choice: ReviewerChoice | null; authors: AuthorModel[] }): ReviewView {
   const findings = parseFindings(input.fields['findings']);
   const result: ReviewerResult = {
@@ -143,11 +125,6 @@ function singleView(input: { provider: string; model: string | null; agentRunId:
   };
 }
 
-/**
- * The review in a workflow agent step's output, or null when the step is no review: a multi-model
- * review (PLQ-541: `findings` + `reviewers`) or a single reviewer (PLQ-540: `reviewer`, or a
- * `findings` list in its JSON block).
- */
 export function reviewViewOfStepOutput(output: Record<string, unknown> | null | undefined): ReviewView | null {
   if (!output) return null;
   if (Array.isArray(output['reviewers']) && Array.isArray(output['findings'])) {
@@ -182,10 +159,6 @@ export function reviewViewOfStepOutput(output: Record<string, unknown> | null | 
   });
 }
 
-/**
- * The review one agent run produced (chat, automation, a reviewer child run), or null when the run
- * is no review: it has a reviewer choice (D52) or its answer ends with a `findings` list.
- */
 export function reviewViewOfRun(run: { id: string; provider: string; model: string | null; context: object | null | undefined; result: string | null }): ReviewView | null {
   const ctx = (run.context ?? {}) as Record<string, unknown>;
   const choice = choiceOf(ctx['reviewer']);
@@ -194,7 +167,6 @@ export function reviewViewOfRun(run: { id: string; provider: string; model: stri
   return singleView({ provider: run.provider, model: run.model, agentRunId: run.id, fields, choice, authors: authorsOf(ctx['authorModels']) });
 }
 
-/** A short line of a run's review (chat cards): which models and how many findings. */
 export interface RunReviewLine {
   provider: string;
   model: string | null;
@@ -205,7 +177,6 @@ export interface RunReviewLine {
   findings: number;
   blockers: number;
   majors: number;
-  /** a reviewer of a multi-model workflow step: the merged findings live on that run */
   workflowRunId: string | null;
 }
 

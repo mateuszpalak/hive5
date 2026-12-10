@@ -1,17 +1,10 @@
 import { reviewerModelLabel, type AuthorModel, type ReviewerChoice } from './code-review.ts';
 
-/**
- * PLQ-541 (D52): several reviewers, structured findings, one merged list. Pure: the server starts
- * the reviewer runs and asks the judge; this file parses, compares, merges, ranks and renders.
- */
-
-/** Most severe first. */
 export const REVIEW_SEVERITIES = ['blocker', 'major', 'minor', 'nit', 'question'] as const;
 export type ReviewSeverity = (typeof REVIEW_SEVERITIES)[number];
 
 const SEVERITY_RANK: Record<ReviewSeverity, number> = { blocker: 5, major: 4, minor: 3, nit: 2, question: 1 };
 
-/** One remark of one reviewer (the `findings` array of its JSON block). */
 export interface ReviewFinding {
   severity: ReviewSeverity;
   file: string | null;
@@ -22,9 +15,7 @@ export interface ReviewFinding {
   suggestion: string | null;
 }
 
-/** A reviewer of a multi-model review and what it returned. */
 export interface ReviewerResult {
-  /** 0-based position in the step's reviewer list */
   index: number;
   provider: string;
   model: string | null;
@@ -35,15 +26,12 @@ export interface ReviewerResult {
   blockers?: number;
   majors?: number;
   findings: ReviewFinding[];
-  /** how the model was chosen */
   reviewer?: ReviewerChoice;
   error?: string;
 }
 
-/** A merged remark: one row per issue, with every reviewer that reported it. */
 export interface MergedFinding extends ReviewFinding {
   foundBy: { reviewer: number; provider: string; model: string | null; severity: ReviewSeverity; title: string }[];
-  /** number of distinct reviewers that reported it */
   models: number;
 }
 
@@ -53,7 +41,6 @@ export interface MergedReview {
   blockers: number;
   majors: number;
   findings: MergedFinding[];
-  /** `used`: the judge decided the unclear pairs; `unavailable`: the heuristic alone; `not_needed` */
   judge: 'used' | 'unavailable' | 'not_needed';
 }
 
@@ -64,7 +51,6 @@ const lineOf = (v: unknown): number | null => {
   return Number.isInteger(n) && n > 0 && n < 10_000_000 ? n : null;
 };
 
-/** `[Blocker]`, `MAJOR`, `nitpick` … → a severity (unknown → minor). */
 export function normalizeSeverity(v: unknown): ReviewSeverity {
   const s = text(v, 40)
     .toLowerCase()
@@ -76,7 +62,6 @@ export function normalizeSeverity(v: unknown): ReviewSeverity {
   return 'minor';
 }
 
-/** Reviewer output is untrusted text: keep what is well formed, drop the rest (at most 100). */
 export function parseFindings(raw: unknown): ReviewFinding[] {
   if (!Array.isArray(raw)) return [];
   const out: ReviewFinding[] = [];
@@ -119,7 +104,6 @@ function words(title: string): Set<string> {
   );
 }
 
-/** Jaccard similarity of two titles' words (0 … 1). */
 export function titleSimilarity(a: string, b: string): number {
   const x = words(a);
   const y = words(b);
@@ -129,7 +113,6 @@ export function titleSimilarity(a: string, b: string): number {
   return both / (x.size + y.size - both);
 }
 
-/** Lines within 3 of each other (null: a finding without lines). */
 function linesNear(a: ReviewFinding, b: ReviewFinding): boolean | null {
   if (a.lineStart === null || b.lineStart === null) return null;
   const aEnd = a.lineEnd ?? a.lineStart;
@@ -139,11 +122,6 @@ function linesNear(a: ReviewFinding, b: ReviewFinding): boolean | null {
 
 export type FindingPairVerdict = 'same' | 'different' | 'ambiguous';
 
-/**
- * Are two findings of different reviewers the same issue? Same file, lines within 3 and similar
- * titles: same. Different files: different. Near lines with other words, or similar words far
- * apart: ambiguous (for the judge).
- */
 export function compareFindings(a: ReviewFinding, b: ReviewFinding): FindingPairVerdict {
   const fa = normFile(a.file);
   const fb = normFile(b.file);
@@ -156,7 +134,6 @@ export function compareFindings(a: ReviewFinding, b: ReviewFinding): FindingPair
   return j >= 0.6 ? 'same' : j >= 0.3 ? 'ambiguous' : 'different';
 }
 
-/** The heuristic's answer for an ambiguous pair when no judge decides it. */
 export function heuristicSame(a: ReviewFinding, b: ReviewFinding): boolean {
   return linesNear(a, b) === true && titleSimilarity(a.title, b.title) >= 0.2;
 }
@@ -173,7 +150,6 @@ export interface FindingPair {
 
 export const findingPairKey = (a: FindingRef, b: FindingRef): string => `${a.reviewer}:${a.finding}|${b.reviewer}:${b.finding}`;
 
-/** Pairs of findings (of different reviewers) the heuristic cannot decide; at most `limit`. */
 export function ambiguousPairs(reviewers: ReviewerResult[], limit = 40): FindingPair[] {
   const out: FindingPair[] = [];
   const done = reviewers.filter((r) => r.status === 'succeeded');
@@ -194,13 +170,6 @@ export function ambiguousPairs(reviewers: ReviewerResult[], limit = 40): Finding
   return out;
 }
 
-/**
- * D52: one list from several reviews. Findings of different reviewers are grouped when the
- * heuristic says `same`, or, for an ambiguous pair, when `judged` says so (a pair the judge did
- * not decide falls back to the heuristic). Ranked by severity first, then by the number of models.
- * The verdict asks for changes when any reviewer reported a blocker or major; a security risk from
- * any reviewer counts.
- */
 export function mergeReviews(reviewers: ReviewerResult[], judged?: ReadonlyMap<string, boolean>, judge: MergedReview['judge'] = 'not_needed'): MergedReview {
   const done = reviewers.filter((r) => r.status === 'succeeded');
   const nodes: { r: ReviewerResult; f: ReviewFinding; ref: FindingRef }[] = [];
@@ -255,7 +224,6 @@ export function mergeReviews(reviewers: ReviewerResult[], judged?: ReadonlyMap<s
   };
 }
 
-/** The merged review as Markdown (posted to the PR), ending with the usual JSON block. */
 export function renderMergedReview(merged: MergedReview, reviewers: ReviewerResult[], authors: AuthorModel[], names: Record<string, string> = {}): string {
   const label = (p: string, m: string | null) => reviewerModelLabel(p, m, names);
   const done = reviewers.filter((r) => r.status === 'succeeded');
@@ -278,7 +246,6 @@ export function renderMergedReview(merged: MergedReview, reviewers: ReviewerResu
   return out.join('\n');
 }
 
-/** What every reviewer of a multi-model review is told (appended to the step instruction). */
 export function multiReviewerInstructions(index: number, total: number): string {
   return [
     `You are reviewer ${index + 1} of ${total}; other models review the same change independently and Hive5 merges the reviews.`,
@@ -288,7 +255,6 @@ export function multiReviewerInstructions(index: number, total: number): string 
   ].join('\n');
 }
 
-/** The judge's prompt for unclear pairs (one call for all of them). */
 export function judgePrompt(pairs: FindingPair[], reviewers: ReviewerResult[]): { system: string; prompt: string } {
   const get = (ref: FindingRef) => reviewers.find((r) => r.index === ref.reviewer)?.findings[ref.finding];
   const describe = (f: ReviewFinding | undefined) => (f ? `${f.file ?? '?'}:${f.lineStart ?? '?'}-${f.lineEnd ?? '?'} [${f.severity}] ${f.title}: ${f.body.slice(0, 400)}` : '?');
@@ -299,7 +265,6 @@ export function judgePrompt(pairs: FindingPair[], reviewers: ReviewerResult[]): 
   };
 }
 
-/** The judge's answer → pair key → same; null when it is not the expected JSON. */
 export function parseJudgeAnswer(answer: string, pairs: FindingPair[]): Map<string, boolean> | null {
   const match = answer.match(/\{[\s\S]*\}/);
   if (!match) return null;

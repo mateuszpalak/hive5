@@ -31,16 +31,6 @@ import type {
   ServerHelloResult,
 } from './protocol.ts';
 
-/**
- * PLQ-424: zod schemas of every frame the daemon sends. The source of truth is the Rust side
- * (`crates/hive5-core/src/protocol.rs` → `crates/hive5-core/schema/hive5-core.schema.json`);
- * `schema.test.ts` checks these schemas against that file and against the sample frames it ships.
- *
- * Objects are loose (unknown keys pass through) so an additive change on the daemon side never
- * breaks an older client; unknown notification methods, event types and agent event types are
- * reported as `unknown` and ignored by the client.
- */
-
 const str = z.string();
 const nullableStr = z.string().nullable();
 const count = z.number().int().nonnegative();
@@ -76,7 +66,6 @@ export const coreApprovalSchema = z.looseObject({
 }) satisfies z.ZodType<CoreApproval>;
 
 const agentInfoSchema = z.looseObject({
-  // PLQ-427: Codex sessions (absent = Claude)
   provider: z.literal('codex').optional(),
   model: nullableStr,
   permissionMode: z.enum(['read_only', 'ask_first', 'full']),
@@ -202,7 +191,6 @@ const isEventType = (t: unknown): t is CoreEventType => typeof t === 'string' &&
 
 export const coreEventEnvelopeSchema = z.looseObject({ seq: count, ts: str, sessionId: str.optional(), type: str, data: z.unknown() });
 
-/** Problems are one short sentence plus the paths zod reported (never the frame contents). */
 function summarize(error: z.ZodError): string {
   const parts = error.issues.slice(0, 3).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`);
   const more = error.issues.length > 3 ? ` (+${error.issues.length - 3})` : '';
@@ -271,7 +259,6 @@ const runnerInfoSchema = z.looseObject({
   connectedAt: nullableStr,
   activeRuns: count,
   projects: z.record(z.string(), z.string()),
-  /** PLQ-455: absent on a daemon before it */
   repos: z.record(z.string(), z.string()).optional(),
 }) satisfies z.ZodType<CoreRunnerInfo>;
 
@@ -288,7 +275,6 @@ const daemonInfoSchema = z.looseObject({
 }) satisfies z.ZodType<CoreDaemonInfo>;
 
 const flavorSchema = z.enum(['core', 'legacy']);
-/** a daemon older than PLQ-543 sends only `herdrSession`; the result always has `workspace` */
 const localSessionSchema = z
   .looseObject({
     id: str,
@@ -327,11 +313,6 @@ const okResult = z.looseObject({ ok: z.literal(true) });
 const runnerResult = z.looseObject({ runner: runnerInfoSchema });
 const herdrResult = z.looseObject({ herdr: herdrStatusSchema });
 
-/**
- * Result schema per method. `session.read` events are checked as envelopes here (their bodies the
- * same way as live events, by the caller of `parseCoreEvent`), so one event of an unknown type does
- * not fail the whole page.
- */
 export const CORE_RESULT_SCHEMAS = {
   'server.hello': serverHelloResultSchema,
   'server.status': daemonInfoSchema,
@@ -380,7 +361,6 @@ export const CORE_RESULT_SCHEMAS = {
   'claude.sessions': z.looseObject({ sessions: z.array(claudeCliSessionSchema) }),
   'claude.read': z.looseObject({ transcript: claudeCliTranscriptSchema }),
   'judge.run': z.looseObject({ text: z.string(), model: z.string().nullable(), truncated: z.boolean(), durationMs: count }),
-  // PLQ-572: fields per `op`; the server checks a device's answer again with `deviceReviewResultSchemas`
   'review.git': z.looseObject({
     head: str.optional(),
     tree: str.optional(),
@@ -406,7 +386,6 @@ export const CORE_RESULT_SCHEMAS = {
 
 const isCoreMethod = (m: string): m is CoreMethod => Object.hasOwn(CORE_RESULT_SCHEMAS, m);
 
-/** Validate a method result. Methods this client does not know pass through unchecked. */
 export function parseCoreResult(method: string, value: unknown): Parsed<unknown> {
   if (!isCoreMethod(method)) return { status: 'ok', value };
   if (method === 'session.read') return parseSessionRead(value);
@@ -442,7 +421,6 @@ export const notificationFrameSchema = z.looseObject({ jsonrpc: z.literal('2.0')
 export type CoreFrame =
   { kind: 'result'; id: JsonRpcId; result: unknown } | { kind: 'error'; id: JsonRpcId | null; error: JsonRpcErrorObject } | { kind: 'notification'; method: string; params: unknown };
 
-/** Classify and check the JSON-RPC envelope of one line the daemon sent (bodies: `parseCore*`). */
 export function parseCoreFrame(value: unknown): Parsed<CoreFrame> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { status: 'invalid', issues: 'not a JSON object' };
   const hasId = 'id' in value && value.id !== null && value.id !== undefined;

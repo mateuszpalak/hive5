@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createOrcaHandoffBodySchema, linearIssueOfTask, orcaHandoffPrompt, taskKeyPrefix, untrustedCommentMetadata } from './orca-handoff.ts';
 
-/** PLQ-546 (D54): the pure parts of "Open in Orca". */
 describe('orca handoff', () => {
   it('finds the Linear issue of a synced task or of a Linear link, never anything else', () => {
     const base = { source: { kind: 'hive' as const }, context: {}, links: [] };

@@ -8,7 +8,6 @@ import { AppServerPeer, asRec, redact, type PeerHandlers } from './rpc.ts';
 const CLIENT_INFO = { name: 'hive5', title: 'Hive5', version: '0.1.0' };
 const PROBE_TIMEOUT_MS = 20_000;
 
-/** A short-lived `codex app-server` bound to the user's CODEX_HOME (status, limits, login). */
 export async function openPeer(bin: string, ctx: ProviderUserContext, handlers: PeerHandlers = {}): Promise<AppServerPeer> {
   await mkdir(ctx.configDir, { recursive: true, mode: 0o700 });
   const peer = new AppServerPeer({ bin, args: appServerArgs(), cwd: ctx.configDir, env: codexEnv(ctx.configDir) }, handlers);
@@ -33,7 +32,6 @@ export async function withPeer<T>(bin: string, ctx: ProviderUserContext, fn: (pe
 
 const PLAN_LABEL: Record<string, string> = { free: 'Free', go: 'Go', plus: 'Plus', pro: 'Pro', team: 'Team', business: 'Business', enterprise: 'Enterprise', edu: 'Edu' };
 
-/** `account/read` → Hive5 account status (which login Codex uses). */
 export function accountStatus(result: unknown, now = new Date().toISOString()): ProviderAccountStatus {
   const account = asRec(result)['account'];
   if (account === null || account === undefined) return { provider: 'codex', connected: false, error: 'Not logged in to Codex: connect the account.', checkedAt: now };
@@ -79,7 +77,6 @@ export async function readLimits(bin: string, ctx: ProviderUserContext, prev: Pr
   });
 }
 
-/** Small per-user cache with a TTL (status / limits reads spawn a process). */
 export class TtlCache<T> {
   readonly #ttlMs: number;
   readonly #now: () => number;
@@ -92,7 +89,6 @@ export class TtlCache<T> {
     const e = this.#items.get(key);
     return e && this.#now() - e.at < this.#ttlMs ? e.value : null;
   }
-  /** the last value regardless of age */
   last(key: string): T | null {
     return this.#items.get(key)?.value ?? null;
   }

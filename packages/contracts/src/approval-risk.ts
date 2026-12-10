@@ -1,10 +1,3 @@
-/**
- * Risk traits of an agent approval (tool call in `ask_first` mode or `request_approval`), shown as
- * chips on the approval card. Derived from the tool name and its arguments with a small, readable
- * rule set (agents/README.md "Risk traits"), a hint for the person deciding, never a permission
- * check. High risk (production / irreversible, or two traits at once) asks for press-and-hold.
- */
-
 export type ApprovalRiskTrait = 'production' | 'irreversible' | 'external' | 'cost' | 'personal_data';
 export type ApprovalRiskLevel = 'low' | 'medium' | 'high';
 
@@ -13,7 +6,6 @@ export interface ApprovalRisk {
   traits: ApprovalRiskTrait[];
 }
 
-/** chip labels, in display order */
 export const APPROVAL_RISK_LABEL: Record<ApprovalRiskTrait, string> = {
   production: 'production',
   irreversible: 'irreversible',
@@ -22,7 +14,6 @@ export const APPROVAL_RISK_LABEL: Record<ApprovalRiskTrait, string> = {
   personal_data: 'personal data',
 };
 
-/** one-sentence explanation of each chip (tooltip / screen readers) */
 export const APPROVAL_RISK_HINT: Record<ApprovalRiskTrait, string> = {
   production: 'Touches the production environment or a deployment.',
   irreversible: 'This operation cannot easily be undone (deletion, history rewrite).',
@@ -41,7 +32,6 @@ export interface ApprovalRiskInput {
   detail?: string;
 }
 
-/** shell commands (Bash): matched against the command text */
 const SHELL: Record<ApprovalRiskTrait, RegExp> = {
   production:
     /\b(prod|production|produkcj\w*)\b|--prod\b|\bdeploy\b|\bkubectl\s+(apply|delete|rollout|scale|set)\b|\bhelm\s+(install|upgrade|uninstall)\b|\bterraform\s+(apply|destroy)\b|\b(fly|vercel|netlify|railway)\s+deploy\b|\bgit\s+push\b[^\n;&|]*\b(main|master|release)\b/i,
@@ -52,11 +42,9 @@ const SHELL: Record<ApprovalRiskTrait, RegExp> = {
   personal_data: /$^/,
 };
 
-/** files the agent writes or edits (Write / Edit / MultiEdit / NotebookEdit): matched against the path */
 const PATH_PRODUCTION = /(^|\/)(\.env(\.[\w-]+)?|prod(uction)?[\w.-]*|deploy[\w.-]*|infra|terraform|k8s|helm|charts)(\/|$)|(^|\/)\.github\/workflows\/|docker-compose\.prod|\.tf$/i;
 const PATH_SECRETS = /(^|\/)(\.env(\.[\w-]+)?|secrets?[\w.-]*|credentials[\w.-]*|id_rsa[\w.]*)$/i;
 
-/** other tools (Hive5, apps, MCP integrations): matched against the tool's own name */
 const TOOL_NAME: Record<ApprovalRiskTrait, RegExp> = {
   production: /(deploy|release|prod|rollout|publish_site)/i,
   irreversible: /(delete|remove|destroy|drop|purge|wipe|revoke|merge|force|archive|close_issue|truncate)/i,
@@ -65,7 +53,6 @@ const TOOL_NAME: Record<ApprovalRiskTrait, RegExp> = {
   personal_data: /(contact|customer|crm|person|people|employee|user_data|profile)/i,
 };
 
-/** request_approval and free text: matched against title + detail (Polish and English) */
 const TEXT: Record<ApprovalRiskTrait, RegExp> = {
   production: /\b(produkcj\w*|wdro\w*|deploy\w*|release|production|prod)\b/i,
   irreversible: /\b(usu[nń]\w*|skasuj\w*|nieodwracaln\w*|nadpisz\w*|delete|drop|destroy|force[- ]push|irreversible)\b/i,
@@ -74,13 +61,7 @@ const TEXT: Record<ApprovalRiskTrait, RegExp> = {
   personal_data: /\b(dane osobowe|danych osobowych|pesel|rodo|gdpr|pii|personal data)\b/i,
 };
 
-/** personal data in the arguments, whatever the tool (e-mail, Polish phone/PESEL, IBAN) */
-const PII = [
-  /[\w.+-]+@[\w-]+\.[\w.-]+/,
-  /(?<!\d)\d{11}(?!\d)/, // PESEL
-  /(?<![\d+])(\+48[\s-]?)?\d{3}[\s-]\d{3}[\s-]\d{3}(?!\d)/, // phone
-  /\b[A-Z]{2}\d{2}(?:\s?\d{4}){4,7}\b/, // IBAN
-];
+const PII = [/[\w.+-]+@[\w-]+\.[\w.-]+/, /(?<!\d)\d{11}(?!\d)/, /(?<![\d+])(\+48[\s-]?)?\d{3}[\s-]\d{3}[\s-]\d{3}(?!\d)/, /\b[A-Z]{2}\d{2}(?:\s?\d{4}){4,7}\b/];
 
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const WEB_TOOLS = new Set(['WebFetch', 'WebSearch']);
@@ -101,13 +82,11 @@ function flatten(v: unknown, depth = 0): string {
   return '';
 }
 
-/** `mcp__server__tool_name` → `tool_name` (and the server, e.g. `github`) */
 function splitMcp(tool: string): { server: string | null; name: string } {
   const m = /^mcp__(.+?)__(.+)$/.exec(tool);
   return m ? { server: m[1]!, name: m[2]! } : { server: null, name: tool };
 }
 
-/** The risk chips of an approval (see the rule tables above). */
 export function approvalRisk(a: ApprovalRiskInput): ApprovalRisk {
   const traits = new Set<ApprovalRiskTrait>();
   const rec = (a.input && typeof a.input === 'object' ? a.input : {}) as Record<string, unknown>;
@@ -122,18 +101,15 @@ export function approvalRisk(a: ApprovalRiskInput): ApprovalRisk {
   } else if (WRITE_TOOLS.has(a.tool)) {
     const path = str(rec['file_path']) || str(rec['notebook_path']);
     if (PATH_PRODUCTION.test(path)) traits.add('production');
-    // a new secrets file overwrites the old one; there is no undo outside git
     if (PATH_SECRETS.test(path) && a.tool === 'Write') traits.add('irreversible');
   } else if (WEB_TOOLS.has(a.tool)) {
     traits.add('external');
   } else {
     const { server, name } = splitMcp(a.tool);
     for (const t of ORDER) if (TOOL_NAME[t].test(name)) traits.add(t);
-    // integrations (GitHub, Linear, Sentry, apps) live outside Hive5: writing there leaves the company
     if (server && server !== 'hive' && !/^(get|list|search|read|fetch|find|query)_?/i.test(name)) traits.add('external');
   }
 
-  // request_approval carries its data in the text (e.g. the e-mail it wants to send)
   const scanned = a.kind === 'request' ? `${args}\n${a.title ?? ''}\n${(a.detail ?? '').slice(0, 20_000)}` : args;
   if (PII.some((re) => re.test(scanned))) traits.add('personal_data');
 
@@ -142,7 +118,6 @@ export function approvalRisk(a: ApprovalRiskInput): ApprovalRisk {
   return { level, traits: list };
 }
 
-/** compact form for string maps (dashboard decision `ref`): `production,external` */
 export function riskToRef(r: ApprovalRisk): { riskLevel: ApprovalRiskLevel; riskTraits: string } {
   return { riskLevel: r.level, riskTraits: r.traits.join(',') };
 }

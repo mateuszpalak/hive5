@@ -6,8 +6,6 @@ import { FakeCore } from './fake.ts';
 import { NdjsonDecoder } from './ndjson.ts';
 import type { CoreEvent } from './protocol.ts';
 
-/** PLQ-424: the client validates every frame and never lets a malformed one reach its callers. */
-
 const cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const f of cleanup.splice(0).reverse()) await f();
@@ -53,7 +51,6 @@ function hello(extra: Record<string, unknown> = {}) {
   };
 }
 
-/** A daemon double that answers with whatever the test scripts, including garbage. */
 class ScriptedCore {
   readonly #server: Duplex;
   readonly #client: Duplex;

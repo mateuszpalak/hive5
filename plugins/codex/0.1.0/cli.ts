@@ -2,17 +2,8 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
-/**
- * Variables that would make Codex authenticate with something other than the account stored in
- * the user's CODEX_HOME (an API key of the server, another login). Stripped from every child.
- */
 export const AUTH_OVERRIDE_ENV = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_ORG_ID', 'OPENAI_PROJECT_ID', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'AZURE_OPENAI_API_KEY'] as const;
 
-/**
- * The child environment is built from an ALLOWLIST (clean env, docs/HIVE-CORE.md §9.2): the
- * server's own variables (DATABASE_URL, SESSION_SECRET, HIVE_* …) never reach Codex or the
- * commands an agent runs.
- */
 export const ENV_ALLOWLIST = new Set([
   'PATH',
   'HOME',
@@ -63,11 +54,6 @@ const FORBIDDEN_EXTRA = new Set([
 
 const allowed = (k: string) => ENV_ALLOWLIST.has(k) || k.startsWith('LC_');
 
-/**
- * Environment of a `codex` child bound to one Hive5 user: allowlisted variables, the user's own
- * CODEX_HOME (their login and thread history), and `extra` (e.g. GH_TOKEN of the workspace) minus
- * authentication overrides and server secrets.
- */
 export function codexEnv(codexHome: string, extra: Record<string, string> = {}, base: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) {
@@ -95,7 +81,6 @@ function findOnPath(name: string, pathValue: string): string | null {
   return null;
 }
 
-/** `codex` CLI: $HIVE_CODEX_BIN, then PATH, then the usual install locations. */
 export function resolveCodexBinary(env: NodeJS.ProcessEnv = process.env): string | null {
   const explicit = env['HIVE_CODEX_BIN'];
   if (explicit) return existsSync(explicit) ? explicit : null;
@@ -118,18 +103,12 @@ export function requireCodexBinary(env?: NodeJS.ProcessEnv): string {
   return bin;
 }
 
-/**
- * `codex app-server` arguments. Hive5 decides the tools, so Codex's own extras that would act
- * outside the approval model are switched off (web search, notifications, hooks of the user's
- * config, plugins/apps, sub-agents, browser/computer use).
- */
 export function appServerArgs(): string[] {
   const off = ['hooks', 'plugins', 'apps', 'multi_agent', 'browser_use', 'computer_use', 'image_generation', 'in_app_browser'];
   return [
     'app-server',
     '--listen',
     'stdio://',
-    // every Hive5 user has their own CODEX_HOME: the login must live there, not in a shared OS keyring
     '-c',
     'cli_auth_credentials_store="file"',
     '-c',

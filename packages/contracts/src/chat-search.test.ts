@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { activeOperator, chatSearchFilters, chatSearchParamsSchema, dateSuggestions, dateWindow, freeText, isEmptyChatSearch, parseChatSearch, parseSearchDate } from './chat-search.ts';
 
-const NOW = new Date(2026, 10, 28, 15, 30); // 28 Nov 2026, local time
+const NOW = new Date(2026, 10, 28, 15, 30);
 
 describe('parseChatSearch', () => {
   it('splits operators, phrases, exclusions and words', () => {

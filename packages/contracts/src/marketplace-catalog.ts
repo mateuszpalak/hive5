@@ -1,10 +1,6 @@
 import type { Installation } from './domain.ts';
 import type { MarketplaceKindV3 } from './channel-templates.ts';
 
-// Catalog views of /api/marketplace as the web reads them (the marketplace module, and the agents
-// module's "New agent" gallery). Mirrors apps/server/src/modules/marketplace/types.ts.
-
-/** Kinds the marketplace handles: the contract kinds + v3 `channel-template` (PLAN §15.1 p.10). */
 export type CatalogKind = MarketplaceKindV3;
 
 export interface InstallationView extends Omit<Installation, 'kind'> {
