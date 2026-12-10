@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, renderHook, screen } from '@testing-library/react';
-import { onboardingFactSource, paletteSources, provided, registerModuleContributions } from './provides';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
+import { onboardingFactModule, onboardingFactSource, paletteSourceModule, paletteSources, provided, providerOf, registerModuleContributions } from './provides';
+import { orgModules } from './org-modules';
+import { setApiOrg } from './api';
 import { HandoffButton, RunnerField, useAgentList, useRunnerDeviceList, useServerAgents } from '@/app/module-provided';
 
 /**
@@ -11,6 +13,7 @@ import { HandoffButton, RunnerField, useAgentList, useRunnerDeviceList, useServe
 afterEach(() => {
   cleanup();
   registerModuleContributions([]);
+  orgModules.reset();
 });
 
 describe('module contributions', () => {
@@ -66,5 +69,41 @@ describe('module contributions', () => {
     expect(paletteSources('search')).toEqual([search]);
     expect(paletteSources('new-message')).toEqual([people]);
     await expect(onboardingFactSource('devices')?.({ orgId: 'o', userId: 'u', admin: false })).resolves.toBe(2);
+  });
+});
+
+describe('contributions of a module switched off in the org (PLQ-639, D86)', () => {
+  it('knows the owner of each contribution and falls back while that module is off', () => {
+    const source = { id: 'team.people', useItems: () => ({ items: [], searching: false }) };
+    registerModuleContributions([
+      {
+        id: 'team',
+        provides: { HandoffButton: () => <button>Hand off</button> },
+        paletteSources: [source],
+        onboardingFacts: { agents: async () => [] },
+      },
+      { id: 'agents', provides: { useAgentList: () => ({ data: [{ id: 'a1', name: 'Ala' }], isLoading: false }) } },
+    ]);
+    expect(providerOf('HandoffButton')).toBe('team');
+    expect(paletteSourceModule(source)).toBe('team');
+    expect(onboardingFactModule('agents')).toBe('team');
+
+    setApiOrg('o1');
+    render(
+      <div data-testid="host">
+        <HandoffButton target={{ kind: 'manual', title: 'x' }} />
+      </div>,
+    );
+    const agents = renderHook(() => useAgentList());
+    expect(screen.getByTestId('host').textContent).toBe('Hand off');
+    expect(agents.result.current.data).toHaveLength(1);
+
+    act(() => orgModules.setOff('o1', ['team', 'agents']));
+    expect(screen.getByTestId('host').innerHTML).toBe('');
+    agents.rerender();
+    expect(agents.result.current).toEqual({ data: undefined, isLoading: false });
+
+    act(() => orgModules.setOff('o1', []));
+    expect(screen.getByTestId('host').textContent).toBe('Hand off');
   });
 });

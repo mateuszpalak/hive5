@@ -86,6 +86,8 @@ export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTy
 export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';
 export { useFeature, useFeatures, useFeatureState, FeatureGate, isFeatureOn, featureKeys } from './lib/features';
+// PLQ-639 (D86): optional modules switched off in the current org
+export { useModuleEnabled, useModulesOff, isModuleOn } from './lib/org-modules';
 export { PublishButton } from './app/PublishDialog';
 export { noticeIsland } from './app/notice-island/store';
 export { ProfileTrigger, type ProfileTriggerProps } from './app/profile/ProfileTrigger';

@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { ChevronRight, Ellipsis, LifeBuoy, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { useSoftKeyboardOpen } from '@/lib/soft-keyboard';
 import { Avatar, Button, CountBadge, cn, usePresence } from '@/ui';
-import { navItems, sectionRoutes } from './modules';
+import { useModulesOff, enabledOnly } from '@/lib/org-modules';
+import { moduleOf, navItems, sectionRoutes } from './modules';
 import { useSession } from './session';
 import { shellMessages } from './messages';
 
@@ -43,6 +44,16 @@ export function withSectionRoutes(items: readonly NavItem[], routes: readonly { 
 }
 
 export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM, SUPPORT_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
+
+/** PLQ-639 (D86): `allNavItems` without the sections of modules switched off in the current org */
+export function useNavItems(): NavItem[] {
+  const off = useModulesOff();
+  return useMemo(() => {
+    if (!off.size) return allNavItems;
+    const on = <T extends object>(items: readonly T[]) => enabledOnly(items, off, (i) => moduleOf(i));
+    return withSectionRoutes([...on(navItems), SETTINGS_NAV_ITEM, SUPPORT_NAV_ITEM], [...on(sectionRoutes), ...CORE_SECTION_ROUTES]);
+  }, [off]);
+}
 
 /** the desktop sidebar's main sections (`placement: 'footer'` items sit at its bottom) */
 export function mainNavItems(items: NavItem[] = allNavItems): NavItem[] {
@@ -190,7 +201,7 @@ export function BottomNav() {
   const keyboard = useSoftKeyboardOpen();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const { user } = useSession();
-  const { primary, more } = splitBottomNav(allNavItems);
+  const { primary, more } = splitBottomNav(useNavItems());
   const moreActive = pathname === `/people/${user.id}` || more.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
   useEffect(() => setOpen(false), [pathname]);
   return (

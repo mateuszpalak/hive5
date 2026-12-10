@@ -3,7 +3,8 @@ import { AtSign, Bot, Layers, MessageSquareDot, MessagesSquare, type LucideIcon 
 import type { SidebarFilter } from '@/module-api';
 import { cn } from '@/ui';
 import { SIDEBAR_FILTERS, useSidebarFilter } from './sidebar-filter';
-import { sidebarCountHooks } from './modules';
+import { useModulesOff } from '@/lib/org-modules';
+import { moduleOf, sidebarCountHooks } from './modules';
 import { lazyRecord } from '@/lib/i18n';
 import { shellMessages } from './messages';
 
@@ -17,9 +18,13 @@ export const sidebarTabId = (f: SidebarFilter) => `sidebar-filter-${f}`;
 /** Sum of every module's per-filter counts. The hook list is fixed at build time, so the call order is stable. */
 function useSidebarCounts(): Partial<Record<SidebarFilter, number>> {
   const total: Partial<Record<SidebarFilter, number>> = {};
+  const off = useModulesOff();
   for (const useCounts of sidebarCountHooks) {
     // eslint-disable-next-line react-hooks/rules-of-hooks -- sidebarCountHooks is a module-level constant, so the hooks run in the same order on every render
-    for (const [f, n] of Object.entries(useCounts()) as [SidebarFilter, number][]) total[f] = (total[f] ?? 0) + n;
+    const counts = useCounts();
+    // PLQ-639 (D86): the hook still runs (stable order), but a module switched off in the org adds nothing
+    if (off.has(moduleOf(useCounts) ?? '')) continue;
+    for (const [f, n] of Object.entries(counts) as [SidebarFilter, number][]) total[f] = (total[f] ?? 0) + n;
   }
   return total;
 }
