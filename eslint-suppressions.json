@@ -237,21 +237,6 @@
       "count": 8
     }
   },
-  "apps/web/src/modules/chat/api.ts": {
-    "hive/api-response-schema": {
-      "count": 48
-    }
-  },
-  "apps/web/src/modules/chat/components/AgentFeedback.tsx": {
-    "hive/api-response-schema": {
-      "count": 2
-    }
-  },
-  "apps/web/src/modules/chat/palette.tsx": {
-    "hive/api-response-schema": {
-      "count": 2
-    }
-  },
   "apps/web/src/modules/dashboard/AskAgentWidget.tsx": {
     "hive/api-response-schema": {
       "count": 3

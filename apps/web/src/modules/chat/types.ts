@@ -1,51 +1,37 @@
-import type { ChatChannelMemberRole, ChatChannelView } from '@hive/contracts';
-import type { Actor, AgentStatusLine, Attachment, Channel, ChatConversationSummary, Id, IsoDate, Mention, Message, Reaction, Reminder, ThreadSubscriptionState, Transcript } from '@hive/contracts';
+import type {
+  ChatAttachmentKind,
+  ChatAttachmentListItem,
+  ChatAttachmentListPage,
+  ChatChannelDetails,
+  ChatChannelMemberInfo,
+  ChatChannelMemberRole,
+  ChatChannelView,
+  ChatConversationList,
+  ChatDirectory,
+  ChatDirectoryAgent,
+  ChatDirectoryUser,
+  ChatReminderList,
+  ChatReminderSummary,
+  ChatTaskBoardsResponse,
+  ChatTaskOptions,
+} from '@hive/contracts';
+import type { Channel, Id, IsoDate, Mention, Message, Reaction, ThreadSubscriptionState, Transcript } from '@hive/contracts';
 
 export type ChannelMemberRole = ChatChannelMemberRole;
 
 export type ChannelSummary = ChatChannelView;
 
-export interface ChannelMemberInfo {
-  kind: 'user' | 'agent';
-  id: Id;
-  name: string;
-  avatarUrl: string | null;
-  role: ChannelMemberRole;
-  joinedAt: IsoDate;
-}
+export type ChannelMemberInfo = ChatChannelMemberInfo;
 
-export interface DirectoryUser {
-  id: Id;
-  name: string;
-  email: string;
-  avatarUrl: string | null;
-  statusEmoji?: string | null;
-  statusText?: string;
-  statusExpiresAt?: IsoDate | null;
-}
+export type DirectoryUser = ChatDirectoryUser;
 
-export interface DirectoryAgent {
-  id: Id;
-  slug: string;
-  name: string;
-  avatar: string | null;
-  role: string;
-  status: string;
-  skills?: string[];
-  statusLine?: AgentStatusLine | null;
-}
+export type DirectoryAgent = ChatDirectoryAgent;
 
-export interface Directory {
-  users: DirectoryUser[];
-  agents: DirectoryAgent[];
-}
+export type Directory = ChatDirectory;
 
 export type ChatMessage = Message & { lastReplyAt?: IsoDate | null; pending?: boolean; failed?: boolean };
 
-export interface ConversationList {
-  main: { unread: number; mentions: number; lastMessageAt: IsoDate | null; lastReadAt: IsoDate | null };
-  conversations: ChatConversationSummary[];
-}
+export type ConversationList = ChatConversationList;
 
 export interface MessagesPage {
   messages: ChatMessage[];
@@ -60,30 +46,13 @@ export interface ThreadData {
 
 export type ReminderListStatus = 'active' | 'due' | 'pending' | 'done' | 'all';
 
-export interface ReminderSummary {
-  due: number;
-  next: IsoDate | null;
-}
+export type ReminderSummary = ChatReminderSummary;
 
-export interface ReminderList {
-  reminders: Reminder[];
-  summary: ReminderSummary;
-}
+export type ReminderList = ChatReminderList;
 
-export interface SharedFile {
-  attachment: Attachment;
-  kind: 'image' | 'media' | 'document' | 'other';
-  messageId: Id;
-  threadId: Id | null;
-  channel: { id: Id; name: string; kind: ChannelSummary['kind'] };
-  author: Actor;
-  postedAt: string;
-}
+export type SharedFile = ChatAttachmentListItem;
 
-export interface SharedFilesPage {
-  attachments: SharedFile[];
-  hasMore: boolean;
-}
+export type SharedFilesPage = ChatAttachmentListPage;
 
 export interface SearchHit {
   message: ChatMessage;
@@ -93,36 +62,16 @@ export interface SearchHit {
   matchedAttachmentIds?: Id[];
 }
 
-export type AttachmentKind = 'image' | 'media' | 'document' | 'other';
+export type AttachmentKind = ChatAttachmentKind;
 
-export interface AttachmentListItem {
-  attachment: Attachment;
-  kind: AttachmentKind;
-  messageId: Id;
-  threadId: Id | null;
-  channel: { id: Id; name: string; kind: Channel['kind'] };
-  author: Actor;
-  postedAt: IsoDate;
-}
+export type AttachmentListItem = ChatAttachmentListItem;
 
-export interface AttachmentListPage {
-  attachments: AttachmentListItem[];
-  hasMore: boolean;
-}
+export type AttachmentListPage = ChatAttachmentListPage;
 
-export interface ChannelDetails {
-  channel: ChannelSummary;
-  canManage: boolean;
-  canWrite: boolean;
-}
+export type ChannelDetails = ChatChannelDetails;
 
-export interface TaskOptions {
-  agents: { id: Id; name: string; slug: string }[];
-  workflows: { id: Id; name: string }[];
-}
+export type TaskOptions = ChatTaskOptions;
 
-export interface TaskBoardsResponse {
-  boards: { id: Id; name: string; isDefault: boolean }[];
-}
+export type TaskBoardsResponse = ChatTaskBoardsResponse;
 
 export type { Mention, Reaction, Transcript };

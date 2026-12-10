@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   agentApprovalsResponseSchema,
   agentDetailResponseSchema,
@@ -10,8 +10,32 @@ import {
   agentRunsResponseSchema,
   agentsResponseSchema,
   authConfigResponseSchema,
+  chatAgentRatingsResponseSchema,
+  chatAttachmentConfigSchema,
+  chatAttachmentLinkSchema,
+  chatAttachmentListPageSchema,
+  chatChannelDetailsSchema,
+  chatChannelMembersResponseSchema,
+  chatChannelResponseSchema,
   chatChannelsResponseSchema,
+  chatConversationListSchema,
+  chatConversationResponseSchema,
+  chatDecisionTokenCreatedSchema,
+  chatDecisionTokensResponseSchema,
+  chatDirectoryResponseSchema,
+  chatMessageResponseSchema,
   chatMessagesPageSchema,
+  chatReactionsResponseSchema,
+  chatReadStateSchema,
+  chatReminderListSchema,
+  chatReminderResponseSchema,
+  chatReminderSummarySchema,
+  chatSearchResponseSchema,
+  chatTaskBoardsResponseSchema,
+  chatTaskOptionsSchema,
+  chatThreadSchema,
+  chatThreadSubscriptionResponseSchema,
+  chatTranscriptResponseSchema,
   handoffsResponseSchema,
   meResponseSchema,
   serverHealthSchema,
@@ -32,10 +56,23 @@ async function get(url: string, token = ala.token): Promise<unknown> {
   return res.json();
 }
 
-async function send(method: 'POST' | 'PUT', url: string, payload: object): Promise<unknown> {
+async function send(method: 'POST' | 'PUT' | 'PATCH', url: string, payload: object): Promise<unknown> {
   const res = await t.app.inject({ method, url, headers: t.bearer(ala.token), payload });
   expect(res.statusCode, `${url}: ${res.body}`).toBeLessThan(300);
   return res.json();
+}
+
+async function upload(channelId: string): Promise<string> {
+  const b = 'hive-contract-boundary';
+  const payload = `--${b}\r\nContent-Disposition: form-data; name="file"; filename="notes.txt"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--${b}--\r\n`;
+  const res = await t.app.inject({
+    method: 'POST',
+    url: `/api/chat/attachments?channelId=${channelId}`,
+    headers: { ...t.bearer(ala.token), 'content-type': `multipart/form-data; boundary=${b}` },
+    payload,
+  });
+  expect(res.statusCode, res.body).toBe(201);
+  return z.object({ attachment: z.object({ id: z.string() }) }).parse(res.json()).attachment.id;
 }
 
 function expectContract(schema: z.ZodType, body: unknown): void {
@@ -45,7 +82,7 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners', 'tasks', 'files'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
   ala = await t.login('ala@contracts.test', 'Ala');
 });
 
@@ -70,6 +107,63 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     const page = await get(`/api/chat/channels/${channelId}/messages`);
     expectContract(chatMessagesPageSchema, page);
     expect(chatMessagesPageSchema.parse(page).messages.length).toBeGreaterThan(0);
+  });
+
+  it('chat channel, thread, conversation and reminder endpoints', async () => {
+    expectContract(chatDirectoryResponseSchema, await get('/api/chat/directory'));
+    const created = await send('POST', '/api/chat/channels', { name: 'contracts', kind: 'public' });
+    expectContract(chatChannelResponseSchema, created);
+    const channelId = chatChannelResponseSchema.parse(created).channel.id;
+    const base = `/api/chat/channels/${channelId}`;
+    expectContract(chatChannelDetailsSchema, await get(base));
+    expectContract(chatChannelResponseSchema, await send('PATCH', base, { topic: 'Contracts' }));
+    expectContract(chatChannelMembersResponseSchema, await get(`${base}/members`));
+    expectContract(chatChannelResponseSchema, await send('PUT', `${base}/notifications`, { level: 'all' }));
+    const fileId = await upload(channelId);
+    const posted = await send('POST', `${base}/messages`, { body: 'Root message', attachmentIds: [fileId] });
+    expectContract(chatMessageResponseSchema, posted);
+    const rootId = chatMessageResponseSchema.parse(posted).message.id;
+    expectContract(chatMessageResponseSchema, await send('POST', `${base}/messages`, { body: 'Reply', threadId: rootId }));
+    expectContract(chatMessageResponseSchema, await get(`/api/chat/messages/${rootId}`));
+    expectContract(chatThreadSchema, await get(`/api/chat/messages/${rootId}/thread`));
+    expectContract(chatTranscriptResponseSchema, await get(`/api/chat/messages/${rootId}/transcript?thread=1`));
+    expectContract(chatReactionsResponseSchema, await send('POST', `/api/chat/messages/${rootId}/reactions`, { emoji: '👍' }));
+    expectContract(chatMessageResponseSchema, await send('PATCH', `/api/chat/messages/${rootId}`, { body: 'Root message, edited' }));
+    expectContract(chatThreadSubscriptionResponseSchema, await send('PUT', `/api/chat/messages/${rootId}/subscription`, { state: 'muted' }));
+    expectContract(chatReadStateSchema, await send('POST', `${base}/read`, {}));
+    const agent = agentResponseSchema.parse(await send('POST', '/api/agents', { name: 'Gospodarz', permissions: 'ask_first' })).agent;
+    const dm = await send('POST', '/api/chat/dms', { members: [{ kind: 'agent', id: agent.id }] });
+    expectContract(chatChannelResponseSchema, dm);
+    const dmBase = `/api/chat/channels/${chatChannelResponseSchema.parse(dm).channel.id}`;
+    const conversation = await send('POST', `${dmBase}/conversations`, { title: 'Side topic' });
+    expectContract(chatConversationResponseSchema, conversation);
+    const conversationId = chatConversationResponseSchema.parse(conversation).conversation.id;
+    expectContract(chatConversationResponseSchema, await send('PATCH', `/api/chat/conversations/${conversationId}`, { title: 'Renamed' }));
+    expectContract(chatConversationListSchema, await get(`${dmBase}/conversations`));
+    expectContract(chatSearchResponseSchema, await get('/api/chat/search?q=Root'));
+    expectContract(chatTaskOptionsSchema, await get('/api/chat/task-options'));
+    expectContract(chatTaskBoardsResponseSchema, await get('/api/chat/task-boards'));
+    expectContract(chatAttachmentConfigSchema, await get('/api/chat/attachments/config'));
+    const files = await get('/api/chat/attachments?limit=5');
+    expectContract(chatAttachmentListPageSchema, files);
+    expect(chatAttachmentListPageSchema.parse(files).attachments).toHaveLength(1);
+    expectContract(chatAttachmentLinkSchema, await send('POST', `/api/chat/attachments/${fileId}/link`, { download: true }));
+    expectContract(chatDecisionTokenCreatedSchema, await send('POST', '/api/chat/decision-tokens', { name: 'ci', channelId }));
+    expectContract(chatDecisionTokensResponseSchema, await get('/api/chat/decision-tokens'));
+    const reminder = await send('POST', '/api/chat/reminders', { target: { kind: 'message', channelId, messageId: rootId, threadId: null }, preset: '1h', timeZone: 'UTC' });
+    expectContract(chatReminderResponseSchema, reminder);
+    const reminderId = chatReminderResponseSchema.parse(reminder).reminder.id;
+    expectContract(
+      chatReminderResponseSchema,
+      await send('POST', '/api/chat/reminders', { target: { kind: 'note' }, note: 'Check the contract', remindAt: new Date(Date.now() + 3_600_000).toISOString() }),
+    );
+    expectContract(chatReminderResponseSchema, await send('POST', `/api/chat/reminders/${reminderId}/snooze`, { preset: '3h', timeZone: 'UTC' }));
+    expectContract(chatReminderResponseSchema, await send('PATCH', `/api/chat/reminders/${reminderId}`, { note: 'Later' }));
+    expectContract(chatReminderListSchema, await get('/api/chat/reminders?status=all'));
+    expectContract(chatReminderSummarySchema, await get('/api/chat/reminders/summary'));
+    expectContract(chatReminderResponseSchema, await send('POST', `/api/chat/reminders/${reminderId}/complete`, {}));
+    expectContract(chatAgentRatingsResponseSchema, await get(`/api/agents/feedback/mine?channelId=${channelId}`));
+    expectContract(chatChannelResponseSchema, await send('POST', `${base}/join`, {}));
   });
 
   it('agents, runs and approvals', async () => {
