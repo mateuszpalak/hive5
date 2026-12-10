@@ -128,11 +128,6 @@
       "registerTailscale": 166
     }
   },
-  "apps/server/src/modules/tasks/linear-bridge.ts": {
-    "functions": {
-      "createLinearBridge": 363
-    }
-  },
   "apps/server/src/modules/workflows/dashboard.ts": {
     "functions": {
       "workflowsDashboard": 121

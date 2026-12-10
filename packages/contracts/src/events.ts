@@ -13,7 +13,7 @@ import type { Installation } from './marketplace.ts';
 import type { KnowledgeDoc, MemoryItem } from './knowledge.ts';
 import type { OrgMember, PresenceStatus, User } from './identity.ts';
 import type { Project, ProjectRepo } from './projects.ts';
-import type { Task } from './tasks.ts';
+import type { Task, TaskUpdateOrigin } from './tasks.ts';
 import type { UserSettings } from './user-settings.ts';
 import type { WorkflowRun, WorkflowStep, WorkflowDefinition } from './workflows.ts';
 import type { ProviderAccountStatus, ProviderLimits } from './providers.ts';
@@ -107,7 +107,7 @@ export interface HiveEventMap {
   'integration.event': IntegrationEventPayload;
 
   'task.created': { task: Task };
-  'task.updated': { task: Task; changes: (keyof Task)[] };
+  'task.updated': { task: Task; changes: (keyof Task)[]; origin?: TaskUpdateOrigin };
   'task.deleted': { taskId: Id; projectId: Id; boardId: Id; orgId: Id };
   'task.comment.created': { taskId: Id; projectId: Id; boardId: Id; comment: TaskComment };
   'task.comment.updated': { taskId: Id; projectId: Id; boardId: Id; comment: TaskComment };

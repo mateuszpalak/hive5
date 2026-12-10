@@ -1,14 +1,13 @@
 import type { Actor, Id, Task } from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { notFound, projectArchived, sm } from '../../../sdk.ts';
-import type { LinearBridge } from '../linear-bridge.ts';
 import type { TasksServiceImpl } from '../service.ts';
 
 type Req = Parameters<ModuleContext['auth']['user']>[0];
 
 export type TaskRoutes = ReturnType<typeof taskRoutes>;
 
-export function taskRoutes(ctx: ModuleContext, service: TasksServiceImpl, linear: LinearBridge) {
+export function taskRoutes(ctx: ModuleContext, service: TasksServiceImpl) {
   const { auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
   const admin = { preHandler: auth.requireOrgRole('admin') };
@@ -41,5 +40,5 @@ export function taskRoutes(ctx: ModuleContext, service: TasksServiceImpl, linear
     return board;
   }
 
-  return { ctx, app: ctx.app, auth, service, linear, member, admin, userActor, taskFor, writableTaskFor, projectFor, boardFor };
+  return { ctx, app: ctx.app, auth, service, member, admin, userActor, taskFor, writableTaskFor, projectFor, boardFor };
 }
