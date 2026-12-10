@@ -153,6 +153,7 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
     expect((await run(dup!)).status).toBe('no_changes');
 
     await runners.online(t.bus, device.id);
+    await t.bus.idle();
     await internals().engine.waitForRun(runId!);
     r = await run(runId!);
     expect(r.status).toBe('succeeded');
@@ -174,6 +175,7 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
     expect(r.repeatCount).toBe(3);
     expect(r.runnerHold).toMatchObject({ state: 'waiting', coalesced: 2 });
     await runners.online(t.bus, device.id);
+    await t.bus.idle();
     await engine.waitForRun(first!);
     expect((await run(first!)).status).toBe('succeeded');
     expect(callsOf(first!)).toHaveLength(1);
@@ -191,6 +193,7 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
     expect(r.runnerHold).toMatchObject({ state: 'blocked', reason: 'timeout' });
     expect(notifications.some((x) => x.users.includes(owner.id) && x.n.link === `/automations/${automation.id}`)).toBe(true);
     await runners.online(t.bus, device.id);
+    await t.bus.idle();
     expect((await run(runId!)).status).toBe('blocked');
     expect(callsOf(runId!)).toHaveLength(0);
   });
