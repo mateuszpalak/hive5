@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Agent, AgentRunEvent, AgentRunHandle, AgentRunResult, AgentsService, Message, RunAgentOptions } from '@hive/contracts';
 import { HttpError } from '../../core/errors.ts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import { loadConfig } from '../../core/config.ts';
+import { chatSettings } from './settings.ts';
 import { batchDelay, batchWindow, buildAgentPrompt, steerText, turnKey } from './agent-runner.ts';
 import { mentionMarkup } from './mentions.ts';
 import type { ChannelSummary } from './types.ts';
@@ -237,7 +237,7 @@ describe('F4 helpers', () => {
   });
 
   it('reads HIVE_CHAT_BATCH_MS (off by default in tests)', () => {
-    const window = (env: Record<string, string>, isTest: boolean) => batchWindow(loadConfig(env).modules.chatBatchMs, isTest);
+    const window = (env: Record<string, string>, isTest: boolean) => batchWindow(chatSettings.parse(env).batchMs, isTest);
     expect(window({}, false)).toBe(2000);
     expect(window({}, true)).toBe(0);
     expect(window({ HIVE_CHAT_BATCH_MS: '' }, false)).toBe(2000);

@@ -89,7 +89,7 @@ function noteLimits(live: LiveRun, limits: ProviderLimits): void {
 }
 
 async function atStepBoundary(d: RunParkingDeps, live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>): Promise<void> {
-  if (!d.ctx.config.modules.limitPause) return;
+  if (!d.ctx.settings.limitPause) return;
   const idle = () => live.limitOverride || live.limitPausing !== null || live.parked || live.finished || live.abort.signal.aborted;
   if (idle()) return;
   let hit = live.limitHit;

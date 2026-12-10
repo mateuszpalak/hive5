@@ -1,4 +1,4 @@
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import { automationsDashboard } from './dashboard.ts';
 import { CatalogBridge } from './catalog-bridge.ts';
 import { AutomationEngine } from './engine.ts';
@@ -10,8 +10,9 @@ import { Scheduler } from './schedule.ts';
 import { createAutomationsService, type AutomationsCore } from './service.ts';
 import { registerWebhookRoutes } from './webhooks.ts';
 import './types.ts';
+import { automationsSettings, type AutomationsContext } from './settings.ts';
 
-export const manifest = { id: 'automations', optional: true, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'automations', optional: true, requires: [], settings: automationsSettings } satisfies ModuleManifestInput;
 
 export type { AutomationsCore } from './service.ts';
 
@@ -29,7 +30,7 @@ export function automationsInternals(service: object): AutomationsInternals | un
   return internals.get(service);
 }
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: AutomationsContext): Promise<void> {
   const repo = new AutomationsRepo(ctx.db);
   const runs = new RunsRepo(ctx.db);
   const seen = new SeenEvents(ctx.db);
@@ -82,7 +83,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
     ctx.log.info({ schedules: scheduler.size }, 'automations scheduler started');
     void bridge.syncAll().catch((err) => ctx.log.warn({ err }, 'catalog automations sync failed'));
-    if (ctx.config.modules.automationsBackground) {
+    if (ctx.settings.background) {
       void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed'));
       watchdog = setInterval(() => {
         void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed'));

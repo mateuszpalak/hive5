@@ -1,4 +1,4 @@
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import { chatDashboard } from './dashboard.ts';
 import { ChatActions } from './actions.ts';
 import { AgentRunner } from './agent-runner.ts';
@@ -11,14 +11,15 @@ import { registerRoutes } from './routes/index.ts';
 import { createChat } from './service.ts';
 import './types.ts';
 import { registerV3Routes } from './v3-routes.ts';
+import { chatSettings, type ChatContext } from './settings.ts';
 
-export const manifest = { id: 'chat', optional: false, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'chat', optional: false, requires: [], settings: chatSettings } satisfies ModuleManifestInput;
 
 const ATTACHMENT_GC_INTERVAL_MS = 3600_000;
 const REMINDER_TICK_MS = 20_000;
 const TTL_SWEEP_MS = 10 * 60_000;
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: ChatContext): Promise<void> {
   const chat = createChat(ctx);
   const runner = new AgentRunner(ctx, chat);
   const actions = new ChatActions(ctx, chat);
@@ -96,8 +97,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
         .catch((err) => ctx.log.warn({ err }, 'channel ttl sweep failed'))
         .finally(() => (sweeping = false));
     };
-    timers.push(setInterval(fire, ctx.config.modules.chatReminderTickMs ?? REMINDER_TICK_MS));
-    timers.push(setInterval(sweep, ctx.config.modules.chatTtlSweepMs ?? TTL_SWEEP_MS));
+    timers.push(setInterval(fire, ctx.settings.reminderTickMs ?? REMINDER_TICK_MS));
+    timers.push(setInterval(sweep, ctx.settings.ttlSweepMs ?? TTL_SWEEP_MS));
     timers.push(setTimeout(fire, 5_000), setTimeout(sweep, 60_000));
     for (const t of timers) t.unref();
     const gc = () =>

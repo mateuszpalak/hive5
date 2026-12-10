@@ -17,7 +17,8 @@ import {
   type RunStatus,
 } from '@hive/contracts';
 import type { Hive5CoreClient } from '@hive/hive5-core-client';
-import type { ModuleContext, Tx } from '../../sdk.ts';
+import type { Tx } from '../../sdk.ts';
+import type { AgentsContext } from './settings.ts';
 import { badRequest, HttpError, notFound, sm } from '../../sdk.ts';
 import { isUnattendedStart, markStartMode, runnerBlockedError, runQueue } from './runner-choice.ts';
 import type { ApprovalCenter } from './approvals.ts';
@@ -31,7 +32,6 @@ import type { RunTokens, RunToolSet } from './run-mcp.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import type { Egress } from './egress.ts';
-import { coreIsolationConfig } from './sandbox-policy.ts';
 import { createRunGates, type RunGates } from './run/gates.ts';
 import { createRunParking, FINISHED_STATUSES, type RunParking } from './run/parking.ts';
 import { createRunTools, type RunTools } from './run/tools.ts';
@@ -69,7 +69,7 @@ export interface RunIO {
 }
 
 export interface RunManagerDeps {
-  ctx: ModuleContext;
+  ctx: AgentsContext;
   providers: ProvidersServiceImpl;
   approvals: ApprovalCenter;
   workspaces: WorkspaceManager;
@@ -311,7 +311,7 @@ export class RunManager {
   }
 
   get serverAgents(): boolean {
-    return this.#d.ctx.config.modules.legacyServerRuntime;
+    return this.#d.ctx.config.legacyServerRuntime;
   }
 
   async #existingRun(agentId: Id, key: string): Promise<LiveRun | null> {
@@ -428,7 +428,7 @@ export class RunManager {
   }
 
   async serverSandbox(): Promise<AgentRunSandbox> {
-    if (coreIsolationConfig(this.#d.ctx.config.moduleEnv).sandbox === 'none') return 'none';
+    if (this.#d.ctx.settings.coreIsolation.sandbox === 'none') return 'none';
     if ((await this.serverRuntime()) !== 'core') return 'none';
     const client = await this.#d.core?.connect();
     if (!client) return 'none';
