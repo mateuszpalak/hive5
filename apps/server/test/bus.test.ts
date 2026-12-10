@@ -81,6 +81,8 @@ describe('ServiceRegistry', () => {
     expect(services.optional('tasks')).toBeUndefined();
     const impl = { createTask: vi.fn(), updateTask: vi.fn(), getTask: vi.fn() } as unknown as TasksService;
     services.provide('tasks', impl);
+    services.provide('chatTasks', impl);
+    services.provide('agentTasks', impl);
     expect(services.tasks).toBe(impl);
     expect(services.has('tasks')).toBe(true);
     expect(() => services.provide('tasks', impl)).toThrow(/already registered/);

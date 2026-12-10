@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { AGENT_FEEDBACK_REASONS, type AgentFeedbackReason, type AgentFeedbackResult, type AgentFeedbackRating, type Id } from '@hive/contracts';
+import { AGENT_FEEDBACK_REASONS, chatAgentFeedbackResponseSchema, chatAgentRatingsResponseSchema, type AgentFeedbackReason, type AgentFeedbackRating, type Id } from '@hive/contracts';
 import { api } from '@/shell';
 import { Button, cn, Textarea, toast } from '@/ui';
 import type { ChatMessage } from '../types';
@@ -23,7 +23,7 @@ export function useMyRating(channelId: Id, messageId: Id, enabled: boolean): Age
     queryKey: ratingsKey(channelId),
     enabled,
     staleTime: 5 * 60_000,
-    queryFn: async () => (await api.get<{ ratings: Ratings }>('/api/agents/feedback/mine', { query: { channelId } })).ratings,
+    queryFn: async () => (await api.get('/api/agents/feedback/mine', chatAgentRatingsResponseSchema, { query: { channelId } })).ratings,
   });
   return q.data?.[messageId] ?? null;
 }
@@ -39,7 +39,7 @@ export function useRateAgentReply(m: Pick<ChatMessage, 'id' | 'channelId'>) {
         await api.delete(`/api/agents/feedback/${m.id}`);
         return null;
       }
-      return (await api.put<{ feedback: AgentFeedbackResult }>('/api/agents/feedback', { messageId: m.id, rating: input.rating, reasons: input.reasons ?? [], comment: input.comment ?? '' })).feedback;
+      return (await api.put('/api/agents/feedback', { messageId: m.id, rating: input.rating, reasons: input.reasons ?? [], comment: input.comment ?? '' }, chatAgentFeedbackResponseSchema)).feedback;
     },
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: key });

@@ -84,7 +84,7 @@ export function createAutomationsService(deps: {
     if (runWhere === null || runWhere === 'my-device') return null;
     const deviceId = runWhere.slice('device:'.length);
     const runners = ctx.services.optional('runners');
-    const own = runners?.runRunnerDevices ? await runners.runRunnerDevices(ownerId, orgId) : [];
+    const own = runners ? await runners.runRunnerDevices(ownerId, orgId) : [];
     if (!own.some((d) => d.id === deviceId)) throw badRequest(sm('runWhereDeviceNotAuthor'));
     return runWhere;
   }

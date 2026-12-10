@@ -83,7 +83,7 @@ export function registerDefinitionSettingsRoutes(rt: WorkflowRoutes): void {
     const deviceId = runWhere?.startsWith('device:') ? runWhere.slice('device:'.length) : null;
     if (deviceId) {
       const runners = ctx.services.optional('runners');
-      const own = def.createdBy && runners?.runRunnerDevices ? await runners.runRunnerDevices(def.createdBy, def.orgId) : [];
+      const own = def.createdBy && runners ? await runners.runRunnerDevices(def.createdBy, def.orgId) : [];
       if (!own.some((d) => d.id === deviceId)) throw badRequest(sm('runWhereDeviceNotAuthor'));
     }
     const workflow = await mod.setRunWhere(id, runWhere === 'my-device' ? null : runWhere, user.id);

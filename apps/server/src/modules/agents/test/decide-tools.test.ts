@@ -56,6 +56,8 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
   t.services.provide('tasks', fakeTasks);
+  t.services.provide('chatTasks', fakeTasks);
+  t.services.provide('agentTasks', fakeTasks);
   t.bus.on('agent.decision.recorded', (p) => void recorded.push(p));
   ala = await t.login('ala@decide.test', 'Ala');
   const project = await api<{ project: { id: string; orgId: string } }>('POST', '/api/projects', ala.token, { name: 'Shop', settings: { repoPath: repo, defaultBranch: 'main' } });

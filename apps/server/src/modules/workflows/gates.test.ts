@@ -83,8 +83,11 @@ beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'], env: {} });
   tasks = new FakeTasks(t.bus);
   t.services.provide('agents', agents as unknown as AgentsService);
+  t.services.provide('chatAgents', agents as unknown as AgentsService);
   t.services.provide('chat', chat as unknown as ChatService);
   t.services.provide('tasks', tasks as unknown as TasksService);
+  t.services.provide('chatTasks', tasks as unknown as TasksService);
+  t.services.provide('agentTasks', tasks as unknown as TasksService);
   t.services.provide('github', {
     async access() {
       return { repo: null, token: null };
