@@ -7,6 +7,7 @@ import { parseLocalePreference, type LocalePreference } from '@/lib/i18n';
 import { coreKeys } from '@/lib/query';
 import type { OnboardingStepSlotProps } from '@/module-api';
 import { Avatar, Button, cn, DEFAULT_MASCOT, Field, Input, ListGroup, ListRow, PlushArt, Select, toast } from '@/ui';
+import { startDm } from '../module-provided';
 import { inviteMessage } from '../OrgInvites';
 import { useSession } from '../session';
 import { onboardingMessages } from './messages';
@@ -356,7 +357,7 @@ export function DoneActions({ finishing, onFinish }: { finishing: boolean; onFin
     if (!first) return;
     setOpening(true);
     try {
-      const { channel } = await api.post<{ channel: { id: string } }>('/api/chat/dms', { members: [{ kind: 'agent', id: first.id }] });
+      const channel = await startDm([{ kind: 'agent', id: first.id }]);
       onFinish(`/chat/${channel.id}`);
     } catch (err) {
       setOpening(false);

@@ -101,3 +101,6 @@ export * from './agent-network.ts';
 export * from './run-continue.ts';
 export * from './run-shares.ts';
 export * from './text.ts';
+export * from './schemas/marketplace.ts';
+export * from './schemas/dashboard.ts';
+export * from './schemas/agents.ts';
