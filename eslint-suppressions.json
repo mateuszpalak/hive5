@@ -22,26 +22,6 @@
       "count": 1
     }
   },
-  "apps/web/src/modules/canvas/api.ts": {
-    "hive/api-response-schema": {
-      "count": 8
-    }
-  },
-  "apps/web/src/modules/chat/api.ts": {
-    "hive/api-response-schema": {
-      "count": 48
-    }
-  },
-  "apps/web/src/modules/chat/components/AgentFeedback.tsx": {
-    "hive/api-response-schema": {
-      "count": 2
-    }
-  },
-  "apps/web/src/modules/chat/palette.tsx": {
-    "hive/api-response-schema": {
-      "count": 2
-    }
-  },
   "apps/web/src/modules/dashboard/AskAgentWidget.tsx": {
     "hive/api-response-schema": {
       "count": 3
@@ -75,11 +55,6 @@
   "apps/web/src/modules/dashboard/V3Widgets.tsx": {
     "hive/api-response-schema": {
       "count": 2
-    }
-  },
-  "apps/web/src/modules/files/api.ts": {
-    "hive/api-response-schema": {
-      "count": 3
     }
   },
   "apps/web/src/modules/runners/AddDevice.tsx": {
@@ -135,11 +110,6 @@
   "apps/web/src/modules/runners/vps-api.ts": {
     "hive/api-response-schema": {
       "count": 5
-    }
-  },
-  "apps/web/src/modules/team/SettingsPanel.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
     }
   },
   "packages/contracts/src/code-review-view.ts": {

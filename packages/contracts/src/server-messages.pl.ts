@@ -70,7 +70,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   runNoWorkingDirectoryRepositoryServer: 'Ten przebieg nie ma na serwerze katalogu roboczego z repozytorium',
   commentAlreadySentAgentCannotChanged: 'Komentarz został już wysłany do agenta; nie można go zmienić',
   oneCommentsAlreadySentRefreshView: 'Jeden z komentarzy został już wysłany; odśwież widok',
-  runningAgentsUnavailable: 'Uruchamianie agentów jest niedostępne',
   runDoesNotAcceptSteeringDuring: 'Ten przebieg nie przyjmuje sterowania w trakcie tury; komentarze czekają w wiadomości, wyślij je, gdy agent skończy',
   chatUnavailable: 'Czat jest niedostępny',
   agentReplyNotFound: 'Nie znaleziono odpowiedzi agenta',

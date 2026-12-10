@@ -232,7 +232,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     async create(orgId: Id, user: { id: Id; name: string; role: OrgRole }, body: unknown): Promise<CreateFromTemplateResult> {
       const input = createChannelFromTemplateBodySchema.parse(body);
       const chat = ctx.services.optional('chat');
-      if (!chat?.createChannel) throw new HttpError(503, 'chat_unavailable', sm('chatModuleNotAvailable'));
+      if (!chat) throw new HttpError(503, 'chat_unavailable', sm('chatModuleNotAvailable'));
       const warnings: string[] = [];
 
       let installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug });

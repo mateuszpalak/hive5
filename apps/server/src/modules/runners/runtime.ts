@@ -147,6 +147,10 @@ function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: 
     onProviders: (deviceId, reports) => {
       void repo.setProviderLogins(deviceId, reports).catch((err) => ctx.log.warn({ err, deviceId }, 'storing the device provider logins failed'));
     },
+    orphans: () => {
+      const port = ctx.services.optional('runOrphans');
+      return port ? (orphan) => port.adopt(orphan) : null;
+    },
   });
 }
 
