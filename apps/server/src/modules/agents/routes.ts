@@ -16,7 +16,8 @@ import { z } from 'zod';
 import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm, routeParams } from '../../sdk.ts';
-import { activityFromEvents, type ActivityEvent } from './activity.ts';
+import { activityFromEvents } from './activity.ts';
+import { decodeRunEvents } from './run-event-codec.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
 import type { DecisionReport } from './decision-report.ts';
 import { createRunAccess, redactRun } from './access.ts';
@@ -303,11 +304,7 @@ export function registerRoutes(
       .filter((s) => s.level !== 'content')
       .map(({ run }) => ({ ...summarizeActivity([], { id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt }), private: true }));
     const readable = visible.map((run) => {
-      const rows = activityFromEvents(
-        run.id,
-        (events.get(run.id) ?? []).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })),
-        { cwd: run.cwd },
-      );
+      const rows = activityFromEvents(run.id, decodeRunEvents(run.id, events.get(run.id) ?? [], ctx.log), { cwd: run.cwd });
       const summary = summarizeActivity(rows, { id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt });
       const review = reviewLineOfRun(run);
       return review ? { ...summary, review } : summary;
@@ -372,11 +369,7 @@ export function registerRoutes(
     const { run } = await runFor(req);
     const events = await repo.listRunEvents(db, run.id);
     return {
-      rows: activityFromEvents(
-        run.id,
-        events.map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })),
-        { cwd: run.cwd },
-      ),
+      rows: activityFromEvents(run.id, decodeRunEvents(run.id, events, ctx.log), { cwd: run.cwd }),
     };
   });
 
