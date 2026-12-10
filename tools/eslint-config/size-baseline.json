@@ -233,11 +233,6 @@
       "VpsSshInstall": 266
     }
   },
-  "apps/web/src/app/notice-island/NoticeIsland.tsx": {
-    "functions": {
-      "NoticeIsland": 277
-    }
-  },
   "apps/web/src/app/palette-data.ts": {
     "functions": {
       "usePaletteItems": 128
