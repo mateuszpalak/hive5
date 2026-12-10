@@ -5,7 +5,8 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use super::herdr_live::{paint, Cmd, LiveAttach, LiveEvent, LiveHub, LiveMode};
+use super::adapter::{self, Flow, Polled};
+use super::herdr_live::{Cmd, LiveAttach, LiveEvent, LiveHub, LiveMode};
 use super::orca::{self, OrcaEnv};
 use super::{CheckError, ImportHub};
 use crate::error::{ErrorReason, RpcError};
@@ -48,12 +49,7 @@ pub fn keys_text(bytes: &[u8]) -> String {
 }
 
 fn check_error(e: CheckError) -> RpcError {
-    let message = orca::check_message(e);
-    match e {
-        CheckError::ImportOff => RpcError::invalid_state(ErrorReason::HerdrUnavailable, message),
-        CheckError::BadId => RpcError::invalid_params(message),
-        CheckError::Gone => RpcError::not_found(ErrorReason::SessionNotFound, message),
-    }
+    adapter::check_error("Orca", e)
 }
 
 pub async fn attach(
@@ -88,82 +84,66 @@ pub async fn attach_to<T: OrcaTerminal>(
     live.attach_polled(session_id, mode, owner, move |cmds, out| run(term, handle, Some(first), cmds, out, POLL_EVERY))
 }
 
+struct Poll<T> {
+    term: Arc<T>,
+    handle: String,
+}
+
+impl<T: OrcaTerminal> Polled for Poll<T> {
+    type Screen = String;
+
+    async fn read(&self) -> Result<String, String> {
+        self.term.screen(&self.handle).await
+    }
+
+    fn gone(e: &str) -> bool {
+        e == GONE
+    }
+
+    async fn input(&self, mut b: Vec<u8>, cmds: &mut mpsc::UnboundedReceiver<Cmd>) -> Flow {
+        let mut close = false;
+        while let Ok(next) = cmds.try_recv() {
+            match next {
+                Cmd::Input(more) => b.extend(more),
+                Cmd::Resize(..) => {}
+                Cmd::Close => {
+                    close = true;
+                    break;
+                }
+            }
+        }
+        let text = keys_text(&b);
+        if !text.is_empty() {
+            if let Err(e) = self.term.send(&self.handle, &text).await {
+                if e == GONE {
+                    return Flow::Stop(Some(DetachReason::Exited));
+                }
+                tracing::debug!(error = %e, "orca terminal send");
+            }
+        }
+        if close {
+            Flow::Stop(None)
+        } else {
+            Flow::Go
+        }
+    }
+}
+
 pub(crate) async fn run<T: OrcaTerminal>(
     term: Arc<T>,
     handle: String,
     first: Option<String>,
-    mut cmds: mpsc::UnboundedReceiver<Cmd>,
+    cmds: mpsc::UnboundedReceiver<Cmd>,
     out: mpsc::UnboundedSender<LiveEvent>,
     every: Duration,
 ) -> Option<DetachReason> {
-    let mut last: Option<String> = None;
-    if let Some(f) = first {
-        if out.send(LiveEvent::Output(paint(&f))).is_err() {
-            return None;
-        }
-        last = Some(f);
-    }
-    let mut tick = tokio::time::interval(every);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    tick.tick().await;
-    let mut failures = 0u32;
-    loop {
-        tokio::select! {
-            c = cmds.recv() => match c {
-                Some(Cmd::Input(mut b)) => {
-                    let mut close = false;
-                    while let Ok(next) = cmds.try_recv() {
-                        match next {
-                            Cmd::Input(more) => b.extend(more),
-                            Cmd::Resize(..) => {}
-                            Cmd::Close => {
-                                close = true;
-                                break;
-                            }
-                        }
-                    }
-                    let text = keys_text(&b);
-                    if !text.is_empty() {
-                        if let Err(e) = term.send(&handle, &text).await {
-                            if e == GONE {
-                                return Some(DetachReason::Exited);
-                            }
-                            tracing::debug!(error = %e, "orca terminal send");
-                        }
-                    }
-                    if close {
-                        return None;
-                    }
-                    tick.reset_immediately();
-                }
-                Some(Cmd::Resize(..)) => {}
-                Some(Cmd::Close) | None => return None,
-            },
-            _ = tick.tick() => match term.screen(&handle).await {
-                Ok(now) => {
-                    failures = 0;
-                    if last.as_deref() != Some(now.as_str()) {
-                        if out.send(LiveEvent::Output(paint(&now))).is_err() {
-                            return None;
-                        }
-                        last = Some(now);
-                    }
-                }
-                Err(e) if e == GONE => return Some(DetachReason::Exited),
-                Err(_) => {
-                    failures += 1;
-                    if failures >= MAX_READ_FAILURES {
-                        return Some(DetachReason::Lost);
-                    }
-                }
-            },
-        }
-    }
+    adapter::poll_loop(Poll { term, handle }, first, cmds, out, every, MAX_READ_FAILURES).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::herdr_live::paint;
     use std::sync::Mutex;
 
     struct Fake {
