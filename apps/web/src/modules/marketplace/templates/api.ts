@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ChannelPinView, ChannelTemplateView, CreateChannelFromTemplateBody, CreateFromTemplateResult, Id, RenderedTemplate, TemplateInstanceView } from '@hive/contracts';
+import {
+  channelPinsResponseSchema,
+  channelTemplatePreviewResponseSchema,
+  channelTemplatesResponseSchema,
+  channelUnpinResponseSchema,
+  createFromTemplateResultSchema,
+  type ChannelPinsResponse,
+  type CreateChannelFromTemplateBody,
+  type Id,
+} from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 import { mkKeys } from '../api';
 
@@ -16,7 +25,7 @@ export function useChannelTemplates(enabled = true) {
   const { org } = useSession();
   return useQuery({
     queryKey: templateKeys.list(org.id),
-    queryFn: () => api.get<{ templates: ChannelTemplateView[] }>(`${B}/channel-templates`).then((r) => r.templates),
+    queryFn: () => api.get(`${B}/channel-templates`, channelTemplatesResponseSchema).then((r) => r.templates),
     enabled,
   });
 }
@@ -35,7 +44,7 @@ export function useTemplatePreview(input: CreateChannelFromTemplateBody | null) 
   const debounced = useDebounced(input, 250);
   return useQuery({
     queryKey: templateKeys.preview(org.id, debounced ?? { slug: '', projectId: null, variables: {} }),
-    queryFn: () => api.post<{ preview: RenderedTemplate }>(`${B}/channel-templates/preview`, debounced).then((r) => r.preview),
+    queryFn: () => api.post(`${B}/channel-templates/preview`, debounced, channelTemplatePreviewResponseSchema).then((r) => r.preview),
     enabled: debounced !== null,
     placeholderData: (prev) => prev,
   });
@@ -45,7 +54,7 @@ export function useCreateFromTemplate() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
-    mutationFn: (input: CreateChannelFromTemplateBody) => api.post<CreateFromTemplateResult>(`${B}/channels/from-template`, input),
+    mutationFn: (input: CreateChannelFromTemplateBody) => api.post(`${B}/channels/from-template`, input, createFromTemplateResultSchema),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: mkKeys.all(org.id) });
     },
@@ -57,11 +66,11 @@ export function useChannelPins(channelId: Id) {
   const qc = useQueryClient();
   useWsEvent('marketplace.channel.pins.changed', (p) => {
     if (p.channelId !== channelId) return;
-    qc.setQueryData<{ pins: ChannelPinView[]; template: TemplateInstanceView | null }>(templateKeys.pins(org.id, channelId), (prev) => (prev ? { ...prev, pins: p.pins } : prev));
+    qc.setQueryData<ChannelPinsResponse>(templateKeys.pins(org.id, channelId), (prev) => (prev ? { ...prev, pins: p.pins } : prev));
   });
   return useQuery({
     queryKey: templateKeys.pins(org.id, channelId),
-    queryFn: () => api.get<{ pins: ChannelPinView[]; template: TemplateInstanceView | null }>(`${B}/channels/${channelId}/pins`),
+    queryFn: () => api.get(`${B}/channels/${channelId}/pins`, channelPinsResponseSchema),
     staleTime: 60_000,
     retry: false,
   });
@@ -71,7 +80,7 @@ export function useUnpin(channelId: Id) {
   const { org } = useSession();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (pinId: Id) => api.delete<{ pins: ChannelPinView[] }>(`${B}/channels/${channelId}/pins/${pinId}`),
-    onSuccess: ({ pins }) => qc.setQueryData<{ pins: ChannelPinView[]; template: TemplateInstanceView | null }>(templateKeys.pins(org.id, channelId), (prev) => (prev ? { ...prev, pins } : prev)),
+    mutationFn: (pinId: Id) => api.delete(`${B}/channels/${channelId}/pins/${pinId}`, channelUnpinResponseSchema),
+    onSuccess: ({ pins }) => qc.setQueryData<ChannelPinsResponse>(templateKeys.pins(org.id, channelId), (prev) => (prev ? { ...prev, pins } : prev)),
   });
 }
