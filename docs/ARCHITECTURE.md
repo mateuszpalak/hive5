@@ -1051,7 +1051,9 @@ run-scoped MCP (`hive:<tool>:<json>` lines), the recommended options are recorde
 Inbox item per flow under "Agent decisions"), "OK, keep it", "Change to" (a revision turn paid by the
 clicker, a second click 409), a flow budget park with "Continue", a workflow decision point that
 takes the recommended edge (the fake CLI answers a `reply:` line) and its "Change to" revision run, and
-a personal API token refused (403).
+a personal API token refused (403). Devices call the run MCP at `<HIVE_BASE_URL>/mcp/run`: leave
+`HIVE_BASE_URL` unset on the test server (it then follows `PORT`) or point it at that server; another
+instance answers the run token with 401 (PLQ-646).
 D60 (PLQ-578): the smoke reads the server's mode (`GET /api/agents/runtime`, `serverAgents`;
 `SMOKE_SERVER_RUNTIME=on|off` makes a mismatch fail). Without `HIVE_LEGACY_SERVER_RUNTIME` (the
 default) agent steps before a device exists wait with `payerBlocked: no_runner`, and with the real

@@ -30,6 +30,15 @@ describe('database URL', () => {
   });
 });
 
+describe('base URL (PLQ-646)', () => {
+  it("follows PORT when HIVE_BASE_URL is unset, so devices call this server's /mcp/run", () => {
+    expect(loadConfig({}).baseUrl).toBe('http://localhost:3560');
+    expect(loadConfig({ PORT: '3571' }).baseUrl).toBe('http://localhost:3571');
+    expect(loadConfig({ PORT: '3571', HIVE_BASE_URL: 'https://hive.example/' }).baseUrl).toBe('https://hive.example');
+    expect(() => loadConfig({ HIVE_BASE_URL: '' })).toThrow(/HIVE_BASE_URL/);
+  });
+});
+
 describe('support contact (PLQ-466)', () => {
   const env = { NODE_ENV: 'development', DATABASE_URL: '' };
 
