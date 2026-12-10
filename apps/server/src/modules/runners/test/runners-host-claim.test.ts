@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthTokenResponse, DevicesResponse, HostRunnerInfo, HostRunnerPollResponse, RegisterDeviceResponse } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { hostSecretHash } from '../host-runner.ts';
+import { hostSecretHash } from '../routes/host-runner.ts';
 
 const SECRET = `hive_host_${'a1b2c3d4'.repeat(8)}`;
 const OTHER_SECRET = `hive_host_${'f0e1d2c3'.repeat(8)}`;
