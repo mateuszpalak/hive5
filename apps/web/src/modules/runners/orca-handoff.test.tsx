@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { OrcaHandoff, OrcaHandoffOptions, OrcaHandoffsResponse } from '@hive/contracts';
+import { orcaHandoffResponseSchema, type OrcaHandoff, type OrcaHandoffOptions, type OrcaHandoffsResponse } from '@hive/contracts';
 
 const h = vi.hoisted(() => {
   const state = { orca: true, capability: true as boolean | null };
@@ -109,16 +109,20 @@ describe('Orca handoff panel', () => {
     const submit = screen.getAllByRole('button', { name: 'Otwórz w Orca' }).at(-1)!;
     fireEvent.click(submit);
     await waitFor(() => expect(post).toHaveBeenCalled());
-    expect(post).toHaveBeenCalledWith('/api/runners/orca/handoffs', {
-      taskId: 't1',
-      deviceId: 'd1',
-      repoId: 'r1',
-      repoName: 'shop',
-      agent: 'claude',
-      prompt: 'WEB-1: Fix the login',
-      linkLinear: false,
-      outsideBilling: true,
-    });
+    expect(post).toHaveBeenCalledWith(
+      '/api/runners/orca/handoffs',
+      {
+        taskId: 't1',
+        deviceId: 'd1',
+        repoId: 'r1',
+        repoName: 'shop',
+        agent: 'claude',
+        prompt: 'WEB-1: Fix the login',
+        linkLinear: false,
+        outsideBilling: true,
+      },
+      orcaHandoffResponseSchema,
+    );
     expect(h.success).toHaveBeenCalledWith('Otwarto w Orca: web-1-fix-the-login');
   });
 

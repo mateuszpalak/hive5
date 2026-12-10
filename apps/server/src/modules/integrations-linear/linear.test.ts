@@ -1,11 +1,10 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { InstalledItem, MarketplaceService, Task } from '@hive/contracts';
+import type { InstalledItem, MarketplaceService, Task, TaskActivity, TaskBoard, TaskColumn, TaskComment } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { ModuleContext } from '../../sdk.ts';
-import { createLinearBridge, resolveStatus } from './linear-bridge.ts';
-import type { TasksServiceImpl } from './service.ts';
-import type { TaskActivity, TaskBoard, TaskColumn, TaskComment } from './types.ts';
+import { createLinearBridge } from './bridge.ts';
+import { resolveStatus } from './plugin.ts';
 
 const TEAM_ID = '9d2f0a54-2222-4c1c-9a7e-1234567890ab';
 const SECRET = 'whsec_linear_test';
@@ -121,7 +120,7 @@ function webhook(body: unknown, opts: { secret?: string; org?: string | null } =
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', fakeFetch);
-  t = await createTestApp({ modules: ['tasks'] });
+  t = await createTestApp({ modules: ['tasks', 'integrations-linear'] });
   const login = await t.login('ala@example.com', 'Ala');
   token = login.token;
   ownerEmail = login.user.email;
@@ -222,14 +221,14 @@ describe('linear sync', () => {
     const [task] = await tasksOf(webId);
     const res = await api('POST', `/${task!.id}/move`, { status: 'in_review', index: 0 });
     expect(res.statusCode).toBe(200);
-    await (t.services.tasks as TasksServiceImpl).idle();
+    await t.bus.idle();
     expect(updates).toEqual([{ id: task!.source.externalId, input: { stateId: 's-review' } }]);
     const fresh = (await api('GET', `/${task!.id}`)).json() as { task: Task; activity: TaskActivity[] };
     expect(fresh.task.context['linear']).toMatchObject({ stateId: 's-review', stateName: 'In Review' });
     expect(fresh.activity.map((x) => x.kind)).toContain('linear_pushed');
 
     await api('POST', '/linear/sync');
-    await (t.services.tasks as TasksServiceImpl).idle();
+    await t.bus.idle();
     expect(updates).toHaveLength(1);
     expect(((await api('GET', `/${task!.id}`)).json() as { task: Task }).task.status).toBe('in_review');
   });
@@ -291,7 +290,7 @@ describe('linear sync', () => {
 
   it('runs scheduled pulls only when an org is due', async () => {
     const ctx = { db: t.db, bus: t.bus, services: t.services, plugins: t.plugins, log: t.log, config: t.config } as unknown as ModuleContext;
-    const bridge = createLinearBridge(ctx, t.services.tasks as TasksServiceImpl);
+    const bridge = createLinearBridge(ctx);
     const pulls = () => fakeFetch.mock.calls.filter(([, init]) => String(init?.body).includes('HiveIssues')).length;
     const before = pulls();
     await bridge.tick();
@@ -357,7 +356,7 @@ describe('Linear team → board (PLQ-456, D36)', () => {
     const task = (await taskOf(issue.id))!;
     const before = updates.length;
     expect((await api('POST', `/${task.id}/move`, { status: 'done', index: 0 })).statusCode).toBe(200);
-    await (t.services.tasks as TasksServiceImpl).idle();
+    await t.bus.idle();
     const pushed = updates.slice(before);
     expect(pushed.length).toBeGreaterThan(0);
     expect(pushed.every((u) => u.id === issue.id && u.input['stateId'] === 's-done')).toBe(true);
@@ -396,5 +395,39 @@ describe('Linear team → board (PLQ-456, D36)', () => {
     } finally {
       settings = prev;
     }
+  });
+});
+
+describe('integrations-linear switched off in the org (D86, D97)', () => {
+  const toggle = async (enabled: boolean) => {
+    const res = await t.app.inject({ method: 'PUT', url: `/api/orgs/${orgId}/modules/integrations-linear`, headers: t.bearer(token), payload: { enabled } });
+    expect(res.statusCode, res.body).toBe(200);
+  };
+
+  it('answers module_off, ignores webhooks and events, pushes nothing, and keeps the tasks', async () => {
+    const before = (await tasksOf(webId)).length;
+    await toggle(false);
+    try {
+      for (const res of [await api('GET', '/linear/status'), await api('POST', '/linear/sync')]) {
+        expect(res.statusCode).toBe(404);
+        expect((res.json() as { error: { code: string } }).error.code).toBe('module_off');
+      }
+      const issue = makeIssue(7, { updatedAt: '2027-02-01T00:00:00.000Z' });
+      issues.set(issue.id, issue);
+      const hook = await webhook({ action: 'create', type: 'Issue', url: issue.url, data: { id: issue.id }, webhookTimestamp: Date.now() });
+      expect(hook.statusCode).toBe(404);
+      expect((hook.json() as { error: { code: string } }).error.code).toBe('module_off');
+      await t.bus.emit('integration.event' as never, { orgId, app: 'linear', event: 'issue.created', payload: { action: 'create', type: 'Issue', url: issue.url, data: { id: issue.id } } } as never);
+      await t.bus.idle();
+      const linked = (await tasksOf(webId)).find((x) => x.source.kind === 'linear');
+      const pushed = updates.length;
+      expect((await api('POST', `/${linked!.id}/move`, { status: 'done', index: 0 })).statusCode).toBe(200);
+      await t.bus.idle();
+      expect(updates).toHaveLength(pushed);
+      expect((await tasksOf(webId)).length).toBe(before);
+    } finally {
+      await toggle(true);
+    }
+    expect((await api('GET', '/linear/status')).statusCode).toBe(200);
   });
 });
