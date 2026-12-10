@@ -77,7 +77,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
         ctx.db,
         rows.filter((r) => r.status === 'blocked').map((r) => r.id),
       );
-      return rows.map((r): WorkflowRunView => store.toRunView(r, [], r.workflowName, [], open.get(r.id) ?? []));
+      return rows.map((r): WorkflowRunView => store.toRunView(r, ctx.log, [], r.workflowName, [], open.get(r.id) ?? []));
     },
     async handoffStep(input) {
       const run = await store.getRunRow(ctx.db, input.runId);

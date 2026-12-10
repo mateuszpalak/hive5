@@ -2880,3 +2880,31 @@ follows in code and product), **links**.
   `envPositiveMs`, `envMsAtLeast`, `envCsv`, `envString`) come from `sdk.ts`.
 - **Links:** PLQ-643, D4, D86, D92.
 
+## D96 (2026-12-10) Stored JSON is decoded by a schema; a bad row falls back safely and is logged without content
+
+- **Context:** PLQ-643 plan row 3.7 (owner choice "according to the recommendation", D92). The
+  server read JSONB columns and JSON inside them with `as` casts (`agent_run_events.data` as an
+  activity event, a run's stored provenance, handoff context, workflow revision info, the
+  multi-review carry, task agent runs, Linear task context, integration settings). A row that did
+  not match its type could crash a request or, for provenance, be trusted as if it were valid.
+- **Decision:**
+  - A JSON value read from the database goes through a zod schema per column (or per key inside a
+    column) with `safeParse`, never an `as` cast. The schema describes what the server actually
+    writes, older shapes included: no length caps that the writer never had, optional fields that
+    were optional when written, `null` accepted where old rows may hold it.
+  - **A row that does not match uses a fallback, and the fallback never widens authority.** A
+    malformed stored provenance becomes an untrusted one (`UNTRUSTED_RUN_PROVENANCE`, kind
+    `event`, not on behalf of the owner), never "no provenance" (which means full capabilities for
+    legacy runs). A missing provenance stays missing. Other fallbacks are "empty" (no assignee, no
+    carried reviewers, no revision fields) or skip the bad item (a run event, a list entry).
+  - **A list is never shortened on write because of a bad entry**: task agent runs keep unreadable
+    entries as they are and only skip them when looking a run up.
+  - **The fallback is logged with where, not what**: column name, row id, zod issue path and code
+    (`decodeJsonColumn` / `decodeJsonArray` in `apps/server/src/core/json-column.ts`, exported from
+    `sdk.ts`). Values, messages and keys of the row are not logged.
+  - Public HTTP responses stay the same: raw run events in `GET /runs/:id` are returned as stored;
+    only derived views (activity rows, summaries, continuation prompts) skip unreadable events.
+- **Consequences:** follows the `runnerHold` codec from plan row 2.2a. Rows typed only through a
+  query generic (for example `automations.trigger` / `actions`) and manifests from the plugin
+  registry are not covered yet and stay a follow-up.
+- **Links:** PLQ-643, D92, AGENTS.md §5 (safe defaults).
