@@ -9,7 +9,7 @@ export interface CatalogItemResponse {
 
 const kindSchema = tolerantEnum(MARKETPLACE_KINDS, 'agent');
 
-export const catalogItemDetailSchema = conforms<CatalogItemDetail>()(
+const catalogItemDetailSchema = conforms<CatalogItemDetail>()(
   z.looseObject({
     kind: kindSchema,
     slug: z.string(),
