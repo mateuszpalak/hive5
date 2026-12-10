@@ -58,8 +58,8 @@ const envSchema = z.object({
   POSTGRES_USER: z.string().default('hive'),
   POSTGRES_PASSWORD: z.string().default(''),
   POSTGRES_DB: z.string().default('hive'),
-  /** public URL of the server (OAuth redirect, links in notifications) */
-  HIVE_BASE_URL: z.string().url().default('http://localhost:3560'),
+  /** public URL of the server (OAuth redirect, links in notifications, the run MCP URL of devices); unset = http://localhost:<PORT> */
+  HIVE_BASE_URL: z.string().url().optional(),
   GOOGLE_CLIENT_ID: z.string().default(''),
   GOOGLE_CLIENT_SECRET: z.string().default(''),
   HIVE_ALLOWED_EMAILS: csv,
@@ -386,7 +386,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
   if (e.NODE_ENV === 'production' && sessionSecret.length < 32) {
     throw new Error('SESSION_SECRET must have at least 32 characters');
   }
-  const baseUrl = e.HIVE_BASE_URL.replace(/\/+$/, '');
+  const baseUrl = (e.HIVE_BASE_URL ?? `http://localhost:${e.PORT}`).replace(/\/+$/, '');
   return {
     env: e.NODE_ENV,
     isProd: e.NODE_ENV === 'production',
