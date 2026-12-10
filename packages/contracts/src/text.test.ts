@@ -62,4 +62,10 @@ describe('clipText', () => {
   it('drops trailing spaces before the ellipsis on request', () => {
     expect(clipText('hello   world', 9, { trimEndBeforeEllipsis: true })).toBe('hello…');
   });
+
+  it('never cuts a surrogate pair in half', () => {
+    expect(clipText('ab😀cd', 4)).toBe('ab…');
+    expect(clipText('ab😀cd', 5)).toBe('ab😀…');
+    expect(clipText('ab😀cd', 3, { ellipsisAfterMax: true })).toBe('ab…');
+  });
 });
