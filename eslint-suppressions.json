@@ -421,10 +421,5 @@
     "no-restricted-syntax": {
       "count": 1
     }
-  },
-  "packages/hive5-core-client/src/fake.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
   }
 }
