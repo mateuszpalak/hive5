@@ -1,18 +1,7 @@
-import type { Actor, GateCiRepo, GateRuleSet, Id, JsonObject, OrgRole, ProjectRepo, RunProvenance, StartWorkflowRunInput, Task } from '@hive/contracts';
+import type { Actor, CiChecksResult, GateCiRepo, GateRuleSet, Id, JsonObject, OrgRole, ProjectRepo, RunProvenance, StartWorkflowRunInput, Task } from '@hive/contracts';
 import { makeProvenance, roleAtLeast, runProvenanceSchema } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import {
-  cleanRuleSet,
-  evaluateGate,
-  gateDeciders,
-  mergeRuleLevels,
-  workflowRulesFromConfig,
-  type CiStatus,
-  type GateAuthor,
-  type GateCard,
-  type GateEvalInput,
-  type GateRuleLevels,
-} from './gate-rules.ts';
+import { cleanRuleSet, evaluateGate, gateDeciders, mergeRuleLevels, workflowRulesFromConfig, type GateAuthor, type GateCard, type GateEvalInput, type GateRuleLevels } from './gate-rules.ts';
 import * as store from './store.ts';
 import type { CiTarget, RunRow, WorkflowApproval } from './types.ts';
 
@@ -151,7 +140,7 @@ export async function resolveCiTargetRepo(ctx: ModuleContext, run: Pick<RunRow, 
   return repo?.githubRepo ? { ...target, repo: repo.githubRepo, repoId: repo.id } : target;
 }
 
-export async function gateCiRepo(ctx: ModuleContext, run: Pick<RunRow, 'orgId' | 'projectId' | 'taskId'>, target: CiTarget | null, ci: CiStatus | null): Promise<GateCiRepo | null> {
+export async function gateCiRepo(ctx: ModuleContext, run: Pick<RunRow, 'orgId' | 'projectId' | 'taskId'>, target: CiTarget | null, ci: CiChecksResult | null): Promise<GateCiRepo | null> {
   const github = target?.repo ?? ci?.repo ?? null;
   let repoId = target?.repoId ?? null;
   if (!target && !repoId && run.taskId) {
@@ -206,19 +195,19 @@ const CI_CACHE_MS = 30_000;
 
 export class CiStatusCache {
   readonly #ctx: ModuleContext;
-  readonly #cache = new Map<string, { at: number; value: CiStatus }>();
+  readonly #cache = new Map<string, { at: number; value: CiChecksResult }>();
 
   constructor(ctx: ModuleContext) {
     this.#ctx = ctx;
   }
 
-  async get(orgId: Id, projectId: Id | null, target: CiTarget | null, opts: { fresh?: boolean } = {}): Promise<CiStatus> {
+  async get(orgId: Id, projectId: Id | null, target: CiTarget | null, opts: { fresh?: boolean } = {}): Promise<CiChecksResult> {
     if (!target) return { configured: true, repo: null, ref: null, checks: [] };
     const key = `${orgId}:${target.repo ?? ''}:${target.repoId ?? ''}:${target.ref ?? ''}:${target.pullNumber ?? ''}`;
     const hit = this.#cache.get(key);
     if (hit && !opts.fresh && Date.now() - hit.at < CI_CACHE_MS) return hit.value;
     const automations = this.#ctx.services.optional('automations');
-    let value: CiStatus;
+    let value: CiChecksResult;
     if (!automations?.ciChecks) value = { configured: false, repo: target.repo, ref: target.ref, checks: [] };
     else {
       try {
@@ -252,7 +241,7 @@ export interface GateEnv {
   members: MemberMaps;
   authors: GateAuthor[];
   artifacts: Set<string>;
-  ci: CiStatus | null;
+  ci: CiChecksResult | null;
   repo: GateCiRepo | null;
   knownRepos: string[] | null;
 }
