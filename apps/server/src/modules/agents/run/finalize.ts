@@ -3,7 +3,8 @@ import { BACKGROUND_RUN_MS, RUN_WAITING_HASH, resumeWindowEndsAt, type AgentRunC
 import type { Localizable, Tx } from '../../../sdk.ts';
 import { renderLocalizable, sm } from '../../../sdk.ts';
 import { runParticipants } from '../access.ts';
-import { ActivityTracker, type ActivityEvent } from '../activity.ts';
+import { ActivityTracker } from '../activity.ts';
+import { decodeRunEvents } from '../run-event-codec.ts';
 import { pauseLink } from '../limit-pause.ts';
 import { agentOwnerId } from '../policy.ts';
 import * as repo from '../repo.ts';
@@ -253,7 +254,7 @@ function trackActivity(d: FinalizeCtx, runId: Id, agentId: Id, seq: number, even
   const entry = activityEntry(d, runId, 0);
   entry.chain = entry.chain
     .then(async () => {
-      const rows = entry.tracker.push(seq, event as ActivityEvent);
+      const rows = entry.tracker.push(seq, event);
       for (const row of rows) await d.ctx.bus.emit('agent.activity.row', { runId, agentId, row }, { audience: { topic: `agent.run:${runId}` } });
     })
     .catch((err: unknown) => d.ctx.log.debug({ err, runId }, 'activity row failed'));
@@ -270,7 +271,7 @@ function activityEntry(d: FinalizeCtx, runId: Id, startSeq: number): { tracker: 
         ? Promise.all([repo.listRunEvents(d.ctx.db, runId), repo.getRun(d.ctx.db, runId)])
             .then(([events, run]) => {
               if (run?.cwd) tracker.setCwd(run.cwd);
-              for (const e of events) tracker.push(e.seq, e.data as ActivityEvent, e.createdAt);
+              for (const e of decodeRunEvents(runId, events, d.ctx.log)) tracker.push(e.seq, e.data, e.createdAt);
             })
             .catch(() => {})
         : Promise.resolve(),

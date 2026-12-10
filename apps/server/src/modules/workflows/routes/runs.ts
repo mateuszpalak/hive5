@@ -46,7 +46,7 @@ export function registerRunRoutes(rt: WorkflowRoutes): void {
     );
     return {
       runs: rows.map((r) => {
-        const view = store.toRunView(r, [], r.workflowName, [], open.get(r.id) ?? []);
+        const view = store.toRunView(r, ctx.log, [], r.workflowName, [], open.get(r.id) ?? []);
         return r.participant ? view : restrictRunView(view, { showError: isAdmin(org.role) });
       }),
     };
