@@ -362,26 +362,6 @@
       "count": 1
     }
   },
-  "apps/web/src/modules/workflows/api.ts": {
-    "hive/api-response-schema": {
-      "count": 23
-    }
-  },
-  "apps/web/src/modules/workflows/palette.ts": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/workflows/TaskGateRules.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/workflows/WorkflowEditor.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
   "packages/contracts/src/code-review-view.ts": {
     "no-restricted-syntax": {
       "count": 1

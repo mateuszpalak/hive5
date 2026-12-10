@@ -1,18 +1,33 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import './types';
 import {
+  workflowCatalogSchema,
+  workflowDetailSchema,
   workflowDraftResponseSchema,
+  workflowGateRulesResponseSchema,
+  workflowGateRulesRowResponseSchema,
+  workflowIssuesResponseSchema,
+  workflowListResponseSchema,
+  workflowPendingApprovalsResponseSchema,
+  workflowProjectTasksResponseSchema,
+  workflowProvidersResponseSchema,
+  workflowResponseSchema,
+  workflowRunDetailSchema,
+  workflowRunResponseSchema,
+  workflowRunsResponseSchema,
+  workflowSaveResponseSchema,
+  workflowTemplatesResponseSchema,
+  workflowVersionResponseSchema,
   type GateRuleSet,
   type Id,
   type JsonObject,
   type LongFlowSettingsInput,
-  type ProviderInfo,
   type WorkflowDraftRequest,
   type WorkflowDraftResponse,
   type WorkflowGraph,
 } from '@hive/contracts';
 import { api, useSession, useWsEvent, useWsTopic } from '@/shell';
-import type { Catalog, GateRulesResponse, GateRulesRow, GraphIssue, PendingApproval, RunDetail, RunStep, RunView, TaskOption, WorkflowDetail, WorkflowListItem, WorkflowTemplate } from './types';
+import type { RunDetail, RunStep, RunView } from './types';
 
 const BASE = '/api/workflows';
 
@@ -44,36 +59,36 @@ export function useWorkflows() {
   const { org } = useSession();
   return useQuery({
     queryKey: wfKeys.list(org.id),
-    queryFn: () => api.get<{ workflows: WorkflowListItem[] }>(BASE).then((r) => r.workflows),
+    queryFn: () => api.get(BASE, workflowListResponseSchema).then((r) => r.workflows),
   });
 }
 
 export function useWorkflow(id: Id) {
-  return useQuery({ queryKey: wfKeys.detail(id), queryFn: () => api.get<WorkflowDetail>(`${BASE}/${id}`) });
+  return useQuery({ queryKey: wfKeys.detail(id), queryFn: () => api.get(`${BASE}/${id}`, workflowDetailSchema) });
 }
 
 export function useWorkflowVersion(id: Id, version: number | null) {
   return useQuery({
     queryKey: wfKeys.version(id, version ?? 0),
-    queryFn: () => api.get<{ version: { graph: WorkflowGraph; version: number } }>(`${BASE}/${id}/versions/${version}`).then((r) => r.version),
+    queryFn: () => api.get(`${BASE}/${id}/versions/${version}`, workflowVersionResponseSchema).then((r) => r.version),
     enabled: version !== null,
   });
 }
 
 export function useTemplates() {
-  return useQuery({ queryKey: wfKeys.templates, queryFn: () => api.get<{ templates: WorkflowTemplate[] }>(`${BASE}/templates`).then((r) => r.templates), staleTime: Infinity });
+  return useQuery({ queryKey: wfKeys.templates, queryFn: () => api.get(`${BASE}/templates`, workflowTemplatesResponseSchema).then((r) => r.templates), staleTime: Infinity });
 }
 
 export function useCatalog() {
   const { org } = useSession();
-  return useQuery({ queryKey: wfKeys.catalog(org.id), queryFn: () => api.get<Catalog>(`${BASE}/catalog`), staleTime: 60_000 });
+  return useQuery({ queryKey: wfKeys.catalog(org.id), queryFn: () => api.get(`${BASE}/catalog`, workflowCatalogSchema), staleTime: 60_000 });
 }
 
 export function useProviders() {
   const { org } = useSession();
   return useQuery({
     queryKey: wfKeys.providers(org.id),
-    queryFn: () => api.get<{ providers: ProviderInfo[] }>('/api/agents/providers').then((r) => r.providers),
+    queryFn: () => api.get('/api/agents/providers', workflowProvidersResponseSchema).then((r) => r.providers),
     staleTime: 60_000,
   });
 }
@@ -84,7 +99,7 @@ export function useRuns(filter: RunsFilter = {}) {
     queryKey: wfKeys.runs(org.id, filter),
     queryFn: () =>
       api
-        .get<{ runs: RunView[] }>(`${BASE}/runs`, {
+        .get(`${BASE}/runs`, workflowRunsResponseSchema, {
           query: { workflowId: filter.workflowId, taskId: filter.taskId, projectId: filter.projectId, status: filter.status, limit: filter.limit ?? 50 },
         })
         .then((r) => r.runs),
@@ -95,7 +110,7 @@ export function usePendingApprovals() {
   const { org } = useSession();
   return useQuery({
     queryKey: wfKeys.approvals(org.id),
-    queryFn: () => api.get<{ approvals: PendingApproval[] }>(`${BASE}/approvals/pending`).then((r) => r.approvals),
+    queryFn: () => api.get(`${BASE}/approvals/pending`, workflowPendingApprovalsResponseSchema).then((r) => r.approvals),
     refetchInterval: 60_000,
   });
 }
@@ -103,7 +118,7 @@ export function usePendingApprovals() {
 export function useProjectTasks(projectId: Id | null) {
   return useQuery({
     queryKey: wfKeys.tasks(projectId ?? ''),
-    queryFn: () => api.get<{ tasks: TaskOption[]; available: boolean }>(`${BASE}/tasks`, { query: { projectId } }),
+    queryFn: () => api.get(`${BASE}/tasks`, workflowProjectTasksResponseSchema, { query: { projectId } }),
     enabled: !!projectId,
   });
 }
@@ -142,14 +157,14 @@ export function useRunDetail(runId: Id) {
   useWsEvent('workflow.review.requested', refresh);
   useWsEvent('workflow.review.decided', refresh);
   useWsEvent('workflow.gate.rules.changed', refresh);
-  return useQuery({ queryKey: key, queryFn: () => api.get<RunDetail>(`${BASE}/runs/${runId}`) });
+  return useQuery({ queryKey: key, queryFn: () => api.get(`${BASE}/runs/${runId}`, workflowRunDetailSchema) });
 }
 
 export function useCreateWorkflow() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: { name: string; description?: string; projectId?: Id | null; templateId?: string; graph?: WorkflowGraph }) =>
-      api.post<{ workflow: WorkflowDetail['workflow'] }>(BASE, body).then((r) => r.workflow),
+      api.post(BASE, body, workflowResponseSchema).then((r) => r.workflow),
     onSuccess: () => void qc.invalidateQueries({ queryKey: wfKeys.all }),
   });
 }
@@ -157,8 +172,7 @@ export function useCreateWorkflow() {
 export function useSaveWorkflow(id: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name?: string; description?: string; projectId?: Id | null; graph?: WorkflowGraph; note?: string }) =>
-      api.put<{ workflow: WorkflowDetail['workflow']; issues: GraphIssue[] }>(`${BASE}/${id}`, body),
+    mutationFn: (body: { name?: string; description?: string; projectId?: Id | null; graph?: WorkflowGraph; note?: string }) => api.put(`${BASE}/${id}`, body, workflowSaveResponseSchema),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: wfKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: ['workflows', 'list'] });
@@ -169,7 +183,7 @@ export function useSaveWorkflow(id: Id) {
 export function useSetWorkflowLongFlow(id: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (longFlow: LongFlowSettingsInput) => api.put<{ workflow: WorkflowDetail['workflow'] }>(`${BASE}/${id}/long-flow`, { longFlow }).then((r) => r.workflow),
+    mutationFn: (longFlow: LongFlowSettingsInput) => api.put(`${BASE}/${id}/long-flow`, { longFlow }, workflowResponseSchema).then((r) => r.workflow),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: wfKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: ['workflows', 'list'] });
@@ -180,7 +194,7 @@ export function useSetWorkflowLongFlow(id: Id) {
 export function useSetWorkflowRunWhere(id: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (runWhere: string | null) => api.put<{ workflow: WorkflowDetail['workflow'] }>(`${BASE}/${id}/run-where`, { runWhere }).then((r) => r.workflow),
+    mutationFn: (runWhere: string | null) => api.put(`${BASE}/${id}/run-where`, { runWhere }, workflowResponseSchema).then((r) => r.workflow),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: wfKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: ['workflows', 'list'] });
@@ -191,7 +205,7 @@ export function useSetWorkflowRunWhere(id: Id) {
 export function useRetryRunnerHold(runId: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (nodeId: string) => api.post<RunDetail>(`${BASE}/runs/${runId}/steps/${encodeURIComponent(nodeId)}/retry-runner`),
+    mutationFn: (nodeId: string) => api.post(`${BASE}/runs/${runId}/steps/${encodeURIComponent(nodeId)}/retry-runner`, {}, workflowRunDetailSchema),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['workflows', 'run', runId] }),
   });
 }
@@ -199,7 +213,7 @@ export function useRetryRunnerHold(runId: Id) {
 export function useDuplicateWorkflow() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: Id) => api.post<{ workflow: WorkflowDetail['workflow'] }>(`${BASE}/${id}/duplicate`).then((r) => r.workflow),
+    mutationFn: (id: Id) => api.post(`${BASE}/${id}/duplicate`, {}, workflowResponseSchema).then((r) => r.workflow),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['workflows', 'list'] }),
   });
 }
@@ -207,13 +221,13 @@ export function useDuplicateWorkflow() {
 export function useDeleteWorkflow() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: Id) => api.delete<void>(`${BASE}/${id}`),
+    mutationFn: (id: Id) => api.delete(`${BASE}/${id}`),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['workflows', 'list'] }),
   });
 }
 
 export function validateGraph(graph: WorkflowGraph) {
-  return api.post<{ issues: GraphIssue[] }>(`${BASE}/validate`, { graph }).then((r) => r.issues);
+  return api.post(`${BASE}/validate`, { graph }, workflowIssuesResponseSchema).then((r) => r.issues);
 }
 
 export function requestWorkflowDraft(body: WorkflowDraftRequest, signal?: AbortSignal): Promise<WorkflowDraftResponse> {
@@ -225,12 +239,16 @@ export function useStartRun() {
   return useMutation({
     mutationFn: (input: { workflowId: Id; projectId?: Id | null; taskId?: Id | null; context?: JsonObject; longFlow?: LongFlowSettingsInput }) =>
       api
-        .post<{ run: RunView }>(`${BASE}/${input.workflowId}/runs`, {
-          projectId: input.projectId ?? null,
-          taskId: input.taskId ?? null,
-          context: input.context ?? {},
-          ...(input.longFlow ? { longFlow: input.longFlow } : {}),
-        })
+        .post(
+          `${BASE}/${input.workflowId}/runs`,
+          {
+            projectId: input.projectId ?? null,
+            taskId: input.taskId ?? null,
+            context: input.context ?? {},
+            ...(input.longFlow ? { longFlow: input.longFlow } : {}),
+          },
+          workflowRunResponseSchema,
+        )
         .then((r) => r.run),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: wfKeys.runsAll });
@@ -242,7 +260,7 @@ export function useStartRun() {
 function useRunAction<TBody>(runId: Id, path: (body: TBody) => string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: TBody) => api.post<RunDetail>(`${BASE}/runs/${runId}${path(body)}`, body),
+    mutationFn: (body: TBody) => api.post(`${BASE}/runs/${runId}${path(body)}`, body, workflowRunDetailSchema),
     onSuccess: (detail) => {
       qc.setQueryData(wfKeys.run(runId), detail);
       void qc.invalidateQueries({ queryKey: wfKeys.runsAll });
@@ -265,7 +283,7 @@ export function useRefreshGate(runId: Id) {
 
 export function useGateRules() {
   const { org } = useSession();
-  return useQuery({ queryKey: wfKeys.gateRules(org.id), queryFn: () => api.get<GateRulesResponse>(`${BASE}/gate-rules`) });
+  return useQuery({ queryKey: wfKeys.gateRules(org.id), queryFn: () => api.get(`${BASE}/gate-rules`, workflowGateRulesResponseSchema) });
 }
 
 export function useSaveGateRules() {
@@ -273,7 +291,7 @@ export function useSaveGateRules() {
   const { org } = useSession();
   return useMutation({
     mutationFn: (input: { projectId: Id | null; rules: GateRuleSet }) =>
-      api.put<{ rules: GateRulesRow }>(input.projectId ? `${BASE}/gate-rules/projects/${input.projectId}` : `${BASE}/gate-rules/org`, { rules: input.rules }),
+      api.put(input.projectId ? `${BASE}/gate-rules/projects/${input.projectId}` : `${BASE}/gate-rules/org`, { rules: input.rules }, workflowGateRulesRowResponseSchema),
     onSuccess: () => void qc.invalidateQueries({ queryKey: wfKeys.gateRules(org.id) }),
   });
 }
@@ -282,7 +300,7 @@ export function useDeleteProjectGateRules() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
-    mutationFn: (projectId: Id) => api.delete<void>(`${BASE}/gate-rules/projects/${projectId}`),
+    mutationFn: (projectId: Id) => api.delete(`${BASE}/gate-rules/projects/${projectId}`),
     onSuccess: () => void qc.invalidateQueries({ queryKey: wfKeys.gateRules(org.id) }),
   });
 }
