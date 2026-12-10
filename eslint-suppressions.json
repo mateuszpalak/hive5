@@ -14,11 +14,6 @@
       "count": 1
     }
   },
-  "apps/server/src/modules/workflows/engine.ts": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "apps/server/src/modules/workflows/test-fakes.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
@@ -418,11 +413,6 @@
     }
   },
   "packages/contracts/src/code-review-view.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "packages/hive5-core-client/src/fake.ts": {
     "no-restricted-syntax": {
       "count": 1
     }

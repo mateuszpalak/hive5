@@ -1,6 +1,4 @@
 {
   "crates/hive5-core/src/isolation.rs::network_options": 139,
-  "crates/hive5-core/src/openrpc.rs::document": 331,
-  "crates/hive5-core/src/openrpc.rs::schemas": 368,
   "crates/hive5-core/src/protocol.rs::sample_frames": 190
 }
