@@ -14,8 +14,6 @@ import {
   CLAUDE_SESSION_ID_RE,
   CORE_LABELS,
   BACKGROUND_RUN_MS,
-  exhaustedLimitWindow,
-  LIMIT_PAUSE_PERCENT,
   limitPauseWindow,
   chooseReviewer,
   reviewerNotice,
@@ -36,7 +34,6 @@ import {
   PLAN_FIRST_INSTRUCTIONS,
   planFirstSupport,
   resolvePlanFirst,
-  RESTART_PAUSE_WINDOW,
   resolveRepoRoute,
   resolveRunPayer,
   roleAtLeast,
@@ -51,7 +48,6 @@ import {
   type LimitPause,
   type LimitPauseReason,
   type LimitPauseWindow,
-  type ProviderLimits,
   type AgentPermissionMode,
   type RunPlan,
   type RunPlanPhase,
@@ -111,18 +107,18 @@ import type { Egress } from './egress.ts';
 import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
 import { aggregateStatus } from './status.ts';
 import { buildHiveTools } from './tools.ts';
+import { createRunParking, FINISHED_STATUSES, providerLabel, type RunParking } from './run/parking.ts';
 import { canvasTools, createRunTools, decisionTools, modulesOffIn, remoteAgentTools, statusAndQuestionTools, type RunTools } from './run/tools.ts';
 import { runProjectLoader } from './tool-project.ts';
 import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
-import { AFTER_RESET_MS, createPause, duePauses, flowPauseWindow, getPause, openPauseOf, pauseLink, pauseNoticeLink, pauseTitleMessage, settlePause, UNKNOWN_RESET_MS } from './limit-pause.ts';
+import { openPauseOf, pauseLink, settlePause } from './limit-pause.ts';
 import { resolveRunModel } from './run-model.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
-import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
+import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink } from './plans.ts';
 import { checkLongFlowRequest, getRunLongFlow, insertRunLongFlow } from './decide-and-report.ts';
 import { bindFinishRun, recordRefusal, refusalFor, takeGrant } from './refuse-and-continue.ts';
 import type { FlowBudgets } from './flow-budget.ts';
-import { flowHitMessage } from './flow-budget.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import { askForRepo, deviceCannotRunRepo, isUuid, planRunRepo, runnerJobRepo, type RunRepoPlan } from './repo-routing.ts';
@@ -130,25 +126,8 @@ import { resolveRunProject } from './run-project.ts';
 import type { ResultReviews } from './reviews.ts';
 
 const KEEP_FINISHED_MS = 10 * 60_000;
-const LIMIT_CHECK_MS = 20_000;
-const RESUME_RETRY_MS = 10 * 60_000;
 
-export const LIMIT_RESUME_PROMPT =
-  'Your work was paused because the Claude limit of the person whose account you run on reached 95%. Now you can continue: finish the task from where it stopped (check the state of the working directory and what was already done).';
-
-function limitRestartPrompt(prompt: string): string {
-  return `${prompt}\n\n(Note: the previous attempt at this work was paused at 95% of the Claude limit. Check what was already done in the working directory and finish the task.)`;
-}
-
-export const FLOW_BUDGET_RESUME_PROMPT =
-  'Your work was paused because the long flow reached its budget (agent decisions nobody has reviewed, runs, share of the limit or time). The person whose limit pays raised the budget: continue the task from where it stopped (check the state of the working directory and what was already done).';
-
-export const RESTART_RESUME_PROMPT =
-  'Your work was interrupted by a Hive5 restart (of the server or Hive5 Core). The person you work for asks you to continue: check the state of the working directory and what was already done, and finish the task.';
-
-function restartRestartPrompt(prompt: string): string {
-  return `${prompt}\n\n(Note: the previous attempt at this work was interrupted by a Hive5 restart. Check what was already done in the working directory and finish the task.)`;
-}
+export { FLOW_BUDGET_RESUME_PROMPT, LIMIT_RESUME_PROMPT, providerLabel, RESTART_RESUME_PROMPT } from './run/parking.ts';
 
 function withRunModel(agent: AgentDetails, run: { provider: string; model: string | null }): AgentDetails {
   if (agent.provider === run.provider && (run.model === null || agent.model === run.model)) return agent;
@@ -374,8 +353,6 @@ interface RunEgress {
 
 export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
 
-const FINISHED_STATUSES = new Set<RunStatus>(['succeeded', 'failed', 'cancelled']);
-
 function runAttachmentsOf(options: Pick<RunAgentOptions, 'attachments'> & { context: AgentRunContext }): Attachment[] {
   return options.attachments ?? options.context.attachments ?? [];
 }
@@ -422,10 +399,6 @@ interface ChatTrigger {
   parentRunId: Id | null;
 }
 
-export function providerLabel(provider: string | null | undefined): string {
-  return provider === 'codex' ? 'Codex' : !provider || provider === 'claude' ? 'Claude' : provider;
-}
-
 export function coreSupportsProvider(features: readonly string[], provider: string | null | undefined): boolean {
   return !provider || provider === 'claude' || features.includes(provider);
 }
@@ -448,6 +421,7 @@ export class RunManager {
   readonly #coreRuns = new Map<Id, { sessionId: string | null; client: Hive5CoreClient }>();
   readonly #deviceRuns = new Set<Id>();
   readonly #tools: RunTools;
+  readonly #parking: RunParking;
   readonly #usage: UsageRecorder;
   readonly #usageMeta = new Map<Id, Promise<{ input: TurnUsageInput; audience: Id[] } | null>>();
   readonly #activity = new Map<Id, { tracker: ActivityTracker; chain: Promise<void> }>();
@@ -461,6 +435,20 @@ export class RunManager {
       approvalRequester: (live, agent, io, actingUserId) => this.#approvalRequester(live, agent, io, actingUserId),
       planTools: (live, agent, io, tools) => this.#planTools(live, agent, io, tools),
       rehydrate: (runId) => this.#rehydrate(runId),
+    });
+    this.#parking = createRunParking({
+      ...deps,
+      live: this.#live,
+      ios: this.#ios,
+      coreRuns: this.#coreRuns,
+      deviceRuns: this.#deviceRuns,
+      tools: this.#tools,
+      notify: (userId, n) => this.#notify(userId, n),
+      rehydrate: (runId) => this.#rehydrate(runId),
+      finalize: (live, agent, io, out, options) => this.#finalize(live, agent, io, out, options),
+      executeOnServer: (live, agent, options, io) => this.#executeOnServer(live, agent, options, io),
+      executeOnDevice: (live, agent, options, io) => this.#executeOnDevice(live, agent, options, io),
+      emitPlan: (plan) => this.emitPlan(plan),
     });
   }
 
@@ -724,7 +712,7 @@ export class RunManager {
     const plan = live.planSubmitted!;
     live.planSubmitted = null;
     live.limitPausing = null;
-    await this.#detachParked(live, out);
+    await this.#parking.detachParked(live, out);
     await io.setStatus('blocked');
     await io.flush();
     await this.emitPlan(plan);
@@ -739,11 +727,11 @@ export class RunManager {
   async continuePlan(runId: Id, input: { phase: RunPlanPhase; prompt: string }): Promise<void> {
     const h = await this.#rehydrate(runId);
     if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'plan_not_waiting', sm('runNotWaitingDecisionAboutPlan'));
-    const exhausted = await this.#payerExhausted(h.live, h.agent);
+    const exhausted = await this.#parking.payerExhausted(h.live, h.agent);
     if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
     h.live.planPhase = input.phase;
     await repo.updateRun(this.#d.ctx.db, runId, { planPhase: input.phase });
-    await this.#resumeParked(h, input.prompt, input.phase === 'approved' ? 'Plan approved; the agent goes on with normal permissions.' : 'The agent is revising the plan (still read-only).');
+    await this.#parking.resumeParked(h, input.prompt, input.phase === 'approved' ? 'Plan approved; the agent goes on with normal permissions.' : 'The agent is revising the plan (still read-only).');
   }
 
   async #chatTrigger(context: AgentRunContext): Promise<ChatTrigger | null> {
@@ -1078,7 +1066,7 @@ export class RunManager {
           void this.#d.providers
             .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits, { runId })
             .catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
-          this.#noteLimits(live, event.limits);
+          this.#parking.noteLimits(live, event.limits);
         }
         if (event.type === 'usage') this.#recordUsage(live, agent.id, event.usage);
         live.push(event);
@@ -1088,8 +1076,8 @@ export class RunManager {
         persistChain = persistChain.then(() => repo.insertRunEvent(ctx.db, runId, n, event)).catch((err: unknown) => ctx.log.warn({ err, runId }, 'persisting run event failed'));
         this.#trackActivity(runId, agent.id, n, event);
         if (event.type === 'tool_result' || event.type === 'usage') {
-          void this.#atStepBoundary(live, agent);
-          void this.#flowAtStepBoundary(live, agent);
+          void this.#parking.atStepBoundary(live, agent);
+          void this.#parking.flowAtStepBoundary(live, agent);
         }
       },
       setStatus: async (status: RunStatus, alongside?: (tx: Tx) => Promise<void>) => {
@@ -1123,7 +1111,7 @@ export class RunManager {
       const names = Object.fromEntries((await this.#d.providers.info().catch(() => [])).map((p) => [p.id, p.name]));
       io.emit({ type: 'thinking', text: reviewerNotice(live.reviewer, names) });
     }
-    const exhausted = await this.#payerExhausted(live, agent);
+    const exhausted = await this.#parking.payerExhausted(live, agent);
     if (exhausted) {
       io.emit({ type: 'error', message: exhausted });
       await this.#finalize(live, agent, io, { status: 'failed', result: null, error: exhausted, usage: null }, options);
@@ -1145,10 +1133,10 @@ export class RunManager {
     const { runId } = live;
     if (live.finished) return;
     if (live.planSubmitted && !live.abort.signal.aborted) return this.#parkForPlan(live, agent, io, out);
-    if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out);
-    if (live.flowPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out, 'flow_budget');
+    if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#parking.park(live, agent, io, out);
+    if (live.flowPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#parking.park(live, agent, io, out, 'flow_budget');
     live.flowPausing = null;
-    if (out.interrupted === 'restart' && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out, 'restart');
+    if (out.interrupted === 'restart' && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#parking.park(live, agent, io, out, 'restart');
     live.limitPausing = null;
     const { status, result, error, usage } = out;
     io.emit({ type: 'done', result, status });
@@ -1159,7 +1147,7 @@ export class RunManager {
     if (out.providerSessionId !== undefined) await repo.updateRun(ctx.db, runId, { providerSessionId: out.providerSessionId });
     await repo.updateRun(ctx.db, runId, { status, result, error, usage, finished: true, eventCount: io.seq() });
     live.status = status;
-    if (live.planPhase !== null) await this.#cancelPendingPlan(runId);
+    if (live.planPhase !== null) await this.#parking.cancelPendingPlan(runId);
     this.#tools.forget(runId);
     this.#deviceRuns.delete(runId);
     await this.#d.tokens?.finish(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'expiring run tokens failed'));
@@ -1237,242 +1225,28 @@ export class RunManager {
     return this.#executeOnSdk(live, agent, options, io);
   }
 
-  async #payerExhausted(live: LiveRun, agent: AgentDetails): Promise<string | null> {
-    const { ctx, providers } = this.#d;
-    const provider = agent.provider || 'claude';
-    const limits = (await providers.latestLimits([live.executorUserId], provider, { runId: live.runId }).catch(() => null))?.get(live.executorUserId) ?? null;
-    const window = exhaustedLimitWindow(limits);
-    if (!window) return null;
-    const user = await ctx.identity.getUser(live.executorUserId).catch(() => null);
-    const who = live.executorUserId === live.actingUserId ? 'Your limit' : `The executor limit (${user?.name || user?.email || 'another person'})`;
-    const at = new Date(window.resetsAt).toLocaleString('en-GB', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    return `${who} for ${providerLabel(provider)} is used up (${window.label}, resets ${at}). The agent runs on the limit of the person who called it; hand it off to someone with free limit ("Hand off…") or wait for the reset.`;
-  }
-
-  #noteLimits(live: LiveRun, limits: ProviderLimits): void {
-    if (live.limitOverride) return;
-    const hit = limitPauseWindow(limits);
-    if (hit) live.limitHit = hit;
-  }
-
-  async #atStepBoundary(live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>): Promise<void> {
-    if (!this.#d.ctx.config.modules.limitPause) return;
-    const idle = () => live.limitOverride || live.limitPausing !== null || live.parked || live.finished || live.abort.signal.aborted;
-    if (idle()) return;
-    let hit = live.limitHit;
-    if (!hit && Date.now() - live.limitCheckedAt >= LIMIT_CHECK_MS) {
-      live.limitCheckedAt = Date.now();
-      const limits = (await this.#d.providers.latestLimits([live.executorUserId], agent.provider || 'claude', { runId: live.runId }).catch(() => null))?.get(live.executorUserId) ?? null;
-      hit = limitPauseWindow(limits);
-    }
-    if (!hit || idle()) return;
-    live.limitPausing = hit;
-    live.limitHit = null;
-    this.#ios.get(live.runId)?.emit({ type: 'thinking', text: `The Claude limit (${hit.label}) reached ${Math.round(hit.usedPercent)}%; pausing the work after the finished step.` });
-    await live.session?.interrupt().catch(() => {});
-    await live.execution?.interrupt(`Paused at ${LIMIT_PAUSE_PERCENT}% of the limit`).catch(() => {});
-  }
-
-  async #flowAtStepBoundary(live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>): Promise<void> {
-    const flows = this.#d.flowBudgets;
-    const idle = () => live.noFlow || live.flowChecking || live.flowPausing !== null || live.limitPausing !== null || live.parked || live.finished || live.abort.signal.aborted;
-    if (!flows || idle()) return;
-    live.flowChecking = true;
-    let verdict: Awaited<ReturnType<FlowBudgets['checkRun']>>;
-    try {
-      verdict = await flows.checkRun(live.runId, { payerId: live.executorUserId, provider: agent.provider || 'claude' });
-    } catch (err) {
-      this.#d.ctx.log.warn({ err, runId: live.runId }, 'checking the flow budget failed');
-      return;
-    } finally {
-      live.flowChecking = false;
-    }
-    if (verdict === null) {
-      live.noFlow = true;
-      return;
-    }
-    if (verdict.kind === 'ok' || live.flowPausing !== null || live.limitPausing !== null || live.parked || live.finished || live.abort.signal.aborted) return;
-    if (verdict.kind === 'ended') {
-      await live.cancel('The flow was ended at its budget');
-      return;
-    }
-    live.flowPausing = { flowId: verdict.flowId, stop: verdict.stop };
-    this.#ios.get(live.runId)?.emit({ type: 'thinking', text: 'The flow reached its budget; pausing the work after the finished step.' });
-    await live.session?.interrupt().catch(() => {});
-    await live.execution?.interrupt('Paused at the flow budget').catch(() => {});
-  }
-
-  async #park(live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }, reason: LimitPauseReason = 'limit'): Promise<void> {
-    const { runId } = live;
-    const flow = reason === 'flow_budget' ? live.flowPausing : null;
-    const hit = reason === 'restart' ? RESTART_PAUSE_WINDOW : flow ? flowPauseWindow(flow.stop) : live.limitPausing!;
-    live.limitPausing = null;
-    live.flowPausing = null;
-    await this.#detachParked(live, out);
-    const parked: { pause?: LimitPause } = {};
-    await io.setStatus('blocked', async (tx) => {
-      parked.pause = await createPause(tx, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit, reason, flow });
-    });
-    let pause = parked.pause!;
-    if (flow) {
-      await this.#d.flowBudgets?.markRunParked(flow.flowId, flow.stop, runId).catch((err: unknown) => this.#d.ctx.log.warn({ err, runId }, 'parking the flow failed'));
-      const first = flow.stop.hits[0];
-      io.emit({ type: 'thinking', text: 'Paused at the flow budget. The work waits for a decision: continue with a larger budget, or end the flow.' });
-      await io.flush();
-      await this.emitPause(pause);
-      for (const userId of new Set([live.executorUserId, live.actingUserId])) {
-        await this.#notify(userId, { kind: 'approval', title: pauseTitleMessage(pause), body: first ? flowHitMessage(first) : pause.title, link: pauseNoticeLink(pause) });
-      }
-      return;
-    }
-    const longFlow = reason === 'limit' ? await getRunLongFlow(this.#d.ctx.db, runId).catch(() => null) : null;
-    if (longFlow?.resumeAfterReset) {
-      const at = pause.resetsAt ? new Date(new Date(pause.resetsAt).getTime() + AFTER_RESET_MS) : new Date(Date.now() + UNKNOWN_RESET_MS);
-      pause = (await settlePause(this.#d.ctx.db, pause.id, 'scheduled', { by: longFlow.enabledBy, resumeAt: at.toISOString() })) ?? pause;
-    }
-    if (reason === 'restart') {
-      io.emit({ type: 'thinking', text: 'Interrupted by a Hive5 restart. The work waits until you resume it ("Continue") or cancel it.' });
-      await io.flush();
-      await this.emitPause(pause);
-      await this.#notify(live.actingUserId, { kind: 'approval', title: pauseTitleMessage(pause), body: pause.title, link: pauseNoticeLink(pause) });
-      return;
-    }
-    io.emit({ type: 'thinking', text: `Paused at ${pause.usedPercent}% of the limit (${hit.label}). The work waits for a decision: continue now, hand it off or resume after the limit resets.` });
-    await io.flush();
-    await this.emitPause(pause);
-    const own = live.executorUserId === live.actingUserId;
-    for (const userId of new Set([live.actingUserId, live.executorUserId])) {
-      await this.#notify(userId, {
-        kind: 'approval',
-        title: sm('notify.pausedAtLimit', { agent: agent.name, percent: pause.usedPercent }),
-        body: own
-          ? sm('notify.pausedAtLimitOwn', { window: hit.label, title: pause.title })
-          : pause.payerName
-            ? sm('notify.pausedAtLimitOf', { payer: pause.payerName, window: hit.label, title: pause.title })
-            : sm('notify.pausedAtLimitExecutor', { window: hit.label, title: pause.title }),
-        link: pauseNoticeLink(pause),
-      });
-    }
-  }
-
-  async #detachParked(live: LiveRun, out: { providerSessionId?: string | null }): Promise<void> {
-    const { runId } = live;
-    live.parked = true;
-    live.session = null;
-    live.execution = null;
-    if (out.providerSessionId) await repo.updateRun(this.#d.ctx.db, runId, { providerSessionId: out.providerSessionId });
-    this.#tools.forget(runId);
-    this.#deviceRuns.delete(runId);
-    const core = this.#coreRuns.get(runId);
-    if (core) {
-      this.#coreRuns.delete(runId);
-      this.#d.core?.unbind(runId);
-      if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
-    }
-    await this.#d.approvals.cancelRun(runId).catch(() => {});
-  }
-
-  async #resumeParked(h: { live: LiveRun; agent: AgentDetails; run: NonNullable<Awaited<ReturnType<typeof repo.getRun>>>; io: RunIO }, prompt: string, note: string): Promise<void> {
-    const { ctx } = this.#d;
-    const { live, agent, run, io } = h;
-    const [row] = await ctx.db<{ providerSessionId: string | null }[]>`SELECT provider_session_id FROM agent_runs WHERE id = ${live.runId}`;
-    live.parked = false;
-    live.resumeSessionId = row?.providerSessionId ?? null;
-    live.executionKey = `${live.runId}:${Date.now().toString(36)}`;
-    io.emit({ type: 'thinking', text: note });
-    const options = {
-      prompt,
-      actingUserId: run.actingUserId,
-      executorUserId: live.executorUserId,
-      context: run.context,
-      ...(run.model ? { model: run.model } : {}),
-    };
-    const exec = run.runner.startsWith('device:') ? this.#executeOnDevice(live, agent, options, io) : this.#executeOnServer(live, agent, options, io);
-    void exec.catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'continuing a parked run crashed'));
-  }
-
-  async #cancelPendingPlan(runId: Id): Promise<void> {
-    const plan = await pendingPlanOf(this.#d.ctx.db, runId).catch(() => null);
-    const settled = plan ? await settlePlan(this.#d.ctx.db, plan.id, 'cancelled', { by: null }).catch(() => null) : null;
-    if (settled) await this.emitPlan(settled);
-  }
-
   async announceRestartPauses(pauseIds: readonly Id[]): Promise<void> {
-    for (const id of pauseIds) {
-      const pause = await getPause(this.#d.ctx.db, id);
-      if (!pause) continue;
-      await this.emitPause(pause);
-      await this.#notify(pause.actingUserId, { kind: 'approval', title: pauseTitleMessage(pause), body: pause.title, link: pauseNoticeLink(pause) });
-    }
+    return this.#parking.announceRestartPauses(pauseIds);
   }
 
   async emitPause(pause: LimitPause): Promise<void> {
-    const users = { users: [...new Set([pause.actingUserId, pause.payerId])] };
-    await this.#d.ctx.bus.emit('agent.limit_pause.changed', { pause }, { audience: pause.chat ? [{ channel: pause.chat.channelId }, users] : users });
+    return this.#parking.emitPause(pause);
   }
 
   async isParked(runId: Id): Promise<boolean> {
-    const live = this.#live.get(runId);
-    if (live) return live.parked && !live.finished;
-    return (await openPauseOf(this.#d.ctx.db, runId)) !== null || (await pendingPlanOf(this.#d.ctx.db, runId)) !== null;
+    return this.#parking.isParked(runId);
   }
 
   async continuePaused(runId: Id, mode: 'now' | 'reset', reason: LimitPauseReason = 'limit'): Promise<void> {
-    const { ctx } = this.#d;
-    const h = await this.#rehydrate(runId);
-    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', sm('runNotPaused'));
-    const { live, agent, run } = h;
-    const exhausted = await this.#payerExhausted(live, agent);
-    if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
-    const [row] = await ctx.db<{ providerSessionId: string | null }[]>`SELECT provider_session_id FROM agent_runs WHERE id = ${runId}`;
-    live.limitOverride = reason === 'limit' && mode === 'now';
-    live.limitHit = null;
-    live.limitCheckedAt = Date.now();
-    const restart = reason === 'restart';
-    if (reason === 'flow_budget') {
-      live.limitOverride = false;
-      const prompt = row?.providerSessionId ? FLOW_BUDGET_RESUME_PROMPT : `${run.prompt}\n\n(Note: ${FLOW_BUDGET_RESUME_PROMPT})`;
-      await this.#resumeParked(h, prompt, 'Continuing the work with a larger flow budget.');
-      return;
-    }
-    const prompt = row?.providerSessionId ? (restart ? RESTART_RESUME_PROMPT : LIMIT_RESUME_PROMPT) : restart ? restartRestartPrompt(run.prompt) : limitRestartPrompt(run.prompt);
-    await this.#resumeParked(
-      h,
-      prompt,
-      restart ? 'Continuing the work interrupted by a restart.' : mode === 'now' ? 'Continuing the work on the remaining limit.' : 'The limit reset; resuming the work.',
-    );
+    return this.#parking.continuePaused(runId, mode, reason);
   }
 
   async endPaused(runId: Id, reason: string): Promise<void> {
-    const h = await this.#rehydrate(runId);
-    if (!h || h.live.finished || FINISHED_STATUSES.has(h.run.status)) return;
-    h.live.parked = false;
-    h.live.cancelReason = reason;
-    await this.#finalize(h.live, h.agent, h.io, { status: 'cancelled', result: null, error: reason, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
+    return this.#parking.endPaused(runId, reason);
   }
 
   async resumeDuePauses(): Promise<number> {
-    const { ctx } = this.#d;
-    let resumed = 0;
-    for (const due of await duePauses(ctx.db)) {
-      const claimed = await settlePause(ctx.db, due.id, 'resumed', { by: null, from: ['scheduled'] });
-      if (!claimed) continue;
-      try {
-        await this.continuePaused(due.runId, 'reset');
-        await this.emitPause(claimed);
-        resumed++;
-      } catch (err) {
-        if (err instanceof HttpError && err.code === 'limit_exhausted') {
-          const again = await settlePause(ctx.db, due.id, 'scheduled', { by: null, resumeAt: new Date(Date.now() + RESUME_RETRY_MS).toISOString(), from: ['resumed'] });
-          if (again) await this.emitPause(again);
-        } else {
-          ctx.log.warn({ err, runId: due.runId }, 'resuming a paused run failed');
-          const gone = await settlePause(ctx.db, due.id, 'cancelled', { by: null, from: ['resumed'] });
-          if (gone) await this.emitPause(gone);
-        }
-      }
-    }
-    return resumed;
+    return this.#parking.resumeDuePauses();
   }
 
   #approvalRequester(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id) {
