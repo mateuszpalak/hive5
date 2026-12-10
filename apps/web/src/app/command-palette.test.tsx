@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chatChannelsResponseSchema } from '@hive/contracts';
+import { chatChannelsResponseSchema, knowledgeSearchResponseSchema } from '@hive/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -169,7 +169,7 @@ describe('⌘K palette', () => {
     expect(await screen.findByText('Jak wdrażać')).toBeTruthy();
     expect(await screen.findByText('Naprawić wdrożenie')).toBeTruthy();
     expect(screen.getByText('SKLE-12 · Sklep')).toBeTruthy();
-    expect(http.get).toHaveBeenCalledWith('/api/knowledge/search', { query: { q: 'wdroż', limit: 6 } });
+    expect(http.get).toHaveBeenCalledWith('/api/knowledge/search', knowledgeSearchResponseSchema, { query: { q: 'wdroż', limit: 6 } });
     fireEvent.click(screen.getByText('Jak wdrażać'));
     expect(nav.push).toHaveBeenCalledWith('/knowledge/doc/d1');
   });

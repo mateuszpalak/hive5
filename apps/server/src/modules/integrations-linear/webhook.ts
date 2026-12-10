@@ -2,7 +2,8 @@ import { apiErrorBody, type ApiErrorBody, type Id, type IntegrationEventPayload,
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import { applyParsed } from './apply.ts';
 import { moduleOff } from './plugin.ts';
-import { LINEAR, SYSTEM, type LinearDeps, type LinearTaskContext, type Ready } from './types.ts';
+import { storedLinearContext, storedLinearObject } from './stored-json.ts';
+import { LINEAR, SYSTEM, type LinearDeps, type Ready } from './types.ts';
 
 export type TaskUpdatedEvent = { task: Task; changes: (keyof Task)[]; origin?: TaskUpdateOrigin | undefined };
 
@@ -58,7 +59,7 @@ export async function pushStatus(d: LinearDeps, { task, changes, origin }: TaskU
   if (!r || !r.ok || !r.settings.pushStatus) return;
   const columns = await d.tasks().listColumns(task.projectId, task.boardId);
   const column = columns.find((c) => c.key === task.status);
-  const lin = (task.context['linear'] ?? null) as LinearTaskContext | null;
+  const lin = storedLinearContext(task.context, d.ctx.log, task.id);
   if (lin?.removed) return;
   try {
     const state = await r.plugin.taskSync.setIssueStatus(r.appCtx, {
@@ -70,7 +71,7 @@ export async function pushStatus(d: LinearDeps, { task, changes, origin }: TaskU
     if (!state) return;
     const fresh = await d.tasks().getTask(task.id);
     if (fresh) {
-      const freshLin = (fresh.context['linear'] ?? {}) as JsonObject;
+      const freshLin = storedLinearObject(fresh.context, d.ctx.log, fresh.id);
       await d.sync().updateTask(fresh.id, { context: { ...fresh.context, linear: { ...freshLin, stateId: state.id, stateName: state.name } } }, SYSTEM, { ...LINEAR, silent: true });
     }
     await d.sync().recordActivity(task, SYSTEM, 'linear_pushed', { stateName: state.name });

@@ -20,10 +20,12 @@ import {
   type Id,
   type PermissionRuleKind,
   type RunProvenance,
+  storedRunProvenanceSchema,
+  UNTRUSTED_RUN_PROVENANCE,
 } from '@hive/contracts';
 import { z } from 'zod';
-import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
+import type { JsonColumnLog, ModuleContext } from '../../sdk.ts';
+import { badRequest, decodeJsonColumn, forbidden, notFound, sm } from '../../sdk.ts';
 import { capabilitiesFor } from './policy.ts';
 
 export const autonomyPlaceQuerySchema = z.object({
@@ -108,9 +110,14 @@ function startLevel(run: AutonomyRun): AutonomyLevel | null {
   return typeof v === 'string' && (AUTONOMY_LEVELS as readonly string[]).includes(v) ? (v as AutonomyLevel) : null;
 }
 
-export function runIsTrusted(run: AutonomyRun): boolean {
-  const provenance = (run.context?.provenance ?? null) as RunProvenance | null;
-  return capabilitiesFor(provenance, run.actingUserId).autoApproveTools;
+export function runProvenanceOf(run: Pick<AutonomyRun, 'id' | 'context'>, log: JsonColumnLog): RunProvenance | null {
+  const raw: unknown = run.context?.provenance;
+  if (raw === undefined || raw === null) return null;
+  return decodeJsonColumn(storedRunProvenanceSchema, raw, UNTRUSTED_RUN_PROVENANCE, { log, column: 'agent_runs.context.provenance', rowId: run.id });
+}
+
+export function runIsTrusted(run: AutonomyRun, log: JsonColumnLog): boolean {
+  return capabilitiesFor(runProvenanceOf(run, log), run.actingUserId).autoApproveTools;
 }
 
 export type Autonomy = ReturnType<typeof createAutonomy>;
@@ -224,7 +231,7 @@ export function createAutonomy(ctx: ModuleContext) {
   return {
     async forRun(run: AutonomyRun): Promise<{ effective: EffectiveAutonomy; label: string }> {
       const place = runPlace(run);
-      const trusted = runIsTrusted(run);
+      const trusted = runIsTrusted(run, ctx.log);
       const rows = withStartLevel(await rowsFor(run.orgId, place, run.actingUserId), run);
       const names = rows.length ? await scopeNames(run.orgId, place) : {};
       const effective = resolve(rows, names, { userId: run.actingUserId, place, trusted });
@@ -242,7 +249,7 @@ export function createAutonomy(ctx: ModuleContext) {
         if (r.actingUserId !== viewer.userId && !viewer.isAdmin) throw notFound(sm('runNotFound'));
         run = r;
         place = runPlace(r);
-        trusted = runIsTrusted(r);
+        trusted = runIsTrusted(r, ctx.log);
         userId = r.actingUserId;
       } else {
         place = {
