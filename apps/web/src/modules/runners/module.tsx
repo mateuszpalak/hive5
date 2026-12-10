@@ -1,5 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Laptop, Network, SquareTerminal } from 'lucide-react';
+import { Laptop, SquareTerminal } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
 import { DeviceSessionsSlot } from './DeviceSessionsSlot';
@@ -8,8 +8,6 @@ import { HostRunnerSteps } from './HostRunner';
 import { OnboardingDeviceStep } from './OnboardingDeviceStep';
 import { OrcaHandoffPanel } from './OrcaHandoffPanel';
 import { runnersMessages } from './messages';
-import { TailscalePanel } from './TailscaleSettings';
-import { vpsMessages } from './vps.messages';
 import { runnersOnboardingFacts, runnersProvides } from './provides';
 
 const { t } = runnersMessages;
@@ -46,16 +44,6 @@ export default defineWebModule({
       icon: Laptop,
       order: 15,
       component: DevicesPanel,
-    },
-    {
-      id: 'tailscale',
-      get label() {
-        return vpsMessages.t('ts.panel');
-      },
-      icon: Network,
-      order: 60,
-      minRole: 'admin',
-      component: TailscalePanel,
     },
   ],
   paletteCommands: [

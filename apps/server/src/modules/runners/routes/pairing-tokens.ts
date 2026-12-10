@@ -15,11 +15,10 @@ import {
   type RunnerPairingTokenInfo,
   type RunnerPairingTokensResponse,
 } from '@hive/contracts';
-import { badRequest, hmac, notFound, randomToken, sm, unauthorized } from '../../../sdk.ts';
+import { badRequest, HttpError, hmac, notFound, randomToken, sm, unauthorized } from '../../../sdk.ts';
 import { pairingTokenStatus, PairingTokensRepo, type PairingTokenRow } from '../pairing.ts';
 import { DevicesRepo } from '../repo.ts';
 import type { RunnersRuntime } from '../runtime.ts';
-import type { registerTailscale } from '../tailscale-routes.ts';
 import { idParams } from './devices.ts';
 
 export type MintPairingToken = (input: {
@@ -139,7 +138,7 @@ function registerRedeemRoute(rt: RunnersRuntime, pairingTokenHash: (token: strin
   });
 }
 
-export function registerInstallCommandRoute(rt: RunnersRuntime, tailscale: ReturnType<typeof registerTailscale>, mintPairingToken: MintPairingToken): void {
+export function registerInstallCommandRoute(rt: RunnersRuntime, mintPairingToken: MintPairingToken): void {
   const { ctx } = rt;
   const admin = { preHandler: ctx.auth.requireOrgRole('admin') };
   ctx.app.post('/install-command', { ...admin, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<RunnerInstallCommandResponse> => {
@@ -149,12 +148,14 @@ export function registerInstallCommandRoute(rt: RunnersRuntime, tailscale: Retur
     const body = runnerInstallCommandBodySchema.parse(req.body ?? {});
     const serverUrl = runnerInstallArgsSchema.shape.serverUrl.safeParse(body.serverUrl ?? ctx.config.baseUrl);
     if (!serverUrl.success) throw badRequest(sm('runnerInstallServerUrlInvalid'));
-    const authKey = body.tailscale ? await tailscale.createAuthKey({ orgId: org.id, userId: user.id, ip, tags: body.tailscale.tags, expiryMinutes: body.tailscale.expiryMinutes }) : null;
+    const tailscale = body.tailscale ? ctx.services.optional('tailscale') : null;
+    if (body.tailscale && !tailscale) throw new HttpError(409, 'tailscale_not_installed', sm('tailscaleNotInstalled'));
+    const authKey = body.tailscale && tailscale ? await tailscale.createAuthKey({ orgId: org.id, userId: user.id, ip, tags: body.tailscale.tags, expiryMinutes: body.tailscale.expiryMinutes }) : null;
     let pairing: RunnerPairingTokenCreated;
     try {
       pairing = await mintPairingToken({ orgId: org.id, userId: user.id, ip, name: body.name ?? null, ttlMinutes: body.ttlMinutes, useAsMyDevice: body.useAsMyDevice, via: 'install_command' });
     } catch (err) {
-      if (authKey) await tailscale.discardAuthKey(org.id, authKey.id);
+      if (authKey && tailscale) await tailscale.discardAuthKey(org.id, authKey.id);
       throw err;
     }
     const args = runnerInstallArgsSchema.parse({

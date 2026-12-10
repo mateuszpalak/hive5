@@ -123,11 +123,6 @@
       "registerOrcaHandoffs": 192
     }
   },
-  "apps/server/src/modules/runners/tailscale-routes.ts": {
-    "functions": {
-      "registerTailscale": 166
-    }
-  },
   "apps/server/src/modules/workflows/dashboard.ts": {
     "functions": {
       "workflowsDashboard": 121
@@ -250,7 +245,7 @@
   },
   "apps/web/src/modules/runners/AddVpsDialog.tsx": {
     "functions": {
-      "AddVpsDialog": 219
+      "AddVpsDialog": 218
     }
   },
   "apps/web/src/modules/runners/HerdrLiveView.tsx": {
