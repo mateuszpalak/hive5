@@ -2,7 +2,7 @@ import { Bot, CheckCircle2, CircleDashed, RefreshCw, ShieldAlert, ShieldCheck, X
 import type { GateRequirementState } from '@hive/contracts';
 import { Badge, Button, cn } from '@/ui';
 import { cardHeadline, orderedRequirements, SOURCE_LABEL, STATE_LABEL, STATE_TONE } from './gate-logic';
-import type { AgentOpinion, Approval, ChecklistItem, GateCard, GateCardRequirement } from './types';
+import type { AgentOpinion, Approval, ChecklistItem, GateCard, GateRequirement } from './types';
 import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
@@ -48,7 +48,7 @@ export function GateRulesCard({
   );
 }
 
-function criteriaProps(r: GateCardRequirement, checklist: ChecklistItem[], canTick: boolean, ticking: boolean, onTick?: (itemId: string, checked: boolean) => void) {
+function criteriaProps(r: GateRequirement, checklist: ChecklistItem[], canTick: boolean, ticking: boolean, onTick?: (itemId: string, checked: boolean) => void) {
   const itemId = r.id.replace(/^criteria:/, '');
   const item = checklist.find((c) => c.id === itemId);
   if (!item || !onTick || !canTick) return {};
@@ -58,7 +58,7 @@ function criteriaProps(r: GateCardRequirement, checklist: ChecklistItem[], canTi
 const ICON: Record<GateRequirementState, typeof CheckCircle2> = { met: CheckCircle2, pending: CircleDashed, failed: XCircle };
 const ICON_CLASS: Record<GateRequirementState, string> = { met: 'text-success', pending: 'text-warning', failed: 'text-danger' };
 
-function RequirementRow({ req, compact, checkbox }: { req: GateCardRequirement; compact: boolean; checkbox?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void } }) {
+function RequirementRow({ req, compact, checkbox }: { req: GateRequirement; compact: boolean; checkbox?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void } }) {
   const Icon = req.kind === 'no_agent_substitute' ? Bot : ICON[req.state];
   return (
     <li className="flex items-start gap-2 px-3 py-2" data-state={req.state} data-requirement={req.id}>

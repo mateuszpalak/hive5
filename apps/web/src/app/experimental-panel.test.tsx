@@ -73,7 +73,7 @@ describe('Settings → Experimental', () => {
     await screen.findByText('Skrzynka');
     fireEvent.click(sw(/^Skrzynka: włącz dla siebie/));
     await waitFor(() => expect(sw(/^Skrzynka: wyłącz dla siebie/).getAttribute('aria-checked')).toBe('true'));
-    expect(h.put).toHaveBeenCalledWith('/api/me/features/inbox', { enabled: true });
+    expect(h.put).toHaveBeenCalledWith('/api/me/features/inbox', { enabled: true }, expect.anything());
     resolve();
     await waitFor(() => expect(h.get).toHaveBeenCalledTimes(2));
     expect(sw(/^Skrzynka/).getAttribute('aria-checked')).toBe('true');
@@ -107,7 +107,7 @@ describe('Settings → Experimental', () => {
     renderPanel();
     await screen.findByText('Skrzynka');
     fireEvent.click(sw(/^Skrzynka: wyłącz w organizacji/));
-    await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/features/inbox', { enabled: false }));
+    await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/features/inbox', { enabled: false }, expect.anything()));
     await screen.findByText(/Udostępnisz ją przełącznikiem poniżej/);
   });
 

@@ -78,7 +78,7 @@ function renderPage() {
 
 describe('FilesPage', () => {
   it('lists files with author, place and a link to the message; filters by type', async () => {
-    get.mockImplementation(async (path: string, opts?: { query?: Record<string, unknown> }) => {
+    get.mockImplementation(async (path: string, _schema: unknown, opts?: { query?: Record<string, unknown> }) => {
       if (path === '/api/chat/directory') return { users: [{ id: 'u1', name: 'Ala Kowalska', avatarUrl: null }], agents: [] };
       if (opts?.query?.['kind'] === 'image') return { attachments: [item('i1', 'ekran.png', 'image/png')], hasMore: false };
       return { attachments: [item('i1', 'ekran.png', 'image/png'), item('d1', 'raport.pdf', 'application/pdf', { threadId: 't1', channel: { id: 'c2', name: '', kind: 'dm' } })], hasMore: false };
@@ -93,7 +93,7 @@ describe('FilesPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Obrazy' }));
     await vi.waitFor(() => expect(screen.queryByText('raport.pdf')).toBeNull());
     expect(screen.getByRole('list', { name: 'Pliki' }).hasAttribute('data-list-group')).toBe(false);
-    expect(get).toHaveBeenCalledWith('/api/chat/attachments', { query: { q: undefined, kind: 'image', before: undefined, limit: 40 } });
+    expect(get).toHaveBeenCalledWith('/api/chat/attachments', expect.anything(), { query: { q: undefined, kind: 'image', before: undefined, limit: 40 } });
   });
 
   it('opens the image preview', async () => {

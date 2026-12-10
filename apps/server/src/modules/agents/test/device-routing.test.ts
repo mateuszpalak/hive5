@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { payerBlockReason, type AgentsRuntimeResponse, type AuthTokenResponse, type PreferredDeviceResponse, type RegisterDeviceResponse, type RunnerServerMessage } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
@@ -20,18 +20,8 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
   return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
 }
 
-async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, timeoutMs = 5000): Promise<T> {
-  const until = Date.now() + timeoutMs;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > until) throw new Error('timeout');
-    await new Promise((r) => setTimeout(r, 25));
-  }
-}
-
 const runOf = async (runId: string, token: string) => (await api<{ run: AgentRunDetails; events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${runId}`, token)).body;
-const finished = (runId: string, token: string) => waitFor(async () => ((await runOf(runId, token)).run.finishedAt ? runOf(runId, token) : null));
+const finished = (runId: string, token: string) => waitUntil(async () => ((await runOf(runId, token)).run.finishedAt ? runOf(runId, token) : null));
 
 class FakeDevice {
   readonly messages: RunnerServerMessage[] = [];
@@ -62,7 +52,7 @@ class FakeDevice {
 
 const register = async (token: string, name: string) => (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', token, { name, os: 'linux' })).body;
 const online = (token: string, id: string, want: boolean) =>
-  waitFor(async () => (await api<{ devices: { id: string; online: boolean }[] }>('GET', '/api/runners/devices', token)).body.devices.find((d) => d.id === id)?.online === want);
+  waitUntil(async () => (await api<{ devices: { id: string; online: boolean }[] }>('GET', '/api/runners/devices', token)).body.devices.find((d) => d.id === id)?.online === want);
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
@@ -120,7 +110,7 @@ describe('server mode off (D60)', () => {
 
     const first = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, ola.token, { prompt: 'one' })).body.run;
     expect(first.runner).toBe(`device:${b.device.id}`);
-    await waitFor(async () => db.starts().includes(first.id));
+    await waitUntil(async () => db.starts().includes(first.id));
     db.done(first.id);
     expect((await finished(first.id, ola.token)).run.status).toBe('succeeded');
 
@@ -128,13 +118,13 @@ describe('server mode off (D60)', () => {
     await online(ola.token, b.device.id, false);
     const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, ola.token, { prompt: 'two', runnerTarget: 'server' })).body.run;
     expect(second.runner).toBe(`device:${a.device.id}`);
-    await waitFor(async () => da.starts().includes(second.id));
+    await waitUntil(async () => da.starts().includes(second.id));
     da.done(second.id);
     await finished(second.id, ola.token);
 
     const third = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, jan.token, { prompt: 'three' })).body.run;
     expect(third.runner).toBe(`device:${janDevice.device.id}`);
-    await waitFor(async () => dj.starts().includes(third.id));
+    await waitUntil(async () => dj.starts().includes(third.id));
     dj.done(third.id);
     await finished(third.id, jan.token);
     expect(da.starts()).not.toContain(third.id);
@@ -150,7 +140,7 @@ describe('server mode off (D60)', () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', maria.token, { name: 'Waiter' })).body.agent;
 
     const waiting = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, maria.token, { prompt: 'wait' })).body.run;
-    await waitFor(async () => (await runOf(waiting.id, maria.token)).run.status === 'waiting_for_runner');
+    await waitUntil(async () => (await runOf(waiting.id, maria.token)).run.status === 'waiting_for_runner');
     expect((await runOf(waiting.id, maria.token)).run.runnerWaitUntil).toBeTruthy();
     const move = await api<{ error: { code: string } }>('POST', `/api/agents/runs/${waiting.id}/move-to-server`, maria.token);
     expect(move.status).toBe(409);
@@ -158,15 +148,15 @@ describe('server mode off (D60)', () => {
 
     const dev = new FakeDevice();
     await dev.connect(reg.token);
-    await waitFor(async () => dev.starts().includes(waiting.id));
-    expect((await runOf(waiting.id, maria.token)).run.status).toBe('running');
+    await waitUntil(async () => dev.starts().includes(waiting.id));
+    await waitUntil(async () => (await runOf(waiting.id, maria.token)).run.status === 'running', { message: 'run marked running' });
     dev.done(waiting.id);
     await finished(waiting.id, maria.token);
     await dev.close();
     await online(maria.token, reg.device.id, false);
 
     const late = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, maria.token, { prompt: 'late' })).body.run;
-    await waitFor(async () => (await runOf(late.id, maria.token)).run.status === 'waiting_for_runner');
+    await waitUntil(async () => (await runOf(late.id, maria.token)).run.status === 'waiting_for_runner');
     await t.db`UPDATE agent_runs SET runner_wait_until = now() - interval '1 second' WHERE id = ${late.id}`;
     const blocked = await finished(late.id, maria.token);
     expect(blocked.run.status).toBe('failed');
@@ -219,14 +209,14 @@ describe('server mode off (D60)', () => {
     );
     await online(zofia.token, boxed.device.id, true);
     const ran = await agents.runAgent(agent.id, { prompt: 'hook', actingUserId: zofia.user.id, runnerTarget: `device:${boxed.device.id}`, context: webhook });
-    const start = await waitFor(async () => messages.find((m): m is Extract<RunnerServerMessage, { t: 'run.start' }> => m.t === 'run.start' && m.job.runId === ran.runId));
+    const start = await waitUntil(async () => messages.find((m): m is Extract<RunnerServerMessage, { t: 'run.start' }> => m.t === 'run.start' && m.job.runId === ran.runId));
     expect(start.job.network).toMatchObject({ mode: 'proxy', includeDefaults: true });
     ws2.send(JSON.stringify({ t: 'run.done', runId: ran.runId, status: 'succeeded', result: 'ok', error: null }));
     expect((await ran.done).status).toBe('succeeded');
     expect((await runOf(ran.runId, zofia.token)).run.network).toMatchObject({ access: 'allowlist', restricted: true, forced: true });
 
     const attended = await agents.runAgent(agent.id, { prompt: 'me', actingUserId: zofia.user.id, runnerTarget: `device:${boxed.device.id}` });
-    const start2 = await waitFor(async () => messages.find((m): m is Extract<RunnerServerMessage, { t: 'run.start' }> => m.t === 'run.start' && m.job.runId === attended.runId));
+    const start2 = await waitUntil(async () => messages.find((m): m is Extract<RunnerServerMessage, { t: 'run.start' }> => m.t === 'run.start' && m.job.runId === attended.runId));
     expect(start2.job.network ?? null).toBeNull();
     ws2.send(JSON.stringify({ t: 'run.done', runId: attended.runId, status: 'succeeded', result: 'ok', error: null }));
     await attended.done;

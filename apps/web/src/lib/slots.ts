@@ -27,6 +27,7 @@ const empty = (): Registry => ({
   'onboarding.ai': [],
   'onboarding.agents': [],
   'agents.device.sessions': [],
+  'devices.device.tools': [],
 });
 let registry: Registry = empty();
 let menus: Record<ModuleMenuName, (ModuleMenuItem & { moduleId: string })[]> = { 'channel.create': [] };

@@ -1,0 +1,30 @@
+{
+  "apps/landing/build.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "apps/server/src/cli/hive.test.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "apps/server/src/modules/a2a/server.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "apps/server/src/modules/workflows/test-fakes.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/contracts/src/code-review-view.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

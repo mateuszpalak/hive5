@@ -20,21 +20,10 @@ import {
   type LongFlowRequest,
   type RunProvenance,
 } from '@hive/contracts';
-import { artifactSpec, describeEvent, extractJsonBlock, type ExecContext } from './executors.ts';
+import type { ExecContext } from './executors/context.ts';
+import { artifactSpec, describeEvent, extractJsonBlock } from './executors/output.ts';
+import { readCarry, type ReviewCarry } from './stored-json.ts';
 import type { StepOutcome } from './types.ts';
-
-export interface ReviewCarry {
-  results: ReviewerResult[];
-  skipped: { index: number; provider: string; model: string | null }[];
-}
-
-export function readCarry(meta: JsonObject | undefined): ReviewCarry {
-  const raw = meta?.['reviewCarry'] as Partial<ReviewCarry> | undefined;
-  return {
-    results: Array.isArray(raw?.results) ? raw.results.filter((r) => r && r.status === 'succeeded' && typeof r.index === 'number') : [],
-    skipped: Array.isArray(raw?.skipped) ? raw.skipped.filter((r) => r && typeof r.index === 'number') : [],
-  };
-}
 
 const asJson = (v: unknown): JsonObject[string] => JSON.parse(JSON.stringify(v ?? null)) as JsonObject[string];
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
@@ -68,7 +57,7 @@ export async function multiReviewStep(ec: ExecContext, input: MultiReviewInput):
   const total = specs.length;
   const names = await providerNames(ec);
   const label = (p: string, m: string | null) => reviewerModelLabel(p, m, names);
-  const carry = readCarry(ec.step.meta as JsonObject | undefined);
+  const carry = readCarry(ec.step.meta, ec.ctx.log, ec.step.id);
   const results: (ReviewerResult | undefined)[] = new Array<ReviewerResult | undefined>(total);
   for (const r of carry.results) if (r.index < total) results[r.index] = r;
   for (const s of carry.skipped) if (s.index < total) results[s.index] = { index: s.index, provider: s.provider, model: s.model, status: 'skipped', findings: [] };

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export const WORKTREE_MERGE_CLEANUP_MODES = ['auto', 'ask', 'never'] as const;
 export const worktreeMergeCleanupSchema = z.enum(WORKTREE_MERGE_CLEANUP_MODES);

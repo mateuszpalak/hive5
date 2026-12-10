@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -33,6 +33,12 @@ jobs:
         run: npm run check:em-dash
       - name: No comments (D91)
         run: npm run check:comments
+      - name: No names of inspiration sources (D93)
+        run: npm run check:names
+      - name: Rust function size baseline (clippy too_many_lines, D92)
+        run: node scripts/check-rust-fn-size.ts
+      - name: Duplication under 1 % (jscpd, D92)
+        run: npm run check:dup
       - name: shellcheck (installers, release scripts)
         run: |
           shellcheck -s sh apps/landing/public/install.sh apps/landing/public/runner.sh apps/landing/public/server.sh
@@ -60,7 +66,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm

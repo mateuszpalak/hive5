@@ -14,19 +14,24 @@ typed, catalog formats pinned by tests):
 | workflows | `…/modules/workflows` | `…/modules/workflows` | 500–599 | `workflows` |
 | automations | `…/modules/automations` | `…/modules/automations` | 600–699 | `automations` |
 | knowledge | `…/modules/knowledge` | `…/modules/knowledge` | 700–799 | `knowledge` |
-| runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`) |
+| runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`), `deviceWorkspace` (devices and the hub for `workspace-tools`) |
 | desktop | `…/modules/desktop` | - | - | Tauri updater endpoint `/api/desktop/updates/…` |
 | files | `…/modules/files` | `…/modules/files` (Files page) | - | `files` (blob storage, signed URLs, agent run input) |
 | a2a | `…/modules/a2a` | `…/modules/a2a` | 850–869 | `a2a` (remote A2A agents, published agents at `/a2a/…`) |
 | team | `…/modules/team` | `…/modules/team` (Team limits) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
 | dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Dashboard) | 880–889 | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`), `inbox` (v3 Inbox) |
 | canvas | `…/modules/canvas` | `…/modules/canvas` | 890–899 | `canvas` (v3: channel document, agent tools) |
+| integrations-linear | `…/modules/integrations-linear` | inside `…/modules/tasks` (Linear indicator) | - | none; uses the `tasks` service and the `taskSync` port (D97) |
+| integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, CI checks); registers the GitHub project mapping with automations (D97) |
+| integrations-sentry | `…/modules/integrations-sentry` | - | - | none; registers the Sentry project mapping with automations (D97) |
+| tailscale | `…/modules/tailscale` | `…/modules/tailscale` (Integrations → Tailscale) | - (table from runners 807) | `tailscale` (one-time auth keys for the runner install command, D98) |
+| workspace-tools | `…/modules/workspace-tools` | `…/modules/workspace-tools` (herdr, Orca, Rex) | - (tables from runners 803, 811, 815) | `workspaceGate` port; uses the `deviceWorkspace` service of runners (D98) |
 
 Core owns 000–099; 880–889 dashboard (v3 Inbox), 890–899 canvas, 900–999 are for future modules.
 
 Core modules (always on, D86): chat, agents, runners, marketplace, files, dashboard, desktop,
 tasks. Optional modules (an org admin or owner switches them off per org): canvas, a2a, knowledge,
-workflows, automations, team. See "Module manifest and the per-org switch" below.
+workflows, automations, team, integrations-linear, integrations-github, integrations-sentry (D97), tailscale, workspace-tools (D98). See "Module manifest and the per-org switch" below.
 
 ### Dashboard (PLAN §14)
 
@@ -187,8 +192,8 @@ with `resolveRunRunner` (below, PLQ-573).
 
 ### Runners (PLAN §4a)
 
-`packages/contracts/src/runners.ts` defines `Runner` (`start(job, sink) → { steer, interrupt }`), the
-`RunnerJob` a runner receives and the `/ws/runner` protocol. The agents module prepares every run
+`packages/contracts/src/runner-jobs.ts` defines `Runner` (`start(job, sink) → { steer, interrupt }`) and the
+`RunnerJob` a runner receives; `runner-protocol.ts` holds the `/ws/runner` protocol. The agents module prepares every run
 (instructions, guidelines, memories, tools) and executes it through a runner: `ServerRunner`
 (provider session in this process) or a device runner from the `runners` service. Runs whose device
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
@@ -214,7 +219,7 @@ their desktop app or their VPS. The server keeps no provider login.
 
 | rule | target | today | lands in |
 |---|---|---|---|
-| runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | done (PLQ-573): `agents/runner.ts` `#placeRun` + `runner-choice.ts`; preferred device: `GET/PUT /api/runners/preferred-device` | PLQ-570, PLQ-573 |
+| runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | done (PLQ-573): `agents/run/routing.ts` `placeRun` + `runner-choice.ts`; preferred device: `GET/PUT /api/runners/preferred-device` | PLQ-570, PLQ-573 |
 | whose device | a device runs only its owner's runs (DM runs therefore stay with a member, D11, D14) | done (PLQ-573) | PLQ-573 |
 | defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); stored `server` values mean the server while `HIVE_LEGACY_SERVER_RUNTIME=1` and "no choice" once it is off | PLQ-573 |
 | no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573); with `HIVE_LEGACY_SERVER_RUNTIME=1` a run without a fixed device goes to the server instead of waiting | PLQ-573 |
@@ -255,10 +260,10 @@ a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
 
 ### v2 modules and shared types
 
-Contracts: `runners.ts` (protocol v2, `RunnerSink.approval/progress`, orphan adoption, pairing),
+Contracts: `runner-jobs.ts`, `runner-protocol.ts`, `runner-pairing.ts` (protocol v2, `RunnerSink.approval/progress`, orphan adoption, pairing),
 `attachments.ts` (uploads + `FilesService` run input), `search.ts` (semantic/hybrid,
 `SemanticStatus`), `a2a.ts` (remote agents, `ExposedAgentView`, mentionables), `core.ts`;
-`domain.ts` has `needs_review`, idempotency/dedupe keys and the `poll` automation trigger.
+`workflows.ts` and `automations.ts` have `needs_review`, idempotency/dedupe keys and the `poll` automation trigger.
 Plugin SDK: `AppPlugin.actionChecks` (did an action with this idempotency key happen?) and
 `AppPlugin.pollers` (polling instead of webhooks). Cross-module hooks:
 
@@ -283,7 +288,7 @@ the `criteria` requirement kind, `CiChecksQuery/Result`), `canvas.ts` (`CANVAS_M
 `activeClientIds`; `AgentRunEvent` has the `guard` event; `RunnerJob`, `ProviderSessionOptions` and
 `AgentSessionSpec` (hive5-core-client) have `guards`. Optional services (check with `?.`):
 `chat.reminders`, `chat.createChannel`, `agents.usage`, `workflows.decideGateAsAgent`,
-`workflows.gateCardsForTask`, `automations.ciChecks`, `canvas.append/restore/listRevisions/getRevision`
+`workflows.gateCardsForTask`, `canvas.append/restore/listRevisions/getRevision`
 (`canvas.agentTools` is declared by the canvas module, because the tool definitions come from plugin-sdk).
 
 Connections:
@@ -329,8 +334,10 @@ module contributions, so a module that is switched off takes its UI with it:
   (`app/module-provided.tsx`), which uses the provider or, without it, renders nothing / returns
   empty data. runners: `RunnerSelect`, `RunnerField`, `RunWhereField`, `useRunnerDeviceList`,
   `NoDeviceHint`, `AddDeviceCard`; agents: `useServerAgents`, `ServerSandboxWarning`, `useAgentList`,
-  `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`; team: `HandoffButton`,
-  `HandoffDialog`; chat: `useChatChannels`, `useChatDirectory`; marketplace: `InstallDialog`. The
+  `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
+  `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
+  `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J); marketplace:
+  `InstallDialog`, `PublishButton`, `useCatalogItems`, `useCatalogItem` (PLQ-643). The
   registry (`lib/provides.ts`) is filled once at startup, so a provided hook is the same function on
   every render.
 - **`WebModule.paletteSources`**: the module's items of the ⌘K palette (chat: channels, DMs, agents,
@@ -400,8 +407,8 @@ Agent tool calls pass `SandboxGuard` (plugin `claude`): only the run's workspace
 1. **Stay in your directories.** Shared code (`apps/server/src/core`, `apps/server/src/app.ts`,
    `packages/contracts`, `packages/plugin-sdk`, `apps/web/src/{app,ui,lib,platform}`, root configs)
    changes only together with every module that uses it. Something another module needs (a wire
-   type, an event, a service method) goes into **`packages/contracts`** (`domain.ts`, `modules.ts`,
-   `events.ts`, `services.ts`), never a private copy in the module. Write down real gaps in your
+   type, an event, a service method) goes into **`packages/contracts`** (a domain file such as `tasks.ts`, `modules.ts`,
+   `events.ts`, `services/<module>.ts`), never a private copy in the module. Write down real gaps in your
    module README.
 2. **No `npm install`.** Every dependency is already installed at the root (see `package.json` of
    each workspace). Use what is there.
@@ -514,6 +521,10 @@ Every module exports `manifest` next to `register` (`ModuleManifestInput`,
 - `requires`: hard dependencies (modules that must be on while this one is on). Soft dependencies
   (`services.optional(...)`, actions that are hidden) are not listed. All current manifests have
   `requires: []`: every link between optional modules is soft today.
+- `settings` (optional, D94): a zod schema over the environment variables the module reads, in the
+  module's `settings.ts`. The core parses it against `config.moduleEnv` before the first `register`
+  (a rejected value aborts start) and passes the result as `ctx.settings`; the module types its
+  context as `ModuleContext<z.output<typeof schema>>`.
 
 A module without a manifest is treated as core. State per org lives in `org_modules` (core
 migration 036; no row = on, default all on). Core provides `ctx.services.modules`
@@ -548,7 +559,8 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 | `auth` | guards & token helpers (`requireUser`, `requireOrgRole(role)`, `user(req)`, `org(req)`, `verifyToken`, `assertOrgRole`, `getOrgRole`, `createApiToken`) |
 | `presence` | `status(userId)`, `isOnline(userId)`, `list(orgId?)` |
 | `identity` | users/orgs/projects lookups (`getUser`, `listMembers`, `orgMemberIds`, `getProject`, …) |
-| `config` | parsed `.env` (`HiveConfig`), e.g. `config.baseUrl`, `config.dataDir`, `config.catalogDir`, `config.pluginsDir`; module settings in `config.modules` (e.g. `agentRuntime`, `teamBackground`, `limitPauseSweepMs`) and, for a module-owned parser, the raw `config.moduleEnv` (only the keys in `MODULE_ENV_KEYS`). Modules never read `process.env` (PLQ-530, lint rule `hive/no-process-env`) |
+| `config` | parsed `.env` (`HiveConfig`), e.g. `config.baseUrl`, `config.dataDir`, `config.catalogDir`, `config.pluginsDir`; module settings are not here: a module reads its own typed `ctx.settings`, parsed from its manifest's `settings` schema (D94). Modules never read `process.env` (PLQ-530, lint rule `hive/no-process-env`) |
+| `settings` | this module's settings, parsed by the core from `manifest.settings` (D94); typed via `ModuleContext<S>` |
 | `plugins` | `PluginRegistry`: `scan()`, `available()`, `load()`, `activate(slug, ver)`, `deactivate`, `getProvider(id)`, `getApp(slug)` |
 | `log` | pino child logger `{ module }` |
 | `dataDir` | `<HIVE_DATA_DIR>/<name>` (created), e.g. agents put `users/<id>/claude` and workspaces in their own dirs |
@@ -577,7 +589,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   For entities that carry `org_id`, load the row and call `ctx.auth.assertOrgRole(user.id, row.orgId)`.
 - Webhooks for external systems: one public URL per app,
   **`POST /api/plugins/<app>/webhook?org=<orgId>`** (automations module; `linear` is served by the
-  tasks module, which also syncs the board). The raw body is kept for the plugin's signature check
+  integrations-linear module, which also syncs the board, D97). The raw body is kept for the plugin's signature check
   (JSON and GitHub form deliveries), verified events go to `automations.emitTrigger` *and* the bus
   event `integration.event`. `POST /webhooks/<app>/<orgId>` (marketplace) is a JSON-only alias with
   the same effects. No session auth.
@@ -603,7 +615,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 - **Project repositories (PLQ-451, D36):** `project_repos` holds a project's 0..N repositories
   (slug, role, description, source `github` / `url` / `path`, GitHub name, default branch,
   exactly one `is_primary` when there are any). Read them with `ctx.identity.listProjectRepos(projectId)`,
-  `listOrgRepos(orgId)` or `findRepoByGithub(orgId, 'owner/name')`; write only through
+  or `listOrgRepos(orgId)`; write only through
   `/api/projects/:id/repos`. The primary repository is mirrored into the legacy
   `projects.settings` keys (`githubRepo`, `repoPath`, `repoUrl`, `defaultBranch`) until every
   reader uses `project_repos`; a client that still PATCHes those keys updates the primary
@@ -625,7 +637,8 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 - **Linear teams on boards (PLQ-456, D36):** a board may name a Linear team
   (`task_boards.linear_team`, key or id, unique per project; migration `408_tasks_linear_boards.sql`
   moves a project's `settings.linearTeamId` to its default board). The Linear bridge
-  (`tasks/linear-bridge.ts`, routing in `tasks/linear-routing.ts`) sends a new issue to a project
+  (module `integrations-linear`, D97: `bridge.ts`, routing in `routing.ts`; it reaches tasks only
+  through the `tasks` service, the `taskSync` port and the `task.updated` event) sends a new issue to a project
   by the plugin's mapping (Linear project, label, team), then `linearProjectId`, then the boards
   linked to its team (one project only), then the legacy `linearTeamId`, then `*` /
   `defaultProject`; inside the project to the named board, the team's board or the default board.
@@ -668,13 +681,13 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 - **Webhooks and CI checks per repository (PLQ-457, D36):** a repository may name its Sentry
   project (`project_repos.sentry_project`, core migration `023_core_repo_sentry.sql`, which moves a
   project's `settings.sentryProject` to its primary repository; the settings key stays as the
-  project-level fallback). `Integrations.withProject` (automations) maps a GitHub `repo` or a
-  Sentry `sentryProject` in a webhook / poll payload to the project repository
-  (`identity.findReposByGithub` / `findReposBySentry`) and sets `projectId` and `repoId`; a
+  project-level fallback). `Integrations.withProject` (automations) hands a webhook / poll payload to the
+  app's registered mapping (D97: modules `integrations-github` and `integrations-sentry` map a
+  GitHub `repo` or a Sentry `sentryProject` to the project repository) and sets `projectId` and `repoId`; a
   plugin's own `projectId` is kept and only a repository of that project fills `repoId`, a
   plugin's own `repoId` is dropped. `run_agent` passes that `repoId` as `AgentRunContext.repoId`
   and `create_task` as the task's repository (same project only). Workflow gates: the CI target
-  carries `repoId`; a node's `ciRepo` may be a repository slug; `automations.ciChecks` takes
+  carries `repoId`; a node's `ciRepo` may be a repository slug; `github.ciChecks` takes
   `repoId`. A required check may name a repository, `build@payments` or `build@acme/web`
   (`parseCiCheckRef` in `packages/contracts/src/gates.ts`): it applies only when the gate checks
   that repository (the CI target's, else the task's); unknown repository = it applies. Saving org
@@ -705,7 +718,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 
 ### Services (cross-module calls)
 
-Interfaces: `packages/contracts/src/services.ts` (`ChatService`, `AgentsService`,
+Interfaces: `packages/contracts/src/services/<module>.ts`, `HiveServices` in `services/registry.ts` (`ChatService`, `AgentsService`,
 `ProvidersService`, `MarketplaceService`, `TasksService`, `WorkflowsService`, `AutomationsService`,
 `KnowledgeService`); their wire types (task columns/comments/activity, agent details/approvals,
 workflow artifacts, pickers …) are in `packages/contracts/src/modules.ts`. Provide yours in
@@ -721,6 +734,20 @@ const knowledge = ctx.services.optional('knowledge');       // undefined when no
 Never call another service inside `register()` itself (it may not be provided yet); use
 `ctx.onReady` for startup work that needs other services.
 
+Service interfaces have no optional members: a method a service declares is implemented, and
+callers check whether the module is there (`ctx.services.optional(...)`), never whether a method
+exists. Dependencies are passed at construction (arguments, closures), never wired later through a
+setter (D95).
+
+**Layers (D95):** `chat` < `agents` < `tasks` < `workflows`. A module calls lower layers' services
+directly; it reaches a higher layer only through a **port** from
+`packages/contracts/src/services/ports.ts` (`chatAgents`, `chatTasks`, `chatWorkflows`,
+`agentTasks`, `agentWorkflows`, `taskWorkflows`): a narrow `Pick` of the higher service, provided by
+the higher module next to its service. `runOrphans` (runners → agents, device runs the server does
+not know after a restart) is provided by agents in `onReady`. ESLint `hive/service-layers` checks
+production code. A test that replaces a higher module with a fake provides its ports too (the same
+object).
+
 What each service offers beyond the basics (all typed in contracts):
 
 | service | notable methods used across modules |
@@ -733,7 +760,7 @@ What each service offers beyond the basics (all typed in contracts):
 | `workflows` | `startRun`, `approveGate`, `getRun`, `cancelRun`, `getDefinition(BySlug)`, `listDefinitions`, `listRuns` |
 | `automations` | `emitTrigger`, `createAutomation`, `runNow`, `appTools` (app tools with project ↔ repo mapping), `runAppAction` |
 | `knowledge` | `search` / `recall` (hybrid by default when semantic search is on), `write`, `get`, `remember`, `guidelinesFor` |
-| `runners` | `resolveDevice`, `deviceRunner`, `onlineDeviceOf`, `setOrphanHandler`, `protocolOf` |
+| `runners` | `resolveDevice`, `deviceRunner`, `onlineDeviceOf`, `protocolOf`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
 | `files` | `prepareRunInput`, `toRunAttachments`, `signUrl`/`verifyUrl` (+ server-only blob storage by declaration merging) |
 | `a2a` | `listRemoteAgents`, `getRemoteAgent(BySlug)`, `send`, `cancel`, `mentionables` (+ server-only `agentTools`) |
 
@@ -867,7 +894,18 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
 - Marketplace content: `catalog/<kind>s/<slug>/<semver>/manifest.json`; `sha256` = `hashPluginDir(dir)`
   from `@hive/plugin-sdk/node` (all files except manifest.json).
 
-### Server tests
+### Shared server helpers
+
+- Secrets at rest: `createSecretBox(secret, info, format?)` from `sdk.ts` (AES-256-GCM). The default
+  format `hkdf-v1` derives the key with HKDF-SHA256 (salt `hive` unless given) and writes
+  `v1.iv.tag.ct`; `sha256-bare` (runner pairing and Tailscale credentials) keeps the older
+  `sha256("info:secret")` key and `iv.tag.ct`. `encrypt` / `decrypt` / `isEncrypted` use the
+  `{ $enc }` envelope stored in JSON columns. The `info` string of a module never changes: data
+  sealed with it must stay readable (each module tests a stored ciphertext).
+- Per-key serialisation: `createKeyedLock()` from `sdk.ts` runs work for the same key one after
+  another (a failure does not block the next one) and forgets a key once its queue is empty.
+
+
 
 ```ts
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -891,9 +929,9 @@ it('creates a task', async () => {
 - Server settings go through the config: `createTestApp({ modules: ['team'], env: { HIVE_TEAM_BACKGROUND: '0' } })`.
   Setting `process.env['HIVE_…']` in a test does not reach the server (the config is built from
   `env` only) and is a lint error (`hive/no-process-env`; variables read by a plugin, such as
-  `HIVE_CODEX_BIN`, are allowlisted in `tools/eslint-config/index.mjs`). A new setting goes into the
-  schema in `apps/server/src/core/config.ts` (`HiveConfig.modules`) or, when a module parses it
-  itself, into `MODULE_ENV_KEYS` (read as `ctx.config.moduleEnv`).
+  `HIVE_CODEX_BIN`, are allowlisted in `tools/eslint-config/index.mjs`). A new module setting goes into
+  that module's `settings.ts` schema (read as `ctx.settings`, D94); a core setting into the schema in
+  `apps/server/src/core/config.ts`.
 - For WebSocket tests see `apps/server/test/bus.test.ts` (`t.app.listen({ port: 0 })` + `ws`).
 - Run only server tests: `npx vitest run --project server`; one file: `npx vitest run apps/server/src/modules/tasks`.
 - No network in tests: inject fakes (Google client, provider plugin, fetch).

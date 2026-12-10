@@ -5,9 +5,9 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { lazyRecord, platform, PlatformCommandError, type AttachMode, type CoreScreen } from '@/shell';
 import { Badge, Button, Spinner, toast } from '@/ui';
-import { herdrMessages } from './herdr.messages';
+import { terminalMessages } from './terminal.messages';
 
-const { t: tr } = herdrMessages;
+const { t: tr } = terminalMessages;
 
 export function screenToAnsi(screen: CoreScreen): string {
   const body = screen.lines.map((l) => l.replace(/\s+$/, '')).join('\r\n');

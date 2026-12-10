@@ -1,8 +1,9 @@
+import { projectsResponseSchema, userSettingsResponseSchema } from '@hive/contracts';
 import { meResponseSchema } from '@hive/contracts';
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Me, OrgWithRole, Project, ProjectsResponse, User, UserSettings } from '@hive/contracts';
+import type { Me, OrgWithRole, Project, User, UserSettings } from '@hive/contracts';
 import { roleAtLeast, type OrgRole } from '@hive/contracts';
 import { api, ApiError, onUnauthorized, setApiOrg } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
@@ -57,13 +58,13 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
 
   const projectsQuery = useQuery({
     queryKey: coreKeys.projects(org.id),
-    queryFn: () => api.get<ProjectsResponse>('/api/projects'),
+    queryFn: () => api.get('/api/projects', projectsResponseSchema),
   });
   const projects = useMemo(() => projectsQuery.data?.projects ?? [], [projectsQuery.data]);
   const project = projects.find((p) => p.id === me.settings.currentProjectId) ?? null;
 
   const settingsMutation = useMutation({
-    mutationFn: (patch: Record<string, unknown>) => api.patch<{ settings: UserSettings }>('/api/me/settings', patch),
+    mutationFn: (patch: Record<string, unknown>) => api.patch('/api/me/settings', patch, userSettingsResponseSchema),
     onMutate: (patch) => {
       qc.setQueryData<Me | null>(coreKeys.me, (prev) => (prev ? { ...prev, settings: { ...prev.settings, ...patch } as UserSettings } : prev));
     },

@@ -2,7 +2,17 @@ import { useId, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
-import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
+import {
+  autoDecisionsResponseSchema,
+  autonomyUpdateResponseSchema,
+  autonomyViewSchema,
+  AUTONOMY_LEVEL_LABEL,
+  type AutoDecisionEntry,
+  type AutonomyLevel,
+  type AutonomySetting,
+  type AutonomyView,
+  type Id,
+} from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListGroup, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
 import { relativeTime } from './format';
@@ -38,15 +48,14 @@ export function useAutonomy(place: AutonomyPlaceQuery, enabled = true) {
     queryKey: autonomyKeys.place(org.id, place),
     enabled: enabled && supported,
     staleTime: 15_000,
-    queryFn: () => api.get<AutonomyView>('/api/agents/autonomy', { query: { ...place } }),
+    queryFn: () => api.get('/api/agents/autonomy', autonomyViewSchema, { query: { ...place } }),
   });
 }
 
 function useSetAutonomy() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { scope: AutonomySetting['scope']; scopeId: Id; level: AutonomyLevel | null; forEveryone?: boolean }) =>
-      api.put<{ setting: AutonomySetting | null; view: AutonomyView }>('/api/agents/autonomy', body),
+    mutationFn: (body: { scope: AutonomySetting['scope']; scopeId: Id; level: AutonomyLevel | null; forEveryone?: boolean }) => api.put('/api/agents/autonomy', body, autonomyUpdateResponseSchema),
     onSuccess: () => void qc.invalidateQueries({ queryKey: autonomyKeys.all }),
     onError: (err) => toast.error(t('autonomy.changeFailed'), { description: (err as Error).message }),
   });
@@ -273,7 +282,7 @@ export function useAutoDecisions(today: boolean) {
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => {
       const tz = browserTimeZone();
-      return api.get<AutoDecisionsResponse>('/api/agents/autonomy/decisions', {
+      return api.get('/api/agents/autonomy/decisions', autoDecisionsResponseSchema, {
         query: { limit: String(PAGE), ...(today ? { today: '1' } : {}), ...(pageParam ? { before: pageParam } : {}), ...(tz ? { tz } : {}) },
       });
     },

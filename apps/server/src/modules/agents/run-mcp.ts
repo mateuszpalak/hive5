@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { RUN_TOKEN_PREFIX, type Id } from '@hive/contracts';
 import type { ToolCallContext, ToolDefinition, ToolResult } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
+import type { AgentsContext } from './settings.ts';
 import { hmac, randomToken } from '../../sdk.ts';
 import { deleteExpiredRunTokens, expireRunTokens, insertRunToken, runIdForToken } from './runtime-repo.ts';
 
@@ -60,8 +61,8 @@ export class RunTokens {
   }
 }
 
-export function runMcpUrls(ctx: ModuleContext): { local: string; public: string } {
-  const local = ctx.config.moduleEnv['HIVE5_CORE_MCP_URL'] || `http://127.0.0.1:${ctx.config.port}${RUN_MCP_PATH}`;
+export function runMcpUrls(ctx: AgentsContext): { local: string; public: string } {
+  const local = ctx.settings.coreMcpUrl || `http://127.0.0.1:${ctx.config.port}${RUN_MCP_PATH}`;
   return { local, public: `${ctx.config.baseUrl.replace(/\/+$/, '')}${RUN_MCP_PATH}` };
 }
 

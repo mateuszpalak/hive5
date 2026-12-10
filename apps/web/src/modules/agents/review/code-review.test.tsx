@@ -1,3 +1,4 @@
+import { runWorkSummariesResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -184,7 +185,7 @@ describe('ChatCodeReviewCard', () => {
     expect(card.textContent).toContain('Blocker · 1');
     expect(card.textContent).toMatch(/Code:Claude sonnet.*Review:Codex default/);
     expect(screen.getByRole('link', { name: /Open the findings/ }).getAttribute('href')).toBe('/agents/runs/run9#uwagi');
-    expect(get).toHaveBeenCalledWith('/api/agents/runs/summaries', { query: { ids: 'run9' } });
+    expect(get).toHaveBeenCalledWith('/api/agents/runs/summaries', runWorkSummariesResponseSchema, { query: { ids: 'run9' } });
   });
 
   it('nothing for a reply that is no review', async () => {

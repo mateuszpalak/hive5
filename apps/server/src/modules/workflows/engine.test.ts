@@ -97,10 +97,13 @@ beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'] });
   tasks = new FakeTasks(t.bus);
   t.services.provide('agents', agents as unknown as AgentsService);
+  t.services.provide('chatAgents', agents as unknown as AgentsService);
   t.services.provide('chat', chat as unknown as ChatService);
   t.services.provide('knowledge', knowledge as unknown as KnowledgeService);
   t.services.provide('marketplace', marketplace as unknown as MarketplaceService);
   t.services.provide('tasks', tasks as unknown as TasksService);
+  t.services.provide('chatTasks', tasks as unknown as TasksService);
+  t.services.provide('agentTasks', tasks as unknown as TasksService);
   t.bus.onAny((type, payload) => {
     events.push({ type, payload });
   });

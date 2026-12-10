@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FolderGit2, Trash2 } from 'lucide-react';
-import type { Id, WorktreeCleanup, WorktreeCleanupBlocker, WorktreeCleanupListing, WorktreeCleanupStatus, WorktreeMergeCleanup } from '@hive/contracts';
+import {
+  worktreeCleanupListingSchema,
+  worktreeCleanupResponseSchema,
+  worktreeCleanupSettingsResponseSchema,
+  type Id,
+  type WorktreeCleanup,
+  type WorktreeCleanupBlocker,
+  type WorktreeCleanupStatus,
+  type WorktreeMergeCleanup,
+} from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Field, ListEmpty, ListGroup, ListSection, Select, Spinner, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from './format';
@@ -30,14 +39,14 @@ export function useWorktreeCleanups() {
   return useQuery({
     queryKey: worktreeCleanupKeys.list(org.id),
     enabled: supported,
-    queryFn: () => api.get<WorktreeCleanupListing>('/api/agents/worktree-cleanups'),
+    queryFn: () => api.get('/api/agents/worktree-cleanups', worktreeCleanupListingSchema),
   });
 }
 
 function useSetMode() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (onMerge: WorktreeMergeCleanup) => api.put<{ onMerge: WorktreeMergeCleanup }>('/api/agents/worktree-cleanups/settings', { onMerge }),
+    mutationFn: (onMerge: WorktreeMergeCleanup) => api.put('/api/agents/worktree-cleanups/settings', { onMerge }, worktreeCleanupSettingsResponseSchema),
     onSuccess: ({ onMerge }) => {
       toast.success(t('saved'), { description: t('wt.savedHint', { mode: MODE_LABEL[onMerge] }) });
       void qc.invalidateQueries({ queryKey: worktreeCleanupKeys.all });
@@ -49,7 +58,7 @@ function useSetMode() {
 function useDecide() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: Id; action: 'remove' | 'keep' }) => api.post<{ cleanup: WorktreeCleanup }>(`/api/agents/worktree-cleanups/${input.id}/${input.action}`, {}),
+    mutationFn: (input: { id: Id; action: 'remove' | 'keep' }) => api.post(`/api/agents/worktree-cleanups/${input.id}/${input.action}`, {}, worktreeCleanupResponseSchema),
     onSuccess: ({ cleanup }) => {
       toast.success(cleanup.status === 'removed' ? t('wt.removed') : t('wt.kept'), { description: t('wt.branchStays', { branch: cleanup.branch }) });
       void qc.invalidateQueries({ queryKey: worktreeCleanupKeys.all });

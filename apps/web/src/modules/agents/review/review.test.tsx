@@ -10,6 +10,7 @@ const del = vi.fn();
 const navigate = vi.fn();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/use-media-query')),
   ...(await vi.importActual<object>('@/lib/composer-tokens')),
   ...(await vi.importActual<object>('@/app/review-findings/ReviewFindingsPanel')),
   ...(await vi.importActual<object>('@/app/review-findings/messages')),

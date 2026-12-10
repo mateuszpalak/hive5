@@ -43,7 +43,7 @@ reserve for the app, stays in Hive5 and Slack shows a link.
 | Repository routing (D36) | run repository → task repository → board default → project's only repository, otherwise `request_decision` | a run started from Slack is a start without a UI, so an ambiguous repository becomes a choice card the person answers in Slack |
 | Audit | `audit(entry)` → `audit_log` | every Slack action is audited with its source |
 
-There is no Slack code today; `packages/contracts/src/approval-risk.ts` only classifies a tool named after `slack` as
+There is no Slack code today; `packages/contracts/src/approval-risk.ts` only classifies a tool whose name contains `slack` as
 "external".
 
 ## 3. v1 scope
@@ -100,7 +100,7 @@ slots. Reasons:
   `chat.postEphemeral`, `conversations.open`, `conversations.info`, `views.open`, `oauth.v2.access`,
   `auth.test`), so no new dependency is needed.
 
-Alternative: a code plugin `plugins/slack/0.1.0` such as `linear`. It fits the "integration" mental
+Alternative: a code plugin `plugins/slack/0.1.0`, as for `linear`. It fits the "integration" mental
 model and the existing webhook route, but the plugin context would need new hooks into chat,
 approvals and decisions. This is open question Q1.
 
@@ -348,7 +348,7 @@ Migrations: numbers inside the chosen module range, picked per phase PR (none in
 ## 12. Open questions for the owner
 
 1. **Q1. Module or plugin?** A server module `slack` (recommended, needs a new sub-range such as 900-909) or a
-   code plugin such as `linear`?
+   code plugin as for `linear`?
 2. **Q2. Transport.** Is the production server reachable from Slack over a public URL, or does
    v1 need Socket Mode?
 3. **Q3. Tool approvals from Slack.** May the acting person approve low and medium risk tool

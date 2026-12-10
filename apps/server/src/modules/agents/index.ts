@@ -1,5 +1,5 @@
 import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter, createApprovalAudience } from './approvals.ts';
 import { registerToolRefusalRoutes } from './refuse-and-continue.ts';
@@ -36,29 +36,26 @@ import { WorkspaceManager } from './workspace.ts';
 import { deleteProjectData } from './project-delete.ts';
 import { createWorktreeCleanups, registerWorktreeCleanupRoutes } from './worktree-cleanup.ts';
 import './types.ts';
+import { agentsSettings, type AgentsContext } from './settings.ts';
 
-export const manifest = { id: 'agents', optional: false, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'agents', optional: false, requires: [], settings: agentsSettings } satisfies ModuleManifestInput;
 
 const PAUSE_SWEEP_MS = 30_000;
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: AgentsContext): Promise<void> {
   let pauseTimer: NodeJS.Timeout | null = null;
   const providers = createProvidersService(ctx);
   const approvals = new ApprovalCenter(ctx.db, ctx.bus, createApprovalAudience(ctx));
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
-  const runtime = ctx.config.modules.agentRuntime;
+  const runtime = ctx.settings.runtime;
   const core =
-    !ctx.config.modules.legacyServerRuntime || runtime === 'sdk'
+    !ctx.config.legacyServerRuntime || runtime === 'sdk'
       ? null
-      : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir, ctx.config.moduleEnv), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
+      : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir, ctx.settings.coreSocket), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
   const tokens = new RunTokens(ctx);
   const stopRules = createStopRules(ctx);
   const autonomy = createAutonomy(ctx);
   const rules = createPermissionRules(ctx, stopRules, autonomy);
-  const reviews = new ResultReviews(ctx);
-  const egress = createEgress(ctx);
-  const flowBudgets = createFlowBudgets(ctx, { providers });
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress, flowBudgets });
   const startTurn = async (request: ReviseRequest) => {
     const live = await runs.start(request.agentId, {
       prompt: request.prompt,
@@ -70,9 +67,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
     });
     return { runId: live.runId };
   };
-  reviews.setRunStarter(startTurn);
-  const comments = new DiffComments(ctx, reviews);
-  comments.setDeps({ start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
+  const reviews = new ResultReviews(ctx, { startRun: startTurn });
+  const egress = createEgress(ctx);
+  const flowBudgets = createFlowBudgets(ctx, { providers });
+  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress, flowBudgets });
+  const comments = new DiffComments(ctx, reviews, { start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
   const decisionChanges = new DecisionChanges(ctx, {
     start: async (agentId, options) => ({ runId: (await runs.start(agentId, options)).runId }),
     steer: (runId, text, author) => runs.steer(runId, text, author),
@@ -90,16 +89,19 @@ export async function register(ctx: ModuleContext): Promise<void> {
       .catch((err: unknown) => ctx.log.warn({ err, workflowRunId: run.id }, 'agent decision changes after a workflow revision failed'));
   });
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
-  const service = createAgentsService(ctx, { runs, providers, egress });
-  const learning = createLearning(ctx, { service });
-  service.proposeInstructionsChange = (input) => learning.proposals.create(input);
   const chains = createChainBrakes(ctx, { providers });
-  service.checkChain = (input) => chains.check(input).then((r) => ({ allowed: r.allowed }));
-  service.checkFlowBudget = (input) => flowBudgets.checkStart(input);
-  service.getFlowBudget = (flowId) => flowBudgets.get(flowId);
-  service.quickJudge = createQuickJudge(ctx, providers);
+  const service = createAgentsService(ctx, {
+    runs,
+    providers,
+    egress,
+    chains,
+    flowBudgets,
+    quickJudge: createQuickJudge(ctx, providers),
+    proposeInstructionsChange: (input) => learning.proposals.create(input),
+  });
+  const learning = createLearning(ctx, { service });
 
-  ctx.services.provide('agents', service);
+  for (const name of ['agents', 'chatAgents'] as const) ctx.services.provide(name, service);
   ctx.services.provide('providers', providers);
 
   const access = createRunAccess(ctx);
@@ -171,10 +173,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
       ctx.log.error({ err }, 're-attaching hive5-core runs failed');
       return [] as string[];
     });
-    const runners = ctx.services.optional('runners');
     let keptDevice: string[] = [];
-    if (runners?.setOrphanHandler) {
-      runners.setOrphanHandler((input) => runs.adoptDeviceRun(input));
+    if (ctx.services.has('runners')) {
+      ctx.services.provide('runOrphans', { adopt: (orphan) => runs.adoptDeviceRun(orphan) });
       keptDevice = await runs.keepDeviceRuns(RUNNER_RESUME_GRACE_MS);
     }
     const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);
@@ -187,7 +188,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
     await tokens.cleanup().catch(() => 0);
     await decisionChanges.sweep().catch((err: unknown) => ctx.log.warn({ err }, 'agent decision changes: sweep failed'));
-    if (ctx.config.modules.limitPauseSweep) {
+    if (ctx.settings.limitPauseSweep) {
       let sweeping = false;
       pauseTimer = setInterval(() => {
         if (sweeping) return;
@@ -200,7 +201,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
           .then((n) => n && ctx.log.info({ blocked: n }, 'runs that waited for a device were blocked'))
           .catch((err: unknown) => ctx.log.warn({ err }, 'blocking runs that waited for a device failed'))
           .finally(() => (sweeping = false));
-      }, ctx.config.modules.limitPauseSweepMs ?? PAUSE_SWEEP_MS);
+      }, ctx.settings.limitPauseSweepMs ?? PAUSE_SWEEP_MS);
       pauseTimer.unref();
     }
   });
