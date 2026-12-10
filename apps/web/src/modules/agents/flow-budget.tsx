@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleSlash, Gauge, Play } from 'lucide-react';
-import type { FlowBudgetAction, FlowBudgetHit, FlowBudgetState, FlowBudgetStop, Id, LimitPause } from '@hive/contracts';
+import { flowBudgetResponseSchema, limitPauseResponseSchema, type FlowBudgetAction, type FlowBudgetHit, type FlowBudgetState, type FlowBudgetStop, type Id, type LimitPause } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import { Badge, Button, cn, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -124,7 +124,7 @@ function FlowStop({
 export function FlowBudgetPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
   const invalidate = useInvalidateFlowCards();
   const decide = useMutation({
-    mutationFn: (action: FlowBudgetAction) => api.post<{ pause: LimitPause }>(`/api/agents/limit-pauses/${pause.id}/decide`, { action: action === 'continue' ? 'continue' : 'cancel' }),
+    mutationFn: (action: FlowBudgetAction) => api.post(`/api/agents/limit-pauses/${pause.id}/decide`, { action: action === 'continue' ? 'continue' : 'cancel' }, limitPauseResponseSchema),
     onSuccess: invalidate,
   });
   if (pause.status === 'continued' || pause.status === 'cancelled') {
@@ -168,7 +168,7 @@ export function FlowBudgetPauseCard({ pause, inChat = false, onDecided }: { paus
 export function FlowBudgetCard({ flow, inChat = false, onDecided }: { flow: FlowBudgetState; inChat?: boolean; onDecided?: () => void }) {
   const invalidate = useInvalidateFlowCards();
   const decide = useMutation({
-    mutationFn: (action: FlowBudgetAction) => api.post<{ flow: FlowBudgetState }>(`/api/agents/flow-budgets/${flow.flowId}/decide`, { action }),
+    mutationFn: (action: FlowBudgetAction) => api.post(`/api/agents/flow-budgets/${flow.flowId}/decide`, { action }, flowBudgetResponseSchema),
     onSuccess: invalidate,
   });
   if (flow.status !== 'parked' || !flow.stop) return <p className="text-sm text-muted">{t('notWaiting')}</p>;
@@ -196,7 +196,7 @@ export function FlowBudgetCard({ flow, inChat = false, onDecided }: { flow: Flow
 }
 
 export function NoticeFlowBudget({ flowId, onResolved }: { flowId: Id; onResolved: () => void }) {
-  const q = useQuery({ queryKey: flowBudgetKeys.one(flowId), queryFn: async () => (await api.get<{ flow: FlowBudgetState }>(`/api/agents/flow-budgets/${flowId}`)).flow });
+  const q = useQuery({ queryKey: flowBudgetKeys.one(flowId), queryFn: async () => (await api.get(`/api/agents/flow-budgets/${flowId}`, flowBudgetResponseSchema)).flow });
   if (!q.data) return null;
   if (q.data.status !== 'parked') return <p className="text-sm text-muted">{t('notWaiting')}</p>;
   return (

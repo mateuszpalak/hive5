@@ -2,7 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter, useRouterState } from '@tanstack/react-router';
 import { AlertTriangle, Check, FileDiff, MessageSquareText, Pencil, ThumbsDown, ThumbsUp, X } from 'lucide-react';
-import { AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentFeedbackSummary, type AgentInstructionProposal, type AgentReplyStyle, type Id } from '@hive/contracts';
+import {
+  agentFeedbackSummarySchema,
+  instructionProposalResponseSchema,
+  instructionProposalsResponseSchema,
+  AGENT_REPLY_STYLES,
+  agentReplyStyleOf,
+  type AgentInstructionProposal,
+  type AgentReplyStyle,
+  type Id,
+} from '@hive/contracts';
 import { api, useSession, useWsEvent, type DecisionSlotProps } from '@/shell';
 import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Spinner, Textarea, toast } from '@/ui';
 import { agentKeys } from './api';
@@ -23,14 +32,14 @@ export function useAgentProposals(agentId: Id, enabled: boolean) {
   return useQuery({
     queryKey: learningKeys.proposals(agentId),
     enabled,
-    queryFn: async () => (await api.get<{ proposals: AgentInstructionProposal[] }>(`/api/agents/${agentId}/proposals`, { query: { status: 'pending' } })).proposals,
+    queryFn: async () => (await api.get(`/api/agents/${agentId}/proposals`, instructionProposalsResponseSchema, { query: { status: 'pending' } })).proposals,
   });
 }
 
 function useDecideProposal(p: Pick<AgentInstructionProposal, 'id' | 'agentId'>, onDone?: () => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { decision: 'accept' | 'reject'; instructions?: string; reason?: string }) => api.post<{ proposal: AgentInstructionProposal }>(`/api/agents/proposals/${p.id}/decide`, body),
+    mutationFn: (body: { decision: 'accept' | 'reject'; instructions?: string; reason?: string }) => api.post(`/api/agents/proposals/${p.id}/decide`, body, instructionProposalResponseSchema),
     onSuccess: ({ proposal }) => {
       toast.success(proposal.status === 'accepted' ? t('learn.accepted') : t('learn.rejected'), {
         description: proposal.status === 'accepted' ? t('learn.acceptedHint') : proposal.decisionNote ? t('learn.lessonHint') : undefined,
@@ -215,7 +224,7 @@ export function ProposalDecisionSlot({ decision, onDecided }: DecisionSlotProps)
   const q = useQuery({
     queryKey: learningKeys.proposal(id ?? ''),
     enabled: Boolean(id),
-    queryFn: async () => (await api.get<{ proposal: AgentInstructionProposal }>(`/api/agents/proposals/${id}`)).proposal,
+    queryFn: async () => (await api.get(`/api/agents/proposals/${id}`, instructionProposalResponseSchema)).proposal,
   });
   if (!id) return null;
   if (q.isLoading) return <Spinner />;
@@ -229,7 +238,7 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
     queryKey: learningKeys.feedback(agent.id),
     enabled: canManage,
     staleTime: 30_000,
-    queryFn: () => api.get<AgentFeedbackSummary>(`/api/agents/${agent.id}/feedback`, { query: { days: 30 } }),
+    queryFn: () => api.get(`/api/agents/${agent.id}/feedback`, agentFeedbackSummarySchema, { query: { days: 30 } }),
   });
   if (!canManage) return null;
   const d = q.data;

@@ -1,3 +1,4 @@
+import { runShareResponseSchema } from '@hive/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -53,10 +54,10 @@ describe('RunShareButton (PLQ-615)', () => {
     expect(document.querySelector('img[alt="Eryk"]')?.getAttribute('src')).toBe('https://lh3.test/eryk.jpg');
     fireEvent.change(select, { target: { value: 'u2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Udostępnij' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/shares', { userId: 'u2' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/shares', { userId: 'u2' }, runShareResponseSchema));
 
     fireEvent.click(screen.getByRole('button', { name: 'Udostępnij kanałowi #general' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/shares', { channelId: 'c1' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/shares', { channelId: 'c1' }, runShareResponseSchema));
 
     fireEvent.click(screen.getByRole('button', { name: 'Przestań udostępniać: Eryk' }));
     await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/runs/r1/shares/s1'));
