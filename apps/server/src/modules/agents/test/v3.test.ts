@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentActivityRow, AgentTurnUsage, AuthTokenResponse, Channel, ChatService, KnowledgeService, Message, UsageReport, UsageTotals } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { renderServerMessage } from '../../../sdk.ts';
@@ -739,5 +739,48 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
       await agents().runAgent(agent.id, { prompt: 'hey', actingUserId: jan.user.id, context: ctx })
     ).done;
     expect(canvasInputs.at(-1)).toMatchObject({ onlyRunChannelOrPublic: true, channelId: null });
+  });
+});
+
+describe('optional modules that are off in the org (PLQ-640, D86)', () => {
+  beforeAll(() => {
+    if (!t.services.has('canvas')) {
+      t.services.provide('canvas', {
+        agentTools: () => [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: { parse: (v: unknown) => v }, handler: async () => ({ content: { revision: 0 } }) }],
+      } as never);
+    }
+    t.services.provide('a2a', {
+      agentTools: () => [{ name: 'list_remote_agents', description: 'x', readOnly: true, inputSchema: { parse: (v: unknown) => v }, handler: async () => ({ content: [] }) }],
+    } as never);
+  });
+
+  it('leaves out the canvas, remote agent and knowledge base tools while those modules are off, and gives them back', async () => {
+    const agent = await createAgent(jan.token);
+    const ch = channel('public', [jan.user.id]);
+    const run = async () => {
+      await (
+        await chatRun(agent.id, ch, jan.user.id, 'hey')
+      ).done;
+      const session = fakeState().sessions.at(-1)! as { tools: { name: string }[]; systemPrompt?: string };
+      return { names: session.tools.map((x) => x.name), prompt: session.systemPrompt ?? '' };
+    };
+    const on = await run();
+    expect(on.names).toEqual(expect.arrayContaining(['canvas_get', 'list_remote_agents', 'search_knowledge', 'read_knowledge', 'write_knowledge', 'remember', 'recall']));
+    expect(on.prompt).toContain('Save important agreements (`write_knowledge`)');
+
+    // the switch itself is covered by the core tests; here the module list of a test app with
+    // only `agents` loaded is faked to say the three modules are off
+    const spy = vi.spyOn(t.services.modules, 'offIds').mockImplementation(async (id) => (id === orgId ? ['a2a', 'canvas', 'knowledge'] : []));
+    try {
+      const off = await run();
+      for (const gone of ['canvas_get', 'list_remote_agents', 'search_knowledge', 'read_knowledge', 'write_knowledge', 'search_code', 'read_code']) expect(off.names).not.toContain(gone);
+      // memory is the agent's, not the knowledge base (D10, D16): it stays
+      expect(off.names).toEqual(expect.arrayContaining(['remember', 'recall']));
+      expect(off.prompt).not.toContain('write_knowledge');
+      expect(off.prompt).not.toContain('search_code tool');
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await run()).names).toEqual(expect.arrayContaining(['canvas_get', 'list_remote_agents', 'search_knowledge']));
   });
 });

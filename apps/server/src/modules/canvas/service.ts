@@ -1,5 +1,4 @@
 import type { Actor, CanvasDocument, CanvasRevision, CanvasRevisionSummary, CanvasService, CanvasWriteResult, Channel, Id, KnowledgeScope } from '@hive/contracts';
-import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { appendToSection, exceedsLimit, lineStats, normalizeBody } from './text.ts';
@@ -17,7 +16,7 @@ export type CanvasServiceImpl = CanvasService &
     assertRead(userId: Id, channelId: Id, orgId?: Id): Promise<Channel>;
     assertWrite(userId: Id, channelId: Id, orgId?: Id): Promise<Channel>;
     canWrite(userId: Id, channelId: Id): Promise<boolean>;
-    /** org server flag of the preview feature (`channel-canvas`) */
+    /** PLQ-640 (D86): the canvas module is on in the org (the module switch, not the preview flag) */
     orgEnabled(orgId: Id): Promise<boolean>;
     publish(channelId: Id, input: { scope?: 'org' | 'project'; title?: string }, user: { id: Id }): Promise<CanvasPublishResult>;
   };
@@ -169,8 +168,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
     },
 
     async orgEnabled(orgId) {
-      const features = ctx.services.optional('features');
-      return features ? features.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, orgId) : true;
+      return (await ctx.services.optional('modules')?.isEnabled(orgId, 'canvas')) ?? true;
     },
 
     async get(channelId) {
@@ -236,6 +234,10 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       if (!knowledge) throw new HttpError(503, 'knowledge_unavailable', sm('knowledgeBaseNotAvailableServer'));
       // publishing writes into the knowledge base: at least the right to edit the document (not archived)
       const channel = await assertWrite(user.id, channelId);
+      // PLQ-640 (D86): the knowledge module may be off in the org
+      if ((await ctx.services.optional('modules')?.offIds(channel.orgId))?.includes('knowledge')) {
+        throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'knowledge' }), { module: 'knowledge' });
+      }
       const canvas = await service.get(channelId);
       if (!canvas.body.trim()) throw badRequest(sm('documentEmptyThereNothingPublish'));
       const existing = canvas.publishedDocId ? await knowledge.get(canvas.publishedDocId).catch(() => null) : null;

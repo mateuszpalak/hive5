@@ -1961,6 +1961,7 @@ export class RunManager {
       const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
 
       const toolContextBase = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
+      const modulesOff = await modulesOffIn(ctx, agent.orgId);
       const hiveTools = buildHiveTools({
         services: ctx.services,
         agent,
@@ -1971,13 +1972,13 @@ export class RunManager {
         capabilities: caps,
         ...this.#statusAndQuestionTools(agent, options, runId),
         ...(await this.#decisionTools(runId)),
-        modulesOff: await modulesOffIn(ctx, agent.orgId),
+        modulesOff,
         runProject: runProjectLoader(ctx, runId, agent.orgId),
         requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
       for (const u of apps.unavailable) emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
-      const tools = this.#planTools(live, agent, io, [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, caps), ...apps.tools]);
+      const tools = this.#planTools(live, agent, io, [...hiveTools, ...this.#remoteAgentTools(agent.orgId, modulesOff), ...this.#canvasTools(agent, options, caps, modulesOff), ...apps.tools]);
       // the Agent SDK session takes text only: images are saved into the workspace (Claude reads them with Read)
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
@@ -2049,6 +2050,7 @@ export class RunManager {
   ): Promise<RunToolSet & { unavailable: { slug: string; reason: string }[] }> {
     const { ctx } = this.#d;
     const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
+    const modulesOff = await modulesOffIn(ctx, agent.orgId);
     const hiveTools = buildHiveTools({
       services: ctx.services,
       agent,
@@ -2059,7 +2061,7 @@ export class RunManager {
       capabilities: this.#caps(options),
       ...this.#statusAndQuestionTools(agent, options, live.runId),
       ...(await this.#decisionTools(live.runId)),
-      modulesOff: await modulesOffIn(ctx, agent.orgId),
+      modulesOff,
       runProject: runProjectLoader(ctx, live.runId, agent.orgId),
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });
@@ -2071,7 +2073,12 @@ export class RunManager {
       runId: live.runId,
       ...(options.context.projectId ? { projectId: options.context.projectId } : {}),
     };
-    const tools = this.#planTools(live, agent, io, [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, this.#caps(options)), ...apps.tools]);
+    const tools = this.#planTools(live, agent, io, [
+      ...hiveTools,
+      ...this.#remoteAgentTools(agent.orgId, modulesOff),
+      ...this.#canvasTools(agent, options, this.#caps(options), modulesOff),
+      ...apps.tools,
+    ]);
     return { tools, context, unavailable: apps.unavailable };
   }
 
@@ -2113,7 +2120,9 @@ export class RunManager {
   }
 
   /** `canvas_get` / `canvas_set` / `canvas_append` when the org has the canvas module (PLAN §15.1 p.11). */
-  #canvasTools(agent: AgentDetails, options: { actingUserId: Id; context: AgentRunContext }, caps: RunCapabilities): ToolDefinition[] {
+  #canvasTools(agent: AgentDetails, options: { actingUserId: Id; context: AgentRunContext }, caps: RunCapabilities, modulesOff: readonly string[]): ToolDefinition[] {
+    // PLQ-640 (D86)
+    if (modulesOff.includes('canvas')) return [];
     try {
       return (
         this.#d.ctx.services.optional('canvas')?.agentTools({
@@ -2131,7 +2140,9 @@ export class RunManager {
   }
 
   /** `list_remote_agents` / `delegate_to_remote_agent` when the org has the a2a module. */
-  #remoteAgentTools(orgId: Id): ToolDefinition[] {
+  #remoteAgentTools(orgId: Id, modulesOff: readonly string[]): ToolDefinition[] {
+    // PLQ-640 (D86)
+    if (modulesOff.includes('a2a')) return [];
     try {
       return this.#d.ctx.services.optional('a2a')?.agentTools(orgId) ?? [];
     } catch (err) {

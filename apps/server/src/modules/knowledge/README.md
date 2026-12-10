@@ -161,6 +161,19 @@ the project's old switch on the primary repository and start off otherwise.
 - **Service**: `searchCode` / `readCode` on the knowledge service (optional in the `KnowledgeService`
   contract); agents get `search_code` / `read_code` tools.
 
+## Module switch (D86, PLQ-640)
+
+An optional module. While an admin has it off in the org: `/api/knowledge` answers 404
+`module_off`; `/mcp` does not list the knowledge base and code tools (`search_knowledge`,
+`read_doc`, `write_doc`, `search_code`, `read_code`) and refuses them; runs get no knowledge base or
+code tools (`search_knowledge`, `read_knowledge`, `write_knowledge`, `search_code`, `read_code`)
+and the system prompt does not point to them; chat "Save to knowledge" and canvas "Publish to
+knowledge" refuse with `module_off`; the code index does not sync or embed the org's repositories
+(the scheduler reads `org_modules` in SQL). Memory (`remember` / `recall`, preloaded memories,
+lessons) and guidelines stay: they belong to the agents (D10, D16) and to the org's rules, and
+leaving guidelines out could widen what an agent does. The semantic indexer keeps embedding (local,
+memories still use it). Data is kept; turning it on restores everything.
+
 ## Migrations
 
 `700_knowledge_init.sql`: tables `knowledge_docs`, `knowledge_doc_versions`, `knowledge_links`,

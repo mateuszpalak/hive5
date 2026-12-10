@@ -230,6 +230,29 @@ describe('JSON-RPC endpoint', () => {
     expect(unknown.json()).toMatchObject({ id: 9, error: { code: -32601 } });
   });
 
+  it('answers 404 for the org agents while the a2a module is off, and serves them again when on (PLQ-640, D86)', async () => {
+    const card = () => t.app.inject({ method: 'GET', url: `${endpoint()}/.well-known/agent-card.json` });
+    const runsBefore = fakeAgents.runs.length;
+    const toggle = async (enabled: boolean) =>
+      expect((await t.app.inject({ method: 'PUT', url: `/api/orgs/${orgId}/modules/a2a`, headers: t.bearer(owner.token), payload: { enabled } })).statusCode).toBe(200);
+    await toggle(false);
+    try {
+      expect((await card()).statusCode).toBe(404);
+      const send = await rpc(endpoint(), legacySend('while off'), t.bearer(member.apiToken));
+      expect(send.statusCode).toBe(404);
+      // the same answer as an unknown agent: a caller does not learn that the module is off
+      expect(send.json()).toMatchObject({ error: { code: -32601, message: 'Published agent not found' } });
+      expect(fakeAgents.runs.length).toBe(runsBefore);
+      const api = await t.app.inject({ method: 'GET', url: '/api/a2a/exposures', headers: t.bearer(owner.token) });
+      expect(api.statusCode).toBe(404);
+      expect(api.json()).toMatchObject({ error: { code: 'module_off' } });
+    } finally {
+      await toggle(true);
+    }
+    expect((await card()).statusCode).toBe(200);
+    expect((await rpc(endpoint(), legacySend('on again'), t.bearer(member.apiToken))).statusCode).toBe(200);
+  });
+
   it('works with the SDK v1.0 client: blocking, streaming, follow-up in the same context, cancel', async () => {
     const card = (await t.app.inject({ method: 'GET', url: `${endpoint()}/.well-known/agent-card.json`, headers: { 'a2a-version': '1.0' } })).json() as Record<string, unknown>;
     const client = await createRemoteClient(card, withHeaders(injectFetch(t.app), { authorization: `Bearer ${member.apiToken}` }));

@@ -269,4 +269,35 @@ describe('chat bridge and tools', () => {
     const missing = await delegate!.handler({ agent: 'missing', message: 'x' }, ctx);
     expect(missing.isError).toBe(true);
   });
+
+  it('stops calling remote agents while the a2a module is off, and resumes when on (PLQ-640, D86)', async () => {
+    const echoAgent = (await a2a.getRemoteAgentBySlug(orgId, 'echo-peer'))!;
+    const tasksBefore = (await t.db`SELECT 1 FROM a2a_remote_tasks`).length;
+    const toggle = async (enabled: boolean) => expect((await api('PUT', `/api/orgs/${orgId}/modules/a2a`, admin.token, { enabled })).status).toBe(200);
+    const [list, delegate] = a2a.agentTools(orgId);
+    const ctx = { orgId, actingUserId: member.id };
+    await toggle(false);
+    try {
+      // workflow steps and other modules call `send`: refused with module_off
+      await expect(a2a.send({ remoteAgentId: echoAgent.id, actingUserId: member.id, text: 'x', context: { source: 'agent' } })).rejects.toMatchObject({ status: 404, code: 'module_off' });
+      expect(await a2a.mentionables(orgId)).toEqual([]);
+      // tools handed out before the switch refuse
+      for (const res of [await list!.handler({}, ctx), await delegate!.handler({ agent: 'echo-peer', message: 'x' }, ctx)]) {
+        expect(res).toMatchObject({ isError: true, content: expect.stringContaining('turned off') });
+      }
+      // chat `@slug` does nothing
+      const before = chat.posted.length;
+      await t.bus.emit('chat.message.created', { message: userMessage({ channelId, authorId: member.id, body: '@echo-peer are you there?' }) });
+      await t.bus.idle();
+      await a2a.testHooks.idle();
+      expect(chat.posted.length).toBe(before);
+      expect((await t.db`SELECT 1 FROM a2a_remote_tasks`).length).toBe(tasksBefore);
+      // the registered agents are kept
+      expect((await t.db`SELECT 1 FROM a2a_remote_agents WHERE id = ${echoAgent.id}`).length).toBe(1);
+    } finally {
+      await toggle(true);
+    }
+    expect((await a2a.mentionables(orgId)).map((m) => m.slug)).toContain('echo-peer');
+    expect(await delegate!.handler({ agent: 'echo-peer', message: 'back' }, ctx)).toMatchObject({ isError: false, content: { state: 'completed', output: 'echo: back' } });
+  });
 });

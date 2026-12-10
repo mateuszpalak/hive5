@@ -2,6 +2,7 @@ import type { Id, Message, RemoteAgentTask } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
+import { a2aOn } from './server.ts';
 
 /** `@[Name](user|agent:<uuid>)` markup written by the chat composer. */
 const MARKUP_RE = /@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi;
@@ -107,6 +108,8 @@ export function registerChatBridge(ctx: ModuleContext, remote: RemoteAgents): { 
     if (!chat) return;
     const channel = await chat.getChannel(message.channelId);
     if (!channel || channel.archivedAt) return;
+    // PLQ-640 (D86): `@slug` of a remote agent does nothing while a2a is off in the org
+    if (!(await a2aOn(ctx, channel.orgId))) return;
     const agents = ctx.services.optional('agents');
     for (const slug of handles.slice(0, 5)) {
       const agent = await repo.getRemoteAgentBySlug(ctx.db, channel.orgId, slug);

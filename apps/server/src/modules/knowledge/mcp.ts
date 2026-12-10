@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
-import { CANVAS_MCP_TOOLS, ORG_HEADER, PREVIEW_FEATURE_IDS, SEARCH_MODES, type Actor, type CanvasDocument, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
+import { CANVAS_MCP_TOOLS, ORG_HEADER, SEARCH_MODES, type Actor, type CanvasDocument, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
 import type { AuthUser, ModuleContext } from '../../sdk.ts';
 import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import type { Knowledge } from './service.ts';
@@ -27,6 +27,11 @@ interface ToolDef<S extends z.ZodObject = z.ZodObject> {
   description: string;
   input: S;
   readOnly: boolean;
+  /**
+   * PLQ-640 (D86): the optional module the tool belongs to. While it is off in the token's org the
+   * tool is not listed and a call is refused with `module_off`. Absent: always available.
+   */
+  module?: 'knowledge' | 'canvas';
   run(args: z.output<S>, t: McpToolContext): Promise<string>;
 }
 
@@ -68,15 +73,14 @@ async function assertProject(t: McpToolContext, projectId: Id): Promise<Project>
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 /**
- * Channel canvas (PLAN §15.1 p.11) for the token's user: channel of this org (not a DM), the
- * preview feature on, read / write access as in chat (archived channels are read-only).
+ * Channel canvas (PLAN §15.1 p.11) for the token's user: channel of this org (not a DM), read /
+ * write access as in chat (archived channels are read-only). The canvas module being on is checked
+ * for every tool with `module: 'canvas'` (PLQ-640, D86).
  */
 async function canvasAccess(t: McpToolContext, channelId: Id, mode: 'read' | 'write') {
   const canvas = t.ctx.services.optional('canvas');
   const chat = t.ctx.services.optional('chat');
   if (!canvas || !chat) throw new ServiceUnavailableError('canvas');
-  const features = t.ctx.services.optional('features');
-  if (features && !(await features.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, t.orgId))) throw forbidden(sm('canvasTurnedOffOrganization'));
   const channel = await chat.getChannel(channelId);
   if (!channel || channel.orgId !== t.orgId || channel.kind === 'dm' || !(await chat.canRead(t.user.id, channelId))) throw notFound(sm('channelDoesNotExist'));
   if (mode === 'write' && !(await chat.canWrite(t.user.id, channelId))) throw forbidden(sm('cannotEditDocumentChannelChannelArchived'));
@@ -88,6 +92,7 @@ const canvasView = (c: CanvasDocument) => ({ channelId: c.channelId, title: c.ti
 export const MCP_TOOLS = [
   defineTool({
     name: CANVAS_MCP_TOOLS.get,
+    module: 'canvas',
     description: 'Read the channel document (canvas) of a Hive5 channel: shared markdown with its revision number (pass it as expectedRevision to canvas_set).',
     readOnly: true,
     input: z.object({ channelId: uuid }),
@@ -98,6 +103,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: CANVAS_MCP_TOOLS.set,
+    module: 'canvas',
     description:
       'Replace the channel document (canvas). expectedRevision must be the revision you read; when someone saved in the meantime you get a conflict with the current text; merge and try again.',
     readOnly: false,
@@ -113,6 +119,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: CANVAS_MCP_TOOLS.append,
+    module: 'canvas',
     description: 'Append markdown to the channel document (canvas): at the end, or at the end of a section (heading text). No revision needed.',
     readOnly: false,
     input: z.object({ channelId: uuid, text: z.string().min(1).max(50_000), section: z.string().max(200).optional() }),
@@ -125,6 +132,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'search_knowledge',
+    module: 'knowledge',
     description:
       'Search the Hive5 organization knowledge base (notes, PRDs, ADRs, acceptance criteria, guidelines, artifacts). ' +
       'Hybrid by default: keyword (full-text) matches fused with semantic (meaning-based, multilingual PL/EN) matches, so a question ' +
@@ -171,6 +179,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'read_doc',
+    module: 'knowledge',
     description: 'Read a full knowledge document (markdown) by id, including its metadata, links and backlinks.',
     readOnly: true,
     input: z.object({ id: uuid }),
@@ -194,6 +203,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'search_code',
+    module: 'knowledge',
     description:
       'Search the source code of Hive5 project repositories (only repositories with code indexing switched on in Knowledge → Code; a project may have several). ' +
       'Keywords match identifiers (camelCase / snake_case parts too), paths and comments; hybrid mode adds meaning-based matches. ' +
@@ -240,6 +250,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'read_code',
+    module: 'knowledge',
     description:
       'Read lines of an indexed source file (as of the indexed commit). Use the projectId, repo and path from search_code. ' +
       'Without repo the project primary repository is tried first. At most 400 lines per call.',
@@ -267,6 +278,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'write_doc',
+    module: 'knowledge',
     description:
       'Create a knowledge document, or update one when `id` is given (omitted fields keep their values). ' +
       'Every write creates a new version. Pass expectedVersion (from read_doc) to avoid overwriting concurrent edits. ' +
@@ -410,7 +422,13 @@ export function errorText(err: unknown): string {
   return 'Server error';
 }
 
-export function buildMcpServer(t: McpToolContext, version: string): McpServer {
+/** PLQ-640 (D86): the tool's module is on in the org (no modules service, e.g. a unit test: on). */
+async function moduleOn(t: McpToolContext, moduleId: string): Promise<boolean> {
+  return (await t.ctx.services.optional('modules')?.isEnabled(t.orgId, moduleId)) ?? true;
+}
+
+/** `modulesOff`: optional modules that are off in the org; their tools are not listed (D86). */
+export function buildMcpServer(t: McpToolContext, version: string, modulesOff: ReadonlySet<string> = new Set()): McpServer {
   const server = new McpServer(
     { name: 'hive', version },
     {
@@ -420,8 +438,11 @@ export function buildMcpServer(t: McpToolContext, version: string): McpServer {
     },
   );
   for (const tool of MCP_TOOLS as ToolDef[]) {
+    if (tool.module && modulesOff.has(tool.module)) continue;
     server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: tool.readOnly, openWorldHint: false } }, (async (args: unknown) => {
       try {
+        // the switch may change while a client keeps the tool list
+        if (tool.module && !(await moduleOn(t, tool.module))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: tool.module }), { module: tool.module });
         const text = await tool.run(args as never, t);
         return { content: [{ type: 'text', text }] };
       } catch (err) {
@@ -470,7 +491,8 @@ export function registerMcp(ctx: ModuleContext, k: Knowledge, version: string): 
     const orgId = await resolveOrg(req, user.id);
     if (!orgId) return rpcError(reply, 403, 'You are not a member of this organization');
 
-    const server = buildMcpServer({ ctx, k, user, orgId, actor: { kind: 'user', id: user.id } }, version);
+    const modulesOff = new Set((await ctx.services.optional('modules')?.offIds(orgId)) ?? []);
+    const server = buildMcpServer({ ctx, k, user, orgId, actor: { kind: 'user', id: user.id } }, version, modulesOff);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     reply.hijack();
     reply.raw.on('close', () => {
