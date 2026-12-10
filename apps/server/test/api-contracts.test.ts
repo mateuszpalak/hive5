@@ -3,6 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   agentApprovalsResponseSchema,
+  canvasDocumentResponseSchema,
+  canvasPublishResponseSchema,
+  canvasResponseSchema,
+  canvasRevisionResponseSchema,
+  canvasRevisionsResponseSchema,
   agentDetailResponseSchema,
   agentResponseSchema,
   agentRunDetailResponseSchema,
@@ -38,6 +43,7 @@ import {
   chatTranscriptResponseSchema,
   handoffsResponseSchema,
   meResponseSchema,
+  orgMembersResponseSchema,
   serverHealthSchema,
   teamLimitsResponseSchema,
   teamSettingsResponseSchema,
@@ -82,7 +88,10 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners', 'tasks', 'files'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
+  t = await createTestApp({
+    modules: ['chat', 'agents', 'team', 'runners', 'tasks', 'files', 'canvas', 'knowledge'],
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
+  });
   ala = await t.login('ala@contracts.test', 'Ala');
 });
 
@@ -164,6 +173,20 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(chatReminderResponseSchema, await send('POST', `/api/chat/reminders/${reminderId}/complete`, {}));
     expectContract(chatAgentRatingsResponseSchema, await get(`/api/agents/feedback/mine?channelId=${channelId}`));
     expectContract(chatChannelResponseSchema, await send('POST', `${base}/join`, {}));
+  });
+
+  it('canvas and org members', async () => {
+    const me = meResponseSchema.parse(await get('/api/me'));
+    expectContract(orgMembersResponseSchema, await get(`/api/orgs/${me.orgs[0]!.id}/members`));
+    const channelId = chatChannelsResponseSchema.parse(await get('/api/chat/channels')).channels.find((c) => c.kind === 'public')!.id;
+    const base = `/api/canvas/channels/${channelId}`;
+    expectContract(canvasResponseSchema, await get(base));
+    expectContract(canvasDocumentResponseSchema, await send('PUT', base, { body: '# Notes', expectedRevision: 0 }));
+    expectContract(canvasDocumentResponseSchema, await send('POST', `${base}/append`, { text: 'More' }));
+    expectContract(canvasRevisionsResponseSchema, await get(`${base}/revisions`));
+    expectContract(canvasRevisionResponseSchema, await get(`${base}/revisions/1`));
+    expectContract(canvasDocumentResponseSchema, await send('POST', `${base}/restore`, { revision: 1, expectedRevision: 2 }));
+    expectContract(canvasPublishResponseSchema, await send('POST', `${base}/publish`, {}));
   });
 
   it('agents, runs and approvals', async () => {

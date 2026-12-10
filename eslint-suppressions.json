@@ -232,11 +232,6 @@
       "count": 16
     }
   },
-  "apps/web/src/modules/canvas/api.ts": {
-    "hive/api-response-schema": {
-      "count": 8
-    }
-  },
   "apps/web/src/modules/dashboard/AskAgentWidget.tsx": {
     "hive/api-response-schema": {
       "count": 3
@@ -270,11 +265,6 @@
   "apps/web/src/modules/dashboard/V3Widgets.tsx": {
     "hive/api-response-schema": {
       "count": 2
-    }
-  },
-  "apps/web/src/modules/files/api.ts": {
-    "hive/api-response-schema": {
-      "count": 3
     }
   },
   "apps/web/src/modules/knowledge/api.ts": {
@@ -363,11 +353,6 @@
     }
   },
   "apps/web/src/modules/tasks/palette.ts": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/team/SettingsPanel.tsx": {
     "hive/api-response-schema": {
       "count": 1
     }
