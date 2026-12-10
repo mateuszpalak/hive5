@@ -15,9 +15,9 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Building2, ChevronDown, ChevronRight, Ellipsis, Folder, FolderInput, FolderMinus, FolderPlus, MoveDown, MoveUp, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { Building2, ChevronDown, ChevronRight, Folder, FolderInput, FolderMinus, FolderPlus, MoveDown, MoveUp, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
-import { Collapse, CountBadge, Menu, cn, toast, type MenuItem } from '@/ui';
+import { Collapse, CountBadge, RenameInput, RowMenu, TreeRow, cn, handleTreeRowKey, rowMenuOpen, toast, useRowMenu, type MenuItem } from '@/ui';
 import { createGroup, deleteGroup, moveGroup, moveItem, newGroupId, renameGroup, type ItemPlace, type SidebarGroupsApi } from './sidebar-groups';
 import { shellMessages } from './messages';
 
@@ -34,8 +34,6 @@ interface DragData {
   collapsed?: boolean;
   empty?: boolean;
 }
-
-const menuOpen = () => typeof document !== 'undefined' && !!document.querySelector('[role="menu"]');
 
 function focusRow(el: Element | null | undefined) {
   if (el instanceof HTMLElement) el.focus();
@@ -83,7 +81,7 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (menuOpen() || target.matches('input, textarea') || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (rowMenuOpen() || target.matches('input, textarea') || e.altKey || e.metaKey || e.ctrlKey) return;
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
     const rows = Array.from(root.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []);
     const current = target.closest('[role="treeitem"]');
@@ -219,38 +217,22 @@ export interface SidebarTreeGroupProps {
 
 export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
   const { id, kind, name, collapsed, onCollapsedChange, badge = 0, badgeLabel, menu, action, renaming, onRename, onStartRename, onMove, ids, dragging, emptyHint, children } = props;
-  const menuButton = useRef<HTMLButtonElement | null>(null);
+  const rowMenu = useRowMenu(menu);
   const empty = ids.length === 0;
   const data: DragData = { type: 'group', groupId: id, kind, collapsed, empty: collapsed || empty };
   const sortable = useSortable({ id: GROUP + id, data, disabled: { draggable: kind !== 'custom' || !!renaming, droppable: false } });
   const { setNodeRef, listeners, transform, transition, isDragging, isOver, active } = sortable;
   const rowDrag = (active?.data.current as DragData | undefined)?.type === 'item';
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || menuOpen()) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onCollapsedChange(!collapsed);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      if (collapsed) onCollapsedChange(false);
-      else focusRow(e.currentTarget.querySelector('[role="group"] [role="treeitem"]'));
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      if (!collapsed) onCollapsedChange(true);
-    } else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
-      e.preventDefault();
-      menuButton.current?.click();
-    } else if (e.key === 'F2' && onStartRename) {
-      e.preventDefault();
-      onStartRename();
-    } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && onMove) {
-      e.preventDefault();
-      onMove(e.key === 'ArrowUp' ? -1 : 1);
-      const self = e.currentTarget;
-      requestAnimationFrame(() => self.focus());
-    }
-  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) =>
+    handleTreeRowKey(e, {
+      onActivate: () => onCollapsedChange(!collapsed),
+      onExpand: (row) => (collapsed ? onCollapsedChange(false) : focusRow(row.querySelector('[role="group"] [role="treeitem"]'))),
+      onCollapse: () => !collapsed && onCollapsedChange(true),
+      onMenu: rowMenu.open,
+      ...(onStartRename ? { onRename: onStartRename } : {}),
+      ...(onMove ? { onMove } : {}),
+    });
 
   return (
     <div
@@ -269,11 +251,7 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
         data-tree-row
         {...(kind === 'custom' && !renaming ? listeners : {})}
         onClick={() => !renaming && onCollapsedChange(!collapsed)}
-        onContextMenu={(e) => {
-          if (!menu?.length) return;
-          e.preventDefault();
-          menuButton.current?.click();
-        }}
+        onContextMenu={rowMenu.onContextMenu}
         className={cn(
           'group/head flex h-6 cursor-pointer items-center gap-1 rounded-md pr-1 pl-0.5 text-xs font-medium text-sidebar-muted transition-colors select-none hover:text-sidebar-fg',
           rowDrag && isOver && kind !== 'auto' && 'bg-hover text-sidebar-fg ring-1 ring-accent/60',
@@ -282,35 +260,29 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
         <span aria-hidden className="grid size-4 shrink-0 place-items-center">
           {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
         </span>
-        {renaming && onRename ? <RenameInput initial={name} onDone={onRename} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
+        {renaming && onRename ? (
+          <RenameInput
+            initial={name}
+            label={shellMessages.t('tree.name')}
+            onDone={onRename}
+            className="h-6 min-w-0 flex-1 rounded border border-sidebar-ink/15 bg-surface px-1.5 text-xs font-semibold tracking-normal text-sidebar-ink normal-case outline-none focus:border-accent"
+          />
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+        )}
         {collapsed && badge > 0 && (
           <span aria-hidden>
             <CountBadge count={badge} tone="quiet" />
           </span>
         )}
-        {menu && menu.length > 0 && !renaming && (
-          <span onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
-            <Menu
-              align="end"
-              items={menu}
-              trigger={(p) => (
-                <button
-                  {...p}
-                  ref={(el) => {
-                    p.ref(el);
-                    menuButton.current = el;
-                  }}
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={shellMessages.t('tree.optionsOf', { name })}
-                  title={shellMessages.t('tree.options')}
-                  className="grid size-5 place-items-center rounded text-sidebar-muted opacity-0 transition-opacity group-hover/head:opacity-100 hover:bg-hover hover:text-sidebar-ink aria-expanded:opacity-100 pointer-coarse:opacity-100"
-                >
-                  <Ellipsis className="size-3.5" />
-                </button>
-              )}
-            />
-          </span>
+        {menu && rowMenu.has && !renaming && (
+          <RowMenu
+            items={menu}
+            buttonRef={rowMenu.ref}
+            label={shellMessages.t('tree.optionsOf', { name })}
+            title={shellMessages.t('tree.options')}
+            className="grid size-5 place-items-center rounded text-sidebar-muted opacity-0 transition-opacity group-hover/head:opacity-100 hover:bg-hover hover:text-sidebar-ink aria-expanded:opacity-100 pointer-coarse:opacity-100"
+          />
         )}
         {action && (
           <span className="normal-case" onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
@@ -334,34 +306,6 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
   );
 }
 
-function RenameInput({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
-  const [value, setValue] = useState(initial);
-  const done = useRef(false);
-  const finish = (v: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(v);
-  };
-  return (
-    <input
-      autoFocus
-      aria-label={shellMessages.t('tree.name')}
-      maxLength={40}
-      value={value}
-      onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setValue(e.target.value)}
-      onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === 'Enter') finish(value.trim() || null);
-        else if (e.key === 'Escape') finish(null);
-      }}
-      onBlur={() => finish(value.trim() || null)}
-      className="h-6 min-w-0 flex-1 rounded border border-sidebar-ink/15 bg-surface px-1.5 text-xs font-semibold tracking-normal text-sidebar-ink normal-case outline-none focus:border-accent"
-    />
-  );
-}
-
 export interface SidebarTreeItemProps {
   id: string;
   groupId: string;
@@ -378,84 +322,30 @@ export interface SidebarTreeItemProps {
 }
 
 export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, trailing, muted, onOpen, menu, onMove }: SidebarTreeItemProps) {
-  const menuButton = useRef<HTMLButtonElement | null>(null);
   const data: DragData = { type: 'item', groupId, kind, itemId: id };
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: ITEM + id, data });
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || menuOpen()) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onOpen();
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      focusRow(e.currentTarget.parentElement?.closest('[role="treeitem"]'));
-    } else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
-      e.preventDefault();
-      menuButton.current?.click();
-    } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && onMove) {
-      e.preventDefault();
-      onMove(e.key === 'ArrowUp' ? -1 : 1);
-      const self = e.currentTarget;
-      requestAnimationFrame(() => self.focus());
-    }
-  };
-
   return (
-    <div
+    <TreeRow
       ref={setNodeRef}
-      role="treeitem"
-      aria-level={2}
+      level={2}
       aria-selected={!!active}
       aria-current={active ? 'page' : undefined}
       aria-label={name}
-      tabIndex={-1}
       data-tree-active={active || undefined}
       data-item={id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...listeners}
       onClick={onOpen}
-      onKeyDown={onKeyDown}
-      onContextMenu={(e) => {
-        if (!menu?.length) return;
-        e.preventDefault();
-        menuButton.current?.click();
-      }}
-      className={cn(
-        'group/row flex w-full cursor-pointer items-center gap-2 min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-        active ? 'bg-selected text-sidebar-ink' : 'hover:bg-hover',
-        muted && !active && 'text-sidebar-muted',
-        isDragging && 'opacity-30',
-      )}
-    >
-      {icon && <span className="flex size-5 shrink-0 items-center justify-center text-sidebar-muted [&>svg]:size-4">{icon}</span>}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {trailing}
-      {menu && menu.length > 0 && (
-        <span className="-mr-1 flex" onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
-          <Menu
-            align="end"
-            items={menu}
-            trigger={(p) => (
-              <button
-                {...p}
-                ref={(el) => {
-                  p.ref(el);
-                  menuButton.current = el;
-                }}
-                type="button"
-                tabIndex={-1}
-                aria-label={shellMessages.t('tree.optionsOf', { name })}
-                title={shellMessages.t('tree.options')}
-                className="hidden size-5 place-items-center rounded text-sidebar-muted group-hover/row:grid hover:bg-sidebar-ink/10 hover:text-sidebar-ink aria-expanded:grid pointer-coarse:grid"
-              >
-                <Ellipsis className="size-3.5" />
-              </button>
-            )}
-          />
-        </span>
-      )}
-    </div>
+      keys={{ onActivate: onOpen, onCollapse: (row) => focusRow(row.parentElement?.closest('[role="treeitem"]')), ...(onMove ? { onMove } : {}) }}
+      icon={icon}
+      label={label}
+      trailing={trailing}
+      active={!!active}
+      muted={!!muted}
+      className={cn(isDragging && 'opacity-30')}
+      {...(menu ? { menu, menuLabel: shellMessages.t('tree.optionsOf', { name }), menuTitle: shellMessages.t('tree.options') } : {})}
+    />
   );
 }
 
@@ -474,26 +364,18 @@ export function SidebarTreeOverlay({ icon, label, heading }: { icon?: ReactNode;
 
 export function SidebarTreeMore({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
   if (!expanded && hidden <= 0) return null;
-  const toggle = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-    e.preventDefault();
-    onToggle();
-  };
   return (
-    <div
-      role="treeitem"
-      aria-level={2}
+    <TreeRow
+      level={2}
       aria-selected={false}
-      tabIndex={-1}
       onClick={onToggle}
-      onKeyDown={toggle}
-      className="flex w-full cursor-pointer items-center gap-2 min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm text-sidebar-muted transition-colors outline-none hover:bg-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <span className="flex size-5 shrink-0 items-center justify-center">
-        <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
-      </span>
-      <span className="min-w-0 flex-1 truncate">{expanded ? shellMessages.t('sidebar.showLess') : shellMessages.t('sidebar.showMore', { count: hidden })}</span>
-    </div>
+      keys={{ onActivate: onToggle }}
+      icon={<ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />}
+      iconInherit
+      label={expanded ? shellMessages.t('sidebar.showLess') : shellMessages.t('sidebar.showMore', { count: hidden })}
+      muted
+      className="hover:text-sidebar-fg"
+    />
   );
 }
 

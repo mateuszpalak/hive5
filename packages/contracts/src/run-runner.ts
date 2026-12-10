@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
-import { parseRunnerTarget, type DeviceSandboxKind } from './runners.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import { parseRunnerTarget } from './runner-jobs.ts';
+import type { DeviceSandboxKind } from './device-sandbox.ts';
 
 export const RUN_RUNNER_WAIT_MS = {
   chat: 30 * 60_000,

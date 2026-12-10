@@ -90,6 +90,7 @@ beforeAll(async () => {
     },
   };
   t.services.provide('agents', agents as AgentsService);
+  t.services.provide('chatAgents', agents as AgentsService);
   const channels = (await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token)).body.channels;
   general = channels[0]!.id;
   await api('GET', '/channels', bob.token);

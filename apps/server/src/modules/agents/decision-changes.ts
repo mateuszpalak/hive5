@@ -14,6 +14,7 @@ import {
   type ProvidersService,
   type RunAgentOptions,
   type RunStatus,
+  clipText,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -43,8 +44,6 @@ export interface DecisionChangeDeps {
 
 type Person = { id: Id; name: string };
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-
 function optionText(d: Pick<AgentDecision, 'options'>, key: string): string {
   const o = d.options.find((x) => x.key === key);
   return o ? `${o.key} (${o.label})` : key;
@@ -70,8 +69,8 @@ export function decisionChangeMessage(input: {
     lines.push(
       '',
       'The earlier session of this work is not available, so here is the context:',
-      `- Original instruction (run ${run.id}): ${clip(run.prompt.trim(), MAX_SUMMARY_CHARS)}`,
-      `- Result of that run: ${run.result?.trim() ? clip(run.result.trim(), MAX_SUMMARY_CHARS) : '(none recorded)'}`,
+      `- Original instruction (run ${run.id}): ${clipText(run.prompt.trim(), MAX_SUMMARY_CHARS)}`,
+      `- Result of that run: ${run.result?.trim() ? clipText(run.result.trim(), MAX_SUMMARY_CHARS) : '(none recorded)'}`,
     );
     if (review) lines.push(`- Result review ${review.id}${review.version ? `, latest version v${review.version}` : ''} (the working directory holds that state)`);
     lines.push(
@@ -108,7 +107,7 @@ export class DecisionChanges {
     const replay = await this.#replay(id, actor, orgId, body.requestId);
     if (replay) return replay;
 
-    if (decision.source === 'workflow_node' && (!decision.workflowRunId || !decision.workflowNodeId || !this.#ctx.services.optional('workflows')?.startRevision)) {
+    if (decision.source === 'workflow_node' && (!decision.workflowRunId || !decision.workflowNodeId || !this.#ctx.services.has('agentWorkflows'))) {
       throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
     }
     if (!decision.options.some((o) => o.key === body.key)) throw badRequest(sm('decisionChangeUnknownOption', { key: body.key }));
@@ -202,8 +201,8 @@ export class DecisionChanges {
     const provider = run.provider || 'claude';
     const { providers } = this.#deps;
     const onDevice = run.runner.startsWith('device:');
-    if (!onDevice || !this.#ctx.config.modules.legacyServerRuntime) {
-      const check = !onDevice && providers.serverStatus && this.#ctx.config.modules.legacyServerRuntime ? providers.serverStatus : providers.status;
+    if (!onDevice || !this.#ctx.config.legacyServerRuntime) {
+      const check = !onDevice && providers.serverStatus && this.#ctx.config.legacyServerRuntime ? providers.serverStatus : providers.status;
       const status = await check(payer, provider).catch(() => null);
       if (!status?.connected) throw new HttpError(409, 'payer_no_account', sm('decisionChangeNoAccount', { provider: providerLabel(provider) }));
     }
@@ -227,7 +226,7 @@ export class DecisionChanges {
     const created = await db.begin(async (tx) => {
       const [old] = await tx<{ status: AgentDecisionStatus }[]>`SELECT status FROM agent_run_decisions WHERE id = ${d.id} FOR UPDATE`;
       if (!old || old.status !== d.status) return null;
-      const reason = d.status === 'applied' && d.change ? clip(`Changed by ${d.change.by?.name ?? 'a person'}${d.change.text ? `: ${d.change.text}` : ''}`, 2000) : d.reason;
+      const reason = d.status === 'applied' && d.change ? clipText(`Changed by ${d.change.by?.name ?? 'a person'}${d.change.text ? `: ${d.change.text}` : ''}`, 2000) : d.reason;
       const [row] = await tx<{ id: Id }[]>`
         INSERT INTO agent_run_decisions (org_id, run_id, agent_id, flow_id, workflow_run_id, workflow_node_id, channel_id, conversation_id, principal_id, payer_id,
           source, question, options, chosen_key, reason, context, impact, checkpoint, supersedes,
@@ -329,8 +328,8 @@ export class DecisionChanges {
     requestId: string,
     stopRunning: boolean,
   ): Promise<{ delivery: AgentDecisionChangeDelivery; revisionRunId: null; revisionWorkflowRunId: Id }> {
-    const workflows = this.#ctx.services.optional('workflows');
-    if (!workflows?.startRevision || !d.workflowRunId || !d.workflowNodeId || !d.change) throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
+    const workflows = this.#ctx.services.optional('agentWorkflows');
+    if (!workflows || !d.workflowRunId || !d.workflowNodeId || !d.change) throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
     const { run } = await workflows.startRevision({
       runId: d.workflowRunId,
       nodeId: d.workflowNodeId,
@@ -358,7 +357,7 @@ export class DecisionChanges {
     const ok = status === 'succeeded';
     const rows = await this.#ctx.db<{ id: Id }[]>`
       UPDATE agent_run_decisions SET status = ${ok ? 'applied' : 'failed'},
-        change_error = ${ok ? null : clip(error?.trim() || `The revision run of the workflow ended: ${status}`, MAX_ERROR_CHARS)}, updated_at = now()
+        change_error = ${ok ? null : clipText(error?.trim() || `The revision run of the workflow ended: ${status}`, MAX_ERROR_CHARS)}, updated_at = now()
       WHERE revision_workflow_run_id = ${workflowRunId} AND status = 'applying' RETURNING id`;
     for (const r of rows) {
       const d = await getDecision(this.#ctx.db, r.id);
@@ -414,7 +413,7 @@ export class DecisionChanges {
   async #settle(runId: Id, status: RunStatus, error: string | null): Promise<void> {
     const ok = status === 'succeeded';
     const rows = await this.#ctx.db<{ id: Id }[]>`
-      UPDATE agent_run_decisions SET status = ${ok ? 'applied' : 'failed'}, change_error = ${ok ? null : clip(error?.trim() || `The revision run ended: ${status}`, MAX_ERROR_CHARS)}, updated_at = now()
+      UPDATE agent_run_decisions SET status = ${ok ? 'applied' : 'failed'}, change_error = ${ok ? null : clipText(error?.trim() || `The revision run ended: ${status}`, MAX_ERROR_CHARS)}, updated_at = now()
       WHERE revision_run_id = ${runId} AND status = 'applying' RETURNING id`;
     for (const r of rows) {
       const d = await getDecision(this.#ctx.db, r.id);
@@ -437,7 +436,7 @@ export class DecisionChanges {
       await this.#startRevision(d, run, actor, d.change.requestId || d.id);
     } catch (err) {
       log.warn({ err, decisionId: id }, 'agent decision: the queued change could not start');
-      const message = clip(err instanceof Error ? err.message : String(err), MAX_ERROR_CHARS);
+      const message = clipText(err instanceof Error ? err.message : String(err), MAX_ERROR_CHARS);
       const [row] = await db<{ id: Id }[]>`
         UPDATE agent_run_decisions SET status = 'failed', change_error = ${message}, updated_at = now() WHERE id = ${id} AND status = 'change_requested' RETURNING id`;
       const now = row ? await getDecision(db, id) : null;
@@ -451,7 +450,7 @@ export class DecisionChanges {
       SELECT DISTINCT r.id AS run_id, r.status, r.error FROM agent_run_decisions d JOIN agent_runs r ON r.id = d.revision_run_id
       WHERE d.status = 'applying' AND r.status IN ('succeeded', 'failed', 'cancelled')`;
     for (const a of applying) await this.#settle(a.runId, a.status, a.error);
-    const workflows = this.#ctx.services.optional('workflows');
+    const workflows = this.#ctx.services.optional('agentWorkflows');
     const wf = await db<{ revisionWorkflowRunId: Id }[]>`
       SELECT DISTINCT revision_workflow_run_id FROM agent_run_decisions WHERE status = 'applying' AND revision_workflow_run_id IS NOT NULL`;
     for (const w of wf) {

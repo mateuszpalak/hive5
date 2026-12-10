@@ -15,11 +15,15 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `expression.ts` | safe expression language for conditions (tokenizer + Pratt parser, no `eval`, no prototype access) |
 | `template.ts` | `{{expr | filter}}` rendering (`default`, `json`, `upper`, `lower`, `trim`, `join`, `truncate`), `renderDeep` keeps raw types for whole-value placeholders |
 | `planner.ts` | pure scheduling: readiness/joins, dead-path elimination (skips), edge evaluation, loop bodies |
-| `engine.ts` | `WorkflowEngine`: start, advance, complete, approvals, human tasks, artifacts, cancel, retry, `recover()` |
-| `executors.ts` | node executors (agent via `agents.runAgent`, action via marketplace / app plugin / built-in `hive.*`, approval, human_task, condition) |
+| `engine.ts` | `WorkflowEngine`: the facade the service and the tests use; each method delegates to `engine/` |
+| `engine/core.ts` | `EngineCore`: the engine state (per-run locks, active steps, in-flight work, graph cache, log buffers, CI cache, timers), run events, `view`, `buildScope` |
+| `engine/<domain>.ts` | the engine functions, each taking the `EngineCore`: `start.ts` (start a run), `advance.ts` (plan and launch executors), `complete.ts` (apply a step outcome, review and choice notifications), `gates.ts` (approval gates), `manual.ts` (choices, human tasks, manual results, reviews, skipped reviewers, linked tasks), `lifecycle.ts` (artifacts, cancel, retry, flow budget), `revision.ts` (revision runs), `runner-holds.ts` (steps waiting for a device, through the `runnerHold` codec), `recovery.ts` (`recover()` after a restart) |
+| `executors.ts` | the executor table `EXECUTORS` (`satisfies Record<WorkflowNodeKind, Executor>`), `renderInput` and the re-exports the engine uses |
+| `executors/<kind>.ts` | one node executor per file: `agent.ts` (via `agents.runAgent`, remote A2A agents), `action.ts` (marketplace / app plugin / `builtin-actions.ts` `hive.*`), `approval.ts`, `human-task.ts`, `condition.ts`, `decision.ts`, `start.ts`, `end.ts`; shared parts in `context.ts`, `output.ts`, `step-setup.ts`, `actors.ts`, `util.ts` |
+| `executors/runner-hold.ts` | placing a step on a runner (`stepRunner`, `parkForRunner`) and the zod codec `runnerHoldJson` between a `RunnerHold` and the JSON stored in a step's output and meta |
 | `store.ts` | SQL (tables `workflows`, `workflow_versions`, `workflow_runs`, `workflow_steps`, `workflow_approvals`, `workflow_artifacts`) |
 | `service.ts` | `WorkflowsService` + definitions CRUD + marketplace import |
-| `routes.ts` | REST under `/api/workflows` |
+| `routes/` | REST under `/api/workflows`, one file per resource (`index.ts` registers them) |
 | `templates.ts` | built-in starting templates (Empty, Agent + approval, Feature delivery, Bugfix from Sentry, Code review PR) |
 | `catalog.ts` | what a workflow in the org can reference (agents, members, actions, remote agents): `GET /catalog` and the draft inventory |
 | `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
@@ -237,7 +241,7 @@ webhook payload (`provenance.kind = webhook`, passed by automations: `trigger.pr
 `trigger.pull_request.head.sha`, `repo`, `sha`, `number` …) or the GitHub pull request the task is
 linked to (`task.source.url` = `https://github.com/<owner>/<repo>/pull/<n>`). Free-form start
 context (a manual start, a manual automation run) never points the checks, and a `ciTarget` in it
-is dropped. Status from `automations.ciChecks` (GitHub check runs + commit statuses with the org
+is dropped. Status from `github.ciChecks` (module `integrations-github`, D97; GitHub check runs + commit statuses with the org
 token; 30 s cache). An org/project-level check without a trusted target stays **pending** ("No
 commit or pull request…"): an admin's approval waives it; workflow-level ones are pending too.
 Not configured → pending with an explanation.
@@ -283,7 +287,7 @@ on held steps.
   authority (`isUnattendedRun`: `isUnattendedProvenance` or `startedByKind = 'system'`). A run started
   by hand with the owner's authority runs on the payer's preferred device (D65: a step names no
   device; a stored `config.runner` is ignored); a handed-off step uses the executor's choice.
-- **Where.** `stepRunner` (executors.ts) passes the workflow's "Where to run" as `choice` to
+- **Where.** `stepRunner` (`executors/runner-hold.ts`) passes the workflow's "Where to run" as `choice` to
   `resolveRunRunner` (through `unattendedRunnerOf`, contracts `run-where.ts`) with start
   `unattended`, queue `workflow`, the author's devices (`RunnersService.runRunnerDevices`) and
   `agentServerMode` (sdk, the one place for the transitional server mode, `HIVE_LEGACY_SERVER_RUNTIME`). b1: only a device with a

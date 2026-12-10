@@ -1,3 +1,4 @@
+import { authTokenResponseSchema } from '@hive/contracts';
 import { setupStatusResponseSchema, type AuthTokenResponse, type SetupStatusResponse } from '@hive/contracts';
 import { platform } from '@/platform';
 import { api, ApiError, apiUrl } from './api';
@@ -34,7 +35,7 @@ export async function loginWithGoogle(returnTo = window.location.pathname + wind
 }
 
 async function exchangeCode(code: string, verifier: string): Promise<void> {
-  const res = await api.post<AuthTokenResponse>('/auth/exchange', { code, verifier });
+  const res = await api.post('/auth/exchange', { code, verifier }, authTokenResponseSchema);
   await platform.savePendingLogin(null);
   await platform.setToken(res.token);
 }
@@ -65,15 +66,15 @@ async function keepSession(res: AuthTokenResponse): Promise<void> {
 }
 
 export async function devLogin(email: string, name?: string): Promise<void> {
-  await keepSession(await api.post<AuthTokenResponse>('/auth/dev-login', { email, ...(name ? { name } : {}), client: sessionClient() }));
+  await keepSession(await api.post('/auth/dev-login', { email, ...(name ? { name } : {}), client: sessionClient() }, authTokenResponseSchema));
 }
 
 export async function passwordLogin(email: string, password: string): Promise<void> {
-  await keepSession(await api.post<AuthTokenResponse>('/api/auth/password', { email, password, client: sessionClient() }));
+  await keepSession(await api.post('/api/auth/password', { email, password, client: sessionClient() }, authTokenResponseSchema));
 }
 
 export async function setupFirstAdmin(body: { token: string; email: string; name: string; password: string }): Promise<void> {
-  await keepSession(await api.post<AuthTokenResponse>('/api/setup/admin', { ...body, client: sessionClient() }));
+  await keepSession(await api.post('/api/setup/admin', { ...body, client: sessionClient() }, authTokenResponseSchema));
 }
 
 export async function fetchSetupStatus(): Promise<SetupStatusResponse> {

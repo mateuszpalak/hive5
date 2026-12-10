@@ -14,19 +14,19 @@ import {
   type Id,
   type ReleaseRunResponse,
   type RunContinuation,
+  clipText,
 } from '@hive/contracts';
 import { z } from 'zod';
 import { conflict, forbidden, notFound, sm, type ModuleContext } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
-import { activityFromEvents, type ActivityEvent } from './activity.ts';
+import { activityFromEvents } from './activity.ts';
+import { decodeRunEvents } from './run-event-codec.ts';
 import * as repo from './repo.ts';
 import { followUpContext, type ResultReviews, type ReviewActor, type ReviseRequest } from './reviews.ts';
 import type { AgentRunDetails } from './types.ts';
 
 const MAX_SUMMARY_CHARS = 2_000;
 const MAX_CHANGED_FILES = 30;
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-
 export interface ContinueRunDeps {
   start(request: ReviseRequest): Promise<{ runId: Id }>;
   reviews: Pick<ResultReviews, 'openFor' | 'revise'>;
@@ -51,9 +51,9 @@ export function continuationPrompt(input: {
   const { source } = input;
   const lines = [
     `${input.by} continues an earlier run (${source.id}). Its session is not available here, so this is a new session; here is the context:`,
-    `- Original instruction: ${clip(source.prompt.trim(), MAX_SUMMARY_CHARS)}`,
-    `- How it ended: ${source.status}${source.status !== 'succeeded' && source.error?.trim() ? ` (${clip(source.error.trim(), 300)})` : ''}`,
-    `- Result: ${source.result?.trim() ? clip(source.result.trim(), MAX_SUMMARY_CHARS) : '(none recorded)'}`,
+    `- Original instruction: ${clipText(source.prompt.trim(), MAX_SUMMARY_CHARS)}`,
+    `- How it ended: ${source.status}${source.status !== 'succeeded' && source.error?.trim() ? ` (${clipText(source.error.trim(), 300)})` : ''}`,
+    `- Result: ${source.result?.trim() ? clipText(source.result.trim(), MAX_SUMMARY_CHARS) : '(none recorded)'}`,
   ];
   if (input.files.length) {
     const shown = input.files.slice(0, MAX_CHANGED_FILES);
@@ -142,7 +142,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
     if (!(CONTINUABLE_RUN_STATUSES as readonly string[]).includes(source.status) || !(await windowOf(source)).endsAt) throw conflict(sm('runEndNoWindow'));
     if (!(await repo.releaseResumeWindow(db, source.id))) throw conflict(sm('runEndNoWindow'));
     const deviceId = source.runner.startsWith('device:') ? source.runner.slice('device:'.length) : null;
-    const deviceNotified = deviceId ? (ctx.services.optional('runners')?.releaseRun?.(deviceId, source.id) ?? false) : false;
+    const deviceNotified = deviceId ? (ctx.services.optional('runners')?.releaseRun(deviceId, source.id) ?? false) : false;
     await ctx.audit({ orgId: source.orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.run.released', target: source.id, data: { deviceNotified } });
     return { runId: source.id, deviceNotified };
   }
@@ -158,13 +158,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
       ({ runId: newRunId } = await deps.reviews.revise(review.id, actor, source.orgId, { version: review.latestVersion, feedback: body.text, requestId }));
     } else {
       const sameSession = mode === 'same_session';
-      const rows = sameSession
-        ? []
-        : activityFromEvents(
-            source.id,
-            (await repo.listRunEvents(db, source.id)).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })),
-            { cwd: source.cwd },
-          );
+      const rows = sameSession ? [] : activityFromEvents(source.id, decodeRunEvents(source.id, await repo.listRunEvents(db, source.id), ctx.log), { cwd: source.cwd });
       ({ runId: newRunId } = await deps.start({
         agentId: source.agentId,
         actingUserId: actor.id,

@@ -12,7 +12,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   The module is skipped until `index.ts` exists.
 - Routes: `ctx.app` is mounted at **`/api/automations`**.
 - Migrations: `migrations/NNN_automations_<opis>.sql`, numbers **600-699**.
-- Services: provides `automations` (AutomationsService): interfaces in `packages/contracts/src/services.ts`.
+- Services: provides `automations` (AutomationsService): interfaces in `packages/contracts/src/services/automations.ts`.
 - Events: `automation.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
 - Web: /automations; nav Automations (40).
@@ -20,9 +20,9 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   `apps/server/test/helpers.ts`.
 
 ## Implementation notes
-- Files: `engine.ts` (matching, dedupe, action pipeline, "no changes"), `schedule.ts` (croner, presets, slot claim),
+- Files: `engine.ts` (matching, dedupe, action pipeline; action handlers in `engine/actions.ts`, "no changes" in `engine/shared.ts`), `schedule.ts` (croner, presets, slot claim),
   `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (app runtime; settings via the marketplace
-  when loaded, else sealed in `automation_integrations`), `webhooks.ts` (`POST /api/plugins/:slug/webhook?org=`),
+  when loaded, else sealed in `automation_integrations`; a facade over the factories in `integrations/`), `webhooks.ts` (`POST /api/plugins/:slug/webhook?org=`),
   `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
 - Extra service methods (declaration merging in `types.ts`): `createAutomation`, `getAutomation`, `listAutomations`,
   `runNow`, `appTools(orgId, slugs?)`, `runAppAction(orgId, 'github.comment', input)`, `listAppActions`.
@@ -96,20 +96,14 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   (every minute) turns passed deadlines into `blocked` (`timeout`, `expireWaiting`). A new owner does
   not move the device (`device_unavailable` until someone picks again; `runWhere` is checked against
   the owner only when it is sent).
-- **`ciChecks(orgId, { repo?, ref?, pullNumber?, projectId?, repoId? })`** (`ci-checks.ts`): GitHub check
-  runs + commit statuses of a commit (or a PR's head) with the org's GitHub token, merged by name;
-  `configured: false` without an enabled GitHub integration. Used by workflow gates with required CI
-  checks. Without `repo`, a project repository `repoId` (PLQ-457; it must be in the org and, with
-  `projectId`, in that project) names the GitHub repository, then the project's primary one.
-- **Webhook → project repository (PLQ-457, D36):** `Integrations.withProject` sets `projectId` and
-  `repoId` from the payload's GitHub `repo` or Sentry `sentryProject` (`project_repos.github_repo` /
-  `sentry_project`, primary repositories first). GitHub: a plugin-given `projectId` is kept (only a
-  repository of that project fills `repoId`); a plugin-given `repoId` is always dropped. Sentry
-  (PLQ-599) has one order and ignores the plugin's `projectId`: an older explicit row
-  (`settings.projects`, read-only, only removable; migration 616 moved the unambiguous ones), then a
-  repository with that Sentry project, then `projects.settings.sentryProject` (project only). A
-  Sentry `projects` patch that adds or changes a row is refused (`sentryMappingInProjects`).
-  `run_agent` and `create_task` use the payload's `repoId` when it belongs to their project.
+- **App settings and project mapping ports (D97):** `appSettings(orgId, app)` gives another module
+  an app's effective settings (marketplace, else the sealed row); `registerAppMapping(mapping)` lets
+  an integration module add, per app, the derived project mapping to the settings the plugin sees
+  (`withMapping`), the project and repository of a webhook / poll payload (`withProject`) and a check
+  of a settings patch (`checkSettingsPatch`). Automations itself knows no app: it always drops a
+  plugin-given `repoId` and hands the payload to the registered mapping. GitHub and Sentry are
+  mapped by `integrations-github` and `integrations-sentry`; CI checks and GitHub access moved there
+  too. `run_agent` and `create_task` use the payload's `repoId` when it belongs to their project.
 
 ## Turned off in an org (PLQ-641, D86)
 
@@ -121,4 +115,5 @@ poller's cursor is cleared, so turning the module on again replays nothing: sche
 now and the first poll only sets a new baseline. Runs that already run finish. The marketplace
 alias `/webhooks/<app>/<orgId>` still accepts deliveries for core listeners of `integration.event`
 (tasks' Linear bridge, worktree cleanup, code index); only its automation triggers are dropped.
-Integration settings stay readable by other modules (`githubAccess`, `ciChecks`, app tools).
+Integration settings stay readable by other modules (`appSettings`, used by `integrations-github` for
+GitHub access and CI checks; app tools).

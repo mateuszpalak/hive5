@@ -1,31 +1,19 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{ChildStdin, Command};
-use tokio::sync::{mpsc, oneshot};
-use tokio::time::Instant;
 
 use super::codex_events::{file_changes, tool_call, CodexMapper};
-use super::{input, signal_group, sleep_until_opt, AgentHandle, Cmd};
+use super::driver::{Actor, Driver, Launch, ProcMsg, Turn};
+use super::{input, AgentHandle};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
-use crate::rpc::framing::{FrameError, LineReader};
-use crate::session::{ApprovalAnswer, QueuedSend, Session, MAX_QUEUE};
-use crate::store;
+use crate::session::{ApprovalAnswer, Session, SessionState};
 use crate::types::*;
-use crate::util::{now_iso, tail_utf8};
 
-const STDERR_RING: usize = 64 * 1024;
-const LOG_MAX: u64 = 20 * 1024 * 1024;
-const MAX_STDOUT_LINE: usize = 64 * 1024 * 1024;
-const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(10);
-const KILL_GRACE: Duration = Duration::from_secs(5);
 const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Nested;
 const FEATURES_OFF: &[&str] = &["hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation", "in_app_browser"];
 
@@ -79,12 +67,6 @@ pub fn mcp_config(servers: Option<&std::collections::BTreeMap<String, Value>>, m
     Value::Object(cfg)
 }
 
-enum Msg {
-    Line(u64, String),
-    Exit(u64, Option<i32>, Option<String>),
-    Write(u64, Value),
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pending {
     Initialize,
@@ -93,195 +75,131 @@ enum Pending {
     Other,
 }
 
-struct Proc {
-    pid: u32,
-    stdin: Option<ChildStdin>,
-}
-
-struct Turn {
-    number: u32,
-    input: Option<Vec<Value>>,
-    interrupt_at: Option<Instant>,
-    steers: Vec<Vec<Value>>,
-}
-
-#[derive(PartialEq, Eq, Clone, Copy)]
-enum Stopping {
-    No,
-    Idle,
-    Shutdown,
-    Kill,
-}
-
-struct Actor {
-    d: Arc<Daemon>,
-    s: Arc<Session>,
-    rx: mpsc::UnboundedReceiver<Cmd>,
-    tx: mpsc::UnboundedSender<Msg>,
-    msg_rx: mpsc::UnboundedReceiver<Msg>,
-    proc: Option<Proc>,
-    gen: u64,
+pub(super) struct Codex {
     next_id: u64,
     pending: HashMap<u64, Pending>,
     ready: bool,
     resuming: bool,
     thread_id: Option<String>,
-    turn: Option<Turn>,
     mapper: CodexMapper,
-    idle_at: Option<Instant>,
-    stopping: Stopping,
-    force_kill_at: Option<Instant>,
-    waiters: Vec<oneshot::Sender<()>>,
-    stderr: Arc<Mutex<VecDeque<u8>>>,
-    pending_start: Option<QueuedSend>,
+}
+
+pub(super) struct CodexTurn {
+    input: Option<Vec<Value>>,
+    steers: Vec<Vec<Value>>,
 }
 
 pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
-    let (cmd_tx, rx) = mpsc::unbounded_channel();
-    let (tx, msg_rx) = mpsc::unbounded_channel();
     let thread_id = s.lock().info.agent.as_ref().and_then(|a| a.claude_session_id.clone());
-    let mut actor = Actor {
-        d,
-        s,
-        rx,
-        tx,
-        msg_rx,
-        proc: None,
-        gen: 0,
-        next_id: 1,
-        pending: HashMap::new(),
-        ready: false,
-        resuming: false,
-        thread_id,
-        turn: None,
-        mapper: CodexMapper::default(),
-        idle_at: None,
-        stopping: Stopping::No,
-        force_kill_at: None,
-        waiters: Vec::new(),
-        stderr: Arc::new(Mutex::new(VecDeque::new())),
-        pending_start: None,
-    };
+    let drv = Codex { next_id: 1, pending: HashMap::new(), ready: false, resuming: false, thread_id, mapper: CodexMapper::default() };
+    let (mut actor, handle) = Actor::new(d, s, drv);
     if spawn_now {
         actor.spawn(false)?;
         actor.arm_idle();
     }
     tokio::spawn(actor.run());
-    Ok(AgentHandle { tx: cmd_tx })
+    Ok(handle)
 }
 
-impl Actor {
-    async fn run(mut self) {
-        loop {
-            while self.turn.is_none() {
-                let Some(q) = self.pending_start.take() else { break };
-                if let Err(e) = self.start_turn(q.text, q.mode.as_str(), q.attachments).await {
-                    tracing::warn!(session = %self.s.id, error = %e, "queued codex turn could not start");
-                }
-            }
-            let deadline = [self.idle_at, self.force_kill_at, self.turn.as_ref().and_then(|t| t.interrupt_at.map(|a| a + INTERRUPT_KILL_AFTER))]
-                .into_iter()
-                .flatten()
-                .min();
-            tokio::select! {
-                cmd = self.rx.recv() => match cmd {
-                    Some(c) => self.on_cmd(c).await,
-                    None => break,
-                },
-                Some(m) = self.msg_rx.recv() => self.on_msg(m).await,
-                _ = sleep_until_opt(deadline) => self.on_deadline(),
-            }
-            if matches!(self.stopping, Stopping::Kill | Stopping::Shutdown) && self.proc.is_none() {
-                break;
-            }
+impl Driver for Codex {
+    type TurnState = CodexTurn;
+    const NAME: &'static str = "codex";
+    const TITLE: &'static str = "Codex";
+    const INTERRUPT_SIGINT_AFTER: Option<Duration> = None;
+    const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(10);
+
+    fn launch(a: &mut Actor<Self>) -> RpcResult<Launch> {
+        let (spec, env, plan, cwd) = {
+            let st = a.s.lock();
+            let spec = st.private.agent_spec.clone().ok_or_else(|| RpcError::internal("missing agent spec"))?;
+            (spec, st.private.env.clone(), st.private.plan.clone(), PathBuf::from(&st.info.cwd))
+        };
+        isolation::require_dropped_uid(&a.d.caps, &plan, SessionKind::Agent)?;
+        let program = a.d.cfg.codex_program();
+        let resolved = isolation::resolve_program(&program, a.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(Self::not_found)?;
+        let dir = a.d.exchange_dir(&a.s);
+        let mut argv = vec![resolved.to_string_lossy().into_owned()];
+        argv.extend(app_server_args(spec.codex_home.is_some()));
+        let mut binds = vec![dir.clone()];
+        if let Some(h) = &spec.codex_home {
+            binds.push(PathBuf::from(h));
+        } else if let Some(home) = env.get("HOME") {
+            binds.push(PathBuf::from(home).join(".codex"));
         }
-        for w in self.waiters.drain(..) {
-            let _ = w.send(());
+        let helpers = a.d.sandbox_helpers(&a.s.id, PROFILE);
+        Ok(Launch { argv, binds, helpers, plan, env, cwd, dir })
+    }
+
+    fn not_found() -> RpcError {
+        RpcError::spawn_failed(ErrorReason::CodexNotFound, "Codex CLI (codex) not found: install it (npm i -g @openai/codex) and sign in (codex login)")
+    }
+
+    fn after_spawn(a: &mut Actor<Self>) {
+        a.drv.pending.clear();
+        a.drv.ready = false;
+        let id = a.drv.next_id;
+        a.drv.next_id += 1;
+        a.drv.pending.insert(id, Pending::Initialize);
+        let init = json!({"id": id, "method": "initialize", "params": {"clientInfo": {"name": "hive5-core", "title": "Hive5 Core", "version": VERSION}, "capabilities": {"experimentalApi": false, "requestAttestation": false}}});
+        let _ = a.proc_tx.send(ProcMsg::Write(a.gen, init));
+    }
+
+    fn begin_turn(a: &mut Actor<Self>, text: &str, attachments: &[AttachmentInput], number: u32) -> RpcResult<CodexTurn> {
+        let input = a.user_input(text, attachments, number)?;
+        a.drv.mapper.reset_turn();
+        Ok(CodexTurn { input: Some(input), steers: Vec::new() })
+    }
+
+    async fn send_turn(a: &mut Actor<Self>, spawned: bool) {
+        if !spawned && a.drv.ready {
+            a.send_turn_start().await;
         }
     }
 
-    fn on_deadline(&mut self) {
-        let now = Instant::now();
-        if self.force_kill_at.is_some_and(|t| t <= now) {
-            self.force_kill_at = None;
-            if let Some(p) = &self.proc {
-                signal_group(p.pid, "KILL");
+    async fn steer(a: &mut Actor<Self>, text: String, attachments: Vec<AttachmentInput>, turn: u32) -> RpcResult<()> {
+        let input = a.user_input(&text, &attachments, turn)?;
+        match (a.drv.thread_id.clone(), a.drv.mapper.turn_id.clone()) {
+            (Some(thread), Some(turn_id)) if a.drv.ready => {
+                a.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn_id}), Pending::Other).await;
             }
-        }
-        if self.idle_at.is_some_and(|t| t <= now) {
-            self.idle_at = None;
-            let queue_empty = self.s.lock().private.queue.is_empty();
-            if self.turn.is_none() && self.proc.is_some() && queue_empty && self.stopping == Stopping::No {
-                self.stopping = Stopping::Idle;
-                self.stop_process("TERM");
-            }
-        }
-        let pid = self.proc.as_ref().map(|p| p.pid);
-        if let Some(t) = self.turn.as_mut() {
-            if t.interrupt_at.is_some_and(|at| now >= at + INTERRUPT_KILL_AFTER) {
-                t.interrupt_at = None;
-                if let Some(pid) = pid {
-                    signal_group(pid, "KILL");
+            _ => {
+                if let Some(t) = a.turn.as_mut() {
+                    t.state.steers.push(input);
                 }
             }
+        }
+        Ok(())
+    }
+
+    async fn interrupt_process(a: &mut Actor<Self>) {
+        if let (Some(thread), Some(turn)) = (a.drv.thread_id.clone(), a.drv.mapper.turn_id.clone()) {
+            a.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other).await;
         }
     }
 
-    fn arm_idle(&mut self) {
-        let secs = self.s.lock().private.agent_spec.as_ref().and_then(|s| s.idle_timeout_sec).unwrap_or(self.d.cfg.agent_idle_timeout_sec);
-        self.idle_at = if secs == 0 { None } else { Some(Instant::now() + Duration::from_secs(secs)) };
+    async fn on_line(a: &mut Actor<Self>, line: &str) {
+        a.codex_line(line).await;
     }
 
-    async fn on_cmd(&mut self, cmd: Cmd) {
-        match cmd {
-            Cmd::StartTurn { text, mode, attachments, reply } => {
-                let r = if self.turn.is_some() {
-                    self.enqueue(QueuedSend { text, mode: SendMode::Queue, attachments }, false).map(|_| 0)
-                } else {
-                    self.start_turn(text, &mode, attachments).await
-                };
-                let _ = reply.send(r);
-            }
-            Cmd::Send { text, mode, attachments, reply } => {
-                let r = self.on_send(text, mode, attachments).await;
-                let _ = reply.send(r);
-            }
-            Cmd::Interrupt { reply } => {
-                self.interrupt().await;
-                let _ = reply.send(());
-            }
-            Cmd::Kill { signal, reply } => {
-                self.kill(signal).await;
-                if self.proc.is_some() {
-                    self.waiters.push(reply);
-                } else {
-                    let _ = reply.send(());
-                }
-            }
-            Cmd::Suspend { reply } => {
-                if self.stopping == Stopping::Kill {
-                    let _ = reply.send(());
-                    return;
-                }
-                self.stopping = Stopping::Shutdown;
-                self.idle_at = None;
-                if self.proc.is_some() {
-                    {
-                        let mut st = self.s.lock();
-                        if self.turn.is_none() {
-                            self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Suspended);
-                        }
-                        self.s.persist_locked(&st);
-                    }
-                    self.stop_process("TERM");
-                    self.waiters.push(reply);
-                } else {
-                    let _ = reply.send(());
-                }
-            }
-        }
+    fn on_process_gone(a: &mut Actor<Self>) {
+        a.drv.ready = false;
+        a.drv.pending.clear();
     }
 
+    fn turn_usage(a: &mut Actor<Self>, _t: &Turn<CodexTurn>) -> Option<TokenUsage> {
+        a.drv.mapper.usage.clone()
+    }
+
+    fn session_id(a: &Actor<Self>, _st: &SessionState) -> Option<String> {
+        a.drv.thread_id.clone()
+    }
+
+    fn after_finish(a: &mut Actor<Self>) {
+        a.drv.mapper.reset_turn();
+    }
+}
+
+impl Actor<Codex> {
     fn user_input(&self, text: &str, attachments: &[AttachmentInput], turn: u32) -> RpcResult<Vec<Value>> {
         let cwd = PathBuf::from(self.s.lock().info.cwd.clone());
         let d = self.d.clone();
@@ -308,99 +226,15 @@ impl Actor {
         Ok(out)
     }
 
-    async fn on_send(&mut self, text: String, mode: SendMode, attachments: Vec<AttachmentInput>) -> RpcResult<(Option<u32>, bool)> {
-        if self.stopping == Stopping::Kill || self.s.lock().info.lifecycle == Lifecycle::Exited {
-            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The session has exited"));
-        }
-        if self.stopping == Stopping::Shutdown {
-            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core is shutting down"));
-        }
-        let Some(turn) = self.turn.as_ref().map(|t| t.number) else {
-            let n = self.start_turn(text, mode.as_str(), attachments).await?;
-            return Ok((Some(n), false));
-        };
-        match mode {
-            SendMode::Steer => {
-                let input = self.user_input(&text, &attachments, turn)?;
-                match (self.thread_id.clone(), self.mapper.turn_id.clone()) {
-                    (Some(thread), Some(turn_id)) if self.ready => {
-                        self.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn_id}), Pending::Other).await;
-                    }
-                    _ => {
-                        if let Some(t) = self.turn.as_mut() {
-                            t.steers.push(input);
-                        }
-                    }
-                }
-                Ok((Some(turn), false))
-            }
-            SendMode::Queue => {
-                self.enqueue(QueuedSend { text, mode, attachments }, false)?;
-                Ok((None, true))
-            }
-            SendMode::Interrupt => {
-                self.enqueue(QueuedSend { text, mode, attachments }, true)?;
-                self.interrupt().await;
-                Ok((None, true))
-            }
-        }
-    }
-
-    fn enqueue(&mut self, q: QueuedSend, front: bool) -> RpcResult<()> {
-        let mut st = self.s.lock();
-        if st.private.queue.len() >= MAX_QUEUE {
-            return Err(RpcError::limit(ErrorReason::QueueFull, "The message queue is full (max. 32)"));
-        }
-        if front {
-            st.private.queue.push_front(q);
-        } else {
-            st.private.queue.push_back(q);
-        }
-        let n = st.private.queue.len() as u32;
-        if let Some(a) = st.info.agent.as_mut() {
-            a.queued = n;
-        }
-        self.s.persist_locked(&st);
-        Ok(())
-    }
-
-    async fn start_turn(&mut self, text: String, mode: &str, attachments: Vec<AttachmentInput>) -> RpcResult<u32> {
-        self.idle_at = None;
-        let number = self.s.lock().info.agent.as_ref().map(|a| a.turns + 1).unwrap_or(1);
-        let input = self.user_input(&text, &attachments, number)?;
-        {
-            let mut st = self.s.lock();
-            if let Some(a) = st.info.agent.as_mut() {
-                a.turns = number;
-                a.turn_in_progress = true;
-            }
-            st.private.current_input = Some(text.clone());
-            self.d.emit(&self.s, &mut st, "agent.turn.started", json!({"turn": number, "input": text, "mode": mode}));
-            self.d.set_status(&self.s, &mut st, SessionStatus::Working, None);
-            self.s.persist_locked(&st);
-        }
-        self.mapper.reset_turn();
-        self.turn = Some(Turn { number, input: Some(input), interrupt_at: None, steers: Vec::new() });
-        if self.proc.is_none() {
-            if let Err(e) = self.spawn(true) {
-                self.finish_turn("failed", None, Some(e.message.clone()));
-                return Ok(number);
-            }
-        } else if self.ready {
-            self.send_turn_start().await;
-        }
-        Ok(number)
-    }
-
     async fn send_turn_start(&mut self) {
-        let Some(input) = self.turn.as_mut().and_then(|t| t.input.take()) else { return };
+        let Some(input) = self.turn.as_mut().and_then(|t| t.state.input.take()) else { return };
         let (cwd, mode, model) = {
             let st = self.s.lock();
             let a = st.info.agent.clone();
             (st.info.cwd.clone(), a.as_ref().map(|a| a.permission_mode).unwrap_or_default(), a.and_then(|a| a.model))
         };
         let (approval, _, sandbox_policy) = permission_policy(mode, &cwd);
-        let mut params = json!({"threadId": self.thread_id, "input": input, "cwd": cwd, "approvalPolicy": approval, "approvalsReviewer": "user", "sandboxPolicy": sandbox_policy});
+        let mut params = json!({"threadId": self.drv.thread_id, "input": input, "cwd": cwd, "approvalPolicy": approval, "approvalsReviewer": "user", "sandboxPolicy": sandbox_policy});
         if let Some(m) = codex_model(model.as_deref()) {
             params["model"] = json!(m);
         }
@@ -408,90 +242,13 @@ impl Actor {
     }
 
     async fn request(&mut self, method: &str, params: Value, kind: Pending) {
-        let id = self.next_id;
-        self.next_id += 1;
-        self.pending.insert(id, kind);
-        self.write(&json!({"id": id, "method": method, "params": params})).await;
+        let id = self.drv.next_id;
+        self.drv.next_id += 1;
+        self.drv.pending.insert(id, kind);
+        self.write_json(&json!({"id": id, "method": method, "params": params})).await;
     }
 
-    async fn write(&mut self, msg: &Value) {
-        let Some(p) = self.proc.as_mut() else { return };
-        let Some(stdin) = p.stdin.as_mut() else { return };
-        let mut line = msg.to_string();
-        line.push('\n');
-        if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
-            tracing::warn!(session = %self.s.id, "writing to codex stdin failed");
-        }
-    }
-
-    async fn interrupt(&mut self) {
-        let Some(t) = self.turn.as_mut() else { return };
-        if t.interrupt_at.is_some() {
-            return;
-        }
-        t.interrupt_at = Some(Instant::now());
-        {
-            let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Turn interrupted");
-            self.s.persist_locked(&st);
-        }
-        match (self.proc.is_some(), self.thread_id.clone(), self.mapper.turn_id.clone()) {
-            (true, Some(thread), Some(turn)) => self.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other).await,
-            (true, _, _) => {}
-            (false, _, _) => self.finish_turn("cancelled", None, Some("Cancelled".into())),
-        }
-    }
-
-    async fn kill(&mut self, signal: &'static str) {
-        if self.stopping == Stopping::Kill {
-            return;
-        }
-        self.stopping = Stopping::Kill;
-        self.idle_at = None;
-        {
-            let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Session ended");
-            st.private.queue.clear();
-            if let Some(a) = st.info.agent.as_mut() {
-                a.queued = 0;
-            }
-        }
-        if self.turn.is_some() {
-            self.finish_turn("cancelled", None, Some("Session ended".into()));
-        }
-        {
-            let mut st = self.s.lock();
-            if st.info.lifecycle != Lifecycle::Exited {
-                self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Exited);
-                st.info.ended_at = Some(now_iso());
-                self.d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": null, "signal": signal, "reason": "killed"}));
-                if matches!(st.info.status, SessionStatus::Working | SessionStatus::Blocked) {
-                    self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("killed".into()));
-                }
-            }
-            self.s.persist_locked(&st);
-        }
-        self.stop_process(signal);
-    }
-
-    fn stop_process(&mut self, signal: &str) {
-        if let Some(p) = self.proc.as_mut() {
-            p.stdin = None;
-            signal_group(p.pid, signal);
-            self.force_kill_at = Some(Instant::now() + KILL_GRACE);
-        }
-    }
-
-    async fn on_msg(&mut self, m: Msg) {
-        match m {
-            Msg::Line(gen, line) if gen == self.gen => self.on_line(&line).await,
-            Msg::Exit(gen, code, signal) if gen == self.gen => self.on_exit(code, signal),
-            Msg::Write(gen, msg) if gen == self.gen => self.write(&msg).await,
-            _ => {}
-        }
-    }
-
-    async fn on_line(&mut self, line: &str) {
+    async fn codex_line(&mut self, line: &str) {
         let Ok(msg) = serde_json::from_str::<Value>(line) else { return };
         let method = msg.get("method").and_then(Value::as_str).map(str::to_string);
         let id = msg.get("id").cloned();
@@ -499,7 +256,7 @@ impl Actor {
             (Some(method), Some(id)) if !id.is_null() => self.on_server_request(&method, id, msg.get("params").cloned().unwrap_or(Value::Null)),
             (Some(method), _) => self.on_notification(&method, msg.get("params").unwrap_or(&Value::Null)),
             (None, Some(id)) => {
-                let Some(kind) = id.as_u64().and_then(|i| self.pending.remove(&i)) else { return };
+                let Some(kind) = id.as_u64().and_then(|i| self.drv.pending.remove(&i)) else { return };
                 match msg.get("error") {
                     Some(err) => self.on_error_response(kind, err).await,
                     None => self.on_response(kind, msg.get("result").cloned().unwrap_or(Value::Null)).await,
@@ -512,7 +269,7 @@ impl Actor {
     async fn on_response(&mut self, kind: Pending, result: Value) {
         match kind {
             Pending::Initialize => {
-                self.write(&json!({"method": "initialized"})).await;
+                self.write_json(&json!({"method": "initialized"})).await;
                 self.start_thread().await;
             }
             Pending::Thread => {
@@ -521,9 +278,9 @@ impl Actor {
                     self.fail_startup("Codex returned no thread id".into());
                     return;
                 };
-                self.ready = true;
-                if self.thread_id.as_deref() != Some(id.as_str()) {
-                    self.thread_id = Some(id.clone());
+                self.drv.ready = true;
+                if self.drv.thread_id.as_deref() != Some(id.as_str()) {
+                    self.drv.thread_id = Some(id.clone());
                     let mut st = self.s.lock();
                     if let Some(a) = st.info.agent.as_mut() {
                         a.claude_session_id = Some(id.clone());
@@ -534,11 +291,11 @@ impl Actor {
                 self.send_turn_start().await;
             }
             Pending::TurnStart => {
-                if self.mapper.turn_id.is_none() {
-                    self.mapper.turn_id = result.pointer("/turn/id").and_then(Value::as_str).map(str::to_string);
+                if self.drv.mapper.turn_id.is_none() {
+                    self.drv.mapper.turn_id = result.pointer("/turn/id").and_then(Value::as_str).map(str::to_string);
                 }
-                let steers = self.turn.as_mut().map(|t| std::mem::take(&mut t.steers)).unwrap_or_default();
-                if let (Some(thread), Some(turn)) = (self.thread_id.clone(), self.mapper.turn_id.clone()) {
+                let steers = self.turn.as_mut().map(|t| std::mem::take(&mut t.state.steers)).unwrap_or_default();
+                if let (Some(thread), Some(turn)) = (self.drv.thread_id.clone(), self.drv.mapper.turn_id.clone()) {
                     for input in steers {
                         self.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn}), Pending::Other).await;
                     }
@@ -576,15 +333,15 @@ impl Actor {
         if let Some(m) = codex_model(model.as_deref()) {
             params["model"] = json!(m);
         }
-        match self.thread_id.clone() {
+        match self.drv.thread_id.clone() {
             Some(t) => {
                 params["threadId"] = json!(t);
                 params["excludeTurns"] = json!(true);
-                self.resuming = true;
+                self.drv.resuming = true;
                 self.request("thread/resume", params, Pending::Thread).await;
             }
             None => {
-                self.resuming = false;
+                self.drv.resuming = false;
                 self.request("thread/start", params, Pending::Thread).await;
             }
         }
@@ -592,9 +349,9 @@ impl Actor {
 
     async fn on_error_response(&mut self, kind: Pending, err: &Value) {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("error").to_string();
-        if kind == Pending::Thread && self.resuming {
+        if kind == Pending::Thread && self.drv.resuming {
             tracing::info!(session = %self.s.id, %message, "codex thread/resume failed, starting a new thread");
-            self.thread_id = None;
+            self.drv.thread_id = None;
             self.start_thread().await;
             return;
         }
@@ -609,7 +366,7 @@ impl Actor {
         if self.turn.is_some() {
             self.finish_turn("failed", None, Some(message));
         }
-        self.ready = false;
+        self.drv.ready = false;
         self.stop_process("TERM");
     }
 
@@ -617,7 +374,7 @@ impl Actor {
         if self.turn.is_none() && method != "account/rateLimits/updated" {
             return;
         }
-        let mapped = self.mapper.map(method, params);
+        let mapped = self.drv.mapper.map(method, params);
         let n = self.turn.as_ref().map(|t| t.number).unwrap_or(0);
         if !mapped.events.is_empty() {
             let mut st = self.s.lock();
@@ -628,13 +385,13 @@ impl Actor {
         if let Some(end) = mapped.end {
             let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
             let (status, error) = if interrupted && end.status != "succeeded" { ("cancelled", Some("Cancelled".to_string())) } else { (end.status, end.error) };
-            let result = if status == "succeeded" { self.mapper.result.clone() } else { None };
+            let result = if status == "succeeded" { self.drv.mapper.result.clone() } else { None };
             self.finish_turn(status, result, error);
         }
     }
 
     fn on_server_request(&mut self, method: &str, id: Value, p: Value) {
-        let item = p.get("itemId").and_then(Value::as_str).and_then(|i| self.mapper.items.get(i)).cloned().unwrap_or(Value::Null);
+        let item = p.get("itemId").and_then(Value::as_str).and_then(|i| self.drv.mapper.items.get(i)).cloned().unwrap_or(Value::Null);
         let decline_cmd = json!({"decision": "decline"});
         let ask: Option<(String, Value, Value, Value, Option<String>)> = match method {
             "item/commandExecution/requestApproval" => {
@@ -693,14 +450,15 @@ impl Actor {
             _ => None,
         };
         let Some((tool, input, accept, decline, tool_use_id)) = ask else {
-            let _ = self
-                .tx
-                .send(Msg::Write(self.gen, json!({"id": id, "error": {"code": -32601, "message": format!("Hive5 does not support the request {method}")}})));
+            let _ = self.proc_tx.send(ProcMsg::Write(
+                self.gen,
+                json!({"id": id, "error": {"code": -32601, "message": format!("Hive5 does not support the request {method}")}}),
+            ));
             return;
         };
         let d = self.d.clone();
         let sid = self.s.id.clone();
-        let tx = self.tx.clone();
+        let tx = self.proc_tx.clone();
         let gen = self.gen;
         tokio::spawn(async move {
             let answer = d.permission_request(&sid, tool, input, tool_use_id).await;
@@ -708,261 +466,12 @@ impl Actor {
                 ApprovalAnswer::Allow { .. } => accept,
                 ApprovalAnswer::Deny { .. } => decline,
             };
-            let _ = tx.send(Msg::Write(gen, json!({"id": id, "result": result})));
+            let _ = tx.send(ProcMsg::Write(gen, json!({"id": id, "result": result})));
         });
     }
 
     fn answer(&self, id: Value, result: Value) {
-        let _ = self.tx.send(Msg::Write(self.gen, json!({"id": id, "result": result})));
-    }
-
-    fn on_exit(&mut self, code: Option<i32>, signal: Option<String>) {
-        self.proc = None;
-        self.ready = false;
-        self.pending.clear();
-        self.force_kill_at = None;
-        match self.stopping {
-            Stopping::Kill | Stopping::Shutdown => {
-                for w in self.waiters.drain(..) {
-                    let _ = w.send(());
-                }
-                return;
-            }
-            Stopping::Idle => {
-                self.stopping = Stopping::No;
-                let mut st = self.s.lock();
-                self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Suspended);
-                self.s.persist_locked(&st);
-                return;
-            }
-            Stopping::No => {}
-        }
-        {
-            let mut st = self.s.lock();
-            self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Suspended);
-            self.s.persist_locked(&st);
-        }
-        let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
-        let code_s = code.map(|c| c.to_string()).or(signal.clone()).unwrap_or_else(|| "?".into());
-        if self.turn.is_some() {
-            if interrupted {
-                self.finish_turn("cancelled", None, Some("Cancelled".into()));
-            } else {
-                let tail = {
-                    let ring = self.stderr.lock().unwrap_or_else(|e| e.into_inner());
-                    let bytes: Vec<u8> = ring.iter().copied().collect();
-                    tail_utf8(&bytes, 2000)
-                };
-                let last: Vec<&str> = tail.lines().rev().take(5).collect::<Vec<_>>().into_iter().rev().collect();
-                let mut msg = format!("The Codex process exited unexpectedly (code {code_s})");
-                if !last.is_empty() {
-                    msg.push_str(": ");
-                    msg.push_str(&last.join("\n"));
-                }
-                self.finish_turn("failed", None, Some(msg));
-            }
-        } else if code.is_some_and(|c| c != 0) || signal.is_some() {
-            let mut st = self.s.lock();
-            self.d.set_status(&self.s, &mut st, SessionStatus::Error, Some(format!("The Codex process exited unexpectedly (code {code_s})")));
-            self.s.persist_locked(&st);
-        }
-    }
-
-    fn finish_turn(&mut self, status: &str, result: Option<String>, error: Option<String>) {
-        let Some(t) = self.turn.take() else { return };
-        let usage = self.mapper.usage.clone();
-        let next = {
-            let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Turn interrupted");
-            if let Some(a) = st.info.agent.as_mut() {
-                a.turn_in_progress = false;
-                a.last_result = result.clone();
-                a.last_error = error.clone();
-                if usage.is_some() {
-                    a.usage = usage.clone();
-                }
-            }
-            st.private.current_input = None;
-            let thread = self.thread_id.clone();
-            self.d.emit(
-                &self.s,
-                &mut st,
-                "agent.turn.finished",
-                json!({"turn": t.number, "status": status, "result": result, "error": error, "usage": usage, "claudeSessionId": thread}),
-            );
-            let next = if status == "interrupted" || self.stopping == Stopping::Kill || st.info.lifecycle == Lifecycle::Exited {
-                None
-            } else {
-                st.private.queue.pop_front()
-            };
-            let n = st.private.queue.len() as u32;
-            if let Some(a) = st.info.agent.as_mut() {
-                a.queued = n;
-            }
-            if next.is_none() && st.info.lifecycle != Lifecycle::Exited {
-                match status {
-                    "succeeded" => self.d.set_status(&self.s, &mut st, SessionStatus::Done, None),
-                    "cancelled" => self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("interrupted".into())),
-                    _ => self.d.set_status(&self.s, &mut st, SessionStatus::Error, error.clone()),
-                }
-            }
-            self.s.persist_locked(&st);
-            next
-        };
-        self.mapper.reset_turn();
-        match next {
-            Some(q) => self.pending_start = Some(q),
-            None => self.arm_idle(),
-        }
-    }
-
-    fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
-        let (spec, env, plan, cwd) = {
-            let st = self.s.lock();
-            let spec = st.private.agent_spec.clone().ok_or_else(|| RpcError::internal("missing agent spec"))?;
-            (spec, st.private.env.clone(), st.private.plan.clone(), PathBuf::from(&st.info.cwd))
-        };
-        isolation::require_dropped_uid(&self.d.caps, &plan, SessionKind::Agent)?;
-        let program = self.d.cfg.codex_program();
-        let not_found =
-            || RpcError::spawn_failed(ErrorReason::CodexNotFound, "Codex CLI (codex) not found: install it (npm i -g @openai/codex) and sign in (codex login)");
-        let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(not_found)?;
-        let dir = self.d.exchange_dir(&self.s);
-        let mut argv = vec![resolved.to_string_lossy().into_owned()];
-        argv.extend(app_server_args(spec.codex_home.is_some()));
-        let mut binds = vec![dir.clone()];
-        if let Some(h) = &spec.codex_home {
-            binds.push(PathBuf::from(h));
-        } else if let Some(home) = env.get("HOME") {
-            binds.push(PathBuf::from(home).join(".codex"));
-        }
-        let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
-        let helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
-        let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);
-        let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
-        let argv = cg.argv;
-        let mut cmd = Command::new(&argv[0]);
-        cmd.args(&argv[1..])
-            .env_clear()
-            .envs(&env)
-            .envs(cg.env.iter().cloned())
-            .current_dir(&cwd)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(false);
-        #[cfg(unix)]
-        {
-            cmd.process_group(0);
-            crate::cgroup::join_pre_exec(&mut cmd, cg.procs.as_deref());
-            isolation::apply_pre_exec(&mut cmd, &plan);
-        }
-        let mut child = cmd.spawn().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                not_found()
-            } else {
-                RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot start codex: {e}"))
-            }
-        })?;
-        self.gen += 1;
-        let gen = self.gen;
-        self.pending.clear();
-        self.ready = false;
-        let pid = child.id().unwrap_or(0);
-        let stdin = child.stdin.take();
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
-        let tx = self.tx.clone();
-        let log_path = dir.join("codex.ndjson");
-        let reader = tokio::spawn(async move {
-            let Some(out) = stdout else { return };
-            let mut lines = LineReader::new(BufReader::new(out), MAX_STDOUT_LINE);
-            let mut log = store::open_append(&log_path, 0o600).ok();
-            let mut written: u64 = 0;
-            loop {
-                match lines.next_line().await {
-                    Ok(Some(l)) => {
-                        let text = String::from_utf8_lossy(&l).into_owned();
-                        if let Some(f) = log.as_mut() {
-                            use std::io::Write;
-                            let _ = f.write_all(text.as_bytes()).and_then(|_| f.write_all(b"\n"));
-                            written += text.len() as u64 + 1;
-                            if written > 1024 * 1024 {
-                                written = 0;
-                                if store::rotate_if_larger(&log_path, LOG_MAX).unwrap_or(false) {
-                                    log = store::open_append(&log_path, 0o600).ok();
-                                }
-                            }
-                        }
-                        if tx.send(Msg::Line(gen, text)).is_err() {
-                            return;
-                        }
-                    }
-                    Ok(None) => return,
-                    Err(FrameError::TooLong(_)) => tracing::warn!("codex stdout line too long, skipped"),
-                    Err(FrameError::Io(_)) => return,
-                }
-            }
-        });
-        let ring = self.stderr.clone();
-        let err_path = dir.join("stderr.log");
-        let err_task = tokio::spawn(async move {
-            let Some(mut err) = stderr else { return };
-            let mut f = store::open_append(&err_path, 0o600).ok();
-            let mut buf = vec![0u8; 8192];
-            loop {
-                match err.read(&mut buf).await {
-                    Ok(0) | Err(_) => return,
-                    Ok(n) => {
-                        if let Some(f) = f.as_mut() {
-                            use std::io::Write;
-                            let _ = f.write_all(&buf[..n]);
-                        }
-                        let mut r = ring.lock().unwrap_or_else(|e| e.into_inner());
-                        r.extend(&buf[..n]);
-                        while r.len() > STDERR_RING {
-                            r.pop_front();
-                        }
-                    }
-                }
-            }
-        });
-        let tx = self.tx.clone();
-        tokio::spawn(async move {
-            let _ = reader.await;
-            let status = child.wait().await;
-            let _ = tokio::time::timeout(Duration::from_secs(2), err_task).await;
-            let (code, signal) = match status {
-                Ok(s) => {
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::process::ExitStatusExt;
-                        (s.code(), s.signal().map(|n| format!("SIG{n}")))
-                    }
-                    #[cfg(not(unix))]
-                    {
-                        (s.code(), None)
-                    }
-                }
-                Err(_) => (None, None),
-            };
-            let _ = tx.send(Msg::Exit(gen, code, signal));
-        });
-        self.proc = Some(Proc { pid, stdin });
-        {
-            let mut st = self.s.lock();
-            st.info.pid = Some(pid);
-            if emit_lifecycle {
-                self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Running);
-            }
-            self.s.persist_locked(&st);
-        }
-        let id = self.next_id;
-        self.next_id += 1;
-        self.pending.insert(id, Pending::Initialize);
-        let init = json!({"id": id, "method": "initialize", "params": {"clientInfo": {"name": "hive5-core", "title": "Hive5 Core", "version": VERSION}, "capabilities": {"experimentalApi": false, "requestAttestation": false}}});
-        let _ = self.tx.send(Msg::Write(gen, init));
-        Ok(())
+        let _ = self.proc_tx.send(ProcMsg::Write(self.gen, json!({"id": id, "result": result})));
     }
 }
 

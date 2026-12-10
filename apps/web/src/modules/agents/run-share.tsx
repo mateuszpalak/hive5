@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Hash, Share2, X } from 'lucide-react';
-import { runSharesResponseSchema, type AgentRunDetails, type Id, type RunShare, type RunShareRequest, type RunSharesResponse } from '@hive/contracts';
+import { runShareResponseSchema, runSharesResponseSchema, type AgentRunDetails, type Id, type RunShareRequest, type RunSharesResponse } from '@hive/contracts';
 import { api, useOrgMembers, useSession } from '@/shell';
 import { Avatar, Button, Dialog, Field, Select, toast } from '@/ui';
 import { runShareMessages } from './run-share.messages';
@@ -17,7 +17,7 @@ export function useRunShares(runId: Id, enabled: boolean) {
 function useShareRun(runId: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: RunShareRequest) => api.post<{ share: RunShare }>(`/api/agents/runs/${runId}/shares`, body),
+    mutationFn: (body: RunShareRequest) => api.post(`/api/agents/runs/${runId}/shares`, body, runShareResponseSchema),
     onSettled: () => qc.invalidateQueries({ queryKey: sharesKey(runId) }),
   });
 }

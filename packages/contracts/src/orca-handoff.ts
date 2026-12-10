@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Id, IsoDate, Task } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { Task } from './tasks.ts';
 
 export const ORCA_HANDOFF_COMMENT_SOURCE = 'orca';
 export interface UntrustedCommentMetadata {

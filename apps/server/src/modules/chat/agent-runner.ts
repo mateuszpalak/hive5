@@ -1,5 +1,5 @@
 import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type LimitPauseReason, type Message, type PayerBlockReason } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import type { ChatContext } from './settings.ts';
 import { systemI18n, type Chat, type ChatMessage } from './service.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 import { renderTranscript } from './transcript.ts';
@@ -201,7 +201,7 @@ interface Turn {
 }
 
 export class AgentRunner {
-  readonly #ctx: ModuleContext;
+  readonly #ctx: ChatContext;
   readonly #chat: Chat;
   readonly #active = new Map<Id, ActiveRun>();
   readonly #finishing = new Set<Id>();
@@ -210,10 +210,10 @@ export class AgentRunner {
   readonly #batchMs: number;
   #closed = false;
 
-  constructor(ctx: ModuleContext, chat: Chat, options: { batchMs?: number } = {}) {
+  constructor(ctx: ChatContext, chat: Chat, options: { batchMs?: number } = {}) {
     this.#ctx = ctx;
     this.#chat = chat;
-    this.#batchMs = options.batchMs ?? batchWindow(ctx.config.modules.chatBatchMs, ctx.config.env === 'test');
+    this.#batchMs = options.batchMs ?? batchWindow(ctx.settings.batchMs, ctx.config.env === 'test');
   }
 
   async targetsFor(message: Message): Promise<{ agentIds: Id[]; actingUserId: Id | null; depth: number }> {
@@ -269,8 +269,8 @@ export class AgentRunner {
 
   async #chainAllows(message: Message, payerId: Id, agentIds: Id[]): Promise<boolean> {
     const chainId = chainIdOf(message);
-    const agents = this.#ctx.services.optional('agents');
-    if (!chainId || !agents?.checkChain) return true;
+    const agents = this.#ctx.services.optional('chatAgents');
+    if (!chainId || !agents) return true;
     const channel = await this.#chat.getChannelRow(message.channelId);
     if (!channel) return false;
     try {
@@ -369,9 +369,9 @@ export class AgentRunner {
   }
 
   async #steer(agentId: Id, turn: Turn, message: Message, actingUserId: Id): Promise<void> {
-    const agents = this.#ctx.services.optional('agents');
+    const agents = this.#ctx.services.optional('chatAgents');
     const runId = turn.runId;
-    if (runId && turn.replyId && !turn.cancelled && agents?.steerRun && message.attachments.length === 0) {
+    if (runId && turn.replyId && !turn.cancelled && agents && message.attachments.length === 0) {
       const channel = await this.#chat.getChannelRow(message.channelId);
       const name = channel ? (await this.#chat.nameResolver(channel.orgId, [message.author]))(message.author) : 'Someone';
       try {
@@ -397,7 +397,7 @@ export class AgentRunner {
     const earlier = batch.slice(0, -1);
     const channel = await this.#chat.getChannelRow(trigger.channelId);
     if (!channel) return null;
-    const agents = this.#ctx.services.optional('agents');
+    const agents = this.#ctx.services.optional('chatAgents');
     if (!agents) {
       await this.#chat.createMessage({
         channelId: channel.id,

@@ -1,6 +1,7 @@
+import { featuresResponseSchema } from '@hive/contracts';
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FeaturePlatform, FeaturesResponse, PreviewFeatureState } from '@hive/contracts';
+import type { FeaturePlatform, PreviewFeatureState } from '@hive/contracts';
 import { useSession } from '@/app/session';
 import { platform } from '@/platform';
 import { api } from './api';
@@ -19,7 +20,7 @@ export function useFeatures(): { features: PreviewFeatureState[]; isLoading: boo
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: featureKeys.all(org.id),
-    queryFn: () => api.get<FeaturesResponse>(`/api/features?platform=${currentFeaturePlatform()}`),
+    queryFn: () => api.get(`/api/features?platform=${currentFeaturePlatform()}`, featuresResponseSchema),
     staleTime: 5 * 60_000,
   });
   useWsEvent('features.changed', (p) => {

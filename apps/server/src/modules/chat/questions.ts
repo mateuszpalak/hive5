@@ -1,4 +1,4 @@
-import { choiceAnswerText, choicesExpired, messageChoices, type Id, type IsoDate, type OpenQuestion } from '@hive/contracts';
+import { choiceAnswerText, clipText, choicesExpired, messageChoices, type Id, type IsoDate, type OpenQuestion } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 import { previewText, stripMentionMarkup } from './mentions.ts';
 
@@ -24,7 +24,7 @@ export function questionOf(body: string): string | null {
     found = (start >= 0 && upTo.length - start > 12 ? upTo.slice(start + 2) : upTo).trim();
   }
   if (!found) return null;
-  return found.length > MAX_QUESTION ? `${found.slice(0, MAX_QUESTION - 1)}…` : found;
+  return clipText(found, MAX_QUESTION);
 }
 
 interface Row {
@@ -84,7 +84,7 @@ export async function agentQuestionsFor(db: Queryable, input: { orgId: Id; perso
       if (choices.answer) {
         if (new Date(choices.answer.answeredAt) < input.answeredSince) continue;
         const answer = choiceAnswerText(choices, choices.answer.keys, choices.answer.other).replace(/\n/g, '; ');
-        out.push({ ...base, kind: 'choice', question: choices.question, answered: true, answer: clip(answer), answeredAt: choices.answer.answeredAt });
+        out.push({ ...base, kind: 'choice', question: choices.question, answered: true, answer: clipText(answer, MAX_ANSWER), answeredAt: choices.answer.answeredAt });
       } else if (!choicesExpired(choices, now)) {
         out.push({ ...base, kind: 'choice', question: choices.question, answered: false, answer: null, answeredAt: null });
       }
@@ -97,15 +97,11 @@ export async function agentQuestionsFor(db: Queryable, input: { orgId: Id; perso
         kind: 'message',
         question,
         answered: Boolean(r.replyAt),
-        answer: r.replyBody !== null ? clip(previewText(r.replyBody, MAX_ANSWER)) : null,
+        answer: r.replyBody !== null ? clipText(previewText(r.replyBody, MAX_ANSWER), MAX_ANSWER) : null,
         answeredAt: r.replyAt,
       });
     }
     if (out.length >= input.limit) break;
   }
   return out;
-}
-
-function clip(s: string): string {
-  return s.length > MAX_ANSWER ? `${s.slice(0, MAX_ANSWER - 1)}…` : s;
 }

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import {
   closestCenter,
@@ -21,7 +21,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Bot, ChevronRight, Ellipsis, FolderPlus, ShieldCheck, Sparkles } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
 import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, pinAgentMenuItem, useGroupActions, usePinnedAgents, useSidebarGroups, type GroupCopy } from '@/shell';
-import { Badge, Button, Collapse, CountBadge, Menu, SectionToolbar, StatusText, agentStatus, cn, type MenuItem } from '@/ui';
+import { Badge, Button, Collapse, CountBadge, Menu, RenameInput, RowMenu, SectionToolbar, StatusText, agentStatus, cn, handleRowKey, useRowMenu, type MenuItem } from '@/ui';
 import { AgentAvatar, AgentStatusBadge } from './components';
 import { PERMISSIONS, relativeTime } from './format';
 import type { AgentDetails } from './types';
@@ -363,7 +363,7 @@ interface GroupSectionProps {
 function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming, onRename, onStartRename, onMove, children }: GroupSectionProps) {
   const { id, kind, name, collapsed, waiting, members } = block;
   const bodyId = useId();
-  const menuButton = useRef<HTMLButtonElement | null>(null);
+  const rowMenu = useRowMenu(menu);
   const empty = collapsed || ids.length === 0;
   const data: DragData = { type: 'group', groupId: id, kind, collapsed, empty };
   const { setNodeRef, listeners, transform, transition, isDragging, isOver, active } = useSortable({
@@ -375,30 +375,13 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
   const count = kind === 'auto' ? t('sidebar.workingCount', { count: members.length }) : t('group.agents', { count: members.length });
   const label = [name, count, collapsed && waiting > 0 ? t('sidebar.waiting', { count: waiting }) : null].filter(Boolean).join(', ');
 
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
-      e.preventDefault();
-      menuButton.current?.click();
-    } else if (e.key === 'F2' && onStartRename) {
-      e.preventDefault();
-      onStartRename();
-    } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && onMove) {
-      e.preventDefault();
-      onMove(e.key === 'ArrowUp' ? -1 : 1);
-      const self = e.currentTarget;
-      requestAnimationFrame(() => self.focus());
-    }
-  };
+  const keys = { onMenu: rowMenu.open, ...(onStartRename ? { onRename: onStartRename } : {}), ...(onMove ? { onMove } : {}) };
 
   return (
     <section ref={setNodeRef} data-group={id} aria-label={name} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn(isDragging && 'opacity-40')}>
       <div
         {...(kind === 'custom' && !renaming ? listeners : {})}
-        onContextMenu={(e) => {
-          if (!menu?.length) return;
-          e.preventDefault();
-          menuButton.current?.click();
-        }}
+        onContextMenu={rowMenu.onContextMenu}
         className={cn(
           'group/head flex min-h-control-sm items-center gap-1 rounded-lg pr-1 transition-colors select-none pointer-coarse:min-h-control-md',
           cardDrag && isOver && kind !== 'auto' && 'bg-surface-2 ring-1 ring-accent/60',
@@ -406,7 +389,12 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
         )}
       >
         {renaming && onRename ? (
-          <RenameInput initial={name} onDone={onRename} />
+          <RenameInput
+            initial={name}
+            label={t('group.name')}
+            onDone={onRename}
+            className="h-control-sm max-w-xs min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/25 pointer-coarse:h-control-md"
+          />
         ) : (
           <h2 className="min-w-0 flex-1">
             <button
@@ -415,7 +403,7 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
               aria-controls={bodyId}
               aria-label={label}
               onClick={() => onCollapsedChange(!collapsed)}
-              onKeyDown={onKeyDown}
+              onKeyDown={(e) => handleRowKey(e, keys)}
               className="flex min-h-control-sm max-w-full items-center gap-1.5 rounded-lg px-1 text-left text-sm font-semibold text-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-control-md"
             >
               <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-subtle transition-transform duration-150 motion-reduce:transition-none', !collapsed && 'rotate-90')} />
@@ -431,30 +419,7 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
             </button>
           </h2>
         )}
-        {menu && menu.length > 0 && !renaming && (
-          <span onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
-            <Menu
-              align="end"
-              items={menu}
-              trigger={(p) => (
-                <Button
-                  {...p}
-                  ref={(el) => {
-                    p.ref(el);
-                    menuButton.current = el;
-                  }}
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t('group.options', { name })}
-                  title={t('group.options', { name })}
-                  className="text-muted"
-                >
-                  <Ellipsis className="size-4" />
-                </Button>
-              )}
-            />
-          </span>
-        )}
+        {menu && rowMenu.has && !renaming && <RowMenu items={menu} buttonRef={rowMenu.ref} label={t('group.options', { name })} variant="ghost" className="text-muted" />}
       </div>
       <Collapse open={!collapsed} id={bodyId}>
         <div className="pt-2">
@@ -469,33 +434,6 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
         </div>
       </Collapse>
     </section>
-  );
-}
-
-function RenameInput({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
-  const [value, setValue] = useState(initial);
-  const done = useRef(false);
-  const finish = (v: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(v);
-  };
-  return (
-    <input
-      autoFocus
-      aria-label={t('group.name')}
-      maxLength={40}
-      value={value}
-      onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setValue(e.target.value)}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === 'Enter') finish(value.trim() || null);
-        else if (e.key === 'Escape') finish(null);
-      }}
-      onBlur={() => finish(value.trim() || null)}
-      className="h-control-sm max-w-xs min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/25 pointer-coarse:h-control-md"
-    />
   );
 }
 
@@ -534,28 +472,13 @@ export function AgentCard({
   onMove?: (delta: -1 | 1) => void;
   describedBy?: string;
 }) {
-  const menuButton = useRef<HTMLButtonElement | null>(null);
+  const rowMenu = useRowMenu(menu);
   const status = agentStatus(agent);
-
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
-      e.preventDefault();
-      menuButton.current?.click();
-    } else if (e.altKey && onMove && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-      e.preventDefault();
-      onMove(e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1);
-      const self = e.currentTarget;
-      requestAnimationFrame(() => self.focus());
-    }
-  };
+  const keys = { onMenu: rowMenu.open, moveAxes: 'both' as const, ...(onMove ? { onMove } : {}) };
 
   return (
     <article
-      onContextMenu={(e) => {
-        if (!menu?.length) return;
-        e.preventDefault();
-        menuButton.current?.click();
-      }}
+      onContextMenu={rowMenu.onContextMenu}
       className="group relative flex h-full flex-col gap-3 rounded-xl border border-border-faint bg-surface p-4 text-left transition-colors hover:border-border hover:bg-hover"
     >
       <div className="flex items-start gap-3">
@@ -565,7 +488,7 @@ export function AgentCard({
             <button
               type="button"
               onClick={onOpen}
-              onKeyDown={onKeyDown}
+              onKeyDown={(e) => handleRowKey(e, keys)}
               aria-describedby={describedBy}
               className="max-w-full truncate text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent/40"
             >
@@ -582,30 +505,7 @@ export function AgentCard({
         <div className="relative z-10 flex shrink-0 items-center gap-1">
           {pending > 0 && <CountBadge count={pending} />}
           <AgentStatusBadge status={agent.status} />
-          {menu && menu.length > 0 && (
-            <span onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
-              <Menu
-                align="end"
-                items={menu}
-                trigger={(p) => (
-                  <Button
-                    {...p}
-                    ref={(el) => {
-                      p.ref(el);
-                      menuButton.current = el;
-                    }}
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t('group.options', { name: agent.name })}
-                    title={t('group.options', { name: agent.name })}
-                    className="-my-1 -mr-2 text-muted"
-                  >
-                    <Ellipsis className="size-4" />
-                  </Button>
-                )}
-              />
-            </span>
-          )}
+          {menu && rowMenu.has && <RowMenu items={menu} buttonRef={rowMenu.ref} label={t('group.options', { name: agent.name })} variant="ghost" className="-my-1 -mr-2 text-muted" />}
         </div>
       </div>
       {agent.traits.length > 0 && (

@@ -105,13 +105,15 @@ beforeAll(async () => {
     listAgents: async () => [agent()],
     getRun: async () => null,
   } as unknown as AgentsService);
-  t.services.provide('workflows', {
+  const workflows = {
     startRun,
     approveGate: async () => {
       throw new Error('n/a');
     },
     getRun: async () => null,
-  } as unknown as WorkflowsService);
+  } as unknown as WorkflowsService;
+  t.services.provide('workflows', workflows);
+  t.services.provide('taskWorkflows', workflows);
   t.services.provide('chat', {
     postMessage: async () => {
       throw new Error('n/a');
@@ -171,6 +173,21 @@ describe('tasks', () => {
     expect((await api('POST', '', { projectId, title: 'x', assignee: { kind: 'agent', id: randomUUID() } })).statusCode).toBe(400);
     expect((await api('POST', '', { projectId: randomUUID(), title: 'x' })).statusCode).toBe(404);
     expect((await api('GET', `/${randomUUID()}`)).statusCode).toBe(404);
+  });
+
+  it('answers 400 validation_failed for malformed route params', async () => {
+    const task = await createTask({ title: 'Params' });
+    const requests: ['GET' | 'PATCH' | 'DELETE', string][] = [
+      ['GET', '/not-a-uuid'],
+      ['GET', '/projects/not-a-uuid/board'],
+      ['PATCH', `/projects/${projectId}/boards/not-a-uuid`],
+      ['DELETE', `/${task.id}/comments/not-a-uuid`],
+    ];
+    for (const [method, url] of requests) {
+      const res = await api(method, url, method === 'PATCH' ? { name: 'x' } : undefined);
+      expect(res.statusCode, url).toBe(400);
+      expect((res.json() as { error: { code: string } }).error.code, url).toBe('validation_failed');
+    }
   });
 
   it('updates fields, records activity and emits events', async () => {

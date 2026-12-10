@@ -1,5 +1,5 @@
+import { orgInvitesResponseSchema, orgMembersResponseSchema } from '@hive/contracts';
 import { useQuery } from '@tanstack/react-query';
-import type { OrgInvitesResponse, OrgMembersResponse } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { onboardingFactModule, onboardingFactSource } from '@/lib/provides';
@@ -44,8 +44,8 @@ export function useOnboardingFacts(enabled = true) {
         slotEntries('onboarding.device').length && readDevices ? readDevices(ctx) : null,
         slotEntries('onboarding.ai').length && readClaude ? readClaude(ctx) : null,
         readAgents ? readAgents(ctx) : null,
-        admin ? orNull(() => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`)) : null,
-        admin ? orNull(() => api.get<OrgInvitesResponse>(`/api/orgs/${org.id}/invites`)) : null,
+        admin ? orNull(() => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema)) : null,
+        admin ? orNull(() => api.get(`/api/orgs/${org.id}/invites`, orgInvitesResponseSchema)) : null,
       ]);
       const pending = invites?.invites.filter((i) => !i.expired).length ?? 0;
       return {

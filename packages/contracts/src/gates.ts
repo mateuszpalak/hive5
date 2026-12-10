@@ -1,4 +1,7 @@
-import type { Actor, ApprovalDecision, Id, IsoDate, OrgRole } from './domain.ts';
+import { z } from 'zod';
+import { ORG_ROLES, type Actor } from './identity.ts';
+import type { ApprovalDecision } from './workflows.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export type GateRequirementSource = 'org' | 'project' | 'workflow';
 export type GateRequirementState = 'met' | 'pending' | 'failed';
@@ -32,14 +35,17 @@ export const GATE_REQUIREMENT_STATE_LABELS: Record<GateRequirementState, string>
   failed: 'Not met',
 };
 
-export interface GateRuleSet {
-  minApprovals?: number;
-  requiredRoles?: OrgRole[];
-  requiredUserIds?: Id[];
-  requiredChecks?: string[];
-  requiredArtifacts?: string[];
-  independentReview?: boolean;
-}
+export const gateRuleSetSchema = z
+  .object({
+    minApprovals: z.number().int().min(1).max(20).optional(),
+    requiredRoles: z.array(z.enum(ORG_ROLES)).max(3).optional(),
+    requiredUserIds: z.array(z.string().uuid()).max(50).optional(),
+    requiredChecks: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+    requiredArtifacts: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
+    independentReview: z.boolean().optional(),
+  })
+  .strict();
+export type GateRuleSet = z.infer<typeof gateRuleSetSchema>;
 
 export interface GateApprovalRecord {
   actor: Actor;
@@ -124,4 +130,45 @@ export interface CiChecksQuery {
   pullNumber?: number;
   projectId?: Id;
   repoId?: Id;
+}
+
+export interface GateCard extends GateRulesCard {
+  countedApproverIds: Id[];
+}
+
+export interface ApprovalDecisionEntry {
+  userId: Id;
+  decision: ApprovalDecision;
+  comment: string | null;
+  at: IsoDate;
+}
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  checkedBy: Id | null;
+  checkedAt: IsoDate | null;
+}
+
+export interface AgentOpinion {
+  agentId: Id;
+  agentName: string;
+  ownerId: Id | null;
+  decision: ApprovalDecision;
+  comment: string | null;
+  at: IsoDate;
+}
+
+export interface GateRulesRow {
+  orgId: Id;
+  projectId: Id | null;
+  rules: GateRuleSet;
+  updatedBy: Id | null;
+  updatedAt: IsoDate;
+}
+
+export interface GateRulesResponse {
+  org: GateRulesRow | null;
+  projects: GateRulesRow[];
+  canEdit: boolean;
 }

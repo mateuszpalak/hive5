@@ -2,26 +2,13 @@ import { z } from 'zod';
 import { reviewerSpecsSchema } from './code-review.ts';
 import { AGENT_NETWORK_MODES, type AgentNetworkSetting, type AgentRunNetwork } from './agent-network.ts';
 import type { AuthConfigResponse, MeResponse } from './api.ts';
-import type {
-  Actor,
-  AgentRunContext,
-  AgentRunEvent,
-  Attachment,
-  JsonObject,
-  KnowledgeScopeRef,
-  Mention,
-  Message,
-  OrgWithRole,
-  ProviderLimits,
-  Reaction,
-  RunProvenance,
-  RunStatus,
-  Channel,
-  TokenUsage,
-  User,
-  UserSettings,
-  AgentInvocationPolicy,
-} from './domain.ts';
+import type { Actor, OrgWithRole, User } from './identity.ts';
+import type { AgentRunContext, AgentRunEvent, RunProvenance, RunStatus, TokenUsage } from './runs.ts';
+import type { Attachment, Mention, Message, Reaction, Channel } from './chat.ts';
+import type { JsonObject } from './primitives.ts';
+import type { KnowledgeScopeRef, AgentInvocationPolicy } from './agents.ts';
+import type { ProviderLimits } from './providers.ts';
+import type { UserSettings } from './user-settings.ts';
 import type { AgentApproval, AgentApprovalChatRef, AgentDetails, AgentRunDetails, PersistedRunEvent } from './modules.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
@@ -86,9 +73,9 @@ const memberKind = tolerantEnum(['user', 'agent'], 'user');
 
 export const mentionSchema = conforms<Mention>()(z.looseObject({ kind: memberKind, id: idSchema, auto: z.boolean().optional() }));
 
-const reactionSchema = conforms<Reaction>()(z.looseObject({ emoji: z.string().max(64), userIds: z.array(idSchema) }));
+export const reactionSchema = conforms<Reaction>()(z.looseObject({ emoji: z.string().max(64), userIds: z.array(idSchema) }));
 
-const attachmentSchema = conforms<Attachment>()(
+export const attachmentSchema = conforms<Attachment>()(
   z.looseObject({
     id: idSchema,
     name: z.string().max(1000),
@@ -200,7 +187,7 @@ export interface ChatMessagesPage {
 }
 export const chatMessagesPageSchema = conforms<ChatMessagesPage>()(z.looseObject({ messages: z.array(chatMessageSchema), hasMore: z.boolean() }));
 
-const statusLineSchema = conforms<AgentStatusLine>()(
+export const statusLineSchema = conforms<AgentStatusLine>()(
   z.looseObject({ emoji: z.string().max(64).nullable(), text: z.string().max(1000), expiresAt: nullableDate, setAt: isoDateSchema, runId: nullableId }),
 );
 
@@ -272,7 +259,7 @@ export const agentResponseSchema = conforms<AgentResponse>()(z.looseObject({ age
 
 export const RUN_STATUSES = exhaustive<RunStatus>()(['queued', 'running', 'blocked', 'waiting_for_runner', 'succeeded', 'failed', 'cancelled']);
 
-const payerSchema = conforms<RunPayer>()(
+export const runPayerSchema = conforms<RunPayer>()(
   z.looseObject({ userId: idSchema, name: z.string().max(500).nullable(), rule: z.enum(exhaustive<RunPayerRule>()(['caller', 'handoff', 'workflow', 'automation_owner'])) }),
 );
 
@@ -292,7 +279,7 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     startedAt: isoDateSchema,
     finishedAt: nullableDate,
     provenance: droppable(unvalidatedObject<RunProvenance>().nullable()),
-    payer: droppable(payerSchema),
+    payer: droppable(runPayerSchema),
     provider: z.string().max(200),
     model: z.string().max(200).nullable(),
     runner: z.string().max(200),

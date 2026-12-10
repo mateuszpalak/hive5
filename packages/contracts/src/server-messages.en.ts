@@ -69,7 +69,6 @@ export const SERVER_MESSAGES_EN = {
   runNoWorkingDirectoryRepositoryServer: 'This run has no working directory with a repository on the server',
   commentAlreadySentAgentCannotChanged: 'The comment was already sent to the agent; it cannot be changed',
   oneCommentsAlreadySentRefreshView: 'One of the comments was already sent; refresh the view',
-  runningAgentsUnavailable: 'Running agents is unavailable',
   runDoesNotAcceptSteeringDuring: 'This run does not accept steering during a turn; the comments wait in the message, send them when the agent finishes',
   chatUnavailable: 'The chat is unavailable',
   agentReplyNotFound: 'Agent reply not found',
