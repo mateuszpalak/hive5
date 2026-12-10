@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { InboxCountResponse } from '@hive/contracts';
+import { inboxCountResponseSchema } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 
 export const inboxCountKey = (orgId: string, projectId: string | null) => ['dashboard', orgId, 'inbox-count', projectId ?? ''] as const;
@@ -13,7 +13,7 @@ export function useInboxCount(projectId: string | null, enabled: boolean): numbe
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: inboxCountKey(org.id, projectId),
-    queryFn: () => api.get<InboxCountResponse>('/api/dashboard/inbox/count', { query: projectId ? { projectId } : {} }),
+    queryFn: () => api.get('/api/dashboard/inbox/count', inboxCountResponseSchema, { query: projectId ? { projectId } : {} }),
     enabled,
     refetchInterval: 120_000,
   });

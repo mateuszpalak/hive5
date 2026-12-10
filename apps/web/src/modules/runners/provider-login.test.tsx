@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setLocalePreference } from '@/lib/i18n';
+import { deviceProviderLoginCancelResponseSchema, deviceProviderLoginStartResponseSchema, okResponseSchema } from '@hive/contracts';
 
 const post = vi.fn();
 const del = vi.fn();
@@ -41,7 +42,7 @@ describe('Log in to Claude on a remote device (PLQ-589)', () => {
     post.mockImplementation(async (path: string) => (path.endsWith('/provider-login') ? { loginId: 'l1', provider: 'claude', url: URL_OK, expiresAt: '2030-01-01T10:00:00.000Z' } : { ok: true }));
     const { invalidate } = wrap(<DeviceClaudeLogin device={device} />);
     fireEvent.click(screen.getByRole('button', { name: 'Log in to Claude' }));
-    expect(post).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login', { provider: 'claude' });
+    expect(post).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login', { provider: 'claude' }, deviceProviderLoginStartResponseSchema);
     fireEvent.click(await screen.findByRole('button', { name: 'Open claude.ai' }));
     expect(openExternal).toHaveBeenCalledWith(URL_OK);
     expect(document.body.textContent).not.toContain(URL_OK);
@@ -49,7 +50,7 @@ describe('Log in to Claude on a remote device (PLQ-589)', () => {
     expect(finish.disabled).toBe(true);
     fireEvent.change(screen.getByTestId('device-claude-login-code'), { target: { value: '  abc#def \n' } });
     fireEvent.click(finish);
-    expect(post).toHaveBeenLastCalledWith('/api/runners/devices/dev-1/provider-login/l1/complete', { code: 'abc#def' });
+    expect(post).toHaveBeenLastCalledWith('/api/runners/devices/dev-1/provider-login/l1/complete', { code: 'abc#def' }, okResponseSchema);
     expect(await screen.findByText('Signed in to Claude on minipc.')).toBeTruthy();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['agents', 'provider-status'] });
     expect(del).not.toHaveBeenCalled();
@@ -74,12 +75,12 @@ describe('Log in to Claude on a remote device (PLQ-589)', () => {
     const { unmount } = wrap(<DeviceClaudeLogin device={device} />);
     fireEvent.click(screen.getByRole('button', { name: 'Log in to Claude' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-    expect(del).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login/l1', {});
+    expect(del).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login/l1', deviceProviderLoginCancelResponseSchema, {});
     expect(screen.getByRole('button', { name: 'Log in to Claude' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Log in to Claude' }));
     await screen.findByRole('button', { name: 'Open claude.ai' });
     unmount();
-    expect(del).toHaveBeenLastCalledWith('/api/runners/devices/dev-1/provider-login/l1', { keepalive: true });
+    expect(del).toHaveBeenLastCalledWith('/api/runners/devices/dev-1/provider-login/l1', deviceProviderLoginCancelResponseSchema, { keepalive: true });
   });
 
   it('never offers a link to another site', async () => {

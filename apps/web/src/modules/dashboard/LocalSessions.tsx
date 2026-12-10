@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SquareTerminal } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type ExternalWorkspaceSource, type LocalSession, type LocalSessionsResponse } from '@hive/contracts';
+import { localSessionsResponseSchema, PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type ExternalWorkspaceSource, type LocalSession } from '@hive/contracts';
 import { api, lazyRecord, useFeature, useServerCapability, useSession, useWsEvent } from '@/shell';
 import { Badge, ListGroup, ListRow, type BadgeTone } from '@/ui';
 import { dashboardMessages } from './messages';
@@ -38,7 +38,7 @@ export function useLocalSessions(source: ExternalWorkspaceSource = 'herdr') {
   useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: key, exact: true }));
   const query = useQuery({
     queryKey: key,
-    queryFn: async () => (await api.get<LocalSessionsResponse>(tool.url)).devices,
+    queryFn: async () => (await api.get(tool.url, localSessionsResponseSchema)).devices,
     staleTime: 10_000,
     refetchInterval: 30_000,
     enabled: on,

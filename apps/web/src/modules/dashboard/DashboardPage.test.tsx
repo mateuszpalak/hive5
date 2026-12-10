@@ -43,6 +43,7 @@ vi.mock('./DashboardGrid', () => ({ DashboardGrid: ({ after }: { after?: ReactNo
 
 import { DashboardPage } from './DashboardPage';
 import { WIDGETS } from './logic';
+import { dashboardDataSchema, inboxCountResponseSchema } from '@hive/contracts';
 
 const data = { decisions: [], activity: [], counters: {}, agents: [], limits: [], teamLimits: [], unavailable: [] };
 
@@ -75,15 +76,15 @@ describe('DashboardPage project scope (PLQ-441)', () => {
   it('shows the org-wide view when the top bar says all projects, ignoring an old saved dashboard project', async () => {
     get.mockResolvedValue(data);
     renderPage();
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard', { query: {} }));
-    expect(get).not.toHaveBeenCalledWith('/api/dashboard', { query: { projectId: 'p-old' } });
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard', dashboardDataSchema, { query: {} }));
+    expect(get).not.toHaveBeenCalledWith('/api/dashboard', dashboardDataSchema, { query: { projectId: 'p-old' } });
   });
 
   it('follows the project chosen in the top bar', async () => {
     currentProject = PROJECT;
     get.mockResolvedValue(data);
     renderPage();
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard', { query: { projectId: 'p1' } }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard', dashboardDataSchema, { query: { projectId: 'p1' } }));
   });
 });
 
@@ -119,7 +120,7 @@ describe('DashboardPage Inbox tab counter', () => {
     get.mockImplementation(route(3));
     renderPage();
     await waitFor(() => expect(inboxTab().textContent).toContain('3'));
-    expect(get).toHaveBeenCalledWith('/api/dashboard/inbox/count', { query: { projectId: 'p1' } });
+    expect(get).toHaveBeenCalledWith('/api/dashboard/inbox/count', inboxCountResponseSchema, { query: { projectId: 'p1' } });
     get.mockImplementation(route(0));
     wsHandlers.get('inbox.changed')!();
     await waitFor(() => expect(inboxTab().textContent).not.toMatch(/\d/));
@@ -137,6 +138,6 @@ describe('DashboardPage Inbox tab counter', () => {
     renderPage();
     await screen.findByTestId('grid');
     expect(screen.queryByRole('tab')).toBeNull();
-    expect(get).not.toHaveBeenCalledWith('/api/dashboard/inbox/count', expect.anything());
+    expect(get).not.toHaveBeenCalledWith('/api/dashboard/inbox/count', inboxCountResponseSchema, expect.anything());
   });
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setLocalePreference } from '@/lib/i18n';
+import { deviceResponseSchema } from '@hive/contracts';
 
 const get = vi.fn();
 const post = vi.fn();
@@ -65,7 +66,7 @@ describe('approving a device-code pairing (PLQ-586)', () => {
     expect(approve.disabled).toBe(false);
     fireEvent.click(approve);
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: false }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: false }, deviceResponseSchema));
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith({ id: 'dev-1', name: 'vps-1' }));
   });
 
@@ -74,7 +75,7 @@ describe('approving a device-code pairing (PLQ-586)', () => {
     expect(await screen.findByText('KQ7M-4XPD')).toBeTruthy();
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Pair with my account' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: true }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/runners/pairings/approve', { userCode: 'KQ7M-4XPD', useAsMyDevice: true }, deviceResponseSchema));
   });
 
   it('rejecting denies the request', async () => {

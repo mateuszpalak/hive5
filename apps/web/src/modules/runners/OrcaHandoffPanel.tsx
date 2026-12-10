@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SquareTerminal, Wallet } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type CreateOrcaHandoffBody, type Id, type OrcaHandoff, type OrcaHandoffDevice, type OrcaHandoffOptions, type OrcaHandoffsResponse } from '@hive/contracts';
+import {
+  orcaHandoffsResponseSchema,
+  orcaHandoffResponseSchema,
+  orcaHandoffOptionsResponseSchema,
+  PREVIEW_FEATURE_IDS,
+  type CreateOrcaHandoffBody,
+  type Id,
+  type OrcaHandoff,
+  type OrcaHandoffDevice,
+  type OrcaHandoffOptions,
+  type OrcaHandoffsResponse,
+} from '@hive/contracts';
 import { api, useFeature, useServerCapability, useSession, useWsEvent, type TaskSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Field, Select, Spinner, Switch, Textarea, toast, type BadgeTone } from '@/ui';
 import { orcaHandoffMessages } from './orca-handoff.messages';
@@ -24,7 +35,7 @@ export function useOrcaHandoffs(taskId: Id, enabled: boolean) {
   return useQuery({
     queryKey,
     enabled,
-    queryFn: () => api.get<OrcaHandoffsResponse>(`/api/runners/orca/handoffs?taskId=${encodeURIComponent(taskId)}`),
+    queryFn: () => api.get(`/api/runners/orca/handoffs?taskId=${encodeURIComponent(taskId)}`, orcaHandoffsResponseSchema),
     refetchInterval: (q) => (q.state.data?.handoffs.some((h) => h.status === 'open') ? 30_000 : false),
   });
 }
@@ -57,7 +68,7 @@ export function OrcaHandoffPanel({ taskId }: TaskSlotProps) {
   const qc = useQueryClient();
   const data = q.data;
   const stop = useMutation({
-    mutationFn: (id: Id) => api.delete<{ handoff: OrcaHandoff }>(`/api/runners/orca/handoffs/${id}`),
+    mutationFn: (id: Id) => api.delete(`/api/runners/orca/handoffs/${id}`, orcaHandoffResponseSchema),
     onSuccess: () => {
       toast.success(t('stopped'));
       void qc.invalidateQueries({ queryKey: ['runners', 'orca-handoffs'] });
@@ -119,7 +130,7 @@ function OrcaHandoffDialog({ taskId, devices, draft, onClose }: { taskId: Id; de
   const options = useQuery({
     queryKey: handoffKeys.options(deviceId),
     enabled: !!deviceId,
-    queryFn: () => api.get<OrcaHandoffOptions>(`/api/runners/orca/devices/${deviceId}/options`),
+    queryFn: () => api.get(`/api/runners/orca/devices/${deviceId}/options`, orcaHandoffOptionsResponseSchema),
     staleTime: 30_000,
     retry: false,
   });
@@ -131,7 +142,7 @@ function OrcaHandoffDialog({ taskId, devices, draft, onClose }: { taskId: Id; de
   }, [repos, agents, draft.githubRepo]);
 
   const create = useMutation({
-    mutationFn: (body: CreateOrcaHandoffBody) => api.post<{ handoff: OrcaHandoff }>('/api/runners/orca/handoffs', body),
+    mutationFn: (body: CreateOrcaHandoffBody) => api.post('/api/runners/orca/handoffs', body, orcaHandoffResponseSchema),
     onSuccess: ({ handoff }) => {
       toast.success(t('dialog.done', { worktree: handoff.worktreeName ?? handoff.branch ?? handoff.repoName }));
       void qc.invalidateQueries({ queryKey: ['runners', 'orca-handoffs'] });
