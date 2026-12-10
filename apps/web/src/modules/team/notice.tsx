@@ -1,6 +1,6 @@
 import { Check, X } from 'lucide-react';
 import { useRouter } from '@tanstack/react-router';
-import { useSession, type IslandNotice, type NoticeSlotProps } from '@/shell';
+import { useOrgMembers, useSession, type IslandNotice, type NoticeSlotProps } from '@/shell';
 import { Avatar, Button, toast } from '@/ui';
 import { HANDOFF_STATUS, useDecideHandoff, useHandoff } from './api';
 import { teamMessages } from './messages';
@@ -23,7 +23,11 @@ export function HandoffNoticeAvatar({ notice }: NoticeSlotProps) {
 
 function RequesterAvatar({ id }: { id: string }) {
   const { data: h } = useHandoff(id);
-  return h ? <Avatar name={h.requesterName} kind="user" size="sm" /> : null;
+  // PLQ-633: the requester's photo, from the org members (the handoff carries only the name)
+  const members = useOrgMembers();
+  if (!h) return null;
+  const src = members.data?.members.find((m) => m.userId === h.requesterId)?.user.avatarUrl ?? null;
+  return <Avatar name={h.requesterName} src={src} kind="user" size="sm" />;
 }
 
 export function HandoffNoticeActions({ notice, onResolved }: NoticeSlotProps) {
