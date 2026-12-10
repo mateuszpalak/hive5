@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
-  apiTokenCreatedResponseSchema,
+  apiTokenCreatedSchema,
   apiTokensResponseSchema,
   authTokenResponseSchema,
   featuresResponseSchema,
@@ -71,7 +71,7 @@ describe('core responses the web shell reads match the contracts (PLQ-643 plan r
   });
 
   it('API tokens, preview features and sidebar layouts', async () => {
-    expectContract(apiTokenCreatedResponseSchema, await call('POST', '/api/me/tokens', { name: 'Laptop' }));
+    expectContract(apiTokenCreatedSchema, await call('POST', '/api/me/tokens', { name: 'Laptop' }));
     expect(expectContract(apiTokensResponseSchema, await call('GET', '/api/me/tokens')).tokens.length).toBeGreaterThan(0);
     const { features } = expectContract(featuresResponseSchema, await call('GET', '/api/features?platform=web'));
     const feature = features[0]!;

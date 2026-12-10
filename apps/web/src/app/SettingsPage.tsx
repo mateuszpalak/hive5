@@ -1,4 +1,4 @@
-import { apiTokenCreatedResponseSchema, apiTokensResponseSchema, orgMembersResponseSchema } from '@hive/contracts';
+import { apiTokenCreatedSchema, apiTokensResponseSchema, orgMembersResponseSchema } from '@hive/contracts';
 import { createContext, useContext, useId, useState, type ComponentType } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -139,7 +139,7 @@ function TokensPanel() {
   const [revoking, setRevoking] = useState<ApiTokenInfo | null>(null);
   const formId = useId();
   const create = useMutation({
-    mutationFn: () => api.post('/api/me/tokens', { name: name.trim() }, apiTokenCreatedResponseSchema),
+    mutationFn: () => api.post('/api/me/tokens', { name: name.trim() }, apiTokenCreatedSchema),
     onSuccess: ({ token }) => {
       setCreating(false);
       setCreated(token);
