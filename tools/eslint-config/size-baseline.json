@@ -352,7 +352,7 @@
     }
   },
   "apps/web/src/modules/chat/ChannelView.tsx": {
-    "lines": 738,
+    "lines": 737,
     "functions": {
       "ChannelView": 660
     }
