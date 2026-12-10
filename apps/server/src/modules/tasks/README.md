@@ -16,7 +16,11 @@ messages / workflow runs / knowledge / URLs), external source (Linear) and sync 
 | `service/comments.ts`, `service/activity.ts` | comments and the activity log |
 | `service/conversation.ts` | a task from a chat conversation |
 | `service/runs.ts` | agent runs on a task and workflow runs linked to a task |
-| `routes.ts` | REST under `/api/tasks` |
+| `routes/index.ts` | REST under `/api/tasks`: registers the resource files below |
+| `routes/access.ts`, `routes/schemas.ts` | shared guards and lookups (task, project, board) and the zod schemas |
+| `routes/boards.ts`, `routes/columns.ts` | board view, boards, columns and labels of a project |
+| `routes/tasks.ts`, `routes/comments.ts` | task list, create, detail, update, move, delete, agent and workflow runs; comments |
+| `routes/pickers.ts`, `routes/linear.ts` | assignee and workflow pickers; Linear status and sync |
 | `linear-bridge.ts` | Linear ⇄ tasks sync (pull, webhook, push status) through the `linear` app plugin's `taskSync` extension |
 | `board.ts`, `prompt.ts`, `repo.ts` | pure helpers (columns, positions, agent prompt, row mapping) |
 | `types.ts` | local types + `declare module '@hive/contracts'` (service methods, events) |
