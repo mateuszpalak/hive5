@@ -1,12 +1,5 @@
-import type { WorkflowEdge, WorkflowGraph, WorkflowNode } from '@hive/contracts';
+import type { WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowTemplate } from '@hive/contracts';
 import { emptyGraph } from './graph.ts';
-
-export interface WorkflowTemplate {
-  id: string;
-  name: string;
-  description: string;
-  graph: WorkflowGraph;
-}
 
 const X = 0;
 const DY = 130;

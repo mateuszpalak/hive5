@@ -60,6 +60,7 @@ export * from './worktree-cleanup.ts';
 export * from './server-messages.ts';
 export * from './run-events.ts';
 export * from './workflow-draft.ts';
+export * from './workflow-views.ts';
 export * from './tailscale.ts';
 export * from './runner-install.ts';
 export * from './code-review.ts';

@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { HiveEventMap, Id, InboxContributor, InboxResponse, InboxService, Reminder } from '@hive/contracts';
+import type { ConversationResponse, DashboardUsageResponse, HiveEventMap, Id, InboxContributor, InboxResponse, InboxService, Reminder, RemindersWidgetResponse } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import type { ConversationResponse, RemindersWidgetResponse } from './inbox-routes.ts';
-import type { DashboardUsageResponse } from './usage.ts';
 
 let t: TestApp;
 let ala: { token: string; id: Id };
