@@ -1,11 +1,11 @@
-import type { MarketplaceKindV3 } from '@hive/contracts';
-import { MARKETPLACE_KINDS, MARKETPLACE_KINDS_V3 } from '@hive/contracts';
+import type { CatalogKind, OrgItemKind } from '@hive/contracts';
+import { MARKETPLACE_KINDS, MARKETPLACE_KINDS_V3, ORG_ITEM_KINDS } from '@hive/contracts';
 import type { CatalogManifest } from './channel-template.ts';
 
-export { MARKETPLACE_KINDS };
+export { MARKETPLACE_KINDS, ORG_ITEM_KINDS };
+export type { CatalogKind, OrgItemKind };
 
 export const CATALOG_KINDS = MARKETPLACE_KINDS_V3;
-export type CatalogKind = MarketplaceKindV3;
 
 export const KIND_DIRS: Record<CatalogKind, string> = {
   agent: 'agents',
@@ -17,9 +17,6 @@ export const KIND_DIRS: Record<CatalogKind, string> = {
   provider: 'providers',
   'channel-template': 'channel-templates',
 };
-
-export const ORG_ITEM_KINDS = ['agent', 'skill', 'workflow', 'automation', 'guideline', 'channel-template'] as const;
-export type OrgItemKind = (typeof ORG_ITEM_KINDS)[number];
 
 export function isOrgItemKind(kind: string): kind is OrgItemKind {
   return (ORG_ITEM_KINDS as readonly string[]).includes(kind);

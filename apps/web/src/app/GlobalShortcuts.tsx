@@ -9,7 +9,8 @@ import { ShortcutKeys, useNavigateTo } from './CommandPalette';
 import { nextWaiting } from './next-waiting';
 import { useSession } from './session';
 import { toggleSidebarCollapsed } from './shell-layout';
-import { fetchStatusDashboard, statusDashboardKey } from './status-bar/data';
+import { dashboardFetcher } from './module-provided';
+import { statusDashboardKey } from './status-bar/data';
 import { shellMessages } from './messages';
 
 const IS_MAC = detectMac();
@@ -51,8 +52,13 @@ export function GlobalShortcuts() {
       }
       if (matchesShortcut(e, 'mod+j', IS_MAC)) {
         e.preventDefault();
+        const fetchDashboard = dashboardFetcher();
+        if (!fetchDashboard) {
+          toast.info(shellMessages.t('shortcuts.nothingWaiting'));
+          return;
+        }
         void s.qc
-          .fetchQuery({ queryKey: statusDashboardKey(s.orgId), queryFn: fetchStatusDashboard, staleTime: 15_000 })
+          .fetchQuery({ queryKey: statusDashboardKey(s.orgId), queryFn: fetchDashboard, staleTime: 15_000 })
           .then((data) => {
             const next = nextWaiting(data.decisions, lastWaiting.current, state.current.pathname);
             if (!next) {

@@ -112,8 +112,8 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     if (fromUrl) return fromUrl;
     if (project) {
       const mapped = await ctx.services
-        .optional('automations')
-        ?.githubAccess(orgId, project.id)
+        .optional('github')
+        ?.access(orgId, project.id)
         .catch(() => null);
       if (mapped?.repo && GITHUB_REPO_RE.test(mapped.repo)) return mapped.repo.toLowerCase();
     }
@@ -123,7 +123,7 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
   async function taskTitle(taskId: Id | null): Promise<string | null> {
     if (!taskId) return null;
     const task = await ctx.services
-      .optional('tasks')
+      .optional('agentTasks')
       ?.getTask(taskId)
       .catch(() => null);
     return task?.title ?? null;
@@ -264,7 +264,7 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
         let repoId = c.repoId;
         if ((!projectId || !repoId) && c.taskId) {
           const task = await ctx.services
-            .optional('tasks')
+            .optional('agentTasks')
             ?.getTask(c.taskId)
             .catch(() => null);
           if (task && task.orgId === ev.orgId) {

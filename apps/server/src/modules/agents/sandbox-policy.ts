@@ -1,7 +1,6 @@
 import type { Id } from '@hive/contracts';
 import type { CoreIsolationOptions } from '@hive/hive5-core-client';
 import type { ToolDefinition } from '@hive/plugin-sdk';
-import type { ModuleEnvKey } from '../../sdk.ts';
 
 export const HIVE_MCP_SERVER = 'hive';
 
@@ -47,7 +46,7 @@ export interface CoreIsolationConfig {
   sandbox: 'none' | 'bwrap' | 'seatbelt' | 'auto';
 }
 
-export function coreIsolationConfig(env: Partial<Record<ModuleEnvKey, string>>): CoreIsolationConfig {
+export function coreIsolationConfig(env: Readonly<Record<string, string | undefined>>): CoreIsolationConfig {
   const sandbox = (env['HIVE5_CORE_SANDBOX'] ?? 'auto').toLowerCase();
   return {
     requireRunAs: ['1', 'true', 'yes'].includes((env['HIVE5_CORE_REQUIRE_ISOLATION'] ?? '').toLowerCase()),

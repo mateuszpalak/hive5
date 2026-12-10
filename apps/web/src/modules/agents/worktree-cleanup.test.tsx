@@ -1,3 +1,4 @@
+import { worktreeCleanupResponseSchema, worktreeCleanupSettingsResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -64,7 +65,7 @@ describe('Settings > Agent worktrees', () => {
     expect(screen.getByText('Niezapisane zmiany w plikach')).toBeTruthy();
     expect((screen.getByRole('combobox') as HTMLSelectElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Usuń worktree hive/task-7' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/worktree-cleanups/c1/remove', {}));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/worktree-cleanups/c1/remove', {}, worktreeCleanupResponseSchema));
   });
 
   it('lets an admin change the on-merge setting', async () => {
@@ -74,6 +75,6 @@ describe('Settings > Agent worktrees', () => {
     const select = screen.getByRole('combobox') as HTMLSelectElement;
     expect(select.disabled).toBe(false);
     fireEvent.change(select, { target: { value: 'auto' } });
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/worktree-cleanups/settings', { onMerge: 'auto' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/worktree-cleanups/settings', { onMerge: 'auto' }, worktreeCleanupSettingsResponseSchema));
   });
 });

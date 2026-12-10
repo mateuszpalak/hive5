@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Reminder, UsageTotals } from '@hive/contracts';
-import type { DashboardUsageResponse, RemindersWidgetResponse } from './types';
+import { dashboardUsageResponseSchema, type DashboardUsageResponse, type Reminder, type RemindersWidgetResponse, type UsageTotals } from '@hive/contracts';
 
 const get = vi.fn();
 const post = vi.fn();
@@ -57,7 +56,7 @@ describe('UsageWidget', () => {
     get.mockResolvedValue(res);
     wrap(<UsageWidget />);
     expect(await screen.findByText('Cała organizacja')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/api/dashboard/usage', { query: { tzOffset: new Date().getTimezoneOffset() } });
+    expect(get).toHaveBeenCalledWith('/api/dashboard/usage', dashboardUsageResponseSchema, { query: { tzOffset: new Date().getTimezoneOffset() } });
     expect(screen.getByText('Pisarz')).toBeTruthy();
     expect(screen.getByText('Pisarz').closest('tr')!.textContent).toContain('–');
     expect(screen.getByText(/dolnym oszacowaniem/)).toBeTruthy();

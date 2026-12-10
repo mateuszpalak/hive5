@@ -1,170 +1,49 @@
-import { Component, createContext, useContext, useId, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { apiTokenCreatedSchema, apiTokensResponseSchema, orgMembersResponseSchema } from '@hive/contracts';
+import { createContext, useContext, useId, useState, type ComponentType } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Blocks,
   Bell,
   Building2,
   ChevronRight,
-  Download,
   FlaskConical,
   FolderKanban,
   KeyRound,
-  Languages,
-  Monitor,
   MonitorSmartphone,
-  Moon,
   Palette,
-  Pencil,
   Plus,
   RotateCcw,
-  Sun,
   Trash2,
   User as UserIcon,
-  UserMinus,
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
-import { reopenOnboardingFlowPatch, type ApiTokenInfo, type OrgMembersResponse, type OrgRole, type Project, type ThemePreference } from '@hive/contracts';
+import { reopenOnboardingFlowPatch, type ApiTokenInfo, type OrgRole } from '@hive/contracts';
 import { api } from '@/lib/api';
-import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
-import { parseUpdateChannel, UPDATE_CHANNEL_LABEL, UPDATE_CHANNELS, useUpdateChannel } from '@/lib/update-channel';
 import { useServerCapability } from '@/lib/server-contract';
-import { platform } from '@/platform';
-import type { SettingsCardSlot } from '@/module-api';
-import {
-  Avatar,
-  Badge,
-  Button,
-  ConfirmDialog,
-  Dialog,
-  Field,
-  Input,
-  ListEmpty,
-  ListGroup,
-  ListRow,
-  ListSection,
-  NavTabs,
-  PageHeader,
-  Select,
-  SettingRow,
-  StatusMark,
-  cn,
-  personStatus,
-  toast,
-  type NavTabItem,
-} from '@/ui';
+import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, PageHeader, toast, type NavTabItem } from '@/ui';
 import { useModulesOff } from '@/lib/org-modules';
 import { moduleOf, settingsPanels } from './modules';
 import { ModulesPanel } from './ModulesPanel';
-import { settingsCardsFor } from './settings-cards';
-import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
 import { useSession } from './session';
-import { CreateProjectDialog } from './CreateProjectDialog';
-import { EditProjectDialog } from './EditProjectDialog';
-import { ArchivedProjects } from './ProjectLifecycle';
 import { InviteDialog, PendingInvites } from './OrgInvites';
-import { FirstRunPage } from './FirstRunPage';
 import { ExperimentalPanel } from './ExperimentalPanel';
 import { OwnProfileCard } from './profile/OwnProfileCard';
-import { ProfileTrigger } from './profile/ProfileTrigger';
-import { StatusBarSettingsCard } from './status-bar/StatusBarSettingsCard';
-import { formatDate, formatDateTime, lazyRecord, parseLocalePreference, type LocalePreference } from '@/lib/i18n';
+import { formatDate, formatDateTime, lazyRecord, parseLocalePreference } from '@/lib/i18n';
 import { settingsMessages } from './settings.messages';
-
-const ROLE_LABEL: Readonly<Record<OrgRole, string>> = lazyRecord(['owner', 'admin', 'member'], (r) => settingsMessages.t(`role.${r}`));
+import { AppearancePanel, LANGUAGES } from './settings/AppearancePanel';
+import { AppPanel } from './settings/AppPanel';
+import { MemberRow } from './settings/MemberRow';
+import { ProjectsPanel } from './settings/ProjectsPanel';
+import { NotificationsPanel, withSlot } from './settings/SlotCards';
+import { useSettingsTab } from './settings/use-settings-tab';
 
 const OpenSection = createContext<(id: string) => void>(() => {});
 
-const THEMES: { id: ThemePreference; icon: LucideIcon }[] = [
-  { id: 'system', icon: Monitor },
-  { id: 'light', icon: Sun },
-  { id: 'dark', icon: Moon },
-];
-
-const LANGUAGES: { id: LocalePreference; label: () => string; icon: LucideIcon }[] = [
-  { id: 'en', label: () => 'English', icon: Languages },
-  { id: 'pl', label: () => 'Polski', icon: Languages },
-  { id: 'system', label: () => settingsMessages.t('language.system'), icon: Monitor },
-];
-
 const SECTION_IDS = ['appearance', 'notifications', 'ai-accounts', 'devices', 'projects', 'org', 'team', 'tokens'] as const;
 const SECTION_HINT: Readonly<Record<(typeof SECTION_IDS)[number], string>> = lazyRecord(SECTION_IDS, (id) => settingsMessages.t(`hint.${id}`));
-
-function ThemePicker({ labelledBy }: { labelledBy: string }) {
-  const { updateSettings } = useSession();
-  const [theme, setTheme] = useTheme();
-  const { t } = settingsMessages.useT();
-  return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
-      {THEMES.map((th) => (
-        <button
-          key={th.id}
-          type="button"
-          role="radio"
-          aria-checked={theme === th.id}
-          onClick={() => {
-            setTheme(th.id);
-            void updateSettings({ theme: th.id });
-          }}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
-            theme === th.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
-          )}
-        >
-          <th.icon aria-hidden />
-          {t(`theme.${th.id}`)}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function LanguagePicker({ labelledBy, describedBy }: { labelledBy: string; describedBy: string }) {
-  const { settings, updateSettings } = useSession();
-  const current = parseLocalePreference(settings.locale) ?? 'en';
-  return (
-    <div role="radiogroup" aria-labelledby={labelledBy} aria-describedby={describedBy} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
-      {LANGUAGES.map((l) => (
-        <button
-          key={l.id}
-          type="button"
-          role="radio"
-          aria-checked={current === l.id}
-          lang={l.id === 'system' ? undefined : l.id}
-          onClick={() => void updateSettings({ locale: l.id })}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
-            current === l.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
-          )}
-        >
-          <l.icon aria-hidden />
-          {l.label()}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function AppearancePanel() {
-  const { t } = settingsMessages.useT();
-  const themeId = useId();
-  const languageId = useId();
-  const languageHintId = useId();
-  return (
-    <ListGroup>
-      <SettingRow title={t('theme.label')} titleId={themeId} control={<ThemePicker labelledBy={themeId} />} />
-      <SettingRow
-        title={t('language.label')}
-        titleId={languageId}
-        description={<span id={languageHintId}>{t('language.hint')}</span>}
-        control={<LanguagePicker labelledBy={languageId} describedBy={languageHintId} />}
-      />
-    </ListGroup>
-  );
-}
 
 function ProfilePanel() {
   const { projects, settings, updateSettings } = useSession();
@@ -217,77 +96,13 @@ function ProfilePanel() {
   );
 }
 
-function MemberRow({ m, canEdit, isOwner, canRemove }: { m: OrgMembersResponse['members'][number]; canEdit: boolean; isOwner: boolean; canRemove: boolean }) {
-  const presence = usePresence(m.userId);
-  const { org } = useSession();
-  const qc = useQueryClient();
-  const [removing, setRemoving] = useState(false);
-  const remove = useMutation({
-    mutationFn: () => api.delete(`/api/orgs/${org.id}/members/${m.userId}`),
-    onSuccess: () => {
-      setRemoving(false);
-      void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) });
-    },
-    onError: (err) => toast.error(settingsMessages.t('member.removeFailed'), { description: (err as Error).message }),
-  });
-  const change = useMutation({
-    mutationFn: (role: OrgRole) => api.patch(`/api/orgs/${org.id}/members/${m.userId}`, { role }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) }),
-    onError: (err) => toast.error(settingsMessages.t('org.roleFailed'), { description: (err as Error).message }),
-  });
-  return (
-    <li className="flex min-h-12 items-center gap-3 px-4 py-2">
-      <ProfileTrigger target={{ kind: 'user', id: m.userId }} name={m.user.name} labelled className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 transition-colors hover:bg-hover">
-        <Avatar name={m.user.name} src={m.user.avatarUrl} size="md" status={presence} />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
-            <span className="min-w-0 truncate">{m.user.name}</span>
-            <StatusMark status={personStatus(m.user)} />
-          </span>
-          <span className="block truncate text-xs text-muted">{[m.user.title, m.user.email].filter(Boolean).join(' · ')}</span>
-        </span>
-      </ProfileTrigger>
-      {canEdit && (isOwner || m.role !== 'owner') ? (
-        <Select value={m.role} onChange={(e) => change.mutate(e.target.value as OrgRole)} className="w-40" disabled={change.isPending}>
-          <option value="member">{ROLE_LABEL.member}</option>
-          <option value="admin">{ROLE_LABEL.admin}</option>
-          {isOwner && <option value="owner">{ROLE_LABEL.owner}</option>}
-        </Select>
-      ) : (
-        <Badge tone={m.role === 'owner' ? 'accent' : 'neutral'}>{ROLE_LABEL[m.role]}</Badge>
-      )}
-      {canRemove && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={settingsMessages.t('member.removeLabel', { name: m.user.name })}
-          title={settingsMessages.t('member.removeHint')}
-          onClick={() => setRemoving(true)}
-        >
-          <UserMinus className="size-4" />
-        </Button>
-      )}
-      <ConfirmDialog
-        open={removing}
-        onClose={() => setRemoving(false)}
-        onConfirm={() => remove.mutate()}
-        loading={remove.isPending}
-        danger
-        title={settingsMessages.t('member.removeTitle', { name: m.user.name })}
-        description={settingsMessages.t('member.removeDescription')}
-        confirmLabel={settingsMessages.t('member.remove')}
-      />
-    </li>
-  );
-}
-
 function OrgPanel() {
   const { org, user, hasRole } = useSession();
   const isAdmin = hasRole('admin');
   const isOwner = hasRole('owner');
   const invitesSupported = useServerCapability('org-invites') !== false;
   const [inviting, setInviting] = useState(false);
-  const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
+  const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema) });
   return (
     <div className="space-y-6">
       <ListSection
@@ -314,70 +129,17 @@ function OrgPanel() {
   );
 }
 
-function ProjectsPanel() {
-  const { org, projects, hasRole } = useSession();
-  const isAdmin = hasRole('admin');
-  const { t } = settingsMessages.useT();
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<Project | null>(null);
-  return (
-    <>
-      <ListSection
-        title={t('projects.title')}
-        description={isAdmin ? t('projects.description') : undefined}
-        actions={
-          isAdmin && (
-            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-              {t('projects.new')}
-            </Button>
-          )
-        }
-      >
-        {projects.length === 0 ? (
-          <ListEmpty>{t('projects.empty')}</ListEmpty>
-        ) : (
-          <ListGroup>
-            {projects.map((p) => {
-              const row = {
-                leading: <FolderKanban className="text-muted" aria-hidden />,
-                title: p.name,
-                description: projectSummary(p) || t('projects.noRepo'),
-                meta: (
-                  <>
-                    <code className="hidden text-subtle sm:block">{p.slug}</code>
-                    {isAdmin && <Pencil className="size-4 text-subtle" aria-hidden />}
-                  </>
-                ),
-              };
-              return isAdmin ? <ListRow key={p.id} {...row} onClick={() => setEditing(p)} /> : <ListRow key={p.id} {...row} />;
-            })}
-          </ListGroup>
-        )}
-        <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
-        <EditProjectDialog project={editing} onClose={() => setEditing(null)} />
-      </ListSection>
-      {isAdmin && <ArchivedProjects orgId={org.id} />}
-    </>
-  );
-}
-
-function projectSummary(p: Project): string {
-  return [p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 function TokensPanel() {
   const qc = useQueryClient();
   const { t } = settingsMessages.useT();
-  const tokens = useQuery({ queryKey: coreKeys.tokens, queryFn: () => api.get<{ tokens: ApiTokenInfo[] }>('/api/me/tokens') });
+  const tokens = useQuery({ queryKey: coreKeys.tokens, queryFn: () => api.get('/api/me/tokens', apiTokensResponseSchema) });
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiTokenInfo | null>(null);
   const formId = useId();
   const create = useMutation({
-    mutationFn: () => api.post<{ token: string }>('/api/me/tokens', { name: name.trim() }),
+    mutationFn: () => api.post('/api/me/tokens', { name: name.trim() }, apiTokenCreatedSchema),
     onSuccess: ({ token }) => {
       setCreating(false);
       setCreated(token);
@@ -474,81 +236,6 @@ function TokensPanel() {
   );
 }
 
-function AppPanel() {
-  const [changing, setChanging] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [channel, setChannel] = useUpdateChannel();
-  const channelId = useId();
-  const { t } = settingsMessages.useT();
-  async function checkUpdate() {
-    setChecking(true);
-    try {
-      const update = await platform.checkForUpdate(channel);
-      if (!update) toast.success(t('app.upToDate'));
-      else
-        toast.info(t('app.available', { version: update.version }), {
-          description: update.notes,
-          action: {
-            label: t('app.install'),
-            onClick: () => void update.install().catch((err: unknown) => toast.error(t('app.installFailed'), { description: err instanceof Error ? err.message : String(err) })),
-          },
-        });
-    } catch (err) {
-      toast.error(t('app.checkFailed'), { description: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setChecking(false);
-    }
-  }
-  if (changing) return <FirstRunPage initial={platform.serverUrl()} onCancel={() => setChanging(false)} onDone={() => window.location.reload()} />;
-  return (
-    <div className="space-y-8">
-      <ListSection
-        title={t('app.title')}
-        description={platform.isNative ? t('app.descriptionNative') : t('app.descriptionWeb')}
-        actions={
-          platform.kind === 'desktop' && (
-            <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
-              {t('app.check')}
-            </Button>
-          )
-        }
-      >
-        {platform.isNative ? (
-          <ListGroup>
-            <SettingRow
-              title={t('app.server')}
-              description={<span className="break-all">{platform.serverUrl()}</span>}
-              control={
-                <Button variant="outline" onClick={() => setChanging(true)}>
-                  {t('app.changeServer')}
-                </Button>
-              }
-            />
-            {platform.kind === 'desktop' && (
-              <SettingRow
-                title={<label htmlFor={channelId}>{t('app.channel')}</label>}
-                description={t('app.channelBody')}
-                control={
-                  <Select id={channelId} value={channel} onChange={(e) => setChannel(parseUpdateChannel(e.target.value))} className="w-40">
-                    {UPDATE_CHANNELS.map((c) => (
-                      <option key={c} value={c}>
-                        {UPDATE_CHANNEL_LABEL[c]}
-                      </option>
-                    ))}
-                  </Select>
-                }
-              />
-            )}
-          </ListGroup>
-        ) : (
-          <p className="rounded-xl bg-fill px-4 py-3 text-sm text-pretty text-muted">{t('app.installDesktop')}</p>
-        )}
-      </ListSection>
-      <StatusBarSettingsCard />
-    </div>
-  );
-}
-
 type PanelGroup = 'account' | 'team' | 'agents' | 'integrations' | 'app';
 
 const GROUP_ORDER: PanelGroup[] = ['account', 'team', 'agents', 'integrations', 'app'];
@@ -571,45 +258,6 @@ interface PanelDef {
   icon: LucideIcon;
   group: PanelGroup;
   component: ComponentType;
-}
-
-function SlotCards({ slot, minOrder = -Infinity, maxOrder = Infinity }: { slot: SettingsCardSlot; minOrder?: number; maxOrder?: number }) {
-  const { hasRole } = useSession();
-  const off = useModulesOff();
-  const cards = settingsCardsFor(slot).filter((c) => c.order >= minOrder && c.order < maxOrder && (!c.minRole || hasRole(c.minRole)) && !off.has(moduleOf(c) ?? ''));
-  return (
-    <>
-      {cards.map(({ id, component: C }) => (
-        <SettingsCardBoundary key={id} id={id}>
-          <C />
-        </SettingsCardBoundary>
-      ))}
-    </>
-  );
-}
-
-function withSlot(slot: SettingsCardSlot, Core: ComponentType): ComponentType {
-  return function SlottedPanel() {
-    return (
-      <div className="space-y-8">
-        <SlotCards slot={slot} maxOrder={0} />
-        <Core />
-        <SlotCards slot={slot} minOrder={0} />
-      </div>
-    );
-  };
-}
-
-function NotificationsPanel() {
-  return (
-    <div className="space-y-8">
-      <NotificationKindsCard />
-      <NotificationSoundCard />
-      <SlotCards slot="notifications" maxOrder={1000} />
-      <DeviceNotificationsCard />
-      <SlotCards slot="notifications" minOrder={1000} />
-    </div>
-  );
 }
 
 type CorePanelId = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'org' | 'projects' | 'modules' | 'app' | 'experimental';
@@ -650,17 +298,9 @@ function useSettingsPanelDefs(): PanelDef[] {
   return settingsPanelDefs(hasRole, { modules, off });
 }
 
-function useSettingsTab() {
-  const panels = useSettingsPanelDefs();
-  const searchTab: unknown = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] as string | undefined });
-  const navigate = useNavigate();
-  const current = panels.find((p) => p.id === searchTab) ?? panels[0]!;
-  const setTab = (id: string) => void navigate({ to: '/settings', search: { tab: id } as never, replace: true });
-  return { panels, current, setTab };
-}
-
 export function SettingsPage() {
-  const { panels, current, setTab } = useSettingsTab();
+  const panels = useSettingsPanelDefs();
+  const { current, setTab } = useSettingsTab(panels);
   const Panel = current.component;
   const groups = GROUP_ORDER.map((group) => ({ group, list: panels.filter((p) => p.group === group) })).filter((g) => g.list.length > 0);
   const inGroup = groups.find((g) => g.group === current.group)?.list ?? [];
@@ -684,18 +324,4 @@ export function SettingsPage() {
       </div>
     </div>
   );
-}
-
-class SettingsCardBoundary extends Component<{ id: string; children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-  override componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error(`[hive] settings card ${this.props.id} failed`, error, info.componentStack);
-  }
-  override render(): ReactNode {
-    if (this.state.failed) return <p className="rounded-xl bg-fill px-4 py-3 text-sm text-muted">{settingsMessages.t('cardFailed')}</p>;
-    return this.props.children;
-  }
 }

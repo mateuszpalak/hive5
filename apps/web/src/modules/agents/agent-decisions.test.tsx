@@ -1,3 +1,4 @@
+import { confirmDecisionResponseSchema, flowDecisionsResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -94,7 +95,7 @@ describe('AgentDecisionCard', () => {
   it('„OK, zostaw” keeps the decision', async () => {
     wrap(<AgentDecisionCard decision={decision()} canAct />);
     fireEvent.click(screen.getByRole('button', { name: 'OK, zostaw' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/decisions/${decision().id}/confirm`));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/agents/decisions/${decision().id}/confirm`, {}, confirmDecisionResponseSchema));
   });
 
   it('„Zmień na …” asks for an optional note and calls the change endpoint with an idempotency key', async () => {
@@ -235,7 +236,7 @@ describe('a workflow decision point (PLQ-561 part 6)', () => {
     wrap(<WorkflowRunDecisionsSlot workflowRunId={wfRun} flowId={wfRun} />);
     expect(await screen.findByText('Która biblioteka do dat?')).toBeTruthy();
     expect(screen.queryByText('Inna rewizja?')).toBeNull();
-    expect(get).toHaveBeenCalledWith(`/api/agents/flows/${wfRun}/decisions`);
+    expect(get).toHaveBeenCalledWith(`/api/agents/flows/${wfRun}/decisions`, flowDecisionsResponseSchema);
   });
 });
 
@@ -245,7 +246,7 @@ describe('Inbox slot and run page', () => {
     get.mockImplementation(async () => res);
     wrap(<AgentDecisionsSlot decision={{ kind: 'agent_decision', ref: { flowId: res.flowId } }} onDecided={() => {}} />);
     expect(await screen.findByText('Która biblioteka do dat?')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith(`/api/agents/flows/${res.flowId}/decisions`);
+    expect(get).toHaveBeenCalledWith(`/api/agents/flows/${res.flowId}/decisions`, flowDecisionsResponseSchema);
     expect(screen.getByRole('button', { name: 'OK, zostaw' })).toBeTruthy();
     cleanup();
     get.mockClear();

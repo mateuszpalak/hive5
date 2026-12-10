@@ -10,10 +10,11 @@ import boundaries from './module-boundaries.mjs';
 import noProcessEnv from './no-process-env.mjs';
 import sizeLimit from './size-limit.mjs';
 import apiResponseSchema from './api-response-schema.mjs';
+import serviceLayers from './service-layers.mjs';
 
 const hive = {
   meta: { name: 'hive' },
-  rules: { ...boundaries.rules, 'no-process-env': noProcessEnv, 'size-limit': sizeLimit, 'api-response-schema': apiResponseSchema },
+  rules: { ...boundaries.rules, ...serviceLayers.rules, 'no-process-env': noProcessEnv, 'size-limit': sizeLimit, 'api-response-schema': apiResponseSchema },
 };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -177,6 +178,21 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/server/src/modules/**/*.ts'],
+    ignores: TESTS,
+    plugins: { hive },
+    rules: {
+      'hive/service-layers': [
+        'error',
+        {
+          modulesRoot: path.join(SERVER_SRC, 'modules'),
+          layers: { chat: 1, agents: 2, tasks: 3, workflows: 4, 'integrations-linear': 5, 'integrations-github': 5, 'integrations-sentry': 5, 'workspace-tools': 5 },
+          hint: 'Call a higher layer through its port in packages/contracts/src/services/ports.ts (D95).',
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/server/src/**/*.ts'],
     ignores: [...TESTS, 'apps/server/src/core/config.ts', 'apps/server/src/cli/hive.ts'],
     plugins: { hive },
@@ -184,7 +200,7 @@ export default tseslint.config(
       'hive/no-process-env': [
         'error',
         {
-          hint: 'Add the setting to the schema in apps/server/src/core/config.ts and read ctx.config.modules (or ctx.config.moduleEnv for a module-owned parser). Spreading process.env into a child process env is allowed.',
+          hint: 'Add a module setting to the settings schema in the module manifest (settings.ts) and read ctx.settings; a core setting goes into apps/server/src/core/config.ts. Spreading process.env into a child process env is allowed.',
         },
       ],
     },

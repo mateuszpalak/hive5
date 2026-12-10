@@ -1,7 +1,8 @@
+import { orgInviteResponseSchema, orgInvitesResponseSchema } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Mail, RotateCw, X } from 'lucide-react';
-import { inviteJoinLink, type InviteRole, type OrgInvite, type OrgInviteResponse, type OrgInvitesResponse } from '@hive/contracts';
+import { inviteJoinLink, type InviteRole, type OrgInvite, type OrgInviteResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { formatDate, lazyRecord } from '@/lib/i18n';
@@ -41,7 +42,7 @@ export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean;
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<OrgInviteResponse | null>(null);
   const create = useMutation({
-    mutationFn: () => api.post<OrgInviteResponse>(`/api/orgs/${orgId}/invites`, { email, role }),
+    mutationFn: () => api.post(`/api/orgs/${orgId}/invites`, { email, role }, orgInviteResponseSchema),
     onSuccess: (res) => {
       setCreated(res);
       void qc.invalidateQueries({ queryKey: coreKeys.invites(orgId) });
@@ -125,11 +126,11 @@ export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean;
 
 export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: string }) {
   const qc = useQueryClient();
-  const invites = useQuery({ queryKey: coreKeys.invites(orgId), queryFn: () => api.get<OrgInvitesResponse>(`/api/orgs/${orgId}/invites`) });
+  const invites = useQuery({ queryKey: coreKeys.invites(orgId), queryFn: () => api.get(`/api/orgs/${orgId}/invites`, orgInvitesResponseSchema) });
   const [revoking, setRevoking] = useState<OrgInvite | null>(null);
   const refresh = () => void qc.invalidateQueries({ queryKey: coreKeys.invites(orgId) });
   const resend = useMutation({
-    mutationFn: (id: string) => api.post<OrgInviteResponse>(`/api/orgs/${orgId}/invites/${id}/resend`),
+    mutationFn: (id: string) => api.post(`/api/orgs/${orgId}/invites/${id}/resend`, {}, orgInviteResponseSchema),
     onSuccess: (res) => {
       refresh();
       copy(inviteMessage({ orgName, email: res.invite.email, serverUrl: res.serverUrl, expiresAt: res.invite.expiresAt }));

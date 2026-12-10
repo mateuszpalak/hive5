@@ -12,12 +12,11 @@ clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
   (D60):** agents run only on runners their payer owns; this role becomes an opt-in, off by
   default, in PLQ-575 and is removed one release later (§9.9, §11).
 
-It borrows ideas from herdr-core (Apache-2.0): persistent terminals, an
-NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. The only code that
-follows herdr-core is the client for its framed wire format in `herdr_live.rs` (attributed in
-`NOTICE`). hive5-core does not
+Its building blocks: persistent terminals, an NDJSON JSON-RPC socket, an OpenRPC schema,
+seq-numbered events, a status model. The only code that follows herdr-core (Apache-2.0) is the
+client for its framed wire format in `herdr_live.rs` (attributed in `NOTICE`). hive5-core does not
 depend on herdr; the **optional, opt-in herdr integration** (§17) shows Hive5 sessions in the
-user's herdr and herdr's agent sessions in Hive5. a noncommercial project is PolyForm Noncommercial: ideas only.
+user's herdr and herdr's agent sessions in Hive5.
 
 This document is normative. The TypeScript mirror of the protocol is
 `packages/hive5-core-client/src/protocol.ts`; the machine-readable schema is
@@ -56,7 +55,7 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
 | OpenRPC schema | `crates/hive5-core/schema/hive5-core.openrpc.json` | core workstream |
 | frame JSON Schema + sample frames | `crates/hive5-core/schema/hive5-core.{schema,samples}.json` (generated) | core workstream |
 | TS client + `FakeCore` | `packages/hive5-core-client` | groundwork (done) |
-| runner protocol v2, pairing, attachments, run tokens (types) | `packages/contracts/src/runners.ts` | groundwork (done) |
+| runner protocol v2, pairing, attachments, run tokens (types) | `packages/contracts/src/runner-*.ts`, `devices.ts` | groundwork (done) |
 | `CoreRunner`, `/ws/runner` v2 hub, pairing API, `/mcp/run` | `apps/server/src/modules/{agents,runners}` | server-runtime workstream |
 | sidecar packaging, Tauri proxy commands, device UI | `apps/desktop`, `apps/web/src/platform`, runners web module | desktop workstream |
 
@@ -1284,7 +1283,7 @@ macOS, rlimits only).
 
 ## 10. Runner mode (device / headless): `/ws/runner` protocol v2
 
-Types: `packages/contracts/src/runners.ts` (`RunnerServerMessage`, `runnerClientMessageSchema`,
+Types: `packages/contracts/src/runner-protocol.ts`, `runner-jobs.ts`, `runner-pairing.ts` (`RunnerServerMessage`, `runnerClientMessageSchema`,
 `RunnerJob` v2 fields, pairing schemas, `RUNNER_PROTOCOL_VERSION = 2`,
 `RUNNER_RESUME_GRACE_MS`). v2 is backward compatible: a v1 runner never sends `protocol`, a v1
 server announces `protocol: 1` (the current hub does until the server workstream implements v2)
@@ -1321,7 +1320,7 @@ repository's working copy).
 {mode: 'proxy', allow, includeDefaults, mcpOrigins}` (the org's allowlist with the project's
 override, and the origin of `job.mcp.url`), which the runner passes as the session's
 `isolation.network` (§9.7); everything else in `isolation` stays the daemon default. What the
-server sends depends on the device (`agents/runner.ts`, `#dispatch`):
+server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`):
 
 | device | explicit restriction (an admin saved it, or a project switched it on) | default restriction (the org never saved its settings, D55) |
 |---|---|---|
@@ -1724,7 +1723,7 @@ for nothing; it never calls the server).
 
 ### 11.2 `CoreRunner` (agents module)
 
-`CoreRunner implements Runner` (`packages/contracts/src/runners.ts`) next to `ServerRunner`:
+`CoreRunner implements Runner` (`packages/contracts/src/runner-jobs.ts`) next to `ServerRunner`:
 
 - `start(job, sink)`: the agents module prepares the run exactly as now (workspace worktree,
   skills materialized into the workspace, system prompt, guidelines, memories), issues a run
@@ -2130,7 +2129,7 @@ How Hive5 uses it (`crates/hive5-core/src/workspace/herdr_live.rs`):
   `LocalSession` (`id = <source>:<workspace>:<pane>`, `source`, `workspace`; herdr adds
   `herdrSession` for older servers), `ImportSnapshot`, `ExportCandidate` and `candidates(sessions,
   opt_out_label)` (alive sessions without `<label>=off`; herdr: `hive.herdr`).
-- **Contracts** (`packages/contracts/src/runners.ts`): `EXTERNAL_WORKSPACE_SOURCES` (`herdr`),
+- **Contracts** (`packages/contracts/src/local-sessions.ts`, `devices.ts`): `EXTERNAL_WORKSPACE_SOURCES` (`herdr`),
   `LocalSession.source` + `workspace` (`herdrSession` deprecated, still sent for herdr),
   `DeviceIntegrationSettings` keyed by tool (`Device.integrations`, `Device.herdr` kept),
   `device.settings {integrations, herdr}`, `local.sessions {source}`; `EXTERNAL_WORKSPACE_FEATURES`

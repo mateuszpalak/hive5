@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { Id, IsoDate, ProviderLimits } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { ProviderLimits } from './providers.ts';
 
 export type LimitVisibility = 'nobody' | 'selected' | 'org';
 

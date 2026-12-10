@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch } from 'react';
+import { useEffect, useRef, type Dispatch, type ReactNode } from 'react';
 import { Circle, CircleCheck } from 'lucide-react';
 import type { RunnerInstallCommandResponse } from '@hive/contracts';
 import { commandErrorMessage, platform, vpsErrorCode } from '@/shell';
@@ -168,6 +168,72 @@ export function ProblemBox({ problem }: { problem: Problem }) {
       {problem.code === 'installerUnavailable' ? <p className="text-muted">{t('problem.unavailable')}</p> : problem.code !== 'cancelled' && <p className="text-muted">{t('problem.fallback')}</p>}
     </div>
   );
+}
+
+export function StatusLine({ text }: { text: string }) {
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted" role="status">
+      <Spinner className="size-4" />
+      {text}
+    </p>
+  );
+}
+
+export interface SshStepOptions {
+  dispatch: Dispatch<AddVpsEvent>;
+  cancelInstall: () => void;
+  canRetry: boolean;
+  size?: 'sm';
+  retryIcon?: ReactNode;
+  commandMintingText?: string;
+}
+
+export function sshStepView(state: AddVpsState, { dispatch, cancelInstall, canRetry, size, retryIcon, commandMintingText }: SshStepOptions): { body: ReactNode; actions: ReactNode } | null {
+  const back = (
+    <Button size={size} variant="ghost" onClick={() => dispatch({ type: 'back' })}>
+      {t('back')}
+    </Button>
+  );
+  switch (state.kind) {
+    case 'probing':
+      return { body: <StatusLine text={t(state.afterTrust ? 'probe.login' : 'probe.scanning', { host: state.host })} />, actions: null };
+    case 'trusting':
+      return { body: <StatusLine text={t('key.trusting')} />, actions: null };
+    case 'minting':
+      return { body: <StatusLine text={state.host === null && commandMintingText ? commandMintingText : t('mint.working')} />, actions: null };
+    case 'confirmKey':
+      return { body: <HostKeyChoice state={state} dispatch={dispatch} />, actions: back };
+    case 'installing':
+      return {
+        body: <InstallProgress state={state} />,
+        actions: (
+          <Button size={size} variant="outline" loading={state.cancelling} onClick={cancelInstall}>
+            {t('install.cancel')}
+          </Button>
+        ),
+      };
+    case 'problem': {
+      const host = state.host;
+      return {
+        body: <ProblemBox problem={state.problem} />,
+        actions: (
+          <>
+            {back}
+            {host && canRetry && (
+              <Button size={size} variant="outline" icon={retryIcon} onClick={() => dispatch({ type: 'connect', host })}>
+                {t('retry')}
+              </Button>
+            )}
+            <Button size={size} variant="primary" onClick={() => dispatch({ type: 'wantCommand' })}>
+              {t('problem.showCommand')}
+            </Button>
+          </>
+        ),
+      };
+    }
+    default:
+      return null;
+  }
 }
 
 export function sshHostFromServerUrl(serverUrl: string | null | undefined): string {

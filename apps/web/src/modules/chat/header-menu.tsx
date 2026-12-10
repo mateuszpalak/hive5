@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
 import { Forward, Info, LogOut, Search, Users } from 'lucide-react';
+import { useMediaQuery } from '@/shell';
 import type { MenuItem } from '@/ui';
 import { chatViewMessages } from './view.messages';
 
@@ -7,17 +7,8 @@ const { t } = chatViewMessages;
 
 const PHONE_QUERY = '(max-width: 639.98px)';
 
-function subscribe(onChange: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
-  const mq = window.matchMedia(PHONE_QUERY);
-  mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
-}
-
-const phoneNow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches;
-
 export function usePhoneWidth(): boolean {
-  return useSyncExternalStore(subscribe, phoneNow, () => false);
+  return useMediaQuery(PHONE_QUERY);
 }
 
 export interface HeaderMenuOptions {
