@@ -35,7 +35,7 @@ vi.mock('@/shell', async () => ({
       ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ slug, icon }: { slug: string; icon: string | null }) => <span data-testid="catalog-icon">{`${slug}:${icon}`}</span> }]
       : [],
   api: {
-    get: async (url: string, opts?: { query?: { deviceId?: string } }) => {
+    get: async (url: string, _schema?: unknown, opts?: { query?: { deviceId?: string } }) => {
       if (url === '/api/agents/providers') return { providers };
       const status = /\/providers\/([^/]+)\/status$/.exec(url)?.[1];
       if (status) return { status: statuses[status] ?? { provider: status, connected: false, checkedAt: '' } };
