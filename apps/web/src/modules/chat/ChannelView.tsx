@@ -30,7 +30,7 @@ import { showChatProfile } from './profile-panel';
 import { CreateTaskDialog } from './dialogs/CreateTaskDialog';
 import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
 import { SearchDialog } from './dialogs/SearchDialog';
-import { channelTitle, dmPeer, groupMembers, isDirect } from './format';
+import { agentsAnswerIn, channelTitle, dmPeer, groupMembers, isDirect } from './format';
 import { useChannelDetails, useChannels, useChannelSummary, useConversations, useDirectory, useLookup, useMessages } from './hooks';
 import { activeChannel, activeConversation, lastChannel, lastTab, rememberChannel, rememberTab, useAgentBatching } from './store';
 import { afterDaysLabel } from './ttl';
@@ -423,20 +423,22 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const placeholder = direct ? t('composer.placeholderDm', { name: title }) : t('composer.placeholderChannel', { channel: channel.name });
   const tabArchived = Boolean(currentTab?.archivedAt);
   const tabImport = currentTab?.import ?? null;
-  // D82, D83: the agent controls around the composer, where agents answer (channels, a DM with an agent)
-  const agentTools =
-    !direct || agentPeer
-      ? {
-          channelId: channel.id,
-          channelName: channel.name,
-          composerKey: composerTargetKey({ channelId, conversationId }),
-          direct,
-          agentId: agentPeer?.id ?? null,
-          canWrite: canWrite && isMember,
-          archived: Boolean(channel.archivedAt),
-          projectId: channel.projectId,
-        }
-      : null;
+  // D82, PLQ-627: the agent controls in the composer bar wherever agents answer: a channel, a DM with an
+  // agent, a group DM with an agent in it. A conversation of people only keeps the bar without them.
+  const agentTools = agentsAnswerIn(channel)
+    ? {
+        channelId: channel.id,
+        channelName: channel.name,
+        composerKey: composerTargetKey({ channelId, conversationId }),
+        direct,
+        agentId: agentPeer?.id ?? null,
+        canWrite: canWrite && isMember,
+        archived: Boolean(channel.archivedAt),
+        projectId: channel.projectId,
+        // a continued Claude Code tab runs where it lives (PLQ-436): no device or repository choice
+        continuedSession: Boolean(tabImport?.continuedAt),
+      }
+    : null;
   const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;
   const canAttach = canWrite && isMember && !channel.archivedAt;
   const people = (channel.members ?? []).filter((m) => m.kind === 'user');
@@ -730,11 +732,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
                   autoFocus={!search.thread && isWide()}
                   commands={commands}
                   stop={stop}
-                  // D82: "Plan", the autonomy level and the model sit in the composer bar where agents answer
-                  // (channels, a DM with an agent); a DM between people keeps the plain field
+                  // D82, PLQ-627: "Plan", where the agents work, the autonomy level and the model sit in the
+                  // composer bar where agents answer; a conversation of people only has the bar without them
                   tools={agentTools ? <ModuleSlot name="chat.composer.tools" props={agentTools} /> : undefined}
-                  // D83: where the agents work, above the field (not for a continued Claude Code tab: it runs where it lives)
-                  context={agentTools && !tabImport?.continuedAt ? <ModuleSlot name="chat.composer.context" props={agentTools} /> : undefined}
                 />
               </>
             )}

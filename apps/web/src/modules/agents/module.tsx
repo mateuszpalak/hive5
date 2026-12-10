@@ -18,7 +18,6 @@ import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { AgentProfileSlot } from './AgentProfileSlot';
 import { PermissionRulesPanel } from './permission-rules';
-import { ComposerContextRow } from './composer-context';
 import { ComposerAgentTools } from './composer-tools';
 import { ChannelPlanFirstOption, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
 import { ProjectAutonomySlot } from './autonomy';
@@ -233,10 +232,9 @@ export default defineWebModule({
     'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
     // PLQ-463: the agent page's "Agent profile" block where a name opens a profile in place (the chat's profile dialog, D61)
     'profile.agent': [{ id: 'agents.profile', order: 10, component: AgentProfileSlot }],
-    // D82: "Plan" for the next message, the autonomy level of the conversation (PLQ-430) and the model, in the composer bar
+    // D82, PLQ-627: "Plan" for the next message, where the agents work (repository, my device), the autonomy level
+    // of the conversation (PLQ-430) and the model, in the composer bar
     'chat.composer.tools': [{ id: 'agents.composer', order: 10, component: ComposerAgentTools }],
-    // D83: where the agents work (project, repository, my device), above the field
-    'chat.composer.context': [{ id: 'agents.composer-context', order: 10, component: ComposerContextRow }],
     // D82: the channel's "Always plan first" default (PLQ-433), in its settings dialog
     'channel.options': [{ id: 'agents.plan-first', order: 10, component: ChannelPlanFirstOption }],
     // PLQ-602: the project's network override and stop rules, read only (edited in their Settings tabs)

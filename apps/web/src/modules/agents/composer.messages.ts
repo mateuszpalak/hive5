@@ -1,6 +1,6 @@
 import { defineMessages } from '@/shell';
 
-/** D82, D83: the agent controls around a conversation's composer and the channel's "Always plan first". */
+/** D82, D83, PLQ-627: the agent controls in a conversation's composer and the channel's "Always plan first". */
 export const composerMessages = defineMessages(
   'agents.composer',
   {
@@ -14,7 +14,6 @@ export const composerMessages = defineMessages(
     model: 'Model of {name}: {model}. Opens the agent.',
     channelPlan: 'Always plan first',
     channelPlanHelp: 'Agents mentioned in this channel prepare a plan and wait for approval before they change anything. Without it, "Plan" in the message field asks for one message.',
-    projectTitle: 'Project of this conversation: {name}',
     repoTitle: 'Repository the agents work in (kept for this conversation)',
     repoAuto: 'Automatic',
     repoAutoHint: 'By the task and the project',
@@ -37,7 +36,6 @@ export const composerMessages = defineMessages(
     model: 'Model agenta {name}: {model}. Otwiera agenta.',
     channelPlan: 'Zawsze najpierw plan',
     channelPlanHelp: 'Agenty wołane na tym kanale przygotowują plan i czekają na akceptację, zanim cokolwiek zmienią. Bez tego „Plan” w polu wiadomości prosi o plan dla jednej wiadomości.',
-    projectTitle: 'Projekt tej rozmowy: {name}',
     repoTitle: 'Repozytorium, w którym pracują agenty (zapamiętane dla tej rozmowy)',
     repoAuto: 'Automatycznie',
     repoAutoHint: 'Według zadania i projektu',

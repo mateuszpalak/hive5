@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setLocalePreference } from '@/lib/i18n';
-import { badgeTotal, buildRows, firstUnreadId, groupByDay, channelTitle, dayLabel, groupMembers, makeLookup, replyLabel, snippetParts } from './format';
+import { agentsAnswerIn, badgeTotal, buildRows, firstUnreadId, groupByDay, channelTitle, dayLabel, groupMembers, makeLookup, replyLabel, snippetParts } from './format';
 import type { ChannelSummary, ChatMessage } from './types';
 
 const ME = 'me';
@@ -160,5 +160,19 @@ describe('helpers', () => {
       { text: 'plan', mark: true },
       { text: ' <b>x</b>', mark: false },
     ]);
+  });
+});
+
+describe('agentsAnswerIn (PLQ-627)', () => {
+  const user = (id: string) => ({ kind: 'user' as const, id });
+  const agent = (id: string) => ({ kind: 'agent' as const, id });
+  it('a channel, a DM with an agent and a group DM with an agent get the agent controls; people only do not', () => {
+    expect(agentsAnswerIn({ kind: 'public', members: [] })).toBe(true);
+    expect(agentsAnswerIn({ kind: 'private' })).toBe(true);
+    expect(agentsAnswerIn({ kind: 'dm', members: [user('me'), agent('a1')] })).toBe(true);
+    expect(agentsAnswerIn({ kind: 'group_dm', members: [user('me'), user('bob'), agent('a1')] })).toBe(true);
+    expect(agentsAnswerIn({ kind: 'dm', members: [user('me'), user('bob')] })).toBe(false);
+    expect(agentsAnswerIn({ kind: 'group_dm', members: [user('me'), user('bob'), user('eve')] })).toBe(false);
+    expect(agentsAnswerIn({ kind: 'dm' })).toBe(false);
   });
 });

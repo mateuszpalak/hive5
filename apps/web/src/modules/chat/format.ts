@@ -53,6 +53,15 @@ export function channelTitle(c: ChannelSummary, me: Id, lookup: NameLookup): str
   return others.map((m) => (m.kind === 'user' ? lookup.userName(m.id) : lookup.agentName(m.id))).join(', ');
 }
 
+/**
+ * PLQ-627: agents answer here, so the composer bar carries the agent controls: a channel, a DM with an
+ * agent, a group DM with an agent in it. A conversation of people only keeps the bar without them
+ * (the owner, PLQ-627); an agent mentioned there answers as a guest for one message (D14).
+ */
+export function agentsAnswerIn(c: Pick<ChannelSummary, 'kind' | 'members'>): boolean {
+  return !isDirect(c) || (c.members ?? []).some((m) => m.kind === 'agent');
+}
+
 /** The other participant of a 1:1 DM (for avatar/presence). */
 export function dmPeer(c: ChannelSummary, me: Id): { kind: 'user' | 'agent'; id: Id } | null {
   if (c.kind !== 'dm') return null;

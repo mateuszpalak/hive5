@@ -2455,6 +2455,7 @@ follows in code and product), **links**.
   `channel.options` slot (it comes back with this one item). `docs/DESIGN.md` ("Chat appearance":
   Header, Composer) and `docs/ARCHITECTURE.md` (slots) say so.
 - **Links:** D70, D78, D61, PLQ-433, PLQ-430.
+- Partly superseded by D87 (a DM between people gets the same bar).
 
 <a id="d83"></a>
 ## D83 (2026-12-08) The composer's context row: the project, a repository and one of my devices, per conversation
@@ -2484,6 +2485,7 @@ follows in code and product), **links**.
   `docs/DESIGN.md` ("Composer") and `docs/ARCHITECTURE.md` (slots) say so. Changing the model per
   message stays out (D82).
 - **Links:** D82, D60, D65, D36, PLQ-436.
+- Partly superseded by D87 (no row above the field; the repository and device are chips in the bar).
 
 <a id="d84"></a>
 ## D84 (2026-12-08) The agent page's "Start a run" field looks like the chat composer
@@ -2502,6 +2504,7 @@ follows in code and product), **links**.
 - **Consequences:** `RunAutonomySelect` is replaced by `RunAutonomyChip`; `WhereRow` and
   `BarToggle` are shared by the chat composer and the agent page. No server change.
 - **Links:** D82, D83, D63, D69.
+- Partly superseded by D87 (no where row above the field; the chips sit in the bar).
 
 <a id="d85"></a>
 ## D85 (2026-12-09) Different Claude accounts on one person's devices are normal; limits belong to the account
@@ -2577,6 +2580,35 @@ follows in code and product), **links**.
   Tailscale from the Marketplace (PLQ-637). Public routes outside `/api/<id>` (A2A cards,
   webhooks) check the switch in their module's own PR.
 - **Links:** PLQ-624, PLQ-636, PLQ-637, D4, D24, D46, D51, D54, D60, D74, D76.
+
+<a id="d87"></a>
+## D87 (2026-12-10) One composer everywhere; no row above the field
+
+- **Context:** PLQ-627, the owner (2026-12-10): the field in a DM with a person, a DM with an agent,
+  a channel, a group DM with people and agents, and on the agent page each looked a bit different and
+  had different options ("I want it the same everywhere, i.e. all functions, unless it is a private
+  conversation with only another human"), and "above the input there is information about the
+  project: we do not need that information here".
+- **Decision:**
+  - **One frame.** Every conversation's composer and the agent page's start field are the same
+    rounded field over a bar (`ComposerFrame` in `ui/ComposerField.tsx`): "+", the controls, Send.
+    A thread reply and an edited message keep the one-row field.
+  - **One set of controls where agents answer:** a channel, a DM with an agent and a **group DM with
+    an agent in it** (before: no controls) get "Plan", the repository and device chips, the autonomy
+    chip and (with a DM agent) the model. A conversation of **people only** (a DM or group DM without
+    an agent) has the same bar with "+" and Send only.
+  - **No row above the field.** The project line is gone. The repository and my device (with the
+    Claude account it pays from, D85) are chips in the bar; the choice, its storage and what the
+    server checks are unchanged (D83, D60 c1, D65). A continued Claude Code tab shows no chips.
+    The slot `chat.composer.context` is removed.
+  - **The agent page** uses the same chips and the round send button for "Run". Choices still belong
+    to the one run (D84). Needs the owner's confirmation: it keeps Ctrl/⌘+Enter to start (Enter adds
+    a line), so a stray Enter does not start a paid run; it has no "+" (a run start takes no files),
+    no @mentions and no "/" menu (one agent, no conversation).
+- **Consequences:** supersedes D82's "a DM between people keeps the plain field", D83's row above the
+  field and D84's where row. `docs/DESIGN.md` ("Composer") and `docs/ARCHITECTURE.md` (slots) say so.
+  The run page's "Add an instruction" field keeps the one-row frame for now.
+- **Links:** PLQ-627, D82, D83, D84, D85, D60, D65.
 
 <a id="d88"></a>
 ## D88 (2026-12-10) A conversation with an agent can be deleted, only by the person alone in it
