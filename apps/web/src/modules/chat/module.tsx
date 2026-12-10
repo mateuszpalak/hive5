@@ -13,6 +13,7 @@ import { ChatDialogs } from './dialogs/ChatDialogs';
 import { ChatNoticeActions, ChatNoticeAvatar, ChoiceDecisionSlot, ChoiceNoticeWatcher } from './notice';
 import { DecisionTokensCard } from './decisions/DecisionTokensCard';
 import { useChatBadge } from './hooks';
+import { chatApi } from './api';
 import { ActivityHeartbeat, ChatShortcuts, chatPaletteSources, useChatChannels, useChatDirectory } from './palette';
 import { ChannelsSection, DirectMessagesSection, PeopleSection, PinnedAgentsBlock, UnreadSection, useChatSidebarCounts } from './Sidebar';
 
@@ -39,7 +40,7 @@ const validateChatSearch = (search: Record<string, unknown>): { c?: string; thre
 export default defineWebModule({
   id: 'chat',
   paletteSources: chatPaletteSources,
-  provides: { useChatChannels, useChatDirectory },
+  provides: { useChatChannels, useChatDirectory, startDm: chatApi.openDm },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/chat', component: ChatIndexPage }),
     createRoute({ getParentRoute: () => parent, path: '/chat/reminders', component: RemindersPage }),

@@ -1,3 +1,4 @@
+import { projectResponseSchema } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore } from 'lucide-react';
@@ -64,7 +65,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
   useEffect(() => setDraft(project ? draftOf(project) : null), [project]);
 
   const save = useMutation({
-    mutationFn: (body: UpdateProjectBody) => api.patch<{ project: Project }>(`/api/projects/${project!.id}`, body),
+    mutationFn: (body: UpdateProjectBody) => api.patch(`/api/projects/${project!.id}`, body, projectResponseSchema),
     onSuccess: ({ project: p }, body) => {
       void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
       toast.success(body.archived === true ? t('edit.archived', { name: p.name }) : body.archived === false ? t('edit.restored', { name: p.name }) : t('edit.saved'));

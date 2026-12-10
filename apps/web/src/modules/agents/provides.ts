@@ -1,6 +1,8 @@
-import { agentsResponseSchema, providersResponseSchema, providerStatusResponseSchema } from '@hive/contracts';
-import { api, type ModuleProvides, type OnboardingFactContext, type OnboardingFactSources } from '@/shell';
-import { useAgents, useProviderStatus } from './api';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { agentDetailResponseSchema, agentsResponseSchema, providersResponseSchema, providerStatusResponseSchema, type Id } from '@hive/contracts';
+import { api, useSession, type ModuleProvides, type OnboardingFactContext, type OnboardingFactSources } from '@/shell';
+import { agentKeys, useAgents, useProviderStatus } from './api';
 import { ServerSandboxWarning, useServerAgents } from './ServerSandbox';
 import { openNewAgent, teamTemplate } from './team-templates';
 
@@ -19,7 +21,33 @@ function agentTeamTemplate(id: string): { id: string; name: string } | null {
   return team ? { id: team.id, name: team.name } : null;
 }
 
+function useAgentProfile(agentId: Id | null | undefined) {
+  return useQuery({
+    queryKey: agentKeys.detail(agentId ?? ''),
+    enabled: Boolean(agentId),
+    retry: false,
+    queryFn: () => api.get(`/api/agents/${agentId}`, agentDetailResponseSchema),
+  });
+}
+
+function useOrgAgents() {
+  return useAgents();
+}
+
+function useProviderNames(): Record<string, string> {
+  const { org } = useSession();
+  const q = useQuery({
+    queryKey: agentKeys.providerNames(org.id),
+    queryFn: async () => (await api.get('/api/agents/providers', providersResponseSchema)).providers,
+    staleTime: 5 * 60_000,
+  });
+  return useMemo(() => Object.fromEntries((q.data ?? []).map((p) => [p.id, p.name])), [q.data]);
+}
+
 export const agentsProvides: Partial<ModuleProvides> = {
+  useAgentProfile,
+  useOrgAgents,
+  useProviderNames,
   useServerAgents,
   ServerSandboxWarning,
   useAgentList,

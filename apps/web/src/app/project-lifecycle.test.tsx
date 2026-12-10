@@ -86,7 +86,7 @@ describe('PLQ-631 (D89): archive and delete a project', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Archive project “Online shop”?' });
     expect(dialog.textContent).toContain('Settings > Projects > Archived');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
-    await waitFor(() => expect(h.patch).toHaveBeenCalledWith('/api/projects/p1', { archived: true }));
+    await waitFor(() => expect(h.patch).toHaveBeenCalledWith('/api/projects/p1', { archived: true }, expect.anything()));
   });
 
   it('members get no "Archive" in the project picker, nor without a current project', () => {
@@ -107,7 +107,7 @@ describe('PLQ-631 (D89): archive and delete a project', () => {
     const row = (await screen.findByText('Old site')).closest('li') ?? document.body;
     expect(screen.queryByText('Online shop')).toBeNull();
     fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Restore' }));
-    await waitFor(() => expect(h.patch).toHaveBeenCalledWith('/api/projects/p2', { archived: false }));
+    await waitFor(() => expect(h.patch).toHaveBeenCalledWith('/api/projects/p2', { archived: false }, expect.anything()));
   });
 
   it('shows nothing while no project is archived', async () => {

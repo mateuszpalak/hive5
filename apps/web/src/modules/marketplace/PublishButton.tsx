@@ -1,28 +1,17 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Store } from 'lucide-react';
-import { findOrgItem, publishToOrgMarketplace, type PublishPayload, type VersionBump } from '@/lib/publish';
+import type { PublishButtonProps, PublishPayload, VersionBump } from '@/shell';
 import { Button, Dialog, Field, Select, Spinner, Textarea, toast } from '@/ui';
-import { shellMessages } from './messages';
+import { findOrgItem, publishToOrgMarketplace } from './publish';
+import { publishMessages } from './publish.messages';
 
-export function PublishButton({
-  kind,
-  slug,
-  name,
-  build,
-  disabledReason,
-}: {
-  kind: PublishPayload['kind'];
-  slug: string;
-  name: string;
-  build: () => Promise<PublishPayload> | PublishPayload;
-  disabledReason?: string;
-}) {
+export function PublishButton({ kind, slug, name, build, disabledReason }: PublishButtonProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" variant="outline" icon={<Store className="size-4" />} onClick={() => setOpen(true)} disabled={Boolean(disabledReason)} title={disabledReason}>
-        <span className="hidden sm:inline">{shellMessages.t('publish.button')}</span>
+        <span className="hidden sm:inline">{publishMessages.t('button')}</span>
       </Button>
       {open && <PublishDialog kind={kind} slug={slug} name={name} build={build} onClose={() => setOpen(false)} />}
     </>
@@ -30,7 +19,7 @@ export function PublishButton({
 }
 
 function PublishDialog({ kind, slug, name, build, onClose }: { kind: PublishPayload['kind']; slug: string; name: string; build: () => Promise<PublishPayload> | PublishPayload; onClose: () => void }) {
-  const { t } = shellMessages.useT();
+  const { t } = publishMessages.useT();
   const qc = useQueryClient();
   const existing = useQuery({ queryKey: ['marketplace', 'org-item', kind, slug], queryFn: () => findOrgItem(kind, slug) });
   const [bump, setBump] = useState<VersionBump>('patch');
@@ -43,11 +32,11 @@ function PublishDialog({ kind, slug, name, build, onClose }: { kind: PublishPayl
     try {
       const payload = await build();
       const res = await publishToOrgMarketplace(payload, { bump, notes });
-      toast.success(t('publish.done', { name, version: res.version }), { description: t('publish.doneBody') });
+      toast.success(t('done', { name, version: res.version }), { description: t('doneBody') });
       void qc.invalidateQueries({ queryKey: ['marketplace'] });
       onClose();
     } catch (err) {
-      toast.error(t('publish.failed'), { description: (err as Error).message });
+      toast.error(t('failed'), { description: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -57,15 +46,15 @@ function PublishDialog({ kind, slug, name, build, onClose }: { kind: PublishPayl
     <Dialog
       open
       onClose={onClose}
-      title={t('publish.title')}
-      description={t('publish.description', { name, slug })}
+      title={t('title')}
+      description={t('description', { name, slug })}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             {t('cancel')}
           </Button>
           <Button variant="primary" loading={busy} disabled={existing.isLoading} onClick={() => void publish()}>
-            {t('publish.button')}
+            {t('button')}
           </Button>
         </>
       }
@@ -75,19 +64,19 @@ function PublishDialog({ kind, slug, name, build, onClose }: { kind: PublishPayl
       ) : (
         <div className="space-y-4">
           {current ? (
-            <Field label={t('publish.version')} help={t('publish.lastVersion', { version: current })}>
+            <Field label={t('version')} help={t('lastVersion', { version: current })}>
               {(p) => (
                 <Select {...p} value={bump} onChange={(e) => setBump(e.target.value as VersionBump)}>
-                  <option value="patch">{t('publish.patch')}</option>
-                  <option value="minor">{t('publish.minor')}</option>
-                  <option value="major">{t('publish.major')}</option>
+                  <option value="patch">{t('patch')}</option>
+                  <option value="minor">{t('minor')}</option>
+                  <option value="major">{t('major')}</option>
                 </Select>
               )}
             </Field>
           ) : (
-            <p className="text-sm text-muted">{t('publish.first')}</p>
+            <p className="text-sm text-muted">{t('first')}</p>
           )}
-          <Field label={t('publish.changes')}>{(p) => <Textarea {...p} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('publish.changesPlaceholder')} />}</Field>
+          <Field label={t('changes')}>{(p) => <Textarea {...p} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('changesPlaceholder')} />}</Field>
         </div>
       )}
     </Dialog>

@@ -1,6 +1,6 @@
+import { projectResponseSchema } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Project } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { Button, Dialog, Field, Input, Textarea, toast } from '@/ui';
@@ -14,7 +14,7 @@ export function CreateProjectDialog({ open, onClose }: { open: boolean; onClose:
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const create = useMutation({
-    mutationFn: () => api.post<{ project: Project }>('/api/projects', { name, description }),
+    mutationFn: () => api.post('/api/projects', { name, description }, projectResponseSchema),
     onSuccess: ({ project }) => {
       void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
       setProject(project.id);
