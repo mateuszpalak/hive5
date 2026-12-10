@@ -12,12 +12,20 @@ import {
   authConfigResponseSchema,
   chatChannelsResponseSchema,
   chatMessagesPageSchema,
+  conversationResponseSchema,
+  dashboardDataSchema,
+  dashboardUsageResponseSchema,
   devicesResponseSchema,
   deviceResponseSchema,
   handoffsResponseSchema,
   hostRunnerInfoSchema,
+  inboxCountResponseSchema,
+  inboxReadAllResponseSchema,
+  inboxResponseSchema,
   localSessionsResponseSchema,
   meResponseSchema,
+  openedConversationResponseSchema,
+  openedDmResponseSchema,
   orgMembersResponseSchema,
   pairingInfoResponseSchema,
   pairingPollResponseSchema,
@@ -26,8 +34,10 @@ import {
   projectReposResponseSchema,
   projectsResponseSchema,
   registerDeviceResponseSchema,
+  remindersWidgetResponseSchema,
   runnerInstallCommandResponseSchema,
   runnerPairingTokensResponseSchema,
+  sentMessageResponseSchema,
   serverHealthSchema,
   tailscaleStatusSchema,
   teamLimitsResponseSchema,
@@ -60,7 +70,7 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
   ala = await t.login('ala@contracts.test', 'Ala');
 });
 
@@ -132,5 +142,25 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(projectReposResponseSchema, await get('/api/repos'));
     const orgId = meResponseSchema.parse(await get('/api/me')).orgs[0]!.id;
     expectContract(orgMembersResponseSchema, await get(`/api/orgs/${orgId}/members`));
+  });
+  it('dashboard, inbox and asking an agent from the dashboard', async () => {
+    const created = await send('POST', '/api/agents', { name: 'Pulpit', permissions: 'ask_first' });
+    const agentId = agentResponseSchema.parse(created).agent.id;
+    const dm = await send('POST', '/api/chat/dms', { members: [{ kind: 'agent', id: agentId }] });
+    expectContract(openedDmResponseSchema, dm);
+    const channelId = openedDmResponseSchema.parse(dm).channel.id;
+    const conversation = await send('POST', `/api/chat/channels/${channelId}/conversations`, {});
+    expectContract(openedConversationResponseSchema, conversation);
+    const conversationId = openedConversationResponseSchema.parse(conversation).conversation.id;
+    expectContract(sentMessageResponseSchema, await send('POST', `/api/chat/channels/${channelId}/messages`, { body: 'Hi', conversationId }));
+    await t.bus.idle();
+    await send('PUT', '/api/me/features/inbox', { enabled: true });
+    expectContract(dashboardDataSchema, await get('/api/dashboard'));
+    expectContract(inboxResponseSchema, await get('/api/dashboard/inbox?filter=all&limit=50'));
+    expectContract(inboxCountResponseSchema, await get('/api/dashboard/inbox/count'));
+    expectContract(conversationResponseSchema, await get(`/api/dashboard/inbox/conversation?channelId=${channelId}`));
+    expectContract(inboxReadAllResponseSchema, await send('POST', '/api/dashboard/inbox/read-all', { filter: 'all' }));
+    expectContract(remindersWidgetResponseSchema, await get('/api/dashboard/reminders'));
+    expectContract(dashboardUsageResponseSchema, await get('/api/dashboard/usage?tzOffset=-60'));
   });
 });

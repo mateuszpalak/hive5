@@ -105,3 +105,4 @@ export * from './stored-runs.ts';
 export * from './schemas/org.ts';
 export * from './schemas/runners.ts';
 export * from './schemas/runner-integrations.ts';
+export * from './schemas/dashboard.ts';
