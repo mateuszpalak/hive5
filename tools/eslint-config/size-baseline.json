@@ -220,7 +220,7 @@
   },
   "apps/server/src/modules/tasks/routes.ts": {
     "functions": {
-      "registerRoutes": 268
+      "registerRoutes": 266
     }
   },
   "apps/server/src/modules/tasks/service.ts": {
