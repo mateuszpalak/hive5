@@ -1,22 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { GitPullRequest, ShieldCheck } from 'lucide-react';
-import type { Id } from '@hive/contracts';
+import { workflowTaskGateCardsResponseSchema, type Id } from '@hive/contracts';
 import { api, useSession, useWsEvent, type TaskSlotProps } from '@/shell';
 import { GateRulesCard } from './GateRulesCard';
-import type { GateCard } from './types';
 import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
 
-export interface TaskGateCard {
-  runId: Id;
-  nodeId: string;
-  title: string;
-  workflowName: string;
-  card: GateCard;
-  pullRequest?: { repo: string; number: number };
-}
+export type { WorkflowTaskGateCard as TaskGateCard } from '@hive/contracts';
 
 export function useTaskGateCards(taskId: Id) {
   const { org } = useSession();
@@ -28,7 +20,7 @@ export function useTaskGateCards(taskId: Id) {
   useWsEvent('workflow.approval.decided', refresh);
   return useQuery({
     queryKey,
-    queryFn: () => api.get<{ gates: TaskGateCard[] }>(`/api/workflows/gates?taskId=${encodeURIComponent(taskId)}`).then((r) => r.gates),
+    queryFn: () => api.get(`/api/workflows/gates?taskId=${encodeURIComponent(taskId)}`, workflowTaskGateCardsResponseSchema).then((r) => r.gates),
     staleTime: 15_000,
   });
 }
