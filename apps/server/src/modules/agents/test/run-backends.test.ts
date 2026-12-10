@@ -153,7 +153,7 @@ describe('sdk backend (built-in runtime on the server)', () => {
     const runId = await c.start(agent.id, ola.token, 'approve');
     const blocked = await waitUntil(async () => {
       const r = await c.runOf(runId, ola.token);
-      return r.run.status === 'blocked' && r.approvals.length ? r : null;
+      return r.run.status === 'blocked' && r.approvals.length && shape(r.events).at(-1) === 'status:blocked' ? r : null;
     });
     expect(shape(blocked.events)).toEqual(['status:running', 'thinking', 'approval_request', 'status:blocked']);
     expect(blocked.approvals).toEqual([
@@ -325,7 +325,7 @@ describe('core backend (Hive5 Core on the server, FakeCore)', () => {
     const runId = await c.start(agent.id, ola.token, 'Tests');
     const blocked = await waitUntil(async () => {
       const r = await c.runOf(runId, ola.token);
-      return r.run.status === 'blocked' && r.approvals.length ? r : null;
+      return r.run.status === 'blocked' && r.approvals.length && shape(r.events).at(-1) === 'status:blocked' ? r : null;
     });
     expect(shape(blocked.events)).toEqual(['status:running', 'thinking', 'approval_request', 'status:blocked']);
     expect(blocked.approvals).toEqual([
@@ -437,7 +437,7 @@ describe('device backend (run on the payer device)', () => {
     device.send({ t: 'run.approval.request', runId, seq: 3, requestId: 'req-1', tool: 'Bash', input: { command: 'npm test' }, title: 'Run command: npm test' });
     const blocked = await waitUntil(async () => {
       const r = await c.runOf(runId, ola.token);
-      return r.run.status === 'blocked' && r.approvals.length ? r : null;
+      return r.run.status === 'blocked' && r.approvals.length && shape(r.events).at(-1) === 'status:blocked' ? r : null;
     });
     expect(shape(blocked.events)).toEqual(['thinking', 'status:running', 'thinking', 'message', 'approval_request', 'status:blocked']);
     expect(blocked.approvals).toEqual([
@@ -531,7 +531,7 @@ describe('device backend (run on the payer device)', () => {
     const runId = await c.start(agent.id, ola.token, 'Later');
     const waiting = await waitUntil(async () => {
       const r = await c.runOf(runId, ola.token);
-      return r.run.status === 'waiting_for_runner' ? r : null;
+      return r.run.status === 'waiting_for_runner' && shape(r.events).at(-1) === 'thinking' ? r : null;
     });
     expect(shape(waiting.events)).toEqual(['status:waiting_for_runner', 'thinking']);
     expect(thoughts(waiting.events)).toEqual(['The device is offline; the run starts when it is back online. It waits up to 30 minutes; meanwhile you can hand it off ("Hand off…").']);
