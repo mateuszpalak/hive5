@@ -8,7 +8,7 @@ import { registerDecisionRoutes } from './decision-routes.ts';
 import { DecisionTokens } from './decision-tokens.ts';
 import { ChatChoices } from './choices.ts';
 import { registerRoutes } from './routes.ts';
-import { Chat } from './service.ts';
+import { createChat } from './service.ts';
 import './types.ts';
 import { registerV3Routes } from './v3-routes.ts';
 
@@ -19,7 +19,7 @@ const REMINDER_TICK_MS = 20_000;
 const TTL_SWEEP_MS = 10 * 60_000;
 
 export async function register(ctx: ModuleContext): Promise<void> {
-  const chat = new Chat(ctx);
+  const chat = createChat(ctx);
   const runner = new AgentRunner(ctx, chat);
   const actions = new ChatActions(ctx, chat);
   const choices = new ChatChoices(ctx, chat);
