@@ -1,4 +1,5 @@
 import semver from 'semver';
+import type { PlanAction } from '@hive/contracts';
 import { dependenciesOf, type CatalogIndex, type CatalogVersion } from './catalog.ts';
 import { renderServerMessage, sm, type ServerMessage } from '../../sdk.ts';
 import { itemKey, type CatalogKind } from './kinds.ts';
@@ -7,8 +8,6 @@ export interface InstalledRef {
   version: string;
   explicit: boolean;
 }
-
-export type PlanAction = 'install' | 'update' | 'keep';
 
 export interface PlanStep {
   kind: CatalogKind;

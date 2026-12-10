@@ -2,6 +2,7 @@ import type {
   Actor,
   DecideAndReportSettings,
   GateRuleSet,
+  GateRulesRow,
   Id,
   JsonObject,
   RunProvenance,
@@ -653,14 +654,6 @@ export async function listPendingCiApprovals(db: Queryable, limit = 200): Promis
     SELECT id, run_id, step_id FROM workflow_approvals
     WHERE status = 'pending' AND card IS NOT NULL AND card -> 'requirements' @> '[{"kind":"ci_check"}]'::jsonb
     ORDER BY created_at LIMIT ${limit}`;
-}
-
-export interface GateRulesRow {
-  orgId: Id;
-  projectId: Id | null;
-  rules: GateRuleSet;
-  updatedBy: Id | null;
-  updatedAt: string;
 }
 
 export async function listGateRules(db: Queryable, orgId: Id): Promise<GateRulesRow[]> {

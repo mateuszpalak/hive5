@@ -12,7 +12,7 @@ import {
   type TailscaleStatus,
 } from '@hive/contracts';
 import { HttpError, sm, type ModuleContext, type Queryable } from '../../sdk.ts';
-import { TokenBox } from './pairing.ts';
+import { tokenBox } from './pairing.ts';
 import { scopesAllowAuthKeys, TailscaleApiError, TailscaleClient, tailscaleCredentialSchema, type TailscaleCredential } from './tailscale.ts';
 
 interface IntegrationRow {
@@ -83,7 +83,7 @@ function apiFailure(err: TailscaleApiError, during: 'connect' | 'devices' | 'aut
 
 export function registerTailscale(ctx: ModuleContext): TailscaleIntegration {
   const repo = new TailscaleRepo(ctx.db);
-  const box = new TokenBox(ctx.config.sessionSecret, 'hive-runner-tailscale');
+  const box = tokenBox(ctx.config.sessionSecret, 'hive-runner-tailscale');
   const client = new TailscaleClient({ fetch: () => globalThis.fetch });
   const admin = { preHandler: ctx.auth.requireOrgRole('admin') };
 

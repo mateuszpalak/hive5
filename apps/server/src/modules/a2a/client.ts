@@ -1,6 +1,6 @@
 import { AgentCard } from '@a2a-js/sdk';
 import { ClientFactory, ClientFactoryOptions, DefaultAgentCardResolver, JsonRpcTransportFactory, RestTransportFactory, type Client } from '@a2a-js/sdk/client';
-import type { SecretBox } from './secrets.ts';
+import type { SecretBox } from '../../sdk.ts';
 import type { StoredAuth } from './repo.ts';
 
 export function authHeaders(auth: StoredAuth, box: SecretBox): Record<string, string> {

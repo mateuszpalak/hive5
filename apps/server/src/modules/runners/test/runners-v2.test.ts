@@ -18,7 +18,7 @@ import {
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
-import { generateUserCode, TokenBox } from '../pairing.ts';
+import { generateUserCode, tokenBox } from '../pairing.ts';
 import { rejectionMessage } from '../hub.ts';
 
 let t: TestApp;
@@ -102,12 +102,19 @@ async function deviceAgent(permissions = 'ask_first'): Promise<{ device: Registe
 describe('pairing helpers', () => {
   it('generates readable codes and seals tokens', () => {
     for (let i = 0; i < 50; i++) expect(generateUserCode()).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
-    const box = new TokenBox('secret');
+    const box = tokenBox('secret');
     const sealed = box.seal('hive_dev_abc');
     expect(sealed).not.toContain('hive_dev_abc');
     expect(box.open(sealed)).toBe('hive_dev_abc');
-    expect(() => new TokenBox('other').open(sealed)).toThrow();
+    expect(() => tokenBox('other').open(sealed)).toThrow();
     expect(rejectionMessage('no_project_mapping', '')).toMatch(/no local path/);
+  });
+
+  it('opens a pairing token and a Tailscale credential stored by the pre-PLQ-649 code', () => {
+    const secret = 'stored-ciphertext-fixture-secret-0123456789';
+    expect(tokenBox(secret).open('muAI5Pdx_GPyrvrk.GxP_b53_KZHj6yRGX8rB-Q.1W3igeSwcCvvxMJLGv5K2diOnkykVa5sKA')).toBe('hive_runner_pairing_token');
+    const tailscale = 'IIhZDL5hnz_90uxI.LEWhTvZpHsiqXxbKb98oBA.xwg0hGfrtlJC9EvzoYIjVDTkhygrD4dg70gsQvbejP5vUHrmFuXOUzH3qTYfW3nmYGF0KFYXVg';
+    expect(tokenBox(secret, 'hive-runner-tailscale').open(tailscale)).toBe('{"kind":"oauth","clientId":"cid","clientSecret":"csec"}');
   });
 });
 

@@ -1,7 +1,7 @@
 import { RUN_TRIGGER_KINDS, type GateRequirementSource, type GateRequirementState, type GateRuleSet, type OrgRole, type RunProvenance } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
 import { workflowsMessages } from './messages';
-import type { Approval, GateCard, GateCardRequirement } from './types';
+import type { Approval, GateCard, GateRequirement } from './types';
 
 const { t } = workflowsMessages;
 
@@ -19,7 +19,7 @@ export const ROLE_OPTIONS: readonly { readonly value: OrgRole; readonly label: s
   },
 }));
 
-export function orderedRequirements(card: GateCard): GateCardRequirement[] {
+export function orderedRequirements(card: GateCard): GateRequirement[] {
   return [...card.requirements].sort((a, b) => Number(b.kind === 'no_agent_substitute') - Number(a.kind === 'no_agent_substitute'));
 }
 

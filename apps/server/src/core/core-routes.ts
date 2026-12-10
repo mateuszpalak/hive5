@@ -40,10 +40,14 @@ import type { OrgInvites } from './invites.ts';
 import { writeAudit } from './audit.ts';
 import { ProjectRepos, type RepoChange } from './project-repos.ts';
 import type { ProjectDeletion } from './project-deletion.ts';
+import { routeParams } from './route-params.ts';
 import type { WsHub } from './ws.ts';
 
 const PROJECT_COLS = 'id, org_id, name, slug, description, settings, created_at, archived_at';
 const uuid = z.string().uuid();
+const idParams = z.object({ id: uuid });
+const userIdParams = z.object({ userId: uuid });
+const repoIdParams = z.object({ repoId: uuid });
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -137,7 +141,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   });
 
   app.delete('/api/me/tokens/:id', { preHandler: auth.requireUser }, async (req) => {
-    const id = uuid.parse((req.params as { id: string }).id);
+    const { id } = routeParams(req, idParams);
     if (!(await sessions.revokeForUser(auth.user(req).id, id))) throw notFound();
     return { ok: true };
   });
@@ -159,7 +163,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   });
 
   app.get('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<OrgMemberResponse> => {
-    const userId = uuid.parse((req.params as { userId: string }).userId);
+    const { userId } = routeParams(req, userIdParams);
     const [member] = await identity.listMembers(auth.org(req).id, userId);
     if (!member) throw notFound(sm('personNotMemberOrganization'));
     return { member: { ...member, online: hub.isOnline(member.userId) } };
@@ -168,7 +172,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.patch('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
     const org = auth.org(req);
     const actor = auth.user(req);
-    const userId = uuid.parse((req.params as { userId: string }).userId);
+    const { userId } = routeParams(req, userIdParams);
     const { role } = updateMemberRoleBodySchema.parse(req.body);
     const current = await identity.getOrgRole(userId, org.id);
     if (!current) throw notFound(sm('userNotMemberOrganization'));
@@ -189,7 +193,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.delete('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
     const org = auth.org(req);
     const actor = auth.user(req);
-    const userId = uuid.parse((req.params as { userId: string }).userId);
+    const { userId } = routeParams(req, userIdParams);
     if (userId === actor.id) throw badRequest(sm('cannotRemoveYourselfOrganization'));
     const current = await identity.getOrgRole(userId, org.id);
     if (!current) throw notFound(sm('userNotMemberOrganization'));
@@ -208,7 +212,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { ok: true };
   });
 
-  const inviteId = (req: { params: unknown }) => uuid.parse((req.params as { id: string }).id);
+  const inviteId = (req: { params: unknown }) => routeParams(req, idParams).id;
   const invitesChanged = (orgId: string) => bus.emit('org.invites.changed', { orgId }, { audience: { org: orgId } });
 
   app.get('/api/orgs/:orgId/invites', { preHandler: auth.requireOrgRole('admin') }, async (req): Promise<OrgInvitesResponse> => ({
@@ -282,7 +286,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   });
 
   app.get('/api/projects/:id', { preHandler: auth.requireUser }, async (req) => {
-    const id = uuid.parse((req.params as { id: string }).id);
+    const { id } = routeParams(req, idParams);
     const project = await identity.getProject(id);
     if (!project) throw notFound();
     await auth.assertOrgRole(auth.user(req).id, project.orgId, 'member');
@@ -290,7 +294,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   });
 
   app.patch('/api/projects/:id', { preHandler: auth.requireUser }, async (req) => {
-    const id = uuid.parse((req.params as { id: string }).id);
+    const { id } = routeParams(req, idParams);
     const body = updateProjectBodySchema.parse(req.body);
     const existing = await identity.getProject(id);
     if (!existing) throw notFound();
@@ -317,7 +321,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   });
 
   app.delete('/api/projects/:id', { preHandler: auth.requireUser }, async (req) => {
-    const id = uuid.parse((req.params as { id: string }).id);
+    const { id } = routeParams(req, idParams);
     const existing = await identity.getProject(id);
     if (!existing) throw notFound();
     const user = auth.user(req);
@@ -339,7 +343,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   });
 
   const projectFor = async (req: { params: unknown }, userId: string, role: 'member' | 'admin'): Promise<Project> => {
-    const id = uuid.parse((req.params as { id: string }).id);
+    const { id } = routeParams(req, idParams);
     const project = await identity.getProject(id);
     if (!project) throw notFound();
     await auth.assertOrgRole(userId, project.orgId, role);
@@ -375,7 +379,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.patch('/api/projects/:id/repos/:repoId', { preHandler: auth.requireUser }, async (req) => {
     const user = auth.user(req);
     const project = await projectFor(req, user.id, 'admin');
-    const repoId = uuid.parse((req.params as { repoId: string }).repoId);
+    const { repoId } = routeParams(req, repoIdParams);
     const body = updateProjectRepoBodySchema.parse(req.body);
     const change = await projectRepos.update(project, repoId, body);
     await writeAudit(db, {
@@ -393,7 +397,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.delete('/api/projects/:id/repos/:repoId', { preHandler: auth.requireUser }, async (req) => {
     const user = auth.user(req);
     const project = await projectFor(req, user.id, 'admin');
-    const repoId = uuid.parse((req.params as { repoId: string }).repoId);
+    const { repoId } = routeParams(req, repoIdParams);
     const change = await projectRepos.remove(project, repoId);
     await writeAudit(db, {
       orgId: project.orgId,

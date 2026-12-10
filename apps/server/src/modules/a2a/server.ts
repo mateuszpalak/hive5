@@ -28,10 +28,14 @@ import {
 } from '@a2a-js/sdk/server';
 import { LegacyJsonRpcTransportHandler } from '@a2a-js/sdk/compat/v0_3/server';
 import { apiErrorBody, type Agent, type AgentRunHandle, type Id, type RunStatus } from '@hive/contracts';
+import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
+import { routeParams } from '../../sdk.ts';
 import { buildAgentCard, cardToJson, cardToLegacyJson, humanize, LEGACY_PROTOCOL_VERSION, skillId, type AdvertisedSkill } from './card.ts';
 import { agentMessage, fromSdkState, partsToText, textPart } from './mapping.ts';
 import * as repo from './repo.ts';
+
+const agentParams = z.object({ orgSlug: z.string(), agentSlug: z.string() });
 
 export class HiveA2AUser implements User {
   readonly userId: Id;
@@ -388,7 +392,7 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
   };
 
   const sendCard = async (req: FastifyRequest, reply: FastifyReply) => {
-    const { orgSlug, agentSlug } = req.params as { orgSlug: string; agentSlug: string };
+    const { orgSlug, agentSlug } = routeParams(req, agentParams);
     const published = await resolvePublished(ctx, orgSlug, agentSlug);
     if (!published) return reply.code(404).send(apiErrorBody('not_found', 'Published agent not found'));
     if (!published.exposure.cardPublic) {
@@ -407,7 +411,7 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
   scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent.json', sendCard);
 
   scope.post('/a2a/:orgSlug/:agentSlug', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, bodyLimit: 4 * 1024 * 1024, errorHandler: rpcErrorHandler }, async (req, reply) => {
-    const { orgSlug, agentSlug } = req.params as { orgSlug: string; agentSlug: string };
+    const { orgSlug, agentSlug } = routeParams(req, agentParams);
     const body = req.body as ParsedBody | undefined;
     const legacy = isLegacyRequest(req);
     const mapError = legacy ? LegacyJsonRpcTransportHandler.mapToLegacyJSONRPCError : JsonRpcTransportHandler.mapToJSONRPCError;
