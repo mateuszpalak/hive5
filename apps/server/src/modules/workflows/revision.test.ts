@@ -79,8 +79,11 @@ function revise(runId: Id, input: { key: string; requestId?: string; stopRunning
 beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'] });
   t.services.provide('agents', agents as unknown as AgentsService);
+  t.services.provide('chatAgents', agents as unknown as AgentsService);
   t.services.provide('chat', chat as unknown as ChatService);
   t.services.provide('tasks', new FakeTasks(t.bus) as unknown as TasksService);
+  t.services.provide('chatTasks', new FakeTasks(t.bus) as unknown as TasksService);
+  t.services.provide('agentTasks', new FakeTasks(t.bus) as unknown as TasksService);
   const a = await t.login('ala@example.com', 'Ala');
   ala = { token: a.token, id: a.user.id };
   const b = await t.login('bob@example.com', 'Bob');

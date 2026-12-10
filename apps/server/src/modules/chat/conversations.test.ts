@@ -114,6 +114,7 @@ beforeAll(async () => {
     },
   };
   t.services.provide('agents', agents as AgentsService);
+  t.services.provide('chatAgents', agents as AgentsService);
   t.bus.on('notification', (p, meta) => void notifications.push({ to: audienceUsers(meta), n: p.notification }));
 });
 

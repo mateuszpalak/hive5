@@ -1,11 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { agentManifestSchema } from '@hive/plugin-sdk';
-import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type Id } from '@hive/contracts';
+import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type AgentsService, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { getRunLongFlow, listDecisions, recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import { eraseConversationRuns } from './conversation-erase.ts';
+import type { ChainBrakes } from './chain-brake.ts';
+import type { FlowBudgets } from './flow-budget.ts';
 import type { Egress } from './egress.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
@@ -16,9 +18,34 @@ import { agentInputSchema, agentPatchSchema, type AgentCreateSource, type AgentD
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+interface AgentsServiceDeps {
+  runs: RunManager;
+  providers: ProvidersServiceImpl;
+  egress?: Egress | null;
+  chains: Pick<ChainBrakes, 'check'>;
+  flowBudgets: Pick<FlowBudgets, 'checkStart' | 'get'>;
+  quickJudge: AgentsService['quickJudge'];
+  proposeInstructionsChange: AgentsService['proposeInstructionsChange'];
+}
+
+type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'getRunLongFlow' | 'recordDecision' | 'listDecisions';
+
+function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsService, FlowMethods> {
+  return {
+    quickJudge: deps.quickJudge,
+    proposeInstructionsChange: deps.proposeInstructionsChange,
+    checkChain: (input) => deps.chains.check(input).then((r) => ({ allowed: r.allowed })),
+    checkFlowBudget: (input) => deps.flowBudgets.checkStart(input),
+    getFlowBudget: (flowId) => deps.flowBudgets.get(flowId),
+    getRunLongFlow: (runId) => getRunLongFlow(ctx.db, runId),
+    recordDecision: (input) => recordDecision(ctx, input),
+    listDecisions: (query) => listDecisions(ctx.db, query),
+  };
+}
+
 export function createAgentsService(
   ctx: ModuleContext,
-  deps: { runs: RunManager; providers: ProvidersServiceImpl; egress?: Egress | null },
+  deps: AgentsServiceDeps,
 ): AgentsServiceImpl & {
   archiveAgent(agentId: Id): Promise<void>;
   archiveMarketplaceAgents(orgId: Id, slug: string): Promise<number>;
@@ -81,9 +108,7 @@ export function createAgentsService(
       return run !== null && (await access.canRead(userId, run));
     },
     getHandle: (runId: Id) => runs.get(runId),
-    getRunLongFlow: (runId: Id) => getRunLongFlow(ctx.db, runId),
-    recordDecision: (input) => recordDecision(ctx, input),
-    listDecisions: (query) => listDecisions(ctx.db, query),
+    ...flowMethods(ctx, deps),
     usage: createUsageService(ctx.db),
     async cancelRun(runId: Id, reason?: string) {
       await runs.cancel(runId, reason);
