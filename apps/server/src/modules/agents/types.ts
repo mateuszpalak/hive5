@@ -2,7 +2,6 @@ import { z } from 'zod';
 import type { Agent, AgentRunHandle, AgentsService, AgentStatus, Id, JsonObject } from '@hive/contracts';
 
 import { AUTONOMY_LEVELS, agentGuardSettingsSchema, longFlowSettingsSchema, agentNetworkSettingSchema, agentInvocationPolicySchema, reviewerSpecsSchema, type AgentDetails } from '@hive/contracts';
-import type { AgentsUsageService } from '@hive/contracts';
 
 export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderModel, ProviderInfo } from '@hive/contracts';
 
@@ -17,9 +16,7 @@ export interface AgentsServiceImpl extends AgentsService {
   createAgent(orgId: Id, input: AgentInput, actingUserId: Id | null, source?: AgentCreateSource): Promise<AgentDetails>;
   updateAgent(agentId: Id, patch: AgentPatch, actingUserId?: Id | null): Promise<AgentDetails>;
   installFromManifest(input: { orgId: Id; manifest: JsonObject; dir?: string | null; actingUserId: Id | null }): Promise<AgentDetails>;
-  cancelRun(runId: Id, reason?: string): Promise<void>;
   getHandle(runId: Id): AgentRunHandle | null;
-  usage: AgentsUsageService;
 }
 
 const trimmed = (max: number) => z.string().trim().max(max);

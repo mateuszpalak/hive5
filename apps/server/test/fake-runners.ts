@@ -47,9 +47,16 @@ export class FakeRunners {
       resolveDevice: async () => null,
       deviceRunner: () => null,
       onlineDeviceOf: async () => null,
-      setOrphanHandler: () => {},
       protocolOf: () => null,
       supportsFeature: () => false,
+      judge: async () => ({ ok: false, reason: 'no_device' }),
+      providerLogins: async () => [],
+      devicesOf: async () => [],
+      visibleDevices: async () => [],
+      reviewGit: async () => {
+        throw new Error('Devices are not available in this test');
+      },
+      releaseRun: () => false,
     };
   }
 }

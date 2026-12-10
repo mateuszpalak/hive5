@@ -44,7 +44,7 @@ export interface StartWorkflowRevisionResult {
 
 export interface WorkflowsService {
   startRun(input: StartWorkflowRunInput): Promise<WorkflowRun>;
-  startRevision?(input: StartWorkflowRevisionInput): Promise<StartWorkflowRevisionResult>;
+  startRevision(input: StartWorkflowRevisionInput): Promise<StartWorkflowRevisionResult>;
   approveGate(input: { runId: Id; nodeId: string; decision: ApprovalDecision; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;
   reviewStep(input: { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;
   getRun(runId: Id): Promise<WorkflowRun | null>;
@@ -53,7 +53,7 @@ export interface WorkflowsService {
   getDefinitionBySlug(orgId: Id, slug: string): Promise<WorkflowDefinition | null>;
   listDefinitions(orgId: Id, projectId?: Id | null): Promise<WorkflowSummary[]>;
   listRuns(input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: WorkflowRun['status']; limit?: number }): Promise<WorkflowRun[]>;
-  handoffStep?(input: { runId: Id; nodeId: string; executorUserId: Id; runnerTarget?: string | null; maxTurns?: number | null; actingUserId: Id }): Promise<WorkflowRun>;
-  decideGateAsAgent?(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRun>;
-  gateCardsForTask?(taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; card: GateRulesCard }[]>;
+  handoffStep(input: { runId: Id; nodeId: string; executorUserId: Id; runnerTarget?: string | null; maxTurns?: number | null; actingUserId: Id }): Promise<WorkflowRun>;
+  decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRun>;
+  gateCardsForTask(taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; card: GateRulesCard }[]>;
 }
