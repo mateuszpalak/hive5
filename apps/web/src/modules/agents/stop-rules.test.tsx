@@ -1,3 +1,4 @@
+import { stopRuleResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -127,9 +128,9 @@ describe('Settings › Stop rules', () => {
     fireEvent.change(within(form).getByLabelText('Polecenie'), { target: { value: 'gh repo delete' } });
     fireEvent.change(within(form).getByLabelText('Gdzie'), { target: { value: 'p1' } });
     fireEvent.submit(form);
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/stop-rules', { label: 'Docker', pattern: 'gh repo delete', projectId: 'p1' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/stop-rules', { label: 'Docker', pattern: 'gh repo delete', projectId: 'p1' }, stopRuleResponseSchema));
 
     fireEvent.click(screen.getByRole('button', { name: 'Usuń regułę Czyszczenie Dockera' }));
-    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/stop-rules/c1'));
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/stop-rules/c1', stopRuleResponseSchema));
   });
 });

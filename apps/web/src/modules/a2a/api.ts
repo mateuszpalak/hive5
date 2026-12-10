@@ -1,7 +1,17 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateRemoteAgentBody, RemoteAgent, RemoteAgentTask } from '@hive/contracts';
+import {
+  a2aCardPreviewResponseSchema,
+  a2aExposureResponseSchema,
+  a2aExposuresResponseSchema,
+  remoteAgentResponseSchema,
+  remoteAgentsResponseSchema,
+  remoteAgentTaskResponseSchema,
+  remoteAgentTasksResponseSchema,
+  remoteAgentTestResponseSchema,
+  type CreateRemoteAgentBody,
+} from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
-import type { AdvertisedSkill, ExposedAgentView, ExposuresResponse, RemoteAgentsResponse, RemoteAgentTestResponse } from './types';
+import type { AdvertisedSkill, ExposedAgentView } from './types';
 
 export const a2aKeys = {
   exposures: (orgId: string) => ['a2a', 'exposures', orgId] as const,
@@ -17,7 +27,7 @@ export function useExposures() {
   useWsEvent('agent.created', invalidate);
   useWsEvent('agent.updated', invalidate);
   useWsEvent('agent.deleted', invalidate);
-  return useQuery({ queryKey: a2aKeys.exposures(org.id), queryFn: async () => (await api.get<ExposuresResponse>('/api/a2a/exposures')).agents, staleTime: 30_000 });
+  return useQuery({ queryKey: a2aKeys.exposures(org.id), queryFn: async () => (await api.get('/api/a2a/exposures', a2aExposuresResponseSchema)).agents, staleTime: 30_000 });
 }
 
 const setExposureKey = ['a2a', 'set-exposure'] as const;
@@ -38,7 +48,7 @@ export function useSetExposure() {
     mutationKey: setExposureKey,
     mutationFn: (input: SetExposureInput) => {
       const { agentId, ...body } = input;
-      return api.put<{ agent: ExposedAgentView }>(`/api/a2a/exposures/${agentId}`, body);
+      return api.put(`/api/a2a/exposures/${agentId}`, body, a2aExposureResponseSchema);
     },
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: key });
@@ -70,7 +80,7 @@ export function useSavingExposures(): Set<string> {
 export function useCardPreview(agentId: string | null) {
   return useQuery({
     queryKey: a2aKeys.card(agentId ?? ''),
-    queryFn: async () => (await api.get<{ card: Record<string, unknown> }>(`/api/a2a/exposures/${agentId}/card`)).card,
+    queryFn: async () => (await api.get(`/api/a2a/exposures/${agentId}/card`, a2aCardPreviewResponseSchema)).card,
     enabled: Boolean(agentId),
   });
 }
@@ -79,7 +89,7 @@ export function useRemoteAgents() {
   const { org } = useSession();
   const qc = useQueryClient();
   useWsEvent('a2a.remote_agent.changed', () => void qc.invalidateQueries({ queryKey: a2aKeys.remote(org.id) }));
-  return useQuery({ queryKey: a2aKeys.remote(org.id), queryFn: async () => (await api.get<RemoteAgentsResponse>('/api/a2a/remote-agents')).remoteAgents, staleTime: 30_000 });
+  return useQuery({ queryKey: a2aKeys.remote(org.id), queryFn: async () => (await api.get('/api/a2a/remote-agents', remoteAgentsResponseSchema)).remoteAgents, staleTime: 30_000 });
 }
 
 function useInvalidateRemote() {
@@ -90,7 +100,7 @@ function useInvalidateRemote() {
 
 export function useCreateRemoteAgent() {
   const invalidate = useInvalidateRemote();
-  return useMutation({ mutationFn: (body: CreateRemoteAgentBody) => api.post<{ remoteAgent: RemoteAgent }>('/api/a2a/remote-agents', body), onSuccess: invalidate });
+  return useMutation({ mutationFn: (body: CreateRemoteAgentBody) => api.post('/api/a2a/remote-agents', body, remoteAgentResponseSchema), onSuccess: invalidate });
 }
 
 export function useUpdateRemoteAgent() {
@@ -98,7 +108,7 @@ export function useUpdateRemoteAgent() {
   return useMutation({
     mutationFn: (input: { id: string; name?: string; enabled?: boolean; auth?: CreateRemoteAgentBody['auth'] }) => {
       const { id, ...body } = input;
-      return api.patch<{ remoteAgent: RemoteAgent }>(`/api/a2a/remote-agents/${id}`, body);
+      return api.patch(`/api/a2a/remote-agents/${id}`, body, remoteAgentResponseSchema);
     },
     onSuccess: invalidate,
   });
@@ -111,14 +121,14 @@ export function useDeleteRemoteAgent() {
 
 export function useRefreshRemoteAgent() {
   const invalidate = useInvalidateRemote();
-  return useMutation({ mutationFn: (id: string) => api.post<{ remoteAgent: RemoteAgent }>(`/api/a2a/remote-agents/${id}/refresh`, {}), onSuccess: invalidate });
+  return useMutation({ mutationFn: (id: string) => api.post(`/api/a2a/remote-agents/${id}/refresh`, {}, remoteAgentResponseSchema), onSuccess: invalidate });
 }
 
 export function useTestRemoteAgent() {
   const invalidate = useInvalidateRemote();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: string; text: string }) => api.post<RemoteAgentTestResponse>(`/api/a2a/remote-agents/${input.id}/test`, { text: input.text }),
+    mutationFn: (input: { id: string; text: string }) => api.post(`/api/a2a/remote-agents/${input.id}/test`, { text: input.text }, remoteAgentTestResponseSchema),
     onSuccess: (_res, input) => {
       invalidate();
       void qc.invalidateQueries({ queryKey: a2aKeys.tasks(input.id) });
@@ -133,7 +143,7 @@ export function useRemoteTasks(remoteAgentId: string | null) {
   });
   return useQuery({
     queryKey: a2aKeys.tasks(remoteAgentId ?? ''),
-    queryFn: async () => (await api.get<{ tasks: RemoteAgentTask[] }>(`/api/a2a/remote-agents/${remoteAgentId}/tasks`)).tasks,
+    queryFn: async () => (await api.get(`/api/a2a/remote-agents/${remoteAgentId}/tasks`, remoteAgentTasksResponseSchema)).tasks,
     enabled: Boolean(remoteAgentId),
   });
 }
@@ -141,7 +151,7 @@ export function useRemoteTasks(remoteAgentId: string | null) {
 export function useCancelRemoteTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (taskId: string) => api.post<{ task: RemoteAgentTask }>(`/api/a2a/tasks/${taskId}/cancel`, {}),
+    mutationFn: (taskId: string) => api.post(`/api/a2a/tasks/${taskId}/cancel`, {}, remoteAgentTaskResponseSchema),
     onSuccess: ({ task }) => void qc.invalidateQueries({ queryKey: a2aKeys.tasks(task.remoteAgentId) }),
   });
 }
