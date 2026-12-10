@@ -1,4 +1,4 @@
-import { jsonObjectSchema, RUN_STATUSES, type Id, type JsonObject, type TaskContext } from '@hive/contracts';
+import { RUN_STATUSES, type Id, type TaskContext } from '@hive/contracts';
 import { z } from 'zod';
 import type { JsonColumnLog } from '../../sdk.ts';
 import { decodeJsonColumn } from '../../sdk.ts';
@@ -32,26 +32,4 @@ export function findAgentRun(runs: readonly unknown[], runId: Id, log: JsonColum
   if (index < 0) return null;
   const run = decodeJsonColumn(taskAgentRunSchema.nullable(), runs[index], null, { log, column: 'tasks.context.agentRuns', rowId: taskId });
   return run ? { index, run } : null;
-}
-
-const linearContextSchema = z.looseObject({
-  identifier: z.string().optional(),
-  stateId: z.string().nullish(),
-  teamId: z.string().nullish(),
-  updatedAt: z.string().nullish(),
-  removed: z.boolean().optional(),
-});
-
-export type StoredLinearContext = z.output<typeof linearContextSchema>;
-
-export function storedLinearContext(context: TaskContext, log: JsonColumnLog, taskId: Id): StoredLinearContext | null {
-  const raw = context['linear'];
-  if (raw === undefined || raw === null) return null;
-  return decodeJsonColumn(linearContextSchema.nullable(), raw, null, { log, column: 'tasks.context.linear', rowId: taskId });
-}
-
-export function storedLinearObject(context: TaskContext, log: JsonColumnLog, taskId: Id): JsonObject {
-  const raw = context['linear'];
-  if (raw === undefined || raw === null) return {};
-  return decodeJsonColumn(jsonObjectSchema, raw, {}, { log, column: 'tasks.context.linear', rowId: taskId });
 }

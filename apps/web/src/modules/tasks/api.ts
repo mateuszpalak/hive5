@@ -17,7 +17,7 @@ import {
   type TaskLink,
   type TaskPriority,
 } from '@hive/contracts';
-import { api, ApiError, useSession, useWsEvent } from '@/shell';
+import { api, ApiError, useModuleEnabled, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
 import { inView, moveTaskLocally, upsertTask } from './logic';
 import type { BoardResponse, BoardView, TaskDetailResponse, WorkflowOption } from './types';
@@ -111,13 +111,18 @@ export function useWorkflowOptions(projectId: Id | null, enabled = true) {
   });
 }
 
+export const LINEAR_MODULE = 'integrations-linear';
+
 export function useLinearStatus() {
   const { org } = useSession();
-  return useQuery({
+  const on = useModuleEnabled(LINEAR_MODULE);
+  const query = useQuery({
     queryKey: tasksKeys.linear(org.id),
     queryFn: async () => (await api.get('/api/tasks/linear/status', taskLinearStatusResponseSchema)).status,
     staleTime: 60_000,
+    enabled: on,
   });
+  return on ? query : { ...query, data: undefined };
 }
 
 function patchBoard(qc: QueryClient, projectId: Id, fn: (tasks: Task[], view: BoardResponse) => Task[]): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { repoForRefs, routeIssue, splitRefs, teamMatches, type RoutingBoard, type RoutingFields, type RoutingProject } from './linear-routing.ts';
+import { repoForRefs, routeIssue, splitRefs, teamMatches, type RoutingBoard, type RoutingFields, type RoutingProject } from './routing.ts';
 
 const TEAM = '9d2f0a54-2222-4c1c-9a7e-1234567890ab';
 

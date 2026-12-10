@@ -6,21 +6,11 @@ import { createTaskComments } from './service/comments.ts';
 import { createTaskConversations } from './service/conversation.ts';
 import { createTasksDeps } from './service/deps.ts';
 import { createTaskAgentRuns, createTaskWorkflowRuns } from './service/runs.ts';
-import {
-  createTaskCreation,
-  createTaskMoves,
-  createTaskPlacement,
-  createTaskQueries,
-  createTaskUpdates,
-  createTaskValidation,
-  type AfterUpdateHook,
-  type CreateOptions,
-  type UpdateOptions,
-} from './service/tasks.ts';
+import { createTaskCreation, createTaskMoves, createTaskPlacement, createTaskQueries, createTaskUpdates, createTaskValidation, type CreateOptions, type UpdateOptions } from './service/tasks.ts';
 import type { TaskActivity, TaskActivityKind, TaskBoard, TaskColumn, TaskComment } from './types.ts';
 
 export { LINEAR_TEAM_RE, MAX_BOARD_REPOS, type BoardInput } from './service/boards.ts';
-export type { AfterUpdateHook, CreateOptions, UpdateOptions, UpdateOrigin } from './service/tasks.ts';
+export type { CreateOptions, UpdateOptions } from './service/tasks.ts';
 
 export interface TasksServiceImpl extends TasksService {
   updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options?: UpdateOptions): Promise<Task>;
@@ -44,7 +34,6 @@ export interface TasksServiceImpl extends TasksService {
   taskKey(task: Pick<Task, 'projectId' | 'number'>): Promise<string>;
   finishAgentRun(runId: Id, result: { status: RunStatus; result: string | null; error: string | null }): Promise<void>;
   onWorkflowRunUpdated(run: WorkflowRun): Promise<void>;
-  onAfterUpdate(hook: AfterUpdateHook): () => void;
   findBySource(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<Task | null>;
   createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor, options?: CreateOptions): Promise<{ task: Task; reused: boolean }>;
   findTaskByDedupeKey(orgId: Id, key: string, opts?: { openOnly?: boolean }): Promise<Task | null>;
@@ -101,7 +90,6 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     createTaskDeduped: creation.createTaskDeduped,
     findTaskByDedupeKey: queries.findTaskByDedupeKey,
     isTombstoned: queries.isTombstoned,
-    onAfterUpdate: updates.onAfterUpdate,
     idle: deps.idle,
   };
 }

@@ -81,7 +81,7 @@
   },
   "apps/server/src/modules/automations/service.ts": {
     "functions": {
-      "createAutomationsService": 206
+      "createAutomationsService": 186
     }
   },
   "apps/server/src/modules/canvas/service.ts": {
@@ -126,11 +126,6 @@
   "apps/server/src/modules/runners/tailscale-routes.ts": {
     "functions": {
       "registerTailscale": 166
-    }
-  },
-  "apps/server/src/modules/tasks/linear-bridge.ts": {
-    "functions": {
-      "createLinearBridge": 363
     }
   },
   "apps/server/src/modules/workflows/dashboard.ts": {
