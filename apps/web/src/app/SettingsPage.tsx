@@ -1,3 +1,4 @@
+import { apiTokenCreatedResponseSchema, apiTokensResponseSchema, orgMembersResponseSchema } from '@hive/contracts';
 import { createContext, useContext, useId, useState, type ComponentType } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -17,7 +18,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
-import { reopenOnboardingFlowPatch, type ApiTokenInfo, type OrgMembersResponse, type OrgRole } from '@hive/contracts';
+import { reopenOnboardingFlowPatch, type ApiTokenInfo, type OrgRole } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
@@ -101,7 +102,7 @@ function OrgPanel() {
   const isOwner = hasRole('owner');
   const invitesSupported = useServerCapability('org-invites') !== false;
   const [inviting, setInviting] = useState(false);
-  const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
+  const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema) });
   return (
     <div className="space-y-6">
       <ListSection
@@ -131,14 +132,14 @@ function OrgPanel() {
 function TokensPanel() {
   const qc = useQueryClient();
   const { t } = settingsMessages.useT();
-  const tokens = useQuery({ queryKey: coreKeys.tokens, queryFn: () => api.get<{ tokens: ApiTokenInfo[] }>('/api/me/tokens') });
+  const tokens = useQuery({ queryKey: coreKeys.tokens, queryFn: () => api.get('/api/me/tokens', apiTokensResponseSchema) });
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiTokenInfo | null>(null);
   const formId = useId();
   const create = useMutation({
-    mutationFn: () => api.post<{ token: string }>('/api/me/tokens', { name: name.trim() }),
+    mutationFn: () => api.post('/api/me/tokens', { name: name.trim() }, apiTokenCreatedResponseSchema),
     onSuccess: ({ token }) => {
       setCreating(false);
       setCreated(token);

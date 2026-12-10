@@ -78,7 +78,11 @@ function fakeServer() {
       if (key === 'GET /api/setup') return json({ needsSetup: true });
       if (key === 'POST /api/setup/admin') {
         bodies.push(typeof init?.body === 'string' ? JSON.parse(init.body) : undefined);
-        return json({ token: 'session-token', expiresAt: '2027-01-01T00:00:00.000Z', user: { id: 'u1', email: 'ada@example.com', name: 'Ada', avatarUrl: null } });
+        return json({
+          token: 'session-token',
+          expiresAt: '2027-01-01T00:00:00.000Z',
+          user: { id: 'u1', email: 'ada@example.com', name: 'Ada', avatarUrl: null, createdAt: '2026-01-01T00:00:00.000Z' },
+        });
       }
       return json({ error: { code: 'not_found', message: 'not found' } }, 404);
     }),

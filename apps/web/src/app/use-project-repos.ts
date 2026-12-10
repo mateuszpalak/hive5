@@ -1,3 +1,4 @@
+import { projectReposResponseSchema } from '@hive/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Id, ProjectRepo, ProjectReposResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
@@ -12,7 +13,7 @@ export function useProjectRepos(projectId: Id | null | undefined): { repos: Proj
   const supported = useServerCapability('project-repos') === true;
   const enabled = supported && Boolean(projectId);
   const key = projectRepoKeys.project(org.id, projectId ?? '');
-  const query = useQuery({ queryKey: key, queryFn: () => api.get<ProjectReposResponse>(`/api/projects/${projectId}/repos`), enabled, staleTime: 30_000 });
+  const query = useQuery({ queryKey: key, queryFn: () => api.get(`/api/projects/${projectId}/repos`, projectReposResponseSchema), enabled, staleTime: 30_000 });
   useWsEvent(
     'project.repos.updated',
     ({ projectId: changed, repos }) => {
