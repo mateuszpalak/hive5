@@ -1,0 +1,450 @@
+{
+  "apps/landing/build.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "apps/server/src/cli/hive.test.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "apps/server/src/modules/a2a/server.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "apps/server/src/modules/workflows/engine.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "apps/server/src/modules/workflows/executors.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "apps/server/src/modules/workflows/test-fakes.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "apps/web/src/app/CreateProjectDialog.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/app/EditProjectDialog.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/app/ExperimentalPanel.tsx": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/app/onboarding/OnboardingSteps.tsx": {
+    "hive/api-response-schema": {
+      "count": 4
+    }
+  },
+  "apps/web/src/app/onboarding/use-onboarding-facts.ts": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/app/OrgInvites.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/app/profile/api.ts": {
+    "hive/api-response-schema": {
+      "count": 5
+    }
+  },
+  "apps/web/src/app/ProjectLifecycle.tsx": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/app/ProjectRepos.tsx": {
+    "hive/api-response-schema": {
+      "count": 5
+    }
+  },
+  "apps/web/src/app/review-findings/ReviewFindingsPanel.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/app/session.tsx": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/app/SettingsPage.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/app/sidebar-groups.ts": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/app/status-bar/data.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/app/use-project-repos.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/auth.ts": {
+    "hive/api-response-schema": {
+      "count": 4
+    }
+  },
+  "apps/web/src/lib/catalog.ts": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/lib/features.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/lib/publish.ts": {
+    "hive/api-response-schema": {
+      "count": 5
+    }
+  },
+  "apps/web/src/modules/a2a/api.ts": {
+    "hive/api-response-schema": {
+      "count": 10
+    }
+  },
+  "apps/web/src/modules/agents/agent-decisions.tsx": {
+    "hive/api-response-schema": {
+      "count": 5
+    }
+  },
+  "apps/web/src/modules/agents/AgentForm.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/agents/AgentMemoryCard.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/agents/api.ts": {
+    "hive/api-response-schema": {
+      "count": 18
+    }
+  },
+  "apps/web/src/modules/agents/autonomy.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/agents/continue-run.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/agents/create-agents.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/agents/egress.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/agents/flow-budget.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/agents/learning.tsx": {
+    "hive/api-response-schema": {
+      "count": 4
+    }
+  },
+  "apps/web/src/modules/agents/limit-guard.tsx": {
+    "hive/api-response-schema": {
+      "count": 9
+    }
+  },
+  "apps/web/src/modules/agents/network.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/agents/permission-rules.tsx": {
+    "hive/api-response-schema": {
+      "count": 4
+    }
+  },
+  "apps/web/src/modules/agents/plan-first.tsx": {
+    "hive/api-response-schema": {
+      "count": 7
+    }
+  },
+  "apps/web/src/modules/agents/provides.ts": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/agents/run-share.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/agents/ServerSandbox.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/agents/stop-rules.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/agents/template-parts.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/agents/tool-refusals.tsx": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/modules/agents/worktree-cleanup.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/automations/api.ts": {
+    "hive/api-response-schema": {
+      "count": 16
+    }
+  },
+  "apps/web/src/modules/canvas/api.ts": {
+    "hive/api-response-schema": {
+      "count": 8
+    }
+  },
+  "apps/web/src/modules/chat/api.ts": {
+    "hive/api-response-schema": {
+      "count": 48
+    }
+  },
+  "apps/web/src/modules/chat/components/AgentFeedback.tsx": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/modules/chat/palette.tsx": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/modules/dashboard/AskAgentWidget.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/dashboard/DashboardPage.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/dashboard/inbox-count.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/dashboard/InboxView.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/dashboard/LocalSessions.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/dashboard/OnboardingBar.tsx": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/modules/dashboard/V3Widgets.tsx": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
+  "apps/web/src/modules/files/api.ts": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/knowledge/api.ts": {
+    "hive/api-response-schema": {
+      "count": 26
+    }
+  },
+  "apps/web/src/modules/knowledge/MarketplaceRulesDialog.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/knowledge/palette.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/marketplace/api.ts": {
+    "hive/api-response-schema": {
+      "count": 16
+    }
+  },
+  "apps/web/src/modules/marketplace/templates/api.ts": {
+    "hive/api-response-schema": {
+      "count": 5
+    }
+  },
+  "apps/web/src/modules/runners/AddDevice.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/api.ts": {
+    "hive/api-response-schema": {
+      "count": 18
+    }
+  },
+  "apps/web/src/modules/runners/herdr-live.ts": {
+    "hive/api-response-schema": {
+      "count": 6
+    }
+  },
+  "apps/web/src/modules/runners/HerdrLivePage.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/HostRunner.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
+    }
+  },
+  "apps/web/src/modules/runners/orca.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/OrcaHandoffPanel.tsx": {
+    "hive/api-response-schema": {
+      "count": 4
+    }
+  },
+  "apps/web/src/modules/runners/OrcaPreviewPage.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/ProviderLogin.tsx": {
+    "hive/api-response-schema": {
+      "count": 4
+    }
+  },
+  "apps/web/src/modules/runners/provides.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/rex.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/RexSessionPage.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/RunnerSelect.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/vps-api.ts": {
+    "hive/api-response-schema": {
+      "count": 5
+    }
+  },
+  "apps/web/src/modules/tasks/api.ts": {
+    "hive/api-response-schema": {
+      "count": 21
+    }
+  },
+  "apps/web/src/modules/tasks/palette.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/team/SettingsPanel.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/workflows/api.ts": {
+    "hive/api-response-schema": {
+      "count": 23
+    }
+  },
+  "apps/web/src/modules/workflows/palette.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/workflows/RunPage.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/workflows/TaskGateRules.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/workflows/WorkflowEditor.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "packages/contracts/src/code-review-view.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/hive5-core-client/src/fake.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}
