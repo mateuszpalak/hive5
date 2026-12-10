@@ -209,12 +209,6 @@
       "multiReviewStep": 141
     }
   },
-  "apps/server/src/modules/workflows/routes.ts": {
-    "lines": 601,
-    "functions": {
-      "registerRoutes": 531
-    }
-  },
   "apps/server/src/modules/workflows/service.ts": {
     "functions": {
       "createWorkflowsModule": 176
