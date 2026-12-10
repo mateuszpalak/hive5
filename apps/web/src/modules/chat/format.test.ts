@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setLocalePreference } from '@/lib/i18n';
-import { badgeTotal, buildRows, firstUnreadId, channelTitle, dayLabel, makeLookup, replyLabel, snippetParts } from './format';
+import { badgeTotal, buildRows, firstUnreadId, groupByDay, channelTitle, dayLabel, makeLookup, replyLabel, snippetParts } from './format';
 import type { ChannelSummary, ChatMessage } from './types';
 
 const ME = 'me';
@@ -68,6 +68,16 @@ describe('buildRows', () => {
     ];
     const rows = buildRows(list, { now: new Date('2026-11-26T12:00:00') });
     expect(rows.flatMap((r) => (r.type === 'message' ? [`${r.message.id}${r.compact ? '*' : ''}`] : []))).toEqual(['root', 'r1', 'r2*', 'next']);
+  });
+
+  it('groups rows by day so each day label sticks only inside its own day (PLQ-625)', () => {
+    const list = [msg('a', 'x', '2026-11-25T10:00:00'), msg('b', 'x', '2026-11-26T09:00:00'), msg('c', 'y', '2026-11-26T09:30:00')];
+    const days = groupByDay(buildRows(list, { unreadFromId: 'c', now: new Date('2026-11-26T12:00:00') }));
+    expect(days.map((d) => [d.label, d.rows.map((r) => (r.type === 'message' ? r.message.id : 'NEW'))])).toEqual([
+      ['Wczoraj', ['a']],
+      ['Dzisiaj', ['b', 'NEW', 'c']],
+    ]);
+    expect(groupByDay([])).toEqual([]);
   });
 
   it('never marks my own messages as new', () => {

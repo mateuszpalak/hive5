@@ -3,7 +3,7 @@ import { ArrowDown, AtSign } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession, markdownToPlain } from '@/shell';
 import { Button, cn, Spinner } from '@/ui';
-import { buildRows, firstUnreadId, type NameLookup } from '../format';
+import { buildRows, firstUnreadId, groupByDay, type NameLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
 import { DaySeparator } from './DaySeparator';
@@ -65,7 +65,8 @@ export function MessageList(props: MessageListProps) {
   if (anchor.current?.key !== resetKey) anchor.current = { key: resetKey, id: firstUnreadId(messages, user.id, lastReadAt) };
   const unreadFromId = anchor.current.id;
 
-  const rows = useMemo(() => buildRows(messages, { unreadFromId }), [messages, unreadFromId]);
+  // PLQ-625: each day is its own block, so its sticky label stays inside it and the next day's label pushes it away
+  const days = useMemo(() => groupByDay(buildRows(messages, { unreadFromId })), [messages, unreadFromId]);
   // replies also sent to the channel: what their thread is about, unless the thread is right above
   const threadNotes = useMemo(() => {
     const notes = new Map<Id, string | null>();
@@ -211,31 +212,35 @@ export function MessageList(props: MessageListProps) {
             header
           )}
           {messages.length === 0 && empty}
-          {rows.map((row) => {
-            if (row.type === 'day') return <DaySeparator key={row.key} label={row.label} />;
-            if (row.type === 'unread')
-              return (
-                <div key={row.key} className="flex items-center gap-2 px-4 py-1 md:px-5" role="separator" aria-label={tr('list.newMessages')}>
-                  <div className="h-px flex-1 bg-danger/60" />
-                  <span className="text-xs font-semibold text-danger">{tr('list.new')}</span>
-                </div>
-              );
-            return (
-              <MessageItem
-                key={row.key}
-                message={row.message}
-                compact={row.compact}
-                lookup={lookup}
-                directory={directory}
-                actions={actions}
-                canWrite={canWrite}
-                canModerate={canModerate}
-                highlighted={row.message.id === highlightId}
-                threadRootPreview={threadNotes.get(row.message.id) ?? null}
-                {...(inThread ? { inThread } : {})}
-              />
-            );
-          })}
+          {days.map((day) => (
+            <div key={day.key} data-chat-day-group="">
+              {day.label !== null && <DaySeparator label={day.label} />}
+              {day.rows.map((row) => {
+                if (row.type === 'unread')
+                  return (
+                    <div key={row.key} className="flex items-center gap-2 px-4 py-1 md:px-5" role="separator" aria-label={tr('list.newMessages')}>
+                      <div className="h-px flex-1 bg-danger/60" />
+                      <span className="text-xs font-semibold text-danger">{tr('list.new')}</span>
+                    </div>
+                  );
+                return (
+                  <MessageItem
+                    key={row.key}
+                    message={row.message}
+                    compact={row.compact}
+                    lookup={lookup}
+                    directory={directory}
+                    actions={actions}
+                    canWrite={canWrite}
+                    canModerate={canModerate}
+                    highlighted={row.message.id === highlightId}
+                    threadRootPreview={threadNotes.get(row.message.id) ?? null}
+                    {...(inThread ? { inThread } : {})}
+                  />
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
       {(showJump || summary.count > 0) && (
