@@ -13,5 +13,5 @@ export interface EmitTriggerInput {
 export interface AutomationsService {
   emitTrigger(input: EmitTriggerInput): Promise<{ runIds: Id[] }>;
   githubAccess(orgId: Id, projectId: Id): Promise<{ repo: string | null; token: string | null }>;
-  ciChecks?(orgId: Id, query: CiChecksQuery): Promise<CiChecksResult>;
+  ciChecks(orgId: Id, query: CiChecksQuery): Promise<CiChecksResult>;
 }

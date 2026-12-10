@@ -1,23 +1,7 @@
-import type { Actor, Attachment, Channel, Id, IsoDate } from '@hive/contracts';
+import type { ChatAttachmentKind, ChatAttachmentListItem, ChatAttachmentListPage } from '@hive/contracts';
 
-export type FileKindFilter = 'image' | 'media' | 'document' | 'other';
+export type FileKindFilter = ChatAttachmentKind;
 
-export interface FileItem {
-  attachment: Attachment;
-  kind: FileKindFilter;
-  messageId: Id;
-  threadId: Id | null;
-  channel: { id: Id; name: string; kind: Channel['kind'] };
-  author: Actor;
-  postedAt: IsoDate;
-}
+export type FileItem = ChatAttachmentListItem;
 
-export interface FilesPage {
-  attachments: FileItem[];
-  hasMore: boolean;
-}
-
-export interface DirectoryLite {
-  users: { id: Id; name: string; avatarUrl: string | null }[];
-  agents: { id: Id; name: string; avatar: string | null }[];
-}
+export type FilesPage = ChatAttachmentListPage;

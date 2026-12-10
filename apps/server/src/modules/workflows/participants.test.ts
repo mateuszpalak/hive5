@@ -64,8 +64,11 @@ beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'] });
   tasks = new FakeTasks(t.bus);
   t.services.provide('agents', new FakeAgents() as unknown as AgentsService);
+  t.services.provide('chatAgents', new FakeAgents() as unknown as AgentsService);
   t.services.provide('chat', new FakeChat() as unknown as ChatService);
   t.services.provide('tasks', tasks as unknown as TasksService);
+  t.services.provide('chatTasks', tasks as unknown as TasksService);
+  t.services.provide('agentTasks', tasks as unknown as TasksService);
   const login = async (email: string, name: string): Promise<U> => {
     const r = await t.login(email, name);
     return { token: r.token, id: r.user.id };

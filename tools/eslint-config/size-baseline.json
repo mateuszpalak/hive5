@@ -66,7 +66,7 @@
   },
   "apps/server/src/modules/agents/service.ts": {
     "functions": {
-      "createAgentsService": 184
+      "createAgentsService": 182
     }
   },
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
@@ -116,7 +116,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 935
+    "lines": 934
   },
   "apps/server/src/modules/runners/orca-handoff.ts": {
     "functions": {
@@ -298,10 +298,10 @@
     "lines": 603
   },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 883
+    "lines": 882
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 910
+    "lines": 909
   },
   "packages/contracts/src/shell-analysis.ts": {
     "lines": 909,

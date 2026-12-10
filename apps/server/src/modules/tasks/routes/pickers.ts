@@ -25,7 +25,7 @@ export function registerPickerRoutes(rt: TaskRoutes): void {
   app.get('/workflows', member, async (req) => {
     const org = auth.org(req);
     const q = z.object({ projectId: uuid.optional() }).parse(req.query);
-    const workflows = ctx.services.optional('workflows');
+    const workflows = ctx.services.optional('taskWorkflows');
     if (!workflows) return { available: false, listable: false, workflows: [] };
     if ((await ctx.services.optional('modules')?.offIds(org.id))?.includes('workflows')) return { available: false, listable: false, workflows: [] };
     const defs = await workflows.listDefinitions(org.id, q.projectId ?? null);
