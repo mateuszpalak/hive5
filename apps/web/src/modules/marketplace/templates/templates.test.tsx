@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ChannelTemplateView } from './api';
+import type { ChannelTemplateView } from '@hive/contracts';
 
 const template = (over: Partial<ChannelTemplateView> = {}): ChannelTemplateView => ({
   slug: 'incident',

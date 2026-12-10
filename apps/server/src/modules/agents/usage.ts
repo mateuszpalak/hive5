@@ -1,26 +1,6 @@
 import type { AgentsUsageService, UsageFilter } from '@hive/contracts';
-import { EMPTY_USAGE_TOTALS, type AgentTurnUsage, type Id, type IsoDate, type RunTriggerKind, type TokenUsage, type UsageReport, type UsageTotals } from '@hive/contracts';
+import { EMPTY_USAGE_TOTALS, type AgentTurnUsage, type Id, type RunTriggerKind, type TokenUsage, type UsageReport, type UsageTotals } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-
-interface UsageRow {
-  id: Id;
-  runId: Id;
-  agentId: Id;
-  orgId: Id;
-  userId: Id;
-  turn: number;
-  provider: string;
-  model: string | null;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  costUsd: number | null;
-  durationMs: number | null;
-  trigger: RunTriggerKind | null;
-  workflowRunId: Id | null;
-  createdAt: IsoDate;
-}
 
 const COLS = `id, run_id, agent_id, org_id, user_id, turn, provider, model,
   input_tokens::float8 AS input_tokens, output_tokens::float8 AS output_tokens,
@@ -99,7 +79,7 @@ export class UsageRecorder {
 
 export async function insertTurnUsage(db: Queryable, input: TurnUsageInput & { usage: TokenUsage; costUsd: number | null; durationMs: number | null }): Promise<AgentTurnUsage | null> {
   const u = input.usage;
-  const [row] = await db<UsageRow[]>`
+  const [row] = await db<AgentTurnUsage[]>`
     INSERT INTO agent_turn_usage (run_id, agent_id, org_id, user_id, turn, provider, model, input_tokens, output_tokens,
                                   cache_read_tokens, cache_write_tokens, cost_usd, duration_ms, trigger, workflow_run_id)
     SELECT ${input.runId}, ${input.agentId}, ${input.orgId}, ${input.userId},
@@ -110,7 +90,7 @@ export async function insertTurnUsage(db: Queryable, input: TurnUsageInput & { u
   return row ? toUsage(row) : null;
 }
 
-function toUsage(row: UsageRow): AgentTurnUsage {
+function toUsage(row: AgentTurnUsage): AgentTurnUsage {
   return {
     ...row,
     inputTokens: Number(row.inputTokens),
@@ -122,7 +102,7 @@ function toUsage(row: UsageRow): AgentTurnUsage {
 }
 
 export async function listRunUsage(db: Queryable, runId: Id): Promise<AgentTurnUsage[]> {
-  const rows = await db<UsageRow[]>`SELECT ${db.unsafe(COLS)} FROM agent_turn_usage WHERE run_id = ${runId} ORDER BY turn`;
+  const rows = await db<AgentTurnUsage[]>`SELECT ${db.unsafe(COLS)} FROM agent_turn_usage WHERE run_id = ${runId} ORDER BY turn`;
   return rows.map(toUsage);
 }
 
