@@ -3,16 +3,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Check, Signpost } from 'lucide-react';
 import {
+  changeAgentDecisionResponseSchema,
+  confirmDecisionResponseSchema,
+  flowDecisionsResponseSchema,
+  runDecisionsResponseSchema,
   AGENT_DECISION_STATUSES,
   MAX_AGENT_DECISION_CHANGE_TEXT_CHARS,
   type AgentDecision,
   type AgentDecisionOption,
   type AgentDecisionStatus,
-  type ChangeAgentDecisionResponse,
-  type ConfirmDecisionResponse,
-  type FlowDecisionsResponse,
   type Id,
-  type RunDecisionsResponse,
 } from '@hive/contracts';
 import { api, ApiError, lazyRecord, useServerCapability, useWsEvent, type DecisionSlotProps, type WorkflowRunDecisionsSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, Spinner, Switch, Textarea, toast, type BadgeTone } from '@/ui';
@@ -57,7 +57,7 @@ export function useRunDecisions(runId: Id) {
   return useQuery({
     queryKey: decisionKeys.run(runId),
     enabled: supported !== false,
-    queryFn: () => api.get<RunDecisionsResponse>(`/api/agents/runs/${runId}/decisions`),
+    queryFn: () => api.get(`/api/agents/runs/${runId}/decisions`, runDecisionsResponseSchema),
   });
 }
 
@@ -91,7 +91,7 @@ function useDecisionActions(onDone?: () => void) {
     toast.error(title, { description: (err as Error).message });
   };
   const keep = useMutation({
-    mutationFn: (d: AgentDecision) => api.post<ConfirmDecisionResponse>(`/api/agents/decisions/${d.id}/confirm`),
+    mutationFn: (d: AgentDecision) => api.post(`/api/agents/decisions/${d.id}/confirm`, {}, confirmDecisionResponseSchema),
     onSuccess: () => {
       toast.success(t('kept'));
       refresh();
@@ -100,12 +100,16 @@ function useDecisionActions(onDone?: () => void) {
   });
   const change = useMutation({
     mutationFn: (input: { decision: AgentDecision; key: AgentDecisionOption['key']; text: string; requestId: string; stopRunning?: boolean }) =>
-      api.post<ChangeAgentDecisionResponse>(`/api/agents/decisions/${input.decision.id}/change`, {
-        key: input.key,
-        ...(input.text ? { text: input.text } : {}),
-        requestId: input.requestId,
-        ...(input.stopRunning !== undefined ? { stopRunning: input.stopRunning } : {}),
-      }),
+      api.post(
+        `/api/agents/decisions/${input.decision.id}/change`,
+        {
+          key: input.key,
+          ...(input.text ? { text: input.text } : {}),
+          requestId: input.requestId,
+          ...(input.stopRunning !== undefined ? { stopRunning: input.stopRunning } : {}),
+        },
+        changeAgentDecisionResponseSchema,
+      ),
     onSuccess: (res) => {
       toast.success(t('changeStarted'), res?.delivery ? { description: t(`delivery.${res.delivery}`) } : undefined);
       refresh();
@@ -283,7 +287,7 @@ export function AgentDecisionsSlot({ decision, onDecided }: DecisionSlotProps) {
   const q = useQuery({
     queryKey: decisionKeys.flow(flowId ?? ''),
     enabled: Boolean(flowId),
-    queryFn: () => api.get<FlowDecisionsResponse>(`/api/agents/flows/${flowId}/decisions`),
+    queryFn: () => api.get(`/api/agents/flows/${flowId}/decisions`, flowDecisionsResponseSchema),
   });
   if (!flowId) return null;
   if (q.isLoading) return <Spinner />;
@@ -351,7 +355,7 @@ export function WorkflowRunDecisionsSlot({ workflowRunId, flowId }: WorkflowRunD
   const q = useQuery({
     queryKey: decisionKeys.flow(flowId),
     enabled: supported !== false,
-    queryFn: () => api.get<FlowDecisionsResponse>(`/api/agents/flows/${flowId}/decisions`),
+    queryFn: () => api.get(`/api/agents/flows/${flowId}/decisions`, flowDecisionsResponseSchema),
   });
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <p className="text-sm text-muted">{t('loadFailed')}</p>;
