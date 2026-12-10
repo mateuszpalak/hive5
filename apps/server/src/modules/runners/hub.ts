@@ -100,22 +100,19 @@ export interface DeviceLocalState {
   version: string | null;
 }
 
-interface PendingRead {
+interface PendingAnswer<T> {
   deviceId: Id;
-  resolve: (text: string) => void;
+  resolve: (value: T) => void;
   reject: (err: Error) => void;
   timer: NodeJS.Timeout;
 }
+
+type PendingRead = PendingAnswer<string>;
 
 export type OrcaHandoffAsk = DistributiveOmit<Extract<RunnerServerMessage, { t: 'orca.handoff' }>, 't' | 'requestId'>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-interface PendingHandoff {
-  deviceId: Id;
-  resolve: (result: unknown) => void;
-  reject: (err: Error) => void;
-  timer: NodeJS.Timeout;
-}
+type PendingHandoff = PendingAnswer<unknown>;
 
 type ClaudeAnswer = { kind: 'list'; sessions: ClaudeCliSession[] } | { kind: 'read'; transcript: ClaudeCliTranscript };
 
@@ -162,7 +159,11 @@ interface Connection {
   features: Set<string>;
   helloReceived: boolean;
   sandbox: DeviceSandboxStatus | null;
+  onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void;
 }
+
+type MessageHandler<M extends RunnerClientMessage> = (conn: Connection, msg: M) => void | Promise<void>;
+type MessageHandlers = { [K in RunnerClientMessage['t']]: MessageHandler<Extract<RunnerClientMessage, { t: K }>> };
 
 interface DeviceRun {
   runId: Id;
@@ -385,6 +386,7 @@ export class RunnerHub {
   }
 
   #onLive(conn: Connection, msg: Extract<RunnerClientMessage, { t: `local.${'attach.result' | 'output' | 'resized' | 'detached' | 'input.rejected'}` }>): void {
+    if (!conn.features.has('local_sessions_live')) return;
     const link = this.#live.get(msg.attachId);
     if (!link || link.deviceId !== conn.deviceId) return;
     switch (msg.t) {
@@ -617,12 +619,12 @@ export class RunnerHub {
       const login = this.#logins.get(deviceId);
       if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device reconnected; start the login again' });
     }
-    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null };
+    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null, onHello };
     this.#connections.set(deviceId, conn);
     socket.on('pong', () => (conn.alive = true));
     socket.on('message', (raw) => {
       conn.alive = true;
-      void this.#onMessage(conn, raw.toString(), onHello).catch((err: unknown) => this.#log.error({ err, deviceId }, 'runner message failed'));
+      void this.#onMessage(conn, raw.toString()).catch((err: unknown) => this.#log.error({ err, deviceId }, 'runner message failed'));
     });
     socket.on('close', () => this.#onClose(conn));
     socket.on('error', (err) => this.#log.debug({ err, deviceId }, 'runner socket error'));
@@ -634,7 +636,7 @@ export class RunnerHub {
     this.#connections.get(deviceId)?.socket.close(code, reason);
   }
 
-  async #onMessage(conn: Connection, raw: string, onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void): Promise<void> {
+  async #onMessage(conn: Connection, raw: string): Promise<void> {
     let msg: RunnerClientMessage;
     try {
       msg = runnerClientMessageSchema.parse(JSON.parse(raw));
@@ -642,149 +644,135 @@ export class RunnerHub {
       this.#send(conn, { t: 'error', code: 'bad_message', message: 'Invalid runner message' });
       return;
     }
-    switch (msg.t) {
-      case 'hello':
-        conn.helloReceived = true;
-        conn.protocol = Math.max(1, Math.min(RUNNER_PROTOCOL_VERSION, msg.protocol ?? 1));
-        conn.features = new Set((msg.features ?? []).filter((f) => (RUNNER_FEATURES as readonly string[]).includes(f)));
-        conn.sandbox = msg.sandbox ? { kind: msg.sandbox.kind, reason: msg.sandbox.reason ?? null } : null;
-        onHello(msg);
-        if (conn.protocol >= 2) await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
-        return;
-      case 'ping':
-        this.#send(conn, { t: 'pong', ...(msg.id ? { id: msg.id } : {}) });
-        return;
-      case 'run.accepted': {
-        const run = this.#runs.get(msg.runId);
-        const sandbox = agentRunSandbox(msg.sandbox);
-        if (run && run.deviceId === conn.deviceId && sandbox) run.sink.isolation?.({ sandbox });
-        return;
-      }
-      case 'local.sessions': {
-        if (!conn.features.has('local_sessions')) return;
-        if (msg.source === 'orca' && !conn.features.has('local_sessions_orca')) return;
-        if (msg.source === 'rex' && !conn.features.has('local_sessions_rex')) return;
-        const sessions = msg.sessions.filter((s) => s.source === msg.source);
-        let tools = this.#local.get(conn.deviceId);
-        if (!tools) this.#local.set(conn.deviceId, (tools = new Map()));
-        const prev = tools.get(msg.source);
-        const next: DeviceLocalState = { available: msg.available, error: msg.error ?? null, sessions, updatedAt: new Date().toISOString(), version: msg.version ?? null };
-        tools.set(msg.source, next);
-        if (!prev || JSON.stringify({ ...prev, updatedAt: '' }) !== JSON.stringify({ ...next, updatedAt: '' })) this.#onLocalSessions(conn.deviceId, msg.source);
-        return;
-      }
-      case 'local.read.result': {
-        const pending = this.#reads.get(msg.requestId);
-        if (!pending || pending.deviceId !== conn.deviceId) return;
-        this.#reads.delete(msg.requestId);
-        clearTimeout(pending.timer);
-        if (msg.error !== undefined || msg.text === undefined) pending.reject(new Error(msg.error ?? 'The device returned no content'));
-        else pending.resolve(msg.text);
-        return;
-      }
-      case 'local.attach.result':
-      case 'local.output':
-      case 'local.resized':
-      case 'local.detached':
-      case 'local.input.rejected':
-        if (conn.features.has('local_sessions_live')) this.#onLive(conn, msg);
-        return;
-      case 'orca.handoff.result': {
-        const pending = this.#handoffs.get(msg.requestId);
-        if (!pending || pending.deviceId !== conn.deviceId) return;
-        this.#handoffs.delete(msg.requestId);
-        clearTimeout(pending.timer);
-        if (msg.error !== undefined || msg.result === undefined) pending.reject(new Error(msg.error ?? 'The device returned no answer'));
-        else pending.resolve(msg.result);
-        return;
-      }
-      case 'review.git.result': {
-        const pending = this.#reviews.get(msg.requestId);
-        if (!pending || pending.deviceId !== conn.deviceId) return;
-        this.#reviews.delete(msg.requestId);
-        clearTimeout(pending.timer);
-        if (msg.error !== undefined || msg.result === undefined) pending.reject(new Error(msg.error ?? 'The device returned no answer'));
-        else pending.resolve(msg.result);
-        return;
-      }
-      case 'device.providers': {
-        if (!conn.features.has('provider_status')) return;
-        this.#onProviders(conn.deviceId, msg.providers);
-        return;
-      }
-      case 'run.snapshot': {
-        const run = this.#own(conn, msg.runId);
-        if (!run || !conn.features.has('result_snapshots')) return;
-        run.sink.snapshot?.({ cwd: msg.cwd, commit: msg.commit, head: msg.head, branch: msg.branch ?? null });
-        return;
-      }
-      case 'claude.list.result':
-        this.#settleClaude(conn, msg.requestId, 'list', msg.error, msg.sessions ? { kind: 'list', sessions: msg.sessions } : null);
-        return;
-      case 'claude.read.result':
-        this.#settleClaude(conn, msg.requestId, 'read', msg.error, msg.transcript ? { kind: 'read', transcript: msg.transcript } : null);
-        return;
-      case 'judge.result': {
-        const pending = this.#judges.get(msg.requestId);
-        if (!pending || pending.deviceId !== conn.deviceId) return;
-        if (msg.text !== undefined && msg.code === undefined && msg.error === undefined) pending.resolve({ ok: true, text: msg.text, model: msg.model ?? null });
-        else pending.resolve({ ok: false, code: judgeCode(msg.code), error: msg.error ?? 'The device returned no answer' });
-        return;
-      }
-      case 'provider.login.url':
-      case 'provider.login.done':
-        this.#onLoginMessage(conn, msg);
-        return;
-      case 'run.rejected': {
-        const run = this.#own(conn, msg.runId);
-        if (!run) return;
-        this.#end(run);
-        run.sink.done({ status: 'failed', result: null, error: rejectionMessage(msg.code, msg.message) });
-        return;
-      }
-      case 'run.event': {
-        const run = this.#own(conn, msg.runId);
-        if (!run || !this.#fresh(conn, run, msg.seq)) return;
-        const parsed = agentRunEventSchema.safeParse(msg.event);
-        if (!parsed.success) {
-          this.#log.warn({ deviceId: conn.deviceId, runId: run.runId, eventType: msg.event.type, issues: contractIssues(parsed.error) }, 'dropped an invalid run event from a runner');
-          return;
-        }
-        const event = parsed.data;
-        if (event.type !== 'done' && event.type !== 'status') run.sink.event(event);
-        return;
-      }
-      case 'run.approval.request': {
-        const run = this.#own(conn, msg.runId);
-        if (!run || !this.#fresh(conn, run, msg.seq)) return;
-        this.#approval(run, msg);
-        return;
-      }
-      case 'run.done': {
-        const run = this.#own(conn, msg.runId);
-        if (!run) return;
-        if (msg.seq !== undefined && msg.seq <= run.lastSeq) {
-          this.#send(conn, { t: 'run.ack', runId: run.runId, seq: run.lastSeq });
-          return;
-        }
-        if (msg.seq !== undefined) {
-          run.lastSeq = msg.seq;
-          run.sink.progress?.(msg.seq);
-          this.#send(conn, { t: 'run.ack', runId: run.runId, seq: msg.seq });
-        }
-        this.#end(run);
-        const done: DoneInput = {
-          status: msg.status,
-          result: msg.result,
-          error: msg.error,
-          providerSessionId: msg.providerSessionId ?? null,
-          ...(msg.usage ? { usage: msg.usage } : {}),
-          ...(msg.reason === 'restart' ? { interrupted: 'restart' as const } : {}),
-        };
-        run.sink.done(done);
-        return;
-      }
+    const handler = this.#handlers[msg.t] as MessageHandler<RunnerClientMessage>;
+    await handler(conn, msg);
+  }
+
+  readonly #handlers = {
+    hello: async (conn, msg) => {
+      conn.helloReceived = true;
+      conn.protocol = Math.max(1, Math.min(RUNNER_PROTOCOL_VERSION, msg.protocol ?? 1));
+      conn.features = new Set((msg.features ?? []).filter((f) => (RUNNER_FEATURES as readonly string[]).includes(f)));
+      conn.sandbox = msg.sandbox ? { kind: msg.sandbox.kind, reason: msg.sandbox.reason ?? null } : null;
+      conn.onHello(msg);
+      if (conn.protocol >= 2) await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
+    },
+    ping: (conn, msg) => {
+      this.#send(conn, { t: 'pong', ...(msg.id ? { id: msg.id } : {}) });
+    },
+    'run.accepted': (conn, msg) => {
+      const run = this.#runs.get(msg.runId);
+      const sandbox = agentRunSandbox(msg.sandbox);
+      if (run && run.deviceId === conn.deviceId && sandbox) run.sink.isolation?.({ sandbox });
+    },
+    'local.sessions': (conn, msg) => this.#onLocalSessionsMessage(conn, msg),
+    'local.read.result': (conn, msg) => {
+      this.#settlePending(this.#reads, conn, msg.requestId, msg.error, msg.text, 'The device returned no content');
+    },
+    'local.attach.result': (conn, msg) => this.#onLive(conn, msg),
+    'local.output': (conn, msg) => this.#onLive(conn, msg),
+    'local.resized': (conn, msg) => this.#onLive(conn, msg),
+    'local.detached': (conn, msg) => this.#onLive(conn, msg),
+    'local.input.rejected': (conn, msg) => this.#onLive(conn, msg),
+    'orca.handoff.result': (conn, msg) => {
+      this.#settlePending(this.#handoffs, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer');
+    },
+    'review.git.result': (conn, msg) => {
+      this.#settlePending(this.#reviews, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer');
+    },
+    'device.providers': (conn, msg) => {
+      if (conn.features.has('provider_status')) this.#onProviders(conn.deviceId, msg.providers);
+    },
+    'run.snapshot': (conn, msg) => {
+      const run = this.#own(conn, msg.runId);
+      if (!run || !conn.features.has('result_snapshots')) return;
+      run.sink.snapshot?.({ cwd: msg.cwd, commit: msg.commit, head: msg.head, branch: msg.branch ?? null });
+    },
+    'claude.list.result': (conn, msg) => {
+      this.#settleClaude(conn, msg.requestId, 'list', msg.error, msg.sessions ? { kind: 'list', sessions: msg.sessions } : null);
+    },
+    'claude.read.result': (conn, msg) => {
+      this.#settleClaude(conn, msg.requestId, 'read', msg.error, msg.transcript ? { kind: 'read', transcript: msg.transcript } : null);
+    },
+    'judge.result': (conn, msg) => {
+      const pending = this.#judges.get(msg.requestId);
+      if (!pending || pending.deviceId !== conn.deviceId) return;
+      if (msg.text !== undefined && msg.code === undefined && msg.error === undefined) pending.resolve({ ok: true, text: msg.text, model: msg.model ?? null });
+      else pending.resolve({ ok: false, code: judgeCode(msg.code), error: msg.error ?? 'The device returned no answer' });
+    },
+    'provider.login.url': (conn, msg) => this.#onLoginMessage(conn, msg),
+    'provider.login.done': (conn, msg) => this.#onLoginMessage(conn, msg),
+    'run.rejected': (conn, msg) => {
+      const run = this.#own(conn, msg.runId);
+      if (!run) return;
+      this.#end(run);
+      run.sink.done({ status: 'failed', result: null, error: rejectionMessage(msg.code, msg.message) });
+    },
+    'run.event': (conn, msg) => this.#onRunEvent(conn, msg),
+    'run.approval.request': (conn, msg) => {
+      const run = this.#own(conn, msg.runId);
+      if (!run || !this.#fresh(conn, run, msg.seq)) return;
+      this.#approval(run, msg);
+    },
+    'run.done': (conn, msg) => this.#onRunDone(conn, msg),
+  } satisfies MessageHandlers;
+
+  #onLocalSessionsMessage(conn: Connection, msg: Extract<RunnerClientMessage, { t: 'local.sessions' }>): void {
+    if (!conn.features.has('local_sessions')) return;
+    if (msg.source === 'orca' && !conn.features.has('local_sessions_orca')) return;
+    if (msg.source === 'rex' && !conn.features.has('local_sessions_rex')) return;
+    const sessions = msg.sessions.filter((s) => s.source === msg.source);
+    let tools = this.#local.get(conn.deviceId);
+    if (!tools) this.#local.set(conn.deviceId, (tools = new Map()));
+    const prev = tools.get(msg.source);
+    const next: DeviceLocalState = { available: msg.available, error: msg.error ?? null, sessions, updatedAt: new Date().toISOString(), version: msg.version ?? null };
+    tools.set(msg.source, next);
+    if (!prev || JSON.stringify({ ...prev, updatedAt: '' }) !== JSON.stringify({ ...next, updatedAt: '' })) this.#onLocalSessions(conn.deviceId, msg.source);
+  }
+
+  #settlePending<T>(map: Map<string, PendingAnswer<T>>, conn: Connection, requestId: string, error: string | undefined, value: T | undefined, fallback: string): void {
+    const pending = map.get(requestId);
+    if (!pending || pending.deviceId !== conn.deviceId) return;
+    map.delete(requestId);
+    clearTimeout(pending.timer);
+    if (error !== undefined || value === undefined) pending.reject(new Error(error ?? fallback));
+    else pending.resolve(value);
+  }
+
+  #onRunEvent(conn: Connection, msg: Extract<RunnerClientMessage, { t: 'run.event' }>): void {
+    const run = this.#own(conn, msg.runId);
+    if (!run || !this.#fresh(conn, run, msg.seq)) return;
+    const parsed = agentRunEventSchema.safeParse(msg.event);
+    if (!parsed.success) {
+      this.#log.warn({ deviceId: conn.deviceId, runId: run.runId, eventType: msg.event.type, issues: contractIssues(parsed.error) }, 'dropped an invalid run event from a runner');
+      return;
     }
+    const event = parsed.data;
+    if (event.type !== 'done' && event.type !== 'status') run.sink.event(event);
+  }
+
+  #onRunDone(conn: Connection, msg: Extract<RunnerClientMessage, { t: 'run.done' }>): void {
+    const run = this.#own(conn, msg.runId);
+    if (!run) return;
+    if (msg.seq !== undefined && msg.seq <= run.lastSeq) {
+      this.#send(conn, { t: 'run.ack', runId: run.runId, seq: run.lastSeq });
+      return;
+    }
+    if (msg.seq !== undefined) {
+      run.lastSeq = msg.seq;
+      run.sink.progress?.(msg.seq);
+      this.#send(conn, { t: 'run.ack', runId: run.runId, seq: msg.seq });
+    }
+    this.#end(run);
+    const done: DoneInput = {
+      status: msg.status,
+      result: msg.result,
+      error: msg.error,
+      providerSessionId: msg.providerSessionId ?? null,
+      ...(msg.usage ? { usage: msg.usage } : {}),
+      ...(msg.reason === 'restart' ? { interrupted: 'restart' as const } : {}),
+    };
+    run.sink.done(done);
   }
 
   #own(conn: Connection, runId: Id): DeviceRun | null {
