@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import { apiErrorBody, type Id, type JsonObject } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
+import { HttpError, sm } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
 
@@ -69,6 +70,11 @@ export function registerWebhookRoutes(
       if (result === 'unauthorized') {
         ctx.log.warn({ slug, ip: req.ip }, 'webhook signature rejected');
         return reply.status(401).send(apiErrorBody('invalid_signature', 'Invalid webhook signature'));
+      }
+      // PLQ-641 (D86): automations turned off in the org: 404 `module_off`, nothing is processed. Only
+      // after the signature check, so a stranger never learns which modules an org turned off.
+      if ((await ctx.services.optional('modules')?.isEnabled(result.orgId, 'automations')) === false) {
+        throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'automations' }), { module: 'automations' });
       }
       const runIds: Id[] = [];
       for (const event of result.events) {

@@ -169,7 +169,8 @@ export class ChatActions {
     const agents = (await this.#chat.listAgents(orgId)).map((a) => ({ id: a.id, name: a.name, slug: a.slug }));
     let workflows: { id: Id; name: string }[] = [];
     const svc = this.#ctx.services.optional('workflows');
-    if (svc) {
+    // PLQ-641 (D86): a workflow cannot start while an admin turned the module off in the org
+    if (svc && !(await this.#ctx.services.optional('modules')?.offIds(orgId))?.includes('workflows')) {
       try {
         workflows = (await svc.listDefinitions(orgId)).map((w) => ({ id: w.id, name: w.name }));
       } catch (err) {

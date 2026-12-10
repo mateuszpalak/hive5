@@ -297,7 +297,17 @@ export class WorkflowEngine {
     };
   }
 
+  /**
+   * PLQ-641 (D86): no new run, revision or agent gate opinion in an org where an admin turned the
+   * module off (404 `module_off`, like its routes). Runs that already run go on and finish.
+   */
+  async #assertModuleOn(orgId: Id): Promise<void> {
+    const modules = this.#ctx.services.optional('modules');
+    if (modules && !(await modules.isEnabled(orgId, 'workflows'))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'workflows' }), { module: 'workflows' });
+  }
+
   async startRun(input: StartRunInput): Promise<WorkflowRunView> {
+    await this.#assertModuleOn(input.orgId);
     const key = input.idempotencyKey?.trim().slice(0, 300) || null;
     if (key) {
       const existing = await store.getRunByIdempotencyKey(this.#ctx.db, input.orgId, key);
@@ -908,6 +918,7 @@ export class WorkflowEngine {
     if (!original) throw notFound(sm('runNotFound'));
     const role = await this.#ctx.identity.getOrgRole(input.actingUserId, original.orgId);
     if (!role) throw forbidden(sm('noAccessRun'));
+    await this.#assertModuleOn(original.orgId);
     const key = revisionIdempotencyKey(original.id, input.nodeId, input.requestId);
     const existing = await store.getRunByIdempotencyKey(this.#ctx.db, original.orgId, key);
     if (existing) return { run: (await this.view(existing.id))!, stoppedRunIds: [], replayed: true };
@@ -1227,6 +1238,7 @@ export class WorkflowEngine {
   async decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRunView> {
     const comment = input.comment?.trim() || null;
     const pre = await this.#openGate(input.runId, input.nodeId);
+    await this.#assertModuleOn(pre.run.orgId);
     const agent = await this.#ctx.services
       .optional('agents')
       ?.getAgent(input.agentId)

@@ -110,3 +110,15 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   repository with that Sentry project, then `projects.settings.sentryProject` (project only). A
   Sentry `projects` patch that adds or changes a row is refused (`sentryMappingInProjects`).
   `run_agent` and `create_task` use the payload's `repoId` when it belongs to their project.
+
+## Turned off in an org (PLQ-641, D86)
+
+The module is optional. While an org admin has it off: `/api/automations/*` (Settings → Integrations
+included) answers 404 `module_off`; no trigger starts a run in the org (`emitTrigger`, bus events,
+polls, schedule ticks); `POST /api/plugins/<app>/webhook` answers 404 `module_off` after the signature
+check and processes nothing. Schedule ticks and missed ticks are claimed and dropped, and a skipped
+poller's cursor is cleared, so turning the module on again replays nothing: schedules resume from
+now and the first poll only sets a new baseline. Runs that already run finish. The marketplace
+alias `/webhooks/<app>/<orgId>` still accepts deliveries for core listeners of `integration.event`
+(tasks' Linear bridge, worktree cleanup, code index); only its automation triggers are dropped.
+Integration settings stay readable by other modules (`githubAccess`, `ciChecks`, app tools).
