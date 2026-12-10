@@ -56,6 +56,11 @@ function sortedKeys<T>(record: Record<string, T>): Record<string, T> {
   return Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+function normalizeSuppressions(): void {
+  const entries = Object.entries(readJson<Record<string, unknown>>(SUPPRESSIONS)).filter(([file]) => existsSync(path.join(ROOT, file)));
+  writeJson(SUPPRESSIONS, sortedKeys(Object.fromEntries(entries)));
+}
+
 function check(): number {
   const size = readJson<SizeBaseline>(SIZE_BASELINE);
   const suppressions = readJson<Record<string, unknown>>(SUPPRESSIONS);
@@ -114,6 +119,7 @@ function lowered(previous: SizeEntry, record: SizeRecord | undefined): SizeEntry
 function update(): number {
   const previous = readJson<SizeBaseline>(SIZE_BASELINE);
   const records = lintAndRecord(['--prune-suppressions']);
+  normalizeSuppressions();
   const next: SizeBaseline = {};
   for (const [file, entry] of Object.entries(previous)) {
     const kept = lowered(entry, records.get(file));
@@ -127,6 +133,7 @@ function update(): number {
 function reset(): number {
   writeJson(SUPPRESSIONS, {});
   const records = lintAndRecord(RATCHET_RULES.flatMap((rule) => ['--suppress-rule', rule]));
+  normalizeSuppressions();
   const next: SizeBaseline = {};
   for (const [file, record] of records) next[file] = toEntry(record);
   writeJson(SIZE_BASELINE, sortedKeys(next));

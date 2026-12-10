@@ -47,9 +47,24 @@
       "count": 2
     }
   },
+  "apps/web/src/app/onboarding/OnboardingSteps.tsx": {
+    "hive/api-response-schema": {
+      "count": 4
+    }
+  },
+  "apps/web/src/app/onboarding/use-onboarding-facts.ts": {
+    "hive/api-response-schema": {
+      "count": 2
+    }
+  },
   "apps/web/src/app/OrgInvites.tsx": {
     "hive/api-response-schema": {
       "count": 3
+    }
+  },
+  "apps/web/src/app/profile/api.ts": {
+    "hive/api-response-schema": {
+      "count": 5
     }
   },
   "apps/web/src/app/ProjectLifecycle.tsx": {
@@ -62,26 +77,6 @@
       "count": 5
     }
   },
-  "apps/web/src/app/SettingsPage.tsx": {
-    "hive/api-response-schema": {
-      "count": 3
-    }
-  },
-  "apps/web/src/app/onboarding/OnboardingSteps.tsx": {
-    "hive/api-response-schema": {
-      "count": 4
-    }
-  },
-  "apps/web/src/app/onboarding/use-onboarding-facts.ts": {
-    "hive/api-response-schema": {
-      "count": 2
-    }
-  },
-  "apps/web/src/app/profile/api.ts": {
-    "hive/api-response-schema": {
-      "count": 5
-    }
-  },
   "apps/web/src/app/review-findings/ReviewFindingsPanel.tsx": {
     "hive/api-response-schema": {
       "count": 1
@@ -90,6 +85,11 @@
   "apps/web/src/app/session.tsx": {
     "hive/api-response-schema": {
       "count": 2
+    }
+  },
+  "apps/web/src/app/SettingsPage.tsx": {
+    "hive/api-response-schema": {
+      "count": 3
     }
   },
   "apps/web/src/app/sidebar-groups.ts": {
@@ -132,6 +132,11 @@
       "count": 10
     }
   },
+  "apps/web/src/modules/agents/agent-decisions.tsx": {
+    "hive/api-response-schema": {
+      "count": 5
+    }
+  },
   "apps/web/src/modules/agents/AgentForm.tsx": {
     "hive/api-response-schema": {
       "count": 1
@@ -140,16 +145,6 @@
   "apps/web/src/modules/agents/AgentMemoryCard.tsx": {
     "hive/api-response-schema": {
       "count": 3
-    }
-  },
-  "apps/web/src/modules/agents/ServerSandbox.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/agents/agent-decisions.tsx": {
-    "hive/api-response-schema": {
-      "count": 5
     }
   },
   "apps/web/src/modules/agents/api.ts": {
@@ -217,6 +212,11 @@
       "count": 1
     }
   },
+  "apps/web/src/modules/agents/ServerSandbox.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
   "apps/web/src/modules/agents/stop-rules.tsx": {
     "hive/api-response-schema": {
       "count": 3
@@ -272,6 +272,11 @@
       "count": 1
     }
   },
+  "apps/web/src/modules/dashboard/inbox-count.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
   "apps/web/src/modules/dashboard/InboxView.tsx": {
     "hive/api-response-schema": {
       "count": 3
@@ -292,24 +297,19 @@
       "count": 2
     }
   },
-  "apps/web/src/modules/dashboard/inbox-count.ts": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
   "apps/web/src/modules/files/api.ts": {
     "hive/api-response-schema": {
       "count": 3
     }
   },
-  "apps/web/src/modules/knowledge/MarketplaceRulesDialog.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
   "apps/web/src/modules/knowledge/api.ts": {
     "hive/api-response-schema": {
       "count": 26
+    }
+  },
+  "apps/web/src/modules/knowledge/MarketplaceRulesDialog.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
     }
   },
   "apps/web/src/modules/knowledge/palette.ts": {
@@ -332,6 +332,16 @@
       "count": 1
     }
   },
+  "apps/web/src/modules/runners/api.ts": {
+    "hive/api-response-schema": {
+      "count": 18
+    }
+  },
+  "apps/web/src/modules/runners/herdr-live.ts": {
+    "hive/api-response-schema": {
+      "count": 6
+    }
+  },
   "apps/web/src/modules/runners/HerdrLivePage.tsx": {
     "hive/api-response-schema": {
       "count": 1
@@ -340,6 +350,11 @@
   "apps/web/src/modules/runners/HostRunner.tsx": {
     "hive/api-response-schema": {
       "count": 3
+    }
+  },
+  "apps/web/src/modules/runners/orca.ts": {
+    "hive/api-response-schema": {
+      "count": 1
     }
   },
   "apps/web/src/modules/runners/OrcaHandoffPanel.tsx": {
@@ -357,37 +372,22 @@
       "count": 4
     }
   },
-  "apps/web/src/modules/runners/RexSessionPage.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/runners/RunnerSelect.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/runners/api.ts": {
-    "hive/api-response-schema": {
-      "count": 18
-    }
-  },
-  "apps/web/src/modules/runners/herdr-live.ts": {
-    "hive/api-response-schema": {
-      "count": 6
-    }
-  },
-  "apps/web/src/modules/runners/orca.ts": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
   "apps/web/src/modules/runners/provides.ts": {
     "hive/api-response-schema": {
       "count": 1
     }
   },
   "apps/web/src/modules/runners/rex.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/RexSessionPage.tsx": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
+  "apps/web/src/modules/runners/RunnerSelect.tsx": {
     "hive/api-response-schema": {
       "count": 1
     }
@@ -412,6 +412,16 @@
       "count": 1
     }
   },
+  "apps/web/src/modules/workflows/api.ts": {
+    "hive/api-response-schema": {
+      "count": 23
+    }
+  },
+  "apps/web/src/modules/workflows/palette.ts": {
+    "hive/api-response-schema": {
+      "count": 1
+    }
+  },
   "apps/web/src/modules/workflows/RunPage.tsx": {
     "no-restricted-syntax": {
       "count": 1
@@ -423,16 +433,6 @@
     }
   },
   "apps/web/src/modules/workflows/WorkflowEditor.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/workflows/api.ts": {
-    "hive/api-response-schema": {
-      "count": 23
-    }
-  },
-  "apps/web/src/modules/workflows/palette.ts": {
     "hive/api-response-schema": {
       "count": 1
     }

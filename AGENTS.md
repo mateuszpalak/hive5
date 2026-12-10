@@ -90,8 +90,8 @@ Where the details live:
 - Code plugins pin `manifest.sha256`; changing a released plugin version's files fails the test;
   bump the version instead. Every version started again at 0.1.0 before the first release (D90);
   released versions are immutable from the first release on.
-- Known violations exist in a few server tests (cross-module test imports). Don't add new ones;
-  automated boundary checks are coming with PLQ-418.
+- Module boundaries hold in tests too and are lint errors (§10): a server test may use `app.ts` and
+  the core, never another module.
 
 ## 4. Database and migrations
 
@@ -224,7 +224,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 | Rust dependencies | `cargo deny --manifest-path <crate>/Cargo.toml --config deny.toml --locked check` (policy: `deny.toml`) |
 | end to end | `npm run smoke` against a fresh DB with `ALLOW_DEV_LOGIN=1` (see `docs/ARCHITECTURE.md`) |
 
-- `npm run check` = em dash check + comment check + typecheck + lint + format check + `npm run test:unit` (the web and packages
+- `npm run check` = em dash check + comment check + Rust function size + typecheck + lint + duplication + format check + `npm run test:unit` (the web and packages
   vitest projects; server tests need Postgres and are not in it). `npm run format` / `npm run lint:fix`
   fix what they can. Prettier skips Markdown, HTML, Rust and the integrity-hashed `plugins/*/<version>/`
   and `catalog/` (`.prettierignore`).
@@ -234,7 +234,28 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
   `src/sdk.ts` (tests may use `app.ts`/`core`, never another module; shared fixtures live in
   `apps/server/test/`); `@hive/contracts` imports only `zod`. Need something from the app in a web
   module? Export it from `apps/web/src/shell.ts`.
-- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check, typecheck, build, `npm test` on pgvector
+- **Size and quality ratchet (D92).** Over-limit code that existed when a limit came in is listed in
+  a committed baseline; new code must stay under the limit, a baselined entry may only shrink, and
+  the baseline is lowered in the same PR that shrinks it. Never raise a baseline entry or add one
+  to make a check pass: split the code instead.
+  - TS/TSX (ESLint `hive/size-limit`, production code, not tests): a file has at most 600 code
+    lines, a function 120 (TSX 200). Baseline: `tools/eslint-config/size-baseline.json`.
+  - Counted rules (ESLint bulk suppressions in `eslint-suppressions.json`, per file and rule): no
+    `as unknown as` in production code; no `api.get<T>()`, `api.post<T>()` or another `api.*` call
+    with a type argument in `apps/web` (pass a response schema instead); type-aware `switch-exhaustiveness-check`, `no-floating-promises` and
+    `no-misused-promises` in `apps/server`, `packages` and plugin tests. A file over its count fails;
+    a file under it fails until the count is lowered.
+  - `npm run lint:baseline` lowers both baselines to the current code and drops fixed or deleted
+    entries; it never raises one. `npm run lint` also fails when a baseline names a file that no
+    longer exists. `node scripts/lint-baseline.ts --reset` rewrites them and needs an owner decision.
+  - Rust (`node scripts/check-rust-fn-size.ts`, clippy `too_many_lines`, threshold 120 in each
+    crate's `clippy.toml`): a function over the limit carries `#[allow(clippy::too_many_lines)]` and an
+    entry in `scripts/rust-fn-size-baseline.json`; growing fails, and so does shrinking until
+    `node scripts/check-rust-fn-size.ts --update` lowers the entry.
+  - Duplication (`npm run check:dup`, jscpd, `.jscpd.json`): at most 1 % duplicated lines in
+    production TS, TSX, JS and Rust (tests, i18n catalogs, generated files and older plugin versions
+    are ignored). List the clones with `npm run check:dup -- --reporters console`.
+- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check + Rust function size + duplication, typecheck, build, `npm test` on pgvector
   Postgres, `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
   Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a
