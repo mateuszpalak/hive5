@@ -1,29 +1,33 @@
 import {
   agentApprovalsResponseSchema,
   agentDetailResponseSchema,
+  agentOptionsResponseSchema,
   agentResponseSchema,
   agentRunDetailResponseSchema,
   agentRunResponseSchema,
   agentRunsResponseSchema,
   agentsResponseSchema,
+  agentUsageResponseSchema,
+  approvalDecisionResponseSchema,
+  devicesResponseSchema,
+  providerLimitsResponseSchema,
+  providerLoginStartResponseSchema,
+  providerResponseSchema,
+  providersResponseSchema,
+  providerStatusResponseSchema,
+  removeServerLoginResponseSchema,
+  removeServerLoginsResponseSchema,
+  runActivityResponseSchema,
+  runUsageResponseSchema,
+  runWorkSummariesResponseSchema,
+  serverLoginsResponseSchema,
 } from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AutonomyLevel, Device, Id, LongFlowSettings } from '@hive/contracts';
+import type { ApprovalLessonScope, AutonomyLevel, Device, Id, LongFlowSettings, ProviderLimits } from '@hive/contracts';
 import { api, useSession } from '@/shell';
-import type {
-  AgentActivityRow,
-  AgentApproval,
-  AgentDetails,
-  AgentFormValues,
-  AgentOptionsResponse,
-  AgentRunWorkSummary,
-  AgentUsageResponse,
-  RunUsageResponse,
-  ProviderAccountStatus,
-  ProviderInfo,
-  ProviderLimits,
-  ProviderLoginStart,
-} from './types';
+import type { AgentDetails, AgentFormValues, AgentRunWorkSummary } from './types';
+
+export type { ServerLoginsCount } from '@hive/contracts';
 
 export const agentKeys = {
   all: ['agents'] as const,
@@ -75,7 +79,7 @@ export function useRun(runId: Id) {
 
 export function useAgentOptions() {
   const { org } = useSession();
-  return useQuery({ queryKey: agentKeys.options(org.id), queryFn: () => api.get<AgentOptionsResponse>('/api/agents/options'), staleTime: 5 * 60_000 });
+  return useQuery({ queryKey: agentKeys.options(org.id), queryFn: () => api.get('/api/agents/options', agentOptionsResponseSchema), staleTime: 5 * 60_000 });
 }
 
 export function useApprovals() {
@@ -89,12 +93,12 @@ export function useApprovals() {
 
 export function useProviders() {
   const { org } = useSession();
-  return useQuery({ queryKey: [...agentKeys.providers, org.id], queryFn: async () => (await api.get<{ providers: ProviderInfo[] }>('/api/agents/providers')).providers });
+  return useQuery({ queryKey: [...agentKeys.providers, org.id], queryFn: async () => (await api.get('/api/agents/providers', providersResponseSchema)).providers });
 }
 
 export const providerStatusQuery = (provider: string) => ({
   queryKey: agentKeys.providerStatus(provider),
-  queryFn: async () => (await api.get<{ status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/status`)).status,
+  queryFn: async () => (await api.get(`/api/agents/providers/${provider}/status`, providerStatusResponseSchema)).status,
 });
 
 export function useProviderStatus(provider: string, enabled = true) {
@@ -107,7 +111,7 @@ export function useProviderLimits(provider: string, enabled: boolean, deviceId?:
     enabled,
     staleTime: 4 * 60_000,
     refetchInterval: 5 * 60_000,
-    queryFn: async () => (await api.get<{ limits: ProviderLimits }>(`/api/agents/providers/${provider}/limits`, deviceId ? { query: { deviceId } } : undefined)).limits,
+    queryFn: async () => (await api.get(`/api/agents/providers/${provider}/limits`, providerLimitsResponseSchema, deviceId ? { query: { deviceId } } : undefined)).limits,
   });
 }
 
@@ -140,7 +144,7 @@ export function useAgentUsage(agentId: Id, days: number, enabled: boolean) {
     queryKey: agentKeys.usage(agentId, days),
     enabled,
     staleTime: 30_000,
-    queryFn: () => api.get<AgentUsageResponse>(`/api/agents/${agentId}/usage`, { query: { days } }),
+    queryFn: () => api.get(`/api/agents/${agentId}/usage`, agentUsageResponseSchema, { query: { days } }),
   });
 }
 
@@ -148,7 +152,7 @@ export function useRunUsage(runId: Id) {
   return useQuery({
     queryKey: agentKeys.runUsage(runId),
     staleTime: 10_000,
-    queryFn: async () => api.get<RunUsageResponse>(`/api/agents/runs/${runId}/usage`).catch(() => null),
+    queryFn: async () => api.get(`/api/agents/runs/${runId}/usage`, runUsageResponseSchema).catch(() => null),
   });
 }
 
@@ -156,7 +160,7 @@ export function useRunActivity(runId: Id, enabled = true) {
   return useQuery({
     queryKey: agentKeys.activity(runId),
     enabled,
-    queryFn: async () => (await api.get<{ rows: AgentActivityRow[] }>(`/api/agents/runs/${runId}/activity`)).rows,
+    queryFn: async () => (await api.get(`/api/agents/runs/${runId}/activity`, runActivityResponseSchema)).rows,
   });
 }
 
@@ -172,7 +176,7 @@ async function flushSummaries(): Promise<void> {
   for (let i = 0; i < ids.length; i += SUMMARY_BATCH) {
     const chunk = ids.slice(i, i + SUMMARY_BATCH);
     const found = await api
-      .get<{ summaries: AgentRunWorkSummary[] }>('/api/agents/runs/summaries', { query: { ids: chunk.join(',') } })
+      .get('/api/agents/runs/summaries', runWorkSummariesResponseSchema, { query: { ids: chunk.join(',') } })
       .then((r) => new Map(r.summaries.map((s) => [s.runId, s])))
       .catch(() => new Map<Id, AgentRunWorkSummary>());
     for (const id of chunk) for (const resolve of batch.get(id) ?? []) resolve(found.get(id) ?? null);
@@ -200,7 +204,7 @@ export function useWorkSummary(runId: Id | null) {
 export function useSetAgentDisabled() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { agentId: Id; disabled: boolean }) => (await api.patch<{ agent: AgentDetails }>(`/api/agents/${input.agentId}`, { disabled: input.disabled })).agent,
+    mutationFn: async (input: { agentId: Id; disabled: boolean }) => (await api.patch(`/api/agents/${input.agentId}`, { disabled: input.disabled }, agentResponseSchema)).agent,
     onSuccess: (agent) => {
       void qc.invalidateQueries({ queryKey: agentKeys.list(agent.orgId) });
       void qc.invalidateQueries({ queryKey: agentKeys.detail(agent.id) });
@@ -273,23 +277,27 @@ export function useActiveRuns() {
 export function useRunnerDevices() {
   return useQuery({
     queryKey: ['runners', 'devices', 'picker'],
-    queryFn: async () => (await api.get<{ devices: Device[] }>('/api/runners/devices').catch(() => ({ devices: [] as Device[] }))).devices,
+    queryFn: async () => (await api.get('/api/runners/devices', devicesResponseSchema).catch(() => ({ devices: [] as Device[] }))).devices,
     staleTime: 30_000,
   });
 }
 
-export type LessonScope = 'shared' | 'suggested';
+export type LessonScope = ApprovalLessonScope;
 
 export function useDecideApproval() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
     mutationFn: async (input: { id: Id; decision: 'approve' | 'reject'; comment?: string; lesson?: boolean }) =>
-      api.post<{ approval: AgentApproval; lesson: LessonScope | null }>(`/api/agents/approvals/${input.id}`, {
-        decision: input.decision,
-        ...(input.comment ? { comment: input.comment } : {}),
-        ...(input.lesson === false ? { lesson: false } : {}),
-      }),
+      api.post(
+        `/api/agents/approvals/${input.id}`,
+        {
+          decision: input.decision,
+          ...(input.comment ? { comment: input.comment } : {}),
+          ...(input.lesson === false ? { lesson: false } : {}),
+        },
+        approvalDecisionResponseSchema,
+      ),
     onSuccess: ({ approval }) => {
       void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) });
       void qc.invalidateQueries({ queryKey: agentKeys.run(approval.runId) });
@@ -323,21 +331,16 @@ export function useProviderLogin(provider: string) {
     void qc.invalidateQueries({ queryKey: agentKeys.providerLimits(provider) });
   };
   return {
-    start: useMutation({ mutationFn: async () => (await api.post<{ login: ProviderLoginStart }>(`/api/agents/providers/${provider}/login`)).login, onSettled: refresh }),
+    start: useMutation({ mutationFn: async () => (await api.post(`/api/agents/providers/${provider}/login`, {}, providerLoginStartResponseSchema)).login, onSettled: refresh }),
     complete: useMutation({
-      mutationFn: async (input: { loginId: string; code: string }) => (await api.post<{ status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/login/complete`, input)).status,
+      mutationFn: async (input: { loginId: string; code: string }) => (await api.post(`/api/agents/providers/${provider}/login/complete`, input, providerStatusResponseSchema)).status,
       onSettled: refresh,
     }),
     removeServerLogin: useMutation({
-      mutationFn: async () => await api.delete<{ removed: boolean; status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/server-login`),
+      mutationFn: async () => await api.delete(`/api/agents/providers/${provider}/server-login`, removeServerLoginResponseSchema),
       onSettled: refresh,
     }),
   };
-}
-
-export interface ServerLoginsCount {
-  provider: string;
-  members: number;
 }
 
 export function useServerLogins(enabled: boolean) {
@@ -345,14 +348,14 @@ export function useServerLogins(enabled: boolean) {
   return useQuery({
     queryKey: [...agentKeys.serverLogins, org.id],
     enabled,
-    queryFn: async () => (await api.get<{ serverLogins: ServerLoginsCount[] }>('/api/agents/providers/server-logins')).serverLogins,
+    queryFn: async () => (await api.get('/api/agents/providers/server-logins', serverLoginsResponseSchema)).serverLogins,
   });
 }
 
 export function useRemoveServerLogins() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => await api.delete<{ removed: number; serverLogins: ServerLoginsCount[] }>('/api/agents/providers/server-logins'),
+    mutationFn: async () => await api.delete('/api/agents/providers/server-logins', removeServerLoginsResponseSchema),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: agentKeys.serverLogins });
       void qc.invalidateQueries({ queryKey: ['agents', 'provider-status'] });
@@ -363,11 +366,11 @@ export function useRemoveServerLogins() {
 export function useUpdateProvider() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (provider: string) => (await api.post<{ provider: ProviderInfo }>(`/api/agents/providers/${provider}/update`)).provider,
+    mutationFn: async (provider: string) => (await api.post(`/api/agents/providers/${provider}/update`, {}, providerResponseSchema)).provider,
     onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.providers }),
   });
 }
 
 export async function refreshLimits(provider: string): Promise<ProviderLimits> {
-  return (await api.get<{ limits: ProviderLimits }>(`/api/agents/providers/${provider}/limits`, { query: { force: 1 } })).limits;
+  return (await api.get(`/api/agents/providers/${provider}/limits`, providerLimitsResponseSchema, { query: { force: 1 } })).limits;
 }

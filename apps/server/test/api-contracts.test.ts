@@ -9,7 +9,21 @@ import {
   agentRunResponseSchema,
   agentRunsResponseSchema,
   agentsResponseSchema,
+  agentOptionsResponseSchema,
+  agentsRuntimeResponseSchema,
+  agentUsageResponseSchema,
   authConfigResponseSchema,
+  catalogItemResponseSchema,
+  devicesResponseSchema,
+  memoriesResponseSchema,
+  orgMembersResponseSchema,
+  providerLimitsResponseSchema,
+  providersResponseSchema,
+  providerStatusResponseSchema,
+  runActivityResponseSchema,
+  runUsageResponseSchema,
+  runWorkSummariesResponseSchema,
+  serverLoginsResponseSchema,
   chatChannelsResponseSchema,
   chatMessagesPageSchema,
   handoffsResponseSchema,
@@ -20,7 +34,7 @@ import {
   type AuthTokenResponse,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from './helpers.ts';
-import { writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from './fake-provider.ts';
 
 let t: TestApp;
 let pluginsDir: string;
@@ -44,8 +58,9 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 }
 
 beforeAll(async () => {
+  fakeState();
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners', 'knowledge', 'marketplace'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
   ala = await t.login('ala@contracts.test', 'Ala');
 });
 
@@ -86,6 +101,37 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(agentDetailResponseSchema, await get(`/api/agents/${agentId}`));
     expectContract(agentRunDetailResponseSchema, await get(`/api/agents/runs/${runId}`));
     expectContract(agentApprovalsResponseSchema, await get('/api/agents/approvals'));
+  });
+
+  it('agent providers, usage, activity and pickers', async () => {
+    const created = agentResponseSchema.parse(await send('POST', '/api/agents', { name: 'Usage', permissions: 'ask_first' }));
+    const agentId = created.agent.id;
+    const runId = agentRunResponseSchema.parse(await send('POST', `/api/agents/${agentId}/runs`, { prompt: 'hi' })).run.id;
+    await t.bus.idle();
+    expectContract(agentOptionsResponseSchema, await get('/api/agents/options'));
+    expectContract(providersResponseSchema, await get('/api/agents/providers'));
+    expectContract(providerStatusResponseSchema, await get('/api/agents/providers/claude/status'));
+    expectContract(providerLimitsResponseSchema, await get('/api/agents/providers/claude/limits'));
+    expectContract(serverLoginsResponseSchema, await get('/api/agents/providers/server-logins'));
+    expectContract(agentsRuntimeResponseSchema, await get('/api/agents/runtime'));
+    expectContract(agentUsageResponseSchema, await get(`/api/agents/${agentId}/usage?days=30`));
+    expectContract(runUsageResponseSchema, await get(`/api/agents/runs/${runId}/usage`));
+    expectContract(runActivityResponseSchema, await get(`/api/agents/runs/${runId}/activity`));
+    const summaries = await get(`/api/agents/runs/summaries?ids=${runId}`);
+    expectContract(runWorkSummariesResponseSchema, summaries);
+    expect(runWorkSummariesResponseSchema.parse(summaries).summaries).toHaveLength(1);
+    await send('POST', '/api/runners/devices', { name: 'Laptop', os: 'linux' });
+    const devices = await get('/api/runners/devices');
+    expectContract(devicesResponseSchema, devices);
+    expect(devicesResponseSchema.parse(devices).devices).toHaveLength(1);
+    await send('POST', '/api/knowledge/memories', { content: 'Replies stay short' });
+    const memories = await get('/api/knowledge/memories');
+    expectContract(memoriesResponseSchema, memories);
+    expect(memoriesResponseSchema.parse(memories).memories.length).toBeGreaterThan(0);
+    expectContract(memoriesResponseSchema, await get(`/api/knowledge/memories?agentId=${agentId}&limit=50`));
+    expectContract(catalogItemResponseSchema, await get('/api/marketplace/items/agent/implementer'));
+    const me = meResponseSchema.parse(await get('/api/me'));
+    expectContract(orgMembersResponseSchema, await get(`/api/orgs/${me.orgs[0]!.id}/members`));
   });
 
   it('team settings, limits and handoffs', async () => {
