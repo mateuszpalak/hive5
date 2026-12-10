@@ -1,7 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { JsonObject, ProjectReposResponse } from '@hive/contracts';
+import {
+  automationDetailResponseSchema,
+  automationIntegrationPollSchema,
+  automationIntegrationResponseSchema,
+  automationIntegrationsResponseSchema,
+  automationIntegrationTestSchema,
+  automationOptionsSchema,
+  automationPollOutcomeSchema,
+  automationReposResponseSchema,
+  automationResponseSchema,
+  automationRunsResponseSchema,
+  automationRunStartedSchema,
+  automationSchedulePreviewSchema,
+  automationsResponseSchema,
+  type JsonObject,
+} from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
-import type { AutomationDef, AutomationInput, AutomationOptions, AutomationRunRecord, IntegrationSummary, PollState, SchedulePreset } from './types';
+import type { AutomationInput, SchedulePreset } from './types';
 
 export const automationKeys = {
   all: (orgId: string) => ['automations', orgId] as const,
@@ -17,7 +32,7 @@ export function useAutomations() {
   const { org } = useSession();
   return useQuery({
     queryKey: automationKeys.list(org.id),
-    queryFn: async () => (await api.get<{ automations: AutomationDef[] }>('/api/automations')).automations,
+    queryFn: async () => (await api.get('/api/automations', automationsResponseSchema)).automations,
   });
 }
 
@@ -25,7 +40,7 @@ export function useAutomation(id: string) {
   const { org } = useSession();
   return useQuery({
     queryKey: automationKeys.detail(org.id, id),
-    queryFn: async () => (await api.get<{ automation: AutomationDef }>(`/api/automations/${id}`)).automation,
+    queryFn: async () => (await api.get(`/api/automations/${id}`, automationDetailResponseSchema)).automation,
   });
 }
 
@@ -33,7 +48,7 @@ export function useRuns(id: string, limit = 50) {
   const { org } = useSession();
   return useQuery({
     queryKey: [...automationKeys.runs(org.id, id), limit],
-    queryFn: async () => (await api.get<{ runs: AutomationRunRecord[] }>(`/api/automations/${id}/runs`, { query: { limit } })).runs,
+    queryFn: async () => (await api.get(`/api/automations/${id}/runs`, automationRunsResponseSchema, { query: { limit } })).runs,
   });
 }
 
@@ -41,7 +56,7 @@ export function useOptions() {
   const { org } = useSession();
   return useQuery({
     queryKey: automationKeys.options(org.id),
-    queryFn: () => api.get<AutomationOptions>('/api/automations/options'),
+    queryFn: () => api.get('/api/automations/options', automationOptionsSchema),
     staleTime: 60_000,
   });
 }
@@ -50,7 +65,7 @@ export function useSchedulePreview(input: { preset: SchedulePreset; cron?: strin
   const { org } = useSession();
   return useQuery({
     queryKey: ['automations', org.id, 'schedule-preview', input],
-    queryFn: () => api.post<{ cron: string; nextRuns: string[]; error: string | null }>('/api/automations/schedule-preview', input),
+    queryFn: () => api.post('/api/automations/schedule-preview', input, automationSchedulePreviewSchema),
     enabled: input !== null,
     staleTime: 30_000,
   });
@@ -66,7 +81,7 @@ export function useSaveAutomation() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async ({ id, input }: { id?: string | undefined; input: AutomationInput | Partial<AutomationInput> }) =>
-      id ? (await api.patch<{ automation: AutomationDef }>(`/api/automations/${id}`, input)).automation : (await api.post<{ automation: AutomationDef }>('/api/automations', input)).automation,
+      id ? (await api.patch(`/api/automations/${id}`, input, automationResponseSchema)).automation : (await api.post('/api/automations', input, automationResponseSchema)).automation,
     onSuccess: () => void invalidate(),
   });
 }
@@ -82,7 +97,7 @@ export function useDeleteAutomation() {
 export function useRunNow() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload?: JsonObject }) => api.post<{ runId: string }>(`/api/automations/${id}/run`, payload ? { payload } : {}),
+    mutationFn: ({ id, payload }: { id: string; payload?: JsonObject }) => api.post(`/api/automations/${id}/run`, payload ? { payload } : {}, automationRunStartedSchema),
     onSuccess: () => void invalidate(),
   });
 }
@@ -93,7 +108,7 @@ export function useOrgRepos(enabled = true) {
   useWsEvent('project.repos.updated', () => void qc.invalidateQueries({ queryKey: automationKeys.repos(org.id) }), enabled);
   return useQuery({
     queryKey: automationKeys.repos(org.id),
-    queryFn: async () => (await api.get<ProjectReposResponse>('/api/repos')).repos,
+    queryFn: async () => (await api.get('/api/repos', automationReposResponseSchema)).repos,
     enabled,
   });
 }
@@ -102,7 +117,7 @@ export function useIntegrations(enabled = true) {
   const { org } = useSession();
   return useQuery({
     queryKey: automationKeys.integrations(org.id),
-    queryFn: async () => (await api.get<{ integrations: IntegrationSummary[] }>('/api/automations/integrations')).integrations,
+    queryFn: async () => (await api.get('/api/automations/integrations', automationIntegrationsResponseSchema)).integrations,
     enabled,
   });
 }
@@ -111,7 +126,7 @@ export function useSaveIntegration() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async ({ slug, enabled, settings }: { slug: string; enabled?: boolean; settings?: Record<string, unknown> }) =>
-      (await api.put<{ integration: IntegrationSummary }>(`/api/automations/integrations/${slug}`, { ...(enabled !== undefined ? { enabled } : {}), ...(settings ? { settings } : {}) })).integration,
+      (await api.put(`/api/automations/integrations/${slug}`, { ...(enabled !== undefined ? { enabled } : {}), ...(settings ? { settings } : {}) }, automationIntegrationResponseSchema)).integration,
     onSuccess: () => void invalidate(),
   });
 }
@@ -119,7 +134,7 @@ export function useSaveIntegration() {
 export function useTestIntegration() {
   return useMutation({
     mutationFn: ({ slug, settings }: { slug: string; settings?: Record<string, unknown> }) =>
-      api.post<{ ok: boolean; message: string }>(`/api/automations/integrations/${slug}/test`, settings ? { settings } : {}),
+      api.post(`/api/automations/integrations/${slug}/test`, settings ? { settings } : {}, automationIntegrationTestSchema),
   });
 }
 
@@ -135,7 +150,7 @@ export function useAutomationPoll(id: string, enabled = true) {
   const { org } = useSession();
   return useQuery({
     queryKey: [...automationKeys.detail(org.id, id), 'poll'],
-    queryFn: async () => (await api.get<{ poll: PollState | null }>(`/api/automations/${id}`)).poll,
+    queryFn: async () => (await api.get(`/api/automations/${id}`, automationDetailResponseSchema)).poll,
     enabled,
   });
 }
@@ -143,7 +158,7 @@ export function useAutomationPoll(id: string, enabled = true) {
 export function usePollAutomationNow() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (id: string) => api.post<{ ok: boolean; fired: number; skipped: number; error: string | null }>(`/api/automations/${id}/poll`, {}),
+    mutationFn: (id: string) => api.post(`/api/automations/${id}/poll`, {}, automationPollOutcomeSchema),
     onSuccess: () => void invalidate(),
   });
 }
@@ -152,7 +167,7 @@ export function useSetPolling() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async ({ slug, enabled, intervalSeconds }: { slug: string; enabled: boolean; intervalSeconds?: number }) =>
-      (await api.put<{ integration: IntegrationSummary }>(`/api/automations/integrations/${slug}/polling`, { enabled, ...(intervalSeconds ? { intervalSeconds } : {}) })).integration,
+      (await api.put(`/api/automations/integrations/${slug}/polling`, { enabled, ...(intervalSeconds ? { intervalSeconds } : {}) }, automationIntegrationResponseSchema)).integration,
     onSuccess: () => void invalidate(),
   });
 }
@@ -160,8 +175,7 @@ export function useSetPolling() {
 export function usePollIntegrationNow() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (slug: string) =>
-      api.post<{ results: { ok: boolean; fired: number; skipped: number; error: string | null }[]; integration: IntegrationSummary }>(`/api/automations/integrations/${slug}/poll`, {}),
+    mutationFn: async (slug: string) => api.post(`/api/automations/integrations/${slug}/poll`, {}, automationIntegrationPollSchema),
     onSuccess: () => void invalidate(),
   });
 }

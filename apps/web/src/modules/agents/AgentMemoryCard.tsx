@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, GraduationCap, Lock, Share2, Trash2, User, Users } from 'lucide-react';
-import { LESSON_SUGGESTION_TAG, LESSON_TAG, memoriesResponseSchema, memoryResponseSchema, resolvedMemoryResponseSchema, type Id, type MemoryItem, type PendingMemoryChoice } from '@hive/contracts';
+import {
+  LESSON_SUGGESTION_TAG,
+  LESSON_TAG,
+  knowledgeMemoriesResponseSchema,
+  knowledgeMemoryResponseSchema,
+  resolvedMemoryResponseSchema,
+  type Id,
+  type MemoryItem,
+  type PendingMemoryChoice,
+} from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, ListEmpty, ListGroup, ListSection, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -20,10 +29,10 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
   const query = useQuery({
     queryKey: memoryKey(agentId),
     staleTime: 30_000,
-    queryFn: () => api.get('/api/knowledge/memories', memoriesResponseSchema, { query: { agentId, limit: 50 } }),
+    queryFn: () => api.get('/api/knowledge/memories', knowledgeMemoriesResponseSchema, { query: { agentId, limit: 50 } }),
   });
   const share = useMutation({
-    mutationFn: (id: Id) => api.patch(`/api/knowledge/memories/${id}`, { visibility: 'team' }, memoryResponseSchema, { query: { agentId } }),
+    mutationFn: (id: Id) => api.patch(`/api/knowledge/memories/${id}`, { visibility: 'team' }, knowledgeMemoryResponseSchema, { query: { agentId } }),
     onSuccess: () => {
       toast.success(t('memory.shared'));
       void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
