@@ -21,7 +21,8 @@ import {
   type Task,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import { badRequest, forbidden, notFound, sm, type ModuleContext, type Queryable } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm, type Queryable } from '../../sdk.ts';
+import type { RunnersContext } from './settings.ts';
 import type { RunnerHub } from './hub.ts';
 import type { DeviceRecord, DevicesRepo } from './repo.ts';
 
@@ -132,7 +133,7 @@ export interface OrcaHandoffDeps {
   loadDevice(orgId: Id, id: Id): Promise<DeviceRecord>;
 }
 
-export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps): void {
+export function registerOrcaHandoffs(ctx: RunnersContext, deps: OrcaHandoffDeps): void {
   const { hub, devices, workspaceOn, loadDevice } = deps;
   const repo = new HandoffsRepo(ctx.db);
   const member = { preHandler: ctx.auth.requireOrgRole('member') };
@@ -332,7 +333,7 @@ export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps):
     }
   }
 
-  const timer = setInterval(() => void tick(), ctx.config.modules.orcaHandoffPollMs ?? POLL_MS);
+  const timer = setInterval(() => void tick(), ctx.settings.orcaHandoffPollMs ?? POLL_MS);
   timer.unref?.();
   ctx.onClose(() => clearInterval(timer));
 }

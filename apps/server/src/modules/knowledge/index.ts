@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { knowledgeDashboard } from './dashboard.ts';
 import { registerMcp } from './mcp.ts';
 import { registerRoutes } from './routes/index.ts';
 import { createKnowledgeService } from './service.ts';
 import { createSemanticIndex } from './semantic/index.ts';
+import { knowledgeSettings, type KnowledgeContext } from './settings.ts';
 
-export const manifest = { id: 'knowledge', optional: true, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'knowledge', optional: true, requires: [], settings: knowledgeSettings } satisfies ModuleManifestInput;
 
 function packageVersion(): string {
   try {
@@ -18,7 +19,7 @@ function packageVersion(): string {
   }
 }
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: KnowledgeContext): Promise<void> {
   const semantic = createSemanticIndex(ctx);
   const knowledge = createKnowledgeService(ctx, semantic);
   ctx.services.provide('knowledge', knowledge);

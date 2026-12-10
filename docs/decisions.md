@@ -2584,6 +2584,7 @@ follows in code and product), **links**.
   Tailscale from the Marketplace (PLQ-637). Public routes outside `/api/<id>` (A2A cards,
   webhooks) check the switch in their module's own PR.
 - **Links:** PLQ-624, PLQ-636, PLQ-637, D4, D24, D46, D51, D54, D60, D74, D76.
+- Extended by D94 (module settings in the manifest).
 
 <a id="d87"></a>
 ## D87 (2026-12-10) One composer everywhere; no row above the field
@@ -2852,3 +2853,30 @@ follows in code and product), **links**.
   (manifest `license` fields, a bundled third-party licence file, logo attributions, the Docker
   image's LGPL dependency, one copyright holder) are handled separately.
 - **Links:** PLQ-645, D6, D20, D39.
+
+<a id="d94"></a>
+## D94 (2026-12-10) A module declares its settings in its manifest
+
+- **Context:** PLQ-643 (code quality audit, plan row 3.1, the owner chose "according to the
+  recommendation" = a1 to k1). Module settings lived in the core: `ModuleSettings` (17 fields) and
+  `MODULE_ENV_KEYS` (21 keys) in `apps/server/src/core/config.ts`, so every new module setting
+  changed a shared file.
+- **Decision:**
+  - The manifest (D86) gets an optional `settings`: a zod schema over the environment variables
+    the module reads, usually with a `.transform` to named, typed fields. It lives in the module's
+    `settings.ts`.
+  - The core parses it generically: `loadConfig` keeps the non-secret `HIVE_*` / `HIVE5_*`
+    variables in `config.moduleEnv` (never the keys in `SECRET_ENV_KEYS` or names ending in
+    `TOKEN`, `SECRET`, `PASSWORD`, `AUTH_KEY`); `loadModules` parses each module's schema against
+    it before the first `register` runs and gives the result as `ctx.settings`. A rejected value
+    aborts start with the module id and the variable. `ctx.config` in a module has no
+    `moduleEnv`: a module reads only what its own schema declares.
+  - A module types its context as `ModuleContext<z.output<typeof schema>>` (e.g. `ChatContext`).
+  - Variable names and defaults are unchanged. `HIVE_LEGACY_SERVER_RUNTIME` stays a core setting
+    (`config.legacyServerRuntime`) because agents, automations and workflows read it through the
+    core helper `agentServerMode`.
+- **Consequences:** the core has no `ModuleSettings`, `MODULE_ENV_KEYS` or `AgentRuntimeMode`; a
+  new module setting changes only that module. Shared env parsers (`envOffWhenZero`,
+  `envPositiveMs`, `envMsAtLeast`, `envCsv`, `envString`) come from `sdk.ts`.
+- **Links:** PLQ-643, D4, D86, D92.
+

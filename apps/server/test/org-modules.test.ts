@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
+import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { wsServerControlMessageSchema, type HiveEventMap, type ModulesResponse, type OrgWithRole } from '@hive/contracts';
 import { SERVER_SRC } from '../src/core/config.ts';
@@ -159,6 +160,8 @@ describe('module manifests', () => {
     expect(() => readManifest('x1', { id: 'other', optional: true })).toThrow(/must equal the directory name/);
     expect(() => readManifest('x1', { id: 'x1', optional: true, requires: ['x1'] })).toThrow(/cannot require itself/);
     expect(() => readManifest('x1', { id: 'x1' })).toThrow();
+    expect(() => readManifest('x1', { id: 'x1', optional: true, settings: { HIVE_X: 'string' } })).toThrow(/zod schema/);
+    expect(readManifest('x1', { id: 'x1', optional: true, settings: z.object({}) }).settings).toBeInstanceOf(z.ZodType);
   });
 
   it('every server module declares the manifest D86 lists', async () => {

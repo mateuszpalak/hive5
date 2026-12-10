@@ -9,6 +9,7 @@ import {
   type Id,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
+import type { RunnersContext } from './settings.ts';
 import { badRequest, hmac, notFound, sm } from '../../sdk.ts';
 import { RunnerHub } from './hub.ts';
 import { LIVE_SOURCES, LiveViews } from './live.ts';
@@ -43,7 +44,7 @@ export interface RunnersRuntime {
   loadDevice: (orgId: Id, id: Id) => Promise<DeviceRecord>;
 }
 
-export function createRunnersRuntime(ctx: ModuleContext): RunnersRuntime {
+export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
   const repo = new DevicesRepo(ctx.db);
 
   const view = (d: DeviceRecord): Device => {
@@ -64,7 +65,7 @@ export function createRunnersRuntime(ctx: ModuleContext): RunnersRuntime {
 
   const hub = createHub(ctx, repo, announce);
 
-  const leaseOverride = ctx.config.modules.runnerLiveLeaseMs;
+  const leaseOverride = ctx.settings.liveLeaseMs;
   const live = new LiveViews({
     hub,
     ...(leaseOverride !== null ? { leaseMs: leaseOverride } : {}),
@@ -129,8 +130,8 @@ export function createRunnersRuntime(ctx: ModuleContext): RunnersRuntime {
   };
 }
 
-function createHub(ctx: ModuleContext, repo: DevicesRepo, announce: (deviceId: Id) => Promise<void>): RunnerHub {
-  const graceOverride = ctx.config.modules.runnerResumeGraceMs;
+function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: Id) => Promise<void>): RunnerHub {
+  const graceOverride = ctx.settings.resumeGraceMs;
   return new RunnerHub({
     log: ctx.log,
     ...(graceOverride !== null ? { graceMs: graceOverride } : {}),
