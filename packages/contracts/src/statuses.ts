@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export const MAX_STATUS_TEXT = 100;
 export const MAX_AGENT_STATUS_TEXT = 80;

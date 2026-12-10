@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { MARKETPLACE_KINDS, type Id } from './domain.ts';
+import { MARKETPLACE_KINDS } from './marketplace.ts';
+import type { Id } from './primitives.ts';
 import { itemPathSchema } from './item-path.ts';
 import type { CanvasDocument } from './canvas.ts';
 

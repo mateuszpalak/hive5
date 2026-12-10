@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CHOICE_KEYS, MAX_CHOICE_OPTIONS } from './choices.ts';
-import { roleAtLeast, type Id, type IsoDate, type OrgRole } from './domain.ts';
+import { roleAtLeast, type OrgRole } from './identity.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export const DECISION_MODES = ['ask', 'decide_and_report'] as const;
 export type DecisionMode = (typeof DECISION_MODES)[number];

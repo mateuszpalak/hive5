@@ -200,7 +200,7 @@ Migration number reservations (files `NNN_<module>_<description>.sql`, every mod
 | canvas | 890–899 | channel document and its versions |
 
 Foundations already in the repo:
-- Shared v3 types in `packages/contracts`: `reminders.ts`, `chat-v3.ts`, `agents-v3.ts`, `gates.ts`, `canvas.ts`, `channel-templates.ts`, `inbox.ts`, `features.ts` and optional v3 fields in `domain.ts` (e.g. `provenance`, `invocationPolicy`, `ttlDays`, `notificationLevel`). The `channel-template` kind is in `MARKETPLACE_KINDS_V3`. It goes into `MARKETPLACE_KINDS` together with marketplace migration 301.
+- Shared v3 types in `packages/contracts`: `reminders.ts`, `chat-v3.ts`, `agents-v3.ts`, `gates.ts`, `canvas.ts`, `channel-templates.ts`, `inbox.ts`, `features.ts` and optional v3 fields in the domain files (`agents.ts`, `runs.ts`, `chat.ts`) (e.g. `provenance`, `invocationPolicy`, `ttlDays`, `notificationLevel`). The `channel-template` kind is in `MARKETPLACE_KINDS_V3`. It goes into `MARKETPLACE_KINDS` together with marketplace migration 301.
 - Skeletons of the `canvas` modules (server `/api/canvas` and web), discovered automatically.
 - Preview features: `preview-features.json` (Inbox `inbox`, Channel document `channel-canvas`), `GET /api/features`, `PUT /api/me/features/:id`, `PUT /api/orgs/:orgId/features/:id` (admin), the `features` service on the server, in the web app `useFeature(id)` and `<FeatureGate>`, the Settings → Experimental card. The other 15.1 items are stable, without a flag.
 - Dependencies: `cmdk` (MIT, the ⌘K palette) and `diff` (BSD-3-Clause, comparing document versions and the +/− stats in agent activity).

@@ -1,4 +1,6 @@
-import type { Id, IsoDate, OrgRole, ProviderLimits } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { OrgRole } from './identity.ts';
+import type { ProviderLimits } from './providers.ts';
 import type { UsageTotals } from './agents-v3.ts';
 import type { ServerLocale } from './server-messages.ts';
 import type { Reminder } from './reminders.ts';

@@ -1,4 +1,5 @@
-import { roleAtLeast, type Id, type OrgRole } from './domain.ts';
+import { roleAtLeast, type OrgRole } from './identity.ts';
+import type { Id } from './primitives.ts';
 import type { MarketplaceKindV3 } from './channel-templates.ts';
 import { TAILSCALE_APP_SLUG } from './tailscale.ts';
 
