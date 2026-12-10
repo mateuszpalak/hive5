@@ -182,9 +182,6 @@
       "OwnProfileCard": 261
     }
   },
-  "apps/web/src/app/SettingsPage.tsx": {
-    "lines": 673
-  },
   "apps/web/src/lib/api-errors.ts": {
     "functions": {
       "errorCodeMessage": 164
