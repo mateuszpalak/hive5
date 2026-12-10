@@ -14,8 +14,6 @@ import type { ServiceRegistry } from '../../../sdk.ts';
 import { callsLongRunningTool } from '../run-mcp.ts';
 import { buildHiveTools } from '../tools.ts';
 
-/** PLQ-432: the `request_decision` tool against a fake decisions service (no DB). */
-
 const pending: Decision = {
   id: 'd1',
   orgId: 'org',
@@ -49,7 +47,6 @@ function setup(wait: (opts: { timeoutMs: number; signal?: AbortSignal }) => Prom
   };
   const postMessage = async (input: PostMessageInput) => (posted.push(input), { id: 'm2', channelId: input.channelId, threadId: null });
   const services = { optional: (name: string) => (name === 'chat' ? { decisions, postMessage } : undefined) } as unknown as ServiceRegistry;
-  // the real recordDecision validates with the same schema
   const recordDecision = async (input: AgentDecisionInput): Promise<AgentDecision> => {
     const d = agentDecisionInputSchema.parse(input);
     recorded.push(input);
@@ -77,21 +74,18 @@ describe('request_decision', () => {
     const s = setup(async () => ({ ...pending, status: 'expired' }));
     const before = Date.now();
     const out = await s.call({ question: 'Run it?', options: [{ label: 'Yes' }, { label: 'No', recommended: true }], timeout: '10m', addressee: '@bob', allow_free_text: true });
-    // PLQ-561: a timed-out question says what was recommended and asks the agent to leave a trace
     expect(out.content).toMatchObject({ status: 'timed_out', decision_id: 'd1', expires_at: pending.expiresAt, recommended: { key: 'B', choice: 'No' } });
     expect((out.content as { note: string }).note).toContain('state in your reply which option you took and why');
     const r = s.requests[0]!;
     expect(r).toMatchObject({ orgId: 'org', asker: { kind: 'agent', id: 'agent1', onBehalfOf: 'u1', runId: 'r1' }, channelId: 'c1', threadId: 't1', addressee: '@bob', allowFreeText: true });
     expect(r.expiresAt.getTime() - before).toBeGreaterThanOrEqual(600_000);
     expect(r.expiresAt.getTime() - before).toBeLessThan(605_000);
-    // waits a little longer than the card lives, so the server expires it first
     expect(s.waits[0]).toBe(601_000);
   });
 
   it('returns the answer', async () => {
     const s = setup(async () => ({ ...pending, status: 'answered', answer: { key: 'A', label: 'Yes', text: null, answeredBy: { id: 'u1', name: 'Ala' }, answeredAt: '2026-11-29T09:00:00.000Z' } }));
     expect((await s.call({ question: 'Run it?' })).content).toMatchObject({ status: 'answered', choice: 'Yes', key: 'A', answered_by: { id: 'u1', name: 'Ala' } });
-    // default: 30 minutes, a DM when the run has no conversation
     const dm = setup(async () => ({ ...pending, status: 'expired' }), {});
     await dm.call({ question: 'Run it?' });
     expect(dm.requests[0]).toMatchObject({ channelId: null });
@@ -162,7 +156,6 @@ describe('PLQ-561 (D57): request_decision and ask_choices in "Decide and report"
     expect((out.content as { note: string }).note).toContain('without waiting or ending the turn');
     expect(s.recorded[0]).toMatchObject({ source: 'ask_choices', chosenKey: 'B' });
     expect(s.posted).toHaveLength(0);
-    // no conversation needed to decide
     const noChannel = setup(async () => pending, {}, 'decide_and_report');
     expect((await noChannel.ask({ question: 'Layout?', options: [{ label: 'Tabs', recommended: true }, { label: 'Sidebar' }], reason: 'Simpler.' })).content).toMatchObject({ key: 'A' });
   });
@@ -183,7 +176,6 @@ describe('PLQ-561 (D57): request_decision and ask_choices in "Decide and report"
     expect(two.isError).toBe(true);
     const noReason = await s.call({ question: 'Q?', options, reason: '  ' });
     expect(noReason.content).toContain('give a reason');
-    // Yes / No without options is not a decision the agent can make on its own
     expect((await s.call({ question: 'Deploy?', reason: 'x' })).content).toContain('give 2-6 options');
     expect(s.recorded).toHaveLength(0);
     expect(s.requests).toHaveLength(0);
@@ -217,9 +209,7 @@ describe('PLQ-561 (D57): request_decision and ask_choices in "Decide and report"
     const ask = setup(async () => pending);
     expect(ask.tool.description).not.toContain('Decide and report');
     expect(ask.choices.description).toContain('end the turn');
-    // ask mode ignores the decide-only fields (zod strips them) and asks a person as before
     expect(ask.tool.inputSchema.parse({ question: 'Q?', reason: 'r', impact: 'reversible' })).not.toHaveProperty('reason');
-    // a run in decide mode without a way to record falls back to asking
     const tools = buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
       agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },

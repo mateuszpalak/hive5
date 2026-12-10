@@ -1,7 +1,4 @@
 import { renderServerMessage, sm, type ServerLocale, type ServerMessage } from '../../sdk.ts';
-/**
- * Pure board logic (no I/O): default columns, column validation, positions.
- */
 
 export interface ColumnSpec {
   key: string;
@@ -18,7 +15,6 @@ export const DEFAULT_COLUMNS: readonly ColumnSpec[] = [
   { key: 'done', name: 'Done', color: '#16a34a', isDone: true },
 ];
 
-/** PLQ-485 (D42): the seeded column names in the creating person's language (keys and colors stay). */
 const DEFAULT_COLUMN_NAMES: Readonly<Record<string, ServerMessage>> = {
   backlog: sm('seed.column.backlog'),
   todo: sm('seed.column.todo'),
@@ -37,7 +33,6 @@ export function defaultColumns(locale: ServerLocale): ColumnSpec[] {
 export const COLUMN_KEY_RE = /^[a-z0-9][a-z0-9_]{0,39}$/;
 export const MAX_COLUMNS = 20;
 
-/** "Zażółć QA" → "zazolc_qa" (stable key for a new column). */
 export function columnKeyFromName(name: string): string {
   const k = name
     .normalize('NFKD')
@@ -50,10 +45,6 @@ export function columnKeyFromName(name: string): string {
   return COLUMN_KEY_RE.test(k) ? k : `col_${k || 'x'}`.slice(0, 40);
 }
 
-/**
- * Normalize a requested column list: assign keys to new columns, de-duplicate keys, keep order.
- * Throws an Error with a Polish message when the list is invalid.
- */
 export function normalizeColumns(input: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[]): ColumnSpec[] {
   if (input.length === 0) throw new Error('A board must have at least one column');
   if (input.length > MAX_COLUMNS) throw new Error(`At most ${MAX_COLUMNS} columns`);
@@ -77,13 +68,8 @@ export function normalizeColumns(input: { key?: string | null; name: string; col
 }
 
 export const POSITION_STEP = 1024;
-/** Below this gap we renumber the column instead of bisecting further. */
 export const MIN_GAP = 1e-6;
 
-/**
- * Position for an item inserted at `index` into a column whose other items have the given
- * positions (sorted ascending). Returns null when there is no room (caller renumbers).
- */
 export function positionAt(sorted: number[], index: number): number | null {
   const i = Math.max(0, Math.min(index, sorted.length));
   const before = sorted[i - 1];
@@ -95,19 +81,15 @@ export function positionAt(sorted: number[], index: number): number | null {
   return (before + after) / 2;
 }
 
-/** Evenly spaced positions for n items. */
 export function renumbered(n: number): number[] {
   return Array.from({ length: n }, (_, i) => (i + 1) * POSITION_STEP);
 }
 
-/** "web-app" → "WEB" style prefix used for task keys (WEB-12). */
-/** the task key prefix lives in contracts (PLQ-546: the Orca handoff names worktrees after it) */
 export { taskKeyPrefix } from '@hive/contracts';
 
 export const BOARD_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const MAX_BOARDS = 50;
 
-/** "Zespół Płatności" → "zespol-platnosci" (stable board slug, unique within the project). */
 export function boardSlugFromName(name: string, taken: Iterable<string> = []): string {
   const base =
     name
@@ -125,10 +107,6 @@ export function boardSlugFromName(name: string, taken: Iterable<string> = []): s
   return `${base}-${i}`;
 }
 
-/**
- * Status of a task that moves to another board: the same column key when the target board has it,
- * otherwise the target board's first column (D36: a task keeps its number when it changes boards).
- */
 export function statusOnBoard(status: string, targetKeys: string[]): string {
   return targetKeys.includes(status) ? status : (targetKeys[0] ?? status);
 }

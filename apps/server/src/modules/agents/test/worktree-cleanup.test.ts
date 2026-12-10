@@ -11,8 +11,6 @@ import { WorkspaceManager } from '../workspace.ts';
 import { githubRepoOf } from '../worktree-cleanup.ts';
 import type { AgentDetails } from '../types.ts';
 
-/** PLQ-437: a merged PR removes (or offers to remove) its agent worktree; the branch stays. */
-
 let t: TestApp;
 let owner: AuthTokenResponse;
 let member: AuthTokenResponse;
@@ -42,7 +40,6 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
 }
 
 let nextTask = 10;
-/** an agent run's worktree with one commit pushed to the PR */
 async function runWorktree(context: Record<string, string>, label: string): Promise<{ cwd: string; branch: string; sha: string }> {
   const handle = await t.services.agents.runAgent(agent.id, { prompt: 'hello', actingUserId: owner.user.id, context });
   await (t.services.agents as unknown as { getHandle(id: string): { done: Promise<unknown> } | null }).getHandle(handle.runId)?.done;
@@ -54,7 +51,6 @@ async function runWorktree(context: Record<string, string>, label: string): Prom
   return { cwd, branch: git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd), sha: git(['rev-parse', 'HEAD'], cwd) };
 }
 
-/** a task whose worktree exists (an agent turn ran there) with one commit pushed to the PR */
 async function taskWorktree(over: Partial<Task> = {}): Promise<{ task: Task; cwd: string; branch: string; sha: string }> {
   const n = nextTask++;
   const task = { id: crypto.randomUUID(), number: n, title: `Task ${n}`, description: '', status: 'todo', orgId, projectId, repoId: null, ...over } as unknown as Task;
@@ -136,11 +132,9 @@ describe('worktree cleanup after a merged PR', () => {
     expect(pending.taskTitle).toMatch(/^Task/);
     expect(notifications.some((n) => n.users.includes(owner.user.id) && n.notification.link === '/settings?tab=agents-worktrees')).toBe(true);
 
-    // a member who never ran an agent there neither sees nor decides it
     expect((await listing(member.token)).cleanups.some((c) => c.id === pending.id)).toBe(false);
     expect((await api('POST', `/api/agents/worktree-cleanups/${pending.id}/remove`, member.token)).status).toBe(404);
 
-    // the same webhook delivered again does not ask twice
     await merged(branch, sha);
     expect((await listing()).cleanups.filter((c) => c.branch === branch)).toHaveLength(1);
 
@@ -160,7 +154,6 @@ describe('worktree cleanup after a merged PR', () => {
     const kept = await api<{ cleanup: WorktreeCleanup }>('POST', `/api/agents/worktree-cleanups/${pending.id}/keep`, owner.token);
     expect(kept.body.cleanup.status).toBe('kept');
     expect(existsSync(cwd)).toBe(true);
-    // the same webhook delivered again does not ask about a kept worktree again
     notifications.length = 0;
     await merged(branch, sha);
     expect((await listing()).cleanups.filter((c) => c.branch === branch).map((c) => c.status)).toEqual(['kept']);
@@ -183,7 +176,6 @@ describe('worktree cleanup after a merged PR', () => {
       expect(existsSync(dirty.cwd)).toBe(true);
       expect((await listing()).cleanups.find((c) => c.branch === dirty.branch)).toMatchObject({ status: 'pending', blockers: ['dirty'] });
 
-      // HEAD has a commit the merged PR does not contain
       const ahead = await taskWorktree();
       const prHead = ahead.sha;
       await writeFile(join(ahead.cwd, 'more.ts'), 'export {};\n');
@@ -193,7 +185,6 @@ describe('worktree cleanup after a merged PR', () => {
       expect(existsSync(ahead.cwd)).toBe(true);
       expect((await listing()).cleanups.find((c) => c.branch === ahead.branch)).toMatchObject({ status: 'pending', blockers: ['unmerged_commits'] });
 
-      // an agent working there blocks the removal, also when a person asks for it
       const busy = await taskWorktree();
       await t.db`UPDATE agent_runs SET status = 'running' WHERE cwd = ${busy.cwd}`;
       await merged(busy.branch, busy.sha);

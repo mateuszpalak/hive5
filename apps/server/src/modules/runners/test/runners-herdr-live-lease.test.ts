@@ -3,12 +3,6 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, LocalLiveAttachResponse, LocalSession, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/**
- * PLQ-470 (D38): a live view the page stops renewing ends on the server and on the device: the
- * device then gives a herdr core pane its own size back (tested in crates/hive5-core). A phone's
- * `keepSize` reaches the device.
- */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -46,13 +40,11 @@ const agent: LocalSession = {
 const detached: { attachId: string; reason: string }[] = [];
 
 beforeAll(async () => {
-  // a short lease for this app only (read when the module registers)
   t = await createTestApp({ modules: ['runners'], env: { HIVE_RUNNER_LIVE_LEASE_MS: '300' } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   owner = await t.login('ewa-lease@example.com', 'Ewa');
-  // herdr is an experimental feature, off by default (D46)
   await t.app.inject({ method: 'PUT', url: '/api/me/features/herdr', headers: t.bearer(owner.token), payload: { enabled: true } });
   t.bus.on('runner.local_live.detached', (p) => void detached.push(p));
 });
@@ -84,7 +76,6 @@ describe('herdr live view lease (PLQ-470)', () => {
     send({ t: 'local.attach.result', attachId: ask.attachId, flavor: 'core', cols: 100, rows: 30, resizable: false });
     const { attachId } = (await opening).body;
 
-    // no keep-alive: the server ends the view and tells the device to detach (it restores the size)
     const detach = await waitFor(() => messages.find((m) => m.t === 'local.detach' && m.attachId === attachId), 3000);
     expect(detach).toBeTruthy();
     expect(await waitFor(() => detached.find((d) => d.attachId === attachId))).toEqual({ attachId, reason: 'expired' });

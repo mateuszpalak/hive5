@@ -5,12 +5,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails } from '../types.ts';
 import { writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-638 (D88): deleting a tab of an agent conversation. Only the person alone with agents in the
- * DM may; the tab's messages, attachments and the content of its runs go, the runs' usage and cost
- * stay (D11); a run still working blocks it. Messages and runs are fixture rows (no provider runs).
- */
-
 let t: TestApp;
 let ala: AuthTokenResponse;
 let bob: AuthTokenResponse;
@@ -91,7 +85,6 @@ describe('PLQ-638: delete a conversation tab', () => {
       INSERT INTO chat_attachments (org_id, uploaded_by, channel_id, message_id, name, mime_type, size, sha256, posted_at)
       VALUES (${orgId}, ${ala.user.id}, ${channelId}, ${root}, 'secret.txt', 'text/plain', 6, ${'a'.repeat(64)}, now()) RETURNING id`;
     const run = await insertRun({ channelId, conversationId: tab.id });
-    // the main tab and its run are not touched
     const mainMessage = await insertMessage(channelId, null, ala.user.id, 'in the main tab');
     const mainRun = await insertRun({ channelId, conversationId: null });
 
@@ -124,7 +117,6 @@ describe('PLQ-638: delete a conversation tab', () => {
     expect(audit[0]!.data).toEqual({ channelId, messages: 2, attachments: 1, runs: 1 });
     expect(JSON.stringify(audit[0]!.data)).not.toContain('secret');
 
-    // gone for good
     expect((await api('DELETE', `/api/chat/conversations/${tab.id}`, ala.token)).status).toBe(404);
   });
 
@@ -163,7 +155,6 @@ describe('PLQ-638: delete a conversation tab', () => {
     const prompts = await t.db<{ prompt: string }[]>`SELECT prompt FROM agent_runs WHERE id IN (${done}, ${running})`;
     expect(prompts.map((p) => p.prompt)).toEqual(['the secret prompt', 'the secret prompt']);
 
-    // once the run ends, the delete goes through
     await t.db`UPDATE agent_runs SET status = 'cancelled', finished_at = now() WHERE id = ${running}`;
     expect((await api('DELETE', `/api/chat/conversations/${tab.id}`, ala.token)).status).toBe(204);
   });

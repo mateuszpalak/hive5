@@ -61,14 +61,12 @@ const boardFields = {
   description: z.string().max(2000),
   team: z.string().trim().max(80).nullable(),
   defaultRepoIds: z.array(uuid).max(20),
-  /** PLQ-456: Linear team key (ENG) or id; null or "" unlinks */
   linearTeam: z.string().trim().max(64).nullable(),
 };
 const boardCreateBody = z
   .object({ ...boardFields, copyColumnsFrom: uuid.nullable() })
   .partial({ slug: true, description: true, team: true, defaultRepoIds: true, linearTeam: true, copyColumnsFrom: true });
 const boardUpdateBody = z.object({ ...boardFields, isDefault: z.literal(true) }).partial();
-/** `board`: a board id, or 'all' (every board of the project); absent = the default board */
 const boardQuery = z.object({ board: z.union([uuid, z.literal('all')]).optional() });
 const columnsQuery = z.object({ boardId: uuid.optional() });
 
@@ -95,7 +93,6 @@ function defined<T extends Record<string, unknown>>(obj: T): { [K in keyof T]: E
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as never;
 }
 
-/** Columns of several boards merged by key: first board's order, then keys only later boards have. */
 export function unionColumns(lists: TaskColumn[][]): TaskColumn[] {
   const seen = new Set<string>();
   const out: TaskColumn[] = [];
@@ -115,7 +112,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   const userActor = (req: Parameters<typeof auth.user>[0]): Actor => ({ kind: 'user', id: auth.user(req).id });
 
-  /** Load a task the current user may see (org membership). */
   async function taskFor(req: Parameters<typeof auth.user>[0], taskId: string): Promise<Task> {
     const id = uuid.parse(taskId);
     const task = await service.getTask(id);
@@ -124,7 +120,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     return task;
   }
 
-  /** PLQ-631 (D89): a task of an archived project is read-only */
   async function writableTaskFor(req: Parameters<typeof auth.user>[0], taskId: string): Promise<Task> {
     const task = await taskFor(req, taskId);
     if ((await ctx.identity.getProject(task.projectId))?.archivedAt) throw projectArchived();
@@ -145,11 +140,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     return board;
   }
 
-  /**
-   * One board (default when `board` is absent, so older clients keep working) or every board
-   * (`board=all`: `columns` are the union of the boards' columns by key, in board order).
-   * `boardColumns` always carries the columns of every board (create dialog, moving between boards).
-   */
   app.get('/projects/:projectId/board', member, async (req) => {
     const project = await projectFor(req, (req.params as { projectId: string }).projectId);
     const q = boardQuery.parse(req.query);
@@ -192,7 +182,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     return { board, boards: await service.listBoards(project.id) };
   });
 
-  // deleting moves the board's tasks (they keep their numbers), so it is an admin action
   app.delete('/projects/:projectId/boards/:boardId', admin, async (req) => {
     const params = req.params as { projectId: string; boardId: string };
     const project = await projectFor(req, params.projectId);
@@ -275,7 +264,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
     const q = z.object({ projectId: uuid.optional() }).parse(req.query);
     const workflows = ctx.services.optional('workflows');
     if (!workflows) return { available: false, listable: false, workflows: [] };
-    // PLQ-641 (D86): turned off in the org: no "Start workflow" (its start would answer `module_off`)
     if ((await ctx.services.optional('modules')?.offIds(org.id))?.includes('workflows')) return { available: false, listable: false, workflows: [] };
     const defs = await workflows.listDefinitions(org.id, q.projectId ?? null);
     return {
@@ -396,7 +384,6 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
           .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device or device:<id>')
           .optional(),
         repoId: uuid.optional(),
-        /** PLQ-617 (D67 b1): "Wait for me" after the run ends */
         waitForMe: z.boolean().optional(),
       })
       .parse(req.body);

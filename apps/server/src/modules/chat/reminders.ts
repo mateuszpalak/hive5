@@ -17,17 +17,8 @@ import { isValidTimeZone } from './presets.ts';
 import type { Chat } from './service.ts';
 import type { ChatRemindersService } from './types.ts';
 
-/**
- * PLAN §15.1 p.2: "Remind me later". Reminders belong to one person (every query is scoped
- * to the owner; others get 404). A reminder points at a chat message or is a plain note. The
- * sweeper (`fireDue`) turns due reminders into `fired` and notifies the owner; they stay due in
- * the reminders panel, the inbox and on the dashboard until snoozed, done or deleted.
- */
-
 export const MAX_ACTIVE_REMINDERS = 500;
-/** how far ahead a reminder may be set */
 export const MAX_REMINDER_AHEAD_MS = 2 * 366 * 86_400_000;
-/** tolerance for clocks / slow requests when the time is "now" */
 const PAST_TOLERANCE_MS = 60_000;
 
 interface ReminderRow {
@@ -47,7 +38,6 @@ interface ReminderRow {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
-  // preview (LEFT JOINs; null when not readable / deleted)
   pChannelName: string | null;
   pChannelKind: string | null;
   pAuthorName: string | null;
@@ -115,7 +105,6 @@ function toDate(v: IsoDate | Date): Date {
 export class ChatReminders implements ChatRemindersService {
   readonly #ctx: ModuleContext;
   readonly #chat: Chat;
-  /** clock (tests) */
   now: () => Date = () => new Date();
 
   constructor(ctx: ModuleContext, chat: Chat) {
@@ -215,7 +204,6 @@ export class ChatReminders implements ChatRemindersService {
     });
     const reminder = (await this.#load(id))!;
     await this.#emit(reminder, 'created');
-    // a time that is already due fires right away
     if (at.getTime() <= this.now().getTime()) return (await this.fireDue()).find((r) => r.id === id) ?? reminder;
     return reminder;
   }
@@ -277,7 +265,6 @@ export class ChatReminders implements ChatRemindersService {
     await this.#emit({ ...existing, status: 'cancelled' }, 'deleted');
   }
 
-  /** The message was deleted: its open reminders are cancelled. */
   async cancelForMessage(messageId: Id, db: Queryable = this.#db): Promise<void> {
     const rows = await db<{ id: Id }[]>`
       UPDATE chat_reminders SET status = 'cancelled' WHERE message_id = ${messageId} AND status IN ('pending', 'fired') RETURNING id`;
@@ -287,10 +274,6 @@ export class ChatReminders implements ChatRemindersService {
     }
   }
 
-  /**
-   * Fire due reminders (safe with several server instances: rows are claimed with SKIP LOCKED).
-   * Each fired reminder notifies its owner once and stays `fired` until handled.
-   */
   async fireDue(limit = 200): Promise<ChatReminder[]> {
     const now = this.now().toISOString();
     const claimed = await this.#db<{ id: Id }[]>`
@@ -319,7 +302,6 @@ export class ChatReminders implements ChatRemindersService {
     await this.#ctx.bus.emit('reminder.fired', { reminder }, { audience });
     await this.#emit(reminder, 'updated');
     const p = reminder.preview;
-    // PLQ-485 (D42): in the person's language
     const locale = await this.#ctx.identity.localeOf(reminder.userId);
     const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : renderServerMessage(locale, sm('notify.reminderMessageGone'));
     await this.#ctx.bus.emit(
@@ -339,8 +321,6 @@ export class ChatReminders implements ChatRemindersService {
     );
   }
 
-  // dashboard & inbox
-
   dashboard(): DashboardContributor {
     return {
       id: 'chat.reminders',
@@ -353,7 +333,6 @@ export class ChatReminders implements ChatRemindersService {
       id: 'chat.reminders',
       collect: async (q) => {
         if (!['all', 'reminders', 'project'].includes(q.filter)) return [];
-        // due ones everywhere; upcoming ones only in the "Reminders" tab
         const status: ReminderStatus[] = q.filter === 'reminders' ? ['fired', 'pending'] : ['fired'];
         const list = await this.list({ userId: q.userId, orgId: q.orgId, status, limit: q.limit, before: q.before ?? null });
         return list.filter((r) => q.projectId === null || r.projectId === null || r.projectId === q.projectId).map((r) => toInboxItem(r, q.locale ?? 'en'));
@@ -371,7 +350,6 @@ export function toInboxItem(r: ChatReminder, locale: ServerLocale = 'en'): Inbox
     conversationId: inboxConversationId.reminder(r.id),
     kind: 'reminder',
     tags: ['reminders'],
-    // PLQ-490 (D42): in the viewer's language
     title: renderServerMessage(locale, p ? sm('card.reminderFromIn', { name: p.authorName, channel: p.channelName }) : sm('notify.reminder')),
     preview: r.note || p?.excerpt || '',
     link: p?.link ?? REMINDERS_PAGE,

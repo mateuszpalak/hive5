@@ -4,8 +4,6 @@ import type { AuthTokenResponse, DevicesResponse, HostRunnerInfo, HostRunnerPoll
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { hostSecretHash } from '../host-runner.ts';
 
-/** PLQ-590 (D64 2b): the host runner server.sh sets up unpaired, claimed by the first admin. */
-
 const SECRET = `hive_host_${'a1b2c3d4'.repeat(8)}`;
 const OTHER_SECRET = `hive_host_${'f0e1d2c3'.repeat(8)}`;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -30,7 +28,6 @@ function client(t: TestApp) {
     });
     return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
   }
-  // the poll is rate limited per address: each call comes from its own one here
   const poll = (secret: string, body: object = { name: 'minipc', os: 'Linux', runnerVersion: '0.3.0' }) =>
     api<HostRunnerPollResponse>('POST', '/api/runners/host/poll', null, body, { authorization: `Bearer ${secret}` }, `10.9.0.${++machine % 250}`);
   const host = (who: AuthTokenResponse) => api<HostRunnerInfo>('GET', '/api/runners/host', who.token);
@@ -62,7 +59,7 @@ describe('host runner claimed by the first admin', () => {
   beforeAll(async () => {
     t = await createTestApp({ modules: ['runners'], env: { HIVE_HOST_RUNNER_SECRET_HASH: sha(SECRET) } });
     c = client(t);
-    first = await t.login('ola@example.com', 'Ola'); // first account: owner of the first org
+    first = await t.login('ola@example.com', 'Ola');
     second = await t.login('adam@example.com', 'Adam');
     member = await t.login('piotr@example.com', 'Piotr');
     await promote(t, second.user.id);
@@ -88,7 +85,6 @@ describe('host runner claimed by the first admin', () => {
     expect((await c.claim(second)).status).toBe(403);
     expect((await c.remove(second)).status).toBe(403);
     expect((await c.claim(member)).status).toBe(403);
-    // an unclaimed host runner is no device: it gets no runs
     expect((await c.api<DevicesResponse>('GET', '/api/runners/devices', first.token)).body.devices).toHaveLength(0);
   });
 
@@ -107,11 +103,9 @@ describe('host runner claimed by the first admin', () => {
     expect(got.status).toBe(200);
     if (got.body.status !== 'claimed') throw new Error('expected the pairing token');
     expect(got.body.pairingToken).toMatch(/^hive_rpt_/);
-    // once only: the sealed token is wiped, the next poll just waits
     expect((await c.poll(SECRET)).body).toEqual({ status: 'unclaimed', intervalSeconds: 10 });
     const rows = await t.db<{ tokenEnc: string | null; status: string }[]>`SELECT token_enc, status FROM runner_host_claims`;
     expect(rows).toEqual([{ tokenEnc: null, status: 'delivered' }]);
-    // the host secret is nowhere in the database
     const dump = JSON.stringify(await t.db`SELECT * FROM runner_host_claims`) + JSON.stringify(await t.db`SELECT * FROM audit_log`);
     expect(dump).not.toContain(SECRET.slice(10));
     expect(dump).not.toContain(got.body.pairingToken.slice(9));
@@ -128,7 +122,6 @@ describe('host runner claimed by the first admin', () => {
     expect(redeemed.body.device).toMatchObject({ ownerId: first.user.id, name: 'minipc', myDevice: true });
 
     expect((await c.host(first)).body).toMatchObject({ state: 'claimed', deviceId: redeemed.body.device.id, claimedBy: first.user.id });
-    // paired: the host secret is done
     expect((await c.poll(SECRET)).status).toBe(410);
     expect((await c.remove(first)).status).toBe(409);
   });
@@ -164,7 +157,6 @@ describe('host runner removed, and a claim that lapses', () => {
   it('remove: the runner gets 410 and stops; it cannot be claimed any more', async () => {
     await c.poll(OTHER_SECRET);
     expect((await c.claim(first)).status).toBe(200);
-    // claimed, not paired yet: removing revokes the claim's token too
     const removed = await c.remove(first);
     expect(removed.status).toBe(200);
     expect(removed.body).toMatchObject({ state: 'removed' });

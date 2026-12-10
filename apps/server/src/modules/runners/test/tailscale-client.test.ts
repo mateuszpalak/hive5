@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { TAILSCALE_DEVICES_MAX } from '@hive/contracts';
 import { scopesAllowAuthKeys, scopesAllowDevices, TailscaleApiError, TailscaleClient, toTailscaleDevice } from '../tailscale.ts';
 
-/** PLQ-532: the Tailscale API client on its own (fake fetch, fake clock; no network, no database). */
-
 const oauth = { kind: 'oauth' as const, clientId: 'kClient1CNTRL', clientSecret: 'tskey-client-kClient1CNTRL-secretsecret' };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
@@ -33,7 +31,6 @@ describe('TailscaleClient', () => {
     advance(2_000);
     await client.listDevices('org:1', oauth, '-');
     expect(urls.filter((u) => u.endsWith('/oauth/token'))).toHaveLength(2);
-    // other orgs have their own tokens; forget() drops an org's
     await client.listDevices('org:2', oauth, '-');
     expect(urls.filter((u) => u.endsWith('/oauth/token'))).toHaveLength(3);
     client.forget('org');

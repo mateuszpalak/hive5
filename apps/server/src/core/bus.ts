@@ -10,31 +10,20 @@ export interface EventMeta {
 export type EventHandler<K extends HiveEventType> = (payload: HiveEventMap[K], meta: EventMeta) => void | Promise<void>;
 export type AnyEventHandler = <K extends HiveEventType>(type: K, payload: HiveEventMap[K], meta: EventMeta) => void | Promise<void>;
 
-/** Resolves a non-trivial audience kind (channel, project …) to user ids. */
 export type AudienceResolver = (id: Id) => Promise<Id[]>;
-/** Decides whether a user may subscribe to a topic (e.g. "workflow.run:<id>"). */
 export type TopicAuthorizer = (userId: Id, topic: string) => Promise<boolean> | boolean;
 
-/** Delivery side of the bus, implemented by the WebSocket hub. */
 export interface BusTransport {
   sendToUsers(userIds: Iterable<Id>, message: WsServerMessage): void;
   sendToTopic(topic: string, message: WsServerMessage): void;
 }
 
 export interface EmitOptions {
-  /** WebSocket audience; omit for internal-only events */
   audience?: Audience;
 }
 
 type ResolverKind = 'org' | 'channel' | 'project';
 
-/**
- * Typed in-process event bus with WebSocket fan-out.
- *
- * - `emit()` delivers to WS clients (when an audience is given) and schedules in-process listeners.
- *   Listeners run asynchronously (never block the emitter); their errors are logged.
- * - `idle()` resolves once all listener invocations scheduled so far have settled (tests).
- */
 export class EventBus {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one map for every event type; on() and emit() keep the type per key
   #handlers = new Map<string, Set<EventHandler<any>>>();
@@ -69,7 +58,6 @@ export class EventBus {
     return () => this.#anyHandlers.delete(handler);
   }
 
-  /** Wait for the next event of a type (optionally matching a predicate). */
   waitFor<K extends HiveEventType>(type: K, predicate: (payload: HiveEventMap[K]) => boolean = () => true, timeoutMs = 5000): Promise<HiveEventMap[K]> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -97,7 +85,6 @@ export class EventBus {
     }
   }
 
-  /** Send a raw frame to an audience (used by the hub for typing/presence). */
   async deliver(audience: Audience, frame: WsServerMessage): Promise<void> {
     if (!this.#transport) return;
     const { userIds, topics } = await this.resolveAudience(audience);
@@ -139,10 +126,6 @@ export class EventBus {
     return this.#resolvers.has(kind);
   }
 
-  /**
-   * Authorize topic subscriptions by prefix: the prefix is the part before the first ":".
-   * e.g. registerTopicAuthorizer('workflow.run', (userId, topic) => …) handles "workflow.run:<id>".
-   */
   registerTopicAuthorizer(prefix: string, authorizer: TopicAuthorizer): void {
     this.#authorizers.set(prefix, authorizer);
   }
@@ -163,7 +146,6 @@ export class EventBus {
     this.#transport = transport;
   }
 
-  /** Resolves when all listener invocations scheduled so far have settled. */
   async idle(): Promise<void> {
     while (this.#pending.size > 0) await Promise.allSettled([...this.#pending]);
   }

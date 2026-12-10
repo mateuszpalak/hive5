@@ -71,7 +71,6 @@ describe('decisionToItem', () => {
       tags: ['mentions'],
       reply: { kind: 'message', channelId: CH, threadId: null },
     });
-    // a mention in a DM channel is also answered in the channel
     expect(decisionToItem(decision({ ref: { channelId: CH, messageId: MSG } }), new Set([CH])).conversationId).toBe(`channel:${CH}`);
   });
 
@@ -302,11 +301,8 @@ describe('collapse, state, response', () => {
   it('the Inbox tab counter: unread or needs action, each item once, in the project scope', () => {
     const items = [
       item('m', '2026-11-26T12:00:00.000Z', { kind: 'mention', projectId: 'p1' }),
-      // opened but still waiting: stays counted
       item('d', '2026-11-26T11:00:00.000Z', { kind: 'decision', needsAction: true, unread: false }),
-      // unread and waiting: counted once
       item('g', '2026-11-26T10:30:00.000Z', { kind: 'decision', needsAction: true, unread: true, projectId: 'p2' }),
-      // read conversation: not counted
       item('t', '2026-11-26T10:00:00.000Z', { unread: false }),
     ];
     expect(countBadge(items, null)).toEqual({ count: 3, unread: 2, needsAction: 2 });
@@ -323,7 +319,6 @@ describe('collapse, state, response', () => {
 describe('usage buckets', () => {
   const now = new Date('2026-11-26T23:30:00.000Z');
   it('computes local days and midnights for a UTC offset', () => {
-    // Warsaw in winter: getTimezoneOffset() = -60 → 23:30Z is already 27 Nov locally
     expect(lastDays(now, -60).at(-1)).toBe('2026-11-27');
     expect(lastDays(now, 0)).toHaveLength(7);
     expect(lastDays(now, 0)[0]).toBe('2026-11-20');

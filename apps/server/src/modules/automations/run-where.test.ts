@@ -6,13 +6,6 @@ import { FakeRunners } from '../../../test/fake-runners.ts';
 import { automationsInternals } from './index.ts';
 import type { AutomationDef, AutomationRunRecord } from './types.ts';
 
-/**
- * PLQ-574 (D60, b2 with b1, a1): automatic starts of an automation's agent action run on the owner's
- * device ("Where to run"), only with a working sandbox and the network restriction, still without
- * owner authority (D5). Without one the run waits up to 24 h (`waiting`; missed schedule occurrences
- * fold into it), then it is `blocked` and the owner is told. Devices are fakes (FakeRunners).
- */
-
 describe('where automatic automation starts run (PLQ-574, D60)', () => {
   let t: TestApp;
   let owner: { token: string; id: Id };
@@ -86,7 +79,6 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
   beforeEach(async () => {
     runners.clear();
     notifications.length = 0;
-    // one automation per test: a webhook fires every matching automation of the org
     for (const id of created.splice(0)) await internals().service.remove(id, null);
   });
 
@@ -129,7 +121,6 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
     const done = await run(runId!);
     expect(done.status).toBe('succeeded');
     const call = callsOf(runId!).at(-1)!;
-    // the action's own `runner: 'server'` is for runs by hand only
     expect(call.runnerTarget).toBe(`device:${device.id}`);
     expect(call.context?.provenance).toEqual({ kind: 'webhook', sourceId: `automation:${automation.id}`, onBehalfOfOwner: false });
   });
@@ -157,7 +148,6 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
     expect(r.status).toBe('waiting');
     expect(r.runnerHold).toMatchObject({ state: 'waiting', deviceId: device.id, anyDevice: true });
     expect(callsOf(runId!)).toHaveLength(0);
-    // the same delivery again while it waits: recorded as a duplicate, not a second waiting run
     const [dup] = await webhook(key);
     expect(dup).not.toBe(runId);
     expect((await run(dup!)).status).toBe('no_changes');
@@ -222,7 +212,6 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
     expect((await run(runId!)).status).toBe('succeeded');
     expect(callsOf(runId!).at(-1)!.runnerTarget).toBe(`device:${mine.id}`);
 
-    // the admin hands the automation to themself: the device stays the old owner's (c1: unusable)
     const patched = await t.app.inject({ method: 'PATCH', url: `/api/automations/${automation.id}`, headers: t.bearer(admin.token), payload: { ownerId: admin.id } });
     expect(patched.statusCode, patched.body).toBe(200);
     expect(patched.json().automation.runWhere).toBe(`device:${mine.id}`);
@@ -232,7 +221,6 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
     expect(blocked.runnerHold).toMatchObject({ state: 'blocked', reason: 'device_unavailable', deviceId: mine.id });
     expect(notifications.some((x) => x.users.includes(admin.id) && x.n.link === `/automations/${automation.id}`)).toBe(true);
 
-    // the new owner picks their device (or "any of mine": null)
     const again = await t.app.inject({ method: 'PATCH', url: `/api/automations/${automation.id}`, headers: t.bearer(admin.token), payload: { runWhere: null } });
     expect(again.statusCode, again.body).toBe(200);
     expect(again.json().automation.runWhere).toBeNull();

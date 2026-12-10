@@ -5,12 +5,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { cheapestModel } from '../quick-judge.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * Idea F3: the chat router's one small scoring call, paid by the message author. Here the
- * transitional server path (D60 h2, `HIVE_LEGACY_SERVER_RUNTIME=1`, no device): PLQ-571 moved the
- * call to the payer's device (`quick-judge-device.test.ts`).
- */
-
 describe('cheapestModel', () => {
   it('prefers Haiku, then a small/fast model, else the provider default', () => {
     expect(

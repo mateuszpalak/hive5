@@ -3,8 +3,6 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, HiveEventMap, LocalLiveAttachResponse, LocalSession, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/** PLQ-470 (D38, docs/HIVE5-CORE.md §17.8): live view of / typing into herdr sessions through the server. */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -81,7 +79,6 @@ beforeAll(async () => {
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   owner = await t.login('ewa-live@example.com', 'Ewa');
-  // herdr is an experimental feature, off by default (D46)
   await t.app.inject({ method: 'PUT', url: '/api/me/features/herdr', headers: t.bearer(owner.token), payload: { enabled: true } });
   other = await t.login('adam-live@example.com', 'Adam');
   t.bus.onAny((type, payload, meta) => {
@@ -96,7 +93,6 @@ afterAll(async () => {
   await t?.close();
 });
 
-/** a device of Ewa with the import on, connected, reporting one blocked agent */
 async function readyDevice(features = LIVE): Promise<{ reg: RegisterDeviceResponse; dev: FakeDevice }> {
   const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'MacBook Ewy', os: 'macOS' })).body;
   await api('PATCH', `/api/runners/devices/${reg.device.id}`, owner.token, { herdr: { export: false, import: true } });
@@ -116,9 +112,7 @@ describe('herdr live view (PLQ-470)', () => {
   it('opens a view through the device, streams bytes to the owner only, relays typing and audits control', async () => {
     const { reg, dev } = await readyDevice();
     const url = `/api/runners/local-sessions/${reg.device.id}/live`;
-    // the person the device is shared with cannot open (or type into) it
     expect((await api('POST', url, other.token, { sessionId: agent.id, mode: 'control' })).status).toBe(403);
-    // only ids the device reported
     expect((await api('POST', url, owner.token, { sessionId: 'herdr:hc:t1', mode: 'control' })).status).toBe(404);
 
     const opening = api<LocalLiveAttachResponse>('POST', url, owner.token, { sessionId: agent.id, mode: 'control', cols: 100, rows: 30 });
@@ -130,14 +124,11 @@ describe('herdr live view (PLQ-470)', () => {
     expect(opened.body).toEqual({ attachId: ask.attachId, mode: 'control', flavor: 'core', cols: 100, rows: 30, resizable: true });
     const attachId = opened.body.attachId;
 
-    // output from the device reaches only the owner
     dev.send({ t: 'local.output', attachId, seq: 1, dataBase64: Buffer.from('Delete? (y/n) ').toString('base64') });
     const out = await waitFor(() => delivered.find((d) => d.type === 'runner.local_live.output' && (d.payload as { attachId: string }).attachId === attachId));
     expect(out.users).toEqual([owner.user.id]);
-    // a device's output for a view it does not own is ignored
     dev.send({ t: 'local.output', attachId: 'lv_unknown', seq: 1, dataBase64: 'eA==' });
 
-    // typing: the person answers the agent's question; others cannot type
     expect((await api('POST', `${url}/${attachId}/input`, owner.token, { data: 't\r' })).status).toBe(200);
     expect((await dev.next('local.input')).data).toBe('t\r');
     expect((await api('POST', `${url}/${attachId}/input`, other.token, { data: 'n\r' })).status).toBe(403);
@@ -147,7 +138,6 @@ describe('herdr live view (PLQ-470)', () => {
     expect(await dev.next('local.resize')).toMatchObject({ attachId, cols: 120, rows: 40 });
     expect((await api('POST', `${url}/${attachId}/keepalive`, owner.token)).status).toBe(200);
 
-    // closing ends it on the device; the audit has the session, never the text
     expect((await api('DELETE', `${url}/${attachId}`, owner.token)).status).toBe(200);
     expect((await dev.next('local.detach')).attachId).toBe(attachId);
     expect((await api('POST', `${url}/${attachId}/input`, owner.token, { data: 'x' })).status).toBe(404);
@@ -177,7 +167,6 @@ describe('herdr live view (PLQ-470)', () => {
     const end = await waitFor(() => delivered.find((d) => d.type === 'runner.local_live.detached' && (d.payload as { attachId: string }).attachId === attachId));
     expect(end.payload).toEqual({ attachId, reason: 'exited' });
 
-    // a second view, then the owner switches the import off
     const again = api<LocalLiveAttachResponse>('POST', url, owner.token, { sessionId: agent.id });
     const ask2 = await dev.next('local.attach', (m) => m.attachId !== attachId);
     dev.send({ t: 'local.attach.result', attachId: ask2.attachId, flavor: 'core', cols: 90, rows: 30, resizable: false });
@@ -207,7 +196,6 @@ describe('herdr live view (PLQ-470)', () => {
     const gone = await waitFor(() => delivered.find((d) => d.type === 'runner.local_live.detached' && (d.payload as { attachId: string }).attachId === attachId));
     expect(gone.payload).toEqual({ attachId, reason: 'offline' });
 
-    // an older runner (no `local_sessions_live`) keeps the read-only preview
     const old = await readyDevice(['seq', 'resume', 'approvals', 'steer', 'local_sessions']);
     const r = await api<{ error: { message: string } }>('POST', `/api/runners/local-sessions/${old.reg.device.id}/live`, owner.token, { sessionId: agent.id });
     expect(r.status).toBe(400);

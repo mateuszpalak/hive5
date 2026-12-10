@@ -18,13 +18,6 @@ import { badRequest, forbidden, HttpError, notFound, resolveItemFile, sm } from 
 import { channelTemplateManifestSchema, type ChannelTemplateManifest } from './channel-template.ts';
 import type { MarketplaceServiceImpl } from './service.ts';
 
-/**
- * PLAN §15.1 p.10: "New channel from a template": template picker data, preview and the creation flow
- * (channel + canvas + agents + pins + TTL). Templates must be installed in the org (admins can
- * install one right from the picker; installing also installs the template's agents, workflows
- * and automations as dependencies).
- */
-
 export interface TemplateVariableView extends ChannelTemplateVariable {
   builtin: boolean;
 }
@@ -36,7 +29,6 @@ export interface ChannelTemplateView {
   icon: string | null;
   source: 'builtin' | 'org';
   latestVersion: string;
-  /** version installed in the org (null = available in the marketplace only) */
   installedVersion: string | null;
   enabled: boolean;
   type: ChannelTemplateType;
@@ -44,7 +36,6 @@ export interface ChannelTemplateView {
   namePattern: string;
   topic: string;
   ttlDays: number | null;
-  /** variables to ask for (the built-in `name` first when the template uses it) */
   variables: TemplateVariableView[];
   canvas: { title: string; body: string } | null;
   agents: { slug: string; name: string }[];
@@ -52,7 +43,6 @@ export interface ChannelTemplateView {
   automations: { slug: string; name: string }[];
 }
 
-/** Channel header pin (contracts `ChannelPin`). */
 export type ChannelPinView = ChannelPin;
 
 export interface TemplateInstanceView {
@@ -67,7 +57,6 @@ export interface RenderedTemplate {
   channelName: string;
   topic: string;
   canvas: { title: string; body: string } | null;
-  /** required variables that are still empty */
   missing: string[];
 }
 
@@ -77,20 +66,17 @@ export interface CreateFromTemplateResult {
   pins: ChannelPinView[];
   agents: { slug: string; id: Id | null }[];
   ttlDays: number | null;
-  /** what could not be done (missing agent, unavailable workflow, TTL not supported …) */
   warnings: string[];
 }
 
 declare module '@hive/contracts' {
   interface HiveEventMap {
-    /** pins of a channel changed (channel audience) */
     'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
   }
 }
 
 const NAME_VARIABLE: ChannelTemplateVariable = { key: 'name', label: 'Nazwa', required: true };
 
-/** Channel name from rendered text: lowercase ASCII letters, digits and dashes, max 80. */
 export function channelNameFrom(text: string): string {
   const s = text
     .normalize('NFKD')
@@ -106,7 +92,6 @@ export function channelNameFrom(text: string): string {
   return s || 'kanal';
 }
 
-/** Variables the form asks for: built-in `name` (when used and not declared) + declared ones. */
 export function formVariables(spec: ChannelTemplateSpec, canvasText: string): TemplateVariableView[] {
   const declared = spec.variables.map((v) => ({ ...v, builtin: false }));
   const used = new Set([...templateVariables(spec.namePattern), ...templateVariables(spec.topic), ...templateVariables(canvasText), ...templateVariables(spec.canvas?.title ?? '')]);
@@ -114,7 +99,6 @@ export function formVariables(spec: ChannelTemplateSpec, canvasText: string): Te
   return declared;
 }
 
-/** YYYY-MM-DD of `now` in `timeZone` (an invalid / missing zone → the server's local date). */
 export function localDate(now: Date, timeZone?: string): string {
   if (timeZone) {
     try {
@@ -122,9 +106,7 @@ export function localDate(now: Date, timeZone?: string): string {
       const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
       const s = `${get('year')}-${get('month')}-${get('day')}`;
       if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    } catch {
-      // unknown zone: fall through
-    }
+    } catch {}
   }
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -132,13 +114,8 @@ export function localDate(now: Date, timeZone?: string): string {
   return `${y}-${m}-${d}`;
 }
 
-/** Placeholder of an empty optional variable inside the channel document. */
 export const EMPTY_VALUE_TEXT = 'to be decided';
 
-/**
- * A one-line text with empty variables left out: `Sprint 4 (2026-11-30 – ): ` → `Sprint 4 (from
- * 2026-11-30)`; empty brackets, dangling separators and a trailing colon go away.
- */
 export function tidyLine(text: string): string {
   let s = text.replace(/\s+/g, ' ');
   s = s.replace(/\(\s*[–-]?\s*\)/g, '');
@@ -150,7 +127,6 @@ export function tidyLine(text: string): string {
   return s.replace(/\s{2,}/g, ' ').trim();
 }
 
-/** Pure rendering of a template for given inputs (used by preview and create). */
 export function renderTemplate(
   spec: ChannelTemplateSpec,
   canvasText: string,
@@ -166,12 +142,10 @@ export function renderTemplate(
   const vars: Record<string, string> = {};
   for (const f of fields) {
     const given = input.variables[f.key]?.trim();
-    // defaults may use the built-ins ("{{date}}" = today of the creator)
     vars[f.key] = given || (f.default ? renderTemplateVariables(f.default, builtins).trim() : '');
   }
   const missing = fields.filter((f) => f.required && !vars[f.key]).map((f) => f.key);
   const base: Record<string, string> = { ...builtins, ...vars };
-  // empty variables: left out of the name and the topic, "to be decided" in the document
   const channelName = input.nameOverride?.trim() ? channelNameFrom(input.nameOverride) : channelNameFrom(renderTemplateVariables(spec.namePattern, base));
   const all = { ...base, channel: channelName };
   const topic = tidyLine(renderTemplateVariables(spec.topic, all)).slice(0, 250);
@@ -190,18 +164,15 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     if (!c.entry || !dir) return '';
     const file = await resolveItemFile(dir, c.entry);
     if (file.ok) return readFile(file.path, 'utf8');
-    // the catalog index already refuses such a version; this is a second line of defence
     if (file.reason !== 'missing') ctx.log.warn({ dir, entry: c.entry, reason: file.reason }, 'channel template canvas entry is not a file inside its directory; ignoring it');
     return '';
   }
 
-  /** manifest + dir of a template: the installed version, else the latest available one */
   async function templateEntry(orgId: Id, slug: string) {
     const installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug });
     if (installed) return { manifest: channelTemplateManifestSchema.parse(installed.manifest), dir: installed.dir, installation: installed.installation };
     const item = await marketplace.getItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug });
     if (!item || item.manifest.kind !== CHANNEL_TEMPLATE_KIND) return null;
-    // getItem resolves `content` from the entry file
     const manifest = item.manifest;
     const c = manifest.channelTemplate.canvas;
     const withBody: ChannelTemplateManifest = c && c.body === undefined ? { ...manifest, channelTemplate: { ...manifest.channelTemplate, canvas: { ...c, body: item.content ?? '' } } } : manifest;
@@ -262,7 +233,6 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     return channel;
   }
 
-  /** agent of a slug; right after installing the template the agents module may still be syncing */
   async function agentBySlug(orgId: Id, slug: string, waitMs: number): Promise<Id | null> {
     const agents = ctx.services.optional('agents');
     if (!agents) return null;
@@ -318,7 +288,6 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       if (!chat?.createChannel) throw new HttpError(503, 'chat_unavailable', sm('chatModuleNotAvailable'));
       const warnings: string[] = [];
 
-      // 1. the template must be installed (any member installs it on the fly with its dependencies, D74)
       let installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug });
       let justInstalled = false;
       if (!installed) {
@@ -342,7 +311,6 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       const manifest = channelTemplateManifestSchema.parse(installed.manifest);
       const spec = manifest.channelTemplate;
 
-      // 2. render
       const project = input.projectId ? await ctx.identity.getProject(input.projectId).catch(() => null) : null;
       if (input.projectId && project?.orgId !== orgId) throw badRequest(sm('unknownProject'));
       const canvasText = await canvasTextOf(manifest, installed.dir);
@@ -354,7 +322,6 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
           .map((v) => v.label);
         throw badRequest(sm('fillIn', { fields: labels.join(', ') }), { missing: rendered.missing });
       }
-      // 3. agents (members of the new channel)
       const agents: { slug: string; id: Id | null }[] = [];
       for (const slug of spec.agents) {
         const id = await agentBySlug(orgId, slug, justInstalled ? 3000 : 0);
@@ -362,7 +329,6 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
         if (!id) warnings.push(`Agent "${slug}" is not available in the organization; it was not added to the channel`);
       }
 
-      // 4. channel (+ TTL); a taken generated name gets a numeric suffix (archived channels keep theirs)
       const members = agents.flatMap((a) => (a.id ? [{ kind: 'agent' as const, id: a.id }] : []));
       let name = input.name ? rendered.channelName : await uniqueName(orgId, rendered.channelName);
       let final = rendered;
@@ -397,13 +363,11 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
         if (ttlDays !== spec.ttlDays) warnings.push(`Could not set the channel lifetime (${spec.ttlDays} days); the chat server does not support it`);
       }
 
-      // 5. canvas
       let canvas: CanvasDocument | null = null;
       if (final.canvas) {
         const canvasSvc = ctx.services.optional('canvas');
         if (!canvasSvc) warnings.push('The channel document is not available on this server; the starting document was skipped');
         else if (await (ctx.services.optional('modules')?.offIds(orgId) ?? Promise.resolve([] as string[])).then((off) => off.includes('canvas')).catch(() => true)) {
-          // PLQ-640 (D86): the canvas module is off in the org: REST, agent and MCP tools refuse it too
           warnings.push('The channel document is turned off in this organization; the starting document was skipped');
         } else {
           const res = await canvasSvc.set(channelId, { body: final.canvas.body, title: final.canvas.title || `#${name}`, expectedRevision: 0 }, { kind: 'user', id: user.id }).catch((err: unknown) => {
@@ -415,7 +379,6 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
         }
       }
 
-      // 6. pins
       const workflowsSvc = ctx.services.optional('workflows');
       let position = 0;
       for (const slug of spec.workflows) {
@@ -433,7 +396,6 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
             .catch(() => [])
         : [];
       for (const slug of spec.automations) {
-        // the automation installed from the catalog (oldest first)
         const auto = (orgAutomations ?? []).filter((a) => a.catalogSlug === slug).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
         if (!auto) warnings.push(`Automation "${slug}" is not available in the organization; a link to the marketplace was pinned`);
         await db`

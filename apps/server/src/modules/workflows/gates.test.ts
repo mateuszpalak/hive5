@@ -7,11 +7,6 @@ import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat, FakeTasks } from './test-fakes.ts';
 import type { WorkflowApproval, WorkflowRunView } from './types.ts';
 
-/**
- * PLAN §15.1 p.3a (agents never replace a human on a gate), p.3b (run provenance) and p.12
- * (gate rules card) against a real database.
- */
-
 let t: TestApp;
 let owner: { token: string; id: Id };
 let bob: { token: string; id: Id };
@@ -90,12 +85,10 @@ beforeAll(async () => {
   t.services.provide('agents', agents as unknown as AgentsService);
   t.services.provide('chat', chat as unknown as ChatService);
   t.services.provide('tasks', tasks as unknown as TasksService);
-  // the automations module reads GitHub CI; a fake with the same method
   t.services.provide('automations', {
     async ciChecks(_orgId: Id, q: { repo?: string; repoId?: string; ref?: string; pullNumber?: number }) {
       ci.calls++;
       ci.queries.push(q);
-      // like the GitHub integration: a PR resolves to its head commit
       return { configured: true, repo: q.repo ?? null, ref: q.ref ?? (q.pullNumber ? `pr${q.pullNumber}head000` : null), checks: [{ name: 'build', state: ci.state }] };
     },
   } as unknown as AutomationsService);
@@ -107,7 +100,6 @@ beforeAll(async () => {
   cara = { token: c.token, id: c.user.id };
   const orgs = (await t.app.inject({ method: 'GET', url: '/api/orgs', headers: t.bearer(owner.token) })).json() as { orgs: { id: Id }[] };
   orgId = orgs.orgs[0]!.id;
-  // PLQ-574 (D60): automatic starts run on the author's sandboxed device
   ownerDevice = runners.add(owner.id, orgId).id;
   t.services.provide('runners', runners.service());
   const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Gates' } });
@@ -132,12 +124,9 @@ describe('agent approvals (p.3a)', () => {
     expect(req(d, 'no_agent_substitute')).toMatchObject({ state: 'pending' });
     expect(req(d, 'no_agent_substitute')!.detail).toContain('Reviewer (on behalf of: Bob)');
     expect(d.run.steps.find((s) => s.nodeId === 'gate')!.log).toContain('this is an opinion, not human approval (on behalf of the owner: Bob)');
-    // the step carries the card too (WorkflowStep.rules)
     expect(d.run.steps.find((s) => s.nodeId === 'gate')!.rules?.satisfied).toBe(false);
-    // an agent rejection does not close the gate either
     await t.services.workflows.decideGateAsAgent!({ runId: run.id, nodeId: 'gate', agentId: reviewerId, decision: 'reject' });
     expect((await t.services.workflows.getRun(run.id))!.status).toBe('blocked');
-    // the human owner decides
     expect((await decide(run.id, bob.token, 'approve')).statusCode).toBe(200);
     d = await detail(run.id);
     expect((await waitFor(run.id, (r) => r.status === 'succeeded')).status).toBe('succeeded');
@@ -148,7 +137,6 @@ describe('agent approvals (p.3a)', () => {
     const id = await createWorkflow(gate({ approvers: [cara.id] }));
     const run = await waitFor((await start(id)).id, blocked);
     const url = `/api/workflows/runs/${run.id}/approvals/gate/agent`;
-    // cara is neither the reviewer's owner (bob) nor an admin
     const denied = await t.app.inject({ method: 'POST', url, headers: t.bearer(cara.token), payload: { agentId: reviewerId, decision: 'approve' } });
     expect(denied.statusCode).toBe(403);
     const ok = await t.app.inject({ method: 'POST', url, headers: t.bearer(bob.token), payload: { agentId: reviewerId, decision: 'approve', comment: 'Agent review: OK' } });
@@ -185,14 +173,12 @@ describe('gate rules card (p.12)', () => {
     let d = await detail(run.id);
     expect(req(d, 'min_approvals')).toMatchObject({ source: 'org', state: 'pending' });
     expect(req(d, 'independent_review')).toMatchObject({ source: 'org', state: 'pending' });
-    // the run initiator cannot approve their own work, and the UI is told why
     const gateId = d.approvals[0]!.id;
     expect(d.gateAccess[gateId]).toMatchObject({ canDecide: true, canApprove: false });
     expect(d.gateAccess[gateId]!.reason).toContain('You cannot approve your own work');
     const own = await decide(run.id, owner.token, 'approve');
     expect(own.statusCode).toBe(403);
     expect(own.json().error.message).toContain('independent review');
-    // two other people are needed
     expect((await decide(run.id, bob.token, 'approve')).statusCode).toBe(200);
     d = await detail(run.id);
     expect(d.run.status).toBe('blocked');
@@ -207,18 +193,15 @@ describe('gate rules card (p.12)', () => {
     const task = await tasks.createTask({ orgId, projectId, title: 'Change', assignee: { kind: 'user', id: bob.id } }, { kind: 'user', id: owner.id });
     const id = await createWorkflow(gate({ approvers: [bob.id, cara.id], independentReview: true }));
     const run = await waitFor((await start(id, { taskId: task.id }, cara.token)).id, blocked);
-    // cara started it, bob is assigned: nobody of the approvers is independent
     expect((await decide(run.id, bob.token, 'approve')).statusCode).toBe(403);
     expect((await decide(run.id, cara.token, 'approve')).statusCode).toBe(403);
     const d = await detail(run.id);
     expect(req(d, 'independent_review')).toMatchObject({ source: 'workflow', state: 'pending' });
     expect(req(d, 'independent_review')!.detail).toContain('Bob (assigned to the task)');
-    // task context: the open gate's card is listed for the task
     const gates = (await t.app.inject({ method: 'GET', url: `/api/workflows/gates?taskId=${task.id}`, headers: t.bearer(bob.token) })).json() as {
       gates: { runId: Id; card: { satisfied: boolean } }[];
     };
     expect(gates.gates).toMatchObject([{ runId: run.id, card: { satisfied: false } }]);
-    // an admin (the org owner) is independent and may decide
     expect((await decide(run.id, owner.token, 'approve')).statusCode).toBe(200);
     expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
   });
@@ -231,7 +214,6 @@ describe('gate rules card (p.12)', () => {
     expect(d.run.status).toBe('blocked');
     expect(req(d, 'criteria:c1')).toMatchObject({ state: 'met', label: 'Tests pass' });
     expect(req(d, 'criteria:c2')).toMatchObject({ state: 'pending' });
-    // only deciders tick criteria
     const other = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${run.id}/approvals/gate/criteria`, headers: t.bearer(cara.token), payload: { itemId: 'c2', checked: true } });
     expect(other.statusCode).toBe(403);
     const tick = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${run.id}/approvals/gate/criteria`, headers: t.bearer(bob.token), payload: { itemId: 'c2', checked: true } });
@@ -246,7 +228,6 @@ describe('gate rules card (p.12)', () => {
     expect(put.statusCode, put.body).toBe(200);
     ci.state = 'pending';
     const id = await createWorkflow(gate({ approvers: [bob.id], requiredChecks: ['build'] }), projectId);
-    // a verified webhook payload (an automation passes the provenance) points the checks
     const hook = await t.services.workflows.startRun({
       workflowId: id,
       orgId,
@@ -260,7 +241,6 @@ describe('gate rules card (p.12)', () => {
     expect(req(d, 'ci:build')).toMatchObject({ state: 'pending', source: 'workflow', detail: 'In progress (acme/app@abc1234)' });
     expect(req(d, 'role:admin')).toMatchObject({ source: 'project', state: 'pending' });
     expect(d.approvals[0]!.ciTarget).toEqual({ repo: 'acme/app', ref: 'abc1234def', pullNumber: 5 });
-    // a required role holder (admin) is a decider and gets the request
     expect((await decide(run.id, bob.token, 'approve')).statusCode).toBe(200);
     expect((await decide(run.id, owner.token, 'approve')).statusCode).toBe(200);
     d = await detail(run.id);
@@ -272,7 +252,6 @@ describe('gate rules card (p.12)', () => {
     expect(d.run.status).toBe('blocked');
     const prGates = (await t.app.inject({ method: 'GET', url: '/api/workflows/gates?repo=acme/app&number=5', headers: t.bearer(bob.token) })).json() as { gates: { runId: Id }[] };
     expect(prGates.gates.map((g) => g.runId)).toEqual([run.id]);
-    // CI turns green: the periodic re-check closes the gate with the last approval
     ci.state = 'success';
     expect(await engine().pollCiGates()).toBeGreaterThanOrEqual(1);
     expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
@@ -286,7 +265,6 @@ describe('gate rules card (p.12)', () => {
     expect(put.statusCode, put.body).toBe(200);
     ci.state = 'success';
     const id = await createWorkflow(gate({ approvers: [bob.id] }));
-    // the work's author points the checks at some green commit: ignored
     const run = await waitFor(
       (await start(id, { context: { repo: 'acme/app', sha: 'green00', trigger: { pr: { number: 9, headSha: 'green00' } }, ciTarget: { repo: 'acme/app', ref: 'green00' } } })).id,
       blocked,
@@ -297,11 +275,9 @@ describe('gate rules card (p.12)', () => {
     expect((await decide(run.id, bob.token, 'approve')).statusCode).toBe(200);
     d = await detail(run.id);
     expect(d.run.status).toBe('blocked');
-    // an admin's approval waives the requirement that has nothing to check
     expect((await decide(run.id, owner.token, 'approve')).statusCode).toBe(200);
     expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
 
-    // a task linked to a PR: the PR is the trusted target, and the task panel lists the card
     const task = await tasks.createTask({ orgId, projectId, title: 'PR', source: { kind: 'github', url: 'https://github.com/acme/app/pull/21' } } as never, { kind: 'user', id: owner.id });
     ci.state = 'pending';
     const prRun = await waitFor((await start(id, { taskId: task.id })).id, blocked);
@@ -328,7 +304,6 @@ describe('gate rules card (p.12)', () => {
     expect(bad.statusCode).toBe(400);
     expect(bad.body).toContain('build@nope');
     expect((await putRules({ requiredChecks: ['build@payments', 'lint@acme/web'] })).statusCode).toBe(200);
-    // org rules accept any repository of the org
     expect((await t.app.inject({ method: 'PUT', url: '/api/workflows/gate-rules/org', headers: t.bearer(owner.token), payload: { rules: { requiredChecks: ['x@zzz'] } } })).statusCode).toBe(400);
 
     ci.state = 'success';
@@ -342,7 +317,6 @@ describe('gate rules card (p.12)', () => {
     expect(checks(d).map((r) => [r.id, r.label, r.state])).toEqual([['ci:build@payments', 'Check CI: build (payments)', 'met']]);
     await engine().cancelRun({ runId: run.id, actingUserId: owner.id });
 
-    // a verified webhook from acme/web: only the web repository's check applies
     const hook = await t.services.workflows.startRun({
       workflowId: await createWorkflow(gate({ approvers: [bob.id] }), projectId),
       orgId,
@@ -370,7 +344,6 @@ describe('gate rules card (p.12)', () => {
     const bound = await createWorkflow(gate({ approvers: [bob.id] }), otherProject);
     expect((await t.app.inject({ method: 'POST', url: `/api/workflows/${bound}/runs`, headers: t.bearer(bob.token), payload: { taskId: task.id } })).statusCode).toBe(400);
     expect((await t.app.inject({ method: 'POST', url: `/api/workflows/${bound}/runs`, headers: t.bearer(bob.token), payload: { projectId } })).statusCode).toBe(400);
-    // without an explicit project the task's project is used
     const ok = await start(id, { taskId: task.id }, bob.token);
     expect(ok.projectId).toBe(projectId);
   });
@@ -409,11 +382,9 @@ describe('run provenance (p.3b)', () => {
     const mine = await waitFor((await start(id)).id, (r) => r.status === 'succeeded');
     expect(mine.provenance).toEqual({ kind: 'user', actorId: owner.id, onBehalfOfOwner: true });
     const trusted = agents.callsFor('worker').at(-1)!.options;
-    expect(trusted.runnerTarget).toBeUndefined(); // D65: the step's runner is ignored
+    expect(trusted.runnerTarget).toBeUndefined();
     expect(trusted.context?.provenance).toEqual({ kind: 'workflow', sourceId: mine.id, onBehalfOfOwner: true });
 
-    // started for a webhook (e.g. by an automation): no owner authority; PLQ-574 (D60): on the
-    // author's device from "Where to run" (sandboxed, network restricted), no longer the server
     const hook = await t.services.workflows.startRun({
       workflowId: id,
       orgId,
@@ -426,7 +397,6 @@ describe('run provenance (p.3b)', () => {
     expect(untrusted.runnerTarget).toBe(`device:${ownerDevice}`);
     expect(untrusted.context?.provenance).toEqual({ kind: 'workflow', sourceId: hook.id, onBehalfOfOwner: false });
     expect(done.steps.find((s) => s.nodeId === 'work')!.log).toContain('without the owner permissions (Webhook)');
-    // listed runs carry provenance too
     const list = (await t.app.inject({ method: 'GET', url: `/api/workflows/runs?workflowId=${id}`, headers: t.bearer(owner.token) })).json() as { runs: WorkflowRunView[] };
     expect(list.runs.map((r) => r.provenance?.kind).sort()).toEqual(['user', 'webhook']);
   });

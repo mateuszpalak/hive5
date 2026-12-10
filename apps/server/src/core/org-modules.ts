@@ -8,25 +8,12 @@ import { conflict, HttpError, notFound } from './errors.ts';
 import type { Identity } from './identity.ts';
 import { writeAudit } from './audit.ts';
 
-/**
- * PLQ-636 (D86): module manifests and the per-org switch of optional modules.
- *
- *   GET /api/modules                       the loaded modules and their state in the current org
- *   PUT /api/orgs/:orgId/modules/:id       { enabled } (admin or owner, audited)
- *
- * State lives in `org_modules` (migration 036); no row = on. `loadModules` registers the manifests
- * (`setManifests`) and, for optional modules, an `onRequest` guard (`moduleGuard`) that answers 404
- * `module_off` for an org where the module is off.
- */
-
 export interface ModulesServiceImpl extends ModulesService {
-  /** called by `loadModules` with the manifests of the loaded modules */
   setManifests(manifests: ModuleManifest[]): void;
 }
 
 export function createModulesService({ db, bus }: { db: Db; bus: EventBus }): ModulesServiceImpl {
   let byId = new Map<string, ModuleManifest>();
-  // per-org stored rows; invalidated on every write by this process (the server runs as one process)
   const cache = new Map<Id, Promise<Map<string, boolean>>>();
 
   function stored(orgId: Id): Promise<Map<string, boolean>> {
@@ -67,7 +54,6 @@ export function createModulesService({ db, bus }: { db: Db; bus: EventBus }): Mo
       if (!m.optional) throw conflict(sm('moduleNotOptional', { module: moduleId }));
       let changed = false;
       await db.begin(async (tx) => {
-        // one switch per org at a time, so two admins cannot pass each other's dependency check
         await tx`SELECT id FROM orgs WHERE id = ${orgId} FOR UPDATE`;
         const rows = new Map((await tx<{ moduleId: string; enabled: boolean }[]>`SELECT module_id, enabled FROM org_modules WHERE org_id = ${orgId}`).map((r) => [r.moduleId, r.enabled]));
         const on = (id: string) => {
@@ -99,12 +85,6 @@ export function createModulesService({ db, bus }: { db: Db; bus: EventBus }): Mo
   };
 }
 
-/**
- * `onRequest` guard of an optional module's scoped routes (`/api/<id>/*`). A signed-in member of
- * the request's org (resolved like `requireOrgRole`) gets 404 `module_off` while the module is off
- * there. Requests without a session or for an org the person is not in pass through to the route's
- * own auth guard, so the guard never tells a stranger which modules an org turned off.
- */
 export function moduleGuard(moduleId: string, deps: { identity: Identity; modules: ModulesService }): onRequestAsyncHookHandler {
   return async (req: FastifyRequest) => {
     if (!req.user) return;

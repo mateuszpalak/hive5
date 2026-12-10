@@ -14,14 +14,6 @@ import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * Conformance with the real `hive5-core` daemon (docs/HIVE5-CORE.md §14): runs only when
- * HIVE5_CORE_BIN points at a built binary; Claude is the crate's fake CLI (tests/fake_claude.py).
- *
- *   cargo build --manifest-path crates/hive5-core/Cargo.toml
- *   HIVE5_CORE_BIN=crates/hive5-core/target/debug/hive5-core npx vitest run apps/server/src/modules/agents/test/core-binary.test.ts
- */
-
 const bin = process.env['HIVE5_CORE_BIN'];
 const fakeClaude = join(REPO_ROOT, 'crates/hive5-core/tests/fake_claude.py');
 const enabled = Boolean(bin && existsSync(bin) && existsSync(fakeClaude));
@@ -78,7 +70,6 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
       LOG_LEVEL: 'silent',
       HIVE_AGENT_RUNTIME: 'core',
       HIVE5_CORE_SOCKET: socket,
-      // bubblewrap needs unprivileged user namespaces, which CI hosts often forbid
       HIVE5_CORE_SANDBOX: process.env['HIVE5_CORE_TEST_SANDBOX'] ?? 'none',
     });
     restart = async () => {
@@ -131,7 +122,6 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
   it('survives a hive-server restart in the middle of a turn', async () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Persistent', permissions: 'full' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'slow:2' })).body.run.id;
-    // wait until the session exists in the daemon (a run still being prepared is cancelled by a shutdown)
     await waitFor(async () => {
       const [row] = await hive.db<{ coreSessionId: string | null }[]>`SELECT core_session_id FROM agent_runs WHERE id = ${runId}`;
       return row?.coreSessionId ?? null;

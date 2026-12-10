@@ -21,7 +21,6 @@ import type { ModuleContext, Localizable, ServerMessage } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
 import * as repo from './repo.ts';
 
-/** link of a chat handoff: the conversation, on its DM tab when there is one (PLQ-407) */
 function chatLink(channelId: Id, conversationId: Id | null): string {
   return conversationId ? `/chat/${channelId}?c=${conversationId}` : `/chat/${channelId}`;
 }
@@ -33,20 +32,17 @@ const windowOf = (limits: ProviderLimits | null, id: string) => {
   return w ? { usedPercent: w.usedPercent, resetsAt: w.resetsAt } : null;
 };
 
-/** free share of the 5-hour window (100 - used); null when unknown */
 export function availableOf(limits: ProviderLimits | null): number | null {
   const used = windowOf(limits, 'five_hour')?.usedPercent;
   return typeof used === 'number' ? Math.max(0, Math.round(100 - used)) : null;
 }
 
-/** may `viewerId` see the limits of a member with these settings? */
 export function limitsVisible(settings: TeamSettings, viewerId: Id, userId: Id): boolean {
   if (viewerId === userId) return true;
   if (settings.visibility === 'org') return true;
   return settings.visibility === 'selected' && settings.selectedUserIds.includes(viewerId);
 }
 
-/** auto-accept rule of the executor for this requester, given the executor's current limits */
 export function autoAccepts(settings: TeamSettings, requesterId: Id, limits: ProviderLimits | null): boolean {
   if (!settings.acceptsRequests || !settings.autoAcceptFrom.includes(requesterId)) return false;
   if (settings.autoAcceptMinFree5h === null) return true;
@@ -63,17 +59,10 @@ export interface TeamServiceImpl extends TeamService {
   create(orgId: Id, requesterId: Id, body: unknown): Promise<Handoff>;
   decide(id: Id, executorId: Id, body: unknown): Promise<Handoff>;
   cancel(id: Id, userId: Id): Promise<Handoff>;
-  /** bus hook: an agent run finished */
   onRunFinished(input: { runId: Id; status: string; result: string | null; error: string | null }): Promise<void>;
-  /** periodic: expire old requests, stop runs past their time cap */
   sweep(): Promise<void>;
 }
 
-/**
- * PLQ-490: the handoff request DM (the agent and the scope only when known). The executor reads
- * "Accept or reject"; the requester reads `sent` ("Handoff request sent", waiting for an answer),
- * because only the executor decides.
- */
 export function handoffRequestMessage(h: { title: string; agent: string | null; scope: string | null; url: string }, sent = false): ServerMessage {
   const { title, url } = h;
   if (h.agent && h.scope) return sm(sent ? 'notice.handoffSentAgentScope' : 'notice.handoffRequestAgentScope', { title, agent: h.agent, scope: h.scope, url });
@@ -85,10 +74,6 @@ export function handoffRequestMessage(h: { title: string; agent: string | null; 
 export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   const { db } = ctx;
 
-  /**
-   * PLQ-641 (D86): while an admin has the module off in the org, limit sharing and handoffs are
-   * refused with 404 `module_off` (like its routes). Data is kept; running handoffs finish.
-   */
   async function moduleOn(orgId: Id): Promise<boolean> {
     return (await ctx.services.optional('modules')?.isEnabled(orgId, 'team')) ?? true;
   }
@@ -112,7 +97,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     return repo.toHandoff(row, await agentName(row.agentId));
   }
 
-  /** PLQ-485 (D42): title and body in the recipient's language */
   async function notify(userId: Id, n: { title: Localizable; body: Localizable; link: string; kind?: 'agent' | 'approval' | 'system' }): Promise<void> {
     const locale = await ctx.identity.localeOf(userId);
     const title = renderLocalizable(locale, n.title);
@@ -124,9 +108,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     );
   }
 
-  /** a DM between the two people with the request (best effort: chat is optional) */
-  /** PLQ-490: an English body plus `metadata.i18n`, so both people read it in their own language */
-  /** `forSender`: the sender's own version of the message (`metadata.i18nFor`), e.g. "request sent" */
   async function dm(orgId: Id, from: Id, to: Id, message: ServerMessage, forSender?: ServerMessage): Promise<void> {
     const chat = ctx.services.optional('chat');
     if (!chat) return;
@@ -159,7 +140,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     return providers.latestLimits(userIds, PROVIDER).catch(() => new Map<Id, ProviderLimits>());
   }
 
-  /** the source → agent, prompt and run context (checked against what the requester may do) */
   async function resolveSource(
     orgId: Id,
     requesterId: Id,
@@ -174,19 +154,14 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         if (!run || run.orgId !== orgId) throw notFound(sm('runNotFound'));
         if (run.actingUserId !== requesterId) throw forbidden(sm('onlyPersonWhoStartedRunHand'));
         const { runnerTarget: _r, requestedRunner: _q, idempotencyKey: _i, handoffId: _h, handedOffRunId: _w, ...rest } = run.context as Record<string, unknown>;
-        // D60 (PLQ-573, a1): a run still waiting for the requester's device is cancelled once the
-        // executor's run starts (it would otherwise run twice, or end blocked after its wait)
         const context = run.status === 'waiting_for_runner' ? { ...rest, handedOffRunId: run.id } : rest;
         const agent = await agents.getAgent(run.agentId);
         const title = src.title || `Agent run ${agent?.name ?? ''}`.trim();
-        // PLQ-414: a chat turn that could not run on the caller's limit: the executor's answer
-        // goes back into the same conversation / thread (as a chat handoff does)
         const channelId = typeof run.context.channelId === 'string' ? run.context.channelId : null;
         if (channelId && typeof run.context['chatMessageId'] === 'string') {
           const chat = ctx.services.optional('chat');
           if (chat && !(await chat.canWrite(requesterId, channelId))) throw forbidden(sm('youHaveNoAccessConversation'));
           const threadId = typeof run.context.threadId === 'string' ? run.context.threadId : null;
-          // PLQ-407: a turn in a DM tab is answered in that tab
           const conversationId = typeof run.context['conversationId'] === 'string' ? run.context['conversationId'] : null;
           return {
             agentId: run.agentId,
@@ -238,7 +213,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         if (!body.agentId) throw badRequest(sm('chooseAgentShouldReply'));
         if (!body.prompt?.trim()) throw badRequest(sm('writeWhatAgentShouldDo'));
         const threadId = src.threadId ?? null;
-        // PLQ-407: the tab of a DM the request came from (tabs exist only in private conversations)
         const conversationId = channel.kind === 'dm' || channel.kind === 'group_dm' ? (src.conversationId ?? null) : null;
         return {
           agentId: body.agentId,
@@ -268,13 +242,11 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   }
 
   async function start(row: repo.HandoffRow): Promise<repo.HandoffRow> {
-    // D60 (PLQ-573): the executor's own devices unless the handoff chose one
     const runnerTarget = row.runnerTarget ?? 'my-device';
     if (row.source.kind === 'workflow_step') {
       const workflows = ctx.services.optional('workflows');
       if (!workflows?.handoffStep || !row.source.id || !row.source.nodeId) throw badRequest(sm('workflowModuleUnavailable'));
       await workflows.handoffStep({ runId: row.source.id, nodeId: row.source.nodeId, executorUserId: row.executorId, runnerTarget, maxTurns: row.maxTurns, actingUserId: row.requesterId });
-      // the workflow drives the step from here (its own status, gates, results)
       return (await repo.transition(db, row.id, ['accepted'], 'done', { finished: true })) ?? row;
     }
     const agents = ctx.services.optional('agents');
@@ -298,8 +270,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   async function accept(row: repo.HandoffRow, input: { runnerTarget: string; maxTurns: number | null; auto: boolean; actor: Id }): Promise<Handoff> {
     const target = parseRunnerTarget(input.runnerTarget);
     if (!target) throw badRequest(sm('invalidRunner'));
-    // D60 (c1): a fixed device must be the executor's own; `my-device` is resolved when the run
-    // starts (no device at all → the run is blocked with "Hand off…", a1)
     if (target.kind === 'device') {
       const runners = ctx.services.optional('runners');
       const resolved = runners ? await runners.resolveDevice(row.executorId, row.orgId, input.runnerTarget) : null;
@@ -394,7 +364,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
           online: ctx.presence.isOnline(m.userId),
         });
       }
-      // most free limit first (unknown last), the viewer at the top
       out.sort((a, b) => Number(b.me) - Number(a.me) || (b.available ?? -1) - (a.available ?? -1) || a.name.localeCompare(b.name, 'pl'));
       const candidates = out.filter((x) => !x.me && x.acceptsRequests && (x.available ?? 0) > 0);
       candidates.sort((a, b) => (b.available ?? 0) - (a.available ?? 0) || Number(b.online) - Number(a.online));
@@ -529,7 +498,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
           body: (ok ? input.result : input.error)?.slice(0, 200) ?? '',
           link: `/agents/runs/${input.runId}`,
         });
-        // a handed-off chat turn answers in the conversation it came from
         const chat = ctx.services.optional('chat');
         const { channelId, threadId, conversationId } = row.source;
         if (ok && chat && row.source.kind === 'chat' && channelId && row.agentId && input.result?.trim()) {
@@ -542,7 +510,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
             onBehalfOf: row.requesterId,
             metadata: { handoffId: row.id, agentRunId: input.runId, executorId: row.executorId, payerId: row.executorId },
           };
-          // into the DM tab it came from (PLQ-407); a tab that no longer exists → the main one
           await chat
             .postMessage({ ...message, conversationId: conversationId ?? null })
             .catch((err: unknown) => (conversationId ? chat.postMessage(message) : Promise.reject(err)))
@@ -550,8 +517,6 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         }
         return;
       }
-      // automatic fallback: a run stopped by exhausted limits (or no connected account) of its
-      // payer → propose handing it off; never run it on someone else's account unasked (PLQ-414)
       const blocked = input.status === 'failed' ? payerBlockReason(input.error) : null;
       if (!blocked) return;
       const run = await ctx.services
@@ -559,14 +524,12 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         ?.getRun(input.runId)
         .catch(() => null);
       if (!run || run.executorUserId) return;
-      // module off: no handoff to propose; the run stays blocked for its payer (D9 unchanged)
       if (!(await moduleOn(run.orgId))) return;
       const { suggestedUserId, members } = await service.limits(run.orgId, run.actingUserId);
       const best = members.find((m) => m.userId === suggestedUserId);
       await notify(run.actingUserId, {
         title: blocked === 'limit' ? sm('notify.limitUsedUp') : blocked === 'no_runner' ? sm('notify.noRunner') : sm('notify.noClaudeAccount'),
         body: best ? sm('notify.handoffSuggest', { name: best.name, available: best.available ?? 0 }) : sm('notify.handoffCheckTeam'),
-        // a workflow step waits on its own page, where "Hand off…" hands off the step
         link: typeof run.context.workflowRunId === 'string' && run.context.workflowRunId ? `/workflows/runs/${run.context.workflowRunId}` : `/agents/runs/${run.id}?handoff=1`,
       });
     },

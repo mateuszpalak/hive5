@@ -7,10 +7,6 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../test/fake-provider.ts';
 import type { TeamServiceImpl } from './service.ts';
 
-// PLQ-641 (D86): team turned off in an org: limit sharing and handoffs answer 404 `module_off`, a run
-// blocked on its payer's limit gets no handoff offer (the caller pays, D9 unchanged), a running
-// handoff still finishes, and turning it on again restores everything (data kept).
-
 let t: TestApp;
 let ala: AuthTokenResponse;
 let bartek: AuthTokenResponse;
@@ -66,7 +62,6 @@ afterAll(async () => {
   await rm(catalogDir, { recursive: true, force: true });
 });
 
-/** a finished run of Ala's, reported as stopped by her used-up limit */
 async function blockedRun(): Promise<Id> {
   const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, ala.token, { prompt: 'Work' });
   const runId = started.body.run.id;
@@ -102,7 +97,6 @@ describe('team turned off in an org (PLQ-641, D86)', () => {
       expect(res.status, `${method} ${url}`).toBe(404);
       expect(res.body.error.code).toBe('module_off');
     }
-    // the service refuses as well (other modules reach it without the route guard)
     await expect(team().limits(orgId, ala.user.id)).rejects.toMatchObject({ status: 404, code: 'module_off' });
     await expect(team().create(orgId, ala.user.id, { executorId: bartek.user.id, agentId, prompt: 'x', source: { kind: 'manual' } })).rejects.toMatchObject({ code: 'module_off' });
     await expect(team().decide(pending.id, bartek.user.id, { decision: 'accept', runnerTarget: 'server' })).rejects.toMatchObject({ code: 'module_off' });
@@ -110,12 +104,10 @@ describe('team turned off in an org (PLQ-641, D86)', () => {
     expect(await team().canSeeLimits(orgId, ala.user.id, ala.user.id)).toBe(true);
     expect(await team().pendingFor(orgId, bartek.user.id)).toEqual([]);
 
-    // the dashboard shows neither the team limits nor the handoff card
     const dash = (await api<DashboardData>('GET', '/api/dashboard', bartek.token)).body;
     expect(dash.teamLimits).toBeNull();
     expect(dash.decisions.filter((d) => d.kind === 'handoff')).toEqual([]);
 
-    // a run blocked on the payer's limit: no handoff offered (the caller pays, D9)
     const before = handoffOffers().length;
     await blockedRun();
     expect(handoffOffers().length).toBe(before);

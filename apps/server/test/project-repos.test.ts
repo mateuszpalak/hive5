@@ -7,8 +7,6 @@ import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/** PLQ-451 (D36): project repositories: data migration, REST API, legacy settings mirror. */
-
 describe('project repositories migration (020 core, 608 automations)', () => {
   let url: string;
   let db: Db;
@@ -25,7 +23,6 @@ describe('project repositories migration (020 core, 608 automations)', () => {
     const all = await collectMigrations({ coreDir: join(SERVER_SRC, 'core/migrations'), modulesDir: join(SERVER_SRC, 'modules') });
     const isNew = (id: string) => id === '020_core_project_repos' || id === '608_automations_github_repos';
     expect(all.filter((m) => isNew(m.id))).toHaveLength(2);
-    // the database as it was before this change (023_core_repo_sentry, 237_agents_permission_rules_repo, 406_tasks_repos and 705_knowledge_code_per_repo reference project_repos)
     const later = (id: string) => isNew(id) || id === '023_core_repo_sentry' || id === '237_agents_permission_rules_repo' || id === '406_tasks_repos' || id === '705_knowledge_code_per_repo';
     await runMigrations(
       db,
@@ -80,18 +77,15 @@ describe('project repositories migration (020 core, 608 automations)', () => {
       { projectSlug: 'url', slug: 'url', name: 'url-repo', sourceKind: 'url', source: 'https://github.com/acme/url-repo.git', githubRepo: 'acme/url-repo', defaultBranch: null, primary: true },
     ]);
     const settingsOf = async (id: string) => (await db<{ settings: Record<string, unknown> }[]>`SELECT settings FROM projects WHERE id = ${id}`)[0]!.settings;
-    // existing settings stay; a repository created from the mapping is mirrored for the agents
     expect(await settingsOf(gh)).toEqual({ githubRepo: 'acme/shop', defaultBranch: 'develop', linearTeamId: 'T1' });
     expect(await settingsOf(mappedOnly)).toEqual({ githubRepo: 'acme/mapped' });
     expect(await settingsOf(none)).toEqual({});
     expect(await settingsOf(invalid)).toEqual({ githubRepo: 'not a repo' });
-    // the explicit mapping is gone from the integration, other settings stay
     const [integration] = await db<{ settings: Record<string, unknown> }[]>`SELECT settings FROM automation_integrations WHERE org_id = ${orgId}`;
     expect(integration!.settings).toEqual({ defaultRepo: 'acme/default' });
     void local;
     void viaUrl;
 
-    // idempotent: running the SQL again changes nothing
     const before = await db`SELECT * FROM project_repos ORDER BY id`;
     for (const m of all.filter((x) => isNew(x.id))) await db.unsafe(m.sql.replace(/CREATE (TABLE|TRIGGER|UNIQUE INDEX|INDEX) [\s\S]*?;\n/g, ''));
     expect(await db`SELECT * FROM project_repos ORDER BY id`).toEqual(before);
@@ -183,7 +177,6 @@ describe('project repositories API', () => {
     expect((await t.app.inject({ method: 'PATCH', url: `${base()}/${web!.id}`, headers: t.bearer(member), payload: { name: 'x' } })).statusCode).toBe(403);
     expect((await t.app.inject({ method: 'DELETE', url: `${base()}/${web!.id}`, headers: t.bearer(member) })).statusCode).toBe(403);
 
-    // a project of another org is out of reach, and so is a repository through someone else's project
     const [other] = await t.db<{ id: string }[]>`INSERT INTO orgs (name, slug) VALUES ('Other', 'other') RETURNING id`;
     const [foreign] = await t.db<{ id: string }[]>`INSERT INTO projects (org_id, name, slug) VALUES (${other!.id}, 'Obcy', 'obcy') RETURNING id`;
     expect((await t.app.inject({ url: `/api/projects/${foreign!.id}/repos`, headers: t.bearer(owner) })).statusCode).toBe(403);
@@ -200,10 +193,8 @@ describe('project repositories API', () => {
 
     await t.app.inject({ method: 'PATCH', url: `/api/projects/${legacy.id}`, headers: t.bearer(owner), payload: { settings: { githubRepo: 'acme/legacy2', defaultBranch: 'dev' } } });
     expect(await repos()).toMatchObject([{ source: 'acme/legacy2', githubRepo: 'acme/legacy2', defaultBranch: 'dev', primary: true }]);
-    // other settings leave the repositories alone
     await t.app.inject({ method: 'PATCH', url: `/api/projects/${legacy.id}`, headers: t.bearer(owner), payload: { settings: { sentryProject: 'backend' } } });
     expect(await repos()).toHaveLength(1);
-    // clearing the repository removes the primary repository
     const cleared = await t.app.inject({ method: 'PATCH', url: `/api/projects/${legacy.id}`, headers: t.bearer(owner), payload: { settings: { githubRepo: '', defaultBranch: '' } } });
     expect(await repos()).toEqual([]);
     expect(cleared.json<{ project: Project }>().project.settings).toEqual({ sentryProject: 'backend' });

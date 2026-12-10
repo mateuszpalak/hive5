@@ -51,32 +51,20 @@ export interface CoreRoutesDeps {
   db: Db;
   auth: AuthApi;
   identity: Identity;
-  /** PLQ-477: org invites */
   invites: OrgInvites;
   sessions: SessionStore;
   bus: EventBus;
   hub: WsHub;
   version: string;
-  /** HIVE_BASE_URL: the address invited people connect to */
   serverUrl: string;
-  /** PLQ-466: public support contact from HIVE_SUPPORT_URL / HIVE_SUPPORT_EMAIL (empty = none) */
   support?: SupportContact;
-  /** PLQ-631 (D89): the modules' parts of deleting a project */
   projectDeletion?: ProjectDeletion;
 }
 
-/** Core REST API: /api/health, /api/me, /api/orgs (members, invites), /api/projects, /api/audit. */
 export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesDeps): Promise<void> {
   const { db, auth, identity, invites, sessions, bus, hub, serverUrl } = deps;
   const projectRepos = new ProjectRepos(db);
 
-  /**
-   * PLQ-631 (D89): an archived project is read-only. Every write to a project-scoped route (a
-   * `:projectId` path parameter in any module, the core `/api/projects/:id/...` sub-resources) is
-   * refused with 409 `project_archived`; reads stay allowed. Archiving, restoring and deleting the
-   * project itself (`/api/projects/:id`) are not sub-resources. Only for members of the project's
-   * org: anyone else gets the route's own answer.
-   */
   app.addHook('preHandler', async (req) => {
     if (!WRITE_METHODS.has(req.method) || !req.user) return;
     const params = (req.params ?? {}) as Record<string, unknown>;
@@ -88,7 +76,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     if (!(await identity.getOrgRole(req.user.id, project.orgId))) return;
     throw projectArchived();
   });
-  /** a repository change also changes the project (legacy settings mirror) */
   const announceRepos = async (change: RepoChange) => {
     await bus.emit('project.updated', { project: change.project }, { audience: { org: change.project.orgId } });
     await bus.emit('project.repos.updated', { orgId: change.project.orgId, projectId: change.project.id, repos: change.repos }, { audience: { org: change.project.orgId } });
@@ -110,10 +97,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.patch('/api/me/settings', { preHandler: auth.requireUser }, async (req) => {
     const user = auth.user(req);
     const patch = updateSettingsBodySchema.parse(req.body);
-    // D71: the pinned agents of the chat sidebar (org id → agent ids); a malformed value is refused, null removes it
     if (patch['pinnedAgents'] != null) pinnedAgentsSchema.parse(patch['pinnedAgents']);
-    // D77: the newest version whose "What's new" this person saw: a semver that only moves forward,
-    // so an older build (another device, a browser tab not yet reloaded) cannot bring the notes back
     if (patch['lastSeenRelease'] !== undefined) {
       if (patch['lastSeenRelease'] === null) delete patch['lastSeenRelease'];
       else {
@@ -122,7 +106,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
         if (stored && compareReleaseVersions(stored, next) >= 0) delete patch['lastSeenRelease'];
       }
     }
-    // D76: the first-run onboarding state; a malformed value is refused, null removes it
     if (patch['onboardingFlow'] != null) onboardingFlowSchema.parse(patch['onboardingFlow']);
     const settings = await identity.updateSettings(user.id, patch);
     await bus.emit('user.settings.changed', { userId: user.id, settings }, { audience: { users: [user.id] } });
@@ -203,8 +186,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { member };
   });
 
-  // PLQ-477: remove a person from the org. Admins remove members and admins; an owner only by an
-  // owner, never the last one. Nobody removes themselves here. Without another org their sessions end.
   app.delete('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
     const org = auth.org(req);
     const actor = auth.user(req);
@@ -220,7 +201,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     }
     const removed = await identity.removeMember(org.id, userId, actor.id);
     if (!removed) throw notFound(sm('userNotMemberOrganization'));
-    // open WebSocket connections of that person stop receiving this org's events right away
     await hub.refreshUser(userId);
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.member.removed', target: userId, data: { role: current }, ip: req.ip });
     await bus.emit('org.member.removed', { orgId: org.id, userId }, { audience: [{ org: org.id }, { users: [userId] }] });
@@ -276,8 +256,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { projects };
   });
 
-  // D76: every member may create a project (the onboarding's project step); only admins give it a
-  // repository or other settings (repositories stay admin-only, like the repository routes below)
   app.post('/api/projects', { preHandler: auth.requireOrgRole('member') }, async (req, reply) => {
     const body = createProjectBodySchema.parse(req.body);
     const org = auth.org(req);
@@ -292,7 +270,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
         RETURNING id, org_id, name, slug, description, settings, created_at, archived_at`;
       const inserted = rows[0];
       if (!inserted) return null;
-      // PLQ-451: repository keys in the settings become the project's primary repository
       const change = await projectRepos.syncFromSettings(tx, inserted, body.settings);
       return { project: change?.project ?? inserted, change };
     });
@@ -330,7 +307,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
           archived_at = ${body.archived === undefined ? existing.archivedAt : body.archived ? new Date().toISOString() : null}
         WHERE id = ${id}
         RETURNING id, org_id, name, slug, description, settings, created_at, archived_at`;
-      // PLQ-451: legacy repository keys (API clients from before project repositories) update the primary repository
       const synced = body.settings ? await projectRepos.syncFromSettings(tx, row!, body.settings) : null;
       return { project: synced?.project ?? row!, change: synced };
     });
@@ -340,12 +316,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { project };
   });
 
-  /**
-   * PLQ-631 (D89): delete an archived project for good (admins). Each module removes or unlinks its
-   * own data in the same transaction (`ctx.onProjectDelete`): tasks, knowledge documents, the code
-   * index and rules go; channels, workflows, runs and automations stay without the project; usage
-   * and cost stay. Clones and worktrees on disk are removed after the commit. Audited without content.
-   */
   app.delete('/api/projects/:id', { preHandler: auth.requireUser }, async (req) => {
     const id = uuid.parse((req.params as { id: string }).id);
     const existing = await identity.getProject(id);
@@ -368,7 +338,6 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { ok: true };
   });
 
-  /** the project of a repository route, after the caller's role check */
   const projectFor = async (req: { params: unknown }, userId: string, role: 'member' | 'admin'): Promise<Project> => {
     const id = uuid.parse((req.params as { id: string }).id);
     const project = await identity.getProject(id);

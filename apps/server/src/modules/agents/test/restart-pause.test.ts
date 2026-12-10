@@ -4,8 +4,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { openPauseOf } from '../limit-pause.ts';
 import { recoverRestartedRuns } from '../repo.ts';
 
-/** PLQ-436: runs a server restart interrupted wait for "Continue" instead of failing or resuming by themselves. */
-
 let t: TestApp;
 let ala: AuthTokenResponse;
 let agent: AgentDetails;
@@ -52,10 +50,8 @@ describe('restart pauses', () => {
     expect(await statusOf(queued)).toEqual({ status: 'failed', error: 'Run interrupted by a server restart' });
     expect((await statusOf(step)).status).toBe('failed');
     expect((await statusOf(kept)).status).toBe('running');
-    // the approval died with the process (it is asked again after "Continue")
     expect((await t.db<{ status: string }[]>`SELECT status FROM agent_approvals WHERE run_id = ${blocked}`)[0]!.status).toBe('cancelled');
 
-    // a second boot keeps the waiting runs as they are
     const again = await recoverRestartedRuns(t.db, [kept, chat, blocked]);
     expect(again).toEqual({ failed: 0, pauseIds: [] });
   });

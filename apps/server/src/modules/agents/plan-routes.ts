@@ -10,17 +10,6 @@ import type { RunManager } from './runner.ts';
 
 const uuid = z.string().uuid('Invalid identifier');
 
-/**
- * PLQ-433 "Plan first" routes (mounted at /api/agents, D35):
- * - `GET /plans/channel/:channelId`: plan cards of a conversation (readers of the conversation)
- * - `GET /runs/:runId/plans`: every version of a run's plan (run page history)
- * - `GET /plans/:id`
- * - `POST /plans/:id/decide {action: approve | revise | reject, version, feedback? | reason?}`
- * - `GET /plan-first/channels/:channelId`, `PUT … {planFirst}`: the conversation's default
- *
- * Deciding: the person behind the run, or an admin who may read the run, always in an app
- * session (personal API tokens: scripts, MCP, agents are refused), and only the latest version.
- */
 export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager }): void {
   const { app, auth, db } = ctx;
   const { runs } = deps;
@@ -32,7 +21,6 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
     if (!chat || !(await chat.canRead(userId, channelId))) throw notFound(sm('channelNotFound'));
   }
 
-  /** the plan, when the viewer may read its run */
   async function readablePlan(req: FastifyRequest): Promise<{ plan: RunPlan; run: NonNullable<Awaited<ReturnType<typeof repo.getRun>>> }> {
     const { id } = z.object({ id: uuid }).parse(req.params);
     const plan = await getPlan(db, id);
@@ -109,7 +97,6 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
     return { setting: await channelPlanFirst(db, auth.org(req).id, channelId) };
   });
 
-  // anyone who may write in the conversation sets its default (it only decides whether agents plan first there)
   app.put('/plan-first/channels/:channelId', member, async (req) => {
     const { channelId } = z.object({ channelId: uuid }).parse(req.params);
     const body = planFirstChannelSchema.parse(req.body);

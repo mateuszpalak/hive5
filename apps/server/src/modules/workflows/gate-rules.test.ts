@@ -164,13 +164,11 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
   it('CI checks: states and when org rules apply', () => {
     const levels = { org: { requiredChecks: ['build'] }, project: null, workflow: { requiredChecks: ['e2e'] } };
     const noTarget = evaluateGate(input({ levels, decisions: [approve(A)] }));
-    // without a trusted commit / PR an org-level check stays pending (it is not dropped)…
     expect(noTarget.requirements.filter((r) => r.kind === 'ci_check').map((r) => r.id)).toEqual(['ci:build', 'ci:e2e']);
     expect(byId(noTarget, 'ci:build')).toMatchObject({ state: 'pending', source: 'org' });
     expect(byId(noTarget, 'ci:build')!.detail).toContain('No commit or pull request');
     expect(byId(noTarget, 'ci:e2e')).toMatchObject({ state: 'pending', detail: 'Checking the CI state…' });
     expect(noTarget.satisfied).toBe(false);
-    // …until an admin's approval waives it
     const waived = evaluateGate(input({ levels, decisions: [approve(A), approve(C)] }));
     expect(byId(waived, 'ci:build')).toMatchObject({ state: 'met' });
     expect(byId(waived, 'ci:build')!.detail).toContain('waived by an admin: Cezary');
@@ -197,7 +195,6 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     expect(parseCiCheckRef('build')).toEqual({ name: 'build', repo: null });
     expect(parseCiCheckRef(' test@payments ')).toEqual({ name: 'test', repo: 'payments' });
     expect(parseCiCheckRef('CI / e2e@acme/web')).toEqual({ name: 'CI / e2e', repo: 'acme/web' });
-    // not a repository reference after the last @: the whole text is the check name
     expect(parseCiCheckRef('deploy@')).toEqual({ name: 'deploy@', repo: null });
     expect(parseCiCheckRef('@payments')).toEqual({ name: '@payments', repo: null });
     expect(parseCiCheckRef('lint@Not Repo')).toEqual({ name: 'lint@Not Repo', repo: null });
@@ -217,7 +214,6 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     const card = evaluateGate(input({ levels, ci, hasCiTarget: true, ciRepo: payments }));
     expect(card.requirements.filter((r) => r.kind === 'ci_check').map((r) => r.id)).toEqual(['ci:build', 'ci:test@payments']);
     expect(byId(card, 'ci:test@payments')).toMatchObject({ label: 'Check CI: test (payments)', state: 'failed', source: 'project' });
-    // the same rules on a gate of acme/web: only the web check and the general one
     const web = evaluateGate(
       input({
         levels,
@@ -237,16 +233,13 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
       ['ci:build', 'met'],
       ['ci:e2e@acme/web', 'met'],
     ]);
-    // the repository is unknown: no rule is dropped
     const unknown = evaluateGate(input({ levels }));
     expect(unknown.requirements.filter((r) => r.kind === 'ci_check')).toHaveLength(3);
-    // no CI target but the task's repository is known: other repositories' rules are left out
     const noTarget = evaluateGate(input({ levels, ciRepo: payments }));
     expect(noTarget.requirements.filter((r) => r.kind === 'ci_check').map((r) => [r.id, r.state])).toEqual([
       ['ci:build', 'pending'],
       ['ci:test@payments', 'pending'],
     ]);
-    // a check named `node@20` from before PLQ-457 (no repository "20") stays a plain check name
     const legacy = evaluateGate(
       input({
         levels: { org: { requiredChecks: ['node@20', 'test@payments'] }, project: {}, workflow: {} },
@@ -304,11 +297,8 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     });
     expect(resolveCiTarget({ ciRepo: 'x/y', ciRef: 'main' }, {})).toEqual({ repo: 'x/y', ref: 'main', pullNumber: null });
     expect(resolveCiTarget({}, { task: { title: 'x' } })).toBeNull();
-    // what a starter posts is ignored
     expect(resolveCiTarget({}, { repo: 'acme/app', sha: 'green', trigger: { pr: { number: 9, headSha: 'green' } }, inputs: { sha: 'green' } })).toBeNull();
-    // the target the engine stored at start is used
     expect(resolveCiTarget({}, { ciTarget: { repo: 'acme/app', ref: null, pullNumber: 4 } })).toEqual({ repo: 'acme/app', ref: null, pullNumber: 4 });
-    // PLQ-457: the project repository of a webhook payload / stored target is kept
     expect(resolveCiTarget({}, { trigger: { repo: 'acme/app', repoId: 'r1', pr: { number: 7, headSha: 'abc' } } }, { triggerOnly: true })).toEqual({
       repo: 'acme/app',
       ref: 'abc',
@@ -316,7 +306,6 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
       repoId: 'r1',
     });
     expect(resolveCiTarget({}, { ciTarget: { repo: 'acme/app', ref: 'abc', pullNumber: null, repoId: 'r1' } })).toEqual({ repo: 'acme/app', ref: 'abc', pullNumber: null, repoId: 'r1' });
-    // a node's own ciRepo replaces the stored repository, and its repoId with it
     expect(resolveCiTarget({ ciRepo: 'x/y' }, { ciTarget: { repo: 'acme/app', ref: 'abc', pullNumber: null, repoId: 'r1' } })).toEqual({ repo: 'x/y', ref: 'abc', pullNumber: null });
     expect(pullRequestOfTask({ source: { kind: 'github', url: 'https://github.com/acme/app/pull/12' } as never })).toEqual({
       repo: 'acme/app',
@@ -341,7 +330,6 @@ describe('run provenance (PLAN §15.1 p.3b)', () => {
       onBehalfOfOwner: false,
     });
     expect(runProvenance({ startedBy: { kind: 'user', id: A }, provenance: { kind: 'schedule', sourceId: 's', onBehalfOfOwner: true } }, A).onBehalfOfOwner).toBe(true);
-    // a third person's manual run is not on behalf of the owner
     expect(runProvenance({ startedBy: { kind: 'user', id: A }, provenance: { kind: 'user', actorId: B, onBehalfOfOwner: true } }, A).onBehalfOfOwner).toBe(false);
   });
 

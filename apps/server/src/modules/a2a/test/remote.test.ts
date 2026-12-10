@@ -6,7 +6,6 @@ import type { A2AServiceImpl } from '../service.ts';
 import { createFakeAgents, createFakeChat, userMessage } from './fakes.ts';
 import { createLegacyPeer, createSdkPeer, injectFetch, routeFetch } from './fake-peer.ts';
 
-/** Remote A2A agents ("remote agents"): registration, auth, streaming/polling, cancel, chat, tools. */
 let t: TestApp;
 let a2a: A2AServiceImpl & { testHooks: A2ATestHooks };
 let chat: ReturnType<typeof createFakeChat>;
@@ -24,7 +23,6 @@ const routes: Record<string, typeof fetch> = {
   'http://plain.test': plain.fetch,
   'http://keyed.test': keyed.fetch,
   'http://legacy.test': legacy.fetch,
-  // card whose endpoint points somewhere else (internal service)
   'http://sneaky.test': async () =>
     Response.json({
       protocolVersion: '0.3.0',
@@ -126,7 +124,6 @@ describe('sending', () => {
     expect(echo.log.methods.at(-1)).toBe('SendStreamingMessage');
     expect((await seen).task.id).toBe(task.id);
 
-    // continue the same remote conversation
     const next = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'Once more', contextId: task.contextId });
     expect(next).toMatchObject({ state: 'completed', contextId: task.contextId });
   });
@@ -189,11 +186,10 @@ describe('sending', () => {
   it('flags wrong credentials as auth_failed after an update', async () => {
     const agent = (await a2a.getRemoteAgentBySlug(orgId, 'echo-peer'))!;
     const res = await api<{ remoteAgent: RemoteAgent }>('PATCH', `/api/a2a/remote-agents/${agent.id}`, admin.token, { auth: { kind: 'bearer', token: 'zly' } });
-    expect(res.body.remoteAgent.status).toBe('ok'); // the card itself is public
+    expect(res.body.remoteAgent.status).toBe('ok');
     const failed = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'test' });
     expect(failed.state).toBe('failed');
     expect((await a2a.getRemoteAgent(agent.id))!.status).toBe('auth_failed');
-    // keep the stored secret when only the kind is sent again
     await api('PATCH', `/api/a2a/remote-agents/${agent.id}`, admin.token, { auth: { kind: 'bearer', token: 's3cret' } });
     await api('PATCH', `/api/a2a/remote-agents/${agent.id}`, admin.token, { auth: { kind: 'bearer' } });
     const ok = await a2a.send({ remoteAgentId: agent.id, actingUserId: member.id, text: 'test 2' });
@@ -226,7 +222,7 @@ describe('Hive5 ↔ Hive5', () => {
     expect(remote.card).toMatchObject({ name: 'Planner', protocolVersion: '1.0', capabilities: { streaming: true } });
     const task = await a2a.send({ remoteAgentId: remote.id, actingUserId: member.id, text: 'Plan the sprint' });
     expect(task).toMatchObject({ state: 'completed', output: 'Answer to: Plan the sprint' });
-    expect(agents.runs.at(-1)!.options.actingUserId).toBe(admin.id); // runs as the token owner
+    expect(agents.runs.at(-1)!.options.actingUserId).toBe(admin.id);
   });
 });
 
@@ -250,7 +246,6 @@ describe('chat bridge and tools', () => {
     expect(tasks).toHaveLength(2);
     expect(tasks[1]!.contextId).toBe(first[0]!.contextId);
 
-    // agent/system messages, unknown handles and code spans are ignored
     const before = chat.posted.length;
     await t.bus.emit('chat.message.created', { message: { ...userMessage({ channelId, authorId: member.id, body: '`@echo-peer` i @nieznany' }) } });
     await t.bus.emit('chat.message.created', { message: { ...userMessage({ channelId, authorId: member.id, body: '@echo-peer' }), author: { kind: 'system' } } });
@@ -278,21 +273,17 @@ describe('chat bridge and tools', () => {
     const ctx = { orgId, actingUserId: member.id };
     await toggle(false);
     try {
-      // workflow steps and other modules call `send`: refused with module_off
       await expect(a2a.send({ remoteAgentId: echoAgent.id, actingUserId: member.id, text: 'x', context: { source: 'agent' } })).rejects.toMatchObject({ status: 404, code: 'module_off' });
       expect(await a2a.mentionables(orgId)).toEqual([]);
-      // tools handed out before the switch refuse
       for (const res of [await list!.handler({}, ctx), await delegate!.handler({ agent: 'echo-peer', message: 'x' }, ctx)]) {
         expect(res).toMatchObject({ isError: true, content: expect.stringContaining('turned off') });
       }
-      // chat `@slug` does nothing
       const before = chat.posted.length;
       await t.bus.emit('chat.message.created', { message: userMessage({ channelId, authorId: member.id, body: '@echo-peer are you there?' }) });
       await t.bus.idle();
       await a2a.testHooks.idle();
       expect(chat.posted.length).toBe(before);
       expect((await t.db`SELECT 1 FROM a2a_remote_tasks`).length).toBe(tasksBefore);
-      // the registered agents are kept
       expect((await t.db`SELECT 1 FROM a2a_remote_agents WHERE id = ${echoAgent.id}`).length).toBe(1);
     } finally {
       await toggle(true);

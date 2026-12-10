@@ -9,11 +9,6 @@ export interface FakeRun {
   cancel?: () => Promise<void>;
 }
 
-/**
- * Agents service double: agents are real rows in `agents` (A2A tables reference them), runs are
- * simulated. Prompt containing "slowly" runs until cancelled, "breakit" fails, anything else
- * succeeds with `Answer to: <prompt>`.
- */
 export async function createFakeAgents(t: TestApp) {
   const agents = new Map<Id, Agent>();
   const runs: FakeRun[] = [];
@@ -67,7 +62,7 @@ export async function createFakeAgents(t: TestApp) {
       const done = new Promise<AgentRunResult>((r) => (finish = r));
       setTimeout(() => {
         emit({ type: 'status', status: 'running' });
-        if (options.prompt.includes('slowly')) return; // until cancel()
+        if (options.prompt.includes('slowly')) return;
         if (options.prompt.includes('breakit')) {
           emit({ type: 'error', message: 'No connected Claude account' });
           finish({ runId, status: 'failed', result: null, error: 'No connected Claude account' });
@@ -108,7 +103,6 @@ export async function createFakeAgents(t: TestApp) {
   return service;
 }
 
-/** Chat service double recording posted messages. */
 export function createFakeChat(t: TestApp, channels: Map<Id, { orgId: Id }>) {
   const posted: PostMessageInput[] = [];
   const service = {

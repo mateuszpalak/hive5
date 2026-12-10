@@ -6,7 +6,6 @@ import { providerError } from '../providers.ts';
 
 const PLUGINS = resolve(import.meta.dirname, '../../../../../../plugins');
 
-/** the `LoginError('<code>', …)` codes in the released versions of the provider plugins */
 async function loginErrorCodes(): Promise<{ plugin: string; code: string }[]> {
   const out: { plugin: string; code: string }[] = [];
   for (const slug of await readdir(PLUGINS)) {

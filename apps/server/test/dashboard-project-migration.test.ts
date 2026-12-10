@@ -5,8 +5,6 @@ import { createDb, type Db } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/** PLQ-460 (D36 step 10/10): migration 025 removes the retired `dashboard.projectId` setting. */
-
 describe('retired dashboard project setting migration (025 core)', () => {
   let url: string;
   let db: Db;
@@ -44,7 +42,6 @@ describe('retired dashboard project setting migration (025 core)', () => {
     expect(await read(clean)).toEqual({ theme: 'dark', dashboard: { askStay: false } });
     expect(await read(odd)).toEqual({ dashboard: 'not an object', projectId: 'top-level stays' });
 
-    // idempotent: a second run changes nothing
     const before = await db`SELECT user_id, settings FROM user_settings ORDER BY user_id`;
     await db.unsafe(target!.sql);
     expect(await db`SELECT user_id, settings FROM user_settings ORDER BY user_id`).toEqual(before);

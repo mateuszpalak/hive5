@@ -50,9 +50,7 @@ const startBody = z.object({
   projectId: uuid.nullable().optional(),
   taskId: uuid.nullable().optional(),
   context: contextSchema,
-  /** e.g. a client-generated id: a double click / retried request starts one run */
   idempotencyKey: z.string().trim().min(1).max(200).optional(),
-  /** PLQ-561 (D57): "Decide and report" for this run (absent: the workflow's default; `{ mode: 'ask' }`: off) */
   longFlow: longFlowSettingsSchema.optional(),
 });
 
@@ -74,7 +72,6 @@ const FIELD_LABELS: Record<string, string> = {
 const decisionBody = z.object({
   decision: z.enum(['approve', 'reject']),
   comment: z.string().max(4000).optional(),
-  /** checklist items the approver confirms with the approval (omitted = all) */
   checkedCriteria: z.array(z.string().max(20)).max(50).optional(),
 });
 
@@ -101,14 +98,9 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   }
 
   const isAdmin = (role: string) => role === 'admin' || role === 'owner';
-  /** the person the run works for: whoever started it / whose account the agent steps use */
   const isRunPrincipal = (run: { startedByKind: string; startedById: Id | null; actingUserId: Id | null }, userId: Id) =>
     (run.startedByKind === 'user' && run.startedById === userId) || run.actingUserId === userId;
 
-  /**
-   * PLQ-608 (D66, PLQ-604 c1): the run page for a participant; everyone else in the org (admins
-   * included) gets the run's existence and status only (`restricted`), admins also its error.
-   */
   async function runDetail(req: FastifyRequest, runId: Id) {
     const viewerId = auth.user(req).id;
     const { run: row0, role } = await loadRun(req, runId);
@@ -133,7 +125,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       store.getDefinition(ctx.db, view.workflowId),
       store.getRunRow(ctx.db, runId),
     ]);
-    // v3: why the viewer may (not) decide on each open gate: the UI explains it
     const gateAccess: Record<Id, { canDecide: boolean; canApprove: boolean; reason: string | null }> = {};
     if (row) {
       for (const a of approvals) if (a.status === 'pending') gateAccess[a.id] = await mod.engine.gateAccess(a, row, viewerId);
@@ -173,7 +164,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (body.projectId) {
       const project = await ctx.identity.getProject(body.projectId);
       if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
-      // PLQ-631 (D89): nothing new is put into an archived project
       if (project.archivedAt) throw projectArchived();
     }
     const workflow = await mod.createDefinition({
@@ -189,11 +179,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { workflow };
   });
 
-  /**
-   * PLQ-528: a workflow draft from a plain-language description. Answers a draft only: nothing is
-   * saved or started (the editor saves it with `POST /`). Paid by the person asking (D9), never
-   * another account; the description is data (see `draft.ts` for what is enforced in code).
-   */
   app.post('/draft', { preHandler: member.preHandler, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req): Promise<WorkflowDraftResponse> => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -207,7 +192,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const previous = body.previous ? normalizeGraph(body.previous.graph) : null;
     const judge = ctx.services.optional('agents')?.quickJudge;
     if (!judge) throw new HttpError(503, 'service_unavailable', sm('workflowDraftUnavailable'));
-    // D9: the caller pays; a blocked payer gets an error, never another account
     const payer = resolveRunPayer({ actingUserId: user.id });
     const outcome = await generateDraft(judge, {
       orgId: org.id,
@@ -224,7 +208,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (f.kind === 'payer') {
       throw f.reason === 'limit' ? new HttpError(409, 'limit_exhausted', sm('workflowDraftLimit')) : new HttpError(409, 'payer_no_account', sm('workflowDraftNoAccount'));
     }
-    // PLQ-571 (D60 f2): the model call runs on the person's own device
     if (f.kind === 'device') throw new HttpError(409, 'payer_no_device', sm(f.reason === 'device_outdated' ? 'workflowDraftDeviceOutdated' : 'workflowDraftNoDevice'), { reason: f.reason });
     if (f.kind === 'provider') {
       ctx.log.warn({ reason: f.reason, error: f.error }, 'workflow draft: provider call failed');
@@ -252,7 +235,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { approvals: await store.listPendingApprovals(ctx.db, org.id, { userId: user.id, all }) };
   });
 
-  /** Org and project defaults of gate rules (everyone sees them; admins change them). */
   app.get('/gate-rules', member, async (req) => {
     const org = auth.org(req);
     const rows = await store.listGateRules(ctx.db, org.id);
@@ -304,10 +286,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     reply.code(204);
   });
 
-  /**
-   * PLQ-457: `check@repo` must name a known repository (a slug or GitHub owner/name of the
-   * project's repositories; for org rules, of any repository in the org).
-   */
   async function assertCheckRepos(checks: string[], repos: ProjectRepo[]) {
     const known = new Set(repos.flatMap((r) => [r.slug.toLowerCase(), ...(r.githubRepo ? [r.githubRepo.toLowerCase()] : [])]));
     const unknown = checks.map(parseCiCheckRef).filter((c) => c.repo && !known.has(c.repo.toLowerCase()));
@@ -320,7 +298,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (ids.some((id) => !members.has(id))) throw badRequest(sm('requiredPeopleMustMembersOrganization'));
   }
 
-  /** v3: rules cards of open gates: of runs linked to a task (task context) or to a pull request. */
   app.get('/gates', member, async (req) => {
     const org = auth.org(req);
     const q = z.object({ taskId: uuid.optional(), repo: z.string().max(200).optional(), number: z.coerce.number().int().min(1).optional() }).parse(req.query);
@@ -336,7 +313,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       .object({
         workflowId: uuid.optional(),
         taskId: uuid.optional(),
-        /** PLQ-608 (D66 e2): a project, or `none` = runs without a project */
         projectId: z.union([uuid, z.literal('none')]).optional(),
         status: z.enum(['pending', 'running', 'blocked', 'succeeded', 'failed', 'cancelled', 'active']).optional(),
         limit: z.coerce.number().int().min(1).max(200).optional(),
@@ -357,7 +333,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       ctx.db,
       rows.filter((r) => r.status === 'blocked').map((r) => r.id),
     );
-    // PLQ-608 (D66, c1): every member sees that a run exists and its status; the rest only participants
     return {
       runs: rows.map((r) => {
         const view = store.toRunView(r, [], r.workflowName, [], open.get(r.id) ?? []);
@@ -387,7 +362,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return runDetail(req, runId);
   });
 
-  /** v3: tick / untick an acceptance criterion of the gate's checklist. */
   app.post('/runs/:runId/approvals/:nodeId/criteria', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
@@ -397,11 +371,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return runDetail(req, runId);
   });
 
-  /**
-   * v3 (PLAN §15.1 p.3a): record an agent's opinion on a gate: e.g. the owner relays the review
-   * an agent wrote elsewhere. Only the agent's owner or an admin; the opinion never counts toward
-   * a human approval (same path as the agents' `workflow_gate_decide` tool).
-   */
   app.post('/runs/:runId/approvals/:nodeId/agent', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
@@ -419,7 +388,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return runDetail(req, runId);
   });
 
-  /** v3: re-evaluate the gate's rules card now (fresh CI status). */
   app.post('/runs/:runId/approvals/:nodeId/rules/refresh', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
     await loadRun(req, runId);
@@ -433,7 +401,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { run, role } = await loadRun(req, runId);
     const body = z.object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional(), output: z.string().max(200_000).optional() }).parse(req.body ?? {});
     if (body.output !== undefined) {
-      // a hand-written agent/action result feeds conditions and artifacts → run principal or admin only
       if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('stepResultFilledPersonWhoStarted'));
     } else if (!isRunPrincipal(run, user.id) && !isAdmin(role)) {
       const step = (await store.latestSteps(ctx.db, runId)).find((st) => st.nodeId === nodeId);
@@ -448,7 +415,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       if (!(assignee?.kind === 'user' && assignee.id === user.id)) throw forbidden(sm('taskMarkedAssigneePersonWhoStarted'));
     }
     if (body.output !== undefined) {
-      // agent / action step completed by hand (e.g. no Claude account connected)
       await mod.engine.completeStepManually({ runId, nodeId, actingUserId: user.id, output: body.output, ...(body.comment ? { comment: body.comment } : {}) });
     } else {
       await mod.engine.completeHumanTask({ runId, nodeId, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}), ...(body.failed ? { failed: true } : {}) });
@@ -456,23 +422,16 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return runDetail(req, runId);
   });
 
-  /** "Review manually": decide a needs_review step (Retry / Mark as done / Reject). */
   app.post('/runs/:runId/steps/:nodeId/review', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
     const { run, role } = await loadRun(req, runId);
-    // the decision says whether an external effect happened → run principal or admin
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('stepReviewedPersonWhoStartedRun'));
     const body = reviewBody.parse(req.body ?? {});
     await mod.engine.reviewStep({ runId, nodeId, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}), actingUserId: user.id });
     return runDetail(req, runId);
   });
 
-  /**
-   * PLQ-561 (D57): choose an option of a decision point that waits for a person. Not a gate (D7):
-   * the run principal or an admin chooses, in an app session (an API token could let an agent
-   * answer its own question while the run asks).
-   */
   app.post('/runs/:runId/steps/:nodeId/choose', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
@@ -484,12 +443,10 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return runDetail(req, runId);
   });
 
-  /** PLQ-541 (D52): "Skip this reviewer" on a multi-model review step that waits for a blocked reviewer. */
   app.post('/runs/:runId/steps/:nodeId/skip-reviewer', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
     const { run, role } = await loadRun(req, runId);
-    // a human decision (D5): never through a personal API token (scripts, MCP, agents)
     if (user.client === 'api') throw forbidden(sm('reviewerSkippedInApp'));
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('onlyStarterOrAdminSkipsReviewer'));
     const body = z.object({ index: z.number().int().min(0).max(2) }).parse(req.body ?? {});
@@ -521,7 +478,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { runId } = runParams.parse(req.params);
     const user = auth.user(req);
     const { run } = await loadRun(req, runId);
-    // PLQ-608 (D66): only a participant adds to what the run produced
     if (!(await isRunParticipant(ctx, run, user.id))) throw forbidden(sm('runPrivateParticipantsOnly'));
     const body = z.object({ name: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(200).optional(), body: z.string().min(1).max(200_000) }).parse(req.body);
     const artifact = await mod.engine.saveArtifact({
@@ -582,20 +538,15 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const user = auth.user(req);
     const org = auth.org(req);
     const def = await loadDefinition(req, id);
-    // agent nodes run on other people's accounts and action nodes use the org's tokens:
-    // only the author or an admin may change a definition; marketplace ones are read-only
     if (def.source === 'marketplace') throw forbidden(sm('marketplaceWorkflowReadOnlyDuplicateMake'));
     if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden(sm('workflowEditedAuthorAdmin'));
     const body = updateBody.parse(req.body);
     if (body.projectId) {
       const project = await ctx.identity.getProject(body.projectId);
       if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
-      // PLQ-631 (D89): nothing new is put into an archived project
       if (project.archivedAt) throw projectArchived();
     }
     if (body.graph !== undefined && !isAdmin(org.role)) {
-      // gates are the team's control points: weakening them (other approvers, criteria, removing
-      // the gate …) is an admin decision even for the workflow's author
       const changes = approvalChanges(def.graph, normalizeGraph(body.graph));
       if (changes.length) {
         const what = changes.map((c) => (c.change === 'removed' ? `"${c.label}" (removed)` : `"${c.label}" (${c.fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')})`)).join('; ');
@@ -616,11 +567,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { workflow, issues: validateGraph(workflow.graph) };
   });
 
-  /**
-   * PLQ-561 (D57): the workflow's "Decide and report" default. Only the author or an admin, and
-   * switching it on only in an app session (a personal API token never can); `{ mode: 'ask' }`
-   * clears it. Event / schedule / webhook starts use it only when the author set it (D9).
-   */
   app.put('/:id/long-flow', member, async (req) => {
     const { id } = idParams.parse(req.params);
     const user = auth.user(req);
@@ -634,11 +580,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { workflow };
   });
 
-  /**
-   * PLQ-574 (D60, b2): "Where to run" for event / schedule / webhook starts: one device of the
-   * author, or null = any online device of the author. Only the author or an admin; a device must
-   * be the author's own (c1), even when an admin sets it.
-   */
   app.put('/:id/run-where', member, async (req) => {
     const { id } = idParams.parse(req.params);
     const user = auth.user(req);
@@ -656,7 +597,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { workflow };
   });
 
-  /** PLQ-574 (D60, a1): "Try again" on an agent step blocked without the author's device. */
   app.post('/runs/:runId/steps/:nodeId/retry-runner', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
@@ -705,7 +645,6 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       context: body.context as never,
       startedBy: { kind: 'user', id: user.id },
       ...(body.idempotencyKey ? { idempotencyKey: `user:${user.id}:${body.idempotencyKey}` } : {}),
-      // PLQ-561 (D57): the client decides whether the workflow's default may apply (only the app)
       longFlow: { via: user.client === 'api' ? 'api' : 'app', ...(body.longFlow ? { settings: body.longFlow } : {}) },
     });
     reply.code(201);

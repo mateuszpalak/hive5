@@ -2,12 +2,6 @@ import type { DashboardDecision, FlowBudgetStop, Id, LimitPause, LimitPauseReaso
 import type { Queryable, ServerLocale, ServerMessage } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 
-/**
- * F7: runs paused at 95 % of their payer's Claude limit (`agent_run_pauses`). The run manager
- * creates a pause when it stops a run at a step boundary; people decide it from the card in the
- * conversation, the run page or the Dashboard (routes in limit-routes.ts).
- */
-
 export interface PauseRow {
   id: Id;
   runId: Id;
@@ -16,7 +10,6 @@ export interface PauseRow {
   payerId: Id;
   actingUserId: Id;
   reason: LimitPauseReason | null;
-  /** PLQ-561 PR 7: `flow_budget` pauses: the flow and the stop */
   flowId: Id | null;
   flowStop: FlowBudgetStop | null;
   windowId: string;
@@ -35,12 +28,9 @@ export interface PauseRow {
   prompt: string;
 }
 
-/** "Resume after reset" starts a minute after the window resets (the next limits reading is fresh) */
 export const AFTER_RESET_MS = 60_000;
-/** a pause whose reset time is unknown is retried after this */
 export const UNKNOWN_RESET_MS = 60 * 60_000;
 
-/** PLQ-561 PR 7: the window fields of a `flow_budget` pause (the stop itself is in `flow_stop`) */
 export function flowPauseWindow(stop: FlowBudgetStop): LimitPauseWindow {
   const window = stop.hits.find((h) => h.limit === 'window');
   return { id: 'flow_budget', label: 'Flow budget', usedPercent: window ? Math.min(999, window.used) : 0, resetsAt: null };
@@ -90,7 +80,6 @@ export async function createPause(
   db: Queryable,
   input: { runId: Id; orgId: Id; agentId: Id; payerId: Id; actingUserId: Id; window: LimitPauseWindow; reason?: LimitPauseReason; flow?: { flowId: Id; stop: FlowBudgetStop } | null },
 ): Promise<LimitPause> {
-  // a run has at most one open pause (a second one replaces nothing: it is the same stop)
   const [row] = await db<{ id: Id }[]>`
     INSERT INTO agent_run_pauses (run_id, org_id, agent_id, payer_id, acting_user_id, window_id, window_label, used_percent, resets_at, reason, flow_id, flow_stop)
     VALUES (${input.runId}, ${input.orgId}, ${input.agentId}, ${input.payerId}, ${input.actingUserId}, ${input.window.id}, ${input.window.label},
@@ -116,7 +105,6 @@ export async function latestPauseOf(db: Queryable, runId: Id): Promise<LimitPaus
   return row ? pauseView(row) : null;
 }
 
-/** Run ids with an open pause: kept alive across a restart (they have no session to lose). */
 export async function pausedRunIds(db: Queryable): Promise<Id[]> {
   const rows = await db<{ runId: Id }[]>`SELECT run_id FROM agent_run_pauses WHERE status IN ('pending', 'scheduled')`;
   return rows.map((r) => r.runId);
@@ -129,7 +117,6 @@ export async function listChannelPauses(db: Queryable, orgId: Id, channelId: Id)
   return rows.map(pauseView);
 }
 
-/** Move an open pause to `status`; null when it was decided meanwhile. */
 export async function settlePause(
   db: Queryable,
   id: Id,
@@ -144,7 +131,6 @@ export async function settlePause(
   return row ? getPause(db, row.id) : null;
 }
 
-/** "Resume after reset" pauses whose window has reset. */
 export async function duePauses(db: Queryable, now = new Date()): Promise<{ id: Id; runId: Id }[]> {
   return db<{ id: Id; runId: Id }[]>`
     SELECT id, run_id FROM agent_run_pauses WHERE status = 'scheduled' AND resume_at <= ${now.toISOString()} ORDER BY resume_at LIMIT 20`;
@@ -154,22 +140,16 @@ export async function reschedule(db: Queryable, id: Id, at: Date): Promise<void>
   await db`UPDATE agent_run_pauses SET resume_at = ${at.toISOString()} WHERE id = ${id} AND status = 'scheduled'`;
 }
 
-/** where the card is: the conversation of a chat run, else the run page */
 export function pauseLink(p: Pick<LimitPause, 'chat' | 'runId'>): string {
   if (!p.chat) return `/agents/runs/${p.runId}`;
   return p.chat.conversationId ? `/chat/${p.chat.channelId}?c=${p.chat.conversationId}` : `/chat/${p.chat.channelId}`;
 }
 
-/** the notification's link: the card's place + `limitPause=<id>` (the Notice Island shows the card from it) */
 export function pauseNoticeLink(p: Pick<LimitPause, 'chat' | 'runId' | 'id'>): string {
   const base = pauseLink(p);
   return `${base}${base.includes('?') ? '&' : '?'}limitPause=${p.id}`;
 }
 
-/**
- * Dashboard / Inbox: open pauses of runs the person started or pays for. Flow budget pauses are
- * listed by the flow budget (`flow_budget` decisions, payer only).
- */
 export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
   const rows = await db<PauseRow[]>`
     ${SELECT(db)} WHERE p.org_id = ${orgId} AND p.status = 'pending' AND p.reason <> 'flow_budget' AND (p.acting_user_id = ${userId} OR p.payer_id = ${userId})
@@ -190,7 +170,6 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id, local
   });
 }
 
-/** PLQ-485 / PLQ-490: the title of the pause card, notification and Dashboard row, rendered in the reader's language */
 export function pauseTitleMessage(p: Pick<LimitPause, 'agentName' | 'reason' | 'usedPercent'>): ServerMessage {
   if (p.reason === 'flow_budget') return sm('notify.flowBudgetReached', { agent: p.agentName });
   return p.reason === 'restart' ? sm('notify.interruptedByRestart', { agent: p.agentName }) : sm('notify.pausedAtLimit', { agent: p.agentName, percent: p.usedPercent });

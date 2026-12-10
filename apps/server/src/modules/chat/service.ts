@@ -44,23 +44,16 @@ import { agentQuestionsFor, type ChatQuestion } from './questions.ts';
 import type { ChatNotificationHints, ChannelMemberInfo, ChannelMemberRole, ChannelRow, ChannelSummary, DirectoryAgent, DirectoryUser, MemberRow, SearchHit } from './types.ts';
 
 export const MAX_BODY = 20_000;
-/** Name of the default channel created for a new org. Existing orgs keep theirs (found by `is_default`). */
 export const DEFAULT_CHANNEL_NAME = 'general';
-/**
- * Names adopted as the default channel when an org has no `is_default` channel yet. `ogólny` is the
- * name used before PLQ-487, kept so a legacy channel is reused instead of creating a second one.
- */
 const DEFAULT_CHANNEL_NAMES = [DEFAULT_CHANNEL_NAME, 'ogólny'];
 const CHANNEL_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u;
 
 const CHANNEL_COLS =
   'c.id, c.org_id, c.project_id, c.kind, c.name, c.topic, c.dm_key, c.is_default, c.created_by, c.created_at, c.updated_at, c.archived_at, c.ttl_days, c.last_activity_at, c.archive_reason, c.template_slug';
 
-/** SQL: is the (active) temporary channel `c` past its inactivity TTL at $now? */
 const EXPIRED_SQL = (now: string) => `c.ttl_days IS NOT NULL AND c.archived_at IS NULL AND NOT c.is_default
   AND coalesce(c.last_activity_at, c.created_at) + make_interval(days => c.ttl_days) <= ${now}`;
 
-/** Reactions aggregated per emoji, ordered by first use. */
 const REACTIONS_SQL = `COALESCE((
   SELECT jsonb_agg(jsonb_build_object('emoji', r.emoji, 'userIds', r.user_ids) ORDER BY r.first_at)
   FROM (SELECT emoji, jsonb_agg(user_id ORDER BY created_at) AS user_ids, min(created_at) AS first_at
@@ -143,8 +136,6 @@ function checkTtl(ttlDays: number | null | undefined): void {
   if (!Number.isInteger(ttlDays) || ttlDays < MIN_CHANNEL_TTL_DAYS || ttlDays > MAX_CHANNEL_TTL_DAYS) throw badRequest(TTL_RE_MSG);
 }
 
-/** "1 day", "7 days" (after … without activity) */
-/** PLQ-485: `metadata.i18n` of a system message (its key and params, see `systemMessageI18n`) */
 export function systemI18n(message: ServerMessage): JsonObject {
   return message.params ? { key: message.key, params: { ...message.params } } : { key: message.key };
 }
@@ -153,7 +144,6 @@ export function dmKey(members: Mention[]): string {
   return [...new Set(members.map((m) => `${m.kind}:${m.id.toLowerCase()}`))].sort().join(',');
 }
 
-/** "New Kanał!" → "new-kanał" (letters incl. Polish, digits, - and _). */
 export function normalizeChannelName(input: string): string {
   return input
     .trim()
@@ -171,33 +161,20 @@ export interface Access {
   member: MemberRow | null;
   orgRole: OrgRole | null;
   canRead: boolean;
-  /** may post (members; public channels auto-join) */
   canWrite: boolean;
-  /** may rename/archive/manage members */
   canManage: boolean;
 }
 
 const isUniqueViolation = (err: unknown) => (err as { code?: string } | null)?.code === '23505';
 
-/**
- * Core chat logic (channels, membership, messages, reactions, unread, search). Agent dispatch
- * lives in agent-runner.ts; HTTP in routes.ts.
- */
 export class Chat implements ChatService {
   readonly #ctx: ModuleContext;
-  /** uploads, permissions and lifecycle of message files */
   readonly attachments: ChatAttachments;
-  /** v3: recent client activity per user (activeElsewhere) */
   readonly activity = new ActivityTracker();
-  /** v3: notification levels and thread subscriptions */
   readonly prefs: ChatNotificationPrefs;
-  /** v3: "Remind me later" (also exposed to other modules as `chat.reminders`) */
   readonly reminders: ChatReminders;
-  /** PLQ-407: tabs of private conversations */
   readonly conversations: ChatConversations;
-  /** PLQ-432: decision requests (also exposed to other modules as `chat.decisions`) */
   readonly decisions: ChatDecisions;
-  /** clock (tests) */
   now: () => Date = () => new Date();
   #agentDirCache = new Map<Id, { at: number; agents: DirectoryAgent[] }>();
 
@@ -209,8 +186,6 @@ export class Chat implements ChatService {
     this.conversations = new ChatConversations(ctx, this);
     this.decisions = new ChatDecisions(ctx, this);
   }
-
-  // attachments (ChatService v2)
 
   getAttachment(attachmentId: Id): Promise<StoredAttachment | null> {
     return this.attachments.get(attachmentId);
@@ -224,12 +199,6 @@ export class Chat implements ChatService {
     return this.#ctx.db;
   }
 
-  /** Members (resolver) + non-member viewers of public channels (topic `channel:<id>`). */
-  /**
-   * Who receives a channel's events: its members, plus `channel:<id>` topic subscribers for public
-   * channels (people viewing without joining). Private channels and DMs go to members only, so a
-   * removed member stops receiving them immediately (topics are authorized at subscribe time).
-   */
   audience(channel: Pick<Channel, 'id'> & { kind?: Channel['kind'] }): Audience {
     if (channel.kind && channel.kind !== 'public') return [{ channel: channel.id }];
     return [{ channel: channel.id }, { topic: `channel:${channel.id}` }];
@@ -284,7 +253,6 @@ export class Chat implements ChatService {
 
   async requireRead(userId: Id, channelId: Id): Promise<Access> {
     const a = await this.access(userId, channelId);
-    // don't leak the existence of private channels
     if (!a.canRead) throw a.orgRole ? notFound(sm('channelNotFound')) : forbidden(sm('noAccessChannel'));
     return a;
   }
@@ -305,7 +273,6 @@ export class Chat implements ChatService {
     }
   }
 
-  /** Channel owner or org admin (rename, archive, members, publishing the channel document). */
   async canManage(userId: Id, channelId: Id): Promise<boolean> {
     try {
       return (await this.access(userId, channelId)).canManage;
@@ -314,7 +281,6 @@ export class Chat implements ChatService {
     }
   }
 
-  /** Public and private (non-DM, not archived) channels of the org: for pickers in other modules. */
   async listChannels(orgId: Id): Promise<ContractChannelSummary[]> {
     if (!isUuid(orgId)) return [];
     return this.db<ContractChannelSummary[]>`
@@ -322,8 +288,6 @@ export class Chat implements ChatService {
       WHERE org_id = ${orgId} AND kind IN ('public', 'private') AND archived_at IS NULL
       ORDER BY lower(name)`;
   }
-
-  // directory (names of users and agents)
 
   async listUsers(orgId: Id): Promise<DirectoryUser[]> {
     const members = await this.#ctx.identity.listMembers(orgId);
@@ -338,7 +302,6 @@ export class Chat implements ChatService {
     }));
   }
 
-  /** Org agents via the agents service (cached 15 s); empty when the module is not loaded. */
   async listAgents(orgId: Id, { fresh = false }: { fresh?: boolean } = {}): Promise<DirectoryAgent[]> {
     const cached = this.#agentDirCache.get(orgId);
     if (!fresh && cached && Date.now() - cached.at < 15_000) return cached.agents;
@@ -366,7 +329,6 @@ export class Chat implements ChatService {
     }
   }
 
-  /** Display names for authors / members. Unknown → generic labels. */
   async nameResolver(orgId: Id, actors: (Actor | Mention)[]): Promise<(a: Actor | Mention) => string> {
     const userIds = [...new Set(actors.filter((a) => a.kind === 'user').map((a) => a.id!))];
     const users = new Map<Id, string>();
@@ -383,11 +345,6 @@ export class Chat implements ChatService {
     };
   }
 
-  /**
-   * Make sure the org has a default channel and the user is in every default channel. PLQ-485
-   * (D42): a new default channel is `#general` (PLQ-487) with a topic in this person's language
-   * (the org's first member creates it); existing channels are never renamed.
-   */
   async ensureDefaults(orgId: Id, userId: Id): Promise<void> {
     await this.db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-defaults:${orgId}`}))`;
@@ -423,7 +380,6 @@ export class Chat implements ChatService {
     topic?: string;
     projectId?: Id | null;
     members?: Mention[];
-    /** v3: temporary channel: archived after this many days without activity */
     ttlDays?: number | null;
     templateSlug?: string | null;
   }): Promise<ChannelSummary> {
@@ -433,7 +389,6 @@ export class Chat implements ChatService {
     if (input.projectId) {
       const project = await this.#ctx.identity.getProject(input.projectId);
       if (!project || project.orgId !== input.orgId) throw badRequest(sm('unknownProject'));
-      // PLQ-631 (D89): nothing new is put into an archived project
       if (project.archivedAt) throw projectArchived();
     }
     const extra = await this.validateMembers(input.orgId, input.members ?? []);
@@ -481,7 +436,6 @@ export class Chat implements ChatService {
       checkTtl(patch.ttlDays);
       if (patch.ttlDays !== null && a.channel.isDefault) throw badRequest(sm('defaultChannelCannotTemporary'));
       sets['ttlDays'] = patch.ttlDays;
-      // the countdown starts again from now
       sets['lastActivityAt'] = patch.ttlDays === null ? null : this.now().toISOString();
     }
     if (patch.name !== undefined) {
@@ -494,7 +448,6 @@ export class Chat implements ChatService {
       if (patch.archived && a.channel.isDefault) throw badRequest(sm('defaultChannelCannotArchived'));
       sets['archivedAt'] = patch.archived ? this.now().toISOString() : null;
       sets['archiveReason'] = patch.archived ? 'manual' : null;
-      // a restored temporary channel gets a fresh TTL (it would expire again right away)
       if (!patch.archived && (sets['ttlDays'] ?? a.channel.ttlDays) != null) sets['lastActivityAt'] = this.now().toISOString();
       archiveChange = patch.archived ? 'archived' : 'restored';
     }
@@ -534,12 +487,6 @@ export class Chat implements ChatService {
     return (await this.summaryFor(userId, channelId))!;
   }
 
-  // temporary channels (PLAN §15.1 p.5)
-
-  /**
-   * "Extend": restart the inactivity countdown (any member who may write). Changing the length
-   * (`ttlDays`) needs channel management rights.
-   */
   async extendChannel(userId: Id, channelId: Id, ttlDays?: number): Promise<ChannelSummary> {
     const a = await this.requireRead(userId, channelId);
     if (a.channel.archivedAt) throw badRequest(sm('channelArchivedChannelOwnerAdminRestore'));
@@ -557,11 +504,6 @@ export class Chat implements ChatService {
     return (await this.summaryFor(userId, channelId))!;
   }
 
-  /**
-   * Archive temporary channels whose TTL passed (background sweeper). The expiry is re-checked in
-   * the UPDATE itself, so an extension or a message that lands meanwhile wins; several server
-   * instances never archive a channel twice.
-   */
   async sweepExpiredChannels(limit = 100): Promise<Channel[]> {
     const now = this.now().toISOString();
     const candidates = await this.db.unsafe<{ id: Id }[]>(`SELECT c.id FROM chat_channels c WHERE ${EXPIRED_SQL('$1::timestamptz')} ORDER BY c.created_at LIMIT $2`, [now, limit] as never[]);
@@ -588,11 +530,6 @@ export class Chat implements ChatService {
     return archived;
   }
 
-  /**
-   * System notice in a channel (archived / restored). Inserted directly (archived channels are
-   * read-only for everybody else) and it does not count as activity. PLQ-485 (D42): the body is
-   * English; `metadata.i18n` lets every reader see the notice in their own language.
-   */
   async postNotice(channel: ChannelRow, notice: ServerMessage, metadata: JsonObject): Promise<ChatMessage> {
     const body = renderServerMessage('en', notice);
     const [row] = await this.db<{ id: Id }[]>`
@@ -604,7 +541,6 @@ export class Chat implements ChatService {
     return message;
   }
 
-  /** Channels the user is a member of (sidebar), with unread / mention counts. */
   async listMyChannels(userId: Id, orgId: Id): Promise<ChannelSummary[]> {
     const rows = await this.db.unsafe<(ChannelRow & SummaryExtra)[]>(
       `${SUMMARY_SELECT} FROM chat_channel_members cm JOIN chat_channels c ON c.id = cm.channel_id
@@ -615,14 +551,6 @@ export class Chat implements ChatService {
     return this.#withLastMessages(await this.#withDmMembers(rows.map(toSummary)));
   }
 
-  /**
-   * D71: the sidebar preview of each conversation: its newest top-level message (a thread reply
-   * only when it was also sent to the channel), people's and agents' messages only (system notices
-   * are not a conversation), cut to one plain line here so a long message never travels to the
-   * list. One query for the whole list (a lateral index lookup per channel, no N+1). Callers pass
-   * only channels the user is a member of (`listMyChannels`), so it shows nothing the user could
-   * not open: every DM tab is shared by the DM's members (PLQ-407), so the newest tab counts too.
-   */
   async #withLastMessages(list: ChannelSummary[]): Promise<ChannelSummary[]> {
     if (!list.length) return list;
     const rows = await this.db<{ channelId: Id; id: Id; authorKind: 'user' | 'agent'; authorId: Id; body: string; attachments: number; createdAt: Date }[]>`
@@ -649,7 +577,6 @@ export class Chat implements ChatService {
     return list.map((c) => ({ ...c, lastMessage: by.get(c.id) ?? null }));
   }
 
-  /** Public channels (and private ones the user belongs to) for the browse dialog. */
   async browseChannels(userId: Id, orgId: Id, opts: { query?: string; includeArchived?: boolean } = {}): Promise<ChannelSummary[]> {
     const q = opts.query?.trim() ?? '';
     const rows = await this.db.unsafe<(ChannelRow & SummaryExtra)[]>(
@@ -694,7 +621,6 @@ export class Chat implements ChatService {
     return { unread: s?.unread ?? 0, mentions: s?.mentions ?? 0 };
   }
 
-  /** Drop unknown users/agents and members of other orgs. */
   async validateMembers(orgId: Id, members: Mention[]): Promise<Mention[]> {
     const out: Mention[] = [];
     const seen = new Set<string>();
@@ -718,8 +644,6 @@ export class Chat implements ChatService {
   async addMembers(channelId: Id, members: Mention[], actor: Actor, opts: { validated?: boolean } = {}): Promise<void> {
     const channel = await this.getChannelRow(channelId);
     if (!channel) throw notFound(sm('channelNotFound'));
-    // the members of a private conversation are its identity (`dm_key`): adding someone would turn
-    // the 1:1 into a group under the 1:1's key; a group DM is a separate conversation (ensureDirectChannel)
     if (isDirectKind(channel.kind)) throw badRequest(sm('participantsCannotAddedDirectConversationCreate'));
     const valid = opts.validated ? members : await this.validateMembers(channel.orgId, members);
     for (const m of valid) {
@@ -743,7 +667,6 @@ export class Chat implements ChatService {
     const a = await this.requireRead(userId, channelId);
     if (a.channel.kind === 'dm' || a.channel.kind === 'group_dm') throw badRequest(sm('peopleCannotAddedDirectConversationCreate'));
     if (a.channel.archivedAt) throw badRequest(sm('channelArchived'));
-    // any member may invite to a public channel; private channels: members too (chat-app-like), managers always
     if (!a.member && !a.canManage) throw forbidden(sm('onlyChannelMembersInvite'));
     await this.addMembers(channelId, members, { kind: 'user', id: userId });
   }
@@ -769,7 +692,6 @@ export class Chat implements ChatService {
       { channelId, memberKind: target.kind, memberId: target.id },
       { audience: [...asArray(this.audience(a.channel)), ...(target.kind === 'user' ? [{ users: [target.id] }] : [])] },
     );
-    // live subscriptions opened while they were a member must not outlive the membership
     if (target.kind === 'user') await this.#ctx.presence.revalidateTopics(target.id, `channel:${channelId}`);
   }
 
@@ -845,7 +767,6 @@ export class Chat implements ChatService {
     return { channelId: created.id };
   }
 
-  /** `conversationId`: a tab of a private conversation (null / absent = the main tab). */
   async listMessages(channelId: Id, opts: { before?: string; after?: string; limit?: number; conversationId?: Id | null } = {}): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
     const conversationId = opts.conversationId ?? null;
@@ -879,7 +800,6 @@ export class Chat implements ChatService {
     return { root: realRoot, replies: rows.map(toMessage) };
   }
 
-  /** Plain `@handle` → mention markup (agent slugs, then e-mail local parts of org users). */
   async resolveHandles(orgId: Id, body: string): Promise<string> {
     const handles = findPlainHandles(body);
     if (!handles.length) return body;
@@ -894,7 +814,6 @@ export class Chat implements ChatService {
     return resolvePlainMentions(body, dir);
   }
 
-  /** Keep only mentions of org users and org agents. */
   async filterMentions(orgId: Id, mentions: Mention[]): Promise<Mention[]> {
     if (!mentions.length) return mentions;
     const users = new Set(await this.#ctx.identity.orgMemberIds(orgId));
@@ -915,10 +834,6 @@ export class Chat implements ChatService {
     return this.createMessage(input);
   }
 
-  /**
-   * `deferAgentMembership`: an agent author is NOT added to the channel by this message (the chat
-   * agent runner's reply placeholder; it adds the agent only once a run really started).
-   */
   async createMessage(input: PostMessageInput & { alsoSendToChannel?: boolean; deferAgentMembership?: boolean }): Promise<ChatMessage> {
     const channel = await this.getChannelRow(input.channelId);
     if (!channel) throw notFound(sm('channelNotFound'));
@@ -930,7 +845,6 @@ export class Chat implements ChatService {
     if (rawBody.length > MAX_BODY) throw badRequest(sm('messageTooLongMaxCharacters', { MAX_BODY }));
 
     const author = input.author;
-    // callers acting for an org/user never reach channels outside their reach
     if (input.orgId && channel.orgId !== input.orgId) throw notFound(sm('channelNotFound'));
     if (input.onBehalfOf && author.kind !== 'user' && !(await this.canWrite(input.onBehalfOf, channel.id))) {
       throw forbidden(sm('personSenderActsCannotWriteChannel'));
@@ -949,7 +863,6 @@ export class Chat implements ChatService {
           ?.getAgent(author.id)
           .catch(() => null);
         if (!agent || agent.orgId !== channel.orgId) throw forbidden(sm('agentDoesNotBelongOrganizationChannel'));
-        // DMs: only agents that are part of the conversation; private channels: only for someone who may write there
         if (channel.kind === 'dm' || channel.kind === 'group_dm') throw forbidden(sm('agentNotParticipantConversation'));
         if (channel.kind === 'private' && !input.onBehalfOf) throw forbidden(sm('agentNotMemberPrivateChannel'));
         await this.addMembers(channel.id, [{ kind: 'agent', id: author.id }], { kind: 'system' }, { validated: true });
@@ -966,7 +879,6 @@ export class Chat implements ChatService {
     }
     const alsoSent = threadId !== null && input.alsoSendToChannel === true;
 
-    // PLQ-407: the tab of a private conversation; thread replies always follow their root
     let conversationId: Id | null = threadRoot ? (threadRoot.conversationId ?? null) : (input.conversationId ?? null);
     if (conversationId && !threadRoot) {
       const conversation = await this.conversations.get(conversationId);
@@ -979,7 +891,6 @@ export class Chat implements ChatService {
     if (!isDirectKind(channel.kind)) conversationId = null;
 
     const body = isPlaceholder ? rawBody : await this.resolveHandles(channel.orgId, rawBody);
-    // workflow / automation messages tagging their owner: rendered as mentions, not counted as ones
     const mentions = markAutoMentions(await this.filterMentions(channel.orgId, parseMentions(body)), autoMentionUserIds(input));
 
     const { message, follows, tab } = await this.db.begin(async (tx) => {
@@ -1000,7 +911,6 @@ export class Chat implements ChatService {
             last_reply_at = clock_timestamp()
           WHERE id = ${threadId}`;
       }
-      // temporary channels: people and agents talking keep the channel alive
       if (author.kind !== 'system' && !isPlaceholder && channel.ttlDays != null) await tx`UPDATE chat_channels SET last_activity_at = now() WHERE id = ${channel.id} AND ttl_days IS NOT NULL`;
       const msg = (await this.getMessage(row!.id, tx))!;
       const tab = conversationId
@@ -1018,7 +928,6 @@ export class Chat implements ChatService {
           UPDATE chat_channel_members SET last_read_at = GREATEST(coalesce(last_read_at, '-infinity'), ${msg.createdAt}::timestamptz)
           WHERE channel_id = ${channel.id} AND member_kind = 'user' AND member_id = ${author.id}`;
       }
-      // auto-follow: the author of the reply, the person who started the thread, people mentioned in it
       let follows: Awaited<ReturnType<ChatNotificationPrefs['autoFollow']>> = [];
       if (threadId && !isPlaceholder) {
         const ids = new Set<Id>(realUserMentions(mentions));
@@ -1043,7 +952,6 @@ export class Chat implements ChatService {
       const conversation = await this.conversations.get(conversationId);
       if (conversation) await this.#ctx.bus.emit('chat.conversation.updated', { conversation }, { audience: { users: tab.reopenedFor } });
     }
-    // (clients move the TTL countdown of temporary channels themselves on chat.message.created)
     if (follows.length) await this.prefs.emitSubscriptions(follows);
     if (!isPlaceholder) await this.notify(channel, message, mentions);
     return message;
@@ -1055,13 +963,6 @@ export class Chat implements ChatService {
     return rows.map((r) => r.memberId);
   }
 
-  /**
-   * Notifications for a new (or finalized / edited) message, quiet by default (PLAN §15.1 p.6):
-   * real @mentions, DMs, replies in followed threads and channels set to "all"; `none` mutes
-   * everything. `onlyMentions` (edits) notifies newly added mentions only. Every payload carries
-   * `activeElsewhere` / `activeClientIds` so clients hold native popups back when the person is
-   * active on another device.
-   */
   async notify(channel: ChannelRow, message: Message, mentions: Mention[], opts: { dms?: boolean; onlyMentions?: boolean } = {}): Promise<void> {
     const authorId = message.author.kind === 'user' ? message.author.id : null;
     const mentioned = new Set(realUserMentions(mentions));
@@ -1073,7 +974,6 @@ export class Chat implements ChatService {
     const memberSet = new Set(members);
     const candidates = new Set<Id>(mentioned);
     if (!onlyMentions) for (const uid of members) candidates.add(uid);
-    // PLQ-432: a choice card / decision addressed to a person always reaches them as a decision
     const waitingFor = onlyMentions ? null : waitingAddressee(message);
     if (waitingFor) candidates.add(waitingFor);
     candidates.delete(authorId ?? '');
@@ -1086,17 +986,14 @@ export class Chat implements ChatService {
 
     for (const uid of candidates) {
       const isMention = mentioned.has(uid);
-      // private conversations: only members hear about them
       if (channel.kind !== 'public' && !memberSet.has(uid)) continue;
       if (uid === waitingFor) {
-        // the waiting-on-a-person sound and the Notice Island, whatever the channel's level (never quiet)
         const settings = await this.#ctx.identity.getSettings(uid);
         if (settings.notifications?.approvals === false) continue;
         name ??= (await this.nameResolver(channel.orgId, [message.author]))(message.author);
         const notification: HiveNotification & ChatNotificationHints = {
           id: crypto.randomUUID(),
           kind: 'approval',
-          // PLQ-485 (D42): in the recipient's language
           title: renderServerMessage(serverLocaleOf(settings), direct ? sm('notify.waitingDecision', { name }) : sm('notify.waitingDecisionIn', { name, channel: channel.name })),
           body: previewText(messageChoices(message.metadata)?.question ?? message.body),
           link,
@@ -1110,19 +1007,15 @@ export class Chat implements ChatService {
       const level = levels.get(uid);
       const threadState = message.threadId ? threadStates.get(uid) : undefined;
       const base = { channelKind: channel.kind, mentioned: isMention, isAuthor: uid === authorId, ...(level ? { level } : {}), ...(threadState ? { threadState } : {}) };
-      // a reply "also sent to the channel" reaches both the channel's and the thread's followers
       const asThread = message.threadId !== null && shouldNotify({ ...base, isThreadReply: true });
       const asMessage = isThreadReply ? asThread : shouldNotify({ ...base, isThreadReply: false }) || asThread;
       if (!asMessage) continue;
       const kind: HiveNotification['kind'] = isMention ? 'mention' : isThreadReply || (asThread && threadState === 'following') ? 'thread' : direct ? 'dm' : 'system';
-      // replies of agents in a DM: the unread badge is enough while the user is actively online; no
-      // popup or toast, only the (client-side) notification sound
       const quiet = kind === 'dm' && message.author.kind === 'agent' && this.#ctx.presence.status(uid) === 'online';
       const settings = await this.#ctx.identity.getSettings(uid);
       if (kind === 'mention' && settings.notifications?.mentions === false) continue;
       if (kind === 'dm' && settings.notifications?.dms === false) continue;
       name ??= (await this.nameResolver(channel.orgId, [message.author]))(message.author);
-      // PLQ-485 (D42): in the recipient's language
       const title = renderServerMessage(
         serverLocaleOf(settings),
         kind === 'mention'
@@ -1150,18 +1043,15 @@ export class Chat implements ChatService {
     }
   }
 
-  /** Merge keys into a message's metadata without broadcasting (the agent reply's `runId` while it streams): internal. */
   async mergeMessageMetadata(messageId: Id, metadata: JsonObject): Promise<void> {
     await this.db`UPDATE chat_messages SET metadata = metadata || ${this.db.json(metadata as never)} WHERE id = ${messageId} AND deleted_at IS NULL`;
   }
 
-  /** U5: questions agents asked `personId` recently, only from conversations `viewerId` can read. */
   async agentQuestionsFor(input: { orgId: Id; personId: Id; viewerId: Id; since: Date; answeredSince: Date; limit: number }): Promise<ChatQuestion[]> {
     if (!isUuid(input.orgId) || !isUuid(input.personId) || !isUuid(input.viewerId)) return [];
     return agentQuestionsFor(this.db, input);
   }
 
-  /** Merge metadata into a message and tell the clients on screen (internal, no permission checks). */
   async annotateMessage(messageId: Id, metadata: JsonObject): Promise<void> {
     await this.mergeMessageMetadata(messageId, metadata);
     const message = await this.getMessage(messageId);
@@ -1170,14 +1060,12 @@ export class Chat implements ChatService {
     if (channel) await this.#ctx.bus.emit('chat.message.updated', { message }, { audience: this.audience(channel) });
   }
 
-  /** Did the agent run post a choice card (hive tool `ask_choices`)? */
   async runPostedChoices(runId: Id): Promise<boolean> {
     const [row] = await this.db<{ found: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM chat_messages WHERE metadata->>'agentRunId' = ${runId} AND metadata ? 'choices' AND deleted_at IS NULL) AS found`;
     return row?.found ?? false;
   }
 
-  /** Remove an agent reply placeholder that ended up empty: internal, no permission checks. */
   async discardPlaceholder(messageId: Id): Promise<void> {
     const existing = await this.getMessage(messageId);
     if (!existing || existing.deletedAt) return;
@@ -1195,7 +1083,6 @@ export class Chat implements ChatService {
     }
   }
 
-  /** Replace the body of a message (agent streaming finalize): internal, no permission checks. */
   async finalizeMessage(messageId: Id, body: string, metadata: JsonObject): Promise<ChatMessage | null> {
     const existing = await this.getMessage(messageId);
     if (!existing) return null;
@@ -1206,7 +1093,6 @@ export class Chat implements ChatService {
       UPDATE chat_messages SET body = ${resolved}, mentions = ${this.db.json(mentions as never)},
         metadata = metadata || ${this.db.json(metadata as never)}
       WHERE id = ${messageId} AND deleted_at IS NULL`;
-    // an agent answering keeps a temporary channel alive (the placeholder did not count)
     if (channel.ttlDays != null) await this.db`UPDATE chat_channels SET last_activity_at = now() WHERE id = ${channel.id} AND ttl_days IS NOT NULL AND archived_at IS NULL`;
     const message = (await this.getMessage(messageId))!;
     await this.#ctx.bus.emit('chat.message.updated', { message }, { audience: this.audience(channel) });
@@ -1279,10 +1165,6 @@ export class Chat implements ChatService {
     return reactions;
   }
 
-  /**
-   * `conversationId`: mark a tab of a private conversation read (absent = the main tab / channel);
-   * `allTabs`: the main tab and every tab of the DM (Esc "mark as read").
-   */
   async markRead(userId: Id, channelId: Id, at?: string, conversationId?: Id | null, allTabs = false): Promise<{ unread: number; mentions: number; lastReadAt: string | null }> {
     const a = await this.requireRead(userId, channelId);
     if (!a.member) return { unread: 0, mentions: 0, lastReadAt: null };
@@ -1310,15 +1192,6 @@ export class Chat implements ChatService {
     return { ...counts, lastReadAt: row?.lastReadAt ?? null };
   }
 
-  // search & transcripts
-
-  /**
-   * Full-text + operator search over the messages the user can read: public channels and the
-   * channels / DMs they are a member of (org admins get no extra access to private content).
-   * `query` may carry operators (`has:link`, `is:wątek`, `after:7d` …); `filters` adds the ones the
-   * client resolved to ids (`from`, `in`); see packages/contracts/src/chat-search.ts. Without
-   * words the newest matching messages come first.
-   */
   async search(userId: Id, orgId: Id, query: string, opts: { channelId?: Id; limit?: number; filters?: Omit<ChatSearchParams, 'q' | 'limit' | 'channelId'> } = {}): Promise<SearchHit[]> {
     const f = chatSearchFilters({ ...(opts.filters ?? {}), q: query.slice(0, 300), ...(opts.channelId ? { channelId: opts.channelId } : {}) }, this.now());
     if (isEmptyChatSearch(f)) return [];
@@ -1330,7 +1203,6 @@ export class Chat implements ChatService {
       return `$${params.length}`;
     };
 
-    // tsquery: prefix-matched words AND "phrases" AND NOT exclusions
     const positive: string[] = [];
     const prefix = f.terms.length ? prefixTsQuery(f.terms.join(' ')) : null;
     if (prefix) positive.push(`to_tsquery('hive', ${p(prefix)}::text)`);
@@ -1362,7 +1234,6 @@ export class Chat implements ChatService {
     for (const i of f.is) {
       if (i === 'wątek') where.push('(m.thread_id IS NOT NULL OR m.reply_count > 0)');
       else {
-        // same rule as the unread badge (SUMMARY_SELECT): top level, per tab, not my own
         tabJoin = TAB_READ_JOIN;
         where.push(`cm.member_id IS NOT NULL AND (m.thread_id IS NULL OR m.also_sent_to_channel) AND ${TAB_READ_SQL} AND NOT (m.author_kind = 'user' AND m.author_id = $1::uuid)`);
       }
@@ -1422,10 +1293,6 @@ export class Chat implements ChatService {
     return { channelId: channel.id, threadId, messages, markdown: renderTranscript(messages, { nameOf, channelName }) };
   }
 
-  /**
-   * Last `limit` messages of a channel (top level) or a whole thread: agent context. In a
-   * private conversation only the tab `conversationId` (null = the main tab) is included.
-   */
   async recentContext(channelId: Id, threadId: Id | null, limit = 30, conversationId: Id | null = null): Promise<Message[]> {
     if (threadId) {
       const t = await this.getThread(threadId);
@@ -1446,21 +1313,14 @@ interface SummaryExtra {
   memberCount: number;
 }
 
-/**
- * PLQ-407: unread of a private conversation = main tab (read position of the channel membership)
- * + every open tab (its own read position, per person); archived tabs do not count.
- */
 const TAB_READ_JOIN = `LEFT JOIN chat_conversations cv ON cv.id = m.conversation_id
     LEFT JOIN chat_conversation_members ccm ON ccm.conversation_id = m.conversation_id AND ccm.user_id = $1::uuid`;
 const TAB_READ_SQL = `cv.archived_at IS NULL
       AND m.created_at > coalesce(CASE WHEN m.conversation_id IS NULL THEN cm.last_read_at ELSE ccm.last_read_at END, '-infinity')`;
 
-/** Deep link of a message: channel, tab (`c`), thread and the message itself. */
-/** The person an open choice card / decision request waits for (null: anyone, answered, closed or not a card). */
 export function waitingAddressee(message: Pick<Message, 'author' | 'metadata'>, now: Date = new Date()): Id | null {
   const choices = messageChoices(message.metadata);
   if (!choices?.addressedTo || choices.answer || choices.decision?.cancelled || choicesExpired(choices, now)) return null;
-  // only cards the server posted: an agent's `ask_choices` or a decision request
   if (message.author.kind !== 'agent' && !choices.decision) return null;
   return choices.addressedTo;
 }
@@ -1473,7 +1333,6 @@ export function messageLink(m: Pick<Message, 'id' | 'channelId' | 'threadId' | '
   return `/chat/${m.channelId}?${q.toString()}`;
 }
 
-/** expects aliases c (channel) and cm (my membership, may be NULL via LEFT JOIN) and $1 = user id */
 const SUMMARY_SELECT = `SELECT ${CHANNEL_COLS},
   (cm.member_id IS NOT NULL) AS is_member,
   cm.role AS my_role,
@@ -1531,11 +1390,6 @@ export function isUuid(v: string): boolean {
   return UUID_RE.test(v);
 }
 
-/**
- * Plain queries ("deplo plan") become prefix queries (`deplo:* & plan:*`) so partial words and
- * Polish inflections match; queries using web-search syntax (quotes, OR, -exclusion) return null
- * and go through websearch_to_tsquery.
- */
 export function prefixTsQuery(q: string): string | null {
   if (/["]|\bOR\b|(^|\s)-\S/.test(q)) return null;
   const words = q
@@ -1546,7 +1400,6 @@ export function prefixTsQuery(q: string): string | null {
   return words.length ? words.map((w) => `${w}:*`).join(' & ') : null;
 }
 
-/** ts_headline keeps the raw markup; show "@Name" instead of "@[Name](user:…)". */
 function stripMarkupInSnippet(s: string): string {
   return s.replace(/@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi, '@$1');
 }

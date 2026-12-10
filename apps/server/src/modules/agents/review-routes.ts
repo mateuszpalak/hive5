@@ -20,26 +20,8 @@ import type { ResultReviews, ReviewActor } from './reviews.ts';
 
 const uuid = z.string().uuid('Invalid identifier');
 const idParams = z.object({ id: uuid });
-/** runs per `GET /reviews/by-runs` (the chat batches the replies on screen) */
 const MAX_BATCH = 50;
 
-/**
- * PLQ-429 result review routes (mounted at /api/agents):
- * - `GET /runs/:runId/review`: the review a run produced a version for (or `null`)
- * - `GET /reviews/by-runs?ids=`: reviews of up to 50 runs (chat cards)
- * - `GET /reviews/:id`, `GET /reviews/:id/diff?version=&against=`
- * - `POST /reviews/:id/accept {version}` : "Accept this version"
- * - `POST /reviews/:id/revise {version, feedback, requestId?}` : "Revise" (the caller runs and pays)
- * - `POST /reviews/:id/merge {version}`: commit the accepted latest version to the task branch
- * PLQ-431 line comments:
- * - `GET|POST /reviews/:id/comments`: comments of every version (drafts: only the viewer's), new one on `{version, path, side, start, end, body}`
- * - `GET /runs/:runId/worktree`: the live changes of the run's worktree; `GET|POST /runs/:runId/comments`: comments on them
- * - `PATCH|DELETE /diff-comments/:id`: the author's draft
- * - `POST /runs/:runId/comments/send {commentIds, text, requestId?}`: steer or next turn (the caller pays)
- * - `POST /diff-comments/sent {commentIds, chatMessageId}`: the chat composer sent the tokens
- * - "Revise" (`/reviews/:id/revise`) takes `commentIds` too
- * Reading needs read access to every run of the review; deciding and commenting also need an app session.
- */
 export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews, comments: DiffComments): void {
   const { app, auth, db } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };

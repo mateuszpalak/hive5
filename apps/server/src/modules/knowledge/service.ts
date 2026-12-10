@@ -54,7 +54,6 @@ export interface ListDocsInput {
   actingUserId?: Id;
   scope?: ScopeKind;
   projectId?: Id;
-  /** user-scope docs of this user / agent-scope docs of this agent */
   ownerId?: Id;
   type?: KnowledgeDocType;
   tag?: string;
@@ -98,10 +97,6 @@ function toMemory(r: MemoryRow): MemoryItem {
   };
 }
 
-/**
- * PLQ-610: recall ranks the current project's memories first, then memories without a project,
- * then other projects' (a ranking, never a filter). Stable: keeps the relevance order inside a tier.
- */
 export function rankByProject<T extends { projectId?: Id | null }>(items: T[], projectId: Id | undefined): T[] {
   if (!projectId) return items;
   const tier = (m: T) => (m.projectId === projectId ? 0 : m.projectId ? 2 : 1);
@@ -137,9 +132,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export interface SearchResult {
   hits: KnowledgeSearchHit[];
-  /** mode actually used */
   mode: SearchMode;
-  /** set when semantic/hybrid was asked for but full-text was used */
   fallback: SemanticUnavailable | null;
 }
 
@@ -158,9 +151,6 @@ interface RetrievalPlan {
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
-/**
- * @param semantic embedding index (semantic + hybrid search); without it search is full-text only
- */
 export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticIndex | null = null) {
   const { db } = ctx;
 
@@ -185,7 +175,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     return rows[0] ?? null;
   }
 
-  /** Display names for authors (users from core, agents via the agents service when present). */
   async function authorNames(actors: Actor[]): Promise<Map<string, string>> {
     const names = new Map<string, string>();
     const userIds = [...new Set(actors.filter((a) => a.kind === 'user').map((a) => a.id!))];
@@ -221,7 +210,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     });
   }
 
-  /** PLQ-631 (D89): a document of an archived project is neither changed, moved out nor deleted */
   async function assertDocWritable(row: { projectId: Id | null }): Promise<void> {
     if (row.projectId && (await ctx.identity.getProject(row.projectId))?.archivedAt) throw projectArchived();
   }
@@ -231,7 +219,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     if (scope.kind === 'project') {
       const project = UUID_RE.test(scope.projectId) ? await ctx.identity.getProject(scope.projectId) : null;
       if (!project || project.orgId !== scope.orgId) throw badRequest(sm('projectDoesNotExistOrganization'));
-      // PLQ-631 (D89): an archived project's documents are read-only
       if (project.archivedAt) throw projectArchived();
     } else if (scope.kind === 'user') {
       if (!UUID_RE.test(scope.userId) || !(await ctx.auth.getOrgRole(scope.userId, scope.orgId))) throw badRequest(sm('userNotMemberOrganization'));
@@ -240,7 +227,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     }
   }
 
-  /** keep only ids of existing docs in the same org */
   async function validLinks(sql: Queryable, orgId: Id, ids: Id[]): Promise<Id[]> {
     const candidates = ids.filter((id) => UUID_RE.test(id));
     if (candidates.length === 0) return [];
@@ -251,7 +237,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
   async function replaceLinks(sql: Queryable, docId: Id, links: Id[]): Promise<void> {
     await sql`DELETE FROM knowledge_links WHERE from_doc_id = ${docId}`;
-    // keep order through created_at offsets
     for (const [i, to] of links.entries()) {
       await sql`INSERT INTO knowledge_links (from_doc_id, to_doc_id, created_at)
         VALUES (${docId}, ${to}, now() + make_interval(secs => ${i / 1000})) ON CONFLICT DO NOTHING`;
@@ -293,13 +278,11 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     }
   }
 
-  /** Mode asked for, or the org default: hybrid when semantic search is on, else full-text. */
   async function requestedMode(orgId: Id, mode: SearchMode | undefined): Promise<SearchMode> {
     if (mode) return mode;
     return semantic && (await semantic.isEnabled(orgId)) ? 'hybrid' : 'fulltext';
   }
 
-  /** Query vector for semantic/hybrid, or the full-text fallback (with the reason). */
   async function retrievalPlan(orgId: Id, query: string, mode: SearchMode): Promise<RetrievalPlan> {
     if (mode === 'fulltext') return { mode, vector: null, minSimilarity: 1, fallback: null };
     if (!semantic) return { mode: 'fulltext', vector: null, minSimilarity: 1, fallback: 'server-disabled' };
@@ -310,9 +293,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
   const code = createCodeIndex(ctx, semantic, resolveViewer);
 
-  /** PLQ-414: an owner-only agent memory goes only to the agent's owner (not the whole org) */
   async function memoryAudienceOf(m: MemoryItem): Promise<Audience> {
-    // PLQ-610: a memory from a private conversation is seen only by the person who decides it
     if (m.visibility === 'pending') return { users: m.pendingFor ? [m.pendingFor] : [] };
     if (m.owner.kind !== 'agent' || m.visibility !== 'owner') return memoryAudience(m);
     const agent = await ctx.services
@@ -331,11 +312,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       return (await service.searchDetailed(input)).hits;
     },
 
-    /**
-     * Search with retrieval details. Mode: `input.mode`, else hybrid when semantic search is on
-     * for the org (otherwise full-text). Semantic/hybrid fall back to full-text when the model is
-     * not available; `fallback` tells why.
-     */
     async searchDetailed(input: KnowledgeSearchInput): Promise<SearchResult> {
       const viewer = await resolveViewer(input.viewer, input.orgId, input.actingUserId);
       const vis = visibility(viewer);
@@ -566,8 +542,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       const uuidOrNull = (v: Id | null | undefined): Id | null => (v && UUID_RE.test(v) ? v : null);
       const pendingFor = input.owner.kind === 'agent' ? uuidOrNull(input.pendingFor) : null;
       const tags = normalizeTags(input.tags);
-      // PLQ-414: a new agent memory is shared with the team; a person's memory stays theirs.
-      // PLQ-610: an agent memory from a private conversation waits for the person who asked.
       const visibility: MemoryVisibility = pendingFor ? 'pending' : input.owner.kind === 'agent' ? (input.visibility === 'pending' ? 'owner' : (input.visibility ?? 'team')) : 'owner';
       const [row] = await db<MemoryRow[]>`
         INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content, tags, visibility, project_id, source_run_id, pending_user_id)
@@ -592,7 +566,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       return (await service.recallDetailed(input)).memories;
     },
 
-    /** recall with retrieval details (hybrid by default when semantic search is on for the org) */
     async recallDetailed(input: {
       orgId: Id;
       owner: { kind: 'user' | 'agent'; id: Id };
@@ -600,20 +573,15 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       limit?: number;
       mode?: SearchMode;
       minScore?: number;
-      /** PLQ-414: only memories shared with the team (`visibility = 'team'`) */
       sharedOnly?: boolean;
-      /** PLQ-610: rank this project's memories first (no filter) */
       projectId?: Id;
-      /** PLQ-610: also the `pending` memories this person decides (nobody else ever gets them) */
       pendingFor?: Id;
     }): Promise<RecallResult> {
       const pendingFor = input.pendingFor && UUID_RE.test(input.pendingFor) ? input.pendingFor : null;
       const projectId = input.projectId && UUID_RE.test(input.projectId) ? input.projectId : undefined;
-      // PLQ-610: a pending memory only for the person who decides it
       const shared = input.sharedOnly
         ? db`AND (m.visibility = 'team' OR (m.visibility = 'pending' AND m.pending_user_id = ${pendingFor}))`
         : db`AND (m.visibility <> 'pending' OR m.pending_user_id = ${pendingFor})`;
-      // current project first, then no project, then other projects (PLQ-610)
       const projectTier = projectId ? db`CASE WHEN m.project_id = ${projectId} THEN 0 WHEN m.project_id IS NULL THEN 1 ELSE 2 END,` : db``;
       const requested = await requestedMode(input.orgId, input.mode);
       if (!UUID_RE.test(input.owner.id)) return { memories: [], mode: requested, fallback: null };
@@ -704,9 +672,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       memoryId: Id;
       content?: string;
       tags?: string[];
-      /** PLQ-414: share an owner-only agent memory with the team (the agent's owner only, checked by the route) */
       visibility?: MemoryVisibility;
-      /** the caller may touch only shared memories */
       sharedOnly?: boolean;
     }): Promise<MemoryItem | null> {
       if (!UUID_RE.test(input.memoryId)) return null;
@@ -728,12 +694,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       return memory;
     },
 
-    /**
-     * PLQ-610 (D66): the person decides a memory an agent kept from their private conversation:
-     * `team` shares it with everyone who calls the agent, `personal` moves it into that person's
-     * own memory (the agent uses it only in their runs), `discard` deletes it. Only the person it
-     * waits for may decide (null for anyone else and for an unknown id).
-     */
     async resolvePendingMemory(input: { orgId: Id; userId: Id; memoryId: Id; choice: PendingMemoryChoice }): Promise<{ memory: MemoryItem; previous: MemoryItem } | null> {
       if (!UUID_RE.test(input.memoryId) || !UUID_RE.test(input.userId)) return null;
       const result = await db.begin(async (tx) => {
@@ -756,7 +716,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         return row ? { memory: toMemory(row), previous } : null;
       });
       if (!result) return null;
-      // the pending memory leaves its only viewer's list; a shared or moved one appears where it now lives
       await ctx.bus.emit('knowledge.memory.changed', { memory: result.previous, change: 'deleted' }, { audience: { users: [input.userId] } });
       if (input.choice !== 'discard') await ctx.bus.emit('knowledge.memory.changed', { memory: result.memory, change: 'created' }, { audience: await memoryAudienceOf(result.memory) });
       await ctx.audit({
@@ -934,7 +893,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         GROUP BY t.tag ORDER BY count DESC, t.tag LIMIT 200`;
     },
 
-    /** counts per scope / project / type for the tree */
     async treeCounts(orgId: Id, actor: Actor): Promise<{ scope: ScopeKind; projectId: Id | null; ownerId: Id | null; type: KnowledgeDocType; count: number }[]> {
       const vis = visibility(await resolveViewer(actor, orgId));
       if (!vis) throw forbidden(sm('notMemberOrganization'));
@@ -945,7 +903,6 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         GROUP BY 1, 2, 3, 4`;
     },
 
-    /** Code index (Knowledge → Code): repositories connected to projects */
     code,
     searchCode: code.search,
     readCode: code.read,

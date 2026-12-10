@@ -5,10 +5,6 @@ import { createDb, type Db } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/**
- * PLQ-456 (D36): migration 408 adds `task_boards.linear_team` and moves the Linear team of a
- * project's settings (before D36) to its default board.
- */
 describe('Linear team on boards migration (408 tasks)', () => {
   let url: string;
   let db: Db;
@@ -52,12 +48,9 @@ describe('Linear team on boards migration (408 tasks)', () => {
     expect(await team(plainMain)).toBeNull();
     expect(await team(oddMain)).toBeNull();
 
-    // inside a project a team links to one board
     await expect(db`UPDATE task_boards SET linear_team = 'eng' WHERE id = ${engOther}`).rejects.toMatchObject({ code: '23505' });
-    // another project may link the same team
     await db`UPDATE task_boards SET linear_team = 'ENG' WHERE id = ${plainMain}`;
 
-    // running the statements again changes nothing
     await db.unsafe(target!.sql);
     expect(await team(engMain)).toBe('ENG');
     expect(await team(engOther)).toBeNull();

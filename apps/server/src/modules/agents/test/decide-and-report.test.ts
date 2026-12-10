@@ -4,13 +4,11 @@ import { DEFAULT_FLOW_BUDGET, agentDecisionSchema, type AgentDecision, type Agen
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** PLQ-561 (D57) "Decide and report": who may switch it on, storage of the settings and of agent decisions. */
-
 let t: TestApp;
 let pluginsDir: string;
-let ala: AuthTokenResponse; // first user: org owner (admin)
-let bartek: AuthTokenResponse; // member
-let cezary: AuthTokenResponse; // member
+let ala: AuthTokenResponse;
+let bartek: AuthTokenResponse;
+let cezary: AuthTokenResponse;
 let orgId = '';
 let agentId = '';
 
@@ -105,7 +103,6 @@ describe('switching "Decide and report" on', () => {
     expect(res.status).toBe(403);
     expect(res.body.error?.key).toBe('decideAndReportApiToken');
     expect(await runCount()).toBe(before);
-    // switching off (`ask`) is always allowed, also with a token
     const ask = await startRun(token.token, { longFlow: { mode: 'ask' } });
     expect(ask.status).toBe(201);
     expect(await longFlowRow(ask.body.run.id)).toBeNull();
@@ -116,9 +113,7 @@ describe('switching "Decide and report" on', () => {
     expect((await startRun(bartek.token, { longFlow: { mode: 'decide_and_report', planFirstAtStart: false } })).status).toBe(400);
     expect((await startRun(bartek.token, { longFlow: longFlow({ budget: { ...DEFAULT_FLOW_BUDGET, maxDurationHours: 7 * 24 + 1 } }) })).status).toBe(400);
     expect((await startRun(bartek.token, { longFlow: longFlow({ budget: { maxRuns: 50 } }) })).status).toBe(400);
-    // planFirstAtStart must be answered
     expect((await startRun(bartek.token, { longFlow: { mode: 'decide_and_report', budget: DEFAULT_FLOW_BUDGET } })).status).toBe(400);
-    // unknown keys are refused (strict)
     expect((await startRun(bartek.token, { longFlow: longFlow({ autoApprovePlan: true }) })).status).toBe(400);
     expect(await runCount()).toBe(before);
   });
@@ -134,15 +129,11 @@ describe('switching "Decide and report" on', () => {
 
   it("server side: a member cannot switch it on for someone else's run, an admin can; an agent never", async () => {
     const settings = longFlow();
-    // bartek (member) asks for it on a run paid by cezary
     await expect(agents().runAgent(agentId, { prompt: 'x', actingUserId: cezary.user.id, longFlow: { settings, enabledBy: bartek.user.id, via: 'app' } })).rejects.toMatchObject({ status: 403 });
-    // ala (admin) may
     const h = await agents().runAgent(agentId, { prompt: 'x', actingUserId: cezary.user.id, longFlow: { settings, enabledBy: ala.user.id, via: 'app' } });
     expect(await longFlowRow(h.runId)).toMatchObject({ enabledBy: ala.user.id });
     await h.done;
-    // an agent (tool / agent-started run) never
     await expect(agents().runAgent(agentId, { prompt: 'x', actingUserId: cezary.user.id, longFlow: { settings, enabledBy: cezary.user.id, via: 'agent' } })).rejects.toMatchObject({ status: 403 });
-    // a user outside the org
     const stranger = crypto.randomUUID();
     await expect(agents().runAgent(agentId, { prompt: 'x', actingUserId: cezary.user.id, longFlow: { settings, enabledBy: stranger, via: 'app' } })).rejects.toMatchObject({ status: 403 });
   });
@@ -188,17 +179,12 @@ describe('agent decisions', () => {
     });
     expect(recorded.map((e) => e.decision.id)).toEqual([d.id]);
 
-    // irreversible choices wait for a person instead
     await expect(agents().recordDecision({ runId, decision: decision({ impact: 'irreversible' }) })).rejects.toMatchObject({ status: 400, code: 'irreversible_decision' });
-    // the agent picks the option it recommended
     await expect(agents().recordDecision({ runId, decision: decision({ chosenKey: 'B' }) })).rejects.toMatchObject({ status: 400 });
-    // a reason is required and bounded
     await expect(agents().recordDecision({ runId, decision: decision({ reason: '' }) })).rejects.toMatchObject({ status: 400 });
     await expect(agents().recordDecision({ runId, decision: decision({ reason: 'x'.repeat(2001) }) })).rejects.toMatchObject({ status: 400 });
-    // a checkpoint ref must be a decision ref
     await expect(agents().recordDecision({ runId, decision: decision({ checkpoint: { worktreeRef: 'refs/heads/main' } }) })).rejects.toMatchObject({ status: 400 });
 
-    // a newer decision supersedes the old one
     const d2 = await agents().recordDecision({ runId, decision: decision({ supersedes: d.id, checkpoint: { worktreeRef: `refs/hive/decisions/${d.id}` } }) });
     const list = await agents().listDecisions({ runId });
     expect(list.map((x) => [x.id, x.status])).toEqual([
@@ -209,7 +195,6 @@ describe('agent decisions', () => {
     expect((await agents().listDecisions({ orgId, flowId: runId })).length).toBe(2);
     expect((await agents().listDecisions({ orgId: crypto.randomUUID(), flowId: runId })).length).toBe(0);
 
-    // readers of the run see them; others don't (same visibility as the run)
     const mine = await api<RunDecisionsResponse>('GET', `/api/agents/runs/${runId}/decisions`, bartek.token);
     expect(mine.body.decisions.map((x) => x.id)).toEqual([d.id, d2.id]);
     expect((await api('GET', `/api/agents/runs/${runId}/decisions`, cezary.token)).status).toBe(404);

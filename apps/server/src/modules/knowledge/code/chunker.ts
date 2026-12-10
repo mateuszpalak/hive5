@@ -1,32 +1,17 @@
 import type { LanguageFamily } from './files.ts';
 
-/**
- * Language-aware chunking of source files without a parser: a file is cut at the starts of
- * top-level declarations (line at the lowest indentation that does not close a block), with the
- * comments / decorators right above a declaration kept together with it. Small neighbouring
- * declarations are packed into one chunk; a declaration that is too large is cut at its own
- * members (the next indentation level) and, as a last resort, at blank lines. Markdown is cut at
- * headings. Every chunk knows its line range and the first symbol it declares.
- *
- * Bump CODE_CHUNKER_VERSION when the output changes for the same input: every file is then
- * re-chunked on the next sync.
- */
 export const CODE_CHUNKER_VERSION = 1;
 
 export interface CodeChunk {
   index: number;
-  /** 1-based, inclusive */
   startLine: number;
   endLine: number;
   symbol: string | null;
-  /** declaration line of the enclosing unit (pieces of a large class / module) */
   context: string | null;
   content: string;
-  /** what is embedded (path + symbol + context line + code) */
   embedText: string;
 }
 
-/** Text embedded for a chunk (also rebuilt from stored rows by the indexer). */
 export function codeEmbedText(c: { path: string; symbol: string | null; context: string | null; content: string }, maxChars = DEFAULTS.maxChars): string {
   const header = [c.path + (c.symbol ? ` · ${c.symbol}` : ''), c.context].filter(Boolean).join('\n');
   return `${header}\n${c.content}`.slice(0, maxChars + 400);
@@ -64,7 +49,6 @@ function isStart(line: string, indent: number, family: LanguageFamily): boolean 
   return true;
 }
 
-/** Move a start up over the comments / decorators directly above it. */
 function withLeadingComments(lines: string[], start: number, lower: number, indent: number): number {
   let s = start;
   while (s - 1 >= lower) {
@@ -77,14 +61,12 @@ function withLeadingComments(lines: string[], start: number, lower: number, inde
   return s;
 }
 
-/** Starts of the units inside [from, to) at the given indentation. */
 function unitStarts(lines: string[], from: number, to: number, indent: number, family: LanguageFamily): number[] {
   const starts: number[] = [];
   let i = from;
   while (i < to) {
     const line = lines[i]!;
     if (isStart(line, indent, family)) {
-      // a comment block directly followed by a declaration is one unit with it
       const t = line.trim();
       const s = withLeadingComments(lines, i, starts.length ? starts[starts.length - 1]! + 1 : from, indent);
       if (!(COMMENT.test(t) || DECORATOR.test(t)) || family === 'markdown') {
@@ -106,11 +88,9 @@ function size(lines: string[], from: number, to: number): { lines: number; chars
 interface Range {
   from: number;
   to: number;
-  /** declaration line of the enclosing unit when this range is a piece of it */
   context: string | null;
 }
 
-/** Hard split at blank lines (or every maxLines) of a range without usable structure. */
 function splitFlat(lines: string[], from: number, to: number, o: Required<CodeChunkOptions>, context: string | null): Range[] {
   const out: Range[] = [];
   let start = from;
@@ -123,8 +103,7 @@ function splitFlat(lines: string[], from: number, to: number, o: Required<CodeCh
       if (blank(lines[end]!) && end > start) lastBlank = end;
       end += 1;
     }
-    if (end === start)
-      end = start + 1; // one huge line
+    if (end === start) end = start + 1;
     else if (end < to && lastBlank > start + (end - start) / 2) end = lastBlank;
     out.push({ from: start, to: end, context });
     start = end;
@@ -137,18 +116,15 @@ function pack(lines: string[], from: number, to: number, family: LanguageFamily,
   if (s.lines <= o.maxLines && s.chars <= o.maxChars) return [{ from, to, context }];
   if (depth > 4) return splitFlat(lines, from, to, o, context);
 
-  // lowest indentation inside the range (excluding the unit's own first line when nested)
   const bodyFrom = depth === 0 ? from : from + 1;
   let indent = Infinity;
   for (let i = bodyFrom; i < to; i++) if (!blank(lines[i]!)) indent = Math.min(indent, indentOf(lines[i]!));
   if (!Number.isFinite(indent)) return splitFlat(lines, from, to, o, context);
 
   const starts = unitStarts(lines, bodyFrom, to, indent, family);
-  if (depth > 0 && bodyFrom > from) starts[0] = from; // keep the declaration line with its first member
+  if (depth > 0 && bodyFrom > from) starts[0] = from;
   if (starts.length <= 1) {
-    // markdown without headings at this level: plain paragraphs
     if (family === 'markdown') return pack(lines, from, to, 'plain', o, depth + 1, context);
-    // the whole range is one declaration (a file that is one big class): descend into its members
     if (depth === 0 && to - from > 2) return pack(lines, from, to, family, o, depth + 1, context ?? lines[from]!.trim().slice(0, 160));
     return splitFlat(lines, from, to, o, context);
   }
@@ -210,7 +186,6 @@ export function symbolOf(content: string, family: LanguageFamily): string | null
   return null;
 }
 
-/** Chunks of one source file. */
 export function chunkCode(text: string, file: { path: string; family: LanguageFamily }, opts: CodeChunkOptions = {}): CodeChunk[] {
   const o = { ...DEFAULTS, ...opts };
   const lines = text.replace(/\r\n?/g, '\n').split('\n');

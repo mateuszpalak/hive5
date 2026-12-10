@@ -8,19 +8,11 @@ import type { MarketplaceServiceImpl } from './service.ts';
 const MAX_BODY = 5 * 1024 * 1024;
 const rawBodies = new WeakMap<object, string>();
 
-/**
- * `POST /webhooks/<app>/<orgId>`: entry point for integration webhooks (GitHub, Sentry, Linear …).
- * Configure the external system to send `application/json`. The installed app plugin verifies
- * the signature over the raw body and turns the request into events, which are fed to
- * automations (`kind: webhook, source: <app>`) and the internal bus (`integration.event`).
- * No session auth; the plugin's `verify` is the authentication.
- */
 export function registerWebhooks(ctx: ModuleContext, service: MarketplaceServiceImpl): void {
   ctx.rootApp.post(
     '/webhooks/:app/:orgId',
     {
       bodyLimit: MAX_BODY,
-      // keep the exact bytes for signature verification, then let the JSON parser run as usual
       preParsing: async (req, _reply, payload) => {
         const chunks: Buffer[] = [];
         let size = 0;

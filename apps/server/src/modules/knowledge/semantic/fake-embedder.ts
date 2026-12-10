@@ -1,18 +1,10 @@
 import { EMBEDDING_DIMENSIONS } from '@hive/contracts';
 import type { EmbeddingBackend } from './embedder.ts';
 
-/**
- * Deterministic stand-in for the real model (tests, `HIVE_EMBEDDINGS=fake` in dev): a hashed
- * bag of words over unaccented, lower-cased tokens with a tiny "meaning" layer: words listed in
- * `synonyms` share a concept, so `car` and `auto` end up close while sharing no letters.
- */
 export interface FakeBackendOptions {
   dimensions?: number;
-  /** word → concept (words with the same concept get the same dimension) */
   synonyms?: Record<string, string>;
-  /** loading fails with this message */
   failLoad?: string;
-  /** artificial latency of load/embed (ms) */
   loadDelayMs?: number;
   embedDelayMs?: number;
   model?: string;
@@ -20,7 +12,6 @@ export interface FakeBackendOptions {
 }
 
 export interface FakeBackend extends EmbeddingBackend {
-  /** texts passed to embed(), in order */
   readonly calls: string[][];
   loads: number;
   failNextLoad: string | null;

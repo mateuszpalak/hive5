@@ -23,18 +23,6 @@ import {
 import { artifactSpec, describeEvent, extractJsonBlock, type ExecContext } from './executors.ts';
 import type { StepOutcome } from './types.ts';
 
-/**
- * PLQ-541 (D52): a review step with several reviewers. One agent run per reviewer, started one
- * after another (so "different from the author" can avoid the models already taken) and awaited
- * together. Every run is paid by the same payer (D9) on its own provider's window. The reviewers
- * do not publish anything; the step merges their findings into one ranked list.
- *
- * A reviewer blocked on the payer (no account, limit used up) makes the step wait with "Hand off…"
- * and "Skip this reviewer"; the finished reviews are carried to the next attempt
- * (`meta.reviewCarry`), so only the remaining reviewers run again.
- */
-
-/** Carried across the attempts of one review step (handoff, skip). */
 export interface ReviewCarry {
   results: ReviewerResult[];
   skipped: { index: number; provider: string; model: string | null }[];
@@ -72,7 +60,6 @@ export interface MultiReviewInput {
   authorModels: AuthorModel[];
   timeoutMin: number;
   workspace: 'none' | 'task_worktree' | null;
-  /** PLQ-561 (D57): the workflow run's "Decide and report" mode for the reviewer runs */
   longFlow?: LongFlowRequest | undefined;
 }
 
@@ -159,7 +146,6 @@ export async function multiReviewStep(ec: ExecContext, input: MultiReviewInput):
   if (ec.signal.aborted) return { status: 'failed', error: 'Cancelled' };
   const all = results.map((r, i) => r ?? { index: i, provider: agent.provider, model: agent.model, status: 'failed' as const, findings: [], error: 'The reviewer did not start' });
 
-  // PLQ-414 / D9: no fallback to another account: the step waits for "Hand off…" or a person skipping the reviewer
   const blocked = all.filter((r) => r.status === 'blocked');
   if (blocked.length) {
     const reason = payerBlockReason(blocked[0]!.error) ?? 'account';
@@ -182,7 +168,6 @@ export async function multiReviewStep(ec: ExecContext, input: MultiReviewInput):
   const done = all.filter((r) => r.status === 'succeeded');
   if (!done.length) return { status: 'failed', error: 'Every reviewer was skipped; nobody reviewed the change' };
 
-  // D52: heuristic first; the judge only for unclear pairs in the same file, the heuristic when it is unavailable
   const pairs = ambiguousPairs(all);
   let judged: Map<string, boolean> | null = null;
   let judge: MergedReview['judge'] = 'not_needed';

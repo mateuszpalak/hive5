@@ -19,12 +19,6 @@ import type {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-436: Claude Code CLI conversations of a device: listed and read on the device only when the
- * owner asks, imported into a read-only DM tab, continued with `--resume` on that device; and
- * "Continue" after a device restart instead of resuming by itself.
- */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -134,7 +128,6 @@ async function importIt(reg: RegisterDeviceResponse, dev: Device, agent: AgentDe
 describe('Claude Code CLI import', () => {
   it('lists the conversations through the device, only for the owner, and never on its own', async () => {
     const { reg, dev } = await setup();
-    // nothing is asked until someone opens the import
     expect(dev.messages.some((m) => m.t === 'claude.list')).toBe(false);
     await api('POST', `/api/runners/devices/${reg.device.id}/shares`, owner.token, { userId: other.user.id });
     expect((await api('GET', `/api/runners/devices/${reg.device.id}/claude-sessions`, other.token)).status).toBe(403);
@@ -144,7 +137,6 @@ describe('Claude Code CLI import', () => {
     dev.send({ t: 'claude.list.result', requestId: ask.requestId, sessions: [session] });
     expect((await listing).body).toEqual({ deviceId: reg.device.id, sessions: [session] });
 
-    // a device error is shown as such; an answer from another device is ignored (timeout not awaited here)
     const failing = api<{ error: { message: string } }>('GET', `/api/runners/devices/${reg.device.id}/claude-sessions`, owner.token);
     const ask2 = await dev.next('claude.list', (m) => m.requestId !== ask.requestId);
     dev.send({ t: 'claude.list.result', requestId: ask2.requestId, error: 'The Claude Code directory (~/.claude) was not found on the device' });
@@ -185,12 +177,10 @@ describe('Claude Code CLI import', () => {
     expect(history.map((m) => m.author.kind).sort()).toEqual(['agent', 'user', 'user']);
     expect(history.every((m) => m.mentions.length === 0)).toBe(true);
 
-    // read-only until continued: no message, no agent run
     const blocked = await api<{ error: { message: string } }>('POST', `/api/chat/channels/${out.channelId}/messages`, owner.token, { body: 'Dalej', conversationId: out.conversationId });
     expect(blocked.status).toBe(400);
     expect(blocked.body.error.message).toContain('Continue in Hive5');
     expect(dev.messages.some((m) => m.t === 'run.start')).toBe(false);
-    // only the importer continues
     expect((await api('POST', `/api/chat/conversations/${out.conversationId}/continue`, other.token)).status).toBeGreaterThanOrEqual(403);
 
     const continued = await api<{ conversation: ChatConversationSummary }>('POST', `/api/chat/conversations/${out.conversationId}/continue`, owner.token);
@@ -202,7 +192,6 @@ describe('Claude Code CLI import', () => {
     expect(start.job.resumeSessionId).toBe(SESSION_ID);
     expect(start.job.cwdSource).toBe('claude_session');
     expect(start.job.actingUserId).toBe(owner.user.id);
-    // the imported history is already in the Claude session: the prompt does not repeat it
     expect(start.job.prompt).not.toContain('payments module');
     dev.send({ t: 'run.accepted', runId: start.job.runId });
     dev.send({ t: 'run.done', runId: start.job.runId, seq: 1, status: 'succeeded', result: 'Zrobione', error: null, providerSessionId: SESSION_ID });
@@ -215,7 +204,6 @@ describe('Claude Code CLI import', () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'On the device', runnerTarget: `device:${reg.device.id}`, permissions: 'full' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Long work' })).body.run.id;
     const start = await dev.next('run.start', (m) => m.job.runId === runId);
-    // no recovery prompt: an interrupted turn does not resume by itself
     expect(start.job.recoveryPrompt ?? null).toBeNull();
     dev.send({ t: 'run.accepted', runId });
     dev.send({ t: 'run.done', runId, seq: 1, status: 'failed', result: null, error: 'Interrupted by a hive5-core restart', providerSessionId: 'cs-restart', reason: 'restart' });
@@ -223,7 +211,6 @@ describe('Claude Code CLI import', () => {
     const pause = await waitFor(async () => (await api<{ pause: LimitPause | null }>('GET', `/api/agents/runs/${runId}/limit-pause`, owner.token)).body.pause);
     expect(pause).toMatchObject({ reason: 'restart', status: 'pending' });
     await waitFor(async () => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, owner.token)).body.run.status === 'blocked');
-    // only continue or cancel
     expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, owner.token, { action: 'after_reset' })).status).toBe(400);
 
     expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, owner.token, { action: 'continue' })).status).toBe(200);

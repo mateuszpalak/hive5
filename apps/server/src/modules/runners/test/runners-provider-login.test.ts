@@ -3,12 +3,6 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, DeviceProviderLoginStartResponse, DevicesResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/**
- * PLQ-589 (D64 f1 4a, D60): the owner signs their own device in to Claude from Hive5. The server
- * only relays the sign-in URL (checked) and the pasted code (normalized) between the person and the
- * device; only the owner may start, finish or cancel; one login per device; older devices are refused.
- */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -31,11 +25,9 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 
 const URL_OK = 'https://claude.ai/oauth/authorize?code=true&client_id=x&state=s3cr3t';
 
-/** a fake device that answers the login messages the way hive5-core does */
 class Dev {
   readonly messages: RunnerServerMessage[] = [];
   ws!: WebSocket;
-  /** what the fake answers to `provider.login.start` (null = nothing) */
   url: string | null = URL_OK;
   async connect(token: string, features: string[]): Promise<void> {
     this.ws = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${token}` } });
@@ -105,12 +97,10 @@ describe('provider login on a device (PLQ-589)', () => {
     expect(started.body).toMatchObject({ provider: 'claude', url: URL_OK });
     expect(dev.of('provider.login.start')).toEqual([{ t: 'provider.login.start', loginId: started.body.loginId, provider: 'claude' }]);
 
-    // a code the person pasted is normalized before it goes to the device; a wrong one is refused there
     const loginUrl = `/api/runners/devices/${id}/provider-login/${started.body.loginId}`;
     const bad = await api<{ error: { message: string; details?: { reason?: string } } }>('POST', `${loginUrl}/complete`, owner.token, { code: 'wrong' });
     expect(bad.status).toBe(400);
     expect(bad.body.error.details?.reason).toBe('refused');
-    // the device ended that login: the same id does not take a code any more
     const again = await api<{ error: { details?: { reason?: string } } }>('POST', `${loginUrl}/complete`, owner.token, { code: 'good-code#state' });
     expect(again.body.error.details?.reason).toBe('not_waiting');
 
@@ -126,29 +116,24 @@ describe('provider login on a device (PLQ-589)', () => {
 
   it('only the owner; one login per device; cancel; a foreign link is refused', async () => {
     const { id, dev } = await onlineDevice(other.token, ['provider_login'], 'Olek VPS');
-    // the admin sees the device but cannot sign it in
     expect((await api('POST', `/api/runners/devices/${id}/provider-login`, owner.token, {})).status).toBe(403);
 
     const first = (await api<DeviceProviderLoginStartResponse>('POST', `/api/runners/devices/${id}/provider-login`, other.token, {})).body;
     const second = (await api<DeviceProviderLoginStartResponse>('POST', `/api/runners/devices/${id}/provider-login`, other.token, {})).body;
-    // starting again cancels the first one on the device
     await waitFor(() => dev.of('provider.login.cancel').some((m) => m.loginId === first.loginId));
     expect(
       (await api<{ error: { details?: { reason?: string } } }>('POST', `/api/runners/devices/${id}/provider-login/${first.loginId}/complete`, other.token, { code: 'good-code#state' })).body.error
         .details?.reason,
     ).toBe('not_waiting');
-    // nobody else completes or cancels it
     expect((await api('POST', `/api/runners/devices/${id}/provider-login/${second.loginId}/complete`, owner.token, { code: 'good-code#state' })).status).toBe(403);
     expect((await api('DELETE', `/api/runners/devices/${id}/provider-login/${second.loginId}`, owner.token)).status).toBe(403);
     expect((await api<{ cancelled: boolean }>('DELETE', `/api/runners/devices/${id}/provider-login/${second.loginId}`, other.token)).body).toEqual({ cancelled: true });
     await waitFor(() => dev.of('provider.login.cancel').some((m) => m.loginId === second.loginId));
 
-    // a device that hands out a link to another site gets nothing opened
     dev.url = 'https://evil.example/claude.ai';
     const evil = await api<{ error: { details?: { reason?: string } } }>('POST', `/api/runners/devices/${id}/provider-login`, other.token, {});
     expect(evil.status).toBe(400);
     expect(evil.body.error.details?.reason).toBe('failed');
-    // an empty code never reaches the device
     expect((await api('POST', `/api/runners/devices/${id}/provider-login/${second.loginId}/complete`, other.token, { code: '   ' })).status).toBe(400);
     await dev.close();
   });
@@ -165,7 +150,6 @@ describe('provider login on a device (PLQ-589)', () => {
     expect((await api<DevicesResponse>('GET', '/api/runners/devices', other.token)).body.devices.find((d) => d.id === id)?.providerLogin).toBeNull();
     expect((await api<{ error: { details?: { reason?: string } } }>('POST', `/api/runners/devices/${id}/provider-login`, other.token, {})).body.error.details?.reason).toBe('offline');
 
-    // the device never answers with a URL and goes away: the request ends with `offline`
     const silent = await onlineDevice(other.token, ['provider_login'], 'Silent VPS');
     silent.dev.url = null;
     const pending = api<{ error: { details?: { reason?: string } } }>('POST', `/api/runners/devices/${silent.id}/provider-login`, other.token, {});

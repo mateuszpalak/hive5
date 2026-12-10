@@ -7,8 +7,6 @@ import { autoTitle, type ConversationList } from './conversations.ts';
 import { mentionMarkup } from './mentions.ts';
 import type { ChannelSummary } from './types.ts';
 
-/** PLQ-407: tabs in private conversations. */
-
 describe('autoTitle', () => {
   it('takes the first readable line, without markup, cut on a word', () => {
     expect(autoTitle('Rollout plan for Friday')).toBe('Rollout plan for Friday');
@@ -159,20 +157,16 @@ describe('conversation tabs in DMs', () => {
     const budget = bobs.conversations.find((c) => c.id === tab.id)!;
     expect(budget).toMatchObject({ unread: 2, mentions: 1, title: 'Budget', titleSource: 'manual' });
     const before = await summary(bob.token, dm.id);
-    // the first tab of the previous test is unread for Bob too
     expect(before.unread).toBe(1 + 2 + 2);
     expect(before.mentions).toBe(1);
 
-    // reading one tab leaves the others unread
     const read = await api<{ unread: number; mentions: number }>('POST', `/channels/${dm.id}/read`, bob.token, { conversationId: tab.id });
     expect(read.status).toBe(200);
     expect(read.body).toMatchObject({ unread: 3, mentions: 0 });
     bobs = await tabs(bob.token, dm.id);
     expect(bobs.conversations.find((c) => c.id === tab.id)!.unread).toBe(0);
     expect(bobs.main.unread).toBe(1);
-    // Ala wrote everything herself
     expect((await summary(ala.token, dm.id)).unread).toBe(0);
-    // Esc: the main tab and every tab at once
     const all = await api<{ unread: number }>('POST', `/channels/${dm.id}/read`, bob.token, { allTabs: true });
     expect(all.body.unread).toBe(0);
     expect((await tabs(bob.token, dm.id)).conversations.every((c) => c.unread === 0)).toBe(true);
@@ -195,7 +189,6 @@ describe('conversation tabs in DMs', () => {
     const blocked = await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'not allowed', conversationId: tab.id });
     expect(blocked.status).toBe(400);
 
-    // archived tabs do not count as unread; reopening brings them back
     const reopened = await api<{ conversation: ChatConversationSummary }>('PATCH', `/conversations/${tab.id}`, ala.token, { archived: false, hidden: false });
     expect(reopened.body.conversation).toMatchObject({ archivedAt: null, hidden: false });
     await post(ala.token, dm.id, 'Open again', { conversationId: tab.id });
@@ -214,7 +207,6 @@ describe('conversation tabs in DMs', () => {
     const tab = await newTab(ala.token, dm.id, 'Threads');
     const root = await post(ala.token, dm.id, 'Rootnode', { conversationId: tab.id });
     notifications.length = 0;
-    // no conversationId given: the reply follows its root anyway
     const reply = await post(bob.token, dm.id, 'Reply', { threadId: root.id });
     expect(reply.conversationId).toBe(tab.id);
     await t.bus.idle();
@@ -234,7 +226,6 @@ describe('conversation tabs in DMs', () => {
     expect((await api('PATCH', `/conversations/${tab.id}`, cid.token, { title: 'x' })).status).toBe(404);
     const channel = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'no-tabs' })).body.channel;
     expect((await api('POST', `/channels/${channel.id}/conversations`, ala.token, {})).status).toBe(400);
-    // a tab of another conversation cannot be used in a channel
     expect((await api('POST', `/channels/${channel.id}/messages`, ala.token, { body: 'x', conversationId: tab.id })).status).toBe(400);
   });
 });
@@ -259,11 +250,9 @@ describe('agents in tabs', () => {
     expect(runs[0]!.options.context).toMatchObject({ channelId: dm.id, conversationKey: chatConversationKey(dm.id, null) });
     expect(runs[0]!.options.context?.['conversationId']).toBeUndefined();
     expect(runs[1]!.options.context).toMatchObject({ channelId: dm.id, conversationId: tab.id, conversationKey: `chat:${dm.id}:${tab.id}` });
-    // the tab's transcript does not contain the main tab
     expect(String(runs[1]!.options.context?.transcript)).toContain('New topic in the tab');
     expect(String(runs[1]!.options.context?.transcript)).not.toContain('Topic in main');
 
-    // the reply lands in the same tab
     const inTab = await messages(ala.token, dm.id, tab.id);
     expect(inTab.map((m) => m.author.kind)).toEqual(['user', 'agent']);
     expect(inTab[1]!.conversationId).toBe(tab.id);

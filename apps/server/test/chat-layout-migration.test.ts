@@ -5,8 +5,6 @@ import { createDb, type Db } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
 import { createTestDatabase, dropDatabase } from './test-db.ts';
 
-/** D72: migration 031 moves a chat appearance saved as 'flat' before the version marker to bubbles. */
-
 describe('chat layout bubbles migration (031 core)', () => {
   let url: string;
   let db: Db;
@@ -41,22 +39,17 @@ describe('chat layout bubbles migration (031 core)', () => {
 
     expect((await runMigrations(db, all)).applied).toEqual(['031_core_chat_layout_bubbles']);
     const read = async (id: string) => (await db<{ settings: unknown }[]>`SELECT settings FROM user_settings WHERE user_id = ${id}`)[0]!.settings;
-    // old flat (saved before the marker) -> bubbles, other fields kept, marker added
     expect(await read(oldFlat)).toEqual({ theme: 'dark', chatAppearance: { layout: 'bubbles', textSize: 'l', density: 'compact', wallpaper: 'meadow', version: 2 } });
-    // flat saved with the marker is a choice and stays
     expect(await read(chosenFlat)).toEqual({ chatAppearance: { layout: 'flat', textSize: 'm', density: 'comfortable', wallpaper: 'none', version: 2 } });
-    // bubbles, a missing appearance and odd values are untouched
     expect(await read(bubbles)).toEqual({ chatAppearance: { layout: 'bubbles', textSize: 's', density: 'comfortable', wallpaper: 'none' } });
     expect(await read(missing)).toEqual({ theme: 'light', locale: 'pl' });
     expect(await read(noLayout)).toEqual({ chatAppearance: { textSize: 'l' } });
     expect(await read(odd)).toEqual({ chatAppearance: 'flat' });
 
-    // idempotent: a second run changes nothing
     const before = await db`SELECT user_id, settings, updated_at FROM user_settings ORDER BY user_id`;
     await db.unsafe(target!.sql);
     expect(await db`SELECT user_id, settings, updated_at FROM user_settings ORDER BY user_id`).toEqual(before);
 
-    // a person who switches back to flat afterwards keeps it (the client saves it with the marker)
     await db`UPDATE user_settings SET settings = jsonb_set(settings, '{chatAppearance,layout}', '"flat"') WHERE user_id = ${oldFlat}`;
     await db.unsafe(target!.sql);
     expect(await read(oldFlat)).toEqual({ theme: 'dark', chatAppearance: { layout: 'flat', textSize: 'l', density: 'compact', wallpaper: 'meadow', version: 2 } });

@@ -16,20 +16,6 @@ import {
 import * as store from './store.ts';
 import type { CiTarget, RunRow, WorkflowApproval } from './types.ts';
 
-/**
- * Context loading for gate rules (PLAN §15.1 p.12) and run provenance (p.3b): the I/O around
- * the pure evaluation in `gate-rules.ts`.
- */
-
-/**
- * Provenance of a new run. A caller acting for a trigger (automations) passes it explicitly;
- * otherwise it is derived from `startedBy`:
- * - user   → `user` (on behalf of the owner: the starter is also the acting user)
- * - agent  → `agent` (no owner authority unless the caller says so)
- * - system → `event` (no owner authority)
- * `onBehalfOfOwner` of an explicit record is kept only when it is consistent with its kind
- * (webhooks and events never act with the owner's authority).
- */
 export function runProvenance(input: Pick<StartWorkflowRunInput, 'startedBy' | 'provenance'>, actingUserId: Id | null): RunProvenance {
   if (input.provenance) {
     const parsed = runProvenanceSchema.safeParse(input.provenance);
@@ -41,7 +27,6 @@ export function runProvenance(input: Pick<StartWorkflowRunInput, 'startedBy' | '
         ownerId: actingUserId,
         parentOnBehalfOfOwner: p.onBehalfOfOwner,
       });
-      // a trusted caller may lower the authority (e.g. a third person's manual run), never raise it
       return { ...derived, onBehalfOfOwner: derived.onBehalfOfOwner && p.onBehalfOfOwner };
     }
   }
@@ -50,8 +35,6 @@ export function runProvenance(input: Pick<StartWorkflowRunInput, 'startedBy' | '
   if (by.kind === 'agent') return makeProvenance('agent', { actorId: by.id });
   return makeProvenance('event', { sourceId: 'system' });
 }
-
-// rule levels, authors, members
 
 export async function loadRuleLevels(db: Queryable, run: Pick<RunRow, 'orgId' | 'projectId'>, nodeConfig: Record<string, unknown>): Promise<GateRuleLevels> {
   const [org, project] = await Promise.all([store.getGateRules(db, run.orgId, null), run.projectId ? store.getGateRules(db, run.orgId, run.projectId) : Promise.resolve(null)]);
@@ -83,10 +66,6 @@ async function agentOwner(ctx: ModuleContext, agentId: Id): Promise<{ ownerId: I
   return { ownerId: agent.ownerId ?? agent.authorId ?? null, name: agent.name };
 }
 
-/**
- * People whose work the gate reviews: the run initiator and the task assignee (for an agent:
- * its owner). Independent review excludes their approvals.
- */
 export async function gateAuthors(ctx: ModuleContext, run: RunRow): Promise<GateAuthor[]> {
   const out: GateAuthor[] = [];
   const add = (a: GateAuthor) => {
@@ -118,8 +97,6 @@ export async function gateAuthors(ctx: ModuleContext, run: RunRow): Promise<Gate
   return out;
 }
 
-// CI target & status (GitHub through the automations module)
-
 function path(obj: unknown, keys: string[]): unknown {
   let cur = obj;
   for (const k of keys) {
@@ -135,21 +112,8 @@ const int = (v: unknown): number | null => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-/** Run-context key of the CI target the engine derived from trusted sources at start. */
 export const TRUSTED_CI_KEY = 'ciTarget';
 
-/**
- * Commit / PR whose checks the gate requires. Trusted sources only:
- * 1. node config `ciRepo` / `ciRef` / `ciPullNumber` (written by the workflow author, templates
- *    already rendered);
- * 2. the target the engine stored at start under {@link TRUSTED_CI_KEY} (a verified webhook payload
- *    or the task's linked pull request).
- * Free-form start context (`repo`, `sha`, `pr.*` posted by whoever started the run) is ignored:
- * the work's author must not point the required checks at some other green commit.
- *
- * With `triggerOnly` it reads a GitHub payload under `context.trigger` (`pr`, `pull_request`,
- * `repo`, `sha`, …); the engine uses it for webhook-triggered starts.
- */
 export function resolveCiTarget(input: Record<string, unknown>, context: JsonObject, opts: { triggerOnly?: boolean } = {}): CiTarget | null {
   if (opts.triggerOnly) {
     const root = context['trigger'];
@@ -163,7 +127,6 @@ export function resolveCiTarget(input: Record<string, unknown>, context: JsonObj
     const repo = str(pick(['repo'], ['repository', 'full_name'], ['pr', 'repo']));
     const ref = str(pick(['pr', 'headSha'], ['pull_request', 'head', 'sha'], ['headSha'], ['sha'], ['after'], ['commit']));
     const pullNumber = int(pick(['pr', 'number'], ['pull_request', 'number'], ['number'], ['pullNumber']));
-    // PLQ-457: `repoId` is set by the automations module from core data (a plugin's own is dropped)
     const repoId = str(pick(['repoId']));
     return ref || pullNumber ? { repo, ref, pullNumber, ...(repoId ? { repoId } : {}) } : null;
   }
@@ -181,11 +144,6 @@ export function resolveCiTarget(input: Record<string, unknown>, context: JsonObj
   return { repo: cfgRepo ?? str(trusted['repo']), ref, pullNumber, ...(!cfgRepo && trustedRepoId ? { repoId: trustedRepoId } : {}) };
 }
 
-/**
- * PLQ-457 (D36): a node's `ciRepo` may name a repository of the run's project by its slug
- * (`payments`) instead of owner/name. The slug becomes the repository's GitHub name and id; an
- * unknown slug stays as written (the card then shows that the repository is invalid).
- */
 export async function resolveCiTargetRepo(ctx: ModuleContext, run: Pick<RunRow, 'projectId'>, target: CiTarget | null): Promise<CiTarget | null> {
   if (!target?.repo || target.repo.includes('/') || !run.projectId) return target;
   const slug = target.repo.toLowerCase();
@@ -193,11 +151,6 @@ export async function resolveCiTargetRepo(ctx: ModuleContext, run: Pick<RunRow, 
   return repo?.githubRepo ? { ...target, repo: repo.githubRepo, repoId: repo.id } : target;
 }
 
-/**
- * PLQ-457 (D36): the repository a gate checks, for `check@repo` rules. From the CI target (its
- * GitHub name or project repository), else the run's task repository. Repositories of the run's
- * project win over same-named ones elsewhere in the org. null = unknown (every rule applies).
- */
 export async function gateCiRepo(ctx: ModuleContext, run: Pick<RunRow, 'orgId' | 'projectId' | 'taskId'>, target: CiTarget | null, ci: CiStatus | null): Promise<GateCiRepo | null> {
   const github = target?.repo ?? ci?.repo ?? null;
   let repoId = target?.repoId ?? null;
@@ -228,7 +181,6 @@ export async function gateCiRepo(ctx: ModuleContext, run: Pick<RunRow, 'orgId' |
 
 const PR_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
 
-/** GitHub pull request a task is linked to (its source URL), if any. */
 export function pullRequestOfTask(task: Pick<Task, 'source'>): { repo: string; number: number; url: string } | null {
   const url = task.source?.url;
   const m = url ? PR_URL_RE.exec(url.trim()) : null;
@@ -252,7 +204,6 @@ export interface CiCheckResultRaw {
 
 const CI_CACHE_MS = 30_000;
 
-/** CI status with a short cache (cards are re-evaluated often). */
 export class CiStatusCache {
   readonly #ctx: ModuleContext;
   readonly #cache = new Map<string, { at: number; value: CiStatus }>();
@@ -288,9 +239,6 @@ export class CiStatusCache {
   }
 }
 
-// evaluation of a stored gate
-
-/** Rules of gates opened before v3: the node fields only. */
 export function levelsOf(approval: Pick<WorkflowApproval, 'ruleLevels'>): GateRuleLevels {
   return approval.ruleLevels ?? { org: null, project: null, workflow: {} };
 }
@@ -305,9 +253,7 @@ export interface GateEnv {
   authors: GateAuthor[];
   artifacts: Set<string>;
   ci: CiStatus | null;
-  /** PLQ-457: the repository the gate checks (null = unknown) */
   repo: GateCiRepo | null;
-  /** slugs and GitHub names of the org's repositories (null = no `check@repo` rule) */
   knownRepos: string[] | null;
 }
 
@@ -351,12 +297,10 @@ export function evaluateStored(approval: WorkflowApproval, env: GateEnv, patch: 
   return evaluateGate(evalInput(approval, env, patch));
 }
 
-/** Who may decide on the gate besides the node approvers (required people / role holders). */
 export function extraDeciders(approverIds: Id[], levels: GateRuleLevels, roles: Map<Id, OrgRole>): Id[] {
   const all = gateDeciders({ approverIds, levels, roles });
   const rules = mergeRuleLevels(levels);
   const approvers = new Set(approverIds);
-  // admins can always decide (override) but are not listed as deciders unless a rule names them
   return [...all].filter(
     (id) =>
       !approvers.has(id) &&

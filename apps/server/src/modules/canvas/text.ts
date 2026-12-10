@@ -1,12 +1,9 @@
 import { CANVAS_MAX_BYTES } from '@hive/contracts';
 
-/** Pure text helpers of the channel canvas (unit tested in text.test.ts). */
-
 export function byteLength(text: string): number {
   return Buffer.byteLength(text, 'utf8');
 }
 
-/** Normalise line endings and trailing whitespace at the end of the document. */
 export function normalizeBody(body: string): string {
   const text = body.replace(/\r\n?/g, '\n');
   return text.trim() === '' ? '' : `${text.replace(/\s+$/u, '')}\n`;
@@ -28,12 +25,6 @@ const normHeading = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
-/**
- * Append `text` to the document: at the end, or at the end of the section whose heading matches
- * `section` (case and diacritics insensitive; "cafe log" matches "## Café log"). The section ends
- * before the next heading of the same or a higher level. A missing section is created at the end
- * as a `##` heading. Code fences are respected (a `#` line inside ``` is not a heading).
- */
 export function appendToSection(body: string, text: string, section?: string | null): string {
   const addition = text.replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
   if (!addition) return body;
@@ -67,13 +58,11 @@ export function appendToSection(body: string, text: string, section?: string | n
     const heading = `## ${section.trim().replace(/^#+\s*/, '')}`;
     return normalizeBody(base ? `${base}\n\n${heading}\n\n${addition}` : `${heading}\n\n${addition}`);
   }
-  // insert after the last non-empty line of the section
   let insertAt = end;
   while (insertAt > start + 1 && lines[insertAt - 1]!.trim() === '') insertAt--;
   const before = lines.slice(0, insertAt);
   const after = lines.slice(end);
   const onlyHeading = insertAt === start + 1;
-  // a list item right after another list item continues the list; otherwise a blank line separates
   const continuesList = !onlyHeading && isListItem(addition) && isListItem(lines[insertAt - 1]!);
   const out = [...before, ...(continuesList ? [] : ['']), addition];
   if (after.length) out.push('', ...after);
@@ -84,7 +73,6 @@ function isListItem(line: string): boolean {
   return /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
 }
 
-/** Short one-line summary of a change for audit / tool results: "+12 −3". */
 export function lineStats(before: string, after: string): { added: number; removed: number } {
   const a = before === '' ? [] : before.split('\n');
   const b = after === '' ? [] : after.split('\n');

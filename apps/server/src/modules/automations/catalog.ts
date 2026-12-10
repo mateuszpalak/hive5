@@ -1,14 +1,7 @@
-/**
- * Static descriptions of the trigger events shown in the automation editor, with the template
- * variables each one provides. Webhook events of installed apps come from their manifests;
- * the labels below make the known ones readable.
- */
-
 export interface EventOption {
   event: string;
   label: string;
   description?: string;
-  /** variables usable in action templates and filters ({{task.title}} …) */
   variables: string[];
 }
 
@@ -57,5 +50,4 @@ export const WEBHOOK_EVENT_LABELS: Record<string, Record<string, { label: string
   },
 };
 
-/** Always-available template variables. */
 export const COMMON_VARIABLES = ['automation.name', 'date', 'now', 'projectId', 'trigger.kind', 'trigger.event', 'task.id', 'task.number', 'actions.0.result'];

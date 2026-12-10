@@ -5,14 +5,6 @@ import type { AgentDetails, AuthTokenResponse, Channel, ChatService, RegisterDev
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-595 (D11, D67 c1): a device job from a DM / group DM carries `privateConversation`, so the
- * device runs it in the conversation's own scratch folder and removes its content when the resume
- * window ends or on "End" (`run.release`). A channel run, and any job for a device without
- * `private_retention`, keep today's job. The device side (session, scratch folder and worktree
- * removed with the window) is covered by `crates/hive5-core/tests/runner.rs`.
- */
-
 let t: TestApp;
 let base: string;
 let pluginsDir: string;
@@ -98,7 +90,6 @@ async function deviceAgent(): Promise<{ device: RegisterDeviceResponse; agent: A
   return { device, agent };
 }
 
-/** a run in conversation `channelId` (or none); the device answers it and ends the turn */
 async function deviceRun(dev: Device, agentId: string, channelId: string | null) {
   const agents = t.services.agents as unknown as { runAgent(id: string, o: unknown): Promise<{ runId: string; done: Promise<unknown> }> };
   const { runId, done } = await agents.runAgent(agentId, { prompt: 'Plan my week', actingUserId: owner.user.id, context: channelId ? { channelId } : {} });
@@ -141,7 +132,6 @@ describe('retention of private conversations on the device (PLQ-595)', () => {
     const group = channel('group_dm');
     expect((await deviceRun(dev, agent.id, group.id)).job.privateConversation).toEqual({ channelId: group.id });
 
-    // a channel the chat module no longer knows counts as private (its content goes sooner)
     const gone = crypto.randomUUID();
     expect((await deviceRun(dev, agent.id, gone)).job.privateConversation).toEqual({ channelId: gone });
 
@@ -149,7 +139,6 @@ describe('retention of private conversations on the device (PLQ-595)', () => {
     expect((await deviceRun(dev, agent.id, channel('private').id)).job.privateConversation).toBeUndefined();
     expect((await deviceRun(dev, agent.id, null)).job.privateConversation).toBeUndefined();
 
-    // "End" of a DM run reaches the device, which removes the run's content there at once
     const ended = await api<ReleaseRunResponse>('POST', `/api/agents/runs/${dmRun.runId}/release`, owner.token, {});
     expect(ended.body).toEqual({ runId: dmRun.runId, deviceNotified: true });
     await dev.next('run.release', (m) => m.runId === dmRun.runId);

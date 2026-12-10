@@ -7,8 +7,6 @@ import type { AgentDetails, AgentRunDetails, AuthTokenResponse, Device, DevicesR
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** PLQ-554 (D53): the device sandbox settings, the job field, the device's report and the run record. */
-
 let t: TestApp;
 let base: string;
 let owner: AuthTokenResponse;
@@ -131,7 +129,6 @@ describe('device sandbox (PLQ-554, D53)', () => {
     dev.send({ t: 'run.done', runId, status: 'succeeded', result: 'ok', error: null, seq: 1 });
     await waitFor(async () => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, owner.token)).body.run.status === 'succeeded');
     await dev.close();
-    // offline: no report
     const after = await waitFor(async () => {
       const d = (await api<DevicesResponse>('GET', '/api/runners/devices', owner.token)).body.devices.find((x) => x.id === reg.device.id);
       return d && !d.online ? d : null;

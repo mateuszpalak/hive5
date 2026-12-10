@@ -25,30 +25,14 @@ import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
 import type { AgentDetails, AgentsServiceImpl } from './types.ts';
 
-/**
- * Agents learn from people (see contracts/agent-learning.ts):
- *
- *  - 👍 / 👎 on an agent reply is PRIVATE: only the rater sees what they clicked, the agent's
- *    owner and admins see totals and comments (stats), the channel never shows a 👎 count.
- *  - a 👎 with reasons or a comment writes a lesson to the agent's memory through the knowledge
- *    service (PR #20 visibility rules): from the agent's owner → `team` (every run uses it at once);
- *    from anyone else → an owner-only memory tagged `sugestia` that NO run uses (see
- *    `isPendingSuggestion`) until the owner accepts it with "Share with the team" (or deletes it).
- *    The rater's own memory is not used: a lesson is about the agent, and the owner keeps control.
- *  - the agent proposes new instructions for itself (`propose_instructions_change`); the owner or
- *    an admin accepts the diff (optionally edited) or rejects it (the reason becomes a lesson).
- */
-
 type Row = Record<string, unknown>;
 
 export { isPendingSuggestion };
 
-/** tells the agent's owner that a lesson suggested by `giverId` waits for them */
 export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id' | 'name'>, giverId: Id) {
   return async (ownerId: Id, content: string): Promise<void> => {
     if (ownerId === giverId) return;
     const giver = await ctx.identity.getUser(giverId).catch(() => null);
-    // PLQ-485 (D42): in the owner's language
     const locale = await ctx.identity.localeOf(ownerId);
     await ctx.bus.emit(
       'notification',
@@ -67,11 +51,6 @@ export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id
   };
 }
 
-/**
- * Whose "Simple / Technical" applies to a run: the person who triggered it (chat, manual run,
- * task, their workflow or schedule: the acting user, or the real actor of the provenance). A
- * webhook or an event has no person behind it, so the agent keeps its own style.
- */
 export function replyStylePerson(provenance: RunProvenance | null | undefined, actingUserId: Id): Id | null {
   if (!provenance) return actingUserId;
   if (provenance.kind === 'webhook' || provenance.kind === 'event') return null;
@@ -81,7 +60,6 @@ export function replyStylePerson(provenance: RunProvenance | null | undefined, a
 export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsServiceImpl, 'updateAgent'> }) {
   const { db } = ctx;
 
-  /** owner + admins of the agent's org (who see feedback stats and decide proposals) */
   async function managers(agent: AgentDetails): Promise<Id[]> {
     const members = await ctx.identity.listMembers(agent.orgId).catch(() => []);
     const ids = members.filter((m) => roleAtLeast(m.role, 'admin')).map((m) => m.userId);
@@ -97,7 +75,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     return u ? u.name || u.email : null;
   }
 
-  /** the agent message the person rates: readable by them, finished, from an agent of their org */
   async function ratedMessage(userId: Id, messageId: Id) {
     const chat = ctx.services.optional('chat');
     if (!chat) throw notFound(sm('chatUnavailable'));
@@ -113,10 +90,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     return { message, agent, runId };
   }
 
-  /**
-   * Take back the lesson of a previous 👎: the owner's own lessons and suggestions still waiting
-   * for the owner. A suggestion the owner already accepted is the owner's now; it stays.
-   */
   async function withdrawLesson(agent: AgentDetails, userId: Id, memoryId: Id | null): Promise<void> {
     const knowledge = ctx.services.optional('knowledge');
     if (!memoryId || !knowledge) return;
@@ -144,7 +117,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       let memoryId: Id | null = null;
       let lesson: AgentFeedbackResult['lesson'] = null;
       if (text) {
-        // one lesson mechanism for every source (lessons.ts): owner → shared, others → suggestion
         const saved = await saveLesson(ctx.services.optional('knowledge'), { agent, giverId: userId, content: text, tags: ['ocena'], notifyOwner: lessonNotifier(ctx, agent, userId) }).catch(
           (err: unknown) => {
             ctx.log.warn({ err, agentId: agent.id }, 'lesson not stored');
@@ -172,7 +144,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       await emitFeedback(agent, messageId, userId);
     },
 
-    /** the person's own ratings in a channel (to show which thumb they clicked) */
     async mine(userId: Id, channelId: Id): Promise<Record<Id, 'up' | 'down'>> {
       const rows = await db<{ messageId: Id; rating: 'up' | 'down' }[]>`SELECT message_id, rating FROM agent_feedback WHERE user_id = ${userId} AND channel_id = ${channelId}`;
       return Object.fromEntries(rows.map((r) => [r.messageId, r.rating]));
@@ -251,7 +222,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       if (proposed.trim() === agent.instructions.trim()) throw badRequest(sm('proposalDoesNotChangeInstructions'));
       const rationale = input.rationale.trim().slice(0, 4000);
       const id = await db.begin(async (tx) => {
-        // one open proposal per agent: a newer one replaces the older
         await tx`UPDATE agent_instruction_proposals SET status = 'superseded', decided_at = now() WHERE agent_id = ${agent.id} AND status = 'pending'`;
         const [row] = await tx<{ id: Id }[]>`
           INSERT INTO agent_instruction_proposals (org_id, agent_id, run_id, proposed_by, base_instructions, proposed_instructions, rationale)
@@ -310,7 +280,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
 
       if (body.decision === 'accept') {
         const text = (body.instructions ?? p.proposedInstructions).replace(/\r\n/g, '\n');
-        // claim the proposal first: two people accepting at once must not both apply
         const [claimed] = await db<{ id: Id }[]>`
           UPDATE agent_instruction_proposals SET status = 'accepted', decided_by = ${userId}, decided_at = now(), applied_instructions = ${text}
           WHERE id = ${p.id} AND status = 'pending' RETURNING id`;
@@ -335,7 +304,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
           WHERE id = ${p.id} AND status = 'pending' RETURNING id`;
         if (!claimed) throw conflict(sm('proposalAlreadyDecided'));
         if (reason) {
-          // same rule as every lesson (lessons.ts): the owner's reason is shared, an admin's waits for the owner
           await saveLesson(ctx.services.optional('knowledge'), {
             agent,
             giverId: userId,
@@ -356,7 +324,6 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       return (await getProposal(p.id))!;
     },
 
-    /** Dashboard / Inbox: pending proposals of the viewer's agents (owner = ownerId ?? authorId) */
     async decisionsFor(orgId: Id, userId: Id, locale: ServerLocale = 'en'): Promise<DashboardDecision[]> {
       const rows = await db<{ id: Id; agentId: Id; agentName: string; rationale: string; createdAt: string }[]>`
         SELECT p.id, p.agent_id, a.name AS agent_name, p.rationale, p.created_at

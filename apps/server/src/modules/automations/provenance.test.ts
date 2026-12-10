@@ -8,8 +8,6 @@ import { automationsInternals } from './index.ts';
 import { actionProvenance, automationRunProvenance } from './provenance.ts';
 import type { AutomationDef, AutomationRunRecord } from './types.ts';
 
-/** PLAN §15.1 p.3b (run provenance, least privilege) and p.12 (CI status for gates). */
-
 const OWNER = randomUUID();
 const ADMIN = randomUUID();
 
@@ -25,7 +23,6 @@ describe('automation run provenance', () => {
     expect(automationRunProvenance(automation, { triggerKind: 'poll', triggerEvent: 'pull_request.opened', source: 'github' }).kind).toBe('webhook');
     expect(automationRunProvenance(automation, { triggerKind: 'event', triggerEvent: 'task.created' })).toEqual({ kind: 'event', sourceId: 'task.created', onBehalfOfOwner: false });
     expect(automationRunProvenance(automation, { triggerKind: 'manual', triggerEvent: null, actingUserId: OWNER }).onBehalfOfOwner).toBe(true);
-    // an admin running someone else's automation is a third person
     expect(automationRunProvenance(automation, { triggerKind: 'manual', triggerEvent: null, actingUserId: ADMIN })).toEqual({
       kind: 'user',
       actorId: ADMIN,
@@ -176,7 +173,6 @@ describe('provenance of automation runs (integration)', () => {
     const orgs = (await t.app.inject({ method: 'GET', url: '/api/orgs', headers: t.bearer(owner.token) })).json() as { orgs: { id: string }[] };
     orgId = orgs.orgs[0]!.id;
     await t.app.inject({ method: 'PATCH', url: `/api/orgs/${orgId}/members/${admin.id}`, headers: t.bearer(owner.token), payload: { role: 'admin' } });
-    // PLQ-574 (D60): the owner's sandboxed device with the network restriction
     ownerDevice = runners.add(owner.id, orgId).id;
     t.services.provide('runners', runners.service());
   });
@@ -218,7 +214,6 @@ describe('provenance of automation runs (integration)', () => {
     const run = await lastRun(automation.id);
     expect(run.provenance).toEqual({ kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false });
     const call = agentCalls.at(-1)!;
-    // PLQ-574: no longer forced to the server: the owner's device from "Where to run" (any of theirs)
     expect(call.runnerTarget).toBe(`device:${ownerDevice}`);
     expect(call.context?.provenance).toEqual({ kind: 'webhook', sourceId: `automation:${automation.id}`, onBehalfOfOwner: false });
     expect(workflowStarts.at(-1)!.provenance).toEqual({ kind: 'webhook', sourceId: `automation:${automation.id}`, onBehalfOfOwner: false });
@@ -230,13 +225,11 @@ describe('provenance of automation runs (integration)', () => {
     expect(mine.statusCode, mine.body).toBeLessThan(300);
     let run = await lastRun(automation.id);
     expect(run.provenance).toMatchObject({ kind: 'user', actorId: owner.id, onBehalfOfOwner: true });
-    // D65: the action's runner is ignored; no choice = the owner's preferred device
     expect(agentCalls.at(-1)!.runnerTarget).toBeUndefined();
     const theirs = await t.app.inject({ method: 'POST', url: `/api/automations/${automation.id}/run`, headers: t.bearer(admin.token), payload: {} });
     expect(theirs.statusCode, theirs.body).toBeLessThan(300);
     run = await lastRun(automation.id);
     expect(run.provenance).toMatchObject({ kind: 'user', actorId: admin.id, onBehalfOfOwner: false });
-    // without the owner's authority it is unattended for the owner: their device, sandboxed (D60, b1)
     expect(agentCalls.at(-1)!.runnerTarget).toBe(`device:${ownerDevice}`);
   });
 });

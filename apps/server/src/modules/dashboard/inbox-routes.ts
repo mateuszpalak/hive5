@@ -30,21 +30,6 @@ import { dashboardUsage, type DashboardUsageResponse } from './usage.ts';
 import { viewerLocale } from './locale.ts';
 import { messageBody } from './text.ts';
 
-/**
- * Inbox (PLAN §15.1 p.9, preview feature `inbox`) + the "Reminders" and "Agent cost"
- * dashboard widgets. All routes live under /api/dashboard:
- *
- *   GET  /inbox?filter=&projectId=&before=&limit=     items + unread counts per filter
- *   GET  /inbox/count?projectId=                      the Inbox tab's counter (unread or needs action)
- *   POST /inbox/state        { items: [{ id, conversationId }], read?, done?, snoozedUntil? }
- *   POST /inbox/read-all     { filter, projectId? }
- *   GET  /inbox/conversation?channelId=&threadId=     messages for the details panel
- *   GET  /inbox/drafts?channelId=&threadId=           PUT /inbox/drafts { channelId, threadId, body }
- *   POST /inbox/reminders/:id/snooze { remindAt }     POST /inbox/reminders/:id/done
- *   GET  /reminders                                   widget: due + upcoming (not behind the flag)
- *   GET  /usage?tzOffset=                             widget: cost today / 7 days per agent
- */
-
 export interface ConversationMessage {
   id: Id;
   threadId: Id | null;
@@ -59,7 +44,6 @@ export interface ConversationResponse {
   threadId: Id | null;
   canWrite: boolean;
   messages: ConversationMessage[];
-  /** saved inbox draft of this conversation */
   draft: string;
 }
 
@@ -72,7 +56,6 @@ export interface RemindersWidgetResponse {
 const uuid = z.string().uuid();
 const MENTION_MARKUP_RE = /@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi;
 const MAX_STATE_ITEMS = 200;
-/** registered contributors that replace a built-in source (the chat module's own reminders) */
 const BUILTIN_ALIASES: Record<string, string[]> = { reminders: ['chat.reminders'] };
 const PRUNE_MS = 24 * 3600_000;
 
@@ -115,13 +98,11 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     remindersSource(ctx.db, () => remindersService(ctx), repo),
   ];
 
-  /** a built-in source is replaced by a registered contributor with the same id (or an alias) */
   function sources(): InboxContributor[] {
     const replaced = (id: string) => registered.has(id) || (BUILTIN_ALIASES[id] ?? []).some((a) => registered.has(a));
     return [...builtins.filter((b) => !replaced(b.id)), ...registered.values()];
   }
 
-  /** every visible item of the person (state applied), plus failed source ids */
   async function collect(q: Omit<InboxQuery, 'filter' | 'before' | 'limit'>): Promise<{ items: InboxItem[]; unavailable: string[] }> {
     const query: InboxQuery = { ...q, filter: 'all', before: null, limit: 500 };
     const results = await Promise.all(
@@ -156,7 +137,6 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
         userId: user.id,
       }))
     ) {
-      // the org flag wins over the person's toggle: tell the two cases apart
       const orgOn = await features.isOrgEnabled(PREVIEW_FEATURE_IDS.inbox, org.id).catch(() => true);
       throw notFound(orgOn ? sm('inboxTurnedOff') : sm('inboxTurnedOffByAdmin'));
     }
@@ -233,7 +213,6 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     await repo.patch(who.orgId, who.userId, body.items, {
       ...(body.read !== undefined ? { read: body.read } : {}),
       ...(body.done !== undefined ? { done: body.done } : {}),
-      // snoozing makes the item unread again when it comes back
       ...(body.snoozedUntil !== undefined
         ? {
             snoozedUntil: body.snoozedUntil,
@@ -358,7 +337,6 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
         };
     if (!svc) await repo.mirrorReminder(reminder);
     const conversationId = inboxConversationId.reminder(id);
-    // also hide it in the inbox until then (it comes back as unread)
     await repo.patch(org.id, user.id, [{ id: conversationId, conversationId }], { snoozedUntil: remindAt, read: false, done: false });
     changed(user.id, conversationId);
     return { reminder, propagated: !!svc };
@@ -403,7 +381,6 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     };
   });
 
-  // mirror of reminder events (fallback when no reminders service is provided)
   ctx.bus.on('reminder.changed', (p) => repo.mirrorReminder(p.reminder, p.change === 'deleted'));
   ctx.bus.on('reminder.fired', (p) => repo.mirrorReminder(p.reminder));
 

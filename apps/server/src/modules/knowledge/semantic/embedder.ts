@@ -1,19 +1,10 @@
 import { Worker } from 'node:worker_threads';
 import { EMBEDDING_DIMENSIONS, embeddingInput } from '@hive/contracts';
 
-/**
- * A model that turns texts into L2-normalized vectors. Texts arrive already prefixed
- * (`query: …` / `passage: …`, see embeddingInput); the backend does not care about e5 details.
- */
 export interface EmbeddingBackend {
   readonly model: string;
   readonly dimensions: number;
-  /**
-   * Similarity below which a semantic hit is considered noise when the caller gives no
-   * `minScore` (model specific: e5 puts unrelated texts around 0.75–0.8).
-   */
   readonly defaultMinSimilarity: number;
-  /** load the model (idempotent); rejects when it cannot be loaded */
   load(): Promise<void>;
   embed(texts: string[]): Promise<Float32Array[]>;
   close(): Promise<void>;
@@ -21,15 +12,10 @@ export interface EmbeddingBackend {
 
 export type EmbeddingBackendFactory = () => EmbeddingBackend;
 
-/** The model is gone (worker crashed, not loaded, closed): every next call would fail too. */
 export class ModelUnavailableError extends Error {
   override name = 'ModelUnavailableError';
 }
 
-/**
- * multilingual-e5-small puts almost any two texts above ~0.7 cosine similarity; related ones
- * score ~0.78–0.9 (cross-lingual matches at the lower end). Below this a hit is noise.
- */
 export const E5_MIN_SIMILARITY = 0.76;
 
 export interface WorkerBackendOptions {
@@ -37,22 +23,17 @@ export interface WorkerBackendOptions {
   cacheDir: string;
   dtype: string;
   allowRemote: boolean;
-  /** ONNX threads for inference (default 2; leave the other cores to the server); 0 = all cores */
   threads?: number;
   dimensions?: number;
   defaultMinSimilarity?: number;
-  /** load timeout (includes the first download) */
   loadTimeoutMs?: number;
-  /** timeout of one embed call */
   embedTimeoutMs?: number;
-  /** close(): how long to wait for a model that is still loading */
   closeTimeoutMs?: number;
 }
 
 type WorkerReply =
   { type: 'ready'; dimensions: number } | { type: 'load-error'; message: string } | { type: 'result'; id: number; dims: number[]; data: Float32Array } | { type: 'error'; id: number; message: string };
 
-/** Runs the model in a worker thread (embed-worker.ts). The worker is respawned after a crash. */
 export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBackend {
   const dimensions = opts.dimensions ?? EMBEDDING_DIMENSIONS;
   let worker: Worker | null = null;
@@ -166,8 +147,6 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
       });
     },
     async close() {
-      // terminating the worker while ONNX Runtime creates its session or runs inference aborts
-      // the whole process (native exception): let running work finish first (bounded)
       const deadline = Date.now() + (opts.closeTimeoutMs ?? 60_000);
       while ((loading && !loaded) || pending.size > 0) {
         if (Date.now() > deadline) break;
@@ -182,11 +161,8 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
 export type EmbedderState = 'idle' | 'loading' | 'ready' | 'error' | 'closed';
 
 export interface EmbedderOptions {
-  /** chunks per backend call for background indexing (queries are always alone, ahead of the queue) */
   batchSize?: number;
-  /** cached query vectors (search-as-you-type repeats the same prefixes) */
   queryCacheSize?: number;
-  /** first retry after a failed load; doubles up to maxRetryMs */
   retryMs?: number;
   maxRetryMs?: number;
   now?: () => number;
@@ -199,12 +175,6 @@ interface Job {
   reject: (e: Error) => void;
 }
 
-/**
- * Front of an EmbeddingBackend used by the knowledge module:
- * - loads the model lazily, remembers the last error and retries with exponential backoff,
- * - one backend call at a time; queries jump ahead of background indexing batches,
- * - `embedQuery` never waits for a model that is not ready (search falls back to full-text).
- */
 export class Embedder {
   readonly backend: EmbeddingBackend;
   private stateValue: EmbedderState = 'idle';
@@ -247,12 +217,10 @@ export class Embedder {
   get defaultMinSimilarity(): number {
     return this.backend.defaultMinSimilarity;
   }
-  /** texts waiting in the queue (not counting the batch being computed) */
   get pending(): number {
     return this.queue.reduce((n, j) => n + j.texts.length, 0);
   }
 
-  /** Load the model unless loaded, loading, or waiting for the next retry. Resolves to readiness. */
   ensureLoaded(force = false): Promise<boolean> {
     if (this.stateValue === 'ready') return Promise.resolve(true);
     if (this.stateValue === 'closed') return Promise.resolve(false);
@@ -286,10 +254,6 @@ export class Embedder {
     this.retryDelay = Math.min(this.opts.maxRetryMs, this.retryDelay * 2);
   }
 
-  /**
-   * Vector of a search query, or null when the model is not ready (it starts loading in the
-   * background) or does not answer within `timeoutMs`.
-   */
   async embedQuery(text: string, timeoutMs = 5_000): Promise<Float32Array | null> {
     const input = embeddingInput('query', text);
     const hit = this.cache.get(input);
@@ -322,7 +286,6 @@ export class Embedder {
     }
   }
 
-  /** Vectors of passages (background indexing). Waits for the model; rejects when it cannot load. */
   async embedPassages(texts: string[]): Promise<Float32Array[]> {
     if (texts.length === 0) return [];
     if (!(await this.ensureLoaded())) throw new Error(this.lastErrorValue ?? 'Model unavailable');
@@ -338,7 +301,6 @@ export class Embedder {
     if (this.stateValue === 'closed') return Promise.reject(new ModelUnavailableError('The model was closed'));
     return new Promise((resolve, reject) => {
       const job: Job = { texts, priority, resolve, reject };
-      // queries (0) go before every waiting indexing batch (1), FIFO within a priority
       const at = priority === 0 ? this.queue.findIndex((j) => j.priority > 0) : -1;
       if (at >= 0) this.queue.splice(at, 0, job);
       else this.queue.push(job);
@@ -358,7 +320,6 @@ export class Embedder {
         } catch (err) {
           const e = err instanceof Error ? err : new Error(String(err));
           job.reject(e);
-          // a crashed/unloaded model makes every next call fail too: reload with backoff
           if (e instanceof ModelUnavailableError && this.stateValue !== 'closed') this.markFailed(e);
         }
       }
@@ -374,7 +335,6 @@ export class Embedder {
   }
 }
 
-/** pgvector text literal of a vector */
 export function toSqlVector(vec: ArrayLike<number>): string {
   let s = '[';
   for (let i = 0; i < vec.length; i++) {

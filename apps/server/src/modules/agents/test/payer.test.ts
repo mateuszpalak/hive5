@@ -17,8 +17,6 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** PLQ-414 "shared agent, the caller pays": who pays for a run, and no silent fallback. */
-
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 
@@ -34,7 +32,6 @@ describe('payer rules (pure)', () => {
   });
 
   it('recognises a payer without account or limit', () => {
-    // Polish errors stored by older server versions still count
     expect(payerBlockReason('Wyczerpano limit użycia konta Claude. Poczekaj na reset limitu.')).toBe('limit');
     expect(payerBlockReason('Your limit for Claude is used up (5 hours, resets 12:00).')).toBe('limit');
     expect(payerBlockReason('The person starting the agent has no connected Claude account; connect it in Settings → AI accounts.')).toBe('no_account');
@@ -47,7 +44,7 @@ describe('payer rules (pure)', () => {
     const w = (id: string, usedPercent: number | null, resetsAt: string | null) => ({ windows: [{ id, label: id, usedPercent, resetsAt }] });
     expect(exhaustedLimitWindow(w('five_hour', 100, '2026-11-27T13:00:00Z'), now)).toMatchObject({ id: 'five_hour' });
     expect(exhaustedLimitWindow(w('seven_day', 100, '2026-11-30T00:00:00Z'), now)).toMatchObject({ id: 'seven_day' });
-    expect(exhaustedLimitWindow(w('five_hour', 100, '2026-11-27T11:00:00Z'), now)).toBeNull(); // already reset
+    expect(exhaustedLimitWindow(w('five_hour', 100, '2026-11-27T11:00:00Z'), now)).toBeNull();
     expect(exhaustedLimitWindow(w('five_hour', 99, '2026-11-27T13:00:00Z'), now)).toBeNull();
     expect(exhaustedLimitWindow(w('five_hour', 100, null), now)).toBeNull();
     expect(exhaustedLimitWindow(w('seven_day_opus', 100, '2026-11-30T00:00:00Z'), now)).toBeNull();
@@ -66,7 +63,6 @@ let agentId: Id;
 const channels = new Map<string, Channel & { members: string[] }>();
 const messages = new Map<string, Message>();
 const posted: { channelId: string; threadId: string | null; conversationId: string | null; body: string; metadata: Record<string, unknown> }[] = [];
-/** DM tabs that exist (PLQ-407); posting into another one fails like the chat module does */
 const tabs = new Set<string>();
 
 const fakeChat = {
@@ -106,7 +102,6 @@ function channel(kind: Channel['kind'], members: string[]): Channel & { members:
 type Handle = { runId: string; done: Promise<{ status: string; result: string | null; error: string | null }> };
 const agents = () => t.services.agents as unknown as { runAgent(id: string, o: unknown): Promise<Handle> };
 
-/** a chat turn the way the chat module starts it: acting user = the message author */
 async function chatTurn(ch: Channel, authorId: string, body: string, threadId: string | null = null, conversationId: string | null = null): Promise<Handle> {
   const m = {
     id: crypto.randomUUID(),
@@ -195,19 +190,16 @@ describe('shared agent, the caller pays (server)', () => {
     const run = await runOf(byBartek.runId);
     expect(run.executorUserId ?? null).toBeNull();
     expect(run.payer).toEqual({ userId: bartek.user.id, name: 'Bartek', rule: 'caller' });
-    // a reply in the thread by Ala → Ala pays, not the person who started the thread
     const reply = await chatTurn(ch, ala.user.id, 'usage', crypto.randomUUID());
     await reply.done;
     expect((await runOf(reply.runId)).payer).toMatchObject({ userId: ala.user.id, rule: 'caller' });
 
-    // per-turn usage is recorded on the payer; the agent's owner (admin here) sees it per person
     await t.bus.idle();
     const usage = (await api<UsageReport & { perRun: { runId: string; payer: { userId: string; name: string | null } }[] }>('GET', `/api/agents/${agentId}/usage?days=1`, ala.token)).body;
     const people = Object.fromEntries(usage.perUser.map((u) => [u.name, u.totals.turns]));
     expect(people['Bartek']).toBeGreaterThan(0);
     expect(people['Ala']).toBeGreaterThan(0);
     expect(usage.perRun.find((r) => r.runId === byBartek.runId)?.payer).toMatchObject({ userId: bartek.user.id, name: 'Bartek' });
-    // Bartek's own usage view counts only his turns
     const mine = (await api<UsageReport>('GET', '/api/agents/usage?days=1', bartek.token)).body;
     expect(mine.perUser.map((u) => u.userId)).toEqual([bartek.user.id]);
   });
@@ -224,16 +216,13 @@ describe('shared agent, the caller pays (server)', () => {
     expect(done.status).toBe('failed');
     expect(payerBlockReason(done.error)).toBe('limit');
     expect(done.error).toContain('Hand off');
-    // nothing ran: on nobody's account
     expect(fakeState().sessions).toHaveLength(0);
     const run = await runOf(blocked.runId);
     expect(run.payer).toMatchObject({ userId: bartek.user.id, rule: 'caller' });
 
-    // others in the same channel are not affected: each caller pays with their own limit
     const byCezary = await chatTurn(ch, cezary.user.id, 'hey');
     expect((await byCezary.done).status).toBe('succeeded');
 
-    // Bartek hands the failed turn to Ala ("Hand off…"), she accepts → runs on her account
     await api('PUT', '/api/team/settings', ala.token, { acceptsRequests: true });
     const req = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, source: { kind: 'run', id: blocked.runId } });
     expect(req.status).toBe(201);
@@ -243,7 +232,6 @@ describe('shared agent, the caller pays (server)', () => {
     expect(accepted.body.handoff.status).toBe('running');
     const handedRun = await runOf(accepted.body.handoff.runId!, bartek.token);
     expect(handedRun).toMatchObject({ actingUserId: bartek.user.id, executorUserId: ala.user.id, payer: { userId: ala.user.id, name: 'Ala', rule: 'handoff' } });
-    // the answer goes back to the same thread, marked with whose limit paid
     const answer = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === req.body.handoff.id));
     expect(answer).toMatchObject({ channelId: ch.id, threadId: run.context.threadId, metadata: { payerId: ala.user.id, executorId: ala.user.id } });
   });
@@ -263,7 +251,6 @@ describe('shared agent, the caller pays (server)', () => {
     await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(100));
     const h = await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id, runnerTarget: `device:${reg.body.device.id}` });
     const done = await h.done;
-    // blocked at once, not left waiting for the device, not moved to the server
     expect(done.status).toBe('failed');
     expect(payerBlockReason(done.error)).toBe('limit');
     expect(fakeState().sessions).toHaveLength(0);
@@ -283,7 +270,6 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
     const blocked = await chatTurn(dm, bartek.user.id, 'Do a review', null, tab);
     expect(payerBlockReason((await blocked.done).error)).toBe('limit');
 
-    // the payer-blocked turn ("Hand off…" on the message) → back into the same tab
     const req = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, source: { kind: 'run', id: blocked.runId } });
     expect(req.status).toBe(201);
     expect(req.body.handoff.source).toMatchObject({ kind: 'chat', channelId: dm.id, conversationId: tab, link: `/chat/${dm.id}?c=${tab}` });
@@ -292,7 +278,6 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
     const answer = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === req.body.handoff.id));
     expect(answer).toMatchObject({ channelId: dm.id, conversationId: tab });
 
-    // the conversation menu of a DM tab ("Hand off…"): the tab travels with the request
     const gone = crypto.randomUUID();
     const fromMenu = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, {
       executorId: ala.user.id,
@@ -303,7 +288,6 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
     expect(fromMenu.status).toBe(201);
     expect(fromMenu.body.handoff.source).toMatchObject({ conversationId: gone });
     await api('POST', `/api/team/handoffs/${fromMenu.body.handoff.id}/decide`, ala.token, { decision: 'accept', runnerTarget: 'server' });
-    // that tab does not exist (any more): the answer is not lost, it goes to the main tab
     const fallback = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === fromMenu.body.handoff.id));
     expect(fallback).toMatchObject({ channelId: dm.id, conversationId: null });
   });
@@ -315,12 +299,9 @@ describe('admins and private conversations (PLQ-414)', () => {
     const inDm = await chatTurn(dm, bartek.user.id, 'usage');
     expect((await inDm.done).status).toBe('succeeded');
     await t.bus.idle();
-    // Ala is the org owner (admin): no prompt / transcript / activity of Bartek's DM (PLQ-607:
-    // she sees that it ran, its status and usage, as `privateView: 'usage'`)
     const asAdmin = await api<{ run: AgentRunDetails; events: unknown[]; approvals: unknown[] }>('GET', `/api/agents/runs/${inDm.runId}`, ala.token);
     expect(asAdmin.status).toBe(200);
     expect(asAdmin.body.run).toMatchObject({ privateView: 'usage', prompt: '', result: null, cwd: null, status: 'succeeded' });
-    // where the run belongs stays, what it was about (title, transcript, attachments) does not
     expect(asAdmin.body.run.context['channelId']).toBe(dm.id);
     expect(Object.keys(asAdmin.body.run.context).filter((k) => !['channelId', 'threadId', 'trigger', 'provenance', 'projectId', 'taskId'].includes(k))).toEqual([]);
     expect(asAdmin.body.events).toEqual([]);
@@ -328,7 +309,6 @@ describe('admins and private conversations (PLQ-414)', () => {
     expect((await api('GET', `/api/agents/runs/${inDm.runId}/activity`, ala.token)).status).toBe(404);
     const listed = (await api<{ runs: AgentRunDetails[] }>('GET', `/api/agents/${agentId}/runs`, ala.token)).body.runs.find((r) => r.id === inDm.runId);
     expect(listed).toMatchObject({ privateView: 'usage', prompt: '', result: null });
-    // …but usage and cost stay visible to her
     const usage = await api<{ totals: { turns: number } }>('GET', `/api/agents/runs/${inDm.runId}/usage`, ala.token);
     expect(usage.status).toBe(200);
     expect(usage.body.totals.turns).toBeGreaterThan(0);
@@ -336,12 +316,10 @@ describe('admins and private conversations (PLQ-414)', () => {
       .body;
     expect(report.perRun.find((r) => r.runId === inDm.runId)).toMatchObject({ prompt: '', private: true, payer: { userId: bartek.user.id } });
     expect(report.perUser.some((u) => u.userId === bartek.user.id)).toBe(true);
-    // Bartek himself sees everything; another member nothing
     expect((await api('GET', `/api/agents/runs/${inDm.runId}`, bartek.token)).status).toBe(200);
     expect((await api('GET', `/api/agents/runs/${inDm.runId}`, cezary.token)).status).toBe(404);
     expect((await api('GET', `/api/agents/runs/${inDm.runId}/usage`, cezary.token)).status).toBe(404);
 
-    // PLQ-607 (D66): channel runs the same: an admin sees status and usage, not content
     const priv = channel('private', [bartek.user.id]);
     const inChannel = await chatTurn(priv, bartek.user.id, 'hey');
     await inChannel.done;
@@ -363,19 +341,15 @@ describe('admins and private conversations (PLQ-414)', () => {
     const mine = await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, bartek.token);
     expect(mine.status).toBe(200);
     const dmSummary = mine.body.summaries.find((s) => s.runId === inDm.runId)!;
-    // Read ×2, Edit, npm test, guard: the final reply is not a step
     expect(dmSummary).toMatchObject({ status: 'succeeded', steps: 5, errors: 2, current: null, single: null });
     expect(dmSummary.tools.map((x) => [x.key, x.count])).toEqual([
       ['files', 3],
       ['tests', 1],
     ]);
     expect(mine.body.summaries.find((s) => s.runId === inChannel.runId)).toMatchObject({ steps: 0, tools: [] });
-    // a reader of the public channel sees that the agent worked (and for how long), not its steps;
-    // the DM's run does not exist for them
     const reader = (await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, cezary.token)).body.summaries;
     expect(reader.map((s) => s.runId)).toEqual([inChannel.runId]);
     expect(reader[0]).toMatchObject({ private: true, steps: 0, errors: 0, tools: [], current: null, single: null, status: 'succeeded' });
-    // the admin sees the status of both (d1), the steps of neither
     const admin = (await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, ala.token)).body.summaries;
     expect(admin.map((s) => s.runId).sort()).toEqual([inDm.runId, inChannel.runId].sort());
     expect(admin.every((s) => s.private === true && s.steps === 0 && s.tools.length === 0)).toBe(true);

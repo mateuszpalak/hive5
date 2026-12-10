@@ -27,39 +27,22 @@ import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git
 import type { AgentRunDetails } from './types.ts';
 import type { WorkspaceInfo } from './workspace.ts';
 
-/**
- * PLQ-429 result reviews (see `packages/contracts/src/result-review.ts`).
- *
- * The run manager calls `beginRun` once the task worktree of a server run is ready (snapshot
- * before the turn, kept in `agent_runs.start_commit`), `beginDeviceRun` when a device reports the
- * snapshot it took before a device run (PLQ-572: the worktree and every git operation stay on the
- * device, `ReviewGit` reaches them there), and `completeRun` when the run ends: a turn
- * that changed the worktree adds the next version to the worktree's open review (or opens one with
- * the start snapshot as its base). People accept the latest version, ask for a revision (the
- * agent's next turn in the same session, paid by the person who asks, PLQ-414) or, after
- * acceptance, commit it to the task branch (and push it for a pull request).
- */
-
 export interface ReviseRequest {
   agentId: Id;
   actingUserId: Id;
   prompt: string;
   context: AgentRunContext;
   idempotencyKey: string;
-  /** PLQ-561 PR 4: a revision of a decide-and-report run joins its flow (checked by the run manager) */
   longFlow?: LongFlowRequest;
-  /** PLQ-617: a continuation of a "Wait for me" run waits for the person too */
   waitForMe?: boolean;
 }
 
-/** who decides: `client: 'api'` (personal API tokens: scripts, MCP, agents) may read but never decide */
 export interface ReviewActor {
   id: Id;
   name: string;
   client: 'web' | 'desktop' | 'mobile' | 'api';
 }
 
-/** The context entry a "Revise" run carries (its version answers this feedback). */
 export interface RunReviewContext {
   reviewId: Id;
   version: number;
@@ -124,10 +107,8 @@ export function reviewContextOf(context: AgentRunContext | null | undefined): Ru
   return { reviewId, version, feedback };
 }
 
-/** a line comment as it goes into a prompt (PLQ-431) */
 export type PromptComment = Pick<DiffComment, 'path' | 'side' | 'start' | 'end' | 'quote' | 'body' | 'version' | 'outdated'>;
 
-/** The prompt of a "Revise" turn: the person's words and line comments, framed as a revision of version N. */
 export function revisionPrompt(input: { version: number; feedback: string; by: string; comments?: readonly PromptComment[] }): string {
   return [
     `A revision of version v${input.version} of your result (review of the changes in the repository) from: ${input.by}.`,
@@ -138,13 +119,11 @@ export function revisionPrompt(input: { version: number; feedback: string; by: s
   ].join('\n');
 }
 
-/** What a version records as the feedback it answers: the text and where the line comments were. */
 export function feedbackSummary(feedback: string, comments: readonly Pick<DiffComment, 'path' | 'start' | 'end'>[]): string {
   const where = comments.length ? `Line comments: ${comments.map(commentLocation).join(', ')}` : '';
   return [feedback.trim(), where].filter(Boolean).join('\n\n');
 }
 
-/** `https://github.com/<owner>/<repo>/pull/new/<branch>` for a GitHub origin, else null. */
 export function pullRequestUrl(origin: string | null, branch: string): string | null {
   const m = origin ? /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(origin) : null;
   return m ? `https://github.com/${m[1]}/pull/new/${branch.split('/').map(encodeURIComponent).join('/')}` : null;
@@ -167,7 +146,6 @@ export class ResultReviews {
     this.#access = createRunAccess(ctx);
   }
 
-  /** set by the module: starts the "Revise" run through the run manager */
   setRunStarter(start: (request: ReviseRequest) => Promise<{ runId: Id }>): void {
     this.#startRun = start;
   }
@@ -183,10 +161,8 @@ export class ResultReviews {
     }
   }
 
-  /** Snapshot of a task worktree before the agent's turn (other workspaces have no review). */
   async beginRun(runId: Id, workspace: WorkspaceInfo): Promise<void> {
     if (workspace.kind !== 'worktree' || !this.#git.isRepository(workspace.cwd)) return;
-    // a run continued after a pause keeps the snapshot from before its first turn
     const [run] = await this.#ctx.db<{ startCommit: string | null }[]>`SELECT start_commit FROM agent_runs WHERE id = ${runId}`;
     if (run?.startCommit) return;
     try {
@@ -198,11 +174,6 @@ export class ResultReviews {
     }
   }
 
-  /**
-   * PLQ-572 (D60 i1): the device took the snapshot before a device run (`run.snapshot`): the run's
-   * worktree becomes `device:<deviceId>:<path>` and the snapshot its start commit. A run continued
-   * after a pause keeps its first snapshot. Only the run's own device can report it.
-   */
   async beginDeviceRun(runId: Id, snapshot: Omit<RunSnapshot, 't' | 'runId'>): Promise<void> {
     const [run] = await this.#ctx.db<{ runner: string; startCommit: string | null }[]>`SELECT runner, start_commit FROM agent_runs WHERE id = ${runId}`;
     if (!run?.runner.startsWith('device:') || run.startCommit) return;
@@ -210,7 +181,6 @@ export class ResultReviews {
     await this.#ctx.db`UPDATE agent_runs SET cwd = ${workspace}, branch = ${snapshot.branch ?? null}, start_commit = ${snapshot.commit} WHERE id = ${runId} AND start_commit IS NULL`;
   }
 
-  /** After the run: a new version when the turn changed the worktree. */
   async completeRun(runId: Id): Promise<void> {
     const [row] = await this.#ctx.db<{ startCommit: string | null; cwd: string | null }[]>`SELECT start_commit, cwd FROM agent_runs WHERE id = ${runId}`;
     const startCommit = row?.startCommit ?? null;
@@ -225,7 +195,6 @@ export class ResultReviews {
         if (this.#git.isRepository(cwd)) await this.#git.deleteRef(cwd, `refs/hive/runs/${runId}`).catch(() => {});
       }
     }
-    // a "Revise" turn that changed nothing (or never started) hands the review back to the person
     const released = await this.#ctx.db<{ id: Id }[]>`
       UPDATE agent_result_reviews SET status = 'pending', revision_run_id = NULL, updated_at = now()
       WHERE revision_run_id = ${runId} AND status = 'revising' RETURNING id`;
@@ -276,7 +245,6 @@ export class ResultReviews {
     return (await this.#reviewRow(db, created!.id))!;
   }
 
-  /** A "Revise" run ended before it could start (refused, failed to launch): back to the version. */
   async revisionFailed(reviewId: Id, runId: Id | null): Promise<void> {
     await this.#ctx.db`
       UPDATE agent_result_reviews SET status = 'pending', revision_run_id = NULL, updated_at = now()
@@ -315,7 +283,6 @@ export class ResultReviews {
     );
   }
 
-  /** The review and its runs when the viewer may read every run of it (else null). */
   async #readable(reviewId: Id, viewerId: Id, orgId?: Id): Promise<{ row: ReviewRow; versions: VersionRow[]; runs: AgentRunDetails[] } | null> {
     const row = await this.#reviewRow(this.#ctx.db, reviewId);
     if (!row || (orgId && row.orgId !== orgId)) return null;
@@ -326,7 +293,6 @@ export class ResultReviews {
     return { row, versions: await this.#versions(this.#ctx.db, reviewId), runs };
   }
 
-  /** PLQ-431: what line comments of a review need, when the viewer may read every run of it. */
   async access(
     reviewId: Id,
     viewerId: Id,
@@ -342,7 +308,6 @@ export class ResultReviews {
     };
   }
 
-  /** The open review of a worktree (the live changes panel compares against its base). */
   async openFor(orgId: Id, cwd: string): Promise<{ id: Id; baseSha: string; latestVersion: number | null } | null> {
     const row = await this.#openReview(this.#ctx.db, orgId, cwd);
     if (!row) return null;
@@ -357,11 +322,6 @@ export class ResultReviews {
     return this.#toWire(found.row, found.versions, viewer, found.runs, reviewers);
   }
 
-  /**
-   * PLQ-542 (D52): code review runs of each version: runs with a reviewer choice in the review's
-   * task, started after the version and before the next one. Only runs the viewer may read are
-   * listed (D11); each is told by its provider and model, not its content.
-   */
   async #reviewerRuns(row: ReviewRow, versions: VersionRow[], viewerId: Id): Promise<Map<number, ResultVersionReviewer[]>> {
     const out = new Map<number, ResultVersionReviewer[]>();
     const first = versions[0];
@@ -386,7 +346,6 @@ export class ResultReviews {
     return out;
   }
 
-  /** The review a run produced a version for (or is revising). */
   async forRun(runId: Id, viewer: ReviewActor): Promise<ResultReview | null> {
     const [row] = await this.#ctx.db<{ reviewId: Id }[]>`
       SELECT review_id FROM agent_result_versions WHERE run_id = ${runId}
@@ -395,7 +354,6 @@ export class ResultReviews {
     return row ? this.get(row.reviewId, viewer) : null;
   }
 
-  /** Reviews of many runs (the chat cards under agent replies); unreadable ones are left out. */
   async forRuns(runIds: Id[], viewer: ReviewActor, orgId: Id): Promise<{ runs: { runId: Id; reviewId: Id }[]; reviews: ResultReview[] }> {
     if (!runIds.length) return { runs: [], reviews: [] };
     const rows = await this.#ctx.db<{ runId: Id; reviewId: Id }[]>`
@@ -453,7 +411,6 @@ export class ResultReviews {
         decidedBy: person(v.decidedBy),
         decidedAt: v.decidedAt,
         createdAt: v.createdAt,
-        // PLQ-542 (D28, D52): which model wrote this version and which ones reviewed it
         author: runById.has(v.runId) ? { provider: runById.get(v.runId)!.provider, model: runById.get(v.runId)!.model } : null,
         reviewers: reviewers.get(v.version) ?? [],
       })),
@@ -494,7 +451,6 @@ export class ResultReviews {
     return { row: found.row, latest, runs: found.runs };
   }
 
-  /** PLQ-618: accepting and committing write to the payer's branch: only a run's starter or executor */
   async #acceptable(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<{ row: ReviewRow; latest: VersionRow }> {
     const found = await this.#decidable(reviewId, actor, orgId, version);
     if (!isReviewStarter(found.runs, actor.id)) throw forbidden(sm('resultAcceptStarterOnly'));
@@ -536,7 +492,6 @@ export class ResultReviews {
     const source = runs.find((r) => r.id === latest.runId);
     if (!source) throw notFound(sm('runVersionNotFound'));
     if (!this.#startRun) throw new HttpError(503, 'unavailable', sm('runningAgentsUnavailable'));
-    // "Revise" on an accepted version withdraws the acceptance: the next version needs a new one
     const claimed = await this.#ctx.db.begin(async (tx) => {
       const [r] = await tx<{ id: Id }[]>`
         UPDATE agent_result_reviews SET status = 'revising', revision_run_id = NULL, accepted_version = NULL, accepted_by = NULL, accepted_at = NULL, updated_at = now()
@@ -550,9 +505,7 @@ export class ResultReviews {
     let runId: Id;
     try {
       ({ runId } = await this.#startRun({
-        // the agent whose turn made the version (another agent may have worked in the same worktree)
         agentId: source.agentId,
-        // PLQ-414 "the caller pays": the person who asks for the revision runs (and pays for) it
         actingUserId: actor.id,
         prompt: revisionPrompt({ version: input.version, feedback: input.feedback, by: actor.name, comments }),
         context: revisionContext(source, { reviewId, version: input.version, feedback }),
@@ -573,13 +526,11 @@ export class ResultReviews {
     return { review: (await this.get(reviewId, actor, orgId))!, runId };
   }
 
-  /** the "Revise" run already ended (an idempotent replay); make sure the review is not stuck */
   async #afterRevisionRun(reviewId: Id, runId: Id): Promise<void> {
     const row = await this.#reviewRow(this.#ctx.db, reviewId);
     if (row?.status === 'revising' && row.revisionRunId === runId) await this.revisionFailed(reviewId, runId);
   }
 
-  /** Commit the accepted latest version to the task branch, push it for a pull request when it has a remote. */
   async merge(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<ResultReview> {
     const { row, latest } = await this.#acceptable(reviewId, actor, orgId, version);
     const versionCount = latest.version;
@@ -637,25 +588,15 @@ export class ResultReviews {
     await bus.emit(
       'agent.review.changed',
       { reviewId, orgId: row.orgId, runIds: runs.map((r) => r.id), status: row.status, latestVersion: latest?.version ?? 0 },
-      // D11: a review of a DM run reaches only its people
       { audience: direct ? { users: people } : { org: row.orgId } },
     );
   }
 }
 
-/**
- * PLQ-618 (D28, D66 a2): who accepts a review's result and creates its commit, which writes to the
- * payer's repository and branch: the person who started (pays for, D9) a run that worked in the
- * review's worktree, or the executor of a handed-off one. A "Revise" turn (`context.review`) does
- * not count: whoever may read the review (DM / group DM members, people or channels it is shared
- * with) can ask for one ("Add an instruction", D67 f1) without becoming able to accept. They read,
- * comment on lines and revise.
- */
 export function isReviewStarter(runs: readonly { actingUserId: Id; executorUserId?: Id | null; context: AgentRunContext }[], userId: Id): boolean {
   return runs.some((run) => !run.context.review && runParticipants(run).includes(userId));
 }
 
-/** a git failure of a review as an HTTP error: the worktree is gone (410) or its device is out of reach (503, PLQ-572) */
 export function reviewGitHttpError(err: unknown): unknown {
   if (!(err instanceof ReviewGitError)) return err;
   return err.code === 'device-unavailable' ? new HttpError(503, 'unavailable', err.message) : new HttpError(410, 'gone', err.message);
@@ -663,16 +604,10 @@ export function reviewGitHttpError(err: unknown): unknown {
 
 const CARRIED_CONTEXT_KEYS = ['projectId', 'taskId', 'workspace', 'channelId', 'threadId', 'conversationId', 'conversationKey', 'workflowRunId', 'acceptanceCriteria'] as const;
 
-/**
- * The context of a "Revise" run: the same task / conversation on the same runner (the worktree is
- * there), resuming the version's provider session. Chat-trigger fields are not carried: the
- * revision is asked for on the review, not by a chat message.
- */
 export function revisionContext(source: Pick<AgentRunDetails, 'id' | 'context' | 'runner'>, review: RunReviewContext): AgentRunContext {
   return { ...followUpContext(source), review };
 }
 
-/** PLQ-431: the next turn of a run without a review (same task / conversation / runner, resumed session). */
 export function followUpContext(source: Pick<AgentRunDetails, 'id' | 'context' | 'runner'>): AgentRunContext {
   const carried = Object.fromEntries(CARRIED_CONTEXT_KEYS.filter((key) => source.context[key] !== undefined).map((key) => [key, source.context[key]]));
   return { ...carried, runnerTarget: source.runner, resumeRunId: source.id };

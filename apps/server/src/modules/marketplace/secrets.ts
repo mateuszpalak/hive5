@@ -1,12 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import type { Json, JsonObject } from '@hive/contracts';
 
-/**
- * Installation settings may contain secrets (API tokens). They are stored as
- * `{ "$enc": "v1.<iv>.<tag>.<ciphertext>" }` (AES-256-GCM, key derived from SESSION_SECRET with
- * HKDF) and are never returned by the API; clients only learn which secret keys are set.
- * Rotating SESSION_SECRET makes stored secrets unreadable (they have to be entered again).
- */
 export interface SecretBox {
   encrypt(plain: string): { $enc: string };
   decrypt(value: { $enc: string }): string;
@@ -35,7 +29,6 @@ export function isEncrypted(v: unknown): v is { $enc: string } {
   return typeof v === 'object' && v !== null && !Array.isArray(v) && typeof (v as { $enc?: unknown }).$enc === 'string';
 }
 
-/** Settings without secrets + the list of secret keys that have a value. */
 export function publicSettings(stored: JsonObject): { settings: JsonObject; secretsSet: string[] } {
   const settings: JsonObject = {};
   const secretsSet: string[] = [];
@@ -46,7 +39,6 @@ export function publicSettings(stored: JsonObject): { settings: JsonObject; secr
   return { settings, secretsSet };
 }
 
-/** Decrypt every secret (for plugins). Unreadable secrets are dropped. */
 export function revealSettings(box: SecretBox, stored: JsonObject, onError?: (key: string, err: unknown) => void): JsonObject {
   const out: JsonObject = {};
   for (const [k, v] of Object.entries(stored)) {

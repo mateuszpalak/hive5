@@ -34,16 +34,12 @@ import type {
   WorkflowVersionSnapshot,
 } from './types.ts';
 
-/** Data access for the workflows module. Every function takes a Queryable (pool or transaction). */
-
 const j = (db: Queryable, v: unknown) => db.json(v as never);
 
 interface DefinitionRow extends Omit<WorkflowDefinition, 'longFlow' | 'runWhere'> {
-  /** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any device of the author) */
   runWhere: string | null;
   sourceRef: string | null;
   archivedAt: string | null;
-  /** PLQ-561 (D57): the workflow's "Decide and report" default */
   longFlow: unknown;
   longFlowSetBy: Id | null;
   longFlowSetAt: string | null;
@@ -78,7 +74,6 @@ function longFlowDefaultOf(row: DefinitionRow): WorkflowLongFlowDefault | null {
   return { settings, setBy: row.longFlowSetBy, setAt: row.longFlowSetAt ? new Date(row.longFlowSetAt).toISOString() : new Date(0).toISOString() };
 }
 
-/** PLQ-561 (D57): set (settings) or clear (null) a workflow's "Decide and report" default. */
 export async function setDefinitionLongFlow(db: Queryable, id: Id, settings: DecideAndReportSettings | null, userId: Id): Promise<DefinitionView | null> {
   const [row] = settings
     ? await db<DefinitionRow[]>`
@@ -90,16 +85,11 @@ export async function setDefinitionLongFlow(db: Queryable, id: Id, settings: Dec
   return row ? toDefinition(row) : null;
 }
 
-/** PLQ-574 (D60, b2): set a workflow's "Where to run" (null = any online device of the author). */
 export async function setDefinitionRunWhere(db: Queryable, id: Id, runWhere: string | null): Promise<DefinitionView | null> {
   const [row] = await db<DefinitionRow[]>`UPDATE workflows SET run_where = ${runWhere} WHERE id = ${id} RETURNING *`;
   return row ? toDefinition(row) : null;
 }
 
-/**
- * PLQ-574 (D60, a1): runs whose latest step of a node is parked without a runner
- * (`meta.runnerHold`), optionally only those whose payer is `payerId` in `orgId`.
- */
 export async function runnerHeldSteps(db: Queryable, opts: { orgId?: Id; payerId?: Id } = {}): Promise<{ runId: Id; orgId: Id; actingUserId: Id | null; stepId: Id; nodeId: string; hold: unknown }[]> {
   return db<{ runId: Id; orgId: Id; actingUserId: Id | null; stepId: Id; nodeId: string; hold: unknown }[]>`
     SELECT r.id AS run_id, r.org_id, r.acting_user_id, s.id AS step_id, s.node_id, s.meta->'runnerHold' AS hold
@@ -111,10 +101,6 @@ export async function runnerHeldSteps(db: Queryable, opts: { orgId?: Id; payerId
     ORDER BY r.started_at`;
 }
 
-/**
- * PLQ-574 (D60, b2): a waiting run of this workflow started by the same schedule (provenance kind
- * `schedule`, same source) whose step waits for a runner: a newer occurrence folds into it.
- */
 export async function scheduleRunWaitingForRunner(db: Queryable, workflowId: Id, sourceId: string | null): Promise<{ runId: Id; stepId: Id; meta: JsonObject } | null> {
   const [row] = await db<{ runId: Id; stepId: Id; meta: JsonObject }[]>`
     SELECT r.id AS run_id, s.id AS step_id, s.meta
@@ -191,7 +177,6 @@ function sameGraph(a: WorkflowGraph, b: WorkflowGraph): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Update metadata; a changed graph creates a new immutable version. */
 export async function updateDefinition(
   db: Queryable,
   id: Id,
@@ -240,8 +225,6 @@ export async function getVersion(db: Queryable, workflowId: Id, version: number)
   return row ?? null;
 }
 
-// runs & steps
-
 export function actorOf(kind: Actor['kind'], id: Id | null): Actor {
   if (kind === 'system' || !id) return { kind: 'system' };
   return { kind, id };
@@ -261,12 +244,10 @@ export async function insertRun(
     idempotencyKey?: string | null;
     provenance?: RunProvenance | null;
     longFlow?: WorkflowRunLongFlow | null;
-    /** PLQ-561 part 6: a revision run (its copied edge states, the run it revises, its flow) */
     edges?: EdgeStateMap;
     revision?: { of: Id; fromNode: string; flowId: Id; info: WorkflowRunRevision } | null;
   },
 ): Promise<RunRow | null> {
-  // with a key: a concurrent start with the same key loses the race and gets null (→ existing run)
   const rev = input.revision ?? null;
   const [row] = await db<RunRow[]>`
     INSERT INTO workflow_runs (workflow_id, workflow_version, org_id, project_id, task_id, status, context, state,
@@ -308,22 +289,6 @@ export async function updateRun(
   return row!;
 }
 
-/**
- * PLQ-608 (D66, PLQ-604 c1): who takes part in a workflow run. Only participants read the run page
- * (context, step input / output / log, artifacts, gate comments) and subscribe to the live topic
- * `workflow.run:<id>`; everyone else in the org (admins included, d1) sees that the run exists and
- * its status. Admins also see the run's error.
- *
- * A participant is:
- * - the person who started the run, or the person whose account its agent steps use (`acting_user_id`);
- * - the workflow's author (`workflows.created_by`);
- * - a person with a gate role on the run: an approver or decider of one of its gates (stored when
- *   the gate opened, or named now by the gate's rules) or anyone who decided one. The admin
- *   override (an admin may decide any gate) is not a gate role;
- * - a step executor: the executor of a handed-off step, the payer of a step, the assignee of a
- *   human task step (stored `assigneeId`, or the task's current assignee), or whoever completed
- *   a step by hand.
- */
 export function participantSql(db: Queryable, userId: Id) {
   return db`(
     (r.started_by_kind = 'user' AND r.started_by_id = ${userId}::uuid)
@@ -345,10 +310,6 @@ export function participantSql(db: Queryable, userId: Id) {
   )`;
 }
 
-/**
- * `projectId: null` = runs without a project. `participant`: whether `viewerId` takes part in the
- * run (`participantSql`; without a viewer: false).
- */
 export async function listRunRows(
   db: Queryable,
   input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: string; statuses?: string[]; projectId?: Id | null; limit?: number; before?: string; viewerId?: Id },
@@ -367,7 +328,6 @@ export async function listRunRows(
     LIMIT ${Math.min(Math.max(input.limit ?? 50, 1), 200)}`;
 }
 
-/** Artifact saved by a step attempt with this idempotency key (recovery check of hive.save_artifact). */
 export async function findArtifactByStepKey(db: Queryable, runId: Id, key: string, name: string): Promise<WorkflowArtifact | null> {
   const [row] = await db<ArtifactRow[]>`
     SELECT a.* FROM workflow_artifacts a JOIN workflow_steps s ON s.id = a.step_id
@@ -376,10 +336,6 @@ export async function findArtifactByStepKey(db: Queryable, runId: Id, key: strin
   return row ? toArtifact(row) : null;
 }
 
-/**
- * PLQ-561 (D57 answer a): "plan first" is one stop at the start of the flow. The first agent step
- * run of a decide-and-report workflow run claims it (atomically); every later one gets false.
- */
 export async function claimPlanStop(db: Queryable, runId: Id): Promise<boolean> {
   const rows = await db<{ id: Id }[]>`
     UPDATE workflow_runs SET long_flow = long_flow || '{"planStopClaimed": true}'::jsonb
@@ -411,10 +367,6 @@ export async function insertSteps(
   return db<StepRow[]>`INSERT INTO workflow_steps ${db(rows, 'runId', 'nodeId', 'nodeKind', 'attempt', 'status', 'log', 'idempotencyKey')} RETURNING *`;
 }
 
-/**
- * PLQ-561 part 6: copy a settled step of the original run into a revision run (status, input,
- * output, log, times), noting where it came from. The copy gets no idempotency key: it never runs.
- */
 export async function copyStep(db: Queryable, runId: Id, source: StepRow, note: string): Promise<StepRow> {
   const [row] = await db<StepRow[]>`
     INSERT INTO workflow_steps (run_id, node_id, node_kind, attempt, status, input, output, log, error, meta, started_at, finished_at)
@@ -425,7 +377,6 @@ export async function copyStep(db: Queryable, runId: Id, source: StepRow, note: 
   return row!;
 }
 
-/** PLQ-561 part 6: the decided gate of a copied approval step comes along (templates read `approvals.*`). */
 export async function copyDecidedApproval(db: Queryable, fromStepId: Id, runId: Id, stepId: Id): Promise<void> {
   await db`
     INSERT INTO workflow_approvals (run_id, step_id, org_id, node_id, title, criteria, approver_ids, mode, min_approvals, required_artifacts,
@@ -435,10 +386,6 @@ export async function copyDecidedApproval(db: Queryable, fromStepId: Id, runId: 
     FROM workflow_approvals WHERE step_id = ${fromStepId} AND status IN ('approved', 'rejected')`;
 }
 
-/**
- * PLQ-561 part 6: artifacts of the copied steps (and the run's own, saved without a step) come
- * along by reference: the same knowledge document and content, a row of the revision run.
- */
 export async function copyArtifacts(db: Queryable, fromRunId: Id, runId: Id, stepMap: ReadonlyMap<Id, Id>, skipNodes: ReadonlySet<string>): Promise<number> {
   let n = 0;
   for (const a of await db<ArtifactRow[]>`SELECT * FROM workflow_artifacts WHERE run_id = ${fromRunId} ORDER BY created_at`) {
@@ -452,19 +399,16 @@ export async function copyArtifacts(db: Queryable, fromRunId: Id, runId: Id, ste
   return n;
 }
 
-/** PLQ-561 part 6: the runs of a flow that still run (the original, earlier revisions). */
 export async function activeFlowRuns(db: Queryable, flowId: Id): Promise<RunRow[]> {
   return db<RunRow[]>`
     SELECT * FROM workflow_runs WHERE (id = ${flowId} OR flow_id = ${flowId}) AND status IN ('pending', 'running', 'blocked') ORDER BY started_at`;
 }
 
-/** PLQ-561 part 6: the runs that revise this one ("Revised in …"), oldest first. */
 export async function listRevisions(db: Queryable, runId: Id): Promise<WorkflowRunRevisionRef[]> {
   return db<WorkflowRunRevisionRef[]>`
     SELECT id, from_node AS node_id, status, started_at FROM workflow_runs WHERE revision_of = ${runId} ORDER BY started_at`;
 }
 
-/** PLQ-578: the latest attempt of every node of these runs that is blocked or waits for a review, by run. */
 export async function openStepsOfRuns(db: Queryable, runIds: Id[]): Promise<Map<Id, StepRow[]>> {
   const out = new Map<Id, StepRow[]>();
   if (!runIds.length) return out;
@@ -477,7 +421,6 @@ export async function openStepsOfRuns(db: Queryable, runIds: Id[]): Promise<Map<
   return out;
 }
 
-/** Latest attempt of every node of a run. */
 export async function latestSteps(db: Queryable, runId: Id): Promise<StepRow[]> {
   return db<StepRow[]>`
     SELECT DISTINCT ON (node_id) * FROM workflow_steps WHERE run_id = ${runId}
@@ -505,7 +448,6 @@ export async function updateStep(
     meta?: JsonObject;
     started?: boolean;
     finished?: boolean;
-    /** set only when the step has no key yet (inherited keys win) */
     idempotencyKey?: string;
     review?: WorkflowStepReview | null;
   },
@@ -547,10 +489,6 @@ export function toStep(row: StepRow): WorkflowStep & { nodeKind: string; meta: J
   };
 }
 
-/**
- * `holdSteps`: the steps `deviceHold` is computed from (default: `steps`); run lists pass no steps
- * but the open steps of their blocked runs (`openStepsOfRuns`).
- */
 export function toRunView(row: RunRow, steps: StepRow[], workflowName: string, revisions: WorkflowRunRevisionRef[] = [], holdSteps: StepRow[] = steps): WorkflowRunView {
   return {
     id: row.id,
@@ -579,7 +517,6 @@ export function toRunView(row: RunRow, steps: StepRow[], workflowName: string, r
   };
 }
 
-/** PLQ-561 part 6: the stored revision info of a run (null: not a revision) */
 export function revisionOfRow(row: Pick<RunRow, 'revisionOf' | 'fromNode' | 'revision'>): WorkflowRunRevision | null {
   if (!row.revisionOf || !row.fromNode) return null;
   const info = (row.revision && typeof row.revision === 'object' ? row.revision : {}) as Partial<WorkflowRunRevision>;
@@ -594,7 +531,6 @@ export function revisionOfRow(row: Pick<RunRow, 'revisionOf' | 'fromNode' | 'rev
   };
 }
 
-/** the run's mode (null: `ask`), without internal flags */
 export function runLongFlowOf(row: Pick<RunRow, 'longFlow'>): WorkflowRunLongFlow | null {
   const lf = parseRunLongFlow(row.longFlow);
   if (!lf) return null;
@@ -631,7 +567,6 @@ export async function insertApproval(
   return normalizeApproval(row!);
 }
 
-/** Defaults for gates opened before v3 (columns added later). */
 function normalizeApproval<T extends WorkflowApproval>(row: T): T {
   return {
     ...row,
@@ -713,15 +648,12 @@ export async function listPendingApprovals(
   return rows.map(normalizeApproval);
 }
 
-/** Pending gates whose card has CI requirements (re-checked periodically). */
 export async function listPendingCiApprovals(db: Queryable, limit = 200): Promise<{ id: Id; runId: Id; stepId: Id }[]> {
   return db<{ id: Id; runId: Id; stepId: Id }[]>`
     SELECT id, run_id, step_id FROM workflow_approvals
     WHERE status = 'pending' AND card IS NOT NULL AND card -> 'requirements' @> '[{"kind":"ci_check"}]'::jsonb
     ORDER BY created_at LIMIT ${limit}`;
 }
-
-// gate rule defaults (org / project)
 
 export interface GateRulesRow {
   orgId: Id;

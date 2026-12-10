@@ -18,8 +18,6 @@ import { activityFromEvents } from '../activity.ts';
 import { LIMIT_RESUME_PROMPT } from '../runner.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** F7 (pause at 95 % of the payer's limit) and F12 (autonomy brake of agent ↔ agent chains). */
-
 describe('limit guard (pure)', () => {
   const now = new Date('2026-11-28T12:00:00Z');
   const w = (id: string, usedPercent: number | null, resetsAt: string | null = '2026-11-28T14:00:00Z') => ({ id, label: id, usedPercent, resetsAt });
@@ -28,14 +26,13 @@ describe('limit guard (pure)', () => {
     expect(limitPauseWindow({ windows: [w('five_hour', 94.9)] }, 95, now)).toBeNull();
     expect(limitPauseWindow({ windows: [w('five_hour', 95)] }, 95, now)).toMatchObject({ id: 'five_hour', usedPercent: 95 });
     expect(limitPauseWindow({ windows: [w('five_hour', 96), w('seven_day', 99, '2026-12-01T00:00:00Z')] }, 95, now)).toMatchObject({ id: 'seven_day' });
-    expect(limitPauseWindow({ windows: [w('five_hour', 99, '2026-11-28T11:00:00Z')] }, 95, now)).toBeNull(); // already reset
+    expect(limitPauseWindow({ windows: [w('five_hour', 99, '2026-11-28T11:00:00Z')] }, 95, now)).toBeNull();
     expect(limitPauseWindow({ windows: [w('seven_day_opus', 99)] }, 95, now)).toBeNull();
     expect(limitPauseWindow(null)).toBeNull();
   });
 
   it('measures the share of a window used between two readings, across a reset', () => {
     expect(windowShareUsed({ usedPercent: 10, resetsAt: '2026-11-28T14:00:00Z' }, { usedPercent: 27, resetsAt: '2026-11-28T14:00:00Z' })).toBe(17);
-    // the window reset in between: what was left before it + what is used now
     expect(windowShareUsed({ usedPercent: 90, resetsAt: '2026-11-28T14:00:00Z' }, { usedPercent: 5, resetsAt: '2026-11-28T19:00:00Z' })).toBe(15);
     expect(windowShareUsed({ usedPercent: 40, resetsAt: null }, { usedPercent: 30, resetsAt: null })).toBe(0);
   });
@@ -143,9 +140,7 @@ const setCodexLimits = (userId: Id, usedPercent: number) => t.services.get('prov
 const pausesIn = async (ch: Channel) => (await api<{ pauses: LimitPause[] }>('GET', `/api/agents/limit-pauses/channel/${ch.id}`, ala.token)).body.pauses;
 
 beforeAll(async () => {
-  // a Codex-like provider with the fake's code (PLQ-440: the chain brake reads its windows)
   pluginsDir = await writeFakePlugins({ withoutPlanMode: ['codex'] });
-  // PLQ-529/PLQ-530: "Resume after reset" sweeps every 150 ms here (default 30 s)
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
@@ -183,20 +178,14 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     });
     expect(pause).toMatchObject({ runId: run.runId, status: 'pending', usedPercent: 96, windowId: 'five_hour', payerId: ala.user.id, agentName: 'Worker' });
     expect(pause!.chat).toMatchObject({ channelId: ch.id });
-    // PLQ-520: the card and the `blocked` status are written in one transaction: a listed card
-    // means the run already reads `blocked` (no polling here)
     expect((await runOf(run.runId)).status).toBe('blocked');
     const firstSession = fakeState().sessions.length;
     expect(firstSession).toBe(1);
-    // nothing is steered into a paused run (the chat queues it for the next turn)
     await expect(
       (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'and this too', { id: ala.user.id, name: 'Ala' }),
     ).rejects.toMatchObject({ code: 'run_paused' });
-    // the decision notification points at the card (Notice Island: `limitPause=<id>`); it is the
-    // last step of parking and arrives on the bus after the card is listed, so wait for the event
     await waitFor(async () => notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?limitPause=${pause!.id}`));
 
-    // only the person behind the run, the payer or an admin decide
     expect((await api('POST', `/api/agents/limit-pauses/${pause!.id}/decide`, bartek.token, { action: 'continue' })).status).toBe(403);
 
     const decided = await api<{ pause: LimitPause }>('POST', `/api/agents/limit-pauses/${pause!.id}/decide`, ala.token, { action: 'continue' });
@@ -204,11 +193,9 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect(decided.body.pause.status).toBe('continued');
     const done = await run.done;
     expect(done.status).toBe('succeeded');
-    // the continuation resumed the provider session of the paused run with the resume prompt
     expect(fakeState().sessions).toHaveLength(2);
     expect(fakeState().sessions[1]!.resumeSessionId).toMatch(/^fake-session-/);
     expect(fakeState().prompts.at(-1)).toBe(LIMIT_RESUME_PROMPT);
-    // "Continue now" accepted the rest of the window: no second pause at 96 %
     expect((await pausesIn(ch)).filter((p) => p.status === 'pending')).toHaveLength(0);
   });
 
@@ -220,14 +207,11 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     const decided = await api<{ pause: LimitPause }>('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'after_reset' });
     expect(decided.body.pause.status).toBe('scheduled');
     expect(new Date(decided.body.pause.resumeAt!).getTime()).toBe(new Date(pause.resetsAt!).getTime() + 60_000);
-    // the window reset (new reading) and the resume time passed: the sweeper continues the run
     await setLimits(ala.user.id, 3);
-    // PLQ-530: the 150 ms sweep from createTestApp({ env }) reaches the module (default: 30 s)
     expect(t.config.modules.limitPauseSweepMs).toBe(150);
     const due = Date.now();
     await t.db`UPDATE agent_run_pauses SET resume_at = now() - interval '1 second' WHERE id = ${pause.id}`;
     expect((await run.done).status).toBe('succeeded');
-    // a generous bound for a loaded CI host, still far below the 30 s default interval
     expect(Date.now() - due).toBeLessThan(5_000);
     expect((await pausesIn(ch))[0]!.status).toBe('resumed');
   });
@@ -256,7 +240,6 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
 });
 
 describe('F12: autonomy brake of agent ↔ agent chains', () => {
-  /** a run in the chain the way chat starts it after an agent's reply (provenance: agent) */
   const agentStep = async (ch: Channel, chainId: Id, by: Id = agentId, target: Id = helperId) => {
     const h = await chatTurn(ch, ala.user.id, 'step', { agentId: target, chainId, provenance: { kind: 'agent', actorId: by } });
     await h.done;
@@ -279,19 +262,16 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
     await agentStep(ch, chainId);
     expect((await check()).allowed).toBe(true);
     await agentStep(ch, chainId, helperId, agentId);
-    // a third agent-triggered run would exceed maxRuns = 2
     expect((await check()).allowed).toBe(false);
     const [brake] = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
     expect(brake).toMatchObject({ status: 'pending', reason: 'runs', runCount: 2, allowedRuns: 2, grant: 2, pendingAgentIds: [helperId], pendingAgentNames: ['Helper'], payerId: ala.user.id });
     expect(brake!.steps.map((s) => `${s.calledBy.name}→${s.agentName}`)).toEqual(['Worker→Helper', 'Helper→Worker']);
 
-    // the payer (or an admin) decides: Bartek is neither
     expect((await api('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, bartek.token, { action: 'continue' })).status).toBe(403);
     const decided = await api<{ brake: ChainBrake }>('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, ala.token, { action: 'continue' });
     expect(decided.body.brake.status).toBe('continued');
     await t.bus.idle();
     expect(continued).toEqual([expect.objectContaining({ brakeId: brake!.id, channelId: ch.id, triggerMessageId: trigger, agentIds: [helperId] })]);
-    // the waiting run took one of the two granted runs; one more is allowed, then the chain asks again
     expect((await check()).allowed).toBe(true);
     expect((await check()).allowed).toBe(false);
   });
@@ -302,14 +282,13 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
     const chainId = crypto.randomUUID();
     const check = () => agentsSvc().checkChain({ orgId, channelId: ch.id, chainId, payerId: ala.user.id, triggerMessageId: crypto.randomUUID(), agentIds: [helperId] });
     await setLimits(ala.user.id, 10);
-    expect((await check()).allowed).toBe(true); // baseline 10 %
+    expect((await check()).allowed).toBe(true);
     await setLimits(ala.user.id, 26);
     expect((await check()).allowed).toBe(false);
     const [brake] = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
     expect(brake).toMatchObject({ reason: 'percent', percentUsed: 16, allowedPercent: 15 });
     const stopped = await api<{ brake: ChainBrake }>('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, ala.token, { action: 'stop' });
     expect(stopped.body.brake.status).toBe('stopped');
-    // a stopped chain starts nothing more (and asks nobody again)
     expect((await check()).allowed).toBe(false);
     expect((await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes).toHaveLength(1);
   });
@@ -321,24 +300,19 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
     const check = (agentIds: Id[]) => agentsSvc().checkChain({ orgId, channelId: ch.id, chainId, payerId: ala.user.id, triggerMessageId: crypto.randomUUID(), agentIds });
     await setLimits(ala.user.id, 10);
     await setCodexLimits(ala.user.id, 50);
-    expect((await check([codexAgentId])).allowed).toBe(true); // Codex baseline 50 %
-    // the Claude window filling up does not brake a Codex agent's turn (Codex used 10 % < 15 %)
+    expect((await check([codexAgentId])).allowed).toBe(true);
     await setLimits(ala.user.id, 60);
     await setCodexLimits(ala.user.id, 60);
     expect((await check([codexAgentId])).allowed).toBe(true);
-    // the first Claude agent of the chain gets its own baseline now (60 %), not the chain start
     expect((await check([helperId])).allowed).toBe(true);
-    // Codex reached 16 % of its window since the chain's first Codex turn: the chain brakes
     await setCodexLimits(ala.user.id, 66);
     expect((await check([helperId, codexAgentId])).allowed).toBe(false);
     const [brake] = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
     expect(brake).toMatchObject({ reason: 'percent', provider: 'codex', percentUsed: 16, allowedPercent: 15, payerFiveHourPercent: 66 });
-    // "Continue" grants as much of the Codex window again
     const decided = await api<{ brake: ChainBrake }>('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, ala.token, { action: 'continue' });
     expect(decided.status).toBe(200);
     await setCodexLimits(ala.user.id, 75);
-    expect((await check([codexAgentId])).allowed).toBe(true); // 25 % < 15 + 16 %
-    // Claude still counts from its own baseline: 60 → 76 % is over 15 %
+    expect((await check([codexAgentId])).allowed).toBe(true);
     await setLimits(ala.user.id, 76);
     expect((await check([helperId])).allowed).toBe(false);
     const brakes = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
@@ -355,12 +329,10 @@ describe('F12: autonomy brake of agent ↔ agent chains', () => {
     const chainId = crypto.randomUUID();
     expect((await agentsSvc().checkChain({ orgId, channelId: ch.id, chainId, payerId: ala.user.id, triggerMessageId: crypto.randomUUID(), agentIds: [helperId] })).allowed).toBe(true);
     await agentStep(ch, chainId);
-    // Bartek's chain with the same root is a different payer: Ala's run does not count for him
     await setLimits(bartek.user.id, 10);
     expect((await agentsSvc().checkChain({ orgId, channelId: ch.id, chainId, payerId: bartek.user.id, triggerMessageId: crypto.randomUUID(), agentIds: [helperId] })).allowed).toBe(true);
     expect((await agentsSvc().checkChain({ orgId, channelId: ch.id, chainId, payerId: ala.user.id, triggerMessageId: crypto.randomUUID(), agentIds: [helperId] })).allowed).toBe(false);
 
-    // removing the override falls back to the org default
     const removed = await api<{ settings: AgentChainSettings }>('PUT', '/api/agents/chain-settings', ala.token, { channels: [{ channelId: ch.id, limits: null }] });
     expect(removed.body.settings.channels).toEqual([]);
   });

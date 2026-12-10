@@ -1,14 +1,6 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 
-/**
- * Outbound HTTP guard for remote A2A agents. Cards and the interface URLs inside them are chosen
- * by the remote party, so every request (and every redirect hop) must go to a public address:
- * loopback, private, link-local, CGNAT (Tailscale 100.64/10), unique-local and other special
- * ranges are refused unless the host is explicitly allowlisted. Responses are size-limited.
- */
-
-// separate lists: BlockList matches IPv4 against IPv4-mapped IPv6 rules (::ffff:0:0/96)
 const blocked = new BlockList();
 const blocked6 = new BlockList();
 for (const [net, prefix] of [
@@ -43,12 +35,10 @@ for (const [net, prefix] of [
 ] as const)
   blocked6.addSubnet(net, prefix, 'ipv6');
 
-/** Is this IP literal outside the public internet (or not an IP at all)? */
 export function isPrivateAddress(ip: string): boolean {
   const kind = isIP(ip);
   if (kind === 4) return blocked.check(ip, 'ipv4');
   if (kind === 6) {
-    // IPv4-mapped (::ffff:a.b.c.d) → check the embedded IPv4 address
     const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
     if (mapped) return blocked.check(mapped[1]!, 'ipv4');
     return blocked6.check(ip, 'ipv6');
@@ -61,18 +51,14 @@ export class BlockedRequestError extends Error {
 }
 
 export interface NetGuardOptions {
-  /** hostnames (lowercase) that may resolve to private addresses (e.g. a tailnet peer) */
   allowedPrivateHosts?: readonly string[];
-  /** DNS resolver (tests) */
   lookup?: (host: string) => Promise<string[]>;
   maxRedirects?: number;
-  /** max response body size (bytes) */
   maxResponseBytes?: number;
 }
 
 const defaultLookup = async (host: string): Promise<string[]> => (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
-/** Throws BlockedRequestError when the URL may not be fetched. */
 export async function assertPublicUrl(raw: string | URL, opts: Pick<NetGuardOptions, 'allowedPrivateHosts' | 'lookup'> = {}): Promise<URL> {
   const url = new URL(raw);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedRequestError('Only http(s) addresses are allowed');
@@ -85,7 +71,6 @@ export async function assertPublicUrl(raw: string | URL, opts: Pick<NetGuardOpti
   return url;
 }
 
-/** Response whose body errors once more than `max` bytes were read. */
 export function limitResponse(res: Response, max: number): Response {
   const declared = Number(res.headers.get('content-length') ?? '');
   if (Number.isFinite(declared) && declared > max) throw new BlockedRequestError(`The remote agent response is too large (${declared} B)`);
@@ -105,11 +90,6 @@ export function limitResponse(res: Response, max: number): Response {
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
-/**
- * `fetch` that only reaches public addresses, follows same-origin redirects itself (re-checking
- * each hop; cross-origin redirects are refused, so credentials never leave the origin) and limits
- * response sizes.
- */
 export function guardedFetch(base: typeof fetch, opts: NetGuardOptions = {}): typeof fetch {
   const maxRedirects = opts.maxRedirects ?? 3;
   const maxBytes = opts.maxResponseBytes ?? 8 * 1024 * 1024;

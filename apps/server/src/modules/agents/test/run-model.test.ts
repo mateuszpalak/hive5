@@ -2,8 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProviderInfo } from '@hive/contracts';
 import { assertProviderModel, resolveRunModel } from '../run-model.ts';
 
-/** PLQ-539: provider and model of one run (pure: no DB, no plugins). */
-
 function provider(id: string, models: string[], extra: Partial<ProviderInfo> = {}): ProviderInfo {
   return {
     id,

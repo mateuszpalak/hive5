@@ -22,21 +22,13 @@ import {
 import type { ModuleContext } from '../../sdk.ts';
 import { notFound, sm } from '../../sdk.ts';
 
-/**
- * PLQ-555 (D53): the egress allowlist of agent runs per org, with project overrides. The rule that
- * combines them is `effectiveEgress` in `@hive/contracts` (egress.ts); runs read it through
- * `effective(orgId, projectId)` right before they start.
- */
 export interface Egress {
   settings(orgId: Id, role: OrgRole | null): Promise<EgressSettingsResponse>;
   setOrg(orgId: Id, userId: Id, policy: EgressOrgPolicy): Promise<EgressOrgPolicy>;
   setProject(orgId: Id, userId: Id, projectId: Id, policy: EgressProjectPolicy): Promise<EgressProjectOverride>;
   removeProject(orgId: Id, userId: Id, projectId: Id): Promise<void>;
-  /** what a run of this org (and project) gets */
   effective(orgId: Id, projectId: Id | null): Promise<EffectiveEgress>;
-  /** PLQ-562: what a run of this agent gets (the org / project list combined with the agent's "Network access") */
   effectiveForAgent(orgId: Id, projectId: Id | null, agent: { provider: string; network?: AgentNetworkSetting | null }): Promise<AgentEffectiveEgress>;
-  /** PLQ-562: whether the org lets agents widen their network (both false when never saved) */
   permissions(orgId: Id): Promise<AgentNetworkPermissions>;
 }
 
@@ -58,7 +50,6 @@ interface ProjectRow {
   updatedAt: IsoDate | Date;
 }
 
-/** timestamps come back as ISO strings (core/db.ts); a Date is accepted too */
 const iso = (d: IsoDate | Date): IsoDate => (d instanceof Date ? d.toISOString() : d);
 
 export function createEgress(ctx: ModuleContext): Egress {
@@ -127,7 +118,6 @@ export function createEgress(ctx: ModuleContext): Egress {
     },
 
     async effective(orgId, projectId) {
-      // no stored row: the default (PLQ-560: on), marked `restrictedBy: 'default'`
       const stored = await orgRow(orgId);
       const [row] = projectId ? await projectRows(orgId, projectId) : [];
       return effectiveEgress(stored ? orgPolicy(stored) : null, row ? override(row).policy : null);
@@ -148,14 +138,6 @@ export function createEgress(ctx: ModuleContext): Egress {
 
 const projectIdParam = z.object({ projectId: z.string().uuid('Invalid identifier') });
 
-/**
- * PLQ-555 routes (mounted at /api/agents):
- * - `GET /egress`: the org policy, the project overrides and the default list (members read it:
- *   the UI says what agents cannot reach)
- * - `PUT /egress {enforced, includeDefaults, allow, agentExtraDomains?, agentFullAccess?}`: the org policy (admins;
- *   PLQ-562: the two agent permissions default to false when absent)
- * - `PUT /egress/projects/:projectId {enforce, add, remove}` · `DELETE …`: a project's override (admins)
- */
 export function registerEgressRoutes(ctx: ModuleContext, egress: Egress): void {
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };

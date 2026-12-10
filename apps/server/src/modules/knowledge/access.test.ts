@@ -55,7 +55,6 @@ describe('canWriteScope / canEdit', () => {
     expect(canWriteScope(doc({}), 'guideline', alice)).toBe(false);
     expect(canWriteScope(doc({ scopeKind: 'project' }), 'guideline', admin)).toBe(true);
     expect(canWriteScope(doc({ scopeKind: 'project' }), 'guideline', agent)).toBe(false);
-    // a private guideline-type note is fine
     expect(canWriteScope(doc({ scopeKind: 'user', userId: 'alice' }), 'guideline', alice)).toBe(true);
   });
 

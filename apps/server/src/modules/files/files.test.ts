@@ -62,7 +62,7 @@ describe('BlobStore', () => {
 
   it('creates image thumbnails and dimensions with sharp', async () => {
     const sharp = await loadSharp();
-    if (!sharp) return; // optional native dependency
+    if (!sharp) return;
     const png = await sharp({ create: { width: 1200, height: 600, channels: 3, background: '#3366ff' } })
       .png()
       .toBuffer();
@@ -75,7 +75,6 @@ describe('BlobStore', () => {
     expect(meta.format).toBe('webp');
     expect(meta.width).toBe(480);
     expect(meta.height).toBe(240);
-    // not an image → no thumbnail
     const t = await store.write('chat', chunks('plain'), { name: 'p.txt', maxBytes: 100 });
     expect(await store.thumbnail('chat', t.sha256)).toBeNull();
   });

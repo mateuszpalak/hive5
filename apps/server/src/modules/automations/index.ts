@@ -11,12 +11,10 @@ import { createAutomationsService, type AutomationsCore } from './service.ts';
 import { registerWebhookRoutes } from './webhooks.ts';
 import './types.ts';
 
-/** D86: optional, an org admin or owner may switch it off (data kept, migrations still run) */
 export const manifest = { id: 'automations', optional: true, requires: [] } satisfies ModuleManifestInput;
 
 export type { AutomationsCore } from './service.ts';
 
-/** Test hooks (not part of the public service contract). */
 export interface AutomationsInternals {
   engine: AutomationEngine;
   scheduler: Scheduler;
@@ -27,7 +25,6 @@ export interface AutomationsInternals {
 
 const internals = new WeakMap<object, AutomationsInternals>();
 
-/** Internals of a registered module, keyed by its service object (tests only). */
 export function automationsInternals(service: object): AutomationsInternals | undefined {
   return internals.get(service);
 }
@@ -61,14 +58,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (type.startsWith('marketplace.')) await bridge.onEvent(type, payload);
     await engine.onBusEvent(type, payload);
   });
-  // PLQ-574 (D60, a1): a device of the owner came online: automatic starts waiting for it run now
   const offDevice = ctx.bus.on('runner.device.changed', async ({ device }) => {
     if (!device.online || device.revokedAt) return;
     await engine.resumeWaiting(device).catch((err: unknown) => ctx.log.warn({ err, deviceId: device.id }, 'resuming automation runs waiting for a device failed'));
   });
 
-  // PLQ-631 (D89): deleting an archived project: automations stay without the project; the
-  // integrations' project mappings (Sentry) drop the project
   ctx.onProjectDelete(async (tx, project) => {
     await tx`UPDATE automations SET project_id = NULL WHERE project_id = ${project.id}`;
     await tx`
@@ -88,12 +82,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
     ctx.log.info({ schedules: scheduler.size }, 'automations scheduler started');
     void bridge.syncAll().catch((err) => ctx.log.warn({ err }, 'catalog automations sync failed'));
-    // ticks missed while the server was down, then a watchdog for sleep / clock jumps
     if (ctx.config.modules.automationsBackground) {
       void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed'));
       watchdog = setInterval(() => {
         void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed'));
-        // PLQ-574 (a1): waits for the owner's device end after 24 h
         void engine.expireWaiting().catch((err) => ctx.log.warn({ err }, 'automation runner hold sweep failed'));
       }, 60_000);
       watchdog.unref?.();

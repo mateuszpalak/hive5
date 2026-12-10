@@ -6,11 +6,6 @@ import type { InboxRepo } from './inbox-repo.ts';
 import type { RemindersServiceShim } from './shims.ts';
 import { messageBody, plainText } from './text.ts';
 
-/**
- * Built-in inbox sources of the dashboard module. Each is an ordinary `InboxContributor`; a module
- * that registers a contributor with the same id through the `inbox` service replaces the built-in
- * one (e.g. chat providing its own `chat-threads`).
- */
 export const BUILTIN_SOURCE_IDS = ['decisions', 'chat-threads', 'agent-activity', 'drafts', 'reminders'] as const;
 
 export { plainText } from './text.ts';
@@ -21,10 +16,6 @@ async function dmChannelIds(db: Queryable, ids: Id[]): Promise<Set<Id>> {
   return new Set(rows.map((r) => r.id));
 }
 
-/**
- * Everything the dashboard contributors report as waiting for the person (gates, tool approvals,
- * handoffs, human tasks, unanswered mentions and DMs); the same data as "Needs your decision".
- */
 export function decisionsSource(db: Queryable, contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
   return {
     id: 'decisions',
@@ -49,10 +40,6 @@ export function decisionsSource(db: Queryable, contributors: () => DashboardCont
   };
 }
 
-/**
- * Threads the person took part in (started or replied) with replies from someone else in the last
- * 14 days. Unread when the latest foreign reply is newer than the person's own latest message.
- */
 export function threadsSource(db: Queryable): InboxContributor {
   return {
     id: 'chat-threads',
@@ -120,7 +107,6 @@ export function threadsSource(db: Queryable): InboxContributor {
           kind: 'thread_reply',
           tags: [...INBOX_KIND_TAGS.thread_reply],
           title: t(dm ? sm('card.threadInDm', { text }) : sm('card.threadIn', { channel: r.channelName, text })),
-          // a system reply (archive notice, handoff, …) in the viewer's language, like the conversation panel
           preview: `${who}: ${plainText(messageBody(locale, { authorKind: r.lastAuthorKind, body: r.lastBody, metadata: r.lastMetadata }, q.userId))}`,
           link: messageLink(r.channelId, r.lastId, r.rootId),
           at: r.lastAt,
@@ -151,7 +137,6 @@ export function threadsSource(db: Queryable): InboxContributor {
   };
 }
 
-/** "<agent> finished the work", … (PLQ-490: in the viewer's language) */
 function runTitle(agent: string, status: string): ServerMessage {
   switch (status) {
     case 'succeeded':
@@ -173,7 +158,6 @@ function runTitle(agent: string, status: string): ServerMessage {
   }
 }
 
-/** Runs on the person's account (or executed by them): finished in the last 7 days, or blocked. */
 export function agentActivitySource(db: Queryable): InboxContributor {
   return {
     id: 'agent-activity',
@@ -220,8 +204,6 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           conversationId,
           kind: 'agent_activity',
           tags: [...INBOX_KIND_TAGS.agent_activity],
-          // PLQ-617: "finished, waiting for you" while the window is open (not "needs a decision":
-          // nothing waits for an approval, so the chip stays neutral, D15)
           title: renderServerMessage(q.locale ?? 'en', r.waiting ? sm('card.run.waitingForYou', { agent: r.agentName }) : runTitle(r.agentName, r.status)),
           preview: plainText(detail || r.prompt),
           link: `/agents/runs/${r.id}`,
@@ -240,7 +222,6 @@ export function agentActivitySource(db: Queryable): InboxContributor {
   };
 }
 
-/** Unsent replies saved from the inbox details panel. */
 export function draftsSource(db: Queryable, repo: InboxRepo): InboxContributor {
   return {
     id: 'drafts',
@@ -289,7 +270,6 @@ export function draftsSource(db: Queryable, repo: InboxRepo): InboxContributor {
   };
 }
 
-/** The person's reminders: from the `reminders` service, else from the event mirror. */
 export async function listReminders(reminders: RemindersServiceShim | null, repo: InboxRepo, orgId: Id, userId: Id): Promise<{ reminders: Reminder[]; source: 'service' | 'mirror' }> {
   if (reminders) {
     const list = await reminders.listForUser({
@@ -297,7 +277,6 @@ export async function listReminders(reminders: RemindersServiceShim | null, repo
       userId,
       statuses: ['pending', 'fired'],
     });
-    // never trust a service to filter by owner: reminders are private
     return {
       reminders: list.filter((r) => r.userId === userId && r.orgId === orgId),
       source: 'service',
@@ -309,7 +288,6 @@ export async function listReminders(reminders: RemindersServiceShim | null, repo
   };
 }
 
-/** Fired reminders (time has come, not done) as inbox items. */
 export function remindersSource(db: Queryable, reminders: () => RemindersServiceShim | null, repo: InboxRepo): InboxContributor {
   return {
     id: 'reminders',

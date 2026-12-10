@@ -3,7 +3,6 @@ import { createTemplate, dropDatabase, newRunId } from './test-db.ts';
 
 declare module 'vitest' {
   export interface ProvidedContext {
-    /** URL of the migrated template database for this test run */
     hiveTemplateDbUrl: string;
   }
 }

@@ -7,40 +7,12 @@ import type { Id, Project, ProjectRepo } from '@hive/contracts';
 
 const execFileAsync = promisify(execFile);
 
-/**
- * Agent workspaces under <HIVE_DATA_DIR>/workspaces:
- * - scratch:  workspaces/agents/<agentId>   - default for non-coding runs
- * - worktree: workspaces/<taskId>           - git worktree of the project repo on branch hive/task-<n>
- * Isolated (hive5-core, per-user uid) runs get private copies instead:
- * - scratch:  workspaces/agents/<agentId>/users/<userId>
- * - clone:    workspaces/users/<userId>/<taskId> - standalone clone (objects copied, no link to the
- *   shared base repo, which the session's uid cannot access) with `origin` = the upstream URL
- *
- * - run:      workspaces/runs/<runId>      : PLQ-453, worktree of a run with a repository but no task,
- *   on branch hive/run-<runId prefix> (isolated runs: workspaces/users/<userId>/runs/<runId>)
- *
- * PLQ-453 (D36): the repository is one of the project's repositories (`project_repos`), chosen by
- * the runner's repository routing. A `path` repository is used in place; others are cloned once
- * into <HIVE_DATA_DIR>/repos/<repoId>. The clone made before D36 (<HIVE_DATA_DIR>/repos/<projectId>)
- * is reused for a repository whose URL is that clone's `origin`.
- * Without a repository (legacy callers, projects without `project_repos` rows) the source comes from
- * `project.settings.repoPath` / `repoUrl` / `githubRepo` (or the repo mapped in Integrations → GitHub)
- * and is cloned into <HIVE_DATA_DIR>/repos/<projectId>, as before.
- *
- * Private GitHub repos: the org's GitHub token is passed to git only through the environment
- * (GIT_CONFIG_* → an `http.extraheader` for clone/fetch; HIVE_GIT_TOKEN for the credential helper
- * that `git push` in the worktree uses). It is never written to a URL or to .git/config.
- */
-
 export interface WorkspaceInfo {
   cwd: string;
   kind: 'worktree' | 'scratch' | 'custom';
   branch: string | null;
-  /** why a worktree could not be created (fell back to scratch) */
   note?: string;
-  /** extra environment for the agent process (HIVE_GIT_TOKEN for pushing to GitHub) */
   env?: Record<string, string>;
-  /** PLQ-453 (D36): the project repository the checkout is of (absent: legacy project settings or no checkout) */
   repoId?: Id;
 }
 
@@ -56,7 +28,6 @@ export const defaultGit: GitRunner = async (args, cwd, env = {}) => {
   return stdout.trim();
 };
 
-/** GitHub access for a project: the mapped repo (owner/name) and the org's token. */
 export interface GitHubAccess {
   repo?: string | null;
   token?: string | null;
@@ -64,18 +35,15 @@ export interface GitHubAccess {
 
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 
-/** Per-command git config (env only, nothing persisted) authenticating https://github.com. */
 export function githubAuthEnv(token: string | null | undefined): Record<string, string> {
   if (!token) return {};
   const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
   return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}` };
 }
 
-/** Credential helper stored in the repo config: reads the token from the agent's environment. */
 export const GITHUB_CREDENTIAL_HELPER = '!f() { test "$1" = get && test -n "$HIVE_GIT_TOKEN" && echo username=x-access-token && echo "password=$HIVE_GIT_TOKEN"; }; f';
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
-/** where checkouts live, relative to workspaces/ (task and run ids are uuids; never `agents/…`, the scratch directories) */
 const UUID_SEGMENT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 const CHECKOUT_PATH = new RegExp(`^(?:users/${UUID_SEGMENT}/)?(?:runs/)?${UUID_SEGMENT}$`);
 
@@ -88,12 +56,10 @@ export function repoSource(project: Pick<Project, 'settings'>, github: GitHubAcc
   if (typeof s['repoPath'] === 'string' && s['repoPath'] && isAbsolute(s['repoPath'])) return { kind: 'path', path: s['repoPath'] };
   if (typeof s['repoUrl'] === 'string' && /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(s['repoUrl'])) return { kind: 'url', url: s['repoUrl'] };
   if (typeof s.githubRepo === 'string' && GITHUB_REPO_RE.test(s.githubRepo)) return { kind: 'url', url: `https://github.com/${s.githubRepo}.git` };
-  // Integrations → GitHub → "Project repositories"
   if (typeof github.repo === 'string' && GITHUB_REPO_RE.test(github.repo)) return { kind: 'url', url: `https://github.com/${github.repo}.git` };
   return null;
 }
 
-/** Source of one of the project's repositories (D36); null when its source is unusable. */
 export function projectRepoSource(repo: Pick<ProjectRepo, 'sourceKind' | 'source'>): { kind: 'path'; path: string } | { kind: 'url'; url: string } | null {
   if (repo.sourceKind === 'path') return isAbsolute(repo.source) ? { kind: 'path', path: repo.source } : null;
   if (repo.sourceKind === 'url') return /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(repo.source) ? { kind: 'url', url: repo.source } : null;
@@ -106,7 +72,6 @@ export function runBranchName(runId: Id): string {
 
 type RepoSource = { kind: 'path'; path: string } | { kind: 'url'; url: string };
 
-/** What a checkout is made from: the repository (D36) or the project's legacy settings. */
 interface CheckoutInput {
   project: Pick<Project, 'id' | 'settings'>;
   repo?: Pick<ProjectRepo, 'id' | 'sourceKind' | 'source' | 'defaultBranch'> | null;
@@ -126,7 +91,6 @@ export class WorkspaceManager {
     this.#git = opts.git ?? defaultGit;
   }
 
-  /** Serialise git operations per repository (worktree add/fetch are not concurrency safe). */
   async #locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const prev = this.#locks.get(key) ?? Promise.resolve();
     const next = prev.catch(() => {}).then(fn);
@@ -146,7 +110,6 @@ export class WorkspaceManager {
     return { cwd, kind: 'scratch', branch: null };
   }
 
-  /** Base repository for a project (clone on first use, fetch afterwards). */
   async repoFor(project: Pick<Project, 'id' | 'settings'>, github: GitHubAccess = {}): Promise<string> {
     const src = repoSource(project, github);
     if (!src) throw new Error('The project has no configured repository. Add one in Settings → Projects → Repositories');
@@ -154,10 +117,6 @@ export class WorkspaceManager {
     return this.#base(src, join(this.reposRoot, project.id), github);
   }
 
-  /**
-   * PLQ-453 (D36): base clone of one of the project's repositories, in repos/<repoId>; the
-   * pre-D36 clone repos/<projectId> is reused when its origin is this repository.
-   */
   async repoForRepo(repo: Pick<ProjectRepo, 'id' | 'projectId' | 'sourceKind' | 'source'>, github: GitHubAccess = {}): Promise<string> {
     const src = projectRepoSource(repo);
     if (!src) throw new Error(`Repository ${repo.source} has an invalid source`);
@@ -185,17 +144,12 @@ export class WorkspaceManager {
         await this.#git(['clone', '--no-tags', src.url, dir], this.reposRoot, auth);
       }
       if (github.token && src.url.startsWith('https://github.com/')) {
-        // lets `git push` / `gh`-less PR flows in worktrees authenticate with $HIVE_GIT_TOKEN
         await this.#git(['config', '--local', 'credential.https://github.com.helper', GITHUB_CREDENTIAL_HELPER], dir).catch(() => '');
       }
       return dir;
     });
   }
 
-  /**
-   * git worktree for a task (reused when it already exists). With `owner` (isolated runs): a
-   * standalone clone private to that user instead.
-   */
   async forTask(input: CheckoutInput & { task: { id: Id; number?: number | null } }): Promise<WorkspaceInfo> {
     if (!SAFE_ID.test(input.task.id)) throw new Error('Invalid task identifier');
     const branch = taskBranchName(input.task);
@@ -203,7 +157,6 @@ export class WorkspaceManager {
     return this.#worktree(input, join(this.root, input.task.id), branch);
   }
 
-  /** PLQ-453 (D36): git worktree for a run that has a repository but no task. */
   async forRun(input: CheckoutInput & { runId: Id; repo: NonNullable<CheckoutInput['repo']> }): Promise<WorkspaceInfo> {
     if (!SAFE_ID.test(input.runId)) throw new Error('Invalid run identifier');
     const branch = runBranchName(input.runId);
@@ -221,7 +174,6 @@ export class WorkspaceManager {
     return { repo, src: repoSource(input.project, github), defaultBranch: input.project.settings?.defaultBranch };
   }
 
-  /** The directory's git common dir (absolute), or null when it is not a git checkout. */
   async #commonDir(dir: string): Promise<string | null> {
     const out = await this.#git(['rev-parse', '--git-common-dir'], dir).catch(() => null);
     return out ? resolve(dir, out) : null;
@@ -233,7 +185,6 @@ export class WorkspaceManager {
     const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
     return this.#locked(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
-        // D36: the task's repository may have changed since its worktree was made
         const [mine, theirs] = await Promise.all([this.#commonDir(cwd), this.#commonDir(repo)]);
         if (mine && theirs && mine !== theirs) throw new Error('the task worktree belongs to a different repository than the chosen one');
         const current = (await this.#git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).catch(() => branch)) || branch;
@@ -259,7 +210,6 @@ export class WorkspaceManager {
     const upstream = src?.kind === 'url' ? src.url : null;
     return this.#locked(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
-        // D36: the task's repository may have changed since its clone was made
         if (upstream) {
           const origin = await this.#git(['remote', 'get-url', 'origin'], cwd).catch(() => null);
           if (origin !== null && origin !== upstream) throw new Error('the task copy belongs to a different repository than the chosen one');
@@ -269,7 +219,6 @@ export class WorkspaceManager {
       }
       await mkdir(dirname(cwd), { recursive: true });
       const base = await this.#baseRef(repo, defaultBranch);
-      // --no-local copies the objects: the clone never points back at the shared base repo
       await this.#git(['clone', '--no-local', '--no-tags', '--no-checkout', repo, cwd], this.root);
       if (upstream) await this.#git(['remote', 'set-url', 'origin', upstream], cwd);
       else await this.#git(['remote', 'remove', 'origin'], cwd).catch(() => '');
@@ -288,12 +237,6 @@ export class WorkspaceManager {
     });
   }
 
-  /**
-   * PLQ-437: is `cwd` an agent worktree this manager creates for a task or a repository run
-   * (`workspaces/<taskId>`, `workspaces/runs/<runId>`, `workspaces/users/<userId>/<taskId>`,
-   * `workspaces/users/<userId>/runs/<runId>`)? Anything else (scratch dirs, custom cwds, device
-   * paths) is never cleaned up.
-   */
   isAgentWorktree(cwd: string): boolean {
     const rel = relative(this.root, resolve(cwd));
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) return false;
@@ -306,11 +249,6 @@ export class WorkspaceManager {
     return parts.length === 1 && SAFE_ID.test(parts[0]!) && !['agents', 'users', 'runs'].includes(parts[0]!);
   }
 
-  /**
-   * Base repository a checkout was made from, as `forTask` / `forRun` use it (no clone, no
-   * fetch): also its lock key. With a D36 repository: its path, else repos/<repoId> (or the
-   * reused pre-D36 clone repos/<projectId>); without one: the project's legacy settings.
-   */
   baseRepoPath(project: Pick<Project, 'id' | 'settings'>, repo?: Pick<ProjectRepo, 'id' | 'sourceKind' | 'source'> | null): string | null {
     if (repo) {
       const src = projectRepoSource(repo);
@@ -325,13 +263,6 @@ export class WorkspaceManager {
     return SAFE_ID.test(project.id) ? join(this.reposRoot, project.id) : null;
   }
 
-  /**
-   * PLQ-631 (D89): remove a deleted project's files: its checkouts (task and run worktrees or
-   * private clones, only at the places this manager makes them: workspaces/<id>,
-   * workspaces/runs/<id>, workspaces/users/<user>/<id>, workspaces/users/<user>/runs/<id>) and its
-   * base clones (repos/<repoId>, the legacy repos/<projectId>). Agent scratch directories are kept.
-   * A `path` repository is used in place, so it is never deleted: only its stale worktrees pruned.
-   */
   async removeProjectFiles(input: { projectId: Id; repoIds: Id[]; checkouts: string[]; pathRepos: string[] }): Promise<void> {
     for (const dir of new Set(input.checkouts)) {
       const rel = relative(this.root, resolve(dir));
@@ -346,12 +277,6 @@ export class WorkspaceManager {
     }
   }
 
-  /**
-   * PLQ-437: remove an agent worktree after its PR was merged. The branch stays: a worktree's
-   * branch lives in the base repository already; a standalone clone's branch (isolated runs) is
-   * first fetched into the base repository under the same name (fast-forward only; when that
-   * fails, nothing is removed). Runs under the same lock as `forTask`.
-   */
   async removeAgentWorktree(input: { cwd: string; project: Pick<Project, 'id' | 'settings'>; repo?: Pick<ProjectRepo, 'id' | 'sourceKind' | 'source'> | null; branch: string | null }): Promise<void> {
     if (!this.isAgentWorktree(input.cwd)) throw new Error('Not an agent worktree');
     const repo = this.baseRepoPath(input.project, input.repo);
@@ -377,13 +302,6 @@ export class WorkspaceManager {
     return repo ? this.#locked(repo, work) : work();
   }
 
-  /**
-   * Claude Code settings shipped by the repository must not run on the server: hooks execute
-   * shell commands, permission rules could allow tools without approval, `env`/`apiKeyHelper` could
-   * change the account. Local settings files are removed; the committed `.claude/settings.json` is
-   * reduced to harmless keys and hidden from git (`skip-worktree`) so the agent never commits the
-   * change. Returns the neutralized files.
-   */
   async neutralizeClaudeSettings(cwd: string): Promise<string[]> {
     const changed: string[] = [];
     for (const rel of ['.claude/settings.local.json', 'CLAUDE.local.md']) {
@@ -426,7 +344,6 @@ export class WorkspaceManager {
     throw new Error('The repository has no commits');
   }
 
-  /** Keep materialised skills out of `git status` (info/exclude is shared by all worktrees). */
   async #excludeHiveFiles(repo: string): Promise<void> {
     const common = await this.#git(['rev-parse', '--git-common-dir'], repo).catch(() => '.git');
     const file = join(resolve(repo, common), 'info', 'exclude');
@@ -438,13 +355,8 @@ export class WorkspaceManager {
   }
 }
 
-/** Keys of Claude Code settings that cannot run code, grant tools or change the account. */
 const SAFE_SETTINGS_KEYS = new Set(['$schema', 'includeCoAuthoredBy', 'cleanupPeriodDays', 'outputStyle', 'spinnerTipsEnabled', 'alwaysThinkingEnabled']);
 
-/**
- * Reduce a settings.json to harmless keys. Returns the new content, or null when the file has
- * nothing dangerous (no change needed).
- */
 export function safeClaudeSettings(raw: string): string | null {
   let parsed: unknown;
   try {

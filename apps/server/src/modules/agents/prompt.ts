@@ -13,21 +13,14 @@ import {
   type ServerLocale,
 } from '@hive/contracts';
 
-/** PLQ-486 (D42): the language an agent replies in, from the requesting person's app language */
 export type AgentReplyLanguage = ServerLocale;
 
 const REPLY_LANGUAGE_NAME: Record<AgentReplyLanguage, string> = { en: 'English', pl: 'Polish' };
 
-/**
- * The reply language of a person: `UserSettings.locale` 'pl' is Polish; 'en', 'system' (the
- * browser language, unknown on the server) and not set are English, the default (D42).
- */
 export function replyLanguageOf(settings: Pick<UserSettings, 'locale'> | null | undefined): AgentReplyLanguage {
-  // PLQ-485: the same resolution as every other text the server writes for a person
   return serverLocaleOf(settings);
 }
 
-/** Everything the system prompt is built from (gathered by the runner, pure here for testing). */
 export interface PromptInput {
   agent: {
     name: string;
@@ -41,10 +34,8 @@ export interface PromptInput {
   user: { name: string; email?: string } | null;
   org: { name: string } | null;
   project: { name: string; description?: string; githubRepo?: string | null } | null;
-  /** PLQ-453 (D36): the project's repositories (the map in the prompt is data, not authority) */
   repos?: Pick<ProjectRepo, 'id' | 'slug' | 'name' | 'role' | 'description' | 'githubRepo' | 'defaultBranch'>[];
   task?: { number?: number; title: string; description?: string; status?: string } | null;
-  /** merged org + project guidelines markdown */
   guidelines: string;
   userMemories: MemoryItem[];
   agentMemories: MemoryItem[];
@@ -52,13 +43,9 @@ export interface PromptInput {
   skills: { name: string; description: string }[];
   tools: { name: string; description: string }[];
   workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null; repoId?: Id };
-  /** "Simple / Technical" of the person who triggered the run (Settings → profile); null = not set */
   replyStyle?: AgentReplyStyle | null;
-  /** PLQ-486: the app language of the person who triggered the run; null / absent (no person, e.g. a webhook) = English */
   replyLanguage?: AgentReplyLanguage | null;
-  /** U5: questions agents already asked the person behind the run (compact list), null = none */
   openQuestions?: { personName: string; text: string } | null;
-  /** PLQ-561 (D57): the run's decision mode (absent = `ask`) */
   decisionMode?: DecisionMode;
   now?: Date;
 }
@@ -69,7 +56,6 @@ const PERMISSION_TEXT: Record<AgentPermissionMode, string> = {
   full: 'You have **full permissions** in your workspace. Act responsibly and describe what you change.',
 };
 
-/** PLQ-561 (D57): how the agent's own questions work in a "Decide and report" run */
 const DECIDE_AND_REPORT_TEXT = [
   'This run works in **Decide and report** mode: nobody waits at the screen, so you decide your own questions about *how* to do the work instead of waiting.',
   'When you would ask a person to choose (`request_decision`, `ask_choices`): give 2-6 options, mark exactly one as `recommended`, give a `reason`. The tool records your choice, returns it at once and you continue in the same turn. Your choice is reported to the people you work for, who may change it later (you then get a new turn with their choice), so pick what you can defend and keep the work easy to change.',
@@ -89,7 +75,6 @@ function bullets(items: string[]): string {
   return items.map((i) => `- ${i.replace(/\s+/g, ' ').trim()}`).join('\n');
 }
 
-/** System prompt appended to Claude Code's preset: identity, persona, rules, memory, context. */
 export function buildSystemPrompt(input: PromptInput): string {
   const { agent } = input;
   const identity = [
@@ -107,7 +92,6 @@ export function buildSystemPrompt(input: PromptInput): string {
   const repos = input.repos ?? [];
   const workRepo = input.workspace.repoId ? repos.find((r) => r.id === input.workspace.repoId) : undefined;
   if (input.project) {
-    // with project_repos the map below lists the repositories; the legacy single repo only without it
     ctxLines.push(`Project: **${input.project.name}**${!repos.length && input.project.githubRepo ? ` (repository ${input.project.githubRepo})` : ''}`);
     if (input.project.description) ctxLines.push(`Project description: ${input.project.description}`);
   }
@@ -117,7 +101,6 @@ export function buildSystemPrompt(input: PromptInput): string {
         'Project repositories (a map for orientation, not a permission):',
         bullets(repos.map((r) => `${repoMapLine(r)}${r.id === workRepo?.id ? ' **(you work here)**' : ''}`)),
         'One task = one repository. When a change touches several repositories, do only the part in your repository and propose separate tasks for the others (one per repository).',
-        // PLQ-640 (D86): only when the run has the code index tools (the knowledge module is on)
         ...(input.tools.some((t) => t.name === 'search_code')
           ? ['You can search the code of repositories with the index turned on, read-only, with the search_code tool (parameter repo = slug from the list), and read a file with read_code.']
           : []),

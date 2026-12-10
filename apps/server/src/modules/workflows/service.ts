@@ -17,20 +17,13 @@ export interface WorkflowsModule {
   createDefinition(input: { orgId: Id; projectId?: Id | null; name: string; description?: string; graph?: unknown; templateId?: string; createdBy: Id | null }): Promise<DefinitionView>;
   updateDefinition(id: Id, patch: { name?: string; description?: string; projectId?: Id | null; graph?: unknown; note?: string }, userId: Id): Promise<DefinitionView>;
   archiveDefinition(id: Id, userId: Id): Promise<DefinitionView>;
-  /** PLQ-561 (D57): set (settings) or clear (null) the workflow's "Decide and report" default; callers check who may */
   setLongFlow(id: Id, settings: DecideAndReportSettings | null, userId: Id): Promise<DefinitionView>;
-  /** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any online device of the author) */
   setRunWhere(id: Id, runWhere: string | null, userId: Id): Promise<DefinitionView>;
   syncMarketplaceWorkflow(orgId: Id, slug: string): Promise<DefinitionView | null>;
 }
 
 const catalogWorkflowFileSchema = z.record(z.string(), z.unknown());
 
-/**
- * Read a catalog `workflow.json` as a plain object. A missing, unparsable or non-object file is
- * logged and read as `{}`: the graph then comes from the marketplace conversion or fails
- * validation in `normalizeGraph`, which the caller reports.
- */
 export async function readCatalogWorkflowFile(path: string, log: { warn(obj: object, msg: string): void }): Promise<Record<string, unknown>> {
   let raw: unknown;
   try {
@@ -56,7 +49,6 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
 
   const service: WorkflowsService = {
     startRun: (input) => engine.startRun(input),
-    // PLQ-561 part 6 (D57): a revision run from a decision point (the agents module's "Change to…")
     startRevision: (input) => engine.startRevision(input),
     approveGate: (input) => engine.approveGate(input),
     decideGateAsAgent: (input) => engine.decideGateAsAgent(input),
@@ -93,7 +85,6 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       const def = await store.getDefinition(ctx.db, run.workflowId);
       const node = def?.graph.nodes.find((n) => n.id === input.nodeId);
       if (!node || node.kind !== 'agent') throw badRequest(sm('onlyAgentStepHandedOff'));
-      // engine reads `context.stepExecutors[nodeId]` when it starts the step's agent run
       const executors = { ...((run.context['stepExecutors'] as JsonObject | undefined) ?? {}) };
       executors[input.nodeId] = { executorUserId: input.executorUserId, ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}), ...(input.maxTurns ? { maxTurns: input.maxTurns } : {}) };
       await store.updateRun(ctx.db, run.id, { context: { ...run.context, stepExecutors: executors } });
@@ -105,7 +96,6 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
         data: { nodeId: input.nodeId, executorUserId: input.executorUserId },
       });
       if (run.status === 'failed' || run.status === 'cancelled') return engine.retryRun({ runId: run.id, actingUserId: input.actingUserId });
-      // PLQ-414: the step waits because its payer had no account / limit → start it on the executor
       await engine.resumePayerBlockedStep({ runId: run.id, nodeId: input.nodeId, actingUserId: input.actingUserId });
       return (await engine.view(run.id))!;
     },
@@ -189,7 +179,6 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       return def;
     },
 
-    /** Import / update a workflow installed from the marketplace (catalog/workflows/<slug>/<ver>/workflow.json). */
     async syncMarketplaceWorkflow(orgId, slug) {
       const marketplace = ctx.services.optional('marketplace');
       if (!marketplace) return null;
@@ -202,9 +191,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
         ctx.log.warn({ slug, entry, reason: file.reason }, 'catalog workflow entry is not a file inside its directory; skipping it');
         return null;
       }
-      // a missing file keeps the old behaviour: a warning and an empty workflow
       const raw = await readCatalogWorkflowFile(file.ok ? file.path : join(item.dir, entry), ctx.log);
-      // the marketplace module converts catalog workflow.json to the contracts graph when it can
       const converted = await marketplace.getWorkflowGraph({ orgId, slug, version: item.installation.version }).catch(() => null);
       const graph = normalizeGraph(converted ?? raw);
       const ref = `${slug}@${item.installation.version}`;

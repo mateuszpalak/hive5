@@ -8,13 +8,6 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/**
- * PLQ-573 (D60): runs go only to the payer's own devices once the transitional server mode is off
- * (HIVE_LEGACY_SERVER_RUNTIME=0, the default): no device → blocked at once with "Hand off…"; an offline device → wait
- * with a deadline, then blocked; a preferred device first (d1); stored `server` values mean "no
- * choice"; "Move to the server" is refused. Fake provider plugin + fake /ws/runner devices.
- */
-
 let t: TestApp;
 let base: string;
 let ola: AuthTokenResponse;
@@ -112,7 +105,6 @@ describe('server mode off (D60)', () => {
     const a = await register(ola.token, 'Desk');
     const b = await register(ola.token, 'Laptop');
     const janDevice = await register(jan.token, 'Jan box');
-    // only one's own device can be preferred
     expect((await api('PUT', '/api/runners/preferred-device', ola.token, { deviceId: janDevice.device.id })).status).toBe(400);
     expect((await api<PreferredDeviceResponse>('PUT', '/api/runners/preferred-device', ola.token, { deviceId: b.device.id })).body.deviceId).toBe(b.device.id);
     expect((await api<PreferredDeviceResponse>('GET', '/api/runners/preferred-device', ola.token)).body.deviceId).toBe(b.device.id);
@@ -124,7 +116,6 @@ describe('server mode off (D60)', () => {
     await dj.connect(janDevice.token);
     await online(ola.token, a.device.id, true);
     await online(ola.token, b.device.id, true);
-    // a pre-D60 agent pinned to the server: with the server mode off that means "no choice"
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'Pinned', runnerTarget: 'server' })).body.agent;
 
     const first = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, ola.token, { prompt: 'one' })).body.run;
@@ -133,7 +124,6 @@ describe('server mode off (D60)', () => {
     db.done(first.id);
     expect((await finished(first.id, ola.token)).run.status).toBe('succeeded');
 
-    // an explicit `server` choice of an attended run is "no choice" too; the preferred one is offline → any online one
     await db.close();
     await online(ola.token, b.device.id, false);
     const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, ola.token, { prompt: 'two', runnerTarget: 'server' })).body.run;
@@ -142,7 +132,6 @@ describe('server mode off (D60)', () => {
     da.done(second.id);
     await finished(second.id, ola.token);
 
-    // Jan calls Ola's agent: it runs on Jan's device, never on Ola's (c1, the caller pays D9)
     const third = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, jan.token, { prompt: 'three' })).body.run;
     expect(third.runner).toBe(`device:${janDevice.device.id}`);
     await waitFor(async () => dj.starts().includes(third.id));
@@ -160,7 +149,6 @@ describe('server mode off (D60)', () => {
     const reg = await register(maria.token, 'Studio');
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', maria.token, { name: 'Waiter' })).body.agent;
 
-    // offline: it waits for any of Maria's devices; "Move to the server" is refused
     const waiting = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, maria.token, { prompt: 'wait' })).body.run;
     await waitFor(async () => (await runOf(waiting.id, maria.token)).run.status === 'waiting_for_runner');
     expect((await runOf(waiting.id, maria.token)).run.runnerWaitUntil).toBeTruthy();
@@ -168,7 +156,6 @@ describe('server mode off (D60)', () => {
     expect(move.status).toBe(409);
     expect(move.body.error.code).toBe('server_disabled');
 
-    // the device connects: the runner is resolved again and the run starts there
     const dev = new FakeDevice();
     await dev.connect(reg.token);
     await waitFor(async () => dev.starts().includes(waiting.id));
@@ -178,7 +165,6 @@ describe('server mode off (D60)', () => {
     await dev.close();
     await online(maria.token, reg.device.id, false);
 
-    // a second run waits; its deadline passes → blocked with "Hand off…" (a1)
     const late = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, maria.token, { prompt: 'late' })).body.run;
     await waitFor(async () => (await runOf(late.id, maria.token)).run.status === 'waiting_for_runner');
     await t.db`UPDATE agent_runs SET runner_wait_until = now() - interval '1 second' WHERE id = ${late.id}`;
@@ -190,13 +176,11 @@ describe('server mode off (D60)', () => {
 
   it('runs an unattended start only with the sandbox and always with the network restriction (b1)', async () => {
     const zofia = await t.login('zofia@example.com', 'Zofia');
-    // the org lets runs reach the network directly: an unattended start is restricted anyway
     expect((await api('PUT', '/api/agents/egress', ola.token, { enforced: false, includeDefaults: true, allow: [], agentExtraDomains: false, agentFullAccess: false })).status).toBe(200);
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'Hooked', permissions: 'full' })).body.agent;
     const agents = t.services.get('agents');
     const webhook = { provenance: { kind: 'webhook' as const, onBehalfOfOwner: false } };
 
-    // a device that reports no sandbox: refused for the webhook start, before anything runs
     const bare = await register(zofia.token, 'Bare');
     const ws1 = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${bare.token}` } });
     await new Promise<void>((resolve) => ws1.once('open', () => resolve()));
@@ -218,7 +202,6 @@ describe('server mode off (D60)', () => {
     ws1.close();
     await online(zofia.token, bare.device.id, false);
 
-    // a sandboxed device with the egress proxy: it runs, and the job carries the restriction
     const boxed = await register(zofia.token, 'Boxed');
     const messages: RunnerServerMessage[] = [];
     const ws2 = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${boxed.token}` } });
@@ -240,10 +223,8 @@ describe('server mode off (D60)', () => {
     expect(start.job.network).toMatchObject({ mode: 'proxy', includeDefaults: true });
     ws2.send(JSON.stringify({ t: 'run.done', runId: ran.runId, status: 'succeeded', result: 'ok', error: null }));
     expect((await ran.done).status).toBe('succeeded');
-    // PLQ-577: the run page's chip shows the forced restriction, not the open org setting
     expect((await runOf(ran.runId, zofia.token)).run.network).toMatchObject({ access: 'allowlist', restricted: true, forced: true });
 
-    // the same person's attended run in an unrestricted org: no restriction forced
     const attended = await agents.runAgent(agent.id, { prompt: 'me', actingUserId: zofia.user.id, runnerTarget: `device:${boxed.device.id}` });
     const start2 = await waitFor(async () => messages.find((m): m is Extract<RunnerServerMessage, { t: 'run.start' }> => m.t === 'run.start' && m.job.runId === attended.runId));
     expect(start2.job.network ?? null).toBeNull();

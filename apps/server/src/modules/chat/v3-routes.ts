@@ -15,17 +15,11 @@ import { badRequest, notFound, sm } from '../../sdk.ts';
 import { isValidTimeZone, resolveReminderPreset } from './presets.ts';
 import type { Chat } from './service.ts';
 
-/**
- * HTTP of the v3 chat features (PLAN §15.1 p.2, p.5, p.6), under /api/chat:
- *   reminders, channel notification levels, thread follow / mute, "Extend", client activity.
- */
-
 const uuid = z.string().uuid();
 const idParam = z.object({ id: uuid });
 const isoDate = z.string().datetime({ offset: true });
 const timeZone = z.string().max(64).refine(isValidTimeZone, { message: 'Unknown time zone' });
 
-/** a time given explicitly (`remindAt`) or as a preset resolved in the person's zone */
 const whenSchema = z.object({
   remindAt: isoDate.optional(),
   preset: z.enum(REMINDER_PRESETS).optional(),
@@ -50,7 +44,6 @@ const updateReminderBody = z.object({
 });
 
 const listQuery = z.object({
-  /** active = pending + fired (default), due = fired, done, all */
   status: z.enum(['active', 'due', 'pending', 'done', 'all']).default('active'),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });

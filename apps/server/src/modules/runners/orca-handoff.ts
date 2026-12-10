@@ -25,28 +25,9 @@ import { badRequest, forbidden, notFound, sm, type ModuleContext, type Queryable
 import type { RunnerHub } from './hub.ts';
 import type { DeviceRecord, DevicesRepo } from './repo.ts';
 
-/**
- * PLQ-546 (D54, docs/HIVE5-CORE.md §17.9): "Open in Orca" on a task.
- *
- *   GET    /api/runners/orca/handoffs?taskId=         the task's handoffs, the caller's devices, the dialog's draft
- *   GET    /api/runners/orca/devices/:id/options      Orca's repositories and agents on the caller's own device
- *   POST   /api/runners/orca/handoffs                 a person hands the task over (outside Hive5 billing)
- *   DELETE /api/runners/orca/handoffs/:id             stop waiting for the result (the person who handed it over)
- *
- * Only a person (never an API token), only on their own online device, only with the `orca`
- * experimental feature on. The agent runs on the person's own accounts in Orca, outside
- * `resolveRunPayer` (D9); Hive5 never approves anything in Orca (D5). While a handoff is `open` the
- * server asks the device every `HIVE_ORCA_HANDOFF_POLL_MS` (30 s) where the agent is; once it is
- * `done` its state and transcript become **one** comment on the task (claimed with a conditional
- * update, so two servers or two ticks cannot add two), marked `untrusted`: shown as text, never
- * as instructions. The task is never closed or moved.
- */
-
 const POLL_MS = 30_000;
-/** an open handoff whose agent never reports done stops being polled after this long */
 const EXPIRE_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 const OPTIONS_TIMEOUT_MS = 20_000;
-/** the device waits up to 60 s for `orca worktree create` */
 const CREATE_TIMEOUT_MS = 75_000;
 const STATUS_TIMEOUT_MS = 25_000;
 const MAX_POLLED = 50;
@@ -92,14 +73,12 @@ class HandoffsRepo {
   async ofTask(taskId: Id): Promise<HandoffRow[]> {
     return this.#db<HandoffRow[]>`SELECT * FROM runner_orca_handoffs WHERE task_id = ${taskId} ORDER BY created_at DESC LIMIT ${MAX_HANDOFFS_LISTED}`;
   }
-  /** open handoffs, the longest unchecked first */
   async open(): Promise<HandoffRow[]> {
     return this.#db<HandoffRow[]>`SELECT * FROM runner_orca_handoffs WHERE status = 'open' ORDER BY checked_at ASC NULLS FIRST LIMIT ${MAX_POLLED}`;
   }
   async checked(id: Id, agentState: string | null): Promise<void> {
     await this.#db`UPDATE runner_orca_handoffs SET checked_at = now(), agent_state = coalesce(${agentState}, agent_state) WHERE id = ${id}`;
   }
-  /** open → another status; false when it was not open any more (someone else got there first) */
   async close(id: Id, status: Exclude<OrcaHandoffStatus, 'open'>): Promise<boolean> {
     const rows = await this.#db`
       UPDATE runner_orca_handoffs SET status = ${status}, returned_at = CASE WHEN ${status} = 'returned' THEN now() ELSE returned_at END,
@@ -115,7 +94,6 @@ class HandoffsRepo {
   }
 }
 
-/** The comment's plain-text body: what Orca reported, as data (the web shows it as text). */
 export function resultBody(row: Pick<HandoffRow, 'agent' | 'worktreeName' | 'branch'>, state: OrcaHandoffState): string {
   const head = [`Orca agent ${state.agent ?? row.agent} finished (state: ${state.state ?? 'done'})`];
   if (row.worktreeName || row.branch) head.push(`Worktree: ${row.worktreeName ?? ''}${row.branch ? ` (branch ${row.branch})` : ''}`);
@@ -159,7 +137,6 @@ export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps):
   const repo = new HandoffsRepo(ctx.db);
   const member = { preHandler: ctx.auth.requireOrgRole('member') };
 
-  /** only a person in the app (an API token is how agents and scripts call Hive5) with Orca on */
   async function person(req: FastifyRequest): Promise<{ userId: Id; orgId: Id }> {
     const user = ctx.auth.user(req);
     const org = ctx.auth.org(req);
@@ -234,7 +211,6 @@ export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps):
     const task = await taskOf(body.taskId, userId, orgId);
     const d = await ownDevice(orgId, userId, body.deviceId);
     const key = await taskKey(task);
-    // only the task's own Linear issue is ever linked (never one the caller names)
     const linearIssue = body.linkLinear ? linearIssueOfTask(task) : null;
     let created;
     try {
@@ -263,7 +239,6 @@ export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps):
       paneKey: created.paneKey ?? null,
       linearIssue: created.linearIssue ?? linearIssue,
     });
-    // the prompt is not audited (it is in the task and in Orca); outside Hive5 billing (D9, D54)
     await ctx.audit({
       orgId,
       actor: { kind: 'user', id: userId },
@@ -321,7 +296,6 @@ export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps):
         data: { handoffId: row.id, commentId: comment.id, entries: transcript.length },
       });
     } catch (err) {
-      // the comment did not land: try again on the next tick
       await repo.reopen(row.id);
       ctx.log.warn({ err, handoffId: row.id }, 'orca handoff: adding the result comment failed');
     }
@@ -339,7 +313,6 @@ export function registerOrcaHandoffs(ctx: ModuleContext, deps: OrcaHandoffDeps):
           }
           continue;
         }
-        // the device's owner switched Orca off: Hive5 does not look at Orca for them
         if (!hub.isOnline(row.deviceId) || !hub.supportsOrcaHandoff(row.deviceId) || !(await workspaceOn('orca', row.orgId, row.userId))) continue;
         let state: OrcaHandoffState;
         try {

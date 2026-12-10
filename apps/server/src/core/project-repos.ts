@@ -16,24 +16,13 @@ import type { Db, Queryable } from './db.ts';
 import { badRequest, conflict, notFound } from './errors.ts';
 import { slugify } from './identity.ts';
 
-/**
- * PLQ-451 (D36): a project's repositories (core table `project_repos`).
- *
- * Invariant: a project with at least one repository has exactly one primary repository. After
- * every change the primary repository is mirrored into the legacy `projects.settings` keys
- * (`githubRepo`, `repoPath`, `repoUrl`, `defaultBranch`), which the agents' workspace, the code
- * index and the GitHub access still read (they move to `project_repos` in later D36 steps).
- */
-
 export const REPO_COLS =
   'id, org_id, project_id, slug, name, role, description, source_kind, source, github_repo, default_branch, sentry_project, is_primary AS "primary", position, created_at, updated_at';
 
-/** the legacy settings keys that describe the primary repository */
 export const LEGACY_REPO_KEYS = ['githubRepo', 'repoPath', 'repoUrl', 'defaultBranch'] as const;
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
-/** The repository the legacy settings describe (workspace precedence: repoPath → repoUrl → githubRepo). */
 export function legacyRepoOf(settings: ProjectSettings): { sourceKind: ProjectRepoSourceKind; source: string; githubRepo: string | null; defaultBranch: string | null } | null {
   const path = str(settings['repoPath']);
   const url = str(settings['repoUrl']);
@@ -46,7 +35,6 @@ export function legacyRepoOf(settings: ProjectSettings): { sourceKind: ProjectRe
   return null;
 }
 
-/** The legacy settings keys for a primary repository (null values remove the key). */
 export function legacySettingsOf(primary: Pick<ProjectRepo, 'sourceKind' | 'source' | 'githubRepo' | 'defaultBranch'> | null): Record<(typeof LEGACY_REPO_KEYS)[number], string | null> {
   return {
     githubRepo: primary?.githubRepo ?? null,
@@ -56,7 +44,6 @@ export function legacySettingsOf(primary: Pick<ProjectRepo, 'sourceKind' | 'sour
   };
 }
 
-/** the GitHub name a repository gets: its source for github sources, else the given one or one parsed from a github.com URL */
 function githubNameFor(kind: ProjectRepoSourceKind, source: string, given: string | null | undefined): string | null {
   if (kind === 'github') return source;
   if (given) return given;
@@ -75,7 +62,6 @@ export async function listOrgRepos(db: Queryable, orgId: Id): Promise<ProjectRep
   );
 }
 
-/** Write the primary repository into the legacy settings keys; returns the updated project. */
 async function mirrorPrimary(tx: Queryable, projectId: Id): Promise<Project> {
   const [primary] = await tx.unsafe<ProjectRepo[]>(`SELECT ${REPO_COLS} FROM project_repos WHERE project_id = $1 AND is_primary`, [projectId]);
   const legacy = legacySettingsOf(primary ?? null);
@@ -89,7 +75,6 @@ async function mirrorPrimary(tx: Queryable, projectId: Id): Promise<Project> {
   return project!;
 }
 
-/** Make sure one repository is primary when the project has any (after a delete). */
 async function ensurePrimary(tx: Queryable, projectId: Id): Promise<void> {
   await tx.unsafe(
     `UPDATE project_repos SET is_primary = true WHERE id = (
@@ -195,7 +180,6 @@ export class ProjectRepos {
     }
   }
 
-  /** Remove a repository; when it was primary, the next one (by position) becomes primary. */
   async remove(project: Project, repoId: Id): Promise<RepoChange & { repo: ProjectRepo }> {
     return this.#db.begin(async (tx) => {
       const [repo] = await tx.unsafe<ProjectRepo[]>(`DELETE FROM project_repos WHERE id = $1 AND project_id = $2 RETURNING ${REPO_COLS}`, [repoId, project.id]);
@@ -206,12 +190,6 @@ export class ProjectRepos {
     });
   }
 
-  /**
-   * Backward compatibility: a project created or patched with the legacy repository keys in
-   * `settings` (API clients from before PLQ-451) gets its primary repository from them. No
-   * repository in the settings → the primary repository is removed (the next one becomes primary).
-   * Returns null when the settings did not touch the repository keys.
-   */
   async syncFromSettings(tx: Queryable, project: Project, touched: Record<string, unknown>): Promise<RepoChange | null> {
     if (!LEGACY_REPO_KEYS.some((k) => k in touched)) return null;
     const legacy = legacyRepoOf(project.settings ?? {});

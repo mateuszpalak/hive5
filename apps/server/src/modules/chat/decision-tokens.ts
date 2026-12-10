@@ -3,14 +3,6 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, hmac, notFound, randomToken, sm } from '../../sdk.ts';
 import type { Chat } from './service.ts';
 
-/**
- * PLQ-432: decision tokens for scripts and CI (`hive ask`). Scope `decisions:ask` only: create
- * decisions as the token's owner and read the decisions that owner asked. Only
- * HMAC(SESSION_SECRET, 'decision:' + token) is stored; the token is shown once. The prefix
- * `hive_dec_` never verifies as a session (no session row has its hash), so the token grants
- * nothing outside `/api/chat/decisions`.
- */
-
 const MAX_ACTIVE_TOKENS = 50;
 const TOUCH_INTERVAL_MS = 60_000;
 
@@ -81,7 +73,6 @@ export class DecisionTokens {
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'chat.decision_token.revoked', target: `decision_token:${tokenId}` });
   }
 
-  /** The token's principal, or null (unknown, revoked, expired, owner disabled or no longer in the org). */
   async resolve(token: string): Promise<DecisionTokenPrincipal | null> {
     if (!token.startsWith(DECISION_TOKEN_PREFIX) || token.length > 200) return null;
     const [row] = await this.#chat.db<(DecisionTokenPrincipal & { id: Id; lastUsedAt: string | null })[]>`
