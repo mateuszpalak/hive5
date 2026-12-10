@@ -321,12 +321,6 @@
       "StartRunDialog": 216
     }
   },
-  "apps/web/src/modules/workflows/WorkflowEditor.tsx": {
-    "lines": 715,
-    "functions": {
-      "Editor": 577
-    }
-  },
   "packages/contracts/src/permission-rules.ts": {
     "lines": 603
   },
