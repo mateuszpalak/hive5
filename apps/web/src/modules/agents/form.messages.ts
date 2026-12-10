@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of creating and editing agents (form, setup checklist, new agent dialog and page). */
 export const formMessages = defineMessages(
   'agents.form',
   {

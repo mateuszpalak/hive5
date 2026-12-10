@@ -10,16 +10,10 @@ import { settingsMessages } from './settings.messages';
 
 const { t } = settingsMessages;
 
-/**
- * PLQ-477: inviting people from Settings → Members. An invite lets one e-mail sign in with
- * Google even without the server allowlist; the person joins with the invited role.
- */
-
 export const INVITE_ROLE_LABEL: Readonly<Record<InviteRole, string>> = lazyRecord(['member', 'admin'], (r) => t(`invite.role.${r}`));
 
 const fmtDate = (iso: string) => formatDate(iso, { day: 'numeric', month: 'long', year: 'numeric' });
 
-/** the text an admin sends to the invited person (any messenger): steps, server address, deep link */
 export function inviteMessage(opts: { orgName: string; email: string; serverUrl: string; expiresAt: string }): string {
   return [
     t('invite.msg.intro', { org: opts.orgName }),
@@ -40,7 +34,6 @@ function copy(text: string) {
     .catch(() => toast.error(t('invite.copyFailed')));
 }
 
-/** "Invite" dialog: e-mail and role, then the invite text to copy */
 export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean; onClose: () => void; orgId: string; orgName: string }) {
   const qc = useQueryClient();
   const [email, setEmail] = useState('');
@@ -130,7 +123,6 @@ export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean;
   );
 }
 
-/** pending invites with copy, resend and cancel (owners and admins) */
 export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: string }) {
   const qc = useQueryClient();
   const invites = useQuery({ queryKey: coreKeys.invites(orgId), queryFn: () => api.get<OrgInvitesResponse>(`/api/orgs/${orgId}/invites`) });

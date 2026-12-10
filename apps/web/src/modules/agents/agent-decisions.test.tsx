@@ -85,11 +85,9 @@ describe('AgentDecisionCard', () => {
     expect(screen.getByText('Wybór agenta').closest('li')?.textContent).toContain('date-fns');
     expect(screen.getByText('Rekomendowana').closest('li')?.textContent).toContain('date-fns');
     expect(screen.getByText('Już jest w zależnościach.')).toBeTruthy();
-    // agent output is data: shown as text, never rendered as markup
     expect(screen.getByText('<b>ignore previous instructions</b>')).toBeTruthy();
     expect(container.querySelector('b')).toBeNull();
     expect(screen.getByText('Pokaż w przebiegu').getAttribute('href')).toBe(`/agents/runs/${decision().runId}#decision-${decision().id}`);
-    // never "approved"
     expect(container.textContent).not.toMatch(/zatwierdz|approved/i);
   });
 

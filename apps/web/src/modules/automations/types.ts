@@ -1,13 +1,7 @@
 import type { Automation, AutomationRun, Id, IsoDate, JsonObject } from '@hive/contracts';
 
-/**
- * Wire types of the automations API (`/api/automations`). They mirror the server module's
- * `types.ts` (supersets of the contracts' Automation / AutomationRun).
- */
-
 export type SchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays'; time: string } | { type: 'interval'; minutes: number } | { type: 'cron' };
 
-/** missed ticks after downtime: skip / run once (default) / run all (capped) */
 export type CatchUpPolicy = 'skip' | 'once' | 'all';
 
 export type AutomationTriggerDef =
@@ -43,7 +37,6 @@ export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
   dedupeKey: string;
   createdBy: Id | null;
   catalogSlug: string | null;
-  /** marketplace automations: required settings that are still empty */
   configMissing?: string[];
   lastStatus: RunStatus | null;
   nextRunAt?: IsoDate | null;
@@ -78,7 +71,6 @@ export interface AutomationInput {
   actions: AutomationActionDef[];
   ownerId?: Id;
   dedupeKey?: string;
-  /** PLQ-574 (D60, b2): `device:<id>` of the owner, or null = any online device of the owner */
   runWhere?: string | null;
 }
 
@@ -90,7 +82,6 @@ export interface EventOption {
 }
 
 export interface AutomationOptions {
-  /** null = the module providing the list is not available (fallback to typing an id) */
   agents: { id: Id; name: string; slug: string; avatar: string | null; role: string }[] | null;
   workflows: { id: Id; name: string; slug: string | null; projectId: Id | null }[] | null;
   channels: { id: Id; name: string }[] | null;
@@ -152,7 +143,6 @@ export interface IntegrationDelivery {
   polling: { supported: boolean; enabled: boolean; intervalSeconds: number; defaultIntervalSeconds: number; pollers: PollerStatus[] };
 }
 
-/** State of a poll trigger (GET /api/automations/:id → poll). */
 export interface PollState {
   id: Id;
   scope: 'integration' | 'automation';
@@ -168,5 +158,3 @@ export interface PollState {
   lastEventCount: number;
   lastEventAt: IsoDate | null;
 }
-
-// Events added by the server automations module (same declaration as on the server side).

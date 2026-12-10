@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groupWithGuest, isGuestReply } from './components/GuestNote';
 
-/** An agent @mentioned in a private conversation it is not part of answers as a guest. */
 describe('guest replies', () => {
   const agent = { kind: 'agent' as const, id: 'b' };
   it('only agent messages flagged by the server are guest replies', () => {
@@ -18,7 +17,6 @@ describe('guest replies', () => {
       { kind: 'agent', id: 'a' },
       { kind: 'agent', id: 'b' },
     ]);
-    // a 1:1 between people
     expect(
       groupWithGuest(
         [

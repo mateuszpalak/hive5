@@ -1,11 +1,6 @@
 import type { AgentActivityRow } from '@hive/contracts';
 import { agentsMessages } from './messages';
 
-/**
- * PLAN §15.1 p.13. Readable activity: consecutive reads / searches are folded into one line
- * ("Read 6 files"), failures are never folded, rows update in place by id.
- */
-
 export type ActivityItem =
   { kind: 'row'; key: string; row: AgentActivityRow } | { kind: 'group'; key: string; collapsedKind: 'read' | 'search'; rows: AgentActivityRow[]; summary: string; running: boolean };
 
@@ -39,7 +34,6 @@ export function foldActivity(rows: readonly AgentActivityRow[]): ActivityItem[] 
   return out;
 }
 
-/** Fetched rows + live updates (`agent.activity.row`): live rows replace fetched ones by id, new ones are appended. */
 export function mergeActivity(fetched: readonly AgentActivityRow[], live: ReadonlyMap<string, AgentActivityRow>): AgentActivityRow[] {
   const seen = new Set<string>();
   const out = fetched.map((r) => {
@@ -50,7 +44,6 @@ export function mergeActivity(fetched: readonly AgentActivityRow[], live: Readon
   return approvalsFirst(out);
 }
 
-/** A permission row (`asked`, or `allowed` by a rule) goes right before the tool row it is about (live rows arrive after it). */
 export function approvalsFirst(rows: AgentActivityRow[]): AgentActivityRow[] {
   const out = rows.slice();
   for (const r of rows) {

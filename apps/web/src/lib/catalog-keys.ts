@@ -1,6 +1,5 @@
 import type { CatalogKind } from '@hive/contracts';
 
-/** Query keys of the catalog (/api/marketplace), shared by the marketplace and agents modules. */
 export const catalogKeys = {
   all: (orgId: string) => ['marketplace', orgId] as const,
   items: (orgId: string, kind?: CatalogKind, q?: string) => ['marketplace', orgId, 'items', kind ?? 'all', q ?? ''] as const,

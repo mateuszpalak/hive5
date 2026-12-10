@@ -16,7 +16,6 @@ export function parseActorKey(key: string): Actor | null {
   return null;
 }
 
-/** Select with people and agents (value = "user:<id>" | "agent:<id>" | "none"). */
 export function AssigneeSelect({
   value,
   onChange,
@@ -84,7 +83,6 @@ export function StatusSelect({ value, onChange, columns, id, className }: { valu
   );
 }
 
-/** Chips + input; Enter or comma adds a label, Backspace on empty input removes the last one. */
 export function LabelsInput({ value, onChange, suggestions = [], id }: { value: string[]; onChange: (labels: string[]) => void; suggestions?: string[]; id?: string }) {
   const [draft, setDraft] = useState('');
   const listId = useId();

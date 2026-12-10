@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the status bar (`apps/web/src/app/status-bar`). */
 export const statusBarMessages = defineMessages(
   'statusBar',
   {

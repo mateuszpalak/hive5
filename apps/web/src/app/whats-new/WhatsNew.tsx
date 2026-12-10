@@ -12,13 +12,6 @@ import { releaseMessages } from './releases.messages';
 import { whatsNewFor } from './show';
 import { APP_VERSION } from './version';
 
-/**
- * D77: "What's new" after an update. A centred dialog (a sheet on phones) with the bee from the
- * morning digest as the brand moment, the newest unseen release's highlights, "See all changes"
- * and older skipped releases folded below; one primary "Got it". Closing it in any way marks the
- * running version as seen. The /whats-new page lists every release with the same parts.
- */
-
 function HighlightRow({ highlight, onNavigate }: { highlight: ReleaseHighlight; onNavigate?: () => void }) {
   const Icon = highlight.icon;
   const title = releaseMessages.tKey(highlight.title);
@@ -70,7 +63,6 @@ export function ReleaseDetails({ release }: { release: Release }) {
   );
 }
 
-/** the brand band at the top of the dialog: the bee on its honey glow and the version stamp */
 function WhatsNewHero({ release }: { release: Release }) {
   return (
     <div className="flex flex-col items-center gap-3 bg-fill px-5 pt-6 pb-4">
@@ -135,12 +127,6 @@ export function WhatsNewDialog({ releases, open, onClose }: { releases: Release[
   );
 }
 
-/**
- * Mounted once in the shell: decides after sign-in whether "What's new" shows (`whatsNewFor`).
- * A brand-new person (no `lastSeenRelease`) gets the running version stored and no dialog. The
- * decision is taken once per app start, so marking the version seen (here or on another device)
- * does not close a dialog the person is reading.
- */
 export function WhatsNewHost({ releases = RELEASES, version = APP_VERSION }: { releases?: readonly Release[]; version?: string }) {
   const { settings, updateSettings } = useSession();
   const onPage = useRouterState({ select: (s) => s.location.pathname === '/whats-new' });
@@ -157,8 +143,6 @@ export function WhatsNewHost({ releases = RELEASES, version = APP_VERSION }: { r
   };
 
   useEffect(() => {
-    // first run: nothing to tell yet; from now on this person gets the notes of newer versions.
-    // Opening /whats-new directly also counts as seen.
     if (decision.kind === 'stamp' || (decision.kind === 'show' && onPage)) markSeen();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per app start
   }, []);

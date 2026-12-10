@@ -53,9 +53,7 @@ describe('the "(default)" notification level behaves the same everywhere (PLQ-60
     ];
     wrap(<NotificationSettingsCard />);
     const qa = screen.getByRole('combobox', { name: /qa/ });
-    // no separate "Default (…)" entry: the default level is marked "(default)", as in the bell and the options
     expect([...qa.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Wszystkie wiadomości', 'Tylko wzmianki (domyślnie)', 'Wyciszony']);
-    // an explicit level equal to the default reads as the default and sorts with the unchanged channels
     expect((qa as HTMLSelectElement).value).toBe('mentions');
     const rows = screen.getAllByRole('combobox').map((s) => s.getAttribute('aria-label'));
     expect(rows[0]).toMatch(/zz-loud/);

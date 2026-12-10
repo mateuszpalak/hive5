@@ -47,7 +47,6 @@ import {
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarItemId, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
 
-/** readable amber ink (≥ 4.5:1 in both themes), same mix as the dashboard's limit meters */
 const WARN_INK = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
 
 const LIMIT_INK: Record<LimitLevel, string> = { plenty: 'text-success', low: WARN_INK, critical: 'text-danger', unknown: 'text-subtle' };
@@ -62,7 +61,6 @@ const DOT: Record<ConnectionState, string> = { online: 'bg-success', connecting:
 
 export const SETTINGS_LINK = '/settings?tab=app';
 
-/** One item: a link (or button) the height of the bar, with a tooltip above it on hover/focus. */
 function BarItem({
   label,
   tip,
@@ -179,7 +177,6 @@ function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSumm
           <span className="@max-3xl:hidden">{t('decisions.word', { count: decisions })}</span>
         </BarItem>
       )}
-      {/* PLQ-430: what autonomy levels and rules allowed without asking me today */}
       {autoDecided > 0 && (
         <BarItem item="auto-decided" label={t('auto.label', { count: autoDecided })} tip={t('auto.tip', { label: t('auto.label', { count: autoDecided }) })} to="/agents/decided">
           <Sparkles aria-hidden />
@@ -315,7 +312,6 @@ function BarMenu({
   prefs: StatusBarSettings;
   onChange: (next: StatusBarSettings) => void;
   onClose: () => void;
-  /** it stays mounted (inert) while it animates out */
   presence: Presence<HTMLDivElement>;
 }) {
   const router = useRouter();
@@ -408,11 +404,6 @@ function BarMenu({
   );
 }
 
-/**
- * Status bar on the bottom edge of the content column (desktop and browser, md+; phones keep their
- * bottom navigation instead). Every item can be switched off in Settings → App or with a
- * right click on the bar.
- */
 export function StatusBar() {
   const { settings, updateSettings } = useSession();
   const prefs = readStatusBar(settings);
@@ -434,7 +425,6 @@ export function StatusBar() {
   if (menu && menu !== menuAt) setMenuAt(menu);
   const menuPresence = usePresence(menu !== null);
 
-  // limits re-render once a minute so "resets in …" stays right
   const [now, setNow] = useState(() => Date.now());
   const limitsOn = show('limits');
   useEffect(() => {
@@ -448,7 +438,6 @@ export function StatusBar() {
   const summary = agentsSummary(dash.data);
   const conn = connectionState(wsStatus, online);
 
-  // live region: only changes that matter (connection lost/back, a limit under 20 %, low battery)
   const [said, setSaid] = useState('');
   const watched = useRef<Watched>({ connection: null, limits: {}, battery: null });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose: it diffs against the watched ref and only announces changes
@@ -470,7 +459,6 @@ export function StatusBar() {
 
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
-    // keyboard (context-menu key / Shift+F10) has no pointer position: open above the focused item
     const r = (e.target as HTMLElement).getBoundingClientRect();
     setMenu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.top });
   };

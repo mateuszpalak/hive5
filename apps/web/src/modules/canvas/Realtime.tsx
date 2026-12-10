@@ -3,7 +3,6 @@ import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
 import { useFeature, useSession, useWsEvent } from '@/shell';
 import { storeCanvas } from './api';
 
-/** Live updates of loaded channel documents (`canvas.updated`). */
 export function CanvasRealtime() {
   const qc = useQueryClient();
   const { org } = useSession();

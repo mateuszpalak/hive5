@@ -28,7 +28,6 @@ describe('sidebar groups (U8)', () => {
     expect(moveItem(groups, '9', 'a', 'start')[0]!.items).toEqual(['9', '1', '2']);
     expect(moveItem(groups, '2', 'a', { before: '1' })[0]!.items).toEqual(['2', '1']);
     expect(moveItem(groups, '1', null).flatMap((g) => g.items)).toEqual(['2', '3']);
-    // a neighbour from another group falls back to the end
     expect(moveItem(groups, '1', 'b', { before: 'zz' })[1]!.items).toEqual(['3', '1']);
   });
 

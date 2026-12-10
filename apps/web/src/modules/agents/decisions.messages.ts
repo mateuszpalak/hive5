@@ -1,9 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/**
- * PLQ-561 (D57): agent decisions of "Decide and report" runs (Inbox details panel, run page).
- * The UI never says "approved": the agent chose its recommended option, people may change it.
- */
 export const decisionsMessages = defineMessages(
   'agents.decisions',
   {

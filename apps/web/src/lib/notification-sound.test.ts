@@ -37,7 +37,6 @@ describe('shouldBuzz', () => {
   });
   it('is silent when the window shows that conversation', () => {
     expect(shouldBuzz(dm, ctx({ pathname: '/chat/c1' }))).toBe(false);
-    // … but not when the window is in the background
     expect(shouldBuzz(dm, ctx({ pathname: '/chat/c1', foreground: false }))).toBe(true);
   });
   it('in the background: silent while I am active on another device', () => {
@@ -70,7 +69,7 @@ describe('buzz throttle', () => {
   });
   it('is shared between tabs (localStorage)', () => {
     expect(buzz(0.5, 50_000, () => true)).toBe(true);
-    localStorage.setItem('hive.notificationSound.lastAt', String(80_000)); // another tab just buzzed
+    localStorage.setItem('hive.notificationSound.lastAt', String(80_000));
     expect(buzz(0.5, 81_000, () => true)).toBe(false);
   });
 });
@@ -108,7 +107,7 @@ describe('W6 event sounds', () => {
   });
   it('the sent tick plays only in the focused window and only when switched on', () => {
     const on = { ...NOTIFICATION_SOUND_DEFAULTS, sent: true };
-    expect(shouldPlay('sent', null, ctx())).toBe(false); // off by default
+    expect(shouldPlay('sent', null, ctx())).toBe(false);
     expect(shouldPlay('sent', null, ctx({ prefs: on }))).toBe(true);
     expect(shouldPlay('sent', null, ctx({ prefs: on, foreground: false }))).toBe(false);
   });
@@ -123,7 +122,7 @@ describe('W6 event sounds', () => {
     expect(play('sent', 0.5, 1_000, player)).toBe(true);
     expect(play('sent', 0.5, 1_000 + SENT_GAP_MS - 1, player)).toBe(false);
     expect(play('mention', 0.5, 1_100, player)).toBe(true);
-    expect(play('approved', 0.5, 1_200, player)).toBe(false); // shared gap after the mention
+    expect(play('approved', 0.5, 1_200, player)).toBe(false);
     expect(player).toHaveBeenCalledWith('mention', 0.5);
   });
 });

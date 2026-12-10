@@ -8,25 +8,15 @@ import { workflowsMessages } from './messages';
 
 const { t: tr } = workflowsMessages;
 
-/**
- * PLQ-561 (D57) part 5: "Decide and report" in workflows: the workflow's default (editor) and a
- * run's start (StartRunDialog). The form is the shared one from `@/shell` (PLQ-600), the same as on
- * the agent start form; a flow budget is always part of switching it on.
- */
 export function longFlowDraft(settings: DecideAndReportSettings | null | undefined): DecideAndReportDraft {
   return decideAndReportDraft(settings);
 }
 
-/**
- * The request body for the draft: `{ mode: 'ask' }` when off, the settings when on, null when it
- * is on but the budget is invalid (the form shows why).
- */
 export function longFlowSettingsOf(draft: DecideAndReportDraft): LongFlowSettingsInput | null {
   if (!draft.on) return { mode: 'ask' };
   return checkDecideAndReport(draft).settings ?? null;
 }
 
-/** "Decides on its own": a caution chip, never amber (amber is only "waiting for a person", D15) */
 export function LongFlowChip() {
   return (
     <Badge tone="warning" title={tr('longFlow.chipHelp')}>
@@ -35,7 +25,6 @@ export function LongFlowChip() {
   );
 }
 
-/** The workflow's default, from the editor toolbar. Only the author or an admin can change it. */
 export function LongFlowDialog({
   open,
   onClose,

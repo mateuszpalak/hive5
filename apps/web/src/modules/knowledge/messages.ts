@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the knowledge module (`apps/web/src/modules/knowledge`). */
 export const knowledgeMessages = defineMessages(
   'knowledge',
   {

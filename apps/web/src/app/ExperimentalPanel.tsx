@@ -7,16 +7,11 @@ import { Badge, ListEmpty, ListGroup, ListSection, SettingRow, Spinner, Switch, 
 import { useSession } from './session';
 import { settingsMessages } from './settings.messages';
 
-/**
- * PLQ-494: a feature's name or description in the app language when the catalog has it
- * (`exp.feature.<id>.<field>`); otherwise the English text from `preview-features.json`.
- */
 export function featureText(f: Pick<PreviewFeatureState, 'id' | 'name' | 'description'>, field: 'name' | 'description'): string {
   const key = `exp.feature.${f.id}.${field}`;
   return key in settingsMessages.catalogs.en ? (settingsMessages.t as (key: string) => string)(key) : f[field];
 }
 
-/** Settings → Experimental (PLAN §15.1 p.7): own toggles + org switch for admins. */
 export function ExperimentalPanel() {
   const { t } = settingsMessages.useT();
   const { org, hasRole } = useSession();
@@ -27,10 +22,6 @@ export function ExperimentalPanel() {
 
   const key = featureKeys.all(org.id);
   const onThisPlatform = (f: PreviewFeatureState): PreviewFeatureState => ({ ...f, enabled: f.enabled && f.platforms.includes(here) });
-  /**
-   * Flip the switch at once (the app may talk to a remote server) and roll back if the save fails.
-   * The PUT answers without the platform filter, so the state for this platform is refetched after.
-   */
   const toggle = (patch: (f: PreviewFeatureState, enabled: boolean) => PreviewFeatureState) => ({
     onMutate: async ({ id, enabled }: { id: string; enabled: boolean }) => {
       await qc.cancelQueries({ queryKey: key });
@@ -122,7 +113,6 @@ function FeatureRow({
       control={<Switch checked={mineOn && f.orgEnabled} disabled={busy || !f.orgEnabled} label={t('exp.toggleMine', { name, action: mineOn ? t('turnOff') : t('turnOn') })} onChange={onToggle} />}
     >
       {isAdmin && (
-        // the org switch is a sub-option of the row: indented under a hairline, no tinted band
         <div className="flex items-center gap-3 border-t border-border-faint pt-2">
           <p className="min-w-0 flex-1 text-xs text-muted">{t('exp.orgAvailable')}</p>
           <Switch checked={f.orgEnabled} disabled={busy} label={t('exp.toggleOrg', { name, action: f.orgEnabled ? t('turnOff') : t('turnOn') })} onChange={onToggleOrg} />

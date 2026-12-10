@@ -11,7 +11,6 @@ const { t: tr } = knowledgeMessages;
 
 type View = 'diff' | 'preview';
 
-/** Version history with a line diff between any two versions and restore. */
 export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: string; currentVersion: number; canRestore: boolean }) {
   const versions = useVersions(docId);
   const restore = useRestoreVersion(docId);
@@ -109,7 +108,6 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
   );
 }
 
-/** one version as a row of a grouped list (D69): the selected one is `bg-selected`, never a honey fill */
 function VersionItem({ v, active, isCurrent, onClick }: { v: DocVersion; active: boolean; isCurrent: boolean; onClick: () => void }) {
   return (
     <ListRow

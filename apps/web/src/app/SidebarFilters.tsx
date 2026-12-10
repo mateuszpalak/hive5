@@ -15,24 +15,18 @@ const ICON: Record<SidebarFilter, LucideIcon> = { all: Layers, unread: MessageSq
 export const SIDEBAR_PANEL_ID = 'sidebar-conversations';
 export const sidebarTabId = (f: SidebarFilter) => `sidebar-filter-${f}`;
 
-/** Sum of every module's per-filter counts. The hook list is fixed at build time, so the call order is stable. */
 function useSidebarCounts(): Partial<Record<SidebarFilter, number>> {
   const total: Partial<Record<SidebarFilter, number>> = {};
   const off = useModulesOff();
   for (const useCounts of sidebarCountHooks) {
     // eslint-disable-next-line react-hooks/rules-of-hooks -- sidebarCountHooks is a module-level constant, so the hooks run in the same order on every render
     const counts = useCounts();
-    // PLQ-639 (D86): the hook still runs (stable order), but a module switched off in the org adds nothing
     if (off.has(moduleOf(useCounts) ?? '')) continue;
     for (const [f, n] of Object.entries(counts) as [SidebarFilter, number][]) total[f] = (total[f] ?? 0) + n;
   }
   return total;
 }
 
-/**
- * Compact segmented switch (a tablist: ←/→, Home/End) above the conversation lists. Inactive filters
- * show only their icon (+ a count badge), the selected one grows to show its name.
- */
 export function SidebarFilters() {
   const [filter, setFilter] = useSidebarFilter();
   const counts = useSidebarCounts();
@@ -78,13 +72,11 @@ export function SidebarFilters() {
               <Icon className="size-3.5 shrink-0" aria-hidden />
               <span className={cn(selected ? 'min-w-0 truncate' : 'sr-only')}>{SIDEBAR_FILTER_LABEL[f]}</span>
               {count > 0 && <span className="sr-only">, {count}</span>}
-              {/* the selected filter's list shows its own counts; the pill keeps the room for its name */}
               {count > 0 && !selected && (
                 <span
                   aria-hidden
                   className={cn(
                     'absolute -top-1 -right-0.5 min-w-3.5 rounded-full px-1 text-center text-2xs leading-3.5 font-semibold tabular-nums',
-                    // D71: honey only where it is addressed to me (mentions); everything else is the quiet counter
                     f === 'mentions' ? 'bg-accent text-accent-fg' : 'bg-accent-soft text-accent-hover ring-1 ring-sidebar',
                   )}
                 >

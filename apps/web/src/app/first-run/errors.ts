@@ -6,7 +6,6 @@ function fallback(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** PLQ-527: a failed first-admin setup, in words that say what to do next. */
 export function setupErrorText(err: unknown): string {
   const { t } = firstRunMessages;
   if (!(err instanceof ApiError)) return fallback(err);
@@ -28,7 +27,6 @@ export function setupErrorText(err: unknown): string {
   }
 }
 
-/** PLQ-527: a failed e-mail + password sign-in. */
 export function passwordLoginErrorText(err: unknown): string {
   const { t } = firstRunMessages;
   if (!(err instanceof ApiError)) return fallback(err);

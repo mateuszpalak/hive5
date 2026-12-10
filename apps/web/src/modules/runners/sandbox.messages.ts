@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-554 (D53): strings of a device's sandbox (Settings → Devices, `apps/web/src/modules/runners`). */
 export const sandboxMessages = defineMessages(
   'runners.sandbox',
   {

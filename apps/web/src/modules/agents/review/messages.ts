@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the result review, the diff with line comments and the live worktree changes. */
 export const reviewMessages = defineMessages(
   'agents.review',
   {

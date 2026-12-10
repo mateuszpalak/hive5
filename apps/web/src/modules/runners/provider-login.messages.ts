@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-589 (D64 f1, 4a): sign a remote device in to Claude from Hive5 (host card, Settings → Devices). */
 export const providerLoginMessages = defineMessages(
   'runners.providerLogin',
   {

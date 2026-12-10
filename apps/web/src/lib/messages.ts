@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the shared client library (`apps/web/src/lib`). */
 export const libMessages = defineMessages(
   'lib',
   {
@@ -176,7 +175,6 @@ export const libMessages = defineMessages(
     'shortcut.tab-close': 'Close the conversation tab',
     'shortcut.tab-switch': 'Go to conversation tab 1 to 9 (1 = Main)',
     'shortcut.notice-island': 'Notice at the top of the window: expand and reply (Esc collapses, ←/→ queue)',
-    // search-chips.ts / search-chips-ui.tsx
     'search.prefix.from': 'From',
     'search.prefix.in': 'In',
     'search.prefix.has': 'Has',

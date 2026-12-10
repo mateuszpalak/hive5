@@ -40,7 +40,6 @@ import type {
 
 const B = '/api/chat';
 
-/** Query keys (always prefixed with 'chat'). */
 export const chatKeys = {
   all: ['chat'] as const,
   directory: (orgId: Id) => ['chat', 'directory', orgId] as const,
@@ -49,34 +48,25 @@ export const chatKeys = {
   browse: (orgId: Id, q: string, archived = false) => ['chat', 'browse', orgId, q, archived ? 'archived' : 'active'] as const,
   channel: (channelId: Id) => ['chat', 'channel', channelId] as const,
   members: (channelId: Id) => ['chat', 'members', channelId] as const,
-  /** idea F3: router decisions of a channel (managers only) */
-  /** one tab of a conversation (PLQ-407; null = the main tab "Main", and every non-DM channel) */
   messages: (channelId: Id, conversationId: Id | null = null) => ['chat', 'messages', channelId, conversationId ?? 'main'] as const,
-  /** every tab of a channel (prefix of `messages`) */
   messagesAll: (channelId: Id) => ['chat', 'messages', channelId] as const,
-  /** PLQ-407: tabs of a DM / group DM */
   conversations: (channelId: Id) => ['chat', 'conversations', channelId] as const,
   thread: (rootId: Id) => ['chat', 'thread', rootId] as const,
   transcript: (messageId: Id, thread: boolean) => ['chat', 'transcript', messageId, thread] as const,
   search: (orgId: Id, q: unknown) => ['chat', 'search', orgId, q] as const,
   taskOptions: (orgId: Id) => ['chat', 'task-options', orgId] as const,
-  /** PLQ-459: boards of a project for "Create a task from the conversation" */
   taskBoards: (orgId: Id, projectId: Id) => ['chat', 'task-boards', orgId, 'project', projectId] as const,
   attachmentConfig: () => ['chat', 'attachments', 'config'] as const,
-  /** "Attach → From Files": files shared in my conversations, searched by name and content */
   sharedFiles: (orgId: Id, q: string) => ['chat', 'attachments', 'shared', orgId, q] as const,
-  /** v3: reminders (private to me) */
   reminders: (orgId: Id, status: ReminderListStatus) => ['chat', 'reminders', orgId, status] as const,
   remindersAll: (orgId: Id) => ['chat', 'reminders', orgId] as const,
   reminderSummary: (orgId: Id) => ['chat', 'reminders', orgId, 'summary'] as const,
 };
 
-/** when a reminder fires: a preset (resolved by the server in `timeZone`) or an explicit time */
 export type ReminderWhen = { preset: Exclude<ReminderPreset, 'custom'>; timeZone: string } | { remindAt: string };
 
 export const chatApi = {
   directory: () => api.get<Directory>(`${B}/directory`),
-  /** remote A2A agents offered in @-mentions (a2a module; [] when it is missing) */
   remoteAgents: () =>
     api
       .get<{ remoteAgents: RemoteAgentMentionable[] }>('/api/a2a/mentionables')
@@ -94,7 +84,6 @@ export const chatApi = {
   members: (id: Id) => api.get<{ members: ChannelMemberInfo[] }>(`${B}/channels/${id}/members`).then((r) => r.members),
   addMembers: (id: Id, members: Mention[]) => api.post<{ members: ChannelMemberInfo[] }>(`${B}/channels/${id}/members`, { members }).then((r) => r.members),
   removeMember: (id: Id, m: Mention) => api.delete<void>(`${B}/channels/${id}/members/${m.kind}/${m.id}`),
-  /** `conversationId`: a tab of a DM (absent / null = the main tab) */
   markRead: (id: Id, at?: string, conversationId?: Id | null) =>
     api.post<{ unread: number; mentions: number; lastReadAt: string | null }>(`${B}/channels/${id}/read`, { ...(at ? { at } : {}), ...(conversationId ? { conversationId } : {}) }),
   openDm: (members: Mention[]) => api.post<{ channel: ChannelSummary }>(`${B}/dms`, { members }).then((r) => r.channel),
@@ -121,13 +110,10 @@ export const chatApi = {
   remove: (id: Id) => api.delete<void>(`${B}/messages/${id}`),
   react: (id: Id, emoji: string) => api.post<{ reactions: Reaction[] }>(`${B}/messages/${id}/reactions`, { emoji }).then((r) => r.reactions),
   cancelAgent: (id: Id) => api.post<{ cancelled: boolean }>(`${B}/messages/${id}/cancel`),
-  /** choice card: the answer is posted as the person's reply (returns the closed card + the reply) */
-  /** a decision request's card answers without a reply message (`reply: null`, PLQ-432) */
   answerChoice: (id: Id, body: AnswerChoiceBody) => api.post<{ message: ChatMessage; reply: ChatMessage | null }>(`${B}/messages/${id}/choice`, body),
   decisionTokens: () => api.get<{ tokens: DecisionTokenInfo[] }>(`${B}/decision-tokens`).then((r) => r.tokens),
   createDecisionToken: (body: CreateDecisionTokenBody) => api.post<{ token: string; info: DecisionTokenInfo }>(`${B}/decision-tokens`, body),
   revokeDecisionToken: (id: Id) => api.delete(`${B}/decision-tokens/${id}`),
-  /** `query`: free text + operator filters (see @/lib/search-chips chatSearchQuery) */
   search: (query: { q: string; from?: string; in?: string; has?: string; is?: string; after?: string; before?: string }, limit?: number) =>
     api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { ...query, limit } }).then((r) => r.results),
   taskOptions: () => api.get<TaskOptions>(`${B}/task-options`),
@@ -146,17 +132,12 @@ export const chatApi = {
   conversations: (channelId: Id) => api.get<ConversationList>(`${B}/channels/${channelId}/conversations`),
   createConversation: (channelId: Id, title?: string) =>
     api.post<{ conversation: ChatConversationSummary }>(`${B}/channels/${channelId}/conversations`, title ? { title } : {}).then((r) => r.conversation),
-  /** title / archived are shared with everyone in the DM; hidden ("Close tab") is mine only */
   updateConversation: (id: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }) =>
     api.patch<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}`, patch).then((r) => r.conversation),
-  /** PLQ-638 (D88): delete a tab for good (only when I am the only person in the DM) */
   deleteConversation: (id: Id) => api.delete<void>(`${B}/conversations/${id}`),
-  /** PLQ-436: "Continue in Hive5": an imported Claude Code conversation goes on with the agent */
   continueImport: (id: Id) => api.post<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}/continue`, {}).then((r) => r.conversation),
 
-  /** "Extend": restart the inactivity countdown of a temporary channel */
   extendChannel: (id: Id, ttlDays?: number) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/extend`, ttlDays ? { ttlDays } : {}).then((r) => r.channel),
-  /** my notification level (null = default for the kind) */
   setNotificationLevel: (id: Id, level: ChannelNotificationLevel | null) => api.put<{ channel: ChannelSummary }>(`${B}/channels/${id}/notifications`, { level }).then((r) => r.channel),
   setThreadSubscription: (messageId: Id, state: ThreadSubscriptionState) =>
     api.put<{ subscription: ThreadSubscription }>(`${B}/messages/${messageId}/subscription`, { state }).then((r) => r.subscription),
@@ -167,6 +148,5 @@ export const chatApi = {
   completeReminder: (id: Id) => api.post<{ reminder: Reminder }>(`${B}/reminders/${id}/complete`).then((r) => r.reminder),
   updateReminder: (id: Id, patch: { note?: string; remindAt?: string; status?: 'pending' | 'done' }) => api.patch<{ reminder: Reminder }>(`${B}/reminders/${id}`, patch).then((r) => r.reminder),
   deleteReminder: (id: Id) => api.delete<void>(`${B}/reminders/${id}`),
-  /** heartbeat of this client (the server marks notifications `activeElsewhere`) */
   activity: (clientId: string) => api.post<void>(`${B}/activity`, { clientId }),
 };

@@ -103,10 +103,8 @@ describe('limit guard helpers', () => {
     expect(pauseLimitLine(pause, now)).toMatch(/^Sesja \(5 godzin\): zostało 4% · odnowi się dziś \d\d:\d\d \(za 2 h 10 min\)$/);
     expect(pauseLimitLine({ ...pause, resetsAt: null }, now)).toBe('Sesja (5 godzin): zostało 4% · czas odnowienia nieznany');
     expect(chainCostLine(brake)).toBe('koszt dotąd $0,42 · 9% okna 5 h Claude (próg 15%) · 6 z 6 przebiegów');
-    // no reading at the chain's start: the payer's window now, or a clear "no data"
     expect(chainCostLine({ ...brake, percentUsed: null })).toBe('koszt dotąd $0,42 · okno 5 h Claude: 38% użyte (udziału łańcucha nie zmierzono) · 6 z 6 przebiegów');
     expect(chainCostLine({ ...brake, percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · limit Claude: nieznane · 6 z 6 przebiegów');
-    // PLQ-440: a Codex agent's turn reports the payer's Codex window; an unknown one stays unknown
     expect(chainCostLine({ ...brake, provider: 'codex', percentUsed: 17 })).toBe('koszt dotąd $0,42 · 17% okna 5 h Codex (próg 15%) · 6 z 6 przebiegów');
     expect(chainCostLine({ ...brake, provider: 'codex', percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · limit Codex: nieznane · 6 z 6 przebiegów');
   });
@@ -147,7 +145,6 @@ describe('flow budget card (PLQ-561 PR 7)', () => {
     expect(screen.getByText('Flow osiągnął budżet')).toBeTruthy();
     expect(screen.getByText('Decyzje agentów, których nikt nie przejrzał: 20 (budżet 20)')).toBeTruthy();
     expect(screen.getByText('Czeka na Ciebie')).toBeTruthy();
-    // no "Resume after renewal" or "Hand off…" on a budget stop
     expect(screen.queryByText('Wznów po odnowieniu')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Kontynuuj \(\+10\)/ }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/limit-pauses/p1/decide', { action: 'continue' }));

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the runners module (devices, this device, pairing, Claude Code import). */
 export const runnersMessages = defineMessages(
   'runners',
   {

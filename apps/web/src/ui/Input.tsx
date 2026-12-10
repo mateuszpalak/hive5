@@ -1,7 +1,6 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from './cn';
 
-/** W4 / D68: the control ruler (24 / 28 / 32 px with a mouse, 40 / 40 / 48 on touch screens) */
 export type ControlSize = 'sm' | 'md' | 'lg';
 const HEIGHT: Record<ControlSize, string> = {
   sm: 'h-control-sm px-2',
@@ -39,7 +38,6 @@ export interface FieldProps {
   children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode;
 }
 
-/** Label + control + help/error text with wired ids. */
 export function Field({ label, help, error, className, children }: FieldProps) {
   const id = useId();
   const describedBy = error || help ? `${id}-desc` : undefined;

@@ -24,7 +24,6 @@ import type {
 
 const BASE = '/api/knowledge';
 
-/** Query keys: everything under ['knowledge', orgId, …] so one invalidation refreshes the module. */
 export const kKeys = {
   all: ['knowledge'] as const,
   org: (orgId: string) => ['knowledge', orgId] as const,
@@ -222,7 +221,6 @@ export function useSemanticMutations() {
 export interface CodeFilters {
   q?: string | undefined;
   projectId?: string | undefined;
-  /** PLQ-454: only this repository */
   repoId?: string | undefined;
   language?: string | undefined;
   mode?: SearchMode | undefined;
@@ -263,15 +261,12 @@ export function useCodeFile(projectId: string | null, path: string | null, repoI
   });
 }
 
-/** Key of a row of the code index: the repository (PLQ-454), or the project on older servers. */
 export const codeRepoKey = (r: Pick<CodeRepoInfo, 'repoId' | 'projectId'>): string => r.repoId ?? r.projectId;
 
-/** Replace one row of the overview (matched by repository, or by project on older servers). */
 export function withCodeRepo(prev: CodeIndexOverview | undefined, repo: CodeRepoInfo): CodeIndexOverview | undefined {
   return prev ? { ...prev, repos: prev.repos.map((r) => (codeRepoKey(r) === codeRepoKey(repo) ? repo : r)) } : prev;
 }
 
-/** Path of a row's settings: per repository (PLQ-454), per project on older servers. */
 const codeRepoPath = (r: Pick<CodeRepoInfo, 'repoId' | 'projectId'>) => (r.repoId ? `${BASE}/code/repos/${r.repoId}` : `${BASE}/code/${r.projectId}`);
 
 export function useCodeMutations() {

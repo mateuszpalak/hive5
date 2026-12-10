@@ -7,7 +7,6 @@ import { deviceSetupMessages } from './devices.messages';
 
 const { t } = deviceSetupMessages;
 
-/** "12 minutes", "3 h 5 min", "less than a minute" (rounded up to the next minute, never 0). */
 export function formatTimeLeft(ms: number): string {
   if (ms < 60_000) return t('left.lessThanMinute');
   const minutes = Math.ceil(ms / 60_000);
@@ -17,7 +16,6 @@ export function formatTimeLeft(ms: number): string {
   return rest === 0 ? t('left.hours', { count: hours }) : t('left.hoursMinutes', { hours, minutes: rest });
 }
 
-/** Milliseconds until `deadline` (never below 0), ticking every 15 s; null without a deadline. */
 export function useTimeLeft(deadline: string | null | undefined): number | null {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -31,7 +29,6 @@ export function useTimeLeft(deadline: string | null | undefined): number | null 
   return Number.isFinite(at) ? Math.max(0, at - now) : null;
 }
 
-/** "It waits 12 minutes more (until 14:05), then it stops and you can hand it off." */
 export function WaitCountdown({ deadline, short, handOff = true, className }: { deadline: string | null | undefined; short?: boolean; handOff?: boolean; className?: string }) {
   const left = useTimeLeft(deadline);
   if (left === null || !deadline) return null;
@@ -44,13 +41,6 @@ export function WaitCountdown({ deadline, short, handOff = true, className }: { 
   );
 }
 
-/**
- * D60 (a1), PLQ-577: one look for "waiting for a device" / "no device" wherever a run stands without
- * a runner (agent run page, chat, workflow step, automation history): the quiet card (D15, D70), the
- * state as a chip, the reason, the countdown to the deadline, the actions ("Hand off…" first) and,
- * when the person has no device at all, the ways to add one. Waiting for a device is not waiting for
- * a person, so the chip is `info`, never amber.
- */
 export function DeviceWaitNotice({
   state,
   deadline,
@@ -63,16 +53,11 @@ export function DeviceWaitNotice({
   'data-testid': testId,
 }: {
   state: 'waiting' | 'blocked';
-  /** the waiting run's deadline (a1: chat 30 min, workflows 24 h) */
   deadline?: string | null;
-  /** the reason, one or two sentences */
   children: ReactNode;
   actions?: ReactNode;
-  /** offer "Add a device" (shown only when the viewer has no device of their own) */
   noDevice?: boolean;
-  /** the countdown says it can be handed off afterwards (false where there is nothing to hand off) */
   handOff?: boolean;
-  /** a slimmer variant for chat */
   compact?: boolean;
   className?: string;
   'data-testid'?: string;

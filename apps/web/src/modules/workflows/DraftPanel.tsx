@@ -10,7 +10,6 @@ import type { GraphIssue } from './types';
 
 const { t: tr } = workflowsMessages;
 
-/** What the panel shows about the draft (the last answer plus the gate changes so far). */
 export interface DraftView {
   summary: string;
   assumptions: string[];
@@ -23,7 +22,6 @@ export function triggerKindLabel(kind: WorkflowDraftTrigger['kind']): string {
   return tr(`draft.trigger.${kind}`);
 }
 
-/** "Gate removed" / "Gate changed: approvers, mode" (shown in the panel and before saving). */
 export function GateChangeList({ changes }: { changes: WorkflowDraftGateChange[] }) {
   return (
     <ul className="space-y-2" data-testid="gate-changes">
@@ -50,21 +48,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export interface DraftPanelProps {
   session: Pick<DraftSession, 'description' | 'projectId'>;
   view: DraftView;
-  /** live validation of the graph in the editor */
   issues: GraphIssue[];
   nodeLabel: (nodeId: string) => string | undefined;
   onSelectNode: (nodeId: string) => void;
-  /** the graph as the editor shows it now (sent as `previous` with a refinement) */
   currentGraph: () => WorkflowGraph;
   onRefined: (response: WorkflowDraftResponse) => void;
   onClose?: () => void;
 }
 
-/**
- * PLQ-528: beside the draft graph: what the drafting model understood, its assumptions, what is
- * unclear, the suggested trigger (text only: no automation is created), validation issues linked to
- * their nodes, changed or removed gates, and "Change something" (a refinement).
- */
 export function DraftPanel({ session, view, issues, nodeLabel, onSelectNode, currentGraph, onRefined, onClose }: DraftPanelProps) {
   const [instruction, setInstruction] = useState('');
   const [pending, setPending] = useState(false);

@@ -10,12 +10,6 @@ import { dashboardMessages } from './messages';
 
 const key = (list: ResolvedWidget[]) => list.map((w) => `${w.id}:${w.visible ? 1 : 0}`).join(',');
 
-/**
- * "Customize the dashboard" (PLQ-443): the body of the dialog the dashboard's "…" menu opens (D61): which widgets
- * show and in what order. Every change applies to the dashboard at once and is saved to
- * `UserSettings.dashboard`; "Default layout" brings back the default. Reorder: drag the handle,
- * ↑ / ↓ on it, or the arrow buttons.
- */
 export function DashboardCustomizePanel() {
   const { t } = dashboardMessages.useT();
   const { settings, updateSettings } = useSession();
@@ -23,7 +17,6 @@ export function DashboardCustomizePanel() {
   const saved = resolveWidgets(dash);
   const [list, setList] = useState(saved);
   const [announce, setAnnounce] = useState('');
-  // follow the saved layout (another tab or device, the reset)
   const savedKey = key(saved);
   useEffect(() => setList(saved), [savedKey]); // eslint-disable-line react-hooks/exhaustive-deps -- the key stands for `saved`
 
@@ -44,7 +37,7 @@ export function DashboardCustomizePanel() {
     setAnnounce(t('customize.position', { label: list[index]!.label, index: index + delta + 1, total: list.length }));
   };
 
-  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 4 } }), useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } })); // keyboard: ↑ / ↓ on the handle
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 4 } }), useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }));
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
     const next = reorderWidget(list, String(active.id), String(over.id));
@@ -91,7 +84,6 @@ function Row({ widget: w, first, last, onMove, onVisible }: { widget: ResolvedWi
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     onMove(e.key === 'ArrowUp' ? -1 : 1);
-    // the row moved: keep the focus on its handle
     requestAnimationFrame(() => handle.current?.focus());
   };
   return (

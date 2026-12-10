@@ -3,7 +3,6 @@ import { cn } from './cn';
 import { DEFAULT_MASCOT } from './mascots';
 import './plush.css';
 
-/** Plush art for empty states. Placeholders from the splash for now; swap a path for dedicated art later. */
 export const ILLUSTRATIONS = {
   bee: DEFAULT_MASCOT,
   hive: '/splash/hive.webp',
@@ -12,7 +11,6 @@ export const ILLUSTRATIONS = {
 type Size = 'sm' | 'md' | 'lg';
 const ART: Record<Size, string> = { sm: 'h-16', md: 'h-28', lg: 'h-36' };
 
-/** A felt illustration resting on a soft honey glow, gently bobbing (still under reduced motion). */
 export function PlushArt({ src, alt = '', size = 'md', still = false, className }: { src: string; alt?: string; size?: Size; still?: boolean; className?: string }) {
   return (
     <div className={cn('relative grid place-items-center', className)} aria-hidden={alt ? undefined : true}>
@@ -23,7 +21,6 @@ export function PlushArt({ src, alt = '', size = 'md', still = false, className 
   );
 }
 
-/** The hive with a bee buzzing around it: the "nothing here yet" scene of a board. */
 export function HiveScene({ size = 'md', className }: { size?: Size; className?: string }) {
   return (
     <div className={cn('relative', className)} aria-hidden>
@@ -35,7 +32,6 @@ export function HiveScene({ size = 'md', className }: { size?: Size; className?:
 
 export interface EmptyStateProps {
   icon?: ReactNode;
-  /** image path (see ILLUSTRATIONS) or any node, e.g. <HiveScene />; shown instead of the icon */
   illustration?: string | ReactNode;
   illustrationAlt?: string;
   size?: Size;

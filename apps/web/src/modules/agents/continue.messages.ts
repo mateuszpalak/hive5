@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-613 (D67, PLQ-605 e1): "Add an instruction" after a run ends (run page, chat work block, task). */
 export const continueMessages = defineMessages(
   'agents.continue',
   {

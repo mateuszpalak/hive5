@@ -11,14 +11,11 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/** a level other than the kind's default (an explicit choice equal to the default counts as the default) */
 const changed = (c: ChannelSummary) => effectiveLevel(c) !== defaultNotificationLevel(c.kind);
 
 function ChannelRow({ channel }: { channel: ChannelSummary }) {
   const set = useSetNotificationLevel(channel);
   const def = defaultNotificationLevel(channel.kind);
-  // the same choices as the header bell and the conversation options: the default level is marked
-  // "(default)" and choosing it follows the default (useSetNotificationLevel)
   return (
     <li className="flex min-h-10 items-center gap-3 px-4 py-1.5">
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
@@ -43,11 +40,6 @@ function ChannelRow({ channel }: { channel: ChannelSummary }) {
   );
 }
 
-/**
- * Settings → Notifications (slot `notifications`, PLAN §15.1 p.6): notification level of every
- * channel I am a member of. Channels with a changed level come first. Threads are followed or
- * muted from the thread panel.
- */
 export function NotificationSettingsCard() {
   const { data, isLoading } = useChannels();
   const channels = useMemo(
@@ -63,7 +55,6 @@ export function NotificationSettingsCard() {
       ) : channels.length === 0 ? (
         <ListEmpty>{tr('notify.noChannels')}</ListEmpty>
       ) : (
-        // a long channel list scrolls inside its well, so the device section below stays in reach
         <ListGroup aria-label={tr('notify.cardTitle')} className="max-h-96 overflow-y-auto scrollbar-thin">
           {channels.map((c) => (
             <ChannelRow key={c.id} channel={c} />

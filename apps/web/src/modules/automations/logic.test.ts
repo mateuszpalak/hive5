@@ -99,7 +99,6 @@ describe('draft', () => {
 
     const digest = TEMPLATES.digest.apply(emptyDraft('u1'));
     expect(draftToInput(digest).trigger).toEqual({ kind: 'schedule', cron: '', timezone: 'Europe/Warsaw', preset: { type: 'weekdays', time: '09:00' } });
-    // empty optional fields are stripped
     expect(draftToInput(digest).actions[0]).not.toHaveProperty('postToChannelId');
   });
 
@@ -182,7 +181,6 @@ describe('integration settings patch', () => {
     ],
   };
   it('sends typed secrets, clears removed ones and keeps untouched', () => {
-    // PLQ-451: GitHub has no project mapping of its own any more (repositories live in the projects)
     const patch = buildSettingsPatch(integration, { token: ' ghp_new ', defaultRepo: 'a/b', webhookSecret: '' }, new Set());
     expect(patch).toEqual({ token: 'ghp_new', defaultRepo: 'a/b' });
     expect(buildSettingsPatch(integration, {}, new Set(['webhookSecret']))).toEqual({ webhookSecret: null });

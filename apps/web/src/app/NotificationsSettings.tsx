@@ -29,7 +29,6 @@ type NotificationPrefs = NonNullable<UserSettings['notifications']>;
 
 const KINDS: (keyof NotificationPrefs)[] = ['mentions', 'dms', 'approvals'];
 
-/** Settings → Notifications: what notifies me (server-side) and native notifications on this device. */
 export function NotificationKindsCard() {
   const { settings, updateSettings } = useSession();
   const { t } = settingsMessages.useT();
@@ -54,12 +53,10 @@ export function NotificationKindsCard() {
   );
 }
 
-/** W6: one row per event sound, in the order they matter (what waits for me first, my own tick last) */
 const SOUND_ROWS = ['mention', 'dm', 'decision', 'approved', 'runDone', 'error', 'handoff', 'sent'] as const satisfies readonly SoundEvent[];
 
 const VOLUME_SAVE_DELAY_MS = 400;
 
-/** Settings → Notifications → Sounds (PLQ-411, W6): eight synthesized event sounds, per user (server settings). */
 export function NotificationSoundCard() {
   const { settings, updateSettings } = useSession();
   const { t } = settingsMessages.useT();
@@ -69,7 +66,6 @@ export function NotificationSoundCard() {
   const [blocked, setBlocked] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [splashSound, setSplashSound] = useSplashSound();
-  // a delayed volume save must not undo a switch flipped in the meantime
   const latest = useRef(settings.notificationSound);
   latest.current = settings.notificationSound;
   useEffect(() => setVolume(prefs.volume), [prefs.volume]);
@@ -162,7 +158,6 @@ export function NotificationSoundCard() {
         })}
       </ListGroup>
       {platform.kind === 'desktop' && (
-        // PLQ-598: the startup bees live with the other sounds; a per-device preference, not muted by the switch above
         <ListGroup>
           <SettingRow
             title={t('sound.splash')}
@@ -219,7 +214,6 @@ export function DeviceNotificationsCard() {
         </>
       }
     >
-      {/* an alert that stops the feature keeps its soft danger tint (DESIGN.md: a message, not a card) */}
       {permission === 'denied' && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-pretty text-danger">{t('device.denied')}</p>}
       {permission === 'unsupported' && <p className="text-sm text-muted">{t('device.unsupported')}</p>}
       <div className="flex items-start gap-3 rounded-xl bg-fill px-4 py-3">

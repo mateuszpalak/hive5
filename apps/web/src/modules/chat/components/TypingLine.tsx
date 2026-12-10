@@ -5,7 +5,6 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/** "Ala is typing…" / "Ala and Bob are typing…" / "Several people are typing…": always reserves its height. */
 export function typingText(names: string[]): string {
   if (names.length === 0) return '';
   if (names.length === 1) return tr('typing.one', { name: names[0]! });
@@ -13,7 +12,6 @@ export function typingText(names: string[]): string {
   return tr('typing.many');
 }
 
-/** idea F4: an agent collecting a burst of messages before it answers them in one turn. */
 export function batchingText(agentNames: string[]): string {
   const names = [...new Set(agentNames)];
   if (names.length === 0) return '';

@@ -5,17 +5,6 @@ import { lazyRecord } from '@/lib/i18n';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 
-/**
- * Badge tones collapse into three calm visual variants (W3: neutral surfaces, state only in a chip):
- * - **neutral** (`neutral`, default): metadata, provenance, tags, counts ("Marketplace", "Linear", "v2", skills).
- * - **accent** (`accent`): the one thing worth noticing: yours / new / featured. Use sparingly.
- * - **status** (`success` | `warning` | `danger` | `info` | `waiting`): a state that carries meaning. A
- *   neutral chip whose leading icon carries the colour (✓ success, ⚠ warning, ! danger, a dot for
- *   "in progress"), so the state reads without colour too.
- *
- * Amber belongs to exactly one state: `waiting`: something waits for a human (a decision, an approval,
- * an agent blocked on you). It is the only chip with a tinted fill. Cards and rows never take a state tint.
- */
 export type BadgeTone = 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning' | 'waiting';
 export type BadgeVariant = 'neutral' | 'accent' | 'status';
 
@@ -36,7 +25,6 @@ const tones: Record<BadgeTone, string> = {
   waiting: 'bg-waiting-soft text-waiting-ink ring-status-blocked/35',
 };
 
-/** the leading mark of each status tone (hidden when the badge brings its own icon) */
 const marks: Partial<Record<BadgeTone, ReactNode>> = {
   success: <CircleCheck data-dot aria-hidden className="text-success" />,
   danger: <CircleAlert data-dot aria-hidden />,
@@ -47,7 +35,6 @@ const marks: Partial<Record<BadgeTone, ReactNode>> = {
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
-  /** status tones show a leading icon; pass false when the badge already has its own */
   dot?: boolean;
 }
 
@@ -61,10 +48,6 @@ export function Badge({ tone = 'neutral', dot, className, children, ...rest }: B
   );
 }
 
-/**
- * Unread counter pill (honey: unread is attention, not an error). `quiet`: the small soft-honey
- * counter of sidebar rows and tabs (D68 shell), honey ink on honey-soft, ≥4.5:1 in both themes.
- */
 export function CountBadge({ count, tone = 'solid', className }: { count: number; tone?: 'solid' | 'quiet'; className?: string }) {
   if (count <= 0) return null;
   return (
@@ -92,7 +75,6 @@ const statusColor: Record<AgentStatus | PresenceStatus, string> = {
 
 export const STATUS_LABEL: Readonly<Record<AgentStatus | PresenceStatus, string>> = lazyRecord(['working', 'blocked', 'done', 'idle', 'online', 'away', 'offline'], (s) => uiMessages.t(`status.${s}`));
 
-/** Coloured dot for agent status (working/blocked/done/idle) or presence (online/away/offline). */
 export function StatusDot({ status, className, pulse }: { status: AgentStatus | PresenceStatus; className?: string; pulse?: boolean }) {
   return (
     <span

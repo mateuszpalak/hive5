@@ -102,7 +102,6 @@ describe('LocalSessionsSection', () => {
     expect(screen.getByText('W herdr')).toBeTruthy();
     expect(screen.queryByText('· tylko podgląd')).toBeNull();
     expect(screen.getByText('claude · hive')).toBeTruthy();
-    // state is a chip with a word; amber (waiting) only when the agent waits for me
     expect(screen.getByText('pracuje').closest('[data-tone]')?.getAttribute('data-tone')).toBe('info');
     expect(screen.getByText('czeka na Ciebie').closest('[data-tone]')?.getAttribute('data-tone')).toBe('waiting');
     expect(screen.getByText('refaktor logowania').closest('a')?.getAttribute('href')).toBe('/herdr/d1/herdr%3Adefault%3Aw1%3Ap1');

@@ -18,19 +18,10 @@ interface ChoiceCardProps {
   choices: MessageChoices;
   lookup: NameLookup;
   canWrite: boolean;
-  /** no card chrome of its own (inside another surface: the Notice Island) */
   bare?: boolean;
-  /** after my answer was posted */
   onAnswered?: () => void;
 }
 
-/**
- * A question with lettered options from an agent (hive tool `ask_choices`) or a decision request
- * (PLQ-432 `request_decision`, `hive ask`: a "Waiting for a decision" chip, the asker's context, recommended
- * options, no reply message; the answer resolves the decision). Click, or press the
- * letter while the card has focus, or while it is the last message and nobody is typing. The
- * answer is posted as the person's reply; the card then shows it and stays read-only.
- */
 export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false, onAnswered }: ChoiceCardProps) {
   const { user } = useSession();
   const qc = useQueryClient();
@@ -50,11 +41,9 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
   const open = lock === null && sending === null;
   const answer = choices.answer;
   const decision = choices.decision;
-  // amber while the decision still waits for someone, also on the asker's and other people's screens
   const waiting = lock !== 'answered' && lock !== 'expired' && lock !== 'cancelled' && sending === null;
   const shownKeys = answer?.keys ?? (Array.isArray(sending) ? sending : choices.multiple ? picked : []);
 
-  // the card closes by itself when its time runs out
   useEffect(() => {
     if (!choices.expiresAt || choices.answer) return;
     const ms = new Date(choices.expiresAt).getTime() - Date.now();
@@ -93,12 +82,11 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
     if (picked.length || text) void send(picked, text || undefined);
   };
 
-  // the letter shortcut for the last card of the timeline, when focus is not in a text field
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTypingEvent(e) || isModalOpen()) return;
-      if (ref.current?.contains(document.activeElement)) return; // handled by the card itself
+      if (ref.current?.contains(document.activeElement)) return;
       if (!isLastInTimeline(ref.current?.closest('[data-message-id]') ?? null)) return;
       const key = choiceKeyFromEvent(e, choices);
       if (!key) return;
@@ -163,7 +151,6 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
       {hint && (
         <p id={hintId} className="mt-1 text-xs text-muted">
           {hint}
-          {/* touch screens have no letter keys to press */}
           {open && <span className="pointer-coarse:hidden">{tr('choice.keys', { last: choices.options.at(-1)!.key })}</span>}
         </p>
       )}

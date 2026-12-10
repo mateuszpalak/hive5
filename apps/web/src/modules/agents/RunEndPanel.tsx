@@ -6,11 +6,6 @@ import { continueMessages } from './continue.messages';
 
 const { t } = continueMessages;
 
-/**
- * PLQ-617 (D67 b1 c1): Settings → Agents → "When a run ends": the default of the "Wait for me"
- * switch at the start (ends by itself unless the person changes it) and how long the session and
- * folder stay on their device for "Add instruction" (1 h / 24 h / 7 days). A flat section (D69).
- */
 export function RunEndPanel() {
   const { settings, updateSettings } = useSession();
   const supported = useServerCapability('run-resume-window') === true;

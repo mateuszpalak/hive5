@@ -13,7 +13,6 @@ describe('onboarding: first agents (D76)', () => {
     expect(togglePick(picked, 'd')).toEqual(['a', 'c', 'd']);
   });
 
-  // PLQ-629: an agent the "New agent" dialog made does not install the package; offering it again made @code-reviewer-2
   it('does not offer a template the team already has an agent from', () => {
     const item = (slug: string, extra: Partial<CatalogItemView> = {}) => ({ kind: 'agent', slug, name: slug, installed: null, installable: true, ...extra }) as CatalogItemView;
     const items = [item('code-reviewer'), item('product-discovery'), item('qa-tester'), item('team-digest', { installable: false }), item('bug-triager', { installed: {} as never })];

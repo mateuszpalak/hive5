@@ -43,11 +43,6 @@ function sample(id: string, author: ChatMessage['author'], body: string, minutes
   };
 }
 
-/**
- * W5: a short made-up conversation drawn by the real MessageItem inside the same frame as the chat,
- * so the preview is exactly what the chat will look like. Purely visual: inert and hidden from
- * screen readers (the choices themselves are labelled).
- */
 export function AppearancePreview({ appearance, className }: { appearance: ChatAppearance; className?: string }) {
   const { user } = useSession();
   const directory = useMemo<Directory>(

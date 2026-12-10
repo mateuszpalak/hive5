@@ -6,10 +6,6 @@ import { toast } from '@/ui';
 import { chatApi, chatKeys } from './api';
 import { chatDialogMessages } from './dialogs/messages';
 
-/**
- * Open (or create) the DM / group DM with these members and go there: "New message" and the
- * People page (PLQ-498). The server reuses an existing conversation with the same members.
- */
 export function useOpenDm({ onOpened }: { onOpened?: () => void } = {}) {
   const { org } = useSession();
   const qc = useQueryClient();

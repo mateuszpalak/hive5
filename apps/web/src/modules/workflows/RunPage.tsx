@@ -25,7 +25,6 @@ import { workflowsMessages } from './messages';
 
 const { t: tr, rich } = workflowsMessages;
 
-/** Node text is 14px (12px secondary); below this zoom it gets too small to read, so the first view stops here. */
 export const READABLE_ZOOM = 0.9;
 
 export function RunPage() {
@@ -47,7 +46,6 @@ export function RunPage() {
       />
     );
   }
-  // PLQ-608 (D66): not a participant: existence and status only
   if (q.data.restricted) return <RestrictedRunView detail={q.data} />;
   return (
     <ReactFlowProvider>
@@ -56,7 +54,6 @@ export function RunPage() {
   );
 }
 
-/** Settings places named in server messages ("… in Settings → AI accounts") as real links. */
 const SETTINGS_LINKS: { pattern: RegExp; tab: string }[] = [{ pattern: /Settings\s*→\s*AI accounts|Ustawieni(?:ach|a)\s*→\s*Konta AI/, tab: 'ai-accounts' }];
 
 export function withSettingsLinks(text: string): ReactNode {
@@ -76,7 +73,6 @@ export function withSettingsLinks(text: string): ReactNode {
   return text;
 }
 
-/** Fly the bee when the run is watched passing a gate or finishing, not on load, not per vote. */
 function useRunCelebrations(detail: RunDetail) {
   const prev = useRef<{ runId: string; snap: CelebrationSnapshot } | null>(null);
   useEffect(() => {
@@ -88,10 +84,6 @@ function useRunCelebrations(detail: RunDetail) {
   }, [detail]);
 }
 
-/**
- * First view of the diagram: fit the whole graph when it stays readable; on big graphs (or a
- * phone) zoom to a readable size around the node that needs attention instead.
- */
 function ReadableFit({ focus }: { focus: string | null }) {
   const flow = useReactFlow<HiveFlowNode>();
   const fit = useFitGraph({ minimap: false, controlButtons: 3 });
@@ -155,7 +147,6 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
       computed.nodes.map((n) => ({ ...n, selected: n.id === selected, ...(prev.find((p) => p.id === n.id)?.measured ? { measured: prev.find((p) => p.id === n.id)!.measured! } : {}) })),
     );
   }, [computed, selected, setNodes]);
-  // follow the run: focus the node that needs attention when nothing is selected
   const lastFocus = useRef<string | null>(null);
   useEffect(() => {
     const f = pickFocus(detail);
@@ -173,7 +164,6 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* docs/DESIGN.md "Page header": flat on the content plane; the run's state and meta are chips in the row under the title */}
       <RunHeader
         back={
           <Link to="/workflows" search={{ tab: 'runs' } as never} aria-label={tr('backToRuns')} title={tr('backToRuns')}>
@@ -224,7 +214,6 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
           {task?.title && <span className="truncate">{tr('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
         </div>
         <RevisionLinks run={run} graph={graph} />
-        {/* D15: the error is text beside the status chip, not a red band */}
         {run.error && (
           <p className="flex items-start gap-1.5 text-sm text-fg">
             <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
@@ -286,7 +275,6 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
             </ReactFlow>
           </div>
         </div>
-        {/* the step's details and decisions: the run page's own panel next to the graph (below it on narrow screens), D61 */}
         <aside aria-label={tr('stepDetails')} className="flex max-h-[55%] min-h-0 flex-col border-t border-border-faint lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
           <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
         </aside>
@@ -310,11 +298,6 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
   );
 }
 
-/**
- * The run page's header (docs/DESIGN.md "Page header"): `PageHeader` with the back link, the title
- * and the actions, then the run's chips and meta in rows under it, flat on the content plane (no
- * band, no border). Full width, so it lines up with the graph below.
- */
 export function RunHeader({ back, title, actions, children }: { back: ReactNode; title: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
     <>
@@ -324,7 +307,6 @@ export function RunHeader({ back, title, actions, children }: { back: ReactNode;
   );
 }
 
-/** PLQ-561 part 6 (D57): "Revision of run …" / "Revised in run …" (the original stays as the record). */
 export function RevisionLinks({ run, graph }: { run: RunDetail['run']; graph: RunDetail['graph'] }) {
   const of = run.revisionOf ?? null;
   const revisions = run.revisions ?? [];
@@ -353,7 +335,6 @@ export function RevisionLinks({ run, graph }: { run: RunDetail['run']; graph: Ru
   );
 }
 
-/** Why the run started (PLAN §15.1 p.3b) and whether it acts with the owner's authority. */
 export function ProvenanceInline({ run, catalog }: { run: RunDetail['run']; catalog: Catalog | undefined }) {
   const p = run.provenance;
   const actor = p?.actorId ? (catalog?.members.find((m) => m.id === p.actorId)?.name ?? catalog?.agents.find((a) => a.id === p.actorId)?.name) : undefined;
@@ -373,10 +354,6 @@ export function ProvenanceInline({ run, catalog }: { run: RunDetail['run']; cata
 
 export const LEGEND_STATUSES: RunStep['status'][] = ['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'];
 
-/**
- * Status legend as a strip above the canvas (never an overlay: it used to cover nodes); on
- * phones it scrolls sideways instead of wrapping into several lines.
- */
 export function Legend() {
   return (
     <div
@@ -405,7 +382,6 @@ function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: str
     if (nodeId) setTab('step');
   }, [nodeId]);
   const run = detail.run;
-  // PLQ-561 part 6 (D57): the agent decisions of a "Decide and report" run (the agents module fills the slot)
   const decisions = Boolean(run.longFlow || run.revisionOf) && slotEntries('workflow.run.decisions').length > 0;
   return (
     <>
@@ -430,10 +406,8 @@ function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: str
   );
 }
 
-/** a small muted heading in the step panel (sentence case, like a list group's label) */
 const SECTION_LABEL = 'text-xs font-medium text-muted';
 
-/** output, input and context: a plain mono block on the faint fill */
 function JsonBlock({ value }: { value: unknown }) {
   return <pre className="overflow-x-auto rounded-lg bg-fill p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{JSON.stringify(value, null, 2)}</pre>;
 }
@@ -452,14 +426,12 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
   if (!node) return <p className="text-sm text-muted">{tr('theNodeDoesNotExist')}</p>;
   const meta = NODE_KIND_META[node.kind];
   const Icon = meta.icon;
-  // PLQ-577: a step waiting for a device is not waiting for a person (no amber hand)
   const status = step ? stepStatusMeta(step.status, deviceHoldOf(step).deviceHold) : STEP_STATUS_META.pending;
   const approval = step ? detail.approvals.filter((a) => a.stepId === step.id).at(-1) : undefined;
   const output = step?.output ?? null;
   const result = output && typeof output['result'] === 'string' ? output['result'] : null;
   const isCurrent = step?.id === attempts[0]?.id;
   const errorShownAbove = !!step?.error && !!detail.run.error?.includes(step.error);
-  // PLQ-542 (D52): a review step's findings with their models; the model behind any agent step (D28)
   const review = node?.kind === 'agent' && step?.status === 'succeeded' ? reviewViewOfStepOutput(output) : null;
   const stepModel =
     node?.kind === 'agent' && output && typeof output['provider'] === 'string' ? { provider: output['provider'], model: typeof output['model'] === 'string' ? output['model'] : null } : null;
@@ -513,7 +485,6 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
             {tr('thisStepStoppedTheRun')}
           </p>
         ) : (
-          // D15: the error is text with the status chip above, not a red box
           <p className="flex items-start gap-1.5 text-sm text-fg">
             <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
             <span className="min-w-0 break-words">{withSettingsLinks(step.error)}</span>
@@ -525,7 +496,6 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {(node.kind === 'agent' || node.kind === 'action') && step && isCurrent && step.status === 'failed' && detail.run.status !== 'cancelled' && detail.run.status !== 'succeeded' && (
         <ManualResultBox runId={detail.run.id} nodeId={nodeId} hasArtifact={Boolean(node.config['artifact'])} />
       )}
-      {/* PLQ-414: the step waits; its payer (the workflow's acting user) has no account / limit; no fallback */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && typeof step.output?.['payerBlocked'] === 'string' && (
         <div role="status" className="card-quiet flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">
@@ -535,7 +505,6 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           {Array.isArray(step.output['blockedReviewers']) && <BlockedReviewers runId={detail.run.id} nodeId={nodeId} reviewers={step.output['blockedReviewers'] as unknown as BlockedReviewer[]} />}
         </div>
       )}
-      {/* PLQ-574 (D60, a1): an automatic start waits for, or has no, device of the author; "Hand off…" right away */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && parseRunnerHold(step.output?.['runnerHold']) && (
         <RunnerHoldBox
           runId={detail.run.id}
@@ -544,7 +513,6 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           handoff={<HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />}
         />
       )}
-      {/* PLAN §5a: an agent step that failed (e.g. exhausted Claude limits) can run on a teammate's account */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'failed' && !node.config['remoteAgent'] && !node.config['remoteAgentId'] && (
         <div className="card-quiet flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
           <span className="text-muted">{tr('theAgentDidNotStart')}</span>
@@ -557,7 +525,6 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {review && <ReviewFindingsPanel review={review} names={providerNames} />}
       {result !== null &&
         (review ? (
-          // the findings above come from this text; keep the full answer one click away
           <details>
             <summary className={SECTION_LABEL}>{tr('fullReviewText')}</summary>
             <div className="card-quiet mt-1.5 p-3 text-sm">
@@ -573,7 +540,6 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           </section>
         ))}
       {output && node.kind !== 'approval' && (result === null || Object.keys(output).length > 1) && (
-        // a decision point's output is shown in its box above; the raw JSON stays one click away
         <details className="group" open={result === null && node.kind !== 'decision'}>
           <summary className={SECTION_LABEL}>{tr('output')}</summary>
           <div className="mt-1.5">
@@ -590,7 +556,6 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
         </details>
       )}
       {step?.log ? (
-        // a failed step's log mostly repeats the cause shown above; keep it one click away
         <details className="group" open={!step.error}>
           <summary className={SECTION_LABEL}>
             {tr('log')}
@@ -610,10 +575,6 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
   );
 }
 
-/**
- * "Review manually": the step's effect is uncertain (e.g. the server restarted during an
- * integration call that the app cannot verify). A person checks the external system and decides.
- */
 export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: string; step: RunStep; run: RunDetail['run'] }) {
   const { user, hasRole } = useSession();
   const review = useReviewStep(runId);
@@ -631,7 +592,6 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
     }
   };
   return (
-    // the quiet card (D70): the state is the chip, never a coloured border
     <section className="card-quiet space-y-3 p-3" data-testid="review-box">
       <div className="flex items-center gap-2">
         <span className="card-quiet-icon" aria-hidden>
@@ -678,7 +638,6 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
   );
 }
 
-/** Human override of a failed agent/action step: paste the result and let the run continue. */
 function ManualResultBox({ runId, nodeId, hasArtifact }: { runId: Id; nodeId: string; hasArtifact: boolean }) {
   const complete = useCompleteHumanTask(runId);
   const [open, setOpen] = useState(false);
@@ -784,7 +743,6 @@ function ArtifactsTab({ detail }: { detail: RunDetail }) {
     <div className="space-y-3">
       {detail.artifacts.length === 0 && <p className="text-sm text-muted">{tr('theStepsHaveNotSaved')}</p>}
       {detail.artifacts.length > 0 && (
-        // D69: row-shaped data is one grouped list
         <ListGroup>
           {detail.artifacts.map((a) => (
             <ListRow
@@ -879,11 +837,6 @@ interface BlockedReviewer {
   error?: string | null;
 }
 
-/**
- * PLQ-541 (D52): the reviewers of a multi-model review that wait for the payer. A person can skip
- * one (the step goes on with the others); "Hand off…" above runs the remaining ones on another
- * person's account. Never automatic: no silent fallback (D9).
- */
 function BlockedReviewers({ runId, nodeId, reviewers }: { runId: Id; nodeId: string; reviewers: BlockedReviewer[] }) {
   const skip = useSkipReviewer(runId);
   return (
@@ -908,10 +861,6 @@ function BlockedReviewers({ runId, nodeId, reviewers }: { runId: Id; nodeId: str
   );
 }
 
-/**
- * PLQ-574 (D60, a1): the step has no runner: waiting for the author's device (until the deadline) or
- * blocked. PLQ-577: the shared notice (chat, run page, automations), with the countdown.
- */
 function RunnerHoldBox({ runId, nodeId, hold, handoff }: { runId: Id; nodeId: string; hold: RunnerHold; handoff: ReactNode }) {
   const retry = useRetryRunnerHold(runId);
   const text = hold.state === 'waiting' ? tr('runnerHold.waitingShort') : tr(`runnerHold.${hold.reason}`);

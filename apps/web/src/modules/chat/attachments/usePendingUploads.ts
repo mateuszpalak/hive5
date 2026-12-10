@@ -16,7 +16,6 @@ export interface PendingUpload {
   name: string;
   size: number;
   mimeType: string;
-  /** local preview of images (object URL) */
   previewUrl: string | null;
   progress: number;
   status: 'uploading' | 'done' | 'error';
@@ -24,7 +23,6 @@ export interface PendingUpload {
   attachment?: Attachment;
 }
 
-/** finished uploads kept per conversation draft when the composer unmounts (channel switch) */
 const KEPT = new Map<string, PendingUpload[]>();
 
 let seq = 0;
@@ -35,10 +33,6 @@ export function useUploadLimits(): UploadLimits {
   return data ?? DEFAULT_UPLOAD_LIMITS;
 }
 
-/**
- * Files attached in the composer: uploads start immediately (with progress), can be removed
- * (aborted / discarded on the server), and `ready` lists what the next message will carry.
- */
 export function usePendingUploads(channelId: Id, draftKey: string | null) {
   const { org } = useSession();
   const limits = useUploadLimits();
@@ -91,14 +85,12 @@ export function usePendingUploads(channelId: Id, draftKey: string | null) {
     setItems((list) => list.filter((i) => i.key !== key));
   }, []);
 
-  /** after the message was sent: forget (not discard) the uploads */
   const clear = useCallback(() => {
     for (const i of itemsRef.current) if (i.previewUrl) URL.revokeObjectURL(i.previewUrl);
     setItems([]);
     if (draftKey) KEPT.delete(draftKey);
   }, [draftKey]);
 
-  // keep finished uploads for this draft; abort unfinished ones
   useEffect(
     () => () => {
       for (const c of aborts.current.values()) c.abort();

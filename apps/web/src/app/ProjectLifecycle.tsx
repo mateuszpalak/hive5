@@ -11,12 +11,10 @@ import { useSession } from './session';
 import { projectMessages } from './project.messages';
 import { settingsMessages } from './settings.messages';
 
-/** PLQ-631 (D89): the typed confirmation matches the project's name exactly (surrounding spaces aside) */
 export function deleteConfirmed(project: Pick<Project, 'name'>, typed: string): boolean {
   return typed.trim() === project.name.trim();
 }
 
-/** archive (true) or restore (false) a project; admins only (the server checks) */
 export function useSetProjectArchived(onDone?: () => void) {
   const { org } = useSession();
   const { t } = projectMessages.useT();
@@ -33,7 +31,6 @@ export function useSetProjectArchived(onDone?: () => void) {
   });
 }
 
-/** PLQ-631 (D89): "Archive project" with a confirmation (the project picker's menu, the edit dialog) */
 export function ArchiveProjectDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
   const { t } = projectMessages.useT();
   const archive = useSetProjectArchived(onClose);
@@ -51,10 +48,6 @@ export function ArchiveProjectDialog({ project, onClose }: { project: Project | 
   );
 }
 
-/**
- * PLQ-631 (D89): delete an archived project for good. The person types the project's name; the
- * dialog says what goes and what stays.
- */
 export function DeleteProjectDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
   const { org } = useSession();
   const { t } = projectMessages.useT();
@@ -110,10 +103,6 @@ export function DeleteProjectDialog({ project, onClose }: { project: Project | n
   );
 }
 
-/**
- * PLQ-631 (D89): Settings → Projects → Archived (admins): every archived project with "Restore"
- * and, on a server that can, "Delete" (typed confirmation). Hidden while there are none.
- */
 export function ArchivedProjects({ orgId }: { orgId: string }) {
   const { t } = settingsMessages.useT();
   const canDelete = useServerCapability('project-delete') !== false;

@@ -7,8 +7,6 @@ import { LoginPage } from '../LoginPage';
 import { normalizePublicUrl, serverInstallSteps, serverStepState, vpsSshBusy, vpsSshReducer, type VpsSshPlan, type VpsSshState } from './vps-ssh-install';
 import { VPS_INSTALL_COMMAND, VpsStep } from './VpsStep';
 
-/** PLQ-588: "Set up on your own server (VPS)" installs the server over SSH (fake platform.vps). */
-
 const TOKEN = 'hive_setup_0123456789abcdef0123456789abcdef';
 const FP = `SHA256:${'A'.repeat(43)}`;
 const TS_URL = 'https://hive.example-a.ts.net';
@@ -40,7 +38,6 @@ describe('VPS install over SSH: state machine', () => {
     expect(s).toMatchObject({ kind: 'installing', installId: 'i1', step: null });
     expect(vpsSshBusy(s)).toBe(true);
     expect(vpsSshReducer(s, { type: 'back' })).toBe(s);
-    // progress of another install is ignored
     expect(vpsSshReducer(s, { type: 'installEvent', event: { type: 'step', installId: 'other', step: 'server' } })).toBe(s);
     s = vpsSshReducer(s, { type: 'installEvent', event: { type: 'step', installId: 'i1', step: 'server' } });
     s = vpsSshReducer(s, { type: 'installEvent', event: { type: 'line', installId: 'i1', stream: 'stdout', text: 'Starting Hive5...' } });
@@ -137,16 +134,13 @@ describe('first run: set up on your own server over SSH (PLQ-588)', () => {
     expect(screen.getByRole('radio', { name: /Tailscale/ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Zainstaluj przez SSH' }));
 
-    // never trusted automatically
     fireEvent.click(await screen.findByRole('button', { name: 'Zaufaj temu kluczowi' }));
     await waitFor(() => expect(onConnected).toHaveBeenCalled());
     expect(fake.trust).toHaveBeenCalledWith('root@203.0.113.10', FP);
-    // Docker only when ticked; no public address: the tailnet
     expect(fake.installServer).toHaveBeenCalledWith('root@203.0.113.10', expect.any(String), { installDocker: false });
     expect(fake.read).toHaveBeenCalledWith('root@203.0.113.10');
     expect(fake.probeServer).toHaveBeenCalledWith(TS_URL);
     expect(fake.setServerUrl).toHaveBeenCalledWith(TS_URL);
-    // the token waits for the admin form of this server only, marked as read over SSH from this host
     expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? 'null')).toEqual({ serverUrl: TS_URL, token: TOKEN, from: 'ssh', host: 'root@203.0.113.10' });
     expect(document.body.innerHTML).not.toContain(TOKEN);
   });
@@ -205,7 +199,6 @@ describe('first run: set up on your own server over SSH (PLQ-588)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Uruchom jedną komendę w terminalu' }));
     expect(screen.getByTestId('vps-command').textContent).toBe(VPS_INSTALL_COMMAND);
     expect(screen.getByText('Jedyny krok w terminalu')).toBeTruthy();
-    // and back to SSH
     fireEvent.click(screen.getByRole('button', { name: 'Zainstaluj przez SSH' }));
     expect(screen.getByLabelText('Host SSH')).toBeTruthy();
   });

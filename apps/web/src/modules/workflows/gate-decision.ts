@@ -5,22 +5,13 @@ import type { Approval, GateAccess, RunDetail } from './types';
 
 const { t } = workflowsMessages;
 
-/**
- * One source of truth for deciding on a gate (PLAN §15.1 p.12): who may decide, why approving is
- * blocked, what the gate still waits for and what a recorded vote actually did. Used by the gate
- * card on the run page and by the summaries in "To approve", so no surface can approve
- * past the rules card, the checklist or missing artifacts.
- */
-
 export interface DecisionViewer {
   userId: string;
   isAdmin: boolean;
 }
 
 export interface GateDecisionState {
-  /** the viewer may vote on this gate now */
   mayDecide: boolean;
-  /** why "Approve" is disabled (null = enabled) */
   blockReason: string | null;
   missingArtifacts: string[];
 }
@@ -31,24 +22,20 @@ export function gateDecisionState(input: { approval: Approval; access: GateAcces
   const missingArtifacts = approval.requiredArtifacts.filter((a) => !have.has(a));
   const isApprover = approval.approverIds.includes(viewer.userId) || (approval.deciderIds ?? []).includes(viewer.userId);
   const alreadyVoted = approval.decisions.some((d) => d.userId === viewer.userId);
-  // the server tells whether (and why not) the viewer may decide (fallback for older servers)
   const mayDecide = input.current && approval.status === 'pending' && (access ? access.canDecide : (isApprover || viewer.isAdmin) && !alreadyVoted);
   return { mayDecide, blockReason: approveBlockReason({ access, missingArtifacts }), missingArtifacts };
 }
 
-/** How many human approvals the approvers rule needs (mirror of the server's approversNeeded). */
 export function approvalsNeeded(approval: Pick<Approval, 'mode' | 'minApprovals' | 'approverIds'>): number {
   if (approval.mode === 'all') return Math.max(1, approval.approverIds.length);
   return Math.max(1, Math.min(approval.minApprovals ?? 1, Math.max(1, approval.approverIds.length)));
 }
 
-/** Approvals that count (server card when present, otherwise plain approve votes). */
 function countedIds(approval: Approval): string[] {
   if (approval.card) return approval.card.countedApproverIds;
   return [...new Set(approval.decisions.filter((d) => d.decision === 'approve').map((d) => d.userId))];
 }
 
-/** How many more approvals the approvers rule needs (0 = met). */
 export function approvalsMissing(approval: Approval): number {
   if (approval.status !== 'pending') return 0;
   if (approval.card?.requirements.find((r) => r.id === 'approvers')?.state === 'met') return 0;
@@ -56,7 +43,6 @@ export function approvalsMissing(approval: Approval): number {
   return Math.max(0, approvalsNeeded(approval) - approval.approverIds.filter((id) => counted.has(id)).length);
 }
 
-/** Designated approvers the gate still waits for (empty when enough of them approved). */
 export function waitingOn(approval: Approval): string[] {
   if (approvalsMissing(approval) === 0) return [];
   const counted = new Set(countedIds(approval));
@@ -66,12 +52,10 @@ export function waitingOn(approval: Approval): string[] {
 const people = (n: number) => t('gate.people', { count: n });
 const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
 
-/** Requirements of the card that are not met yet, except the approvals rule itself. */
 function otherOpenRequirements(approval: Approval): number {
   return (approval.card?.requirements ?? []).filter((r) => r.state !== 'met' && r.id !== 'approvers').length;
 }
 
-/** One-line summary for lists: "2 of 6 requirements met · waiting for: Bartek, Cezary". */
 export function gateSummary(approval: Approval, memberName: (id: string) => string, viewerId?: string): { progress: string | null; waiting: string | null } {
   const progress = approval.card
     ? (() => {
@@ -98,10 +82,6 @@ export interface VoteFeedback {
   description: string;
 }
 
-/**
- * What the vote really did, read from the gate after the server recorded it. Never says
- * "Approved" when the gate still waits for other people or requirements.
- */
 export function voteFeedback(decision: 'approve' | 'reject', after: Approval | undefined, memberName: (id: string) => string = () => t('gate.someone')): VoteFeedback {
   const title = after?.title ?? t('gate.gate');
   if (!after) return { tone: 'info', title: t('gate.voteSaved'), description: title };
@@ -127,10 +107,6 @@ export function celebrationSnapshot(detail: Pick<RunDetail, 'run' | 'approvals'>
   return { runStatus: detail.run.status, gates: Object.fromEntries(detail.approvals.map((a) => [a.id, a.status])) };
 }
 
-/**
- * The moment worth a bee between two observed states of a run: the run reached "Finished", or a
- * gate that was open actually passed. Nothing on first load, nothing for a vote that only counted.
- */
 export function celebrationFor(prev: CelebrationSnapshot | null, next: CelebrationSnapshot): CelebrationKind | null {
   if (!prev) return null;
   if (next.runStatus === 'succeeded' && prev.runStatus !== 'succeeded') return 'run-succeeded';

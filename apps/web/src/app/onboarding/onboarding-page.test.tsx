@@ -48,7 +48,6 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
-/** a module's step: ready once its button is clicked, like a paired device */
 function FakeDeviceStep({ formId, onStatus, next }: OnboardingStepSlotProps) {
   useEffect(() => onStatus({ ready: false }), [onStatus]);
   return (
@@ -63,7 +62,6 @@ function FakeDeviceStep({ formId, onStatus, next }: OnboardingStepSlotProps) {
 
 const { registerModuleSlots } = await import('@/lib/slots');
 registerModuleSlots([{ id: 'runners', slots: { 'onboarding.device': [{ id: 'device', order: 10, component: FakeDeviceStep }] } } as never]);
-// PLQ-635: devices, the Claude account and the agents are read by the modules that own them
 const { registerModuleContributions } = await import('@/lib/provides');
 const { runnersOnboardingFacts } = await import('../../modules/runners/provides');
 const { agentsOnboardingFacts } = await import('../../modules/agents/provides');
@@ -77,7 +75,6 @@ const { OnboardingGate } = await import('./OnboardingGate');
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 const step = () => screen.getByTestId('onboarding').getAttribute('data-step');
 const primary = () => document.querySelector<HTMLButtonElement>('footer button[type="submit"]')!;
-/** Continue is enabled by the step's own effect: wait for it, like a person would */
 async function clickPrimary() {
   await waitFor(() => expect(primary().disabled).toBe(false));
   fireEvent.click(primary());
@@ -109,7 +106,6 @@ describe('first-run onboarding (D76)', () => {
     await clickPrimary();
     await waitFor(() => expect(step()).toBe('project'));
 
-    // the project step cannot be skipped, and Continue waits for a choice
     expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Finish later' })).toBeNull();
     expect(primary().disabled).toBe(true);
@@ -118,7 +114,6 @@ describe('first-run onboarding (D76)', () => {
     await clickPrimary();
     expect(setProject).toHaveBeenCalledWith('p-2');
 
-    // the device step comes from the runners module's slot; the org already has agents, members do not invite
     await waitFor(() => expect(step()).toBe('device'));
     expect(screen.getByText('fake device step')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
@@ -148,7 +143,6 @@ describe('first-run onboarding (D76)', () => {
     await clickPrimary();
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/projects', { name: 'Shop', settings: { githubRepo: 'acme/shop' } }));
     expect(setProject).toHaveBeenCalledWith('p-new');
-    // a device of my own already exists: the device step is left out; no agents module here, so the team step is next
     await waitFor(() => expect(step()).toBe('team'));
     expect(screen.getAllByRole('button', { name: 'Finish later' }).length).toBeGreaterThan(0);
   });

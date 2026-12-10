@@ -4,7 +4,6 @@ import { FileText } from 'lucide-react';
 import type { KnowledgeSearchHit } from '@hive/contracts';
 import { api, GROUP, markdownToPlain, useSession, type PaletteItem, type PaletteSource, type PaletteSourceInput, type PaletteSourceResult } from '@/shell';
 
-/** PLQ-635 (PLQ-624): knowledge documents in the ⌘K palette (server search, 2+ characters), moved out of the shell. */
 function useDocSearchItems({ query, remote }: PaletteSourceInput): PaletteSourceResult {
   const { org } = useSession();
   const docs = useQuery({
@@ -19,7 +18,6 @@ function useDocSearchItems({ query, remote }: PaletteSourceInput): PaletteSource
         key: `doc:${h.doc.id}`,
         kind: 'doc',
         label: h.doc.title,
-        // ts_headline snippets come with <mark>…</mark> and raw markdown; the palette shows plain text
         hint: markdownToPlain(h.snippet).slice(0, 80) || undefined,
         keywords: h.doc.tags,
         group: GROUP.docs,

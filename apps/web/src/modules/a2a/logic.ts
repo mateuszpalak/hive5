@@ -22,7 +22,6 @@ export const emptyForm: RemoteAgentForm = { cardUrl: '', name: '', slug: '', aut
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const HEADER_RE = /^[A-Za-z0-9-]{1,80}$/;
 
-/** Field errors of the "add remote agent" form (in the active language, empty object = valid). */
 export function validateForm(f: RemoteAgentForm, mode: 'create' | 'edit' = 'create'): Partial<Record<keyof RemoteAgentForm, string>> {
   const errors: Partial<Record<keyof RemoteAgentForm, string>> = {};
   if (mode === 'create') {
@@ -42,7 +41,6 @@ export function validateForm(f: RemoteAgentForm, mode: 'create' | 'edit' = 'crea
   return errors;
 }
 
-/** Auth part of the request; on edit an empty secret keeps the stored one. */
 export function authBody(f: RemoteAgentForm): CreateRemoteAgentBody['auth'] {
   switch (f.authKind) {
     case 'none':
@@ -114,7 +112,6 @@ export function authLabel(a: RemoteAgent['auth']): string {
   }
 }
 
-/** curl example for calling a published Hive5 agent (v0.3 JSON-RPC `message/send`). */
 export function curlExample(endpointUrl: string): string {
   const body = JSON.stringify({
     jsonrpc: '2.0',

@@ -4,7 +4,6 @@ import { NODE_KIND_META, STEP_STATUS_META } from './meta';
 import { workflowsMessages } from './messages';
 import { edgeLabel } from './graph-utils';
 
-// PLQ-478: the workflows module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('workflows in English', () => {

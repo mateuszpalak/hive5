@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setLocalePreference } from '@/lib/i18n';
 import { KIND_META, pluralElements, TEMPLATE_TYPE_LABEL } from './lib';
 
-// PLQ-478: the marketplace module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('marketplace in English', () => {

@@ -3,7 +3,6 @@ import { defineWebModule } from '@/shell';
 import { A2APanel } from './A2APanel';
 import { a2aMessages } from './messages';
 
-/** A2A (Agent2Agent): Ustawienia → A2A: publish Hive5 agents, connect remote agents. */
 export default defineWebModule({
   id: 'a2a',
   settingsPanels: [

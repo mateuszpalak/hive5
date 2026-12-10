@@ -1,32 +1,18 @@
 import type { Project, ProjectRepo } from '@hive/contracts';
 
-/**
- * PLQ-455 (D36): which local paths "This device" asks for. A device maps a path per project
- * repository (`runner.json` `repos`); the old per-project path stays as the fallback of the
- * project's primary repository. A project without repositories, a server without
- * `device-repo-paths` or a daemon before PLQ-455 (no `repos` in its runner info) keep the old
- * per-project row.
- */
-
 export interface DeviceMapping {
   projects: Record<string, string>;
-  /** absent on a daemon before PLQ-455 */
   repos?: Record<string, string> | undefined;
 }
 
 export interface DevicePathRow {
-  /** `project:<id>` or `repo:<id>` (unique on the page) */
   key: string;
   kind: 'project' | 'repo';
-  /** project id or repository id: the key in `runner.configure {projects | repos}` */
   id: string;
   label: string;
-  /** GitHub owner/name or the repository slug */
   detail: string | null;
   primary: boolean;
-  /** the path stored for this row ('' = none) */
   path: string;
-  /** primary repository without its own path: the project path it falls back to */
   fallback: string | null;
 }
 
@@ -35,7 +21,6 @@ export interface DevicePathGroup {
   rows: DevicePathRow[];
 }
 
-/** `repos` null = per-repository paths are not available (old server or old daemon). */
 export function devicePathGroups(projects: readonly Project[], repos: readonly ProjectRepo[] | null, mapping: DeviceMapping): DevicePathGroup[] {
   const perRepo = repos !== null && mapping.repos !== undefined;
   return projects.map((project) => {
@@ -66,12 +51,10 @@ export function devicePathGroups(projects: readonly Project[], repos: readonly P
   });
 }
 
-/** `runner.configure` patch that stores (or, with null, removes) one row's path. */
 export function pathPatch(row: Pick<DevicePathRow, 'kind' | 'id'>, path: string | null): { projects: Record<string, string | null> } | { repos: Record<string, string | null> } {
   return row.kind === 'repo' ? { repos: { [row.id]: path } } : { projects: { [row.id]: path } };
 }
 
-/** Mapped local directories for "New terminal": every stored path once, named after its project / repository. */
 export function mappedDirectories(projects: readonly Project[], repos: readonly ProjectRepo[], mapping: DeviceMapping): { label: string; path: string }[] {
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
   const out: { label: string; path: string }[] = [];

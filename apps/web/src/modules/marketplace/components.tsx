@@ -10,7 +10,6 @@ const { t } = marketplaceMessages;
 
 export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: CatalogKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const Icon = KIND_META[kind].icon;
-  // agents are plush bee mascots (see ui/mascots.ts), a touch larger than the other kinds' glyph tiles
   if (kind === 'agent') return <Avatar kind="agent" name="" src={icon} slug={slug ?? null} size={({ sm: 'md', md: 'lg', lg: 'xl' } as const)[size]} {...(className ? { className } : {})} />;
   const brand = findItemBrand(kind, slug, icon);
   if (brand) return <BrandTile brand={brand} size={size} {...(className ? { className } : {})} />;
@@ -33,7 +32,6 @@ export function KindBadge({ kind }: { kind: CatalogKind }) {
   );
 }
 
-/** Status badges shared by the card and the detail header. */
 export function ItemBadges({ item }: { item: Pick<CatalogItemView, 'installed' | 'updateAvailable' | 'source' | 'installable' | 'latestVersion'> }) {
   return (
     <>
@@ -95,7 +93,6 @@ export function ItemCard({ item, showKind }: { item: CatalogItemView; showKind?:
 export function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="mb-3 flex items-center gap-2">
-      {/* sentence case like every section heading (D68, D69), never uppercase */}
       <h2 className="text-sm font-semibold">{children}</h2>
       <div className="ml-auto">{action}</div>
     </div>

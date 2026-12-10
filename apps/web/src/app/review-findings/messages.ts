@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-542 (D52): the code review panel with model chips (workflow run page, agent run page, chat). */
 export const reviewFindingsMessages = defineMessages(
   'shell.reviewFindings',
   {

@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the Dashboard module (`apps/web/src/modules/dashboard`). */
 export const dashboardMessages = defineMessages(
   'dashboard',
   {
@@ -257,7 +256,6 @@ export const dashboardMessages = defineMessages(
     'decisions.moreInChat': '{count} more in the chat',
     'decisions.openInbox': 'Open the Inbox',
     'decisions.openChat': 'Open the chat',
-    // reminders and usage widgets
     'reminders.reminder': 'Reminder',
     'reminders.chatMessage': 'Chat message',
     'reminders.done': 'Reminder done',

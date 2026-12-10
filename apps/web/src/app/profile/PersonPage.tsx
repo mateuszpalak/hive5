@@ -8,7 +8,6 @@ import { ORG_ROLE_LABEL, localTimeHint, memberSince, statusLine, timeZoneLabel }
 import { PersonActions, PresenceBadge, useMinuteClock } from './parts';
 import { profileMessages } from './messages';
 
-/** one fact of the "Information" list: a quiet stat row, the label muted on the left, the value on the right */
 function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5">
@@ -21,7 +20,6 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
   );
 }
 
-/** /people/$userId: a person's profile in the current org (flat like the agent page, D69) */
 export function PersonPage() {
   const { userId } = useParams({ strict: false }) as { userId: string };
   const { user: me } = useSession();
@@ -47,11 +45,9 @@ export function PersonPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-6">
-      {/* the page header pattern (flat, like the agent page): avatar, name, title, the presence chip, the actions */}
       <header data-page-header className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <Avatar name={u.name} src={u.avatarUrl} size="lg" />
-          {/* phones: the name keeps its room, the chip and the actions wrap to the next row */}
           <div className="min-w-[min(12rem,60%)] flex-1">
             <h1 className="text-lg font-semibold break-words sm:text-xl">{u.name}</h1>
             {u.title && <p className="truncate text-sm text-muted">{u.title}</p>}

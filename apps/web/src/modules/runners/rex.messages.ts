@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-547: strings of the Rex integration (an experiment: switches, session page, notices; `apps/web/src/modules/runners`). */
 export const rexMessages = defineMessages(
   'runners.rex',
   {

@@ -7,7 +7,6 @@ import { Button, Dialog, Field, Input, Textarea, toast } from '@/ui';
 import { useSession } from './session';
 import { projectMessages } from './project.messages';
 
-/** "New project": from the project switcher (top bar) and Settings. */
 export function CreateProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { org, setProject } = useSession();
   const { t } = projectMessages.useT();

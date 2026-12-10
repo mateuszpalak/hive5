@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-555: Settings → Agent network (the egress allowlist of agent runs). */
 export const egressMessages = defineMessages(
   'agents.egress',
   {

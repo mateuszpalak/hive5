@@ -1,8 +1,3 @@
-/**
- * PLQ-544 (D54): Orca sessions of my own devices: the list hook, the preview link and the Notice
- * Island entries. Import only: Hive5 shows what Orca reports, read-only; the person answers the
- * agent in Orca (no live view, no typing from Hive5).
- */
 import { PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type LocalSessionsResponse } from '@hive/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, useFeature, useServerCapability, useSession, useWsEvent, type IslandNotice } from '@/shell';
@@ -11,19 +6,12 @@ import { orcaMessages } from './orca.messages';
 
 const { t } = orcaMessages;
 
-/** the in-app path of an Orca session's preview (also the Notice Island link) */
 export function orcaPreviewLink(deviceId: string, sessionId: string): string {
   return `/orca/${deviceId}/${encodeURIComponent(sessionId)}`;
 }
 
-/** under the herdr key, so one invalidation (device changes, settings) refreshes both tools */
 export const orcaSessionsKey = (orgId: string) => [...localSessionsKey(orgId), 'orca'] as const;
 
-/**
- * Orca sessions of the user's own devices (only devices with "Show sessions from Orca" on).
- * Nothing is asked for while the experimental Orca feature is off (D54) or the server does not
- * know Orca.
- */
 export function useOrcaSessions(opts: { enabled?: boolean } = {}) {
   const { org } = useSession();
   const orca = useFeature(PREVIEW_FEATURE_IDS.orca);
@@ -45,7 +33,6 @@ export function useOrcaSessions(opts: { enabled?: boolean } = {}) {
 
 export const orcaNoticeKey = (deviceId: string, sessionId: string) => `orca:${deviceId}:${sessionId}`;
 
-/** a sticky notice for every Orca agent that waits for the person (answered in Orca) */
 export function blockedOrcaNotices(devices: readonly DeviceLocalSessions[], now = new Date()): IslandNotice[] {
   const out: IslandNotice[] = [];
   for (const d of devices) {

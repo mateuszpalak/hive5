@@ -8,11 +8,6 @@ import { rulesMessages } from './rules.messages';
 
 const { t } = rulesMessages;
 
-/**
- * PLQ-437 Settings > Agent worktrees: the "remove worktree after merge" setting (admins) and the
- * worktrees of merged pull requests that wait for a decision. The branch always stays.
- */
-
 export const worktreeCleanupKeys = {
   list: (orgId: Id) => ['agents', 'worktree-cleanups', orgId] as const,
   all: ['agents', 'worktree-cleanups'] as const,
@@ -123,7 +118,6 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
   );
 }
 
-/** Settings > Agent worktrees: two flat sections (D69), the setting and the worktrees as a grouped list */
 export function WorktreeCleanupPanel() {
   const supported = useServerCapability('worktree-cleanup') !== false;
   const query = useWorktreeCleanups();

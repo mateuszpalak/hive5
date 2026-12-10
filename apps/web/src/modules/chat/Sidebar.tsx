@@ -52,13 +52,11 @@ function Label({ text, unread }: { text: string; unread: boolean }) {
   return <span className={cn(unread && 'font-semibold text-sidebar-ink')}>{text}</span>;
 }
 
-/** how many rows a list shows before "+N more": keeps the DM and agent headers in view at 900 px */
 const LIST_LIMIT = 5;
 
 const isUnread = (c: ChannelSummary, active: string | null) => c.id !== active && (c.unread > 0 || c.mentions > 0);
 const isAgentDm = (c: ChannelSummary, me: string) => dmPeer(c, me)?.kind === 'agent';
 
-/** Does the conversation belong under the sidebar filter at all (read or not)? */
 function inScope(c: ChannelSummary, filter: SidebarFilter, me: string): boolean {
   if (filter === 'dm') return isDirect(c);
   if (filter === 'agents') return isAgentDm(c, me);
@@ -66,7 +64,6 @@ function inScope(c: ChannelSummary, filter: SidebarFilter, me: string): boolean 
   return true;
 }
 
-/** Conversations the sidebar can show for the current project (channels filtered by project, every DM). */
 export function useVisibleChannels() {
   const { project } = useSession();
   const { data, isLoading } = useChannels();
@@ -80,7 +77,6 @@ export function useVisibleChannels() {
   }, [data, isLoading, project]);
 }
 
-/** Counts on the sidebar filter switch: conversations with something new under each filter. */
 export function useChatSidebarCounts(): Partial<Record<SidebarFilter, number>> {
   const { user } = useSession();
   const { channels, dms } = useVisibleChannels();
@@ -114,14 +110,6 @@ function EmptyFilter({ filter }: { filter: SidebarFilter }) {
   );
 }
 
-/**
- * "Unread" pinned above the channels: every conversation with something new, so an unread DM
- * never hides below the fold of a long channel list. Hidden when everything is read.
- *
- * Under the "Unread" / "Mentions" filters this is the whole list: it shows an empty state when
- * nothing matches, and keeps the conversation you just opened from it in place (otherwise it would
- * vanish the moment it is read).
- */
 export function UnreadSection() {
   const { user } = useSession();
   const { channels, dms } = useVisibleChannels();
@@ -134,7 +122,6 @@ export function UnreadSection() {
   const standalone = filter === 'unread' || filter === 'mentions';
   const items = useMemo(() => {
     const list = [...dms, ...channels].filter((c) => inScope(c, filter, user.id) && (isUnread(c, active) || (standalone && c.id === active && c.id === opened)));
-    // mentions and DMs first (they are addressed to me), then the rest, newest first
     const weight = (c: ChannelSummary) => (c.mentions > 0 ? 2 : isDirect(c) ? 1 : 0);
     return list.sort((a, b) => weight(b) - weight(a) || (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
   }, [channels, dms, active, filter, standalone, opened, user.id]);
@@ -165,7 +152,6 @@ export function UnreadSection() {
   );
 }
 
-/** PLQ-498: "People": everyone in the org, people and agents, with a "Message" button each */
 export function PeopleSection() {
   const active = useRouterState({ select: (s) => s.location.pathname === '/chat/people' });
   return (
@@ -175,7 +161,6 @@ export function PeopleSection() {
   );
 }
 
-/** "+" on the "Channels" heading */
 function AddChannelMenu() {
   const navigate = useNavigate();
   return (
@@ -204,7 +189,6 @@ function AddChannelMenu() {
   );
 }
 
-/** idea U8: channel categories: the copy of the shared group tree */
 const CATEGORY_COPY: GroupCopy = {
   get moveTo() {
     return t('category.moveTo');
@@ -236,16 +220,10 @@ const CATEGORY_COPY: GroupCopy = {
   },
 };
 
-/** "2 unread" (screen readers: the badge of a collapsed category) */
 export function unreadChannelsLabel(n: number): string {
   return t('unreadChannels', { count: n });
 }
 
-/**
- * "Channels" with the person's categories (idea U8): each category is a collapsible group with its own
- * "+N more", a collapsed one shows how many of its channels are unread. Channels outside every
- * category stay under "Channels". Unread channels live in "Unread" above, whatever their category.
- */
 export function ChannelsSection() {
   const { channels: all, isLoading } = useVisibleChannels();
   const navigate = useNavigate();
@@ -260,7 +238,6 @@ export function ChannelsSection() {
   const arranged = useMemo(() => arrangeGroups(all, sg.groups, (c) => c.id), [all, sg.groups]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
 
-  // what each group lists: read channels (unread ones are pinned above), cut to "+N more"
   const blocks = [
     ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, group, members, expanded: isExpanded(group.id), toggle: () => toggleExpanded(group.id) })),
     { id: REST_GROUP, kind: 'rest' as const, group: null, members: arranged.rest, expanded: restExpanded, toggle: toggleRest },
@@ -359,7 +336,6 @@ export function ChannelsSection() {
   );
 }
 
-/** D71: the "…" of a DM row with an agent: pin it to the top of the sidebar, or unpin it */
 function useAgentDmMenu(): (c: ChannelSummary) => MenuItem[] | undefined {
   const { user } = useSession();
   const pins = usePinnedAgents();
@@ -369,14 +345,12 @@ function useAgentDmMenu(): (c: ChannelSummary) => MenuItem[] | undefined {
   };
 }
 
-/** D71: the pinned agents grid (or my recent agents while nothing is pinned) at the top of the chat sidebar */
 export function PinnedAgentsBlock() {
   const { dms } = useVisibleChannels();
   const active = useActiveChannelId();
   return <PinnedAgentsSection dms={dms} activeId={active} />;
 }
 
-/** "Messages": every DM; under "DM" all of them uncollapsed, under "Agents" only conversations with agents. */
 export function DirectMessagesSection() {
   const { user } = useSession();
   const { dms: every } = useVisibleChannels();
@@ -386,10 +360,8 @@ export function DirectMessagesSection() {
   const agentDmMenu = useAgentDmMenu();
   const [filter] = useSidebarFilter();
   const [expandedPref, toggle] = useSidebarExpanded('chat.dms');
-  // a filter shows every match: "+N more" is only for the full sidebar
   const expanded = expandedPref || filter !== 'all';
   const all = useMemo(() => (filter === 'agents' ? every.filter((c) => isAgentDm(c, user.id)) : every), [every, filter, user.id]);
-  // unread conversations live in "Unread" above
   const dms = useMemo(() => all.filter((c) => !isUnread(c, active)), [all, active]);
   const { shown, hidden } = expanded ? { shown: dms, hidden: 0 } : collapseList(dms, LIST_LIMIT, (c) => c.id === active);
   return (

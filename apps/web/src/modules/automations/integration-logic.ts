@@ -2,11 +2,6 @@ import type { Json, JsonObject, Project, ProjectRepo } from '@hive/contracts';
 import { compareText } from '@/shell';
 import type { IntegrationSummary } from './types';
 
-/**
- * PLQ-599 (PLQ-596 c1): older explicit Sentry rows (`settings.projects`, [{ projectId,
- * sentryProject }]) that migration 616 could not move into Projects. Read-only: they can only be
- * removed. The Sentry project of a Hive5 project is set in Projects (a repository, then the project).
- */
 export interface LegacySentryRow {
   projectId: string;
   sentryProject: string;
@@ -23,10 +18,6 @@ export function legacySentryRows(settings: JsonObject): LegacySentryRow[] {
   });
 }
 
-/**
- * Settings patch for PUT /api/automations/integrations/:slug.
- * Secrets: typed value = set, cleared = null, untouched = omitted (kept on the server).
- */
 export function buildSettingsPatch(i: Pick<IntegrationSummary, 'slug' | 'fields'>, values: Record<string, Json>, cleared: Set<string>): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   for (const f of i.fields) {
@@ -42,32 +33,23 @@ export function buildSettingsPatch(i: Pick<IntegrationSummary, 'slug' | 'fields'
   return patch;
 }
 
-/** Where a Sentry project's events go, in the order the server applies (PLQ-599). */
 export type SentrySource = 'older' | 'repository' | 'project';
 
 export interface SentryMappingRow {
   sentryProject: string;
   projectId: string;
   projectName: string;
-  /** repository name when the repository maps it */
   repoName: string | null;
   source: SentrySource;
-  /** false = an earlier row of the order already takes this Sentry project */
   used: boolean;
 }
 
-/**
- * What Settings → Integrations → Sentry shows: older explicit rows first (they still win), then
- * every project repository with a Sentry project (primary first), then every project with a
- * project-level Sentry project. The first row for a Sentry project is the one that is used.
- */
 export function sentryMappingRows(
   legacy: LegacySentryRow[],
   repos: Pick<ProjectRepo, 'projectId' | 'name' | 'primary' | 'sentryProject'>[],
   projects: Pick<Project, 'id' | 'name' | 'settings' | 'createdAt'>[],
 ): SentryMappingRow[] {
   const names = new Map(projects.map((p) => [p.id, p.name]));
-  // the server's order: primary repositories first, then older projects first
   const created = new Map(projects.map((p) => [p.id, p.createdAt]));
   const byAge = (a: string, b: string) => (created.get(a) ?? '').localeCompare(created.get(b) ?? '');
   const seen = new Set<string>();
@@ -91,7 +73,6 @@ export function sentryMappingRows(
   return out;
 }
 
-/** PLQ-451: what Integracje → GitHub shows: every project repository with a GitHub name. */
 export interface GithubRepoRow {
   repo: string;
   projectId: string;

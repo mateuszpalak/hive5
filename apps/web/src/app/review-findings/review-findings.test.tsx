@@ -4,8 +4,6 @@ import type { ReactNode } from 'react';
 import { mergeReviews, type ReviewerResult, type ReviewFinding, type ReviewView } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 
-/** PLQ-542 (D52): the code review panel with model chips. */
-
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, params, ...rest }: { children: ReactNode; to: string; params: { runId: string } }) => (
     <a href={to.replace('$runId', params.runId)} {...rest}>
@@ -76,7 +74,6 @@ describe('ReviewFindingsPanel', () => {
     expect(within(panel).getByText('Changes requested')).toBeTruthy();
     expect(within(panel).getByText('Security risk')).toBeTruthy();
     expect(within(panel).getByText('3 findings')).toBeTruthy();
-    // severity first, then the number of models: the major found by both models comes first
     const titles = [...panel.querySelectorAll('ol > li')].map((li) => li.textContent ?? '');
     expect(titles).toHaveLength(3);
     expect(titles[0]).toContain('Missing null check in parser');

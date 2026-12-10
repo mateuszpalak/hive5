@@ -2,12 +2,6 @@ import { useEffect, useRef, useSyncExternalStore, useCallback } from 'react';
 import type { HiveEventMap, HiveEventType, Id, PresenceStatus } from '@hive/contracts';
 import { ws, type TypingEntry, type WsStatus } from './ws';
 
-/**
- * Run `handler` for every WS event of `type`. The latest handler is always used (no need to
- * memoize it).
- *
- *   useWsEvent('chat.message.created', ({ message }) => queryClient.invalidateQueries(...))
- */
 export function useWsEvent<K extends HiveEventType>(type: K, handler: (payload: HiveEventMap[K], ts: string) => void, enabled = true): void {
   const ref = useRef(handler);
   ref.current = handler;
@@ -17,7 +11,6 @@ export function useWsEvent<K extends HiveEventType>(type: K, handler: (payload: 
   }, [type, enabled]);
 }
 
-/** Subscribe to a server topic (e.g. `workflow.run:<id>`) while mounted. */
 export function useWsTopic(topic: string | null | undefined): void {
   useEffect(() => {
     if (!topic) return;
@@ -49,7 +42,6 @@ export function useOnlineUsers(): ReadonlyMap<Id, PresenceStatus> {
   );
 }
 
-/** Users currently typing in a channel/thread (excluding me). */
 export function useTyping(channelId: Id | null | undefined, threadId: Id | null = null): TypingEntry[] {
   const cache = useRef<{ key: string; value: TypingEntry[] }>({ key: '', value: [] });
   const getSnapshot = useCallback(() => {

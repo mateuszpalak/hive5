@@ -6,18 +6,15 @@ import { formMessages } from './form.messages';
 
 const { t: tr } = formMessages;
 
-/** Which program and account a provider's agents run on (shown under the provider picker). */
 export const PROVIDER_RUNTIME: Record<string, string> = {
   claude: 'Claude Code CLI',
   codex: 'Codex CLI (codex app-server)',
 };
 
-/** The first model of a provider: what a provider switch selects (Claude ids mean nothing to Codex). */
 export function defaultModelOf(provider: ProviderInfo | undefined, fallback: string): string {
   return provider?.models[0]?.id ?? fallback;
 }
 
-/** Account line: who pays for the agent's work with this provider and whether it is ready. */
 export function ProviderAccountLine({ provider }: { provider: ProviderInfo }) {
   const status = useProviderStatus(provider.id, provider.available);
   const s = status.data;
@@ -51,10 +48,6 @@ export function ProviderAccountLine({ provider }: { provider: ProviderInfo }) {
   );
 }
 
-/**
- * Provider + model pickers of the agent forms. Switching the provider selects its first model, so
- * a Codex agent never keeps a Claude model id (and the other way round).
- */
 export function ProviderModelFields({
   providers,
   provider,

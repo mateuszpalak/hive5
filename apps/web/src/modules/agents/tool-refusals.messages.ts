@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-561 part 8: tool calls refused because nobody answered in time, and "Approve and finish" (run page). */
 export const toolRefusalMessages = defineMessages(
   'agents.toolRefusals',
   {

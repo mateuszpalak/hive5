@@ -7,11 +7,9 @@ import { getLocale } from './i18n';
 import { libMessages } from './messages';
 import { reportContractMismatch, serverContract, serverSupports } from './server-contract';
 
-/** Error thrown by `api.*` for non-2xx responses. */
 export class ApiError extends Error {
   override name = 'ApiError';
   readonly status: number;
-  /** closed code: `unknown` when a newer server sent a code this client does not know (see `rawCode`) */
   readonly code: ErrorCode;
   readonly rawCode: string | null;
   readonly details: unknown;
@@ -23,7 +21,6 @@ export class ApiError extends Error {
     this.details = details;
   }
 
-  /** Build from a failed response: status plus its (untrusted) JSON body. */
   static fromResponse(status: number, data: unknown): ApiError {
     const parsed = parseApiError(status, data);
     return new ApiError(status, parsed.code, parsed.message, parsed.details, parsed.rawCode);
@@ -32,19 +29,12 @@ export class ApiError extends Error {
 
 export { contractErrorText as contractErrorMessage };
 
-/**
- * PLQ-422: a 2xx response that does not match its `@hive/contracts` schema. Thrown at the client
- * boundary (instead of a crash deeper in the UI); an `ApiError` so every error state shows it.
- */
 export class ContractError extends ApiError {
   override name = 'ContractError';
-  /** `GET /api/me` (no query string) */
   readonly endpoint: string;
   readonly issues: readonly ContractIssue[];
-  /** the server's `contractRevision` (null = not known yet) and this client's */
   readonly serverRevision: number | null;
   readonly clientRevision: number;
-  /** from /api/health (null = not known yet) */
   readonly serverVersion: string | null;
   constructor(init: { status: number; endpoint: string; issues: readonly ContractIssue[]; serverRevision: number | null; serverVersion: string | null }) {
     super(init.status, 'contract_mismatch', contractErrorMessage(init.endpoint, init.serverRevision, init.serverVersion), { endpoint: init.endpoint, issues: init.issues });
@@ -77,10 +67,8 @@ function contractError(status: number, method: string, path: string, issues: Con
 let currentOrgId: string | null = null;
 const unauthorizedListeners = new Set<() => void>();
 
-/** Set by the session provider; sent as `x-hive-org` on every request. */
 export function setApiOrg(orgId: string | null): void {
   currentOrgId = orgId;
-  // PLQ-639 (D86): the modules switched off are read for this org
   orgModules.setCurrentOrg(orgId);
 }
 
@@ -93,9 +81,7 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | null | undefined>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
-  /** skip the x-hive-org header */
   noOrg?: boolean;
-  /** let the request finish while the page unloads (`fetch` keepalive, small bodies only) */
   keepalive?: boolean;
 }
 
@@ -111,7 +97,6 @@ async function request(method: string, path: string, body: unknown, opts: Reques
   const token = platform.token();
   if (token) headers['authorization'] = `Bearer ${token}`;
   if (currentOrgId && !opts.noOrg) headers[ORG_HEADER] = currentOrgId;
-  // PLQ-490 (D42): cards the server writes per request (Dashboard, Inbox) follow the language shown now
   headers[LOCALE_HEADER] = getLocale();
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
@@ -148,11 +133,6 @@ async function request(method: string, path: string, body: unknown, opts: Reques
 
 const HEALTH_PATH = '/api/health';
 
-/**
- * fetch() rejects without a response both when the server is unreachable and when the webview
- * blocks the request (e.g. a failed CORS preflight for PUT/PATCH/DELETE in the desktop app).
- * A quick health check tells the two apart, so a reachable server isn't reported as "no connection".
- */
 async function networkError(method: string, path: string): Promise<ApiError> {
   const offline = new ApiError(0, 'network', errorCodeMessage('network'));
   if (path === HEALTH_PATH) return offline;
@@ -162,7 +142,6 @@ async function networkError(method: string, path: string): Promise<ApiError> {
   } catch {
     return offline;
   }
-  // PLQ-421: a server that says it lacks `cors-methods` blocks PUT/PATCH/DELETE from the desktop app
   if (serverSupports('cors-methods') === false && method !== 'GET' && method !== 'POST') return new ApiError(0, 'blocked', libMessages.t('api.blockedMethod', { method }));
   return new ApiError(0, 'blocked', libMessages.t('api.blockedPath', { method, path: path.split('?')[0] ?? path }));
 }
@@ -185,9 +164,7 @@ function send(method: string, path: string, body: unknown, schemaOrOpts: SchemaO
   return isSchema(schemaOrOpts) ? request(method, path, body, opts, schemaOrOpts) : request(method, path, body, schemaOrOpts);
 }
 
-/** validated: the body is parsed with a `@hive/contracts` schema; a mismatch throws `ContractError` */
 function get<S extends ZodType>(path: string, schema: S, opts?: RequestOptions): Promise<output<S>>;
-/** unchecked escape hatch for endpoints without a schema yet (`T` is trusted, not checked) */
 function get<T>(path: string, opts?: RequestOptions): Promise<T>;
 function get(path: string, schemaOrOpts?: SchemaOrOpts, opts?: RequestOptions): Promise<unknown> {
   return send('GET', path, undefined, schemaOrOpts, opts);
@@ -213,11 +190,4 @@ function withBody(method: 'POST' | 'PUT' | 'PATCH'): WithBody {
   return call;
 }
 
-/**
- * Typed JSON client for the Hive5 server. Handles base URL (desktop), auth (cookie or bearer),
- * current org header and error mapping. Pass a response schema from `@hive/contracts` to validate:
- *
- *   const me = await api.get('/api/me', meResponseSchema);                 // validated, typed from the schema
- *   const { projects } = await api.get<ProjectsResponse>('/api/projects'); // unchecked (not migrated yet)
- */
 export const api = { get, post: withBody('POST'), put: withBody('PUT'), patch: withBody('PATCH'), delete: del };

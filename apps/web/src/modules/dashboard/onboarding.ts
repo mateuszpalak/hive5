@@ -1,20 +1,14 @@
 import type { Id, OnboardingState, Project, UserSettings } from '@hive/contracts';
 import { dashboardMessages } from './messages';
 
-/**
- * U7: "First steps": a slim bar on the Dashboard with the plush bee walking a new person through the five
- * things that make Hive5 useful. Every step ticks itself from real state; nothing is ticked by hand.
- */
 export const ONBOARDING_STEPS = ['claude', 'agent', 'dm', 'team', 'repo'] as const;
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number];
 
 export interface OnboardingFacts {
   claudeConnected: boolean;
   agents: number;
-  /** one of my DMs with an agent has messages */
   wroteToAgent: boolean;
   members: number;
-  /** projects with a GitHub repository */
   repoProjects: number;
 }
 
@@ -35,12 +29,10 @@ export function onboardingSteps(f: OnboardingFacts): OnboardingStep[] {
   return ONBOARDING_STEPS.map((id) => ({ id, label: dashboardMessages.t(`onboarding.step.${id}`), done: done[id] }));
 }
 
-/** The first step not done yet (steps can be done in any order; the bar suggests the earliest). */
 export function currentStep(steps: OnboardingStep[]): OnboardingStep | null {
   return steps.find((s) => !s.done) ?? null;
 }
 
-/** New accounts see the bar for this long unless they hide it or finish; the account menu brings it back. */
 export const ONBOARDING_WINDOW_DAYS = 30;
 
 export function onboardingStateOf(settings: UserSettings, orgId: Id): OnboardingState {
@@ -57,7 +49,6 @@ export function shouldShowOnboarding(input: { state: OnboardingState; userCreate
   return (input.now ?? new Date()).getTime() - created < ONBOARDING_WINDOW_DAYS * 86_400_000;
 }
 
-/** The settings patch for this org's bar (UserSettings merge `onboarding` as a whole). */
 export function onboardingPatch(settings: UserSettings, orgId: Id, state: OnboardingState): { onboarding: Record<Id, OnboardingState> } {
   return { onboarding: { ...(settings.onboarding ?? {}), [orgId]: state } };
 }
@@ -72,7 +63,6 @@ interface ChannelLike {
   members?: { kind: string; id: Id }[];
 }
 
-/** The channel list holds only my conversations, so a DM with an agent that has messages is my own. */
 export function wroteToAgent(channels: ChannelLike[], agents: { id: Id }[]): boolean {
   const ids = new Set(agents.map((a) => a.id));
   return channels.some((c) => c.kind === 'dm' && c.lastMessageAt !== null && (c.members ?? []).some((m) => m.kind === 'agent' && ids.has(m.id)));

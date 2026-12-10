@@ -9,20 +9,14 @@ import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
 
-/**
- * The Tasks section sidebar: the boards of the top bar's project ("All boards" with two or
- * more). D36 / PLQ-460: the project is chosen only in the top bar, so this lists no projects.
- */
 export function BoardsSection() {
   const { project, projects } = useSession();
   const projectId = project?.id ?? null;
   const navigate = useNavigate();
   const onBoard = useRouterState({ select: (s) => s.location.pathname === '/tasks' || s.location.pathname.startsWith('/tasks/') });
   const { remembered, setView } = useRememberedBoard(projectId);
-  // the same query (and cache entry) as the board on the page
   const board = useBoard(projectId, remembered ?? null);
   const boards = board.data?.boards;
-  // the remembered board was deleted: forget it, the default board is shown again
   const stale = remembered !== undefined && board.error instanceof ApiError && board.error.status === 404;
   useEffect(() => {
     if (stale) setView(null);

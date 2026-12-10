@@ -5,12 +5,6 @@ import { Avatar, Button, toast } from '@/ui';
 import { HANDOFF_STATUS, useDecideHandoff, useHandoff } from './api';
 import { teamMessages } from './messages';
 
-/**
- * Idea U4: team's part of the Notice Island: a request to run work on my account (handoff) is
- * accepted or declined in place. Accepting uses my default runner (Settings → Team limits);
- * the full form (runner, turn cap, reason) stays behind "Open".
- */
-
 function handoffIdOf(notice: IslandNotice): string | null {
   if (notice.kind !== 'handoff' || !notice.link) return null;
   return new URLSearchParams(notice.link.split('?')[1] ?? '').get('handoff');
@@ -23,7 +17,6 @@ export function HandoffNoticeAvatar({ notice }: NoticeSlotProps) {
 
 function RequesterAvatar({ id }: { id: string }) {
   const { data: h } = useHandoff(id);
-  // PLQ-633: the requester's photo, from the org members (the handoff carries only the name)
   const members = useOrgMembers();
   if (!h) return null;
   const src = members.data?.members.find((m) => m.userId === h.requesterId)?.user.avatarUrl ?? null;

@@ -10,7 +10,6 @@ const { t } = reviewMessages;
 export type DiffMode = 'unified' | 'split';
 export type SelectVia = 'pointer' | 'keyboard';
 
-/** one line of one side of a file (where line comments are shown) */
 export interface DiffLineAt {
   path: string;
   side: 'old' | 'new';
@@ -20,15 +19,8 @@ export interface DiffLineAt {
 export interface ResultDiffViewProps {
   files: readonly ResultFileDiff[];
   mode: DiffMode;
-  /**
-   * Selected lines (PLQ-431: line comments for the agent). With `onSelectLines` the line numbers
-   * become buttons: a click selects a line, Shift+click (or Shift+Enter) extends the range on the
-   * same side, dragging over line numbers selects a range, ↑/↓ move between them (with Shift: extend).
-   */
   selection?: DiffLineRange | null;
-  /** `via`: how the lines were picked (a keyboard pick keeps the focus on the line numbers) */
   onSelectLines?: (range: DiffLineRange | null, via: SelectVia) => void;
-  /** content under a line (comment box, comments ending on it) */
   renderAfter?: (at: DiffLineAt) => ReactNode;
   className?: string;
 }
@@ -43,14 +35,11 @@ const SIGN = { add: '+', del: '−', context: ' ' } as const satisfies Record<Di
 const srSign = (kind: DiffLine['kind']) => (kind === 'add' ? t('diff.added') : kind === 'del' ? t('diff.removed') : '');
 
 interface Picker {
-  /** a click or a keyboard choice */
   pick(side: 'old' | 'new', no: number, extend: boolean, via: SelectVia): void;
-  /** the pointer moved over another line number while dragging */
   hover(side: 'old' | 'new', no: number): void;
   start(side: 'old' | 'new', no: number): void;
 }
 
-/** Unified or side-by-side diff of a result version, one collapsible section per file. */
 export function ResultDiffView({ files, mode, selection, onSelectLines, renderAfter, className }: ResultDiffViewProps) {
   if (!files.length) return <p className={cn('text-sm text-muted', className)}>{t('diff.noFiles')}</p>;
   return (
@@ -222,7 +211,6 @@ function Hunk({
   );
 }
 
-/** ↑/↓ between the line numbers of one side of a file; with Shift the selection follows */
 function moveFocus(e: KeyboardEvent<HTMLButtonElement>, side: 'old' | 'new', picker: Picker): void {
   const scope = e.currentTarget.closest('[data-diff-file]');
   if (!scope) return;
@@ -255,7 +243,6 @@ function LineNo({ no, side, label, picker }: { no: number | null; side: 'old' | 
       }}
       onPointerEnter={() => picker.hover(side, no)}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
-        // pointer clicks were handled on pointerdown; this is Enter / Space (detail 0)
         if (e.detail === 0) picker.pick(side, no, e.shiftKey, 'keyboard');
       }}
       onKeyDown={(e) => {
@@ -291,7 +278,6 @@ function SplitCell({ path, line, side, selection, picker }: { path: string; line
   if (!line) return <span role="cell" className="border-l border-border/60 bg-surface-2/40 first:border-l-0" />;
   const no = side === 'old' ? line.oldNo : line.newNo;
   const selected = no !== null && inRange(selection, path, side, no);
-  // a context line is commented on its new side (as in the unified view)
   const pickable = side === 'new' || line.kind !== 'context' ? picker : undefined;
   return (
     <span role="cell" className={cn('flex border-l border-border/60 pr-3 first:border-l-0', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-accent/40 ring-inset')}>

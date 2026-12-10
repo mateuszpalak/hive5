@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the workflows module (`apps/web/src/modules/workflows`). */
 export const workflowsMessages = defineMessages(
   'workflows',
   {
@@ -518,7 +517,6 @@ export const workflowsMessages = defineMessages(
     whyReject: 'Why are you rejecting? (required)',
     extraContext: '(extra run context)',
     nobody: '(nobody)',
-    // PLQ-528: workflow draft from a description
     'draft.describeWorkflow': 'Describe workflow',
     'draft.describe': 'Describe',
     'draft.dialogTitle': 'Describe a workflow',
@@ -1169,7 +1167,6 @@ export const workflowsMessages = defineMessages(
     whyReject: 'Dlaczego odrzucasz? (wymagane)',
     extraContext: '(dodatkowy kontekst przebiegu)',
     nobody: '(nikt)',
-    // PLQ-528: szkic workflow z opisu
     'draft.describeWorkflow': 'Opisz workflow',
     'draft.describe': 'Opisz',
     'draft.dialogTitle': 'Opisz workflow',

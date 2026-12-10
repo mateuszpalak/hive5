@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the Settings screens (`apps/web/src/app`: SettingsPage, notifications, experimental, status bar card). */
 export const settingsMessages = defineMessages(
   'settings',
   {
@@ -25,7 +24,6 @@ export const settingsMessages = defineMessages(
     'exp.toggleMine': '{name}: {action} for yourself',
     'exp.orgAvailable': 'Available to organization members',
     'exp.toggleOrg': '{name}: {action} in the organization',
-    // PLQ-494: names and descriptions of the features in preview-features.json (by id; the server's English text is the fallback)
     'exp.feature.herdr.name': 'herdr integration',
     'exp.feature.herdr.description':
       'Agent sessions from herdr in Hive5 and Hive5 sessions in herdr: the dashboard list, live view and notices, plus the switches in Settings → Devices. While off, Hive5 does not connect to herdr.',

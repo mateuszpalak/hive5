@@ -1,11 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiUrl, platform } from '@/shell';
 
-/**
- * URL usable as `<img src>` / `<video src>` for a server-relative attachment URL.
- * Browser: the URL itself (the session cookie authorizes it). Desktop (bearer token, other
- * origin): the file is fetched with the token and shown from a blob: URL (cached).
- */
 const cache = new Map<string, Promise<string>>();
 const MAX_CACHE = 150;
 

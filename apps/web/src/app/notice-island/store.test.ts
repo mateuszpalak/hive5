@@ -27,7 +27,6 @@ describe('noticeFromNotification', () => {
 
   it('PLQ-432: a choice card / decision request waiting for me is one sticky choice notice per card', () => {
     expect(noticeFromNotification(n('approval', '/chat/c1?thread=r1&message=m7'))).toMatchObject({ key: 'chat:m7', kind: 'choice', sticky: true });
-    // the chat watcher pushes the same key: the island merges them
     pushNotice({ key: 'chat:m7', kind: 'choice', title: 'Asystent czeka na Twoją decyzję', body: 'Q', link: '/chat/c1?message=m7', createdAt: at, sticky: true });
     pushNotice(noticeFromNotification(n('approval', '/chat/c1?message=m7'))!);
     expect(getNoticeState().list).toHaveLength(1);
@@ -45,7 +44,6 @@ describe('noticeFromNotification', () => {
     expect(noticeFromNotification(n('agent', '/agents/runs/r1#agent-decisions'))).toMatchObject({ key: 'agent-decisions:/agents/runs/r1', kind: 'agent_decisions', sticky: false });
     const wf = noticeFromNotification(n('agent', '/dashboard?tab=inbox&filter=agent_decisions&item=flow%3Aw1#agent-decisions'));
     expect(wf).toMatchObject({ key: 'agent-decisions:/dashboardflow:w1', kind: 'agent_decisions', sticky: false });
-    // an ordinary "agent finished" stays a toast
     expect(noticeFromNotification(n('agent', '/agents/runs/r1'))).toBeNull();
   });
 });
@@ -92,7 +90,7 @@ describe('notice queue', () => {
     pushNotice(note('a'));
     pushNotice(note('b'));
     pushNotice(note('c'));
-    stepNotice(-1); // b
+    stepNotice(-1);
     dismissNotice('b');
     expect(currentNotice(getNoticeState())?.key).toBe('c');
     dismissNotice('c');

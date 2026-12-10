@@ -3,10 +3,6 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/**
- * D70: what the keyboard does in the composer, at the bottom of its "+" menu (it used to be a line
- * under the field). The keys themselves are unchanged: Enter sends, Shift+Enter adds a line.
- */
 export function ComposerHints({ commands, files }: { commands: boolean; files: boolean }) {
   const rows: [keys: string[], label: string][] = [
     [['Enter'], tr('composer.hintSend')],

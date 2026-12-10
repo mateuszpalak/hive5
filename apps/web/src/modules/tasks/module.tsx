@@ -5,12 +5,10 @@ import { tasksMessages } from './messages';
 import { tasksPaletteSources } from './palette';
 import { BoardsSection } from './Sidebar';
 
-// The board (dnd-kit) is heavy; load it on first visit.
 const TasksPage = lazyRouteComponent(() => import('./TasksPage'), 'TasksPage');
 
 export default defineWebModule({
   id: 'tasks',
-  // PLQ-635: this module's items of the ⌘K palette
   paletteSources: tasksPaletteSources,
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/tasks', component: TasksPage }),
@@ -26,6 +24,5 @@ export default defineWebModule({
       order: 20,
     },
   ],
-  // D36 / PLQ-460: the boards of the top bar's project (the project itself is chosen only in the top bar)
   sidebarSections: [{ id: 'tasks.boards', nav: '/tasks', order: 10, component: BoardsSection }],
 });

@@ -55,7 +55,6 @@ export function PlanList({ steps }: { steps: PlanStepView[] }) {
   );
 }
 
-/** Confirms install / update after showing the dependency plan. */
 export function InstallDialog({
   open,
   onClose,
@@ -68,7 +67,6 @@ export function InstallDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  /** called after a successful install/update (e.g. to open the settings tab) */
   onDone?: () => void;
   kind: CatalogKind;
   slug: string;

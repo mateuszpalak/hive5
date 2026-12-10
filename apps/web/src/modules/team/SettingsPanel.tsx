@@ -12,7 +12,6 @@ function useMembers() {
   return useQuery({ queryKey: ['team', 'members', org.id], queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`), staleTime: 60_000 });
 }
 
-/** Settings → Team limits: who sees my Claude limits, do I accept requests, auto-accept rules. */
 export function TeamSettingsPanel() {
   const { t } = teamMessages.useT();
   const { user } = useSession();
@@ -27,8 +26,6 @@ export function TeamSettingsPanel() {
   const others = (members.data?.members ?? []).filter((m) => m.userId !== user.id);
   const set = <K extends keyof TeamSettings>(k: K, v: TeamSettings[K]) => setDraft({ ...draft, [k]: v });
   const toggle = (k: 'selectedUserIds' | 'autoAcceptFrom', id: string) => set(k, draft[k].includes(id) ? draft[k].filter((x) => x !== id) : [...draft[k], id]);
-  // each section's well has its own Save in its footer row (DESIGN.md "Settings sections"); the body
-  // is a partial patch, so a section saves only its own fields and keeps the other section's draft
   const submit = (section: 'share' | 'requests') => {
     const body: TeamSettingsBody =
       section === 'share'

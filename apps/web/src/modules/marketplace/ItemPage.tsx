@@ -42,7 +42,6 @@ export function ItemPage() {
   return <ItemDetail item={q.data} onVersion={setVersion} />;
 }
 
-/** PLQ-637: built-in apps whose settings are their own Settings tab (not the Integrations list) */
 const SETTINGS_TAB_OF_APP: Readonly<Record<string, string>> = { tailscale: 'tailscale' };
 
 export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (v: string | undefined) => void }) {
@@ -50,10 +49,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
   const navigate = useNavigate();
   const isAdmin = hasRole('admin');
   const actor = useMarketplaceActor();
-  // PLQ-599 (PLQ-596 d1): an app's settings live only in Settings → Integrations; its page keeps
-  // install, uninstall, on/off and the version, and links there instead of a "Settings" tab
   const appSettingsElsewhere = item.kind === 'app';
-  // ?tab=settings (link from the "needs configuration" banner of an automation)
   const [tab, setTab] = useState<Tab>(() =>
     typeof window !== 'undefined' && !appSettingsElsewhere && new URLSearchParams(window.location.search).get('tab') === 'settings' ? 'settings' : 'overview',
   );
@@ -63,8 +59,6 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
   const installed = item.installed;
   const viewingOther = item.version !== item.latestVersion;
   const hasSettings = installed && (item.kind === 'provider' || item.kind === 'automation');
-  // D74: members install and update (providers: admins); the installer or an admin turns it off or
-  // uninstalls it; app and provider settings (org credentials) stay admin only
   const canInstall = canInstallMarketplaceItem(actor.role, item);
   const adminOnly = isAdminOnlyItem(item);
   const canManage = !!installed && canManageInstallation(actor, installed);
@@ -99,7 +93,6 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
       },
     );
 
-  // the header's actions (D61, D63): the main action rightmost (Install, or Update / change version), "Create channel" and "Edit in Mine" before it
   const canUpdate = !!installed && canInstall && (item.updateAvailable || (viewingOther && item.version !== installed.version));
   const primary = installed ? (
     canUpdate ? (
@@ -132,11 +125,9 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
         {KIND_META[item.kind].plural}
       </button>
 
-      {/* the page header pattern, flat (D69, like the agent page): the item's icon, name, author, chips; the main action on the right */}
       <header data-page-header className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <ItemIcon kind={item.kind} icon={item.icon} slug={item.slug} size="lg" />
-          {/* phones: the name keeps its room, the actions wrap to the next row */}
           <div className="min-w-[min(14rem,60%)] flex-1">
             <h1 className="text-lg font-semibold break-words sm:text-xl">{item.name}</h1>
             <p className="truncate font-mono text-xs text-muted">
@@ -167,7 +158,6 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
       </header>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
-        {/* the version and the installation: a well beside the tabs on wide screens, above them on narrow ones */}
         <aside className="lg:col-start-2 lg:row-start-1">
           <ListSection title={tr('version')}>
             <SettingsWell
@@ -252,7 +242,6 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
           name={item.name}
           mode={dialog}
           onDone={() => {
-            // the person who just installed an automation is the one who configures it (D74)
             if (item.kind === 'automation' && dialog === 'install') setTab('settings');
           }}
           {...(dialog === 'update' && viewingOther ? { version: item.version } : dialog === 'install' && viewingOther ? { version: item.version } : {})}
@@ -321,7 +310,6 @@ function ChangelogTab({ item }: { item: CatalogItemDetail }) {
   const fresh = new Set(item.changelogSinceInstalled.map((c) => c.version));
   if (item.changelog.length === 0) return <ListEmpty>{tr('noChangeHistory')}</ListEmpty>;
   return (
-    // one grouped list (D69): a version new since mine says so with a chip, never with a honey stroke
     <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
       {item.changelog.map((c) => (
         <li key={c.version} className="px-4 py-3">
@@ -360,7 +348,6 @@ function FilesTab({ item }: { item: CatalogItemDetail }) {
               <span className="text-xs text-muted">{formatBytes(f.size)}</span>
             </button>
             <Collapse open={open === f.path && f.content !== null}>
-              {/* nested in the well: the surface with a faint stroke (D69) */}
               <pre className="mx-3 mb-3 max-h-[60vh] overflow-auto rounded-lg border border-border-faint bg-surface p-3 font-mono text-xs scrollbar-thin">{f.content}</pre>
             </Collapse>
           </li>

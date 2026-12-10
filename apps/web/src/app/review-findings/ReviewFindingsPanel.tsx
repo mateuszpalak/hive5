@@ -10,14 +10,6 @@ import { reviewFindingsMessages } from './messages';
 
 const { t } = reviewFindingsMessages;
 
-/**
- * PLQ-542 (D52, D28): a code review with its models. One panel for every place a review shows up:
- * the workflow run page (merged findings of several reviewers), the agent run page (one reviewer,
- * e.g. from chat or an automation). Neutral surfaces; state only in chips (D15). Findings are agent
- * output: shown as data, never acted on.
- */
-
-/** Provider id → display name ("claude" → "Claude"); the ids themselves while loading. */
 export function useProviderNames(): Record<string, string> {
   const { org } = useSession();
   const q = useQuery({
@@ -28,7 +20,6 @@ export function useProviderNames(): Record<string, string> {
   return useMemo(() => Object.fromEntries((q.data ?? []).map((p) => [p.id, p.name])), [q.data]);
 }
 
-/** A provider's display name; the capitalized id when it is not known (e.g. a provider no longer installed). */
 export function providerName(provider: string, names: Record<string, string> = {}): string {
   return names[provider] ?? (provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : provider);
 }
@@ -38,7 +29,6 @@ export function modelLabel(provider: string, model: string | null, names: Record
   return model ? `${name} ${model}` : name;
 }
 
-/** A neutral chip naming a provider and model. */
 export function ModelChip({ provider, model, names, className }: { provider: string; model: string | null; names?: Record<string, string>; className?: string }) {
   return (
     <Badge className={className} data-testid="model-chip">
@@ -48,7 +38,6 @@ export function ModelChip({ provider, model, names, className }: { provider: str
   );
 }
 
-/** "Code: Claude sonnet · Review: Codex default, Claude opus" (D28: which model wrote, which reviewed). */
 export function ReviewModelsLine({
   authors,
   reviewers,
@@ -92,7 +81,6 @@ function location(f: MergedFinding): string | null {
   return `${f.file}:${f.lineStart}${f.lineEnd && f.lineEnd !== f.lineStart ? `-${f.lineEnd}` : ''}`;
 }
 
-/** The localized notices of how each reviewer got its model, and the providers left out. */
 export function reviewerNotices(reviewers: readonly ReviewerView[], names: Record<string, string> = {}): string[] {
   const out: string[] = [];
   for (const r of reviewers) {
@@ -171,14 +159,11 @@ function FindingRow({ finding, names }: { finding: MergedFinding; names: Record<
 
 export interface ReviewFindingsPanelProps {
   review: ReviewView;
-  /** provider id → display name (`useProviderNames()`; the capitalized id when missing) */
   names?: Record<string, string>;
-  /** link each reviewer to its agent run (default: true) */
   runLinks?: boolean;
   className?: string;
 }
 
-/** The merged (or single) review: verdict, models, notices and the ranked findings. */
 export function ReviewFindingsPanel({ review, names: given, runLinks = true, className }: ReviewFindingsPanelProps) {
   const names = given ?? {};
   const findings = useMemo(() => rankFindings(review.findings), [review.findings]);

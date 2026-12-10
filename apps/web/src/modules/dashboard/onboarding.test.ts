@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { currentStep, onboardingPatch, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent } from './onboarding';
 
-/** U7: "First steps": every step ticks from real state. */
-
 const facts = { claudeConnected: false, agents: 0, wroteToAgent: false, members: 1, repoProjects: 0 };
 
 describe('onboarding steps', () => {

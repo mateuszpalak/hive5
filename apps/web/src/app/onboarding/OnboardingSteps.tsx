@@ -17,9 +17,7 @@ import { useOnboardingFacts } from './use-onboarding-facts';
 const { t } = onboardingMessages;
 
 export interface StepStatus {
-  /** Continue is enabled */
   ready: boolean;
-  /** the step's work is done (no "Skip"); defaults to `ready` */
   done?: boolean;
   busy?: boolean;
   label?: string;
@@ -33,7 +31,6 @@ const LANGUAGES: { id: LocalePreference; label: () => string; icon: typeof Langu
   { id: 'system', label: () => t('welcome.system'), icon: Monitor },
 ];
 
-/** Welcome: the plush bee, the person's name (as people and agents see it) and the app language. */
 export function WelcomeStep({ formId, onStatus, next, headingRef }: StepProps) {
   useOnboardingT();
   const qc = useQueryClient();
@@ -105,7 +102,6 @@ export function WelcomeStep({ formId, onStatus, next, headingRef }: StepProps) {
   );
 }
 
-/** re-render on a language change (the welcome step switches it in place) */
 function useOnboardingT() {
   return onboardingMessages.useT();
 }
@@ -114,7 +110,6 @@ function firstName(name: string): string {
   return name.split(/\s+/)[0] ?? name;
 }
 
-/** The settings keys of a repository typed in the project step (the legacy keys become its primary repository, PLQ-451). */
 export function repoSettings(input: string): Record<string, string> | null {
   const v = input.trim();
   if (!v) return {};
@@ -123,11 +118,6 @@ export function repoSettings(input: string): Record<string, string> | null {
   return null;
 }
 
-/**
- * Project (required, D76): create one (name, and for admins an optional repository) or, when the org
- * already has projects, pick the one to work in. Either way it becomes the current project (the top
- * bar). `again`: the org has no project left, the flow itself is finished.
- */
 export function ProjectStep({ formId, onStatus, next, headingRef, again }: StepProps & { again?: boolean }) {
   useOnboardingT();
   const qc = useQueryClient();
@@ -203,7 +193,6 @@ export function ProjectStep({ formId, onStatus, next, headingRef, again }: StepP
   );
 }
 
-/** One option of the project radio group: a row with a radio mark; arrow keys move between the rows. */
 function ProjectChoice({ checked, onPick, title, description, icon }: { checked: boolean; onPick: () => void; title: string; description?: string | undefined; icon: ReactNode }) {
   const move = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
@@ -239,7 +228,6 @@ function ProjectChoice({ checked, onPick, title, description, icon }: { checked:
   );
 }
 
-/** Invite the team (admins and owners): e-mail and role; the invite text to copy, as in Settings → Members (PLQ-477). */
 export function TeamStep({ formId, onStatus, next, headingRef }: StepProps) {
   useOnboardingT();
   const qc = useQueryClient();
@@ -320,7 +308,6 @@ export function TeamStep({ formId, onStatus, next, headingRef }: StepProps) {
 
 const STEP_DONE_LABEL = { device: 'done.device', ai: 'done.ai', team: 'done.team' } as const;
 
-/** Done: what is set up, what was left for later, and where to go (the Dashboard, or a chat with the first agent). */
 export function DoneStep({ headingRef, skipped }: { headingRef: Ref<HTMLHeadingElement>; skipped: SkippableOnboardingStep[] }) {
   useOnboardingT();
   const { project } = useSession();
@@ -359,7 +346,6 @@ export function DoneStep({ headingRef, skipped }: { headingRef: Ref<HTMLHeadingE
   );
 }
 
-/** The last step's actions, in the page footer like every other step's (D78): the Dashboard, or a chat with the first agent. */
 export function DoneActions({ finishing, onFinish }: { finishing: boolean; onFinish: (to: string) => void }) {
   useOnboardingT();
   const facts = useOnboardingFacts();

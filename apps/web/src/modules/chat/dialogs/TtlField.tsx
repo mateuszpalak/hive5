@@ -6,9 +6,6 @@ import { chatDialogMessages } from './messages';
 
 const { t: tr } = chatDialogMessages;
 
-/**
- * "Temporary channel" (PLAN §15.1 p.5): on/off + inactivity TTL in days. `value` null = permanent.
- */
 export function TtlField({ value, onChange, disabled }: { value: number | null; onChange: (v: number | null) => void; disabled?: boolean }) {
   const id = useId();
   const on = value !== null;

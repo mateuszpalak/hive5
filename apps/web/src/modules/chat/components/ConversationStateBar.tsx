@@ -1,10 +1,5 @@
 import type { ReactNode } from 'react';
 
-/**
- * The composer's place when there is nothing to write (an archived channel or tab, a public channel
- * I only browse): the quiet inline bar like `ImportedConversationBar` (D70, docs/DESIGN.md "Chat
- * appearance"): a plain icon tile, one line of text, compact actions on the right; no tinted band.
- */
 export function ConversationStateBar({ icon, children, actions }: { icon: ReactNode; children: ReactNode; actions?: ReactNode }) {
   return (
     <div className="card-quiet flex items-center gap-3 px-3 py-2 text-sm">

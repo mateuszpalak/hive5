@@ -33,7 +33,6 @@ export const runnerKeys = {
   repos: (orgId: string) => ['runners', 'repos', orgId] as const,
 };
 
-/** pairing endpoints (POST /api/runners/pairings …) */
 export const pairingApi: PairingApi = {
   start: (input) => api.post<PairingStartResponse>('/api/runners/pairings', input),
   approve: (input) => api.post<{ device: Device }>('/api/runners/pairings/approve', input),
@@ -49,13 +48,11 @@ export interface PairingInfo {
   status: 'pending' | 'approved' | 'denied' | 'expired' | 'delivered';
   expiresAt: string;
   createdAt?: string;
-  /** where the pairing request came from (shown with the new-device warning) */
   requesterIp?: string | null;
   requesterAgent?: string | null;
   deviceId: Id | null;
 }
 
-/** what a user code would pair (confirmation of a headless runner) */
 export function usePairing(code: string | null) {
   return useQuery({
     queryKey: runnerKeys.pairing(code ?? ''),
@@ -81,11 +78,6 @@ export function useProjects() {
   return useQuery({ queryKey: runnerKeys.projects(org.id), queryFn: async () => (await api.get<ProjectsResponse>('/api/projects')).projects, staleTime: 60_000 });
 }
 
-/**
- * PLQ-455 (D36): every repository of the org's projects for per-repository device paths. null
- * while loading or against a server without `device-repo-paths` (the device then keeps one path
- * per project). Refreshed on `project.repos.updated`.
- */
 export function useDeviceRepos(): { repos: ProjectRepo[] | null; isLoading: boolean } {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -100,7 +92,6 @@ export function useDeviceRepos(): { repos: ProjectRepo[] | null; isLoading: bool
   return { repos: supported ? (query.data ?? null) : null, isLoading: supported && query.isLoading };
 }
 
-/** daemon info (installed / connected / version / settings); refreshed on connection changes */
 export function useLocalCore() {
   const qc = useQueryClient();
   const q = useQuery({
@@ -133,7 +124,6 @@ export function useLocalRunner(enabled: boolean) {
     if (!platform.core.available || !enabled) return;
     let off: (() => void) | null = null;
     let cancelled = false;
-    // runner state changes are not journal events; session changes are a good moment to refresh
     void platform.core
       .onEvent((e) => {
         if (e.type === 'session.created' || e.type === 'session.exited' || e.type === 'server.stopping') void qc.invalidateQueries({ queryKey: runnerKeys.localRunner });
@@ -151,15 +141,8 @@ export function useLocalClaude() {
   return useQuery({ queryKey: runnerKeys.localClaude, enabled: platform.core.available, queryFn: () => platform.core.claudeStatus(), staleTime: 60_000 });
 }
 
-/** how long after a login the server's view of this device's login is read again (the device reports it within seconds) */
 const PROVIDERS_RECHECK_MS = 10_000;
 
-/**
- * "Log in to Claude" on this computer (PLQ-587, desktop only): `claude auth login` runs in the
- * desktop app (`platform.core.claudeLogin`) and opens the system browser. When it is done the local
- * status is replaced and the server's view of the device login (`device.providers`, reported by
- * Hive5 Core) is read again.
- */
 export function useClaudeLogin() {
   const qc = useQueryClient();
   const [running, setRunning] = useState(false);
@@ -173,9 +156,6 @@ export function useClaudeLogin() {
     [],
   );
   const refreshServerView = () => {
-    // what the server knows: devices and host logins (runners module; this computer's own
-    // queries under ['runners', 'local'] are fresh already) and the provider account status
-    // (Settings → AI accounts)
     void qc.invalidateQueries({ queryKey: ['runners'], predicate: (q) => q.queryKey[1] !== 'local' });
     void qc.invalidateQueries({ queryKey: ['agents', 'provider-status'] });
   };
@@ -210,7 +190,6 @@ export function useClaudeLogin() {
 export function useDevices() {
   const { org } = useSession();
   const qc = useQueryClient();
-  // online/offline, shares and renames arrive live
   useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: runnerKeys.devices(org.id) }));
   return useQuery({ queryKey: runnerKeys.devices(org.id), queryFn: async () => (await api.get<DevicesResponse>('/api/runners/devices')).devices, staleTime: 15_000 });
 }
@@ -236,7 +215,6 @@ export function useRenameDevice() {
   return useMutation({ mutationFn: (input: { id: string; name: string }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { name: input.name }), onSuccess: invalidate });
 }
 
-/** may `my-device` runs go to this device (owner's confirmation) */
 export function useSetMyDevice() {
   const invalidate = useInvalidate();
   return useMutation({
@@ -245,7 +223,6 @@ export function useSetMyDevice() {
   });
 }
 
-/** herdr opt-in of a device (owner): show its Hive5 sessions in herdr / herdr sessions in Hive5 */
 export function useSetHerdr() {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
@@ -258,7 +235,6 @@ export function useSetHerdr() {
   });
 }
 
-/** PLQ-544, PLQ-545: "Show sessions from Orca" (import) and "Show sessions in Orca" (export) */
 export function useSetOrcaIntegration() {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
@@ -272,7 +248,6 @@ export function useSetOrcaIntegration() {
   });
 }
 
-/** PLQ-547: the Rex opt-in of a device (owner): Hive5 sessions in Rex / Rex sessions in Hive5 */
 export function useSetRex() {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
@@ -285,7 +260,6 @@ export function useSetRex() {
   });
 }
 
-/** PLQ-554 (D53): the owner's sandbox switch and extra paths of a device */
 export function useSetDeviceSandbox() {
   const invalidate = useInvalidate();
   return useMutation({
@@ -294,7 +268,6 @@ export function useSetDeviceSandbox() {
   });
 }
 
-/** D60 (PLQ-573, d1): the person's preferred device (runs without a device choice go there first) */
 export function usePreferredDevice() {
   const { org } = useSession();
   return useQuery({ queryKey: runnerKeys.preferred(org.id), queryFn: async () => (await api.get<PreferredDeviceResponse>('/api/runners/preferred-device')).deviceId, staleTime: 30_000 });
@@ -314,7 +287,6 @@ export function useRevokeDevice() {
   return useMutation({ mutationFn: (id: string) => api.delete(`/api/runners/devices/${id}`), onSuccess: invalidate });
 }
 
-/** Guess the OS of this computer (prefills the register form). */
 export function detectOs(ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''): string {
   if (/Mac OS X|Macintosh/i.test(ua)) return 'macOS';
   if (/Windows/i.test(ua)) return 'Windows';
@@ -324,7 +296,6 @@ export function detectOs(ua = typeof navigator !== 'undefined' ? navigator.userA
   return '';
 }
 
-/** the device's Claude Code conversations, read on the device only while the import page asks */
 export function useClaudeSessions(deviceId: Id | null) {
   return useQuery({
     queryKey: ['runners', 'claude-sessions', deviceId] as const,
@@ -342,7 +313,6 @@ export function useImportClaudeSession() {
   });
 }
 
-/** agents a conversation can continue with (`GET /api/agents`): only Claude agents can resume a Claude Code session */
 export function useImportAgents() {
   const { org } = useSession();
   return useQuery({

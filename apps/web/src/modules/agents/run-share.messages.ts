@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-615 (D66 a2): "Share" a run with a person or a channel (run page header). */
 export const runShareMessages = defineMessages(
   'agents.runShare',
   {

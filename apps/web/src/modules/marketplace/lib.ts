@@ -34,10 +34,8 @@ export const KIND_META: Record<CatalogKind, { readonly label: string; readonly p
   'channel-template': kindMeta('channel-template', LayoutTemplate),
 };
 
-/** web translation of `CHANNEL_TEMPLATE_TYPE_LABELS` (PLQ-478) */
 export const TEMPLATE_TYPE_LABEL: Readonly<Record<ChannelTemplateType, string>> = lazyRecord(CHANNEL_TEMPLATE_TYPES, (k) => t(`templateType.${k}`));
 
-/** Kinds that have a create-your-own editor in this iteration. */
 export const EDITABLE_KINDS = ['skill', 'guideline', 'channel-template'] as const;
 export type EditableKind = (typeof EDITABLE_KINDS)[number];
 
@@ -49,12 +47,10 @@ export function isCatalogKind(kind: string): kind is CatalogKind {
   return (KIND_ORDER as string[]).includes(kind);
 }
 
-/** Emoji icons are rendered as text; anything else (e.g. "github") falls back to the kind icon. */
 export function isEmojiIcon(icon: string | null | undefined): icon is string {
   return !!icon && /\p{Extended_Pictographic}/u.test(icon);
 }
 
-/** Mirrors the server slugify for previews (lowercase ascii, dashes). */
 export function slugify(input: string): string {
   return input
     .normalize('NFD')
@@ -79,7 +75,6 @@ export function formatDate(iso: string | null | undefined): string {
   return formatDateParts(d, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/** Client-side filter used for instant search while the server query is in flight. */
 export function filterItems(items: CatalogItemView[], query: string): CatalogItemView[] {
   const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').toLowerCase();
   const terms = norm(query).split(/\s+/).filter(Boolean);
@@ -98,16 +93,12 @@ export function planSummary(steps: PlanStepView[]): { install: PlanStepView[]; u
   };
 }
 
-/** "1 item" / "2 items"; in Polish "1 element" / "2 elementy" / "5 elementów" */
 export function pluralElements(n: number): string {
   return t('elements', { count: n });
 }
 
-/** Starting content of a new skill (in the app language). */
 export const skillTemplate = () => t('template.skill');
 
-/** Starting content of new rules. */
 export const guidelineTemplate = () => t('template.guideline');
 
-/** Starting document of a new channel template ({{…}} variables stay as they are). */
 export const channelTemplateCanvas = () => t('template.canvas', { name: '{{name}}', owner: '{{owner}}', date: '{{date}}' });

@@ -12,11 +12,6 @@ export interface SteerMarkData {
   state: 'steered' | 'queued';
 }
 
-/**
- * idea F4: a person's message written while the agent was answering: `steered` went into the
- * reply in progress, `queued` waits for the agent's next turn (`metadata.agentSteer`, set by the
- * server; null once the queued turn started).
- */
 export function steerMark(m: Pick<ChatMessage, 'author' | 'metadata'>): SteerMarkData | null {
   if (m.author.kind !== 'user') return null;
   const v = m.metadata?.['agentSteer'];

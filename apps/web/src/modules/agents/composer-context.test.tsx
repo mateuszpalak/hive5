@@ -8,7 +8,6 @@ const MAC = '11111111-1111-4111-8111-111111111111';
 const VPS = '22222222-2222-4222-8222-222222222222';
 const BOBS = '33333333-3333-4333-8333-333333333333';
 let repos: { id: string; name: string; primary?: boolean }[] = [];
-/** PLQ-620: what my devices reported about their Claude login */
 let claudeDevices: { deviceId: string; name: string; online: boolean; loggedIn: boolean | null; account?: { email: string }; checkedAt: null }[] = [];
 
 vi.mock('./api', () => ({ useProviderStatus: () => ({ data: { provider: 'claude', connected: true, checkedAt: '', source: 'devices', devices: claudeDevices } }) }));
@@ -89,17 +88,15 @@ describe('PLQ-627 (D83): where the agents work, as chips in the composer bar', (
     expect(screen.getByTestId('context-device').textContent).toContain('VPS');
     expect(screen.getByTestId('context-device').textContent).toContain('offline');
     expect(composerOptions.get('c1:')).toEqual({ planFirst: false, runnerTarget: `device:${VPS}`, repoId: 'r-api' });
-    // "Plan" is per message, the place stays
     composerOptions.set('c1:', { planFirst: true });
     composerOptions.clear('c1:');
     expect(composerOptions.get('c1:')).toEqual({ planFirst: false, runnerTarget: `device:${VPS}`, repoId: 'r-api' });
 
     cleanup();
     expect(composerOptions.get('c1:').runnerTarget).toBeUndefined();
-    savedWhere.reset(); // read back from localStorage, like after a reload
+    savedWhere.reset();
     render(<ComposerWhere {...props()} />);
     expect(composerOptions.get('c1:')).toMatchObject({ runnerTarget: `device:${VPS}`, repoId: 'r-api' });
-    // another conversation starts automatic
     cleanup();
     render(<ComposerWhere {...props({ channelId: 'c2', composerKey: 'c2:' })} />);
     expect(composerOptions.get('c2:').runnerTarget).toBeUndefined();
@@ -133,7 +130,7 @@ describe('PLQ-627 (D83): where the agents work, as chips in the composer bar', (
     const login = (deviceId: string, name: string, email: string) => ({ deviceId, name, online: true, loggedIn: true, account: { email }, checkedAt: null });
     claudeDevices = [login(MAC, 'MacBook', 'me@work.example'), login(VPS, 'VPS', 'me@home.example')];
     render(<ComposerWhere {...props()} />);
-    expect(screen.queryByTestId('context-device-account')).toBeNull(); // "Preferred device": no device chosen
+    expect(screen.queryByTestId('context-device-account')).toBeNull();
     fireEvent.click(screen.getByTestId('context-device'));
     expect(screen.getByRole('menuitem', { name: /VPS/ }).textContent).toContain('me@home.example');
     fireEvent.click(screen.getByRole('menuitem', { name: /VPS/ }));

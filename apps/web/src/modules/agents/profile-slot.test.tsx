@@ -12,7 +12,6 @@ vi.mock('@/shell', async () => ({
   useAgentMood: () => undefined,
 }));
 vi.mock('./api', () => ({ useAgent: () => agentQuery.current }));
-// the agent page's block is lazy (its own chunk): a stand-in keeps the test light
 vi.mock('./AgentPage', () => ({ AgentProfileBlock: ({ agent }: { agent: { name: string } }) => <p>Blok profilu {agent.name}</p> }));
 
 import { AgentProfileSlot } from './AgentProfileSlot';

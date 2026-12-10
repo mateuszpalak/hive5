@@ -27,7 +27,6 @@ import { formatTime, lazyRecord } from '@/lib/i18n';
 import { noticeMessages } from './messages';
 
 const IS_MAC = detectMac();
-/** ⌥⌘N / Ctrl+Alt+N: jump into the island (listed in the shortcuts help) */
 export const NOTICE_SHORTCUT = 'mod+alt+n';
 
 const ICON: Record<NoticeKind, LucideIcon> = {
@@ -69,20 +68,10 @@ function usePageVisible(): boolean {
   return visible;
 }
 
-/**
- * Idea U4: the Notice Island. When something needs me while I'm elsewhere in the app, a compact
- * pill hangs under the window's top bar, centred (on phones: a banner at the top). It never
- * covers the bar itself, so the DM tabs in the bar's `center` slot stay visible and clickable.
- * Hover, click or ⌥⌘N opens it into a small card where I act in place: modules fill
- * `notice.avatar` / `notice.actions` (quick reply and choice cards: chat; approvals: agents;
- * handoffs: team). Several notices queue up (count, ←/→). Non-decisions leave after 8 s once shown
- * (not while I'm reading); decisions stay until resolved. Esc collapses; arrivals are announced once.
- */
 export function NoticeIsland() {
   const state = useNoticeState();
   const router = useRouter();
   const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
-  // the island keeps the last notice while it animates away (inert)
   const liveNotice = currentNotice(state);
   const [lastNotice, setLastNotice] = useState(liveNotice);
   if (liveNotice && liveNotice !== lastNotice) setLastNotice(liveNotice);
@@ -107,7 +96,6 @@ export function NoticeIsland() {
   const open = mode !== 'collapsed';
   const engaged = open || hovering || focusWithin;
 
-  // never for the conversation (or page) already on screen, even when I navigate there myself
   useEffect(() => {
     for (const n of state.list) if (isLinkOnScreen(n.link, here)) dismissNotice(n.key);
   }, [state.list, here]);
@@ -117,9 +105,6 @@ export function NoticeIsland() {
     return () => setNoticeEngaged(false);
   }, [engaged]);
 
-  // a non-decision leaves a while after it was shown, not while I'm hovering, reading or typing,
-  // and the clock only runs while the window is visible. Messages queued behind a waiting decision
-  // (seen only as the count) leave on the same clock; decisions never do.
   const noticeKey = notice?.key;
   const sticky = notice?.sticky ?? true;
   const queuedMessages = state.list
@@ -134,15 +119,12 @@ export function NoticeIsland() {
     return () => clearTimeout(timer);
   }, [noticeKey, sticky, queuedMessages, engaged, visible]);
 
-  // the island emptied while I was in it: give focus back to where I came from
   const hadFocus = useRef(false);
   hadFocus.current = focusWithin;
   const modeRef = useRef(mode);
   modeRef.current = mode;
   useEffect(() => {
     if (noticeKey) {
-      // the shown notice changed under my focus (resolved → the next one): keep focus in the island
-      // (also when the resolved card took the focused control with it and focus fell to <body>)
       const lost = document.activeElement === null || document.activeElement === document.body;
       if ((hadFocus.current || (lost && modeRef.current === 'open')) && !rootRef.current?.contains(document.activeElement)) pillRef.current?.focus();
       return;
@@ -158,7 +140,6 @@ export function NoticeIsland() {
     returnFocus.current = null;
   }, [noticeKey]);
 
-  // opened by click / keyboard: focus moves into the card (the reply field, else the card itself)
   useEffect(() => {
     if (mode !== 'open' || !focusAfterOpen.current) return;
     focusAfterOpen.current = false;
@@ -167,7 +148,6 @@ export function NoticeIsland() {
     (field ?? body)?.focus({ preventScroll: true });
   }, [mode, noticeKey]);
 
-  // a click elsewhere folds an opened island back into the pill
   useEffect(() => {
     if (mode !== 'open') return;
     const onDown = (e: PointerEvent) => {
@@ -193,7 +173,6 @@ export function NoticeIsland() {
     if (restoreFocus) pillRef.current?.focus();
   };
 
-  // ⌥⌘N: into the island from anywhere
   const hasNotice = Boolean(notice);
   useEffect(() => {
     if (!hasNotice) return;
@@ -209,7 +188,6 @@ export function NoticeIsland() {
   useEffect(
     () => () => {
       clearTimeout(hoverTimer.current);
-      // signed out / the shell went away: nothing of this session lingers
       clearNotices();
     },
     [],
@@ -217,7 +195,6 @@ export function NoticeIsland() {
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key === 'Escape') {
-      // Esc belongs to the island here (not the global "mark as read")
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
       if (open) collapse(true);
@@ -248,7 +225,6 @@ export function NoticeIsland() {
 
   return (
     <>
-      {/* screen readers hear each arrival once (polite: it never interrupts) */}
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {state.announce && <span key={state.announce.seq}>{noticeMessages.t('announce', { text: state.announce.text })}</span>}
       </div>
@@ -303,7 +279,6 @@ export function NoticeIsland() {
                   </span>
                 </span>
                 <span key={notice.key} id={titleId} className="min-w-0 flex-1 animate-fade-in truncate text-sm leading-5">
-                  {/* opened: the strip names the kind, the card below carries the full title */}
                   {open ? (
                     <>
                       <span className="font-medium text-white">{KIND_LABEL[notice.kind]}</span>

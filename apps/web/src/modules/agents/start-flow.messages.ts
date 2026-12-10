@@ -1,9 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/**
- * PLQ-561 (D57): the server's refusals of "Decide and report" on the agent start form. The form's
- * own strings are shared (`decideAndReportMessages` in `@/shell`, PLQ-600).
- */
 export const startFlowMessages = defineMessages(
   'agents.startFlow',
   {

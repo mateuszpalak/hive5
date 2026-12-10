@@ -1,20 +1,3 @@
-/**
- * `platform.vps`: install the Hive5 runner on a VPS over the system `ssh`, and the local Tailscale
- * client's view of the tailnet (PLQ-533, part of "Add VPS", PLQ-507).
- *
- * Only the desktop app has it (typed Rust commands `tailscale_status`, `vps_*` in
- * apps/desktop/src-tauri/src/vps.rs and tailscale.rs). In the browser and on mobile `available` is
- * false and every call rejects with `PlatformCommandError` of kind `Unsupported`.
- *
- * Flow: `probe(host)` shows the host key fingerprints; the user compares one with the VPS and
- * confirms it; `trustHost(host, fingerprint)` stores exactly that key; `probe(host)` again says
- * whether key login works; `installRunner(...)` runs the installer and streams progress to
- * `onInstallEvent`. Failures reject with `PlatformCommandError` whose `vpsCode` is one of
- * `VPS_ERROR_CODES` (e.g. `sudoPasswordRequired`: show the copy-paste command instead).
- *
- * Every reply and event is checked with zod before the UI sees it: another shape (an older or
- * newer app build) rejects with kind `Protocol` (events of another shape are dropped).
- */
 import { runnerInstallArgsSchema, type RunnerInstallArgs } from '@hive/contracts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { z } from 'zod';
@@ -31,7 +14,6 @@ import type {
 import { desktopCommands, PlatformCommandError, run, type DesktopCommands } from './commands';
 import { platformMessages } from './messages';
 
-/** `VpsErrorCode` of apps/desktop/src-tauri/src/error.rs: a closed set the UI branches on */
 export const VPS_ERROR_CODES = [
   'sshMissing',
   'keyscanMissing',
@@ -52,13 +34,11 @@ export const VPS_ERROR_CODES = [
   'timeout',
   'sshFailed',
   'installFailed',
-  // reading a server's setup token over SSH (PLQ-585)
   'noHive5Server',
   'alreadySetUp',
   'setupTokenNotFound',
   'severalServers',
   'serverNotReady',
-  // installing the server over SSH (PLQ-588)
   'dockerMissing',
   'tailscaleUnavailable',
   'tailscaleHttpsDisabled',
@@ -94,7 +74,6 @@ const fingerprint = z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/);
 export const vpsHostKeySchema = z.object({ keyType: z.string().min(1), fingerprint });
 
 export const vpsLoginCheckSchema = z.discriminatedUnion('state', [
-  /** the host key is not trusted yet: nothing was sent beyond the key scan */
   z.object({ state: z.literal('notChecked') }),
   z.object({ state: z.literal('ok') }),
   z.object({ state: z.literal('failed'), code: vpsErrorCodeSchema, message: z.string() }),
@@ -106,36 +85,21 @@ export const vpsProbeSchema = z.object({
   keys: z.array(vpsHostKeySchema).min(1),
   trusted: z.boolean(),
   trustedByUserFile: z.boolean(),
-  /** the app trusted another key for this host before: warn before trusting a new one */
   keyChanged: z.boolean(),
   login: vpsLoginCheckSchema,
 });
 
 export const vpsInstallResultSchema = z.object({ installId: z.string(), tail: z.array(z.string()) });
 
-/** `server` and `publish` belong to the server install (PLQ-588), the others to a runner install */
 export const VPS_INSTALL_STEPS = ['connect', 'check', 'download', 'tailscale', 'runner', 'server', 'publish', 'done'] as const;
 
-/** payload of the `vps://install` event (`InstallEvent` in vps.rs) */
 export const vpsInstallEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('step'), installId: z.string(), step: z.enum(VPS_INSTALL_STEPS) }),
   z.object({ type: z.literal('line'), installId: z.string(), stream: z.enum(['stdout', 'stderr']), text: z.string() }),
 ]);
 
-/**
- * Runner install arguments from the server: `RunnerInstallArgs` of `POST /api/runners/install-command`
- * (PLQ-532, `packages/contracts/src/runner-install.ts`), plus the app's own `installDeps`
- * (runner.sh `--install-deps`, PLQ-584). Rust checks them again (`InstallPlan` in vps.rs) and
- * refuses plain `http://` to a public host.
- */
 export const vpsInstallArgsSchema = runnerInstallArgsSchema.extend({ installDeps: z.boolean().optional() });
 
-/**
- * PLQ-588: what "Set up on your own server (VPS)" installs over SSH. `publicUrl`: the server's own
- * `https://` address (the person's proxy in front of 127.0.0.1:3000); without it the server is
- * published on the tailnet with `tailscale serve`. `installDocker`: `server.sh --install-docker`,
- * only when the person ticked it (D64 d1). Rust checks them again (`ServerPlan` in server_ssh.rs).
- */
 export const vpsServerInstallArgsSchema = z
   .object({
     publicUrl: z
@@ -149,21 +113,18 @@ export const vpsServerInstallArgsSchema = z
 
 export const vpsServerInstallResultSchema = z.object({ installId: z.string(), serverUrl: z.string().regex(/^https:\/\/[^\s/?#@]+$/), tail: z.array(z.string()) });
 
-/** `[user@]host[:port]` as Rust accepts it (the Rust check is the one that counts) */
 export const vpsHostSchema = z
   .string()
   .min(1)
   .max(300)
   .regex(/^(?!-)[A-Za-z0-9._@:[\]-]+$/);
 
-/** `--dir` of `server.sh --print-setup-token`: an absolute path (the Rust check is the one that counts) */
 export const setupTokenDirSchema = z
   .string()
   .max(255)
   .regex(/^\/[A-Za-z0-9/._+@-]*$/)
   .refine((d) => !d.split('/').includes('..'));
 
-/** a setup token as the server accepts it (`hive_setup_` + 22-189 characters) */
 export const sshSetupTokenSchema = z.string().regex(/^hive_setup_[A-Za-z0-9_-]{22,189}$/);
 
 export type TailscaleStatus = z.infer<typeof tailscaleStatusSchema>;
@@ -178,7 +139,6 @@ export type VpsInstallStep = (typeof VPS_INSTALL_STEPS)[number];
 export type VpsServerInstallArgs = z.infer<typeof vpsServerInstallArgsSchema>;
 export type VpsServerInstallResult = z.infer<typeof vpsServerInstallResultSchema>;
 
-// The schemas and the generated bindings describe the same shapes: drift fails typecheck here.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const sameShapes: [
   Same<VpsErrorCode, NativeVpsErrorCode>,
@@ -192,7 +152,6 @@ const sameShapes: [
 ] = [true, true, true, true, true, true, true, true];
 void sameShapes;
 
-/** The VPS error code of a rejection from `platform.vps`, if it is one. */
 export function vpsErrorCode(error: unknown): VpsErrorCode | undefined {
   return error instanceof PlatformCommandError && error.error.kind === 'Vps' ? error.error.code : undefined;
 }
@@ -203,7 +162,6 @@ type VpsCommand = 'tailscaleStatus' | 'vpsProbe' | 'vpsTrustHost' | 'vpsInstallR
 
 const defaultListen: Listen = async (event, handler) => (await import('@tauri-apps/api/event')).listen(event, (e) => handler(e.payload as never));
 
-/** Tauri event the desktop app streams install progress on */
 export const VPS_INSTALL_EVENT = 'vps://install';
 
 function parseReply<T>(schema: z.ZodType<T>, value: unknown, command: string): T {
@@ -237,29 +195,21 @@ export class PlatformVps {
     return run<unknown>(fn(...args));
   }
 
-  /** Tailscale on this computer: installed, logged in, and the machines of the tailnet. */
   async tailscaleStatus(): Promise<TailscaleStatus> {
     return parseReply(tailscaleStatusSchema, await this.#call('tailscaleStatus'), 'tailscaleStatus');
   }
 
-  /** Host key fingerprints of `host` (`[user@]host[:port]`), whether one is trusted, and (trusted only) whether key login works. */
   async probe(host: string): Promise<VpsProbe> {
     if (!vpsHostSchema.safeParse(host).success) throw invalidArgument(platformMessages.t('vps.invalidHost'));
     return parseReply(vpsProbeSchema, await this.#call('vpsProbe', host), 'vpsProbe');
   }
 
-  /** Trust the host key with this fingerprint (the one the user compared and confirmed). */
   async trustHost(host: string, keyFingerprint: string): Promise<VpsHostKey> {
     if (!vpsHostSchema.safeParse(host).success) throw invalidArgument(platformMessages.t('vps.invalidHost'));
     if (!fingerprint.safeParse(keyFingerprint).success) throw invalidArgument(platformMessages.t('vps.invalidFingerprint'));
     return parseReply(vpsHostKeySchema, await this.#call('vpsTrustHost', host, keyFingerprint), 'vpsTrustHost');
   }
 
-  /**
-   * Install the runner on `host`. Subscribe with `onInstallEvent` first and filter by `installId`
-   * (any id of letters, digits, `-` and `_`, e.g. `crypto.randomUUID()`). Resolves when the
-   * installer finished (up to 20 minutes); `cancelInstall(installId)` stops it.
-   */
   async installRunner(host: string, installId: string, args: VpsInstallArgs): Promise<VpsInstallResult> {
     if (!vpsHostSchema.safeParse(host).success) throw invalidArgument(platformMessages.t('vps.invalidHost'));
     const parsed = vpsInstallArgsSchema.safeParse(args);
@@ -268,13 +218,6 @@ export class PlatformVps {
     return parseReply(vpsInstallResultSchema, await this.#call('vpsInstallRunner', host, installId, wire), 'vpsInstallRunner');
   }
 
-  /**
-   * PLQ-588 (D64): install the Hive5 server on `host` (its key trusted with `trustHost` first) with
-   * the app's own `server.sh` and `compose.yml`, published at `args.publicUrl` or on the tailnet.
-   * Progress goes to `onInstallEvent` like a runner install; `cancelInstall(installId)` stops it.
-   * Resolves with the address to connect to. No secret is passed either way: read the setup token
-   * afterwards with `readSetupToken`.
-   */
   async installServer(host: string, installId: string, args: VpsServerInstallArgs): Promise<VpsServerInstallResult> {
     if (!vpsHostSchema.safeParse(host).success) throw invalidArgument(platformMessages.t('vps.invalidHost'));
     const parsed = vpsServerInstallArgsSchema.safeParse(args);
@@ -283,18 +226,10 @@ export class PlatformVps {
     return parseReply(vpsServerInstallResultSchema, await this.#call('vpsInstallServer', host, installId, wire), 'vpsInstallServer');
   }
 
-  /** Cancel a running install; false when it is not running (any more). */
   async cancelInstall(installId: string): Promise<boolean> {
     return parseReply(z.boolean(), await this.#call('vpsInstallCancel', installId), 'vpsInstallCancel');
   }
 
-  /**
-   * PLQ-585: the one-time setup token of the Hive5 server on `host` (its key trusted with
-   * `trustHost` first), read over SSH with the fixed `server.sh --print-setup-token`. `dir` names
-   * the install directory when the host runs several servers. Only while the server still needs
-   * its first admin (else `alreadySetUp`). The token is for the first-admin form only: never show
-   * it, copy it or log it.
-   */
   async readSetupToken(host: string, dir?: string | null): Promise<string> {
     if (!vpsHostSchema.safeParse(host).success) throw invalidArgument(platformMessages.t('vps.invalidHost'));
     const wantDir = dir?.trim() || null;
@@ -302,12 +237,10 @@ export class PlatformVps {
       throw new PlatformCommandError({ kind: 'Vps', code: 'invalidArgs', message: 'the install directory must be an absolute path' });
     const reply = await this.#call('vpsReadSetupToken', host, wantDir);
     const parsed = sshSetupTokenSchema.safeParse(reply);
-    // never echo the reply: it may be a token of another shape
     if (!parsed.success) throw new PlatformCommandError({ kind: 'Protocol', message: 'vpsReadSetupToken: unexpected reply' });
     return parsed.data;
   }
 
-  /** Progress of installs (steps and output lines, secrets already masked). */
   onInstallEvent(handler: (event: VpsInstallEvent) => void): Promise<UnlistenFn> {
     if (!this.available) return Promise.resolve(() => {});
     return this.#listen<unknown>(VPS_INSTALL_EVENT, (payload) => {

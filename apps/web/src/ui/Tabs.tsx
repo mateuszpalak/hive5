@@ -9,11 +9,6 @@ export interface TabItem<T extends string = string> {
   badge?: ReactNode;
 }
 
-/**
- * Controlled tab bar (roving focus with ←/→). Render the panel yourself based on `value`.
- * `pill` is the same pill as the section tabs (`NavTabs`, D69); it also serves small sets of filter
- * choices in a `SectionToolbar`.
- */
 export function Tabs<T extends string>({
   items,
   value,

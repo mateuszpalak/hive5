@@ -11,10 +11,8 @@ import { chatAttachmentMessages } from './messages';
 
 const { t: tr } = chatAttachmentMessages;
 
-/** Files of a message: image tiles (lightbox), inline players for audio/video, cards for the rest. */
 export const AttachmentList = memo(function AttachmentList({ attachments, highlightIds, className }: { attachments: Attachment[]; highlightIds?: Id[]; className?: string }) {
   const [open, setOpen] = useState<number | null>(null);
-  // the viewer keeps its image while it fades out
   const [shownIndex, setShownIndex] = useState(0);
   if (open !== null && open !== shownIndex) setShownIndex(open);
   const lightbox = usePresence(open !== null);

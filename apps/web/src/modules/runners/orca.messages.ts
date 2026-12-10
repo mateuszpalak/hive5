@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-544, PLQ-545: strings of the Orca integration (import, export, preview and live view, `apps/web/src/modules/runners`). */
 export const orcaMessages = defineMessages(
   'runners.orca',
   {

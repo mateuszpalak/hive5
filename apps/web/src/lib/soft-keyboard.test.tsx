@@ -12,7 +12,6 @@ describe('isKeyboardOpen', () => {
 
   it('mobile Safari / Chrome: the visual viewport shrinks, the layout viewport stays', () => {
     expect(isKeyboardOpen({ ...phone, focused: true, viewportHeight: 844 - KEYBOARD_MIN_HEIGHT })).toBe(true);
-    // a collapsing browser bar or a small zoom is not a keyboard
     expect(isKeyboardOpen({ ...phone, focused: true, viewportHeight: 844 - KEYBOARD_MIN_HEIGHT + 1 })).toBe(false);
   });
 
@@ -51,7 +50,6 @@ describe('isTextEntry', () => {
 });
 
 describe('useSoftKeyboardOpen', () => {
-  /** a fake visual viewport whose height the test sets, as the keyboard would */
   class FakeViewport extends EventTarget {
     height = 844;
     scale = 1;
@@ -83,7 +81,6 @@ describe('useSoftKeyboardOpen', () => {
     const { result } = renderHook(() => useSoftKeyboardOpen());
     expect(result.current).toBe(false);
     act(() => field.focus());
-    // focused, but the keyboard is not up yet
     expect(result.current).toBe(false);
     keyboard(320);
     expect(result.current).toBe(true);

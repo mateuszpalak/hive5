@@ -11,7 +11,6 @@ const COMPOSE_INSTALL_URL = 'https://docs.docker.com/compose/install/';
 
 type Chip = { tone: BadgeTone; label: string; icon?: ReactNode };
 
-/** D15: a state is a chip with an icon and a word; nothing here waits for a person, so no amber. */
 function dockerChip(status: LocalServerStatus | undefined, failed: boolean): Chip {
   const { t } = firstRunMessages;
   if (failed) return { tone: 'danger', label: t('local.state.error') };
@@ -65,11 +64,6 @@ function StateRow({ label, chip }: { label: string; chip: Chip }) {
 
 const DOCKER_PROBLEMS = new Set(['dockerMissing', 'composeMissing', 'dockerNotRunning', 'error', 'unavailable']);
 
-/**
- * PLQ-527: run Hive5 on this computer through Docker (desktop, `platform.localServer`, PLQ-526).
- * Shows Docker's state, starts the server, then switches the app to it (`onConnected` reloads; the
- * sign-in page then asks for the first admin with the token read from this computer).
- */
 export function LocalStep({ onBack, onConnected, pollMs }: { onBack: () => void; onConnected: () => void; pollMs: number }) {
   const { t } = firstRunMessages.useT();
   const status = useQuery({ queryKey: ['first-run', 'local-server'], queryFn: () => platform.localServer.status(), refetchInterval: pollMs, retry: false });

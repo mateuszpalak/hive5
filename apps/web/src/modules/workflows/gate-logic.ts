@@ -5,12 +5,8 @@ import type { Approval, GateCard, GateCardRequirement } from './types';
 
 const { t } = workflowsMessages;
 
-/** Pure helpers of the gate rules card and run provenance UI (PLAN §15.1 p.3, p.12). */
-
-/** web translations of `GATE_REQUIREMENT_SOURCE_LABELS` / `GATE_REQUIREMENT_STATE_LABELS` (PLQ-478) */
 export const SOURCE_LABEL: Readonly<Record<GateRequirementSource, string>> = lazyRecord(['org', 'project', 'workflow'], (k) => t(`ruleSource.${k}`));
 export const STATE_LABEL: Readonly<Record<GateRequirementState, string>> = lazyRecord(['met', 'pending', 'failed'], (k) => t(`ruleState.${k}`));
-/** web translation of `RUN_TRIGGER_LABELS` */
 const TRIGGER_LABEL = lazyRecord(RUN_TRIGGER_KINDS, (k) => t(`trigger.${k}`));
 
 export const STATE_TONE: Record<GateRequirementState, 'success' | 'warning' | 'danger'> = { met: 'success', pending: 'warning', failed: 'danger' };
@@ -23,7 +19,6 @@ export const ROLE_OPTIONS: readonly { readonly value: OrgRole; readonly label: s
   },
 }));
 
-/** Requirements grouped for display: the agent rule first, then the rest in server order. */
 export function orderedRequirements(card: GateCard): GateCardRequirement[] {
   return [...card.requirements].sort((a, b) => Number(b.kind === 'no_agent_substitute') - Number(a.kind === 'no_agent_substitute'));
 }
@@ -36,7 +31,6 @@ export function cardProgress(card: Pick<GateCard, 'requirements'>): { met: numbe
   };
 }
 
-/** Headline of the card: "Gate blocked: 2 of 5 requirements met". */
 export function cardHeadline(card: Pick<GateCard, 'requirements' | 'satisfied'>, status: Approval['status']): string {
   if (status === 'approved') return t('card.approved');
   if (status === 'rejected') return t('card.rejected');
@@ -49,10 +43,6 @@ export function hasCiRequirement(card: Pick<GateCard, 'requirements'> | null | u
   return !!card?.requirements.some((r) => r.kind === 'ci_check');
 }
 
-/**
- * Why the "Approve" button is disabled for the viewer (null = enabled). Uses the server's
- * explanation when there is one (independent review, not an approver, already decided).
- */
 export function approveBlockReason(input: { access: { canApprove: boolean; reason: string | null } | undefined; missingArtifacts: string[] }): string | null {
   if (input.access && !input.access.canApprove) return input.access.reason ?? t('block.cannotApprove');
   if (input.missingArtifacts.length) return t('block.missingArtifacts', { artifacts: input.missingArtifacts.join(', ') });
@@ -65,7 +55,6 @@ export interface ProvenanceView {
   trusted: boolean;
 }
 
-/** "Webhook · github:pull_request.opened" + whether the run acts with the owner's authority. */
 export function provenanceView(p: RunProvenance | null | undefined, names: { actor?: string | undefined } = {}): ProvenanceView {
   if (!p) return { label: t('provenance.unknown'), detail: null, trusted: true };
   const label = TRIGGER_LABEL[p.kind];
@@ -76,8 +65,6 @@ export function provenanceView(p: RunProvenance | null | undefined, names: { act
 }
 
 export const AUTHORITY_TEXT: Readonly<Record<'trusted' | 'untrusted', string>> = lazyRecord(['trusted', 'untrusted'], (k) => t(`authority.${k}`));
-
-// rule set form (Settings → Gate rules)
 
 export interface RuleForm {
   minApprovals: string;
@@ -126,7 +113,6 @@ export function rulesFromForm(form: RuleForm): { rules: GateRuleSet; error: stri
   return { rules, error };
 }
 
-/** One line per rule for summaries ("Min. 2 approvals · CI checks: build"). */
 export function rulesSummary(rules: GateRuleSet | null | undefined, memberName: (id: string) => string = (id) => id): string[] {
   if (!rules) return [];
   const out: string[] = [];

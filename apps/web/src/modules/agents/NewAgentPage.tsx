@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, Sparkles, Store } from 'lucide-react';
-// PLQ-635: the catalog agent install reuses the marketplace's dependency-plan dialog, provided through '@/shell'
 import { InstallDialog, lazyRecord, useCatalogItem, useCatalogItems, useLeaveGuard, useSession } from '@/shell';
 import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, FormHeader, PageHeader, Spinner } from '@/ui';
 import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '@hive/contracts';
@@ -24,10 +23,6 @@ const BACK_LABEL: Readonly<Record<NewAgentStep, string>> = lazyRecord(['choose',
 
 const KIND_ICON: Partial<Record<CatalogKind, ReactNode>> = { skill: <Sparkles />, app: <Plug />, agent: <Bot />, guideline: <ScrollText /> };
 
-/**
- * /agents/new: opens the two-step "New agent" dialog over the agents list (U6); every entry point
- * (⌘K, links, empty states) keeps working. `?full=1` is the full form ("All settings").
- */
 export function NewAgentRoute() {
   const search = useSearch({ strict: false }) as NewAgentSearch;
   const navigate = useNavigate();
@@ -41,14 +36,12 @@ export function NewAgentRoute() {
   return full ? <NewAgentPage /> : <AgentsPage />;
 }
 
-/** The full form for a new agent: first from a template or from scratch (PLQ-413), then every setting. */
 export function NewAgentPage() {
   const search = useSearch({ strict: false }) as NewAgentSearch;
   const navigate = useNavigate();
   const step = newAgentStep(search);
   const go = (next: NewAgentSearch) => void navigate({ to: '/agents/new', search: { ...next, full: true } });
   const back = previousSearch(step);
-  // D63: the form steps (template, blank) get the form header: back / Cancel and one "Create the agent"
   const formStep = step === 'template' || step === 'blank';
   const [status, setStatus] = useState<AgentFormStatus | null>(null);
   const guard = useLeaveGuard(formStep && !!status?.dirty);
@@ -93,7 +86,6 @@ function BlankForm({ onSaved, onStatus }: { onSaved: (a: AgentDetails) => void; 
   return <AgentForm id={AGENT_FORM_ID} {...(draft ? { initial: draft } : {})} onSaved={onSaved} onStatus={onStatus} />;
 }
 
-/** Three catalog mascots peeking out of the "From a template" option. */
 const PREVIEW_MASCOTS = ['code-reviewer', 'product-discovery', 'bug-triager'];
 
 function StartChooser({ onPick }: { onPick: (step: 'gallery' | 'blank') => void }) {
@@ -257,7 +249,6 @@ function TemplateReview({ slug, onSaved, onStatus }: { slug: string; onSaved: (a
   const item = useCatalogItem('agent', slug);
   const agents = useAgents();
   const [installing, setInstalling] = useState<DependencyView | null>(null);
-  // "All settings" in the dialog carries what was already typed there
   const [draft] = useState(() => takeFullFormDraft(slug));
   const isAdmin = hasRole('admin');
 

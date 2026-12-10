@@ -53,7 +53,6 @@ describe('Linear team on boards (PLQ-456)', () => {
     expect(boardPatch(b, { name: 'Główna', team: '', linearTeam: 'ENG' }, true)).toEqual({});
     expect(boardPatch(b, { name: 'Główna', team: '', linearTeam: ' ' }, true)).toEqual({ linearTeam: null });
     expect(boardPatch(b, { name: 'Główna', team: '', linearTeam: 'PAY' }, false)).toEqual({});
-    // a board from a server before PLQ-456 has no linearTeam
     const { linearTeam: _, ...old } = b;
     expect(boardPatch(old as TaskBoard, { name: 'Nowa', team: '', linearTeam: '' }, true)).toEqual({ name: 'Nowa' });
   });

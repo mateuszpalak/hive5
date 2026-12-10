@@ -3,8 +3,6 @@ import { formatNumber } from '@/shell';
 import { chatAttachmentMessages } from './messages';
 const { t: tr } = chatAttachmentMessages;
 
-/** Attachment helpers shared by the composer, messages, lightbox and search (no React). */
-
 export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' | 'sheet' | 'doc' | 'other';
 
 export function formatBytes(n: number): string {
@@ -29,7 +27,6 @@ export function fileKind(mimeType: string, name = ''): FileKind {
   return 'other';
 }
 
-/** Short label of the type ("PNG image", "PDF document" …) in the active language. */
 export function kindLabel(a: Pick<Attachment, 'mimeType' | 'name'>): string {
   const ext = (a.name.includes('.') ? a.name.split('.').pop() : '')?.toUpperCase() ?? '';
   switch (fileKind(a.mimeType, a.name)) {
@@ -56,7 +53,6 @@ export function kindLabel(a: Pick<Attachment, 'mimeType' | 'name'>): string {
 
 const RASTER = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'];
 
-/** Shown as an image tile (and in the lightbox). SVG never: it is served as a download. */
 export function isPreviewableImage(a: Pick<Attachment, 'mimeType' | 'thumbnailUrl'>): boolean {
   return !!a.thumbnailUrl || RASTER.includes(a.mimeType);
 }
@@ -67,7 +63,6 @@ export function isPlayable(a: Pick<Attachment, 'mimeType'>): 'video' | 'audio' |
   return null;
 }
 
-/** Files from a paste/drop. Pasted screenshots get a readable name. */
 export function filesFromDataTransfer(dt: DataTransfer | null, now = new Date()): File[] {
   if (!dt) return [];
   const out: File[] = [];
@@ -82,7 +77,6 @@ export function filesFromDataTransfer(dt: DataTransfer | null, now = new Date())
   return out;
 }
 
-/** A pasted image without a real name ("image.png", a clipboard blob) gets "Pasted image <time>". */
 export function pastedFile(blob: Blob, index: number, now = new Date()): File {
   const ext =
     blob.type
@@ -93,12 +87,10 @@ export function pastedFile(blob: Blob, index: number, now = new Date()): File {
   return new File([blob], `${tr('pasted', { stamp })}${index ? ` (${index + 1})` : ''}.${ext}`, { type: blob.type, lastModified: blob instanceof File ? blob.lastModified : now.getTime() });
 }
 
-/** "Attach, Image from the clipboard": only where the async clipboard can read images. */
 export function canReadClipboardImages(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function' && typeof ClipboardItem !== 'undefined';
 }
 
-/** The images on the clipboard (asks for permission where the browser does); [] when there are none. */
 export async function clipboardImages(now = new Date()): Promise<File[]> {
   const out: File[] = [];
   for (const item of await navigator.clipboard.read()) {
@@ -119,7 +111,6 @@ export interface UploadLimits {
 
 export const DEFAULT_UPLOAD_LIMITS: UploadLimits = { maxBytes: ATTACHMENT_MAX_BYTES, perMessage: ATTACHMENTS_PER_MESSAGE_MAX };
 
-/** Split files into accepted ones and rejections (size, count) before uploading. */
 export function checkFiles(files: File[], limits: UploadLimits, alreadyAttached: number): { accepted: File[]; rejected: { name: string; reason: string }[] } {
   const accepted: File[] = [];
   const rejected: { name: string; reason: string }[] = [];

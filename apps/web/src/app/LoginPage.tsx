@@ -34,7 +34,6 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const qc = useQueryClient();
   const fr = firstRunMessages.useT().t;
   const config = useQuery({ queryKey: coreKeys.authConfig, queryFn: () => api.get('/auth/config', authConfigResponseSchema, { noOrg: true }) });
-  // PLQ-527 (D50): a server without users asks for its first admin instead of a sign-in
   const setup = useQuery({ queryKey: coreKeys.setupStatus, queryFn: fetchSetupStatus, retry: false });
   const needsSetup = setup.data?.needsSetup === true;
   const token = useQuery({
@@ -55,9 +54,6 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
     await qc.invalidateQueries({ queryKey: coreKeys.me });
   };
   const afterSetup = async (sshHost?: string) => {
-    // PLQ-577 (D60, h3): the first screen after setup offers this server's host as the admin's runner
-    // (PLQ-588: over SSH to the host the VPS wizard installed the server on, its key already trusted;
-    // PLQ-591: or the host the form's own SSH dialog read the token from)
     markOfferHostRunner(sshHost ?? (token.data?.from === 'ssh' ? token.data.host : undefined));
     await qc.invalidateQueries({ queryKey: coreKeys.setupStatus });
     await qc.invalidateQueries({ queryKey: coreKeys.authConfig });
@@ -69,10 +65,8 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
     void qc.invalidateQueries({ queryKey: coreKeys.authConfig });
   };
   const password = config.data?.password === true;
-  // D50: Google is optional; with password sign-in available an unconfigured Google button is noise
   const showGoogle = Boolean(config.data?.google) || !password;
 
-  // PLQ-583 (D64), desktop: a hive5://setup link for this server fills the admin form's token; one
   useEffect(
     () =>
       platform.onSetupLink((link) => {
@@ -83,7 +77,6 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
     [qc],
   );
 
-  // desktop: a hive5://auth code delivered after a relaunch / outside the waiting login
   useEffect(
     () =>
       watchLateNativeLogin((error) => {

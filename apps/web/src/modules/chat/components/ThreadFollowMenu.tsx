@@ -12,7 +12,6 @@ const { t: tr } = chatComponentMessages;
 
 const LABELS = lazyRecord(['following', 'muted', 'none'] as const satisfies readonly ThreadSubscriptionState[], (s) => tr(`follow.${s}`));
 
-/** Follow / mute a thread (PLAN §15.1 p.6). You follow automatically when you post or are mentioned. */
 export function ThreadFollowMenu({ rootId, state }: { rootId: Id; state: ThreadSubscriptionState }) {
   const qc = useQueryClient();
   const set = (next: ThreadSubscriptionState) => {

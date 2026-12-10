@@ -1,14 +1,7 @@
 @import 'tailwindcss';
 
-/* class-based dark mode: <html class="dark"> (set by theme.ts) */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/*
- * Fonts (D68): UI text uses the platform's system face (SF Pro on Apple, Segoe UI Variable on
- * Windows), so nothing to load. Nunito is self-hosted (the desktop app must work offline), latin +
- * latin-ext only (Polish), variable weight, SIL Open Font License 1.1 (src/assets/fonts/Nunito-OFL.txt);
- * it is the brand face, only for brand moments (`font-display`).
- */
 @font-face {
   font-family: 'Nunito';
   font-style: normal;
@@ -27,34 +20,15 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/*
- * Design tokens. Use semantic utilities in modules: bg-surface, bg-surface-2, text-fg, text-muted,
- * border-border, bg-accent, text-accent-fg, ring-ring … (they switch automatically in dark mode).
- *
- * Elevation (D68): resting cards and lists are flat (shadow-raised is none); only floating layers
- * keep a shadow: shadow-lifted (drag overlays, popovers) < shadow-pop (menus, dialogs, palette).
- * Type (D68): font-sans (the system UI face) for everything; font-display (Nunito) only for brand
- * moments (first run, login, empty states, mascot moments). `tabular-nums` wherever numbers are
- * compared or tick (counters, stats, times).
- */
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Nunito', ui-rounded, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* warm paper neutrals (light) */
   --color-bg: #f7f5f0;
   --color-surface: #ffffff;
   --color-surface-2: #f4f1ea;
   --color-surface-3: #e9e4da;
-  /*
-   * The sidebar and the window chrome follow the theme (D68): in light mode one step darker than
-   * the page (the page ink at 4 % over bg), with no border between them and the content; hover and
-   * the selected row are the ink at ~6 % / ~9 %, mixed solid so drag overlays stay opaque.
-   * `sidebar-ink` is the strongest text on it (white in dark mode): the active row's label, names;
-   * its alpha steps are the chrome's own strokes and fills (`border-sidebar-ink/10`,
-   * `bg-sidebar-ink/5`). The sidebar and top bar markup uses only these semantic tokens.
-   */
   --color-sidebar: color-mix(in srgb, #1c1914 4.5%, #f7f5f0);
   --color-sidebar-fg: color-mix(in srgb, #1c1914 86%, #f7f5f0);
   --color-sidebar-muted: #625b4f;
@@ -64,17 +38,11 @@
   --color-fg: #1c1914;
   --color-muted: #625b4f;
   --color-subtle: #736b5e;
-  /*
-   * Strokes and overlays (D68): the page ink at a low alpha, so they stay warm and sit right on
-   * every surface. border = the default stroke; border-strong for inputs that need an edge;
-   * hover / selected for row and ghost-control backgrounds.
-   */
   --color-border: color-mix(in srgb, var(--color-fg) 9%, transparent);
   --color-border-faint: color-mix(in srgb, var(--color-fg) 5%, transparent);
   --color-border-strong: color-mix(in srgb, var(--color-fg) 16%, transparent);
   --color-hover: color-mix(in srgb, var(--color-fg) 6%, transparent);
   --color-selected: color-mix(in srgb, var(--color-fg) 8%, transparent);
-  /* the very faint well of a grouped list and its empty state, and the search field's fill (~3 %) */
   --color-fill: color-mix(in srgb, var(--color-fg) 3%, transparent);
   --color-ring: #c97a08;
   --color-accent: #f59e0b;
@@ -86,42 +54,21 @@
   --color-danger-soft: #fbe4e1;
   --color-success: #15803d;
   --color-success-soft: #e0f2e4;
-  /* warning ink: ≥4.5:1 on surface, surface-2/3 and accent-soft (the "Needs attention" chip) */
   --color-warning: #a24f06;
   --color-info: #1d5fd1;
   --color-info-soft: #e3ecfb;
-  /* in-text links: one warm ink for every link (Markdown, toasts, inline "Show"), AA on all surfaces */
   --color-link: #8f4507;
   --color-link-hover: #6f3504;
   --color-overlay: rgb(28 22 10 / 0.42);
 
-  /*
-   * agent / run statuses (herdr pattern). Okabe–Ito-derived so they stay apart under deuteranopia /
-   * protanopia: blue (working) · honey-orange (blocked, waits for a human) · reddish purple (review)
-   * · green (done) · warm grey (idle). Each ≥3:1 on surface as a graphic. Never colour alone; pair
-   * with a label, icon or line style.
-   */
   --color-status-working: #2f6fdb;
   --color-status-blocked: #d97706;
   --color-status-review: #6d3fd6;
   --color-status-done: #16a34a;
   --color-status-idle: #a8a196;
-  /*
-   * W3: "waiting for a human" is the only state that may carry amber outside the brand accent
-   * (decisions, approvals, an agent blocked on me). Fill for the chip, an ink that stays ≥4.5:1 on
-   * it and on every neutral surface. Everything else is a neutral surface + a chip with an icon.
-   */
   --color-waiting-soft: #fcefd0;
   --color-waiting-ink: #8a4306;
 
-  /*
-   * W4 / D68. The control ruler: every clickable control is one of three heights. With a mouse
-   * (pointer: fine): sm 24 (dense toolbars, filters, actions in rows), md 28 (the default for buttons,
-   * inputs, selects and tabs), lg 32 (the screen's main action). On touch screens (pointer: coarse,
-   * see the media query under @theme) sm and md are 40 and lg 48, so nothing tappable is under 40 px.
-   * `field` is the big input box (chat composer, command palette): 44, 48 on touch.
-   * Use `h-control-*`, `size-control-*`, `min-h-control-*`.
-   */
   --control-sm: 1.5rem;
   --control-md: 1.75rem;
   --control-lg: 2rem;
@@ -131,11 +78,6 @@
   --spacing-control-lg: var(--control-lg);
   --spacing-control-field: var(--control-field);
 
-  /*
-   * Type scale (D68, size / line height): 2xs 10/12, xs 11/14 (meta), sm 13/18 (UI body, the
-   * default), base 15/22 (reading text), lg 17/22, xl 19/26, 2xl 22/28, 3xl 26/32. Slightly
-   * negative tracking that grows with the size, as the system face expects.
-   */
   --text-2xs: 0.625rem;
   --text-2xs--line-height: 0.75rem;
   --text-xs: 0.6875rem;
@@ -159,7 +101,6 @@
   --text-3xl--line-height: 2rem;
   --text-3xl--letter-spacing: -0.022em;
 
-  /* radii (D68): rounded-xs 2, sm 4, md 6, lg 8, xl 12, 2xl 14, 3xl 16 (menus), 4xl 20 */
   --radius-xs: 0.125rem;
   --radius-sm: 0.25rem;
   --radius-md: 0.375rem;
@@ -169,37 +110,20 @@
   --radius-3xl: 1rem;
   --radius-4xl: 1.25rem;
 
-  /* elevation: warm-tinted shadows for floating layers only; resting cards are flat (D68) */
   --shadow-raised: none;
   --shadow-lifted: 0 10px 24px -12px rgb(60 42 10 / 0.22), 0 2px 6px rgb(60 42 10 / 0.06);
   --shadow-pop: 0 18px 40px -12px rgb(60 42 10 / 0.25), 0 3px 8px rgb(60 42 10 / 0.07);
-  /*
-   * felt honey (primary button, accent fills): matte, no glow, no gradient. A pressed-in lower seam,
-   * a soft nap highlight on top and a short offset contact shadow; `-pressed` sinks it into the page.
-   */
   --color-accent-felt: #f3a01a;
   --color-accent-felt-hover: #eb9512;
   --shadow-accent: inset 0 -1.5px 0 rgb(122 66 0 / 0.22), inset 0 1px 0 rgb(255 244 214 / 0.45), 0 1px 1.5px rgb(90 52 6 / 0.22);
   --shadow-accent-pressed: inset 0 1.5px 2.5px rgb(110 58 0 / 0.3), inset 0 -1px 0 rgb(255 244 214 / 0.2);
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  /* quick settle for popovers: decelerates, never overshoots */
   --ease-out-pop: cubic-bezier(0.16, 1, 0.3, 1);
-  /* D68 curves: sharp (most UI), drawer (sheets and drawers sliding in), heavy (symmetric, big moves) */
   --ease-sharp: cubic-bezier(0.165, 0.84, 0.44, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-heavy: cubic-bezier(0.645, 0.045, 0.355, 1);
 
-  /*
-   * Motion tokens (one set for the whole app; utilities below and `ui/motion.tsx`). Durations live
-   * in :root below (instant 50, fast 100, normal 150, slow 200, slower 300, drawer 500 ms):
-   *   enter  200 ms (slow), ease-sharp (things arrive and settle);
-   *   exit   150 ms (normal), accelerating (things get out of the way faster than they came);
-   *   layout 200 ms (slow), ease-sharp, for size changes (sidebar width, folds), same curve both ways;
-   *   drawer 500 ms, ease-drawer, for sheets and drawers coming in from an edge.
-   * Reduced motion: the global rule at the end of this file cuts every animation and transition
-   * to 1 ms, and the `motion-*` utilities drop their movement, so state changes are instant.
-   */
   --ease-enter: var(--ease-sharp);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-layout: var(--ease-sharp);
@@ -225,7 +149,6 @@
       transform: none;
     }
   }
-  /* uses `translate` (not `transform`) and fill-mode backwards so it never fights dnd-kit / hover transforms */
   @keyframes rise-in {
     from {
       opacity: 0;
@@ -239,12 +162,10 @@
 }
 
 .dark {
-  /* warm graphite */
   --color-bg: #0f0e0c;
   --color-surface: #171613;
   --color-surface-2: #1e1c18;
   --color-surface-3: #2a2722;
-  /* one clear step darker than the content (#0f0e0c): OKLCH L ~0.12 vs ~0.16, like a code editor's 0.17 vs 0.21 */
   --color-sidebar: #060504;
   --color-sidebar-fg: #cfc9bd;
   --color-sidebar-muted: #8a8377;
@@ -290,7 +211,6 @@
   color-scheme: dark;
 }
 
-/* W4 / D68: on touch screens nothing tappable is under 40 px */
 @media (pointer: coarse) {
   :root {
     --control-sm: 2.5rem;
@@ -300,10 +220,6 @@
   }
 }
 
-/*
- * The Notice Island stays a dark pill in both themes (DESIGN.md "Notice Island"): in light mode
- * it gets the dark chrome palette back.
- */
 :root:not(.dark) .notice-island {
   --color-sidebar: #18160f;
   --color-sidebar-fg: #d3cec3;
@@ -313,14 +229,7 @@
   --color-sidebar-ink: #ffffff;
 }
 
-/*
- * Brand-moment atmosphere (login, first run; `bg-honeycomb`), never behind ordinary app pages, whose
- * content plane is flat `bg` (docs/DESIGN.md "Shell"): large, soft felt-like honeycomb cells
- * (a faint warm fill per cell + a soft seam), strongest at the edges and in empty space, veiled to
- * almost nothing in the reading area so text contrast never depends on it. Plus two warm glows.
- */
 :root {
-  /* motion durations (D68; curves in @theme) */
   --motion-instant: 50ms;
   --motion-fast: 100ms;
   --motion-normal: 150ms;
@@ -332,8 +241,6 @@
   --motion-layout: var(--motion-slow);
   --honeycomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='45.033' height='78' viewBox='0 0 45.033 78'%3E%3Cpath d='M22.517 1.5 43.733 13.75v24.5L22.517 50.5 1.3 38.25v-24.5z' fill='rgba(214,150,40,0.045)'/%3E%3Cpath d='M22.517 0 45.033 13v26L22.517 52 0 39V13zM22.517 52v26' fill='none' stroke='rgba(166,104,14,0.16)' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
   --page-glow: radial-gradient(1100px 420px at 88% -140px, rgb(251 191 36 / 0.16), transparent 70%), radial-gradient(900px 520px at -8% 112%, rgb(234 150 30 / 0.1), transparent 70%);
-  /* reading veil: the comb fades out where content lives (centre-top) and breathes at the edges */
-  /* felt nap: a fine fibrous noise; on the primary button and (fainter) across the page */
   --felt-nap: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.2 0 0 0 0 0 0.16 0 0 0 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
   --page-nap: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.2 0 0 0 0 0 0.05 0 0 0 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
   --honeycomb-veil: radial-gradient(ellipse 62% 58% at 50% 34%, var(--color-bg) 0%, color-mix(in srgb, var(--color-bg) 82%, transparent) 46%, transparent 100%);
@@ -351,18 +258,12 @@
   }
   body {
     @apply bg-bg text-fg font-sans antialiased;
-    /* D68: 13 px UI body (text-sm), the system face's own tracking */
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
     letter-spacing: var(--text-sm--letter-spacing);
     -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
   }
-  /*
-   * Page titles (h1) and section headings (h2) are the UI face, semibold (D68); brand moments opt in
-   * to Nunito with `font-display`. Plain selectors (not :where) so h1 beats preflight's
-   * `font-weight: inherit`; utilities on the element still win.
-   */
   h1 {
     font-weight: 600;
   }
@@ -377,11 +278,6 @@
     background: color-mix(in srgb, var(--color-accent) 35%, transparent);
   }
 
-  /*
-   * Everything clickable shows the hand cursor (Tailwind 4 preflight left `button` on `default`).
-   * :where() keeps specificity at 0, so a cursor-* utility on the element (grab handles, resize
-   * handles, a deliberate cursor-default) still wins. Disabled controls show not-allowed.
-   */
   :where(
     a[href],
     button,
@@ -416,12 +312,6 @@
     cursor: not-allowed;
   }
 
-  /*
-   * Surface convention (D68): any `rounded-xl|2xl border bg-surface` panel (Card and the many
-   * hand-rolled cards in modules) is flat: a hairline stroke, no shadow. A clickable one answers the
-   * pointer with a stronger stroke and the hover overlay, and presses in slightly. :where() keeps
-   * specificity at 0, so explicit shadow-* / bg-* utilities on the element still win.
-   */
   :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface) {
     transition:
       border-color var(--motion-normal) var(--ease-sharp),
@@ -436,7 +326,6 @@
     scale: 0.995;
   }
 
-  /* staggered entrance for card grids and lists inside the routed page */
   :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :where(.rounded-xl, .rounded-2xl):where(.border.bg-surface),
   :where(.stagger) > * {
     animation: var(--animate-rise-in);
@@ -481,11 +370,6 @@
   letter-spacing: -0.005em;
 }
 
-/*
- * Honeycomb + warm glow behind a brand moment (login, first run). Layers (top → bottom): glows, reading veil, comb. The
- * background stays put while the page scrolls (scroll container), so the veil always guards the
- * reading area and dense content (cards are opaque surfaces) simply sits over it.
- */
 @utility bg-honeycomb {
   background-color: var(--color-bg);
   background-image: var(--page-nap), var(--page-glow), var(--honeycomb-veil), var(--honeycomb);
@@ -503,7 +387,6 @@
     center top;
 }
 
-/* one link style everywhere: warm ink, quiet underline that firms up on hover */
 @utility text-link {
   color: var(--color-link);
   text-decoration-line: underline;
@@ -519,10 +402,6 @@
   }
 }
 
-/*
- * Felt honey fill for the primary action: matte, with a stitched seam just inside the edge (needs
- * `relative` on the element) and a press that sinks into the page instead of glowing.
- */
 @utility btn-felt {
   position: relative;
   isolation: isolate;
@@ -551,7 +430,6 @@
   }
 }
 
-/* a slider in the palette: honey fill up to --fill, white knob like the Switch */
 @utility range-honey {
   appearance: none;
   background: transparent;
@@ -604,13 +482,6 @@
   }
 }
 
-/*
- * D70: the quiet card of the conversation, one look for every card under a message (approval,
- * plan, limit pause, chain brake, flow budget, proposal, workflow gate, choice, feedback, review
- * lines and the decided one-liners): the faint stroke, radius 12, no fill, no shadow. Pending vs
- * decided is told by chips and text, never by a fill. Its leading icon sits in a small plain tile
- * (`card-quiet-icon`: 32 px, radius 8, the faint fill, a muted 16 px icon).
- */
 @utility card-quiet {
   border-radius: var(--radius-xl);
   border: 1px solid var(--color-border-faint);
@@ -636,10 +507,6 @@
   scrollbar-color: color-mix(in srgb, var(--color-muted) 40%, transparent) transparent;
 }
 
-/*
- * D70: a status word that is still going ("Working…", "Drafting…"): solid ink, dimmed to the muted
- * tone by a mask whose brighter band moves across it in a 2 s loop. Reduced motion: plain muted text.
- */
 @utility text-shimmer {
   color: var(--color-fg);
   mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.58) 0%, rgb(0 0 0 / 0.58) 35%, rgb(0 0 0) 50%, rgb(0 0 0 / 0.58) 65%, rgb(0 0 0 / 0.58) 100%);
@@ -667,11 +534,6 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/*
- * Avatar palette: muted, brand-harmonious hues (honey, terracotta, sage, teal, slate, plum, clay,
- * olive). Tinted fill + same-hue dark ink in light mode, deep fill + light ink in dark mode; every
- * pair is ≥ 6:1 so initials stay readable at 11–12 px (one letter on the 20 px tile).
- */
 .avatar-tone-0 {
   --av-bg: #fde4a0;
   --av-fg: #6e4300;
@@ -737,12 +599,6 @@
   --av-fg: #e4d78d;
 }
 
-/*
- * Presence motion (ui/motion.tsx `usePresence`): an overlay gets `data-state="open"` while shown and
- * `data-state="closed"` while it leaves; it stays mounted until the exit animation ends. One
- * keyframe pair, the start / end offset set per utility. Reduced motion: no movement, a short
- * opacity change only (it carries the state change).
- */
 @keyframes motion-in {
   from {
     opacity: 0;
@@ -755,7 +611,6 @@
     transform: translate(var(--motion-x), var(--motion-y)) scale(var(--motion-scale));
   }
 }
-/* opacity only: tooltips, backdrops */
 @utility motion-fade {
   --motion-x: 0px;
   --motion-y: 0px;
@@ -774,7 +629,6 @@
     animation-duration: 120ms !important;
   }
 }
-/* a panel that rises into place: dialogs (sm+), the palette, popovers above their trigger, toasts */
 @utility motion-pop {
   --motion-x: 0px;
   --motion-y: 6px;
@@ -793,7 +647,6 @@
     animation-duration: 120ms !important;
   }
 }
-/* a dropdown that falls out of its trigger: menus, pickers */
 @utility motion-drop {
   --motion-x: 0px;
   --motion-y: -4px;
@@ -812,7 +665,6 @@
     animation-duration: 120ms !important;
   }
 }
-/* a phone sheet from the bottom edge (drawer timing, D68) */
 @utility motion-sheet {
   --motion-x: 0px;
   --motion-y: 100%;
@@ -831,7 +683,6 @@
     animation-duration: 120ms !important;
   }
 }
-/* a drawer from the left edge */
 @utility motion-drawer-left {
   --motion-x: -100%;
   --motion-y: 0px;
@@ -850,7 +701,6 @@
     animation-duration: 120ms !important;
   }
 }
-/* a drawer from the right edge */
 @utility motion-drawer-right {
   --motion-x: 100%;
   --motion-y: 0px;
@@ -870,11 +720,6 @@
   }
 }
 
-/*
- * Height folds (ui/motion.tsx `Collapse`): grid rows 0fr <-> 1fr, never `height: auto`. The single
- * child clips only while folded or moving (`Collapse` sets that), so focus rings and shadows show
- * once it is open.
- */
 @utility motion-collapse {
   display: grid;
   grid-template-rows: 1fr;
@@ -892,10 +737,6 @@
   }
 }
 
-/*
- * Native <details>: the content unfolds where the engine can interpolate to `height: auto`
- * (Chromium); elsewhere it opens at once and fades in. No markup change needed.
- */
 details[open] > :not(summary) {
   animation: fade-in var(--motion-enter) var(--ease-enter);
 }
@@ -917,12 +758,6 @@ details[open] > :not(summary) {
   }
 }
 
-/*
- * route transitions: only the routed page cross-fades (View Transitions API, see router.tsx). The page
- * gets its name only while a transition runs: a view-transition-name makes an element a stacking
- * context, and a permanent one on <main> kept the pages' full-screen phone panels (the open task,
- * a chat thread, the channel canvas; `fixed inset-0 z-*`) under the bottom navigation.
- */
 :root:active-view-transition #main {
   view-transition-name: hive-page;
 }
@@ -968,23 +803,9 @@ details[open] > :not(summary) {
   }
 }
 
-/*
- * macOS desktop app (<html data-platform="macos">, set by platform/macos.ts): overlay title bar
- * (the traffic lights float over the top of the sidebar) and native sidebar vibrancy showing
- * through a translucent docked sidebar. The window is transparent there, so the page is see-through
- * only while the app shell is mounted, and only the sidebar lets the vibrancy through; content,
- * dialogs, menus and the splash keep their opaque backgrounds. Browser / Windows / Linux: no-op.
- */
 .titlebar-inset {
   display: none;
 }
-/*
- * The traffic lights (`trafficLightPosition` { x: 20, y: 22 } in tauri.macos.conf.json, PLQ-450)
- * are 14 px buttons 23 px apart: left edge 20 px, vertical centre 20 px = the middle of the 40 px
- * top bar, green button's right edge at 80 px. The bar's content starts 12 px after it, so the
- * sidebar toggle sits on the same line with a native-looking gap. Keep both files in step
- * (checked by `traffic_lights_line_up_with_the_web_title_bar` in src-tauri).
- */
 :root[data-platform='macos'] {
   --titlebar-height: 40px;
   --titlebar-pad-left: 92px;
@@ -997,7 +818,6 @@ details[open] > :not(summary) {
 :root[data-platform='macos'][data-fullscreen] .titlebar-inset {
   display: none;
 }
-/* phone-width window: the header under the traffic lights makes room for them */
 :root[data-platform='macos']:not([data-fullscreen]) .titlebar-pad {
   padding-left: var(--titlebar-pad-left);
 }
@@ -1011,10 +831,6 @@ details[open] > :not(summary) {
   background-color: color-mix(in srgb, var(--color-sidebar) 66%, transparent);
 }
 
-/*
- * Page components placed on the dark window chrome (e.g. the Notice Island's actions): the page
- * tokens they use map to the sidebar palette, in both themes.
- */
 .on-chrome {
   --color-fg: #ffffff;
   --color-border: rgb(255 255 255 / 0.12);
@@ -1025,14 +841,6 @@ details[open] > :not(summary) {
   --color-accent-soft: var(--color-sidebar-active);
 }
 
-/*
- * Idea U4. The Notice Island (app/notice-island): md+ it hangs just under the window's top bar
- * (never over it: the DM tabs in the bar stay usable), on phones it is a banner at the top.
- * One authored moment: the pill drops out of the title bar and comes into focus; opening it
- * unrolls the card downward from the pill (a `Collapse` fold, ui/motion.tsx), collapsing rolls it
- * back up; when the last notice leaves, the pill rises back into the title bar (exit token).
- * Reduced motion: a plain fade (the global rule above would otherwise cut it to 1 ms).
- */
 .notice-island-anchor {
   top: calc(env(safe-area-inset-top) + 0.5rem);
 }
@@ -1081,12 +889,6 @@ details[open] > :not(summary) {
   }
 }
 
-/*
- * W5: chat wallpapers (Settings → Appearance, rules in modules/chat/appearance/appearance.css).
- * Faint enough that every text token the chat uses (fg, muted, subtle, link, info, danger) stays
- * ≥4.5:1 on their darkest pixel in both themes: the comb is the page comb under a surface veil, the
- * meadow is the splash scene (sky → sunrise haze → grass) reduced to a whisper.
- */
 :root {
   --chat-wall-veil: color-mix(in srgb, var(--color-surface) 52%, transparent);
   --chat-wall-sky: #eef4f9;

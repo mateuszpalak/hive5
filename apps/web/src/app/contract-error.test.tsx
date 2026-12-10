@@ -27,7 +27,6 @@ describe('contract mismatch in the UI (PLQ-422)', () => {
     wrap(<AppGate />);
     expect(await screen.findByText('Serwer zwrócił nieoczekiwane dane')).toBeTruthy();
     expect(screen.getByText(/Zaktualizuj serwer lub aplikację/)).toBeTruthy();
-    // the server's revision and version come from the health check the page runs
     await waitFor(() =>
       expect(screen.getByTestId('contract-error-details').textContent).toBe(`GET /api/me · kontrakt serwera: ${API_CONTRACT_REVISION} (Hive5 1.9.0), aplikacji: ${API_CONTRACT_REVISION}`),
     );

@@ -49,7 +49,6 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** /knowledge/mcp: personal tokens + copy-paste config for Claude Code and other MCP clients. */
 export function McpPage() {
   const { org, orgs } = useSession();
   const info = useMcpInfo();
@@ -70,7 +69,6 @@ export function McpPage() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={KNOWLEDGE_CONTENT}>
           <div className="max-w-3xl space-y-8">
-            {/* step 1: a form well (D69); the new token shows once inside the well, no tinted band */}
             <ListSection title={tr('1CreateAPersonalToken')} description={tr('theTokenActsOnYour')}>
               <SettingsWell
                 as="form"

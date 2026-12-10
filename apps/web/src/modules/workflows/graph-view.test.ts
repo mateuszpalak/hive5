@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fitPaddings, fitViewport, MINIMAP_SIZE } from './graph-view';
 
-/** Where `bounds` lands on screen for a viewport. */
 function onScreen(bounds: { x: number; y: number; width: number; height: number }, vp: { x: number; y: number; zoom: number }) {
   return { left: bounds.x * vp.zoom + vp.x, top: bounds.y * vp.zoom + vp.y, right: (bounds.x + bounds.width) * vp.zoom + vp.x, bottom: (bounds.y + bounds.height) * vp.zoom + vp.y };
 }
@@ -42,7 +41,6 @@ describe('fitting the graph clear of the overlays', () => {
     const wide = { x: 0, y: 0, width: 1440, height: 460 };
     const size = { width: 816, height: 676 };
     const vp = fitViewport(wide, size, opts);
-    // a wide graph fits above the overlays: a side column would shrink it more
     const [above, between] = fitPaddings(opts);
     expect(vp.zoom).toBeCloseTo((size.width - above!.left - above!.right) / wide.width, 2);
     expect(vp.zoom).toBeGreaterThan((size.width - between!.left - between!.right) / wide.width);

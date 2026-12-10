@@ -51,7 +51,6 @@ describe('api client', () => {
   });
 
   it('does not report "no connection" when the server answers but the request was blocked', async () => {
-    // a failed CORS preflight rejects fetch just like an outage, but the health check still gets through
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
       init?.method === 'PUT' ? Promise.reject(new TypeError('Failed to fetch')) : new Response(JSON.stringify({ ok: true }), { status: 200 }),
     );

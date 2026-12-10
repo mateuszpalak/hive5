@@ -8,7 +8,6 @@ import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
 
-/** "Leave the conversation" of a group DM, from the header's "…" menu: always confirmed. */
 export function LeaveConversationDialog({ channel, open, onClose }: { channel: ChannelSummary; open: boolean; onClose: () => void }) {
   const { org } = useSession();
   const qc = useQueryClient();

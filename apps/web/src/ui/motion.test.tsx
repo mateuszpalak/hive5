@@ -10,7 +10,6 @@ afterEach(() => {
   delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
 });
 
-/** jsdom runs no animations: fake one running exit animation whose end the test controls. */
 function fakeRunningAnimation() {
   let finish = () => {};
   const finished = new Promise<void>((resolve) => (finish = resolve));
@@ -38,7 +37,6 @@ describe('usePresence (Dialog)', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog.getAttribute('data-state')).toBe('open');
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    // leaving: still in the DOM, marked closed and inert, focus already back on the opener
     expect(dialog.isConnected).toBe(true);
     expect(dialog.getAttribute('data-state')).toBe('closed');
     expect(dialog.hasAttribute('inert')).toBe(true);

@@ -7,16 +7,10 @@ import { Avatar, Badge, ListEmpty, ListGroup, ListRow, ListSection } from '@/ui'
 import { LocalSessionsSection } from './LocalSessions';
 import { dashboardMessages } from './messages';
 
-/**
- * "Agents working now": a flat section with a grouped list (D69). Each agent's state is a chip (D15):
- * working is the blue dot, waiting for me the amber hand. A list shows still bees (docs/DESIGN.md
- * "The living mascot"); the agent's own page is where its bee moves.
- */
 export function AgentsWidget({ data }: { data: DashboardData }) {
   const { t } = dashboardMessages.useT();
   const { org } = useSession();
   const items = data.counters.agents?.items ?? [];
-  // the dashboard feed carries no avatars: borrow them (and slugs, for mascots) from the agent list
   const looks = useQuery({
     queryKey: ['dashboard', org.id, 'agent-looks'],
     queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents,

@@ -7,7 +7,6 @@ import { formatRemindAt, relativeTime } from './reminders/time';
 import { daysLabel, ttlCountdown } from './ttl';
 import { jumpLabel, newMessagesLabel } from './unseen';
 
-// PLQ-478: the chat module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('chat in English', () => {

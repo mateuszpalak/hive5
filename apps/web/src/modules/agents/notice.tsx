@@ -8,22 +8,13 @@ import { AgentAvatar } from './components';
 import type { AgentApproval } from './types';
 import { agentsMessages } from './messages';
 
-/**
- * Idea U4. Agents' part of the Notice Island: an agent waiting for my decision on a run
- * (`/agents/runs/<id>`) gets the same ApprovalCard as the chat and the run page (risk chips,
- * hold-to-confirm for high risk, a reason that becomes a lesson), inside the island.
- */
-
 function runIdOf(notice: IslandNotice): Id | null {
   if (notice.kind !== 'approval' || !notice.link) return null;
-  // F7: a run paused at the limit has its own card (limit-guard.tsx `LimitNoticeActions`)
   if (/[?&]limitPause=/.test(notice.link)) return null;
-  // PLQ-433: a plan waiting for approval has its own card (plan-first.tsx `PlanNoticeActions`)
   if (/[?&]plan=/.test(notice.link)) return null;
   return /^\/agents\/runs\/([^/?#]+)/.exec(notice.link)?.[1] ?? null;
 }
 
-/** the run's approval waiting now (the newest one, when the agent asked several times) */
 export function pendingApprovalForRun(approvals: readonly AgentApproval[] | undefined, runId: Id): AgentApproval | null {
   return (approvals ?? []).filter((a) => a.runId === runId && a.status === 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
 }
@@ -42,7 +33,6 @@ function RunAgentAvatar({ runId }: { runId: Id }) {
   return (
     <span className="relative grid">
       <AgentAvatar agent={agent} size="sm" />
-      {/* F11: the agent's `set_status` line as a mark on its face */}
       <StatusMark status={agentStatus(agent)} className="absolute -right-1.5 -bottom-1 grid size-4 place-items-center rounded-full bg-sidebar text-[10px] ring-2 ring-sidebar" />
     </span>
   );
@@ -56,7 +46,6 @@ export function ApprovalNoticeActions({ notice, onResolved }: NoticeSlotProps) {
 function RunApproval({ runId, onResolved }: { runId: Id; onResolved: () => void }) {
   const q = useApprovals();
   const approval = pendingApprovalForRun(q.data, runId);
-  // the list may predate the request: look once more before saying it's no longer waiting
   const [checked, setChecked] = useState(false);
   const { refetch } = q;
   useEffect(() => {

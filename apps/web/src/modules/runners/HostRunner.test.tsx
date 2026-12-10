@@ -9,7 +9,6 @@ const get = vi.fn();
 const post = vi.fn();
 const navigate = vi.fn();
 const session = { org: { id: 'org-1' }, user: { id: 'u1' }, hasRole: vi.fn(() => true) };
-// platform.vps faked: the SSH calls of the desktop path (PLQ-584)
 const vps = {
   available: false,
   probe: vi.fn(),
@@ -107,13 +106,11 @@ function routes(path: string): unknown {
   throw new Error(`unexpected GET ${path}`);
 }
 
-// PLQ-590: the card first asks whether the installer left a host runner to claim
 const wrap = async (desktop = false) => {
   const r = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{<HostRunnerSteps desktop={desktop} />}</QueryClientProvider>);
   await waitFor(() => expect(screen.queryByText('Checking this host…')).toBeNull());
   return r;
 };
-/** PLQ-586: the token variant is an explicit choice */
 const wrapToken = async () => {
   await wrap();
   fireEvent.click(await screen.findByRole('button', { name: 'Use a one-time token instead' }));
@@ -160,7 +157,6 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
   it('PLQ-586: a device approved by code continues with the provider login', async () => {
     await wrap();
     expect(await screen.findByTestId('pair-command')).toBeTruthy();
-    // the person approves the link in another tab; the device list shows the new, online device
     device = { online: true };
     login = { loggedIn: false };
     expect(await screen.findByTestId('host-runner-connected', {}, { timeout: 7_000 })).toBeTruthy();
@@ -224,7 +220,6 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
     expect(screen.getByText('sudo -iu hive5 claude')).toBeTruthy();
     expect(await screen.findByText('Not signed in yet')).toBeTruthy();
     expect(screen.getByText('sudo systemctl restart hive5-runner')).toBeTruthy();
-    // the device reports the login (device.providers): the screen polls and says so
     login = { loggedIn: true, account: { email: 'ola@example.com' } };
     await waitFor(() => expect(screen.getByText('Signed in to Claude: ola@example.com')).toBeTruthy(), { timeout: 7_000 });
     expect(screen.getByText('This host runs your agents now.')).toBeTruthy();
@@ -241,7 +236,6 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Log in to Claude' }));
     expect(await screen.findByRole('button', { name: 'Open claude.ai' })).toBeTruthy();
     expect(post).toHaveBeenCalledWith('/api/runners/devices/dev-1/provider-login', { provider: 'claude' });
-    // the terminal stays as a fallback; no "restart the runner" (the device reports the login at once)
     expect(screen.getByText('sudo -iu hive5 claude')).toBeTruthy();
     expect(screen.queryByText('sudo systemctl restart hive5-runner')).toBeNull();
     cleanup();
@@ -296,7 +290,6 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     expect(post).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: 'root@hive.example.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Install over SSH' }));
-    // never trusted automatically: the person picks the fingerprint
     fireEvent.click(await screen.findByRole('button', { name: 'It matches, trust it' }));
     await waitFor(() => expect(vps.installRunner).toHaveBeenCalled());
     expect(vps.probe).toHaveBeenCalledWith('root@hive.example.com');
@@ -315,7 +308,6 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     expect(screen.queryByTestId('host-runner-command')).toBeNull();
     await act(async () => finish());
     expect(await screen.findByText('Installed. Waiting for the host to connect…')).toBeTruthy();
-    // the token paired the host: the provider login comes next
     token = { status: 'used', deviceId: 'dev-1' };
     device = { online: true };
     expect(await screen.findByTestId('host-runner-connected', {}, { timeout: 7_000 })).toBeTruthy();
@@ -333,7 +325,6 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     expect(await screen.findByTestId('host-runner-command')).toBeTruthy();
     expect(screen.getByTestId('host-runner-token').textContent).toBe(`${TOKEN}1`);
     expect(post).toHaveBeenCalledTimes(1);
-    // and back to SSH
     fireEvent.click(screen.getByRole('button', { name: 'Install over SSH instead' }));
     expect(screen.getByTestId('host-runner-ssh-host')).toBeTruthy();
   });
@@ -386,7 +377,6 @@ describe('This host as a runner over SSH on the desktop (PLQ-584, D64 b1)', () =
     expect(await screen.findByTestId('host-runner-command')).toBeTruthy();
     expect(post).toHaveBeenCalledWith('/api/runners/install-command', { useAsMyDevice: true });
     expect(vps.probe).not.toHaveBeenCalled();
-    // and back to the SSH install
     fireEvent.click(screen.getByRole('button', { name: 'Use the command without a secret' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Install over SSH instead' }));
     expect(await screen.findByTestId('host-runner-ssh-host')).toBeTruthy();
@@ -415,7 +405,6 @@ describe('the host runner the installer set up (PLQ-590, D64 2b)', () => {
     device = { online: true, providerLogin: true };
     await wrap();
     expect(await screen.findByTestId('host-runner-connected')).toBeTruthy();
-    // PLQ-589: the claimed host gets the same remote Claude login as the other host paths
     post.mockImplementation(async (path: string) => {
       expect(path).toBe('/api/runners/devices/dev-1/provider-login');
       return { loginId: 'l1', provider: 'claude', url: 'https://claude.ai/oauth/authorize?x', expiresAt: '2030-01-01T10:00:00.000Z' };

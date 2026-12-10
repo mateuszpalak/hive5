@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the automations module (`apps/web/src/modules/automations`). */
 export const automationsMessages = defineMessages(
   'automations',
   {

@@ -9,15 +9,6 @@ import {
   type SandboxPathProblem,
 } from '@hive/contracts';
 
-/**
- * PLQ-554 (D53): what the device page says about a device's sandbox.
- * - `bwrap` / `seatbelt`: on and working (the device's hello says so)
- * - `on`: on, but the device is offline (what it supports is not known)
- * - `off`: the owner switched it off
- * - `unavailable`: on, but the device cannot apply it (`reason` from the device)
- * - `windows`: a Windows device (no Hive5 sandbox; WSL2 is recommended)
- * - `old_runner`: online, but the runner predates PLQ-554 (runs there have no sandbox)
- */
 export type DeviceSandboxState = 'bwrap' | 'seatbelt' | 'on' | 'off' | 'unavailable' | 'windows' | 'old_runner';
 
 export function isWindowsDevice(device: Pick<Device, 'os'>): boolean {
@@ -35,7 +26,6 @@ export function deviceSandboxState(device: Pick<Device, 'os' | 'online' | 'sandb
   return { state: 'on', reason: null };
 }
 
-/** problem of a new path against the ones already listed */
 export type NewPathProblem = SandboxPathProblem | 'duplicate' | 'limit';
 
 export function newPathProblem(raw: string, access: DeviceSandboxPath['access'], existing: readonly DeviceSandboxPath[]): NewPathProblem | null {

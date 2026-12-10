@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
-/** PLQ-460 (D36 step 10/10): Zadania follow the top bar's project and have no project select of their own. */
-
 const BOARDS = [
   { id: 'main', projectId: 'p1', name: 'Główna', isDefault: true },
   { id: 'pay', projectId: 'p1', name: 'Płatności', isDefault: false },

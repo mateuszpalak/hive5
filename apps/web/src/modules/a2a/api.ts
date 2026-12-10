@@ -14,7 +14,6 @@ export function useExposures() {
   const { org } = useSession();
   const qc = useQueryClient();
   const invalidate = () => void qc.invalidateQueries({ queryKey: a2aKeys.exposures(org.id) });
-  // agent renames / new agents change the list
   useWsEvent('agent.created', invalidate);
   useWsEvent('agent.updated', invalidate);
   useWsEvent('agent.deleted', invalidate);
@@ -30,10 +29,6 @@ export interface SetExposureInput {
   skills?: AdvertisedSkill[] | null;
 }
 
-/**
- * Publish / unpublish an agent (and its card visibility). The switch flips immediately; on error only
- * that agent's row is rolled back, so a parallel save of another agent is not undone.
- */
 export function useSetExposure() {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -64,7 +59,6 @@ export function useSetExposure() {
   });
 }
 
-/** Ids of agents whose exposure is being saved right now (per-row saving state). */
 export function useSavingExposures(): Set<string> {
   const ids = useMutationState({
     filters: { mutationKey: setExposureKey, status: 'pending' },

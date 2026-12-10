@@ -15,7 +15,6 @@ export function useReminders(status: ReminderListStatus) {
   return useQuery({ queryKey: chatKeys.reminders(org.id, status), queryFn: () => chatApi.reminders(status), staleTime: 30_000 });
 }
 
-/** due count (sidebar badge) + next pending time */
 export function useReminderSummary() {
   const { org } = useSession();
   return useQuery({ queryKey: chatKeys.reminderSummary(org.id), queryFn: chatApi.reminderSummary, staleTime: 60_000, retry: false });
@@ -27,7 +26,6 @@ export function useInvalidateReminders() {
   return () => void qc.invalidateQueries({ queryKey: chatKeys.remindersAll(org.id) });
 }
 
-/** snooze / complete / delete with toasts */
 export function useReminderActions() {
   const invalidate = useInvalidateReminders();
   const onError = (title: string) => (err: unknown) => toast.error(title, { description: (err as Error).message });

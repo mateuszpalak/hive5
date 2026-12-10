@@ -39,21 +39,18 @@ afterEach(() => {
   cancelClaudeLogin.mockReset();
 });
 
-// the test locale is Polish (the en strings are checked by the i18n catalog tests)
 describe('Log in to Claude on this computer (PLQ-587)', () => {
   it('runs the login through the platform adapter and shows the new status', async () => {
     claudeStatus.mockResolvedValue(signedOut);
     let finish: (s: LocalClaudeStatus) => void = () => {};
     claudeLogin.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const { invalidate } = wrap();
-    // a button, not a command to copy
     fireEvent.click(await screen.findByRole('button', { name: 'Zaloguj do Claude' }));
     expect(screen.queryByText('claude auth login')).toBeNull();
     expect(claudeLogin).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/Dokończ logowanie w przeglądarce/)).toBeTruthy();
     finish(signedIn);
     await waitFor(() => expect(screen.getByTestId('local-claude').textContent).toContain('Zalogowano: ala@example.com (max)'));
-    // the server's view of the device login (device.providers) is read again
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['runners'] }));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['agents', 'provider-status'] });
   });

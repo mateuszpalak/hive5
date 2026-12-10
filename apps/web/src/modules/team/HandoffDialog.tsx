@@ -7,11 +7,6 @@ import { api, useSession, type HandoffButtonProps, type HandoffDialogProps } fro
 import { Avatar, Badge, Button, Dialog, Field, Input, Select, Spinner, Textarea, limitLevel, toast, type LimitLevel } from '@/ui';
 import { handoffMessages } from './handoff.messages';
 
-/**
- * PLQ-635: "Hand off…" belongs to the team module; `HandoffButton` and `HandoffDialog` are provided
- * to the shell and other modules (`WebModule.provides`, the same names from '@/shell').
- */
-
 export const teamKeys = {
   limits: (orgId: string) => ['team', 'limits', orgId] as const,
   handoffs: (orgId: string, box: string) => ['team', 'handoffs', orgId, box] as const,
@@ -28,16 +23,11 @@ export function useTeamLimits(enabled = true) {
   });
 }
 
-/** The free share of the 5-hour window as a short label. */
 export function availableLabel(m: Pick<TeamMemberLimits, 'available' | 'fiveHour'>): string {
   if (m.available === null) return handoffMessages.t('handoff.limitUnknown');
   return handoffMessages.t('handoff.free', { percent: m.available });
 }
 
-/**
- * "Hand off…" (PLAN §5a): pick a teammate with free Claude limits (sorted, best candidate
- * suggested) and send them a request; after they accept, the work runs on their account.
- */
 export function HandoffDialog({ target, agentId: fixedAgentId, prompt: initialPrompt, needsPrompt, executorId: preselected, onSent, onClose }: HandoffDialogProps) {
   const { t } = handoffMessages.useT();
   const { org } = useSession();
@@ -201,7 +191,6 @@ export function HandoffDialog({ target, agentId: fixedAgentId, prompt: initialPr
 
 const MINI_FILL: Record<LimitLevel, string> = { plenty: 'bg-status-done', low: 'bg-status-blocked', critical: 'bg-danger', unknown: 'bg-surface-3' };
 
-/** Compact remaining-limit bar (team lists); same thresholds as `LimitMeter`. */
 function LimitBar({ value }: { value: number | null }) {
   const pct = value ?? 0;
   const tone = MINI_FILL[limitLevel(value === null ? null : Math.round(pct))];
@@ -212,7 +201,6 @@ function LimitBar({ value }: { value: number | null }) {
   );
 }
 
-/** "Hand off…" button (task, run, workflow step, chat). */
 export function HandoffButton({ target, agentId, prompt, needsPrompt, label, ...rest }: HandoffButtonProps) {
   const [open, setOpen] = useState(false);
   return (

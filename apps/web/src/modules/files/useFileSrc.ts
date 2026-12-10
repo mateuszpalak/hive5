@@ -3,7 +3,6 @@ import { apiUrl, platform } from '@/shell';
 
 const cache = new Map<string, Promise<string>>();
 
-/** `<img src>` for an attachment URL: direct in the browser (cookie), blob: URL in the desktop app (bearer). */
 export function useFileSrc(url: string | null | undefined): string | null {
   const direct = !(platform.isNative && platform.token());
   const [src, setSrc] = useState<string | null>(url && direct ? apiUrl(url) : null);

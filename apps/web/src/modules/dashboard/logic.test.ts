@@ -30,7 +30,6 @@ describe('dashboard widgets', () => {
     });
     expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'reminders', 'usage', 'decisions', 'counters', 'recap', 'agents', 'limits']);
     expect(w.find((x) => x.id === 'activity')!.visible).toBe(false);
-    // a layout saved before "Ask an agent" / "Since your last visit": the first goes on top, the second after the counters
     const before = ['decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage'].map((id) => ({ id: id as never, visible: true }));
     expect(resolveWidgets({ widgets: before }).map((x) => x.id)).toEqual(['ask', 'decisions', 'counters', 'recap', 'agents', 'limits', 'activity', 'reminders', 'usage']);
     expect(resolveWidgets(undefined).map((x) => x.id)).toEqual(['ask', 'decisions', 'counters', 'recap', 'agents', 'limits', 'activity', 'reminders', 'usage']);
@@ -69,7 +68,6 @@ describe('dashboard widgets', () => {
     expect(decisionActions({ kind: 'tool_approval' }).map((a) => a.id)).toEqual(['approve', 'reject']);
     expect(gateDecisionLink({ kind: 'workflow_gate', ref: { runId: 'r', nodeId: 'gate 1' } })).toBe('/workflows/runs/r?gate=gate%201');
     expect(gateDecisionLink({ kind: 'tool_approval', ref: { runId: 'r', nodeId: 'n' } })).toBeNull();
-    // an agent's proposal to change its instructions is decided on the agent page (diff + edit)
     expect(gateDecisionLink({ kind: 'instructions_proposal', ref: { agentId: 'a', proposalId: 'p' } })).toBe('/agents/a?proposal=p');
     expect(decisionActions({ kind: 'instructions_proposal' })).toEqual([]);
     expect(actionRequest({ kind: 'workflow_gate', ref: { runId: 'r', nodeId: 'gate 1' } }, 'reject')).toEqual({ path: '/api/workflows/runs/r/approvals/gate%201', body: { decision: 'reject' } });
@@ -163,7 +161,6 @@ describe('limit decisions', () => {
     const f = { kind: 'flow_budget' as const, ref: { flowId: 'f1', pauseId: 'p1', runId: 'r1', grant: '10', limit: 'decisions' } };
     expect(decisionActions(f).map((a) => a.label)).toEqual(['Kontynuuj (+10)', 'Zakończ flow']);
     expect(decisionActions({ ...f, ref: { ...f.ref, grant: '25', limit: 'window' } }).map((a) => a.label)).toEqual(['Kontynuuj (+25%)', 'Zakończ flow']);
-    // at the 7-day maximum only "End" is left
     expect(decisionActions({ ...f, ref: { ...f.ref, grant: '0', limit: 'duration' } }).map((a) => a.id)).toEqual(['end']);
     expect(actionRequest(f, 'continue')).toEqual({ path: '/api/agents/flow-budgets/f1/decide', body: { action: 'continue' } });
     expect(actionRequest(f, 'end')).toEqual({ path: '/api/agents/flow-budgets/f1/decide', body: { action: 'end' } });

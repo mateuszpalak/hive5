@@ -5,12 +5,6 @@ import { profileMessages } from './profile.messages';
 
 const { t } = profileMessages;
 
-/**
- * Readable diff of two prose texts (agent instructions). "Words" marks changed words inline in
- * the running text; "Lines" lists changed lines. Long unchanged stretches fold into "⋯ N unchanged
- * lines" (click to show).
- */
-
 export interface DiffStats {
   added: number;
   removed: number;
@@ -18,10 +12,6 @@ export interface DiffStats {
 
 const words = (s: string) => (s.match(/\S+/g) ?? []).length;
 
-/**
- * Lines first, then words inside a changed line: a new rule reads as one green line, and only a
- * reworded line gets the word-by-word marks.
- */
 export function proseChanges(before: string, after: string): Change[] {
   const lines = diffLines(before, after);
   const out: Change[] = [];
@@ -46,7 +36,6 @@ export function proseDiffStats(before: string, after: string): DiffStats {
   return { added, removed };
 }
 
-/** unchanged text longer than this many lines is folded (keeping 2 lines of context on each side) */
 const FOLD_LINES = 6;
 const CONTEXT = 2;
 
@@ -64,7 +53,6 @@ export function foldUnchanged(changes: Change[]): Piece[] {
     const tailN = last ? 0 : CONTEXT;
     const hiddenLines = lines.length - headN - tailN;
     if (hiddenLines < 3) return { kind: 'same', text: c.value };
-    // context lines keep their line break so the text around the fold reads naturally
     const head = headN ? lines.slice(0, headN).join('\n') + '\n' : '';
     const tail = tailN ? '\n' + lines.slice(lines.length - tailN).join('\n') : '';
     const hidden = lines.slice(headN, lines.length - tailN).join('\n');
@@ -90,7 +78,6 @@ function Fold({ piece }: { piece: Extract<Piece, { kind: 'fold' }> }) {
   );
 }
 
-/** a changed stretch; its trailing line breaks stay outside the highlight */
 function Mark({ kind, text }: { kind: 'add' | 'del'; text: string }) {
   const core = text.replace(/\n+$/, '');
   const breaks = text.slice(core.length);

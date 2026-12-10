@@ -93,7 +93,6 @@ describe('NoticeIsland', () => {
     act(() => pushNotice(dm));
     expect(pill().textContent).toContain('2');
     fireEvent.click(pill());
-    // the waiting decision keeps the stage; the message queues behind it
     expect(screen.getByText('Czeka na Ciebie')).toBeTruthy();
     expect(screen.getByText('1/2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Następne powiadomienie/ }));

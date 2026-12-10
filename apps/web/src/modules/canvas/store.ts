@@ -1,10 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Id } from '@hive/contracts';
 
-/**
- * Which channel has its canvas panel open (one at a time, remembered per browser). The header
- * button and the dock read the same store, so the chat view only mounts the two components.
- */
 const KEY = 'hive.canvas.open';
 const listeners = new Set<() => void>();
 
@@ -26,9 +22,7 @@ export const canvasPanel = {
     try {
       if (channelId) localStorage.setItem(KEY, channelId);
       else localStorage.removeItem(KEY);
-    } catch {
-      /* private mode */
-    }
+    } catch {}
     for (const l of listeners) l();
   },
   toggle(channelId: Id) {

@@ -4,13 +4,6 @@ import { api, RunnerSettingsLink, ServerSandboxWarning, useServerAgents, useSess
 import { Field, Select } from '@/ui';
 import { runnerSelectMessages } from './runner-select.messages';
 
-/**
- * PLQ-635: the per-start device choices, provided to the shell and other modules as
- * `RunnerSelect` / `RunnerField` / `RunWhereField` / `useRunnerDeviceList` from '@/shell'
- * (`WebModule.provides`). `runnerLabel` and `RunnerSettingsLink` stay in the shell (no API calls).
- */
-
-/** same key as the Devices settings (shared cache of GET /api/runners/devices) */
 const devicesKey = (orgId: string) => ['runners', 'devices', orgId] as const;
 
 export function useRunnerDeviceList() {
@@ -21,21 +14,13 @@ export function useRunnerDeviceList() {
       try {
         return (await api.get<DevicesResponse>('/api/runners/devices')).devices;
       } catch {
-        return []; // runners module not installed
+        return [];
       }
     },
     staleTime: 30_000,
   });
 }
 
-/**
- * Where one run executes (D60, D65): empty = "Default: your preferred device" (Settings → Devices,
- * the only default), or one of the viewer's own devices. Only the viewer's devices are offered:
- * the viewer pays for the run and a device runs only its owner's runs (D60 c1). `my-device`
- * means the same as empty (`resolveRunRunner`) and shows as the default. The server is offered
- * only in the transitional server mode (D60 h2, PLQ-575); a stored `server` value then shows as
- * such and means "no choice" (the payer's device runs it).
- */
 export function RunnerSelect({ value, onChange, id, className, 'aria-label': ariaLabel, 'aria-describedby': describedBy, autoFocus }: RunnerSelectProps) {
   const { t } = runnerSelectMessages;
   const { user } = useSession();
@@ -48,7 +33,6 @@ export function RunnerSelect({ value, onChange, id, className, 'aria-label': ari
     <Select
       id={id}
       className={className}
-      // a <Field> label names it; the fallback is for bare selects
       aria-label={id ? ariaLabel : (ariaLabel ?? t('runner.where'))}
       aria-describedby={describedBy}
       autoFocus={autoFocus}
@@ -67,10 +51,6 @@ export function RunnerSelect({ value, onChange, id, className, 'aria-label': ari
   );
 }
 
-/**
- * D65: `RunnerSelect` with its label and the one help line ("Default: your preferred device" is set
- * in Settings → Devices) plus the server sandbox warning. For per-start choices in forms.
- */
 export function RunnerField({ label, value, onChange, autoFocus }: RunnerFieldProps) {
   const { t } = runnerSelectMessages;
   return (
@@ -92,12 +72,6 @@ export function RunnerField({ label, value, onChange, autoFocus }: RunnerFieldPr
   );
 }
 
-/**
- * PLQ-574 (D60, b2): "Where to run" of a workflow or an automation: one device of its author
- * (owner), or empty = any of the author's online devices. Only the author's own devices are
- * offered (c1); a stored device that is not the author's (e.g. after the author changed) shows as
- * such and blocks automatic starts until someone picks again.
- */
 export function RunWhereSelect({
   value,
   onChange,
@@ -131,7 +105,6 @@ export function RunWhereSelect({
   );
 }
 
-/** PLQ-574: `RunWhereSelect` with its label and the rule in one line (workflow and automation editors). */
 export function RunWhereField(props: RunWhereFieldProps) {
   const { t } = runnerSelectMessages;
   return (

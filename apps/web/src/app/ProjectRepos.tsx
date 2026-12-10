@@ -24,11 +24,6 @@ import { projectMessages } from './project.messages';
 
 type Editing = { mode: 'new' } | { mode: 'edit'; repo: ProjectRepo } | null;
 
-/**
- * PLQ-451 (D36): Settings → Projects → project → "Repositories". A project has 0..N repositories;
- * one is the primary repository (agents work in it until per-task repository choice arrives).
- * Changes are saved right away, apart from the dialog's "Save".
- */
 export function ProjectReposSection({ project }: { project: Project }) {
   const { org } = useSession();
   const { t } = projectMessages.useT();
@@ -150,7 +145,6 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
   const { t } = projectMessages.useT();
   const [draft, setDraft] = useState<RepoDraft>(() => (repo ? repoDraftOf(repo) : EMPTY_REPO_DRAFT));
   const [touched, setTouched] = useState(false);
-  // PLQ-457: the Sentry project per repository needs a server that stores it
   const sentry = useServerCapability('repo-webhooks') === true;
   const errors = repoDraftErrors(draft);
   const valid = Object.keys(errors).length === 0;
@@ -166,7 +160,6 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
   });
   const set = (k: keyof RepoDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const show = (k: keyof RepoDraft) => (touched ? errors[k] : undefined);
-  // a local server path is kept for repositories that already use one, never offered for new ones
   const kinds: ProjectRepoSourceKind[] = repo?.sourceKind === 'path' ? ['github', 'url', 'path'] : ['github', 'url'];
   const sourceHelp = t(`repos.help.${draft.sourceKind}`);
 

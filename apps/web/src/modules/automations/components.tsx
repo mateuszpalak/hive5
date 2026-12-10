@@ -46,7 +46,6 @@ export function NextRun({ iso }: { iso: string | null | undefined }) {
   );
 }
 
-/** Clickable `{{variable}}` chips: copy the token to the clipboard. */
 export function VariableChips({ variables, onInsert }: { variables: string[]; onInsert?: (token: string) => void }) {
   if (variables.length === 0) return null;
   return (
@@ -69,10 +68,6 @@ export function VariableChips({ variables, onInsert }: { variables: string[]; on
   );
 }
 
-/**
- * Select from a list when the providing module is available, otherwise a plain text input for an
- * id or `{{template}}` (e.g. while the chat module is not installed).
- */
 export function EntityPicker({
   id,
   value,
@@ -128,7 +123,6 @@ export function EntityPicker({
   );
 }
 
-/** a quiet option tile's look (D69): `bg-surface`, a faint stroke; the chosen one gets the honey stroke, never a tinted fill */
 export function optionTileClass(selected: boolean): string {
   return cn(
     'flex min-h-control-lg min-w-0 items-center gap-2 rounded-lg border bg-surface px-3 py-1.5 text-left text-sm font-medium text-fg transition-colors duration-(--motion-exit) outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted',
@@ -136,10 +130,6 @@ export function optionTileClass(selected: boolean): string {
   );
 }
 
-/**
- * A choice of one from a few options as quiet tiles (a radio group): the trigger kind, the schedule
- * type. Arrow keys move the choice like native radios; only the chosen tile is a tab stop.
- */
 export function OptionTiles<T extends string>({
   label,
   value,

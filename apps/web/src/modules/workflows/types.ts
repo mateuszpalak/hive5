@@ -1,7 +1,5 @@
 import type { Actor, GateRequirement, GateRuleSet, Id, IsoDate, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowNodeKind, WorkflowRun, WorkflowStep, WorkflowStepStatus } from '@hive/contracts';
 
-/** Client mirrors of the workflows module REST views (apps/server/src/modules/workflows). */
-
 export interface WorkflowListItem extends WorkflowDefinition {
   sourceRef: string | null;
   archivedAt: IsoDate | null;
@@ -58,8 +56,6 @@ export interface ApprovalDecisionEntry {
   at: IsoDate;
 }
 
-// ---- v3 gate rules card (PLAN §15.1 p.3a, p.12): mirrors apps/server/src/modules/workflows/gate-rules.ts
-
 export type GateRequirementKind = GateRequirement['kind'] | 'criteria';
 export interface GateCardRequirement extends Omit<GateRequirement, 'kind'> {
   kind: GateRequirementKind;
@@ -91,7 +87,6 @@ export interface AgentOpinion {
 export interface GateAccess {
   canDecide: boolean;
   canApprove: boolean;
-  /** why the viewer cannot decide / approve (Polish, shown as is) */
   reason: string | null;
 }
 
@@ -127,7 +122,6 @@ export interface Approval {
   comment: string | null;
   createdAt: IsoDate;
   decidedAt: IsoDate | null;
-  /** v3: absent on gates opened before the rules card existed */
   checklist?: ChecklistItem[];
   agentOpinions?: AgentOpinion[];
   card?: GateCard | null;
@@ -161,9 +155,7 @@ export interface RunDetail {
   approvals: Approval[];
   artifacts: Artifact[];
   workflow: { id: Id; name: string; version: number; slug: string } | null;
-  /** v3: per open gate (approval id): whether the viewer may decide, and why not */
   gateAccess?: Record<Id, GateAccess>;
-  /** PLQ-608 (D66): the viewer does not take part in the run: status only, no approvals or artifacts */
   restricted?: boolean;
 }
 
@@ -174,7 +166,6 @@ export interface CatalogAgent {
   avatar: string | null;
   role: string;
   status: string;
-  /** PLQ-539: the agent's own provider and model (what a step uses unless it overrides them) */
   provider?: string;
   model?: string;
 }
@@ -195,7 +186,6 @@ export interface CatalogAction {
   params: { type?: string; properties?: Record<string, { type?: string; description?: string }>; required?: string[] } | null;
 }
 
-/** remote A2A agent (Settings → A2A agents) usable in agent steps */
 export interface CatalogRemoteAgent {
   id: Id;
   slug: string;
@@ -207,7 +197,6 @@ export interface Catalog {
   agents: CatalogAgent[];
   members: CatalogMember[];
   actions: CatalogAction[];
-  /** absent on servers without the a2a module */
   remoteAgents?: CatalogRemoteAgent[];
 }
 

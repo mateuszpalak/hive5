@@ -13,7 +13,6 @@ const { t: tr } = tasksMessages;
 
 const ALL = 'all';
 
-/** D36: the board switcher of the Zadania header (tabs while they fit, a select beyond; hidden with one board). */
 export function BoardSwitcher({ boards, value, onChange, className }: { boards: TaskBoard[]; value: BoardView | null; onChange: (view: BoardView) => void; className?: string }) {
   const kind = boardSwitcherKind(boards.length);
   if (kind === 'none') return null;
@@ -36,7 +35,6 @@ export function BoardSwitcher({ boards, value, onChange, className }: { boards: 
 interface Draft {
   name: string;
   team: string;
-  /** PLQ-456: Linear team key or id, '' = none */
   linearTeam: string;
 }
 
@@ -44,7 +42,6 @@ export const LINEAR_TEAM_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const draftOf = (b: TaskBoard): Draft => ({ name: b.name, team: b.team ?? '', linearTeam: b.linearTeam ?? '' });
 
-/** PATCH body with only the changed text fields of a board row. */
 export function boardPatch(b: TaskBoard, d: Draft, withLinear: boolean): { name?: string; team?: string | null; linearTeam?: string | null } {
   const out: { name?: string; team?: string | null; linearTeam?: string | null } = {};
   if (d.name.trim() !== b.name) out.name = d.name.trim();
@@ -53,7 +50,6 @@ export function boardPatch(b: TaskBoard, d: Draft, withLinear: boolean): { name?
   return out;
 }
 
-/** Manage the project's boards: add (default columns or a copy), rename, team label, order, default, delete. */
 export function BoardsDialog({ open, onClose, projectId, boards, counts }: { open: boolean; onClose: () => void; projectId: Id; boards: TaskBoard[]; counts: Record<Id, number> }) {
   const { hasRole } = useSession();
   const canDelete = hasRole('admin');
@@ -62,12 +58,10 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
   const [newName, setNewName] = useState('');
   const [newTeam, setNewTeam] = useState('');
   const [newLinear, setNewLinear] = useState('');
-  // PLQ-456 (D36): a Linear team per board, when the server supports it
   const linear = useServerCapability('linear-boards') === true;
   const [copyFrom, setCopyFrom] = useState('');
   const [deleting, setDeleting] = useState<TaskBoard | null>(null);
   const [moveTo, setMoveTo] = useState('');
-  // PLQ-453 (D36): default repositories per board, when the project has several
   const repos = useTaskRepos(projectId);
 
   useEffect(() => {
@@ -128,7 +122,6 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
           </Button>
         }
       >
-        {/* D69: one grouped list, rows split by hairlines, no card per board */}
         <ul className="divide-y divide-border-faint rounded-xl bg-fill">
           {boards.map((b, i) => {
             const d = drafts[b.id] ?? draftOf(b);
@@ -213,7 +206,6 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
                           onClick={() =>
                             m.update.mutate({
                               boardId: b.id,
-                              // ids of deleted repositories are dropped, never sent back
                               patch: {
                                 defaultRepoIds: toggleRepo(
                                   b.defaultRepoIds.filter((id) => repos.some((x) => x.id === id)),

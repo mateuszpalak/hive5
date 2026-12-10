@@ -14,7 +14,6 @@ describe('DaySeparator (D70)', () => {
     expect(pill.className).toMatch(/\bborder-border\b/);
     expect(pill.className).toMatch(/\btext-xs\b/);
     expect(pill.className).toMatch(/\btext-muted\b/);
-    // never the plane's own tone again: that is what let the bubbles under it collide with the date
     expect(pill.className).not.toMatch(/\bbg-bg\b/);
   });
 

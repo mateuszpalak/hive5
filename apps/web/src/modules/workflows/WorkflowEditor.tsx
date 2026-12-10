@@ -66,7 +66,6 @@ export function WorkflowEditorPage() {
   );
 }
 
-/** Placeholder definition for an unsaved draft (nothing on the server yet). */
 function draftDetail(session: DraftSession): WorkflowDetail {
   const def = session.response.definition;
   return {
@@ -95,14 +94,9 @@ function draftView(response: WorkflowDraftResponse, gateChanges: DraftView['gate
   return { summary: response.summary, assumptions: response.assumptions, unknowns: response.unknowns, trigger: response.trigger, gateChanges };
 }
 
-/**
- * PLQ-528: `/workflows/draft`: the draft from "Describe workflow" in the editor, unsaved. Nothing
- * reaches the server until the person clicks Save (`POST /api/workflows`).
- */
 export function WorkflowDraftPage() {
   const session = useDraftSession();
   const catalog = useCatalog();
-  // the session the page opened with (a later "Describe workflow" opens a new editor)
   const [opened, setOpened] = useState(session);
   if (!opened && session) setOpened(session);
   const detail = useMemo(() => (opened ? draftDetail(opened) : null), [opened]);
@@ -154,7 +148,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<HiveFlowEdge>(initial.edges);
   const [name, setName] = useState(detail.workflow.name);
-  // a draft is unsaved from the start: Save stays on and leaving asks first
   const [savedSig, setSavedSig] = useState(() => (isDraft ? '' : graphSignature(detail.workflow.graph)));
   const [savedName, setSavedName] = useState(detail.workflow.name);
   const [issues, setIssues] = useState<GraphIssue[]>(detail.issues);
@@ -169,32 +162,24 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const [showDraft, setShowDraft] = useState(true);
   const [confirmGates, setConfirmGates] = useState(false);
   const leaving = useRef(false);
-  // the draft's latest name / description from the server (a refinement may rename it)
   const draftDef = useRef({ name: detail.workflow.name, description: detail.workflow.description });
   const flow = useReactFlow();
   const graph = useMemo(() => flowToGraph(nodes, edges), [nodes, edges]);
   const sig = graphSignature(graph);
   const dirty = sig !== savedSig || name !== savedName;
   const errors = issues.filter((i) => i.level === 'error');
-  // saved gates are the team's control points: members may not weaken them (server enforces it)
   const { hasRole, user } = useSession();
-  // the minimap: the person's choice, and only where the canvas is wide enough (not on phones, not
-  // beside the open panel at laptop widths); the fit keeps every step clear of it and the controls
   const [minimapPref, setMinimapPref] = useMinimapPreference(user.id);
   const minimapFits = useMinimapFits();
   const minimapShown = minimapPref && minimapFits;
   const fit = useFitGraph({ minimap: minimapShown, controlButtons: minimapFits ? 4 : 3 });
-  // PLQ-561 (D57): decision points and the workflow's "Decide and report" default
   const decideSupported = useServerCapability('workflow-decide-and-report') === true;
   const [showLongFlow, setShowLongFlow] = useState(false);
   const canSetLongFlow = detail.workflow.createdBy === user.id || hasRole('admin');
-  // PLQ-574 (D60, b2): "Where to run" for automatic starts (same people as the long flow default)
   const [showRunWhere, setShowRunWhere] = useState(false);
-  // a draft has no saved gates yet: the person edits their own draft freely until it is saved
   const lockedGates = useMemo(() => (isDraft ? new Set<string>() : lockedApprovalIds(detail.workflow.graph, hasRole('admin'))), [isDraft, detail.workflow.graph, hasRole]);
   const savedEdgeIds = useMemo(() => (isDraft ? new Set<string>() : new Set(detail.workflow.graph.edges.map((e) => e.id))), [isDraft, detail.workflow.graph]);
 
-  // live validation (server is the source of truth for rules), debounced
   const validateSeq = useRef(0);
   useEffect(() => {
     const seq = ++validateSeq.current;
@@ -207,7 +192,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
     return () => clearTimeout(t);
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // reflect issues + subtitles on nodes without touching the graph signature
   useEffect(() => {
     setNodes((ns) =>
       ns.map((n) => {
@@ -220,7 +204,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
     );
   }, [issues, names, setNodes]);
 
-  // locked gates (and their saved decision paths) cannot be deleted by members
   useEffect(() => {
     setNodes((ns) => ns.map((n) => (n.deletable === !lockedGates.has(n.id) ? n : { ...n, deletable: !lockedGates.has(n.id) })));
     setEdges((es) =>
@@ -231,7 +214,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
     );
   }, [lockedGates, savedEdgeIds, setNodes, setEdges]);
 
-  // warn before leaving with unsaved changes
   useEffect(() => {
     if (!dirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -241,9 +223,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
-  // a draft: leaving inside the app asks first (the browser's own prompt covers reload / close)
   const blocker = useBlocker({ shouldBlockFn: () => isDraft && !leaving.current, enableBeforeUnload: false, withResolver: true });
-  // a saved workflow with unsaved edits: leaving inside the app asks too (D63)
   const guard = useLeaveGuard(!isDraft && dirty);
 
   const saveDraft = useCallback(async () => {
@@ -260,7 +240,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
 
   const doSave = useCallback(async () => {
     if (isDraft) {
-      // removed or changed gates are shown once more before the draft becomes a workflow
       if (view?.gateChanges.length) setConfirmGates(true);
       else await saveDraft();
       return;
@@ -276,7 +255,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
     }
   }, [isDraft, view, saveDraft, save, name, graph, detail.workflow.version]);
 
-  // Ctrl/Cmd+S
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -297,7 +275,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
         if (eds.some((e) => e.source === c.source && e.target === c.target)) return eds;
         const sourceKind = kindOf(c.source);
         const siblings = eds.filter((e) => e.source === c.source);
-        // sensible defaults: 2nd edge from a gate = reject path, from a condition = "false"
         let condition: string | undefined;
         if (sourceKind === 'approval') condition = siblings.length ? 'reject' : 'approve';
         if (sourceKind === 'condition') condition = siblings.some((s) => s.data?.condition === 'true') ? 'false' : 'true';
@@ -405,7 +382,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
     void flow.setCenter(n.position.x + 120, n.position.y + 30, { zoom: 1, duration: 300 });
   };
 
-  /** A refinement replaces the draft graph; nodes that stay keep their place on the canvas. */
   const applyRefinement = (response: WorkflowDraftResponse) => {
     const next = keepNodePositions(response.definition.graph, nodes);
     const gateChanges = mergeGateChanges(view?.gateChanges ?? [], response.gateChanges, next);
@@ -416,7 +392,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
     setIssues(response.issues);
     setSelection(null);
     setView(draftView(response, gateChanges));
-    // the name follows the draft unless the person typed their own
     if (name === draftDef.current.name) setName(response.definition.name);
     draftDef.current = { name: response.definition.name, description: response.definition.description };
     if (response.gateChanges.length) toast.warning(tr('draft.gateChangesToast', { count: response.gateChanges.length }));
@@ -426,7 +401,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const selectedNode = selection?.type === 'node' ? nodes.find((n) => n.id === selection.id) : undefined;
   const selectedEdge = selection?.type === 'edge' ? edges.find((e) => e.id === selection.id) : undefined;
   const panelOpen = !!(selectedNode || selectedEdge);
-  // the selected step stays in view when the panel narrows the canvas, and never under the minimap
   useKeepInView(selectedNode?.id ?? null, minimapShown);
   const draftPanel =
     draft && view ? (
@@ -442,7 +416,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       />
     ) : null;
   const draftPanelOpen = !!draftPanel && showDraft && !panelOpen;
-  // the editor's own side panel (D61) slides in and out; while it leaves it keeps showing what it had
   const sidePanelOpen = panelOpen || draftPanelOpen;
   const sidePanel = usePresence<HTMLElement>(sidePanelOpen);
   const sidePanelLabel = selectedEdge ? tr('connection') : panelOpen ? tr('stepSettings') : tr('draft.panelTitle');
@@ -476,9 +449,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* toolbar: one compact row from ~760 px of editor width (a laptop with the sidebar open); the
-          secondary actions turn into icons with tooltips as it narrows, the workflow settings live in
-          the "…" menu, Save stays the rightmost primary (DESIGN.md "Editors that are tools") */}
       <div data-editor-toolbar className="@container shrink-0 border-b border-border-faint px-3 py-1.5 sm:px-4">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
@@ -603,7 +573,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       </div>
 
       <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
-        {/* palette */}
         <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border-faint px-3 py-2 scrollbar-thin md:w-44 md:flex-col md:gap-0.5 md:overflow-y-auto md:border-r md:border-b-0 md:p-2">
           <p className="hidden px-2 pt-1 pb-1.5 text-xs font-medium text-muted md:block">{tr('addStep')}</p>
           {PALETTE.filter((kind) => kind !== 'decision' || decideSupported).map((kind) => {
@@ -627,7 +596,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
           <p className="hidden px-2 pt-3 text-xs text-pretty text-subtle md:block">{tr('selectANodeAndThe')}</p>
         </div>
 
-        {/* canvas */}
         <div className="relative min-h-[420px] flex-1">
           <ReactFlow<HiveFlowNode, HiveFlowEdge>
             nodes={nodes}
@@ -656,8 +624,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
           </ReactFlow>
         </div>
 
-        {/* the selected step's / connection's settings: the editor's own panel docked beside the canvas
-            (a bottom sheet on phones); it belongs to the editor, not to the shell (D61) */}
         {sidePanel.mounted && (
           <SidePanelContent open={sidePanelOpen} content={panelOpen ? configPanels : draftPanel}>
             {(content) => (
@@ -775,7 +741,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   );
 }
 
-/** The side panel's content: the current one while open, the last one while it slides out. */
 function SidePanelContent({ open, content, children }: { open: boolean; content: ReactNode; children: (content: ReactNode) => ReactNode }) {
   const [kept, setKept] = useState<ReactNode>(content);
   if (open && kept !== content) setKept(content);

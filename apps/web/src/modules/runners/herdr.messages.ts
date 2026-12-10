@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the herdr integration and the live terminals (`apps/web/src/modules/runners`). */
 export const herdrMessages = defineMessages(
   'runners.herdr',
   {

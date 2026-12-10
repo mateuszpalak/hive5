@@ -6,11 +6,6 @@ import { Button, EmptyState } from '@/ui';
 import { useSession } from './session';
 import { moduleName, modulesMessages } from './modules.messages';
 
-/**
- * PLQ-639 (D86): routes of a module that is switched off in the org show "Module is off" instead
- * of the module's page. The router tags each module's top-level routes (`tagModuleRoutes`); the
- * gate around the shell's outlet looks the current matches up.
- */
 const routeModules = new WeakMap<object, string>();
 
 export function tagModuleRoutes<R extends object>(moduleId: string, routes: readonly R[]): R[] {
@@ -18,7 +13,6 @@ export function tagModuleRoutes<R extends object>(moduleId: string, routes: read
   return [...routes];
 }
 
-/** the id of the switched-off module that owns the current route, or null */
 export function useOffModuleRoute(): string | null {
   const off = useModulesOff();
   const router = useRouter();
@@ -33,7 +27,6 @@ export function useOffModuleRoute(): string | null {
   return null;
 }
 
-/** renders `children` (the outlet) unless the current route belongs to a module that is off */
 export function ModuleRouteGate({ children }: { children: ReactNode }) {
   const off = useOffModuleRoute();
   return off ? <ModuleOffPage moduleId={off} /> : <>{children}</>;

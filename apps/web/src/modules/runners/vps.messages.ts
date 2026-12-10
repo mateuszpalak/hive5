@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-534: strings of "Add server (VPS)" and Settings → Integrations → Tailscale. */
 export const vpsMessages = defineMessages(
   'runners.vps',
   {

@@ -1,10 +1,3 @@
-/*
- * W5 / D70. The person's chat look. `.chat-frame` (MessageList, the settings preview) carries
- * data-chat-layout / -text / -density / -wallpaper; MessageItem marks its parts with data-chat-*.
- * Plain (unlayered) CSS on purpose: it has to win over the Tailwind utilities on those parts.
- */
-
-/* ---- text size: message text only, never the rest of the app ------------------------------ */
 .chat-frame {
   --chat-text-size: 15px;
   --chat-line: 23px;
@@ -25,17 +18,14 @@
 .chat-frame .chat-msg-text p {
   line-height: inherit;
 }
-/* Markdown headings stay one step above the body at every size */
 .chat-frame .chat-msg-text .text-base {
   font-size: calc(var(--chat-text-size) + 1px);
 }
 
-/* the time of a grouped message of mine sits beside its bubble (bubbles only, see below) */
 .chat-frame [data-chat-part='hover-time'] {
   display: none;
 }
 
-/* ---- density ---------------------------------------------------------------------------- */
 .chat-frame[data-chat-density='compact'] {
   --chat-line-tighten: 2px;
 }
@@ -47,7 +37,6 @@
   padding-top: 0.375rem;
 }
 
-/* ---- wallpapers (tokens in styles.css) --------------------------------------------------- */
 .chat-frame[data-chat-wallpaper='honeycomb'] {
   background-color: var(--color-bg);
   background-image: linear-gradient(var(--chat-wall-veil), var(--chat-wall-veil)), var(--honeycomb);
@@ -63,35 +52,22 @@
   background-image: linear-gradient(180deg, var(--chat-wall-sky) 0%, var(--chat-wall-haze) 48%, var(--chat-wall-grass) 100%);
 }
 
-/* the swatch in the wallpaper choice: the same paint, cells scaled down (and unveiled) so a few show */
 .chat-frame.chat-wall-swatch[data-chat-wallpaper='honeycomb'] {
   background-image: var(--honeycomb);
   background-size: 15.01px 26px;
 }
 
-/*
- * Flat layout: the hover toolbar sits raised at the text's top right (MessageItem classes). When the
- * message above has ink there (tools-placement.ts), it drops inside its own text block instead, so it
- * covers only its own message, never a neighbour's name, time or text.
- */
 .chat-frame:not([data-chat-layout='bubbles']) [data-chat-part='bubble'] > [data-chat-part='tools'][data-placement='inside'] {
   top: 0;
   right: 0;
 }
 
-/* ---- bubbles (the default look, D70) ----------------------------------------------------- */
-/*
- * Neutral fills from the ink, like the hover / selected overlays: everyone else's bubble is the ink
- * at ~6 %, mine a step stronger (and lighter in the dark theme). Honey stays for mentions, links and
- * selection, never a bubble fill. No stroke, no shadow, radius 18.
- */
 .chat-frame[data-chat-layout='bubbles'] {
   --chat-bubble: color-mix(in srgb, var(--color-fg) 6%, transparent);
   --chat-bubble-mine: color-mix(in srgb, var(--color-fg) 10%, transparent);
   --chat-bubble-pad-y: 0.5rem;
   --chat-bubble-pad-x: 0.875rem;
 }
-/* on a wallpaper the bubbles are opaque paper, so the text never sits on the pattern */
 .chat-frame[data-chat-layout='bubbles']:not([data-chat-wallpaper='none']) {
   --chat-bubble: var(--color-surface);
   --chat-bubble-mine: color-mix(in srgb, var(--color-fg) 9%, var(--color-surface));
@@ -101,7 +77,6 @@
   --chat-bubble-pad-x: 0.75rem;
 }
 
-/* a bubble is the highlight; the row no longer lights up under the pointer */
 .chat-frame[data-chat-layout='bubbles'] [data-chat-row]:not([data-highlighted]):hover {
   background-color: transparent;
 }
@@ -120,11 +95,9 @@
   padding: var(--chat-bubble-pad-y) var(--chat-bubble-pad-x);
   border-radius: 1.125rem;
   background-color: var(--chat-bubble);
-  /* subtle ink would fall under 4.5:1 on the fill */
   --color-subtle: var(--color-muted);
 }
 
-/* mine: right-aligned, no avatar or name (the time stays) */
 .chat-frame[data-chat-layout='bubbles'] [data-mine] > [data-chat-part='layout'] {
   flex-direction: row-reverse;
 }
@@ -142,7 +115,6 @@
   flex: 1 1 auto;
   align-items: stretch;
 }
-/* still there for screen readers (and shown again while the name has keyboard focus) */
 .chat-frame[data-chat-layout='bubbles'] [data-mine] :is([data-chat-part='avatar'], [data-chat-part='header'] > [data-profile-trigger]:not(:focus-visible)) {
   position: absolute;
   width: 1px;
@@ -157,17 +129,10 @@
 .chat-frame[data-chat-layout='bubbles'] [data-mine][data-grouped] [data-chat-part='hover-time'] {
   display: block;
 }
-/* a message without a bubble (a choice card, files only) carries its actions at the content's top corner: the left one for mine */
 .chat-frame[data-chat-layout='bubbles'] [data-mine] [data-chat-part='content'] > [data-chat-part='tools'] {
   right: auto;
   left: -0.5rem;
 }
-/*
- * On a bubble the actions never cover the name, the time or the text (tools-placement.ts picks
- * data-placement as they are revealed): beside the bubble on the side away from the name (right of
- * others' bubbles, left of mine), else over its far top corner (else under its far bottom corner)
- * with only the bubble's padding under the toolbar's edge.
- */
 .chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools'] {
   --chat-tools-inset: 0.25rem;
   --chat-tools-overlap: 0.25rem;
@@ -204,10 +169,6 @@
   top: calc(100% - var(--chat-tools-overlap));
   bottom: auto;
 }
-/*
- * Sandwiched between wide bubbles (neither edge clear): inside its own bubble's far corner, on its own
- * padding and text only, never on a neighbour. The toolbar keeps its solid surface and border.
- */
 .chat-frame[data-chat-layout='bubbles'] [data-chat-part='bubble'] > [data-chat-part='tools']:is([data-placement='inside'], [data-placement='inside-low']) {
   right: var(--chat-tools-inset);
   left: auto;
@@ -229,7 +190,6 @@
   padding-left: 0;
 }
 
-/* system lines sit in the middle, between both sides */
 .chat-frame[data-chat-layout='bubbles'] [data-system] > div {
   justify-content: center;
   text-align: center;

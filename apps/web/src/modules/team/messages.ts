@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the Team module (`apps/web/src/modules/team`). */
 export const teamMessages = defineMessages(
   'team',
   {

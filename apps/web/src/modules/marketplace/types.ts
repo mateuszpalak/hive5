@@ -83,7 +83,6 @@ export interface OrgItemInput {
   icon: string | null;
   content: string;
   guideline?: { appliesTo: string[] };
-  /** channel-template: the spec (the starting canvas is `content`, CANVAS.md) */
   channelTemplate?: {
     type: 'incident' | 'feature' | 'sprint' | 'project' | 'custom';
     visibility: 'public' | 'private';
@@ -97,5 +96,3 @@ export interface OrgItemInput {
     canvasTitle: string;
   };
 }
-
-// Events added by the marketplace server module (apps/server/src/modules/marketplace/types.ts).

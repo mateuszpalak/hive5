@@ -5,7 +5,6 @@ import { batchingText, TypingLine } from './components/TypingLine';
 import { agentBatching, batchingKey, setAgentBatching } from './store';
 import type { NameLookup } from './format';
 
-/** Idea F4: one turn for a burst of messages, a message written mid-turn steered into it. */
 const lookup = { userName: (id: string) => (id === 'u1' ? 'Ala' : 'Bob'), agentName: () => 'Pomocnik' } as unknown as NameLookup;
 
 describe('steer marker', () => {
@@ -49,7 +48,6 @@ describe('„… czeka na resztę…”', () => {
     expect(agentBatching.get().get(batchingKey('c', null, null))).toBeUndefined();
     setAgentBatching({ ...base, until: null });
     expect(agentBatching.get().get(key)).toBeUndefined();
-    // a missed clear event: gone shortly after `until`
     setAgentBatching({ ...base, until: new Date(Date.now() + 2000).toISOString() });
     vi.advanceTimersByTime(6000);
     expect(agentBatching.get().get(key)).toBeUndefined();

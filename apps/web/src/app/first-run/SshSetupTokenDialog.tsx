@@ -14,17 +14,9 @@ function toProblem(err: unknown): SshProblem {
 function problemText(p: SshProblem): string {
   if (p.code === 'hostKeyMismatch' && !p.message) return t('ssh.keyChangedAfterTrust');
   if (p.code === 'sudoPasswordRequired') return t('ssh.sudoPassword');
-  // a login check reports a code and ssh's detail; a rejected call already has a translated message
   return p.raw && p.code ? commandErrorMessage({ kind: 'Vps', code: p.code, message: p.message }) : p.message;
 }
 
-/**
- * PLQ-585 (part of PLQ-581, D64): "Read the setup token over SSH" for the first-admin form after
- * "Connect to a server" (desktop only). The person confirms the host key fingerprint (as in "Add
- * server (VPS)"), the app logs in with an SSH key and runs the fixed `server.sh
- * --print-setup-token`; the token goes to `onToken` and from there straight into the form. It is
- * never rendered, copied or logged here.
- */
 export function SshSetupTokenDialog({ onToken, onAlreadySetUp, onClose }: { onToken: (token: string, host: string) => void; onAlreadySetUp: () => void; onClose: () => void }) {
   const { t, rich } = firstRunMessages.useT();
   const [state, dispatch] = useReducer(sshTokenReducer, { kind: 'form' });
@@ -82,7 +74,6 @@ export function SshSetupTokenDialog({ onToken, onAlreadySetUp, onClose }: { onTo
     return () => {
       live = false;
     };
-    // the callbacks are read once, when reading starts
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 

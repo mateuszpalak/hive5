@@ -7,11 +7,6 @@ import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
 
-/**
- * Rules card of a gate (PLAN §15.1 p.12): every requirement with its state and where the rule
- * comes from (organizacja / projekt / workflow). The gate stays blocked until all are green.
- * Criteria items can be ticked in place by people who decide on the gate.
- */
 export function GateRulesCard({
   card,
   status,
@@ -96,7 +91,6 @@ function RequirementRow({ req, compact, checkbox }: { req: GateCardRequirement; 
   );
 }
 
-/** Agent decisions on a gate: shown, never counted (PLAN §15.1 p.3a). */
 export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion[]; memberName: (id: string) => string }) {
   if (!opinions.length) return null;
   return (

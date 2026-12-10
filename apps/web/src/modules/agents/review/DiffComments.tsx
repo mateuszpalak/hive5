@@ -11,22 +11,11 @@ import { reviewMessages } from './messages';
 
 const { t, rich } = reviewMessages;
 
-/**
- * PLQ-431: line comments in a diff and the composer that sends them.
- *
- * Select lines (click, Shift+click, drag over the line numbers, ↑/↓ with Shift), write a comment,
- * "Send to the agent": the comment becomes a token (a chip) in the composer: the agent composer on
- * the run page or, for a chat turn, the chat composer of that conversation. The composer sends all
- * its tokens together with the person's text as one message.
- */
-
 const lineLabel = (r: Pick<DiffLineRange, 'start' | 'end'>) => (r.start === r.end ? t('lineOne', { line: r.start }) : t('lineRange', { start: r.start, end: r.end }));
 const baseName = (path: string) => path.split('/').at(-1) ?? path;
-/** the chip: `pay.ts:10–12` */
 export const chipLabel = (c: Pick<DiffComment, 'path' | 'start' | 'end'>) => commentLocation({ ...c, path: baseName(c.path) });
 export const commentDomId = (id: Id) => `diff-comment-${id}`;
 
-/** The chat composer token of a comment (its text is what the agent reads). */
 export function chatToken(c: DiffComment, onRemove?: () => void): ComposerToken {
   return {
     id: `diff-comment:${c.id}`,
@@ -42,20 +31,15 @@ export interface CommentableDiffProps {
   files: readonly ResultFileDiff[];
   mode: DiffMode;
   scope: CommentScope;
-  /** the review version the diff shows (comments on a version); absent for the live worktree */
   version?: number;
-  /** comments written on what this diff shows */
   comments: readonly DiffComment[];
-  /** null: comments can be written; else why not (shown instead of the line buttons) */
   readOnly: string | null;
-  /** a draft was made: put its token into the composer */
   onDrafted: (comment: DiffComment) => void;
   className?: string;
 }
 
 export function CommentableDiff({ files, mode, scope, version, comments, readOnly, onDrafted, className }: CommentableDiffProps) {
   const [selection, setSelection] = useState<DiffLineRange | null>(null);
-  // a pointer pick moves to the comment box; a keyboard pick stays on the line numbers (Tab goes to the box)
   const [focusBox, setFocusBox] = useState(true);
   const shown = lineKeys(files);
   const anchored = new Map<string, DiffComment[]>();
@@ -120,7 +104,6 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
   );
 }
 
-/** every `path side line` the diff shows (where a comment can be placed) */
 function lineKeys(files: readonly ResultFileDiff[]): Set<string> {
   const keys = new Set<string>();
   for (const f of files)
@@ -276,7 +259,6 @@ export function CommentCard({ comment: c, scope, showVersion = false }: { commen
   );
 }
 
-/** Comments written on earlier versions, carried to the one on screen (outdated when their lines changed). */
 export function EarlierComments({ comments, scope }: { comments: readonly DiffComment[]; scope: CommentScope }) {
   if (!comments.length) return null;
   return (
@@ -294,26 +276,20 @@ export function EarlierComments({ comments, scope }: { comments: readonly DiffCo
 }
 
 export interface AgentComposerProps {
-  /** my drafts: the composer's tokens */
   drafts: readonly DiffComment[];
   scope: CommentScope;
   label: string;
   placeholder: string;
-  /** under the composer: where the message goes and who pays */
   hint: ReactNode;
-  /** why sending is not possible now (the tokens stay) */
   blocked?: string | null;
   sendLabel: string;
   sending: boolean;
-  /** `text` may be empty when there are tokens */
   onSend: (text: string, commentIds: Id[]) => Promise<unknown>;
-  /** start with the text area open (the "Revise" button) */
   autoFocus?: boolean;
   onCancel?: () => void;
   className?: string;
 }
 
-/** The agent composer: chips of the comment tokens, the person's text, one send. */
 export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked, sendLabel, sending, onSend, autoFocus, onCancel, className }: AgentComposerProps) {
   const [text, setText] = useState('');
   const remove = useDeleteComment(scope);
@@ -331,9 +307,7 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
         drafts.map((d) => d.id),
       );
       setText('');
-    } catch {
-      /* the caller reported it; the text and the tokens stay */
-    }
+    } catch {}
   };
   return (
     <form
@@ -403,12 +377,10 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
   );
 }
 
-/** "1 comment is waiting" / "3 comments are waiting" (Polish: "1 komentarz czeka", "3 komentarze czekają") */
 export function waitingLabel(n: number): string {
   return t('comments.waiting', { count: n });
 }
 
-/** For a chat turn: the drafts go to the chat composer of its conversation as tokens. */
 export function ChatComposerBridge({ drafts, target, onOpen }: { drafts: readonly DiffComment[]; target: ComposerTarget; onOpen: () => void }) {
   const move = () => {
     composerTokens.add(
@@ -433,7 +405,6 @@ export function ChatComposerBridge({ drafts, target, onOpen }: { drafts: readonl
   );
 }
 
-/** The files of a diff with +/− and anchors (the list beside the diff). */
 export function DiffFileList({ files, note, truncated }: { files: readonly ResultFileDiff[]; note: string; truncated: boolean }) {
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);

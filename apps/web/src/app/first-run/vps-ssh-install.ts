@@ -1,26 +1,9 @@
 import type { VpsInstallEvent, VpsInstallStep, VpsProbe } from '@/platform';
 import type { SshProblem } from './ssh-setup-token';
 
-/**
- * PLQ-588 (part of PLQ-581, D64): the state machine of "Set up on your own server (VPS)" over SSH
- * in the desktop app's first run. Pure, so the flow is tested without the UI:
- *
- *   form → probing → confirmKey (the person picks the fingerprint they compared; never automatic)
- *        → trusting → probing (login check) → installing (`server.sh` over SSH, live progress)
- *        → reading (the setup token over SSH, PLQ-585; never shown) → waiting (until the new
- *        server answers at its address from this computer) → the app connects to it
- *
- * A host whose key this app or `~/.ssh/known_hosts` already trusts skips the confirmation. Any
- * failure goes to `problem`, whose way out is the one command in a terminal (D64 e1: no sudo
- * passwords) or another try.
- */
-
 export interface VpsSshPlan {
-  /** `[user@]host[:port]` */
   host: string;
-  /** the server's own https address; null: publish it on the tailnet (`tailscale serve`) */
   publicUrl: string | null;
-  /** `server.sh --install-docker`, only when ticked (D64 d1) */
   installDocker: boolean;
 }
 
@@ -31,7 +14,6 @@ export type VpsSshState =
   | { kind: 'trusting'; plan: VpsSshPlan; probe: VpsProbe; fingerprint: string }
   | { kind: 'installing'; plan: VpsSshPlan; installId: string; step: VpsInstallStep | null; lines: string[]; cancelling: boolean }
   | { kind: 'reading'; plan: VpsSshPlan; serverUrl: string }
-  /** `token`: the setup token read over SSH (memory only, for the admin form); null: none to read */
   | { kind: 'waiting'; plan: VpsSshPlan; serverUrl: string; token: string | null; attempt: number }
   | { kind: 'problem'; plan: VpsSshPlan; problem: SshProblem };
 
@@ -48,7 +30,6 @@ export type VpsSshEvent =
   | { type: 'cancel' }
   | { type: 'back' };
 
-/** lines of installer output kept for the log view */
 const MAX_LINES = 200;
 
 export function vpsSshReducer(state: VpsSshState, event: VpsSshEvent): VpsSshState {
@@ -60,7 +41,6 @@ export function vpsSshReducer(state: VpsSshState, event: VpsSshEvent): VpsSshSta
       const { probe } = event;
       const { plan } = state;
       if (!probe.trusted && !probe.trustedByUserFile) {
-        // after trusting a key the host must offer it: anything else is a changed key
         return state.afterTrust ? { kind: 'problem', plan, problem: { code: 'hostKeyMismatch', message: '', raw: true } } : { kind: 'confirmKey', plan, probe };
       }
       if (probe.login.state === 'ok') return { kind: 'installing', plan, installId: event.installId, step: null, lines: [], cancelling: false };
@@ -75,7 +55,6 @@ export function vpsSshReducer(state: VpsSshState, event: VpsSshEvent): VpsSshSta
     case 'installEvent': {
       if (state.kind !== 'installing' || event.event.installId !== state.installId) return state;
       if (event.event.type === 'step') return { ...state, step: event.event.step };
-      // the installer's own status lines (`hive5-desktop: url:...`) are not output for people
       if (event.event.text.startsWith('hive5-desktop: ')) return state;
       return { ...state, lines: [...state.lines, event.event.text].slice(-MAX_LINES) };
     }
@@ -89,7 +68,6 @@ export function vpsSshReducer(state: VpsSshState, event: VpsSshEvent): VpsSshSta
       return state.kind === 'form' ? state : { kind: 'problem', plan: state.plan, problem: event.problem };
     case 'cancel':
       if (state.kind === 'installing') return { ...state, cancelling: true };
-      // the server is installed: running the install again is safe and comes back here
       if (state.kind === 'waiting') return { kind: 'form' };
       return state;
     case 'back':
@@ -97,20 +75,16 @@ export function vpsSshReducer(state: VpsSshState, event: VpsSshEvent): VpsSshSta
   }
 }
 
-/** a step is running: going back would leave it running */
 export function vpsSshBusy(state: VpsSshState): boolean {
   return state.kind === 'probing' || state.kind === 'trusting' || state.kind === 'installing' || state.kind === 'reading';
 }
 
-/** the steps of a server install (`download` and `runner` belong to a runner install) */
 export type ServerInstallStep = Exclude<VpsInstallStep, 'download' | 'runner'>;
 
-/** the steps shown while installing (Tailscale and publishing only for a tailnet address) */
 export function serverInstallSteps(tailnet: boolean): ServerInstallStep[] {
   return tailnet ? ['connect', 'check', 'tailscale', 'server', 'publish', 'done'] : ['connect', 'check', 'server', 'done'];
 }
 
-/** done / current / pending of one step, given the step the installer reported last */
 export function serverStepState(steps: readonly VpsInstallStep[], step: VpsInstallStep, current: VpsInstallStep | null): 'done' | 'current' | 'pending' {
   if (current === null) return 'pending';
   if (current === 'done') return 'done';
@@ -119,7 +93,6 @@ export function serverStepState(steps: readonly VpsInstallStep[], step: VpsInsta
   return i < c ? 'done' : i === c ? 'current' : 'pending';
 }
 
-/** `https://host[:port]` without a path, as the desktop accepts for the server's own address */
 export function normalizePublicUrl(raw: string): string | null {
   const value = raw.trim();
   let url: URL;
