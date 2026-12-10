@@ -108,6 +108,9 @@ describe('section sub-items', () => {
     expect(at('/import/claude-code')).toBe('/chat');
     expect(at('/people/u1')).toBe('/chat');
     expect(at('/home')).toBeNull();
+    // PLQ-630 (D80): herdr / Orca / Rex sessions open from the Agents sidebar and stay in Agents (not the Dashboard)
+    for (const path of ['/herdr/d1/herdr%3Adefault%3Aw1-p2', '/orca/d1/orca%3Alocal%3Ah1', '/rex/d1/rex%3Alocal%3Ab1', '/agents/runs/r1']) expect(at(path), path).toBe('/agents');
+    expect(sectionBlocks(at('/herdr/d1/s1')).map((b) => b.id)).toEqual(['agents.sessions']);
     expect(withSectionRoutes([item('/dashboard'), item('/chat')], [{ path: '/team', nav: '/dashboard' }]).map((i) => i.match ?? [])).toEqual([['/team'], []]);
   });
 

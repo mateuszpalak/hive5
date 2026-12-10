@@ -56,10 +56,10 @@ export function HerdrLivePage() {
         description={[session?.agent, session?.cwd, device?.deviceName].filter(Boolean).join(' · ') || undefined}
         actions={
           <Link
-            to="/dashboard"
+            to="/agents"
             className="inline-flex h-control-md items-center gap-1.5 rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <ArrowLeft className="size-4" aria-hidden /> {t('dashboard')}
+            <ArrowLeft className="size-4" aria-hidden /> {t('backToAgents')}
           </Link>
         }
       />

@@ -57,8 +57,8 @@ export function RexSessionPage() {
         title={session ? (session.title ?? session.agent ?? t('session')) : t('session')}
         description={[session?.agent, session?.cwd, device?.deviceName].filter(Boolean).join(' · ') || undefined}
         actions={
-          <Link to="/dashboard" className={backLink}>
-            <ArrowLeft className="size-4" aria-hidden /> {t('dashboard')}
+          <Link to="/agents" className={backLink}>
+            <ArrowLeft className="size-4" aria-hidden /> {t('backToAgents')}
           </Link>
         }
       />
