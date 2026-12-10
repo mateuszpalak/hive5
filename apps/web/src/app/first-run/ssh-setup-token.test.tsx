@@ -6,8 +6,6 @@ import { platform, PlatformCommandError, type VpsProbe } from '@/platform';
 import { LoginPage } from '../LoginPage';
 import { sshHostFromServerUrl, sshTokenBusy, sshTokenReducer, type SshTokenState } from './ssh-setup-token';
 
-/** PLQ-585: the first-admin form reads the setup token over SSH (fake platform.vps and fetch). */
-
 const TOKEN = 'hive_setup_0123456789abcdef0123456789abcdef';
 const SERVER = 'https://hive.example.ts.net:10000';
 const FP = `SHA256:${'A'.repeat(43)}`;
@@ -115,7 +113,6 @@ describe('first-admin form: the setup token over SSH (PLQ-585)', () => {
     fireEvent.change(host, { target: { value: 'admin@hive.example.ts.net' } });
     fireEvent.click(screen.getByRole('button', { name: 'Połącz' }));
 
-    // never trusted automatically: the person picks the fingerprint they compared
     const keys = await screen.findAllByRole('button', { name: 'Zaufaj temu kluczowi' });
     expect(screen.getByText(FP)).toBeTruthy();
     fireEvent.click(keys[0]!);
@@ -123,7 +120,6 @@ describe('first-admin form: the setup token over SSH (PLQ-585)', () => {
     expect(trust).toHaveBeenCalledWith('admin@hive.example.ts.net', FP);
     expect(probes).toHaveBeenCalledTimes(2);
     expect(read).toHaveBeenCalledWith('admin@hive.example.ts.net', null);
-    // the token is in no input, text or attribute
     expect(document.body.innerHTML).not.toContain(TOKEN);
     expect(screen.queryByDisplayValue(TOKEN)).toBeNull();
 
@@ -133,7 +129,6 @@ describe('first-admin form: the setup token over SSH (PLQ-585)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toMatchObject({ token: TOKEN, email: 'ada@example.com' });
-    // PLQ-591: the host card after setup is prefilled with the SSH host the token came from
     await waitFor(() => expect(sessionStorage.getItem('hive5.offerHostRunner')).toBe('admin@hive.example.ts.net'));
   });
 

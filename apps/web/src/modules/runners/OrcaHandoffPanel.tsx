@@ -13,12 +13,10 @@ const handoffKeys = {
   options: (deviceId: Id) => ['runners', 'orca-options', deviceId] as const,
 };
 
-/** the task's handoffs, the caller's devices and the dialog's draft; polled while one is open */
 export function useOrcaHandoffs(taskId: Id, enabled: boolean) {
   const { org } = useSession();
   const qc = useQueryClient();
   const queryKey = handoffKeys.task(org.id, taskId);
-  // the result lands as a comment on the task: refresh the handoff's chip with it
   useWsEvent('task.comment.created', (p) => {
     if (p.taskId === taskId) void qc.invalidateQueries({ queryKey });
   });
@@ -31,7 +29,6 @@ export function useOrcaHandoffs(taskId: Id, enabled: boolean) {
   });
 }
 
-/** the chip of a handoff: amber only when the agent waits for the person in Orca (D15) */
 export function handoffChip(h: Pick<OrcaHandoff, 'status' | 'agentState'>): { tone: BadgeTone; label: string } {
   switch (h.status) {
     case 'returned':
@@ -45,22 +42,12 @@ export function handoffChip(h: Pick<OrcaHandoff, 'status' | 'agentState'>): { to
   }
 }
 
-/**
- * The Orca repository to preselect: the one whose remote is the task's GitHub repository
- * (`github.com/<owner>/<name>`), else Orca's only repository; otherwise none, so the person picks
- * it (a worktree is never created in a repository nobody chose).
- */
 export function preferredRepo(repos: OrcaHandoffOptions['repos'], githubRepo: string | null): string {
   const want = githubRepo ? `github.com/${githubRepo}`.toLowerCase() : null;
   const match = want ? repos.find((r) => r.remote?.toLowerCase() === want) : undefined;
   return match?.id ?? (repos.length === 1 ? repos[0]!.id : '');
 }
 
-/**
- * Task page slot (`task.panel`, PLQ-546, D54): "Open in Orca". Only with the experimental `orca`
- * feature on and a server that knows the handoff. A person hands the task to an Orca agent on their
- * own computer, outside Hive5 billing; the agent's answer comes back as a comment on the task.
- */
 export function OrcaHandoffPanel({ taskId }: TaskSlotProps) {
   const featureOn = useFeature(PREVIEW_FEATURE_IDS.orca);
   const serverSupports = useServerCapability('orca-handoff') === true;
@@ -138,7 +125,6 @@ function OrcaHandoffDialog({ taskId, devices, draft, onClose }: { taskId: Id; de
   });
   const repos = useMemo(() => options.data?.repos ?? [], [options.data]);
   const agents = useMemo(() => options.data?.agents ?? [], [options.data]);
-  // preselect once the device answered (and again for another device)
   useEffect(() => {
     setRepoId(preferredRepo(repos, draft.githubRepo));
     setAgent((agents.find((a) => a.default) ?? agents[0])?.id ?? '');

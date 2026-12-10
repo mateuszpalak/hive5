@@ -44,7 +44,6 @@ describe('DecisionTokensCard (PLQ-432 × PLQ-421)', () => {
     expect(decisionTokens).not.toHaveBeenCalled();
   });
 
-  // D69: a flat section with a grouped list, an empty state with one button, the form in a dialog (D63)
   it('shows an empty state whose one button opens the create dialog', async () => {
     serverContract.announce({ contractRevision: 1, capabilities: ['decisions'] });
     const { container } = wrap();
@@ -69,7 +68,6 @@ describe('DecisionTokensCard (PLQ-432 × PLQ-421)', () => {
     expect(screen.getByText('deploys')).toBeTruthy();
     expect(screen.getByText('dowolny kanał')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Unieważnij token CI' })).toBeTruthy();
-    // with tokens, the create button moves to the section's heading
     expect(screen.getAllByRole('button', { name: 'Utwórz token' })).toHaveLength(1);
   });
 });

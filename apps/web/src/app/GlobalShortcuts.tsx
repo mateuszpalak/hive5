@@ -14,12 +14,6 @@ import { shellMessages } from './messages';
 
 const IS_MAC = detectMac();
 
-/**
- * Global keyboard shortcuts of the shell (PLAN §15.1 p.1):
- * ⌘K palette · ⇧⌘K new message · ⌘J next item waiting for me (cycling) · ⌘\ expand / collapse the
- * sidebar · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl. PLQ-635: the chat module handles its own
- * shortcuts (Alt+↑/↓ previous / next unread conversation, Esc marks the open conversation as read).
- */
 export function GlobalShortcuts() {
   const { org, user } = useSession();
   const qc = useQueryClient();
@@ -27,7 +21,6 @@ export function GlobalShortcuts() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigateTo = useNavigateTo();
 
-  // the handler reads the latest values without re-binding on every render
   const state = useRef({ pathname, navigateTo, userId: user.id, orgId: org.id, qc });
   state.current = { pathname, navigateTo, userId: user.id, orgId: org.id, qc };
 
@@ -81,7 +74,6 @@ export function GlobalShortcuts() {
   return <ShortcutsHelpHost />;
 }
 
-/** Remember entity pages (channels, tasks, documents …) as recent places for the palette. */
 export function RecentsTracker() {
   const { org } = useSession();
   const pathname = useRouterState({ select: (s) => s.location.pathname });

@@ -2,11 +2,6 @@ import type { VpsProbe } from '@/platform';
 import { Badge, Button } from '@/ui';
 import { firstRunMessages } from './messages';
 
-/**
- * The host key choice of the first-run SSH flows (PLQ-585 reading the setup token, PLQ-588
- * installing the server): the fingerprints the host offers; the person compares them with the
- * server and picks the matching one. Never trusted automatically.
- */
 export function SshHostKeyChoice({ probe, onTrust }: { probe: VpsProbe; onTrust: (fingerprint: string) => void }) {
   const { t, rich } = firstRunMessages.useT();
   return (

@@ -22,11 +22,6 @@ const messages = defineMessages(
   },
 );
 
-/**
- * D76: the onboarding's "Connect your Claude account" step (slot `onboarding.ai`): the same provider
- * section as Settings → AI accounts (the login on this person's devices under D60, or the server
- * login), with Claude first. An admin installs Claude here when the org has not yet.
- */
 export function OnboardingAiStep({ formId, onStatus, next }: OnboardingStepSlotProps) {
   const { t } = messages.useT();
   const { hasRole } = useSession();

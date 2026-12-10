@@ -13,18 +13,10 @@ import { NavTip } from './NavTip';
 import { shellMessages } from './messages';
 import { orgMenuItems } from './org-menu';
 
-/**
- * The account menu at the bottom of the desktop sidebar: my profile (PLQ-467), the organization
- * (PLQ-632: its name, or the switcher when I belong to more than one), "First steps" (U7), theme and
- * sign out. Settings sit right above it in the sidebar; the Claude limits live in the
- * status bar only. Collapsed sidebar: the avatar alone, with the name as a tooltip.
- */
 export function UserMenu({ collapsed }: { collapsed: boolean }) {
   const { user, org, orgs, setOrg, settings, updateSettings } = useSession();
   const presence = usePresence(user.id);
   const [theme, setTheme] = useTheme();
-  // PLQ-598: save like Settings -> Appearance and the command palette, so the choice survives a reload
-  // (useSyncedTheme would otherwise put the saved server value back) and follows me to other devices
   const chooseTheme = (next: ThemePreference) => {
     setTheme(next);
     void updateSettings({ theme: next });
@@ -36,7 +28,6 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
     <Menu
       items={[
         {
-          // PLQ-467: the header is the way to my own profile (the page others see, with "Edit profile")
           label: (
             <span className="block min-w-0">
               <span className="block max-w-56 truncate font-medium">{user.name}</span>
@@ -48,11 +39,9 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
           onSelect: () => void navigate({ to: '/people/$userId', params: { userId: user.id } } as never),
         },
         { type: 'separator' },
-        // PLQ-632: the organization lives in the account menu too (the top bar has the same picker)
         ...orgMenuItems(orgs, org, setOrg),
         { type: 'separator' },
         {
-          // U7: brings back the onboarding bar on the Dashboard (hidden, finished or for an older account)
           label: t('account.firstSteps'),
           icon: <ListChecks />,
           onSelect: () => {

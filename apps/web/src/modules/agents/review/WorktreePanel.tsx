@@ -12,13 +12,6 @@ import { reviewMessages } from './messages';
 
 const { t } = reviewMessages;
 
-/**
- * PLQ-431: "File changes" on the run page: the live, uncommitted changes of the run's
- * worktree (against the base of its review, or the start of the turn), refreshed while the agent
- * works, with the same line comments as the review. The composer steers the run in progress
- * (when it takes steers) or sends the next turn; a chat turn's comments go to the chat composer.
- */
-
 const ACTIVE: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
 
 const baseNote = (base: 'review' | 'turn' | 'head') => t(`wt.base.${base}`);
@@ -32,7 +25,6 @@ export interface WorktreeRun {
   context: AgentRunContext;
 }
 
-/** the conversation a chat turn answered (its line comments go to that chat composer) */
 export function chatTargetOf(context: AgentRunContext): ComposerTarget | null {
   const channelId = context['channelId'];
   if (typeof context['chatMessageId'] !== 'string' || typeof channelId !== 'string') return null;
@@ -41,7 +33,6 @@ export function chatTargetOf(context: AgentRunContext): ComposerTarget | null {
   return { channelId, threadId, conversationId };
 }
 
-/** device and hive5-core runs take corrections while they work (SDK runs are turn based) */
 export const runTakesSteers = (run: Pick<WorktreeRun, 'runner' | 'runtime'>) => run.runner.startsWith('device:') || run.runtime === 'core';
 
 export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode: DiffMode; className?: string }) {
@@ -58,7 +49,6 @@ export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode
   const all = comments.data ?? [];
   const drafts = all.filter((c) => c.state === 'draft' && c.author.id === user.id);
   const data = worktree.data;
-  // the turn ended: one last look at the files and at the comments' state
   const wasActive = useRef(active);
   useEffect(() => {
     if (wasActive.current && !active) {

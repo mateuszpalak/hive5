@@ -125,7 +125,7 @@ describe('Network access of an agent (PLQ-562)', () => {
     expect(serverNetworkGap(own, 'server', sdk)).toBe('refused');
     expect(serverNetworkGap({ restricted: true, restrictedBy: 'org' }, 'server', sdk)).toBe('refused');
     expect(serverNetworkGap(def, 'server', core)).toBe('bypass');
-    expect(serverNetworkGap(def, 'server', { server: 'core' })).toBe('bypass'); // server before PLQ-556
+    expect(serverNetworkGap(def, 'server', { server: 'core' })).toBe('bypass');
     expect(serverNetworkGap(def, 'server', { server: 'core', sandbox: 'bwrap' })).toBeNull();
     expect(serverNetworkGap(def, 'server', { server: 'unavailable' })).toBeNull();
     expect(serverNetworkGap(def, 'my-device', sdk)).toBeNull();
@@ -139,29 +139,24 @@ describe('Network access of an agent (PLQ-562)', () => {
     let runtime: unknown = { server: 'sdk', sandbox: 'none' };
     get.mockImplementation(async (url: string) => (url === '/api/agents/runtime' ? runtime : settings));
     const agent = { provider: 'claude', network: { mode: 'allowlist' as const, extraDomains: [] } };
-    // the org never saved its settings: the default restriction, which the built-in runtime skips
     wrap(<AgentNetworkSummary agent={agent} target="server" />);
     expect(await screen.findByText('Not enforced on the server')).toBeTruthy();
     expect(screen.getByText(/they get full network access/)).toBeTruthy();
     cleanup();
-    // a saved (explicit) restriction: server runs do not start
     settings.updatedAt = '2026-12-01T00:00:00.000Z';
     wrap(<AgentNetworkSummary agent={agent} target="server" />);
     expect(await screen.findByText('Server runs blocked')).toBeTruthy();
     cleanup();
-    // Hive5 Core without a sandbox: only the proxy variables
     runtime = { server: 'core', sandbox: 'none' };
     wrap(<AgentNetworkSummary agent={agent} target="server" />);
     expect(await screen.findByText(/which it can go around/)).toBeTruthy();
     cleanup();
-    // a device run: no note and no runtime request
     get.mockClear();
     wrap(<AgentNetworkSummary agent={agent} target="my-device" />);
     expect(await screen.findByText('Allowlist')).toBeTruthy();
     expect(screen.queryByTestId('agent-network-server')).toBeNull();
     expect(get).not.toHaveBeenCalledWith('/api/agents/runtime');
     cleanup();
-    // Hive5 Core with bubblewrap enforces it
     runtime = { server: 'core', sandbox: 'bwrap' };
     wrap(<AgentNetworkSummary agent={agent} target="server" />);
     expect(await screen.findByText('Allowlist')).toBeTruthy();
@@ -180,7 +175,6 @@ describe('Network access of an agent (PLQ-562)', () => {
     expect(screen.getByText('Allowlist')).toBeTruthy();
     expect(screen.getByTestId('run-network-forced').textContent).toMatch(/automatic starts always run with the network restricted/);
     unmount();
-    // a record from before PLQ-577 (no `forced`, "Full access" although the proxy was on): known from the run's start mode
     wrap(<RunNetworkNote network={{ requested: 'full', access: 'full', restricted: true, entries: 12, downgraded: null }} unattended />);
     expect(screen.queryByText('Full access')).toBeNull();
     expect(screen.getByText('Allowlist')).toBeTruthy();

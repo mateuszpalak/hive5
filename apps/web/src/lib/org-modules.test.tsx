@@ -60,7 +60,7 @@ describe('switched-off modules on the client (PLQ-639, D86)', () => {
       }),
     );
     expect(result.current).toBe(false);
-    expect(isModuleOn('canvas')).toBe(true); // off only in o2
+    expect(isModuleOn('canvas')).toBe(true);
     expect(orgModules.offIn('o2').has('canvas')).toBe(true);
 
     act(() =>
@@ -97,7 +97,7 @@ describe('switched-off modules on the client (PLQ-639, D86)', () => {
     expect(localStorage.getItem('hive.modulesOff.o1')).toBe('["canvas"]');
     localStorage.setItem('hive.modulesOff.o9', JSON.stringify(['team']));
     expect(orgModules.offIn('o9').has('team')).toBe(true);
-    orgModules.setOff('o9', []); // the hello wins
+    orgModules.setOff('o9', []);
     expect(orgModules.offIn('o9').size).toBe(0);
     expect(localStorage.getItem('hive.modulesOff.o9')).toBeNull();
   });

@@ -43,7 +43,6 @@ import { CHAT_COLUMN } from './appearance/appearance';
 
 const { t, rich } = chatViewMessages;
 
-/** /chat: open the last visited (or default) conversation. */
 export function ChatIndexPage() {
   const { org } = useSession();
   const { data, isLoading, isError } = useChannels();
@@ -59,7 +58,6 @@ type ChatSearch = { c?: string; thread?: string; message?: string };
 
 const IS_MAC = detectMac();
 
-/** don't pop the on-screen keyboard on phones when a conversation opens */
 const isWide = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
 
 export function ChannelPage() {
@@ -74,7 +72,6 @@ function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me
   if (channel.kind === 'private') return <Lock className={icon} />;
   const peer = dmPeer(channel, me);
   if (!peer) {
-    // PLQ-628: a group DM shows its members' faces, overlapping (the header pill, the tab bar, the intro)
     const group = groupMembers(channel, me, data);
     if (group.length) return <AvatarStack members={group} size={size === 'xl' ? 'md' : size} />;
     return <Users className={icon} />;
@@ -97,9 +94,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const channel = listed ?? details.data?.channel;
   const directory = useDirectory().data;
   const lookup = useLookup();
-  // PLQ-407: tabs of a private conversation (`?c=`; none = the main tab "Main")
   const conversationId = search.c ?? null;
-  // PLQ-421: a server without `dm-tabs` has no conversations endpoint: no tab bar (the update banner says why)
   const dmTabs = useServerCapability('dm-tabs') !== false;
   const tabsEnabled = Boolean(dmTabs && channel && isDirect(channel) && channel.isMember);
   const tabs = useConversations(channelId, tabsEnabled);
@@ -109,9 +104,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const typing = useTyping(channelId);
   const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
-  // a channel's options (PLQ-464): a dialog from the header's name and "…" menu (D61); DMs have none (D75)
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // D75: the members, from the header's Members button (channels, group DMs)
   const [membersOpen, setMembersOpen] = useState(false);
   const [leavingDm, setLeavingDm] = useState(false);
   const phone = usePhoneWidth();
@@ -127,7 +120,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const [dropping, setDropping] = useState(false);
 
   const isMember = channel?.isMember ?? false;
-  // read position of each tab when it was opened (before we mark it read)
   const openedLastRead = useRef(new Map<string, string | null>());
   const tabKey = conversationId ?? 'main';
   if (!openedLastRead.current.has(tabKey)) {
@@ -137,7 +129,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const lastReadAt = openedLastRead.current.get(tabKey) ?? null;
   useWsTopic(channel && !isMember ? `channel:${channelId}` : null);
 
-  // active channel + remember it
   useEffect(() => {
     activeChannel.set(channelId);
     rememberChannel(org.id, channelId);
@@ -154,7 +145,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     };
   }, [channelId, conversationId, tabsEnabled]);
 
-  // mark read while visible; in a DM only the tab on screen
   const tabCounts = tabUnread(tabList, conversationId);
   const unread = tabsEnabled ? tabCounts.unread + tabCounts.mentions : (channel?.unread ?? 0) + (channel?.mentions ?? 0);
   const markRead = useCallback(() => {
@@ -215,7 +205,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
   });
   const updateTab = useMutation({
     mutationFn: (v: { conversation: ChatConversationSummary; patch: { title?: string; archived?: boolean; hidden?: boolean } }) => chatApi.updateConversation(v.conversation.id, v.patch),
-    // the bar reacts right away (closing, archiving, renaming); the server answer replaces it
     onMutate: ({ conversation, patch }) => {
       const local: Partial<ChatConversationSummary> = {
         ...(patch.title !== undefined ? { title: patch.title.trim() || conversation.title } : {}),
@@ -231,7 +220,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     },
     onError: (err) => toast.error(t('tabChangeFailed'), { description: (err as Error).message }),
   });
-  // PLQ-436: "Continue in Hive5" on a tab imported from Claude Code
   const continueImport = useMutation({
     mutationFn: (id: Id) => chatApi.continueImport(id),
     onSuccess: (c) => {
@@ -261,7 +249,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     updateTab.mutate({ conversation: c, patch: { archived: false, hidden: false } });
     selectTab(c.id);
   };
-  // PLQ-638 (D88): delete a tab for good, after the confirmation; then the tab to its left or "Main"
   const [deletingTab, setDeletingTab] = useState<ChatConversationSummary | null>(null);
   const deleteTab = useMutation({
     mutationFn: (c: ChatConversationSummary) => chatApi.deleteConversation(c.id),
@@ -276,7 +263,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     },
     onError: (err) => toast.error(t('deleteTab.failed'), { description: (err as Error).message }),
   });
-  // the tab on screen was deleted (here or in another window): go to "Main"
   const listedIds = useRef<Set<Id> | null>(null);
   const deletedHere = useRef<Id | null>(null);
   useEffect(() => {
@@ -286,7 +272,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     listedIds.current = ids;
   }, [tabList, conversationId, selectTab]);
 
-  // a link to a message (notification, search, inbox, reminder) opens the tab it belongs to
   const linkTarget = !search.c ? (search.message ?? search.thread ?? null) : null;
   useEffect(() => {
     if (!linkTarget || !tabsEnabled) return;
@@ -304,7 +289,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkTarget, tabsEnabled, channelId]);
 
-  // coming back to a DM reopens the tab I had open; an unknown tab falls back to the main one
   const restored = useRef(false);
   useEffect(() => {
     if (!tabList || restored.current) return;
@@ -318,7 +302,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     if (last && tabList.conversations.some((c) => c.id === last && !c.hidden && !c.archivedAt)) selectTab(last, { replace: true });
   }, [tabList, conversationId, linkTarget, channelId, selectTab]);
 
-  // ⌘⌥T new tab · ⌘⌥W close tab · ⌘⌥1–9 switch (⌘T / ⌘W / ⌘1–9 belong to the browser)
   const keys = useRef({ openIds, conversationId, currentTab, canCreate: false, create: () => {}, close: closeTab, select: selectTab });
   keys.current = { openIds, conversationId, currentTab, canCreate: tabsEnabled && !channel?.archivedAt && !createTab.isPending, create: () => createTab.mutate(), close: closeTab, select: selectTab };
   useEffect(() => {
@@ -348,7 +331,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [tabsEnabled]);
   const { actions, dialogs } = useChatActions({ onReply: openThread });
-  // agents of a channel (their skills in the "/" menu); DMs carry their members
   const channelMembers = useQuery({
     queryKey: chatKeys.members(channelId),
     queryFn: () => chatApi.members(channelId),
@@ -377,7 +359,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
   const flat = useMemo(() => [...(messages.data?.pages ?? [])].reverse().flatMap((p) => p.messages), [messages.data]);
   const peerAgent = channel ? dmPeer(channel, user.id) : null;
-  // U1: agents working on a turn I started (or any, for moderators): Send becomes "Stop"
   const moderator = hasRole('admin') || (details.data?.canManage ?? false);
   const writable = details.data?.canWrite ?? Boolean(channel?.isMember && !channel.archivedAt);
   const runs = useMemo(() => (writable ? stoppableRuns(flat, user.id, moderator) : []), [writable, flat, user.id, moderator]);
@@ -415,16 +396,12 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const canManage = details.data?.canManage ?? false;
   const canModerate = hasRole('admin') || canManage;
   const peer = dmPeer(channel, user.id);
-  // PLQ-628: a group DM with others in it shows their stacked faces, without the round icon tile
   const grouped = !peer && direct && groupMembers(channel, user.id, directory).length > 0;
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
-  // F11: the DM header says what the other side is up to
   const peerStatus = agentPeer ? agentStatus(agentPeer) : peer?.kind === 'user' ? personStatus(directory?.users.find((u) => u.id === peer.id)) : null;
   const placeholder = direct ? t('composer.placeholderDm', { name: title }) : t('composer.placeholderChannel', { channel: channel.name });
   const tabArchived = Boolean(currentTab?.archivedAt);
   const tabImport = currentTab?.import ?? null;
-  // D82, PLQ-627: the agent controls in the composer bar wherever agents answer: a channel, a DM with an
-  // agent, a group DM with an agent in it. A conversation of people only keeps the bar without them.
   const agentTools = agentsAnswerIn(channel)
     ? {
         channelId: channel.id,
@@ -435,7 +412,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
         canWrite: canWrite && isMember,
         archived: Boolean(channel.archivedAt),
         projectId: channel.projectId,
-        // a continued Claude Code tab runs where it lives (PLQ-436): no device or repository choice
         continuedSession: Boolean(tabImport?.continuedAt),
       }
     : null;
@@ -454,10 +430,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
     onClose: closeTab,
     onArchive: archiveTab,
     onReopen: reopenTab,
-    // D88: only when I am the only person here (the others are agents); never in a conversation with other people
     ...(canDeleteTabs ? { onDelete: (c: ChatConversationSummary) => setDeletingTab(c) } : {}),
   };
-  // D75: channels and group DMs have a Members button; a 1:1 DM has nobody to add (D14), its profile is the pill
   const hasMembersButton = !peer;
   const menuItems = headerMenuItems({
     phone,
@@ -467,7 +441,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
     ...(agentPeer && isMember ? { handoff: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } : {}),
     ...(channel.kind === 'group_dm' && isMember ? { leave: () => setLeavingDm(true) } : {}),
   });
-  // files dropped anywhere on the conversation go to the composer
   const dropZone = canAttach
     ? {
         onDragOver: (e: DragEvent) => {
@@ -487,8 +460,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
       }
     : {};
 
-  // a brand-new conversation gets a warm, illustrated welcome instead of the plain header
-  // same look as <EmptyState>, but its heading sits under the page <h1>, so it is an <h2>
   const welcome = (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
       <PlushArt src={welcomeArt(agentPeer)} className="mb-1" />
@@ -516,7 +487,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
       </div>
     </div>
   );
-  // D70: the start of the conversation, centred in the column: a big avatar (the agent's bee) or #, the name, one line
   const intro = (
     <div className="flex flex-col items-center px-6 pt-10 pb-6 text-center" data-testid="chat-intro">
       {peer || grouped ? (
@@ -541,7 +511,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
   return (
     <div className="flex h-full min-h-0">
-      {/* D70: the conversation sits on the content plane itself: no fill of its own, no header bar */}
       <section className="@container relative flex min-w-0 flex-1 flex-col" aria-label={title} {...dropZone}>
         {dropping && (
           <div className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-surface/85 text-center backdrop-blur-sm">
@@ -551,11 +520,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
             </div>
           </div>
         )}
-        {/*
-          D70: a minimal header on the plane: the conversation in a centred pill (its avatar or #, the name,
-          the status in small muted type; the pill opens the details, D61) and quiet 28 px icon buttons on
-          the right. The two flexible sides keep the pill centred while there is room.
-        */}
         <header className="flex h-12 shrink-0 items-center gap-2 px-2 sm:px-3 pointer-coarse:h-14" data-testid="chat-header">
           <div className="min-w-0 flex-1 basis-0 max-sm:hidden" aria-hidden />
           <div className="flex h-control-lg min-w-0 shrink items-center rounded-full transition-colors duration-150 has-[button:hover]:bg-hover">
@@ -575,7 +539,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <button
               type="button"
               className="flex h-full min-w-0 items-center gap-2 rounded-full pr-2.5 pl-2 text-left"
-              // a channel: its options (PLQ-464, D61); a 1:1 DM: the other side's profile; a group DM: its members (D75)
               onClick={(e) => (peer ? showChatProfile(peer, e.currentTarget) : direct ? setMembersOpen(true) : setDetailsOpen(true))}
               title={peer ? chatComponentMessages.t('profileOf', { name: title }) : direct ? t('members') : channel.topic ? `${t('channelDetails')}: ${channel.topic}` : t('channelDetails')}
               aria-haspopup="dialog"
@@ -588,7 +551,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
               ) : (
                 (channel.topic || agentPeer?.role) && <span className="max-w-60 min-w-0 truncate text-xs text-muted max-md:hidden">{channel.topic || agentPeer?.role}</span>
               )}
-              {/* a 1:1 DM's name opens the profile, not a dialog of options */}
               {!peer && <ChevronDown className="size-3.5 shrink-0 text-subtle max-sm:hidden" aria-hidden />}
             </button>
           </div>
@@ -600,7 +562,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
               />
             )}
             {isMember && <NotificationMenu channel={channel} />}
-            {/* D75: the members (a 1:1 DM has none to add: D14); phones: in the "…" menu instead, so the header fits */}
             {hasMembersButton && (
               <Button
                 variant="ghost"
@@ -616,7 +577,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 <span className="text-xs">{channel.memberCount}</span>
               </Button>
             )}
-            {/* phones: in the "…" menu instead, so the header fits (headerMenuItems) */}
             <Button variant="ghost" size="icon" className="text-muted max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
@@ -640,7 +600,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
         )}
         {tabsEnabled && (
           <>
-            {/* desktop: browser-style tabs in the window's title bar; phones (no top bar): a strip above the messages */}
             <TopBarSlot name="center">
               <ConversationTabs variant="bar" peer={{ name: title, avatar: <ChannelIcon channel={channel} me={user.id} size="xs" /> }} {...tabsProps} />
             </TopBarSlot>
@@ -675,7 +634,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
           />
         )}
 
-        {/* phones: the bottom tab bar under it already clears the home indicator, so no second safe-area gap */}
         <div className="shrink-0 px-3 pb-3 md:px-5 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className={CHAT_COLUMN}>
             {channel.archivedAt ? (
@@ -732,8 +690,6 @@ function ChannelView({ channelId }: { channelId: Id }) {
                   autoFocus={!search.thread && isWide()}
                   commands={commands}
                   stop={stop}
-                  // D82, PLQ-627: "Plan", where the agents work, the autonomy level and the model sit in the
-                  // composer bar where agents answer; a conversation of people only has the bar without them
                   tools={agentTools ? <ModuleSlot name="chat.composer.tools" props={agentTools} /> : undefined}
                 />
               </>
@@ -760,16 +716,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
         />
       )}
 
-      {/* a channel's options (PLQ-464) as a dialog (D61) */}
       {!direct && (
         <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} title={t('channelDetails')} size="md">
           <ChannelOptions channel={channel} canManage={canManage} />
         </Dialog>
       )}
-      {/* D75: the members (channels, group DMs); a profile clicked in it stacks on top */}
       {hasMembersButton && <MembersDialog channel={channel} canManage={canManage} open={membersOpen} onClose={() => setMembersOpen(false)} />}
       {channel.kind === 'group_dm' && <LeaveConversationDialog channel={channel} open={leavingDm} onClose={() => setLeavingDm(false)} />}
-      {/* the profile clicked in the conversation (PLQ-463) */}
       <ChatProfileDialog resetKey={channel.id} />
 
       {!direct && (

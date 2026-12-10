@@ -11,7 +11,6 @@ const decision = workflowsMessages.t('runStatus.blocked');
 
 afterEach(cleanup);
 
-/** PLQ-578 (D60, D15): a run held only by a device is not waiting for a person, so it is never amber. */
 describe('RunStatusBadge', () => {
   it('is amber ("waiting") for a blocked run a person has to act on', () => {
     render(<RunStatusBadge status="blocked" />);

@@ -3,8 +3,6 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { setLocalePreference } from '@/lib/i18n';
 import type { TaskComment } from './types';
 
-/** The "(edited)" marker on a comment goes through the tasks catalog (tests run in Polish by default). */
-
 vi.mock('@tanstack/react-router', () => ({ Link: () => null, useNavigate: () => vi.fn() }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),

@@ -4,7 +4,6 @@ import { cn } from './cn';
 import { uiMessages } from './messages';
 import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
 
-/** readable amber ink (≥ 4.5:1 in both themes); the raw warning token is tuned for chips */
 const WARN_INK = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
 
 const FILL: Record<LimitLevel, string> = {
@@ -28,17 +27,12 @@ const ICON: Record<LimitLevel, ReactNode> = {
 
 export interface LimitMeterProps {
   label: string;
-  /** 0..100 as reported by the provider; null = unknown */
   usedPercent: number | null;
   resetsAt?: string | null;
   now?: number;
   className?: string;
 }
 
-/**
- * One usage window as a bar of what is still left. Colour follows `limitLevel` (> 50 % green,
- * 20–50 % amber, < 20 % red) and is always doubled by an icon and the "N% left" text.
- */
 export function LimitMeter({ label, usedPercent, resetsAt, now, className }: LimitMeterProps) {
   const left = remainingPercent(usedPercent);
   const level = limitLevel(left);

@@ -3,13 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { afterNextPaint, announceAppReady, PAINT_WAIT_CAP_MS } from './boot';
 
-// Startup order (PLQ-469): window hidden → splash painted → window revealed → app ready → splash out.
-
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const INDEX_HTML = read('../../index.html');
 const SPLASH_JS = read('../../public/splash/splash.js');
 
-/** animation frames run only when the test says a frame happens */
 let frames: FrameRequestCallback[] = [];
 function nextFrame() {
   const due = frames;
@@ -99,7 +96,6 @@ describe('index.html boot order', () => {
     win.__TAURI_INTERNALS__ = { invoke: vi.fn() };
     runHead();
     expect(document.documentElement.hasAttribute('data-splash')).toBe(true);
-    // a reload in the same launch ("Change server", first run done): no splash, the app reveals
     document.documentElement.removeAttribute('data-splash');
     runHead();
     expect(document.documentElement.hasAttribute('data-splash')).toBe(false);
@@ -122,7 +118,6 @@ describe('splash.js window reveal', () => {
         return Promise.resolve(null);
       }),
     };
-    // the meadow never finishes decoding here: the splash waits its 500 ms cap
     vi.stubGlobal(
       'Image',
       class {
@@ -141,7 +136,6 @@ describe('splash.js window reveal', () => {
   it('reveals the window only after a frame with the splash was painted', async () => {
     const calls = boot(true);
     expect(document.querySelector('#hive-splash .hive')).not.toBeNull();
-    // the meadow is still decoding: nothing is revealed before its cap
     await vi.advanceTimersByTimeAsync(500);
     expect(calls).toHaveLength(0);
     nextFrame();
@@ -153,12 +147,12 @@ describe('splash.js window reveal', () => {
   it('starts the animation only once the window is revealed', async () => {
     const calls = boot(true);
     await vi.advanceTimersByTimeAsync(500);
-    expect(frames).toHaveLength(1); // only the paint wait, no animation frame yet
+    expect(frames).toHaveLength(1);
     nextFrame();
     nextFrame();
     expect(calls).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(0);
-    expect(frames).toHaveLength(1); // now the first animation frame is queued
+    expect(frames).toHaveLength(1);
   });
 
   it('without a splash: removes its markup and leaves the reveal to the app', async () => {

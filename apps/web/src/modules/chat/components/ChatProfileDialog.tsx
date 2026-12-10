@@ -8,13 +8,6 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/**
- * The profile someone clicked in chat (a name, an avatar, an @mention, a member row; PLQ-463), as a
- * dialog over the conversation (D61: there is no right sidebar). An agent's profile comes from the
- * `profile.agent` slot. Opened from the conversation's details dialog, it stacks on top of it and
- * Esc goes back there. `resetKey` (the channel id, or the page's own key) forgets the profile when it
- * changes.
- */
 export function ChatProfileDialog({ resetKey }: { resetKey: string }) {
   const profile = useChatProfile();
   useEffect(() => () => closeChatProfile(), [resetKey]);
@@ -33,7 +26,6 @@ function ChatProfileView({ target }: { target: ProfileTarget }) {
   return (
     <div data-chat-profile={target.kind} className="space-y-4">
       {target.kind === 'user' ? (
-        // a quiet well (D69) instead of a card, like the agent profile beside it
         <div className="overflow-hidden rounded-xl bg-fill">
           <PersonProfileCard userId={target.id} titleId={titleId} heading="h3" fullProfileLabel={tr('profile.full')} onAction={() => closeChatProfile()} />
         </div>

@@ -14,7 +14,6 @@ export const orgModuleKeys = {
   all: (orgId: string) => ['core', 'modules', orgId] as const,
 };
 
-/** every module of the current org with its state (`GET /api/modules`); off on a server without `org-modules` */
 export function useOrgModules(): { modules: ModuleState[]; isLoading: boolean; error: unknown } {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -38,7 +37,6 @@ export function useOrgModules(): { modules: ModuleState[]; isLoading: boolean; e
 
 const names = (ids: readonly string[]) => ids.map(moduleName).join(', ');
 
-/** the refusal of a 409 `module_dependency` in words, or null for any other error */
 export function dependencyRefusal(err: unknown): string | null {
   if (!(err instanceof ApiError) || err.code !== 'module_dependency') return null;
   const d = (err.details ?? {}) as Partial<ModuleDependencyDetails>;
@@ -48,11 +46,6 @@ export function dependencyRefusal(err: unknown): string | null {
   return null;
 }
 
-/**
- * Settings → Modules (PLQ-639, D86): an org admin or owner switches the optional modules on and off
- * for the whole org; core modules are listed as always on. Shown only on a server with the
- * capability `org-modules` and only to admins and owners (`settingsPanelDefs`).
- */
 export function ModulesPanel() {
   const { t } = modulesMessages.useT();
   const { org } = useSession();

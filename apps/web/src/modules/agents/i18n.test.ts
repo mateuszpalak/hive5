@@ -6,7 +6,6 @@ const { duration, formatTotals, PERMISSIONS, relativeTime, RUN_STATUS, RUN_TRIGG
 const { groupSummary } = await import('./activity');
 const { FILE_CHANGE_LABELS, filesLabel } = await import('./review/diff-rows');
 
-// PLQ-478: the agents module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 const NOW = Date.parse('2026-11-30T12:00:00Z');

@@ -3,8 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Device, DeviceLocalSessions } from '@hive/contracts';
 
-/** PLQ-547 (D54): Rex sessions in the runners module, an experiment: gate, notices, the session page (live or preview), the device switches. */
-
 const h = vi.hoisted(() => {
   const state = { rex: false, capability: true as boolean | null };
   const features = () => [{ id: 'rex', name: 'Rex integration', description: '', platforms: ['web', 'desktop'], default: false, orgEnabled: true, userEnabled: state.rex, enabled: state.rex }];
@@ -34,7 +32,6 @@ vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ deviceId: 'd1', sessionId: 'rex:local:01a10d99-0c06' }),
   useRouterState: () => '/dashboard',
 }));
-// the shared live view (xterm) is herdr's, tested there; here only what the Rex page hands it
 vi.mock('./HerdrLiveView', () => ({
   HerdrLiveView: (props: { deviceId: string; session: { id: string }; texts?: { connecting: string; hintControl: (a: string) => string } }) => {
     h.liveProps(props);
@@ -130,7 +127,6 @@ describe('RexSessionPage', () => {
     wrap(<RexSessionPage />);
     expect(await screen.findByText('Integracja z Rex jest wyłączona')).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
-    // PLQ-598: both steps to turn it on: the experimental feature, then the switch for a device
     expect(screen.getByRole('link', { name: 'Otwórz funkcje eksperymentalne' }).getAttribute('href')).toBe('/settings?tab=experimental');
     expect(screen.getByRole('link', { name: 'Otwórz urządzenia' }).getAttribute('href')).toBe('/settings?tab=devices');
   });

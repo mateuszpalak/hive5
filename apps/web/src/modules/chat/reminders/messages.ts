@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of "Remind me later" (`apps/web/src/modules/chat/reminders`). */
 export const chatReminderMessages = defineMessages(
   'chat.reminders',
   {

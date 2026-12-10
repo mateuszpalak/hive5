@@ -49,7 +49,6 @@ export function useRevisions(channelId: Id, enabled = true) {
   return useQuery({ queryKey: canvasKeys.revisions(org.id, channelId), queryFn: () => canvasApi.revisions(channelId, { limit: 200 }), enabled });
 }
 
-/** Body of a revision (0 = the empty document before the first save). Revisions are immutable. */
 export function useRevision(channelId: Id, revision: number | null) {
   const { org } = useSession();
   return useQuery({
@@ -58,7 +57,7 @@ export function useRevision(channelId: Id, revision: number | null) {
       if (revision === null) return null;
       if (revision === 0) return { canvasId: '', revision: 0, title: '', body: '', author: null, createdAt: '', restoredFrom: null };
       return canvasApi.revision(channelId, revision).catch((err: unknown) => {
-        if (err instanceof ApiError && err.code === 'not_found') return null; // pruned from the history
+        if (err instanceof ApiError && err.code === 'not_found') return null;
         throw err;
       });
     },
@@ -67,18 +66,15 @@ export function useRevision(channelId: Id, revision: number | null) {
   });
 }
 
-/** Put a document received from the server (save, WS) into the cache; never go back in revisions. */
 export function useStoreCanvas(channelId: Id) {
   const qc = useQueryClient();
   const { org } = useSession();
   return (canvas: CanvasDocument) => storeCanvas(qc, org.id, channelId, canvas);
 }
 
-/** Update a loaded document (no-op when the channel's canvas is not in the cache). */
 export function storeCanvas(qc: ReturnType<typeof useQueryClient>, orgId: Id, channelId: Id, canvas: CanvasDocument) {
   qc.setQueryData<CanvasResponse>(canvasKeys.doc(orgId, channelId), (prev) => {
     if (!prev) return prev;
-    // never go back in revisions; the same revision may carry new publish info
     if (prev.canvas.revision > canvas.revision) return prev;
     return { ...prev, canvas };
   });
@@ -98,17 +94,14 @@ interface DirectoryLite {
   agents: { id: Id; slug?: string; name: string; avatar: string | null }[];
 }
 
-/** An actor as the history shows it: the name plus what its avatar needs. */
 export interface ActorInfo {
   name: string;
-  /** the name the avatar draws its initials / tone from (the real name, also for "You") */
   avatarName: string;
   kind: 'user' | 'agent' | 'system';
   src: string | null;
   slug: string | null;
 }
 
-/** Display name and avatar of an actor (people and agents of the org; shares the chat directory cache). */
 export function useActor(): (actor: Actor | null | undefined) => ActorInfo {
   const { org, user } = useSession();
   const { data } = useQuery({ queryKey: ['chat', 'directory', org.id], queryFn: () => api.get<DirectoryLite>('/api/chat/directory'), staleTime: 60_000 });
@@ -129,7 +122,6 @@ export function useActor(): (actor: Actor | null | undefined) => ActorInfo {
   );
 }
 
-/** Display name of an actor (people and agents of the org; shares the chat directory cache). */
 export function useActorName(): (actor: Actor | null | undefined) => string {
   const actor = useActor();
   return useMemo(() => (a) => actor(a).name, [actor]);

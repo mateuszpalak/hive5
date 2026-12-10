@@ -17,10 +17,6 @@ function textOf(children: ReactNode): string {
   return '';
 }
 
-/**
- * Chat message markdown (GFM, no raw HTML). Mention markup renders as pills (highlighted when it is
- * me), in-app links use the router, external links open in the system browser.
- */
 export const MessageBody = memo(function MessageBody({ body, className }: { body: string; className?: string }) {
   const navigate = useNavigate();
   const { user } = useSession();
@@ -49,7 +45,6 @@ export const MessageBody = memo(function MessageBody({ body, className }: { body
             </span>
           );
         }
-        // U9: a pasted link to a message of this app renders as a pill (with the viewer's access)
         const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
         const permalink = parsePermalink(href, origin);
         if (permalink && href && isBareLink(href, textOf(children))) return <MessageRef link={permalink} />;

@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Id } from '@hive/contracts';
 
-/** Tiny external store (no extra dependency). */
 function createStore<T>(initial: T) {
   let value = initial;
   const listeners = new Set<() => void>();
@@ -19,13 +18,10 @@ function createStore<T>(initial: T) {
   };
 }
 
-/** Channel currently on screen (unread counters are not bumped for it while the window is focused). */
 export const activeChannel = createStore<Id | null>(null);
 
-/** PLQ-407: tab of the channel on screen (null = the main tab); read marks go to that tab only. */
 export const activeConversation = createStore<Id | null>(null);
 
-/** What a streaming agent is doing (tool name) per placeholder message id. */
 export const agentActivity = createStore<ReadonlyMap<Id, string>>(new Map());
 
 export function setAgentActivity(messageId: Id, activity: string | null): void {
@@ -43,11 +39,6 @@ export function useAgentActivity(messageId: Id): string | null {
   );
 }
 
-/**
- * idea F4: agents waiting a moment for the rest of a person's burst of messages, per conversation
- * (channel main view / DM tab / thread). The entry clears on the server's `until: null`, or on its
- * own shortly after `until` in case that event was missed.
- */
 export interface AgentBatching {
   agentId: Id;
   userId: Id;
@@ -99,9 +90,7 @@ const LAST_KEY = 'hive.chat.lastChannel';
 export function rememberChannel(orgId: Id, channelId: Id): void {
   try {
     localStorage.setItem(`${LAST_KEY}.${orgId}`, channelId);
-  } catch {
-    /* storage unavailable */
-  }
+  } catch {}
 }
 
 export function lastChannel(orgId: Id): Id | null {
@@ -114,14 +103,11 @@ export function lastChannel(orgId: Id): Id | null {
 
 const TAB_KEY = 'hive.chat.lastTab';
 
-/** PLQ-407: the tab I had open in a DM (reopened when I come back to it). */
 export function rememberTab(channelId: Id, conversationId: Id | null): void {
   try {
     if (conversationId) localStorage.setItem(`${TAB_KEY}.${channelId}`, conversationId);
     else localStorage.removeItem(`${TAB_KEY}.${channelId}`);
-  } catch {
-    /* storage unavailable */
-  }
+  } catch {}
 }
 
 export function lastTab(channelId: Id): Id | null {
@@ -134,7 +120,6 @@ export function lastTab(channelId: Id): Id | null {
 
 export type GlobalDialog = 'create-channel' | 'browse-channels' | 'new-dm' | null;
 
-/** Dialogs opened from the sidebar / empty states (rendered once by ChatDialogs). */
 export const globalDialog = createStore<GlobalDialog>(null);
 
 export function useGlobalDialog(): GlobalDialog {

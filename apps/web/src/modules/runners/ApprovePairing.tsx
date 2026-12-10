@@ -8,13 +8,6 @@ import { runnersMessages } from './messages';
 
 const { t, rich } = runnersMessages;
 
-/**
- * Confirm a pairing requested by a headless runner (`hive5-core pair`, runner.sh without a token,
- * PLQ-586) or another app instance. Only a signed-in person reaches it (the approve route is
- * session-only) and the device becomes theirs. So nobody pairs a stranger's machine by accident,
- * it shows what asked (name, system, runner version, the requesting address and time) and, when
- * the code came in a link, the person retypes the code the machine in front of them shows.
- */
 export function ApprovePairingDialog({
   code,
   requireRetype,
@@ -26,11 +19,6 @@ export function ApprovePairingDialog({
   requireRetype: boolean;
   onClose: () => void;
   onApproved?: (device: Device) => void;
-  /**
-   * The approval comes from a flow the person started to add their own machine ("Add server
-   * (VPS)", the host card): they just ran the command, so the device also takes their "My device"
-   * runs. Off for the standalone screen (the `?pair=` link, "Pair with a code").
-   */
   ownMachine?: boolean;
 }) {
   const { user } = useSession();
@@ -38,17 +26,12 @@ export function ApprovePairingDialog({
   const decide = useDecidePairing();
   const [name, setName] = useState('');
   const [typed, setTyped] = useState('');
-  // Off on the standalone screen (PLQ-580): a person can be talked into typing someone else's code,
-  // and "My device" would send all their default runs (prompts, repository context, run tool
-  // tokens) to that machine. Retyping the code stops link phishing, not "type this code" phishing.
-  // On inside "Add server (VPS)" / the host card, where the person just ran the command (PLQ-586).
   const [myDevice, setMyDevice] = useState(ownMachine);
   useEffect(() => {
     if (pairing.data) setName(pairing.data.name);
   }, [pairing.data]);
   const p = pairing.data;
   const pending = p?.status === 'pending';
-  // a link can come from anyone: the code must be the one shown on the device in front of you
   const codeOk = !requireRetype || formatUserCode(typed) === p?.userCode;
   const act = (approve: boolean) =>
     decide.mutate(

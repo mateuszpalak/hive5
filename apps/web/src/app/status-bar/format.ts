@@ -1,4 +1,3 @@
-/** Pure helpers of the status bar (tested in status-bar.test.tsx). */
 import type { DashboardData, DashboardDecisionKind, ProviderLimits, ProviderLimitWindow } from '@hive/contracts';
 import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from '@/ui/limit-meter';
 import type { HostMetrics } from '@/platform';
@@ -6,7 +5,6 @@ import { compatibilityTitle, missingLabels, type ContractState } from '@/lib/ser
 import { formatNumber, lazyRecord } from '@/lib/i18n';
 import { statusBarMessages } from './messages';
 
-/** Polish plural: 1 agent · 2–4 agenty · 5+ (and 12–14) agentów. */
 export function plural(n: number, one: string, few: string, many: string): string {
   if (n === 1) return one;
   const d = n % 10;
@@ -16,18 +14,15 @@ export function plural(n: number, one: string, few: string, many: string): strin
 
 export interface BarLimit {
   id: string;
-  /** short label on the bar: "5 h", "Week" */
   short: string;
   label: string;
   left: number | null;
   level: LimitLevel;
-  /** full sentence for the tooltip / screen readers */
   description: string;
 }
 
 const shortLabel = (id: string): string | undefined => (id === 'five_hour' || id === 'seven_day' ? statusBarMessages.t(`short.${id}`) : undefined);
 
-/** the 5-hour and weekly windows (or the first two the provider reports) */
 export function barLimits(limits: ProviderLimits | null | undefined, now = Date.now()): BarLimit[] {
   const windows = limits?.windows ?? [];
   const preferred = ['five_hour', 'seven_day'].map((id) => windows.find((w) => w.id === id)).filter((w): w is ProviderLimitWindow => !!w);
@@ -43,22 +38,17 @@ export function barLimits(limits: ProviderLimits | null | undefined, now = Date.
   });
 }
 
-/** the worst level of the shown windows decides the item's tone */
 export function worstLevel(levels: LimitLevel[]): LimitLevel {
   for (const l of ['critical', 'low', 'plenty'] as const) if (levels.includes(l)) return l;
   return 'unknown';
 }
 
-/** messages (mentions, DMs) have unread badges of their own; the bar counts what needs a decision */
 const MESSAGE_KINDS: DashboardDecisionKind[] = ['mention', 'dm'];
 
 export interface AgentsSummary {
   working: number;
-  /** agents blocked on the viewer (approval, question) */
   blocked: number;
-  /** approvals, workflow gates/reviews, human tasks, handoffs waiting for the viewer */
   decisions: number;
-  /** PLQ-430: tool calls Hive5 allowed without asking the viewer today */
   autoDecided: number;
 }
 
@@ -90,7 +80,6 @@ export function batteryTone(b: NonNullable<HostMetrics['battery']>): LoadTone {
 
 const GB = 1024 ** 3;
 
-/** "12,4 GB" */
 export function formatGb(bytes: number): string {
   return `${formatNumber(bytes / GB, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
 }
@@ -117,7 +106,6 @@ export function connectionState(ws: 'idle' | 'connecting' | 'open' | 'closed', b
 
 export const CONNECTION_LABEL: Readonly<Record<ConnectionState, string>> = lazyRecord(['online', 'connecting', 'offline'], (s) => statusBarMessages.t(`connection.${s}`));
 
-/** projects whose code index is being synced (from `knowledge.code.status` events) */
 export function syncingRepos(prev: ReadonlyMap<string, string>, repo: { projectId: string; projectName: string; status: string }): Map<string, string> {
   const next = new Map(prev);
   if (repo.status === 'queued' || repo.status === 'syncing') next.set(repo.projectId, repo.projectName);
@@ -131,10 +119,6 @@ export interface Watched {
   battery: LoadTone | null;
 }
 
-/**
- * What is worth announcing to screen readers when the bar changes: the connection dropping or coming
- * back, a limit falling under 20 %, the battery running low. Nothing for ordinary ticks.
- */
 export function announcements(prev: Watched, next: Watched, limitNames: Record<string, string> = {}): string[] {
   const out: string[] = [];
   const { t } = statusBarMessages;
@@ -150,7 +134,6 @@ export function announcements(prev: Watched, next: Watched, limitNames: Record<s
   return out;
 }
 
-/** tooltip lines about the client ↔ server contract; `short` = the word shown in the bar (or null) */
 export function contractSummary(state: ContractState | null): { lines: string[]; short: string | null } {
   if (!state) return { lines: [], short: null };
   const { contract, compatibility, missing } = state;

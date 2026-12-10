@@ -8,19 +8,14 @@ import { StatusDot } from './Badge';
 import { isImageAvatar, mascotRig, resolveAgentAvatar, type AgentMood, type MascotRig } from './mascots';
 import './mascot-mood.css';
 
-/** `tile`: 56 px, the pinned agent tiles of the chat sidebar (D71) */
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'tile' | 'xl';
 type Size = AvatarSize;
 const sizes: Record<Size, string> = { xs: 'size-5 text-[11px]', sm: 'size-7 text-xs', md: 'size-9 text-sm', lg: 'size-12 text-base', tile: 'size-14 text-lg', xl: 'size-16 text-xl' };
-/** the box of each size (for faces drawn next to an avatar, e.g. the "+N" of a stack) */
 export const AVATAR_BOX: Readonly<Record<Size, string>> = sizes;
 const EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-[15px]', md: 'text-lg', lg: 'text-2xl', tile: 'text-[1.75rem]', xl: 'text-[2rem]' };
-/** the role emoji riding along with the placeholder bee ("prop" badge) */
 const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-[18px] text-[11px]', lg: 'size-6 text-[13px]', tile: 'size-6 text-sm', xl: 'size-7 text-base' };
-/** brand-harmonious tones defined in styles.css (.avatar-tone-N sets --av-bg/--av-fg for light and dark) */
 const TONES = 8;
 
-/** Soft felt tile behind agent avatars: warm honey gradient, a faint inner stitch from md up. */
 const PLUSH =
   'rounded-[32%] bg-[radial-gradient(120%_120%_at_30%_15%,#fffaf0_0%,#fdeccb_55%,#f8d99a_100%)] shadow-[inset_0_-2px_4px_rgb(146_64_14/0.14),inset_0_1px_0_rgb(255_255_255/0.8),0_1px_2px_rgb(120_53_15/0.14)] ring-1 ring-amber-900/10 ring-inset dark:bg-[radial-gradient(120%_120%_at_30%_15%,#54401c_0%,#3a2b12_60%,#2a1f0d_100%)] dark:shadow-[inset_0_-2px_4px_rgb(0_0_0/0.35),inset_0_1px_0_rgb(255_255_255/0.08)] dark:ring-amber-200/10';
 const STITCH = 'after:pointer-events-none after:absolute after:inset-[3px] after:rounded-[inherit] after:border after:border-dashed after:border-amber-800/20 dark:after:border-amber-200/15';
@@ -31,7 +26,6 @@ export function initials(name: string): string {
   return ((parts[0]![0] ?? '') + (parts.length > 1 ? (parts.at(-1)![0] ?? '') : '')).toUpperCase();
 }
 
-/** what fits legibly in the tile: one letter at xs (20 px tile, 11 px type), two from sm up */
 function monogram(name: string, size: Size): string {
   const v = initials(name);
   return size === 'xs' ? v.slice(0, 1) : v;
@@ -49,28 +43,19 @@ function colorFor(seed: string): string {
 
 export interface AvatarProps {
   name: string;
-  /** user: photo URL; agent: emoji or image URL */
   src?: string | null;
-  /** agent slug; lets catalog agents resolve to their plush mascot */
   slug?: string | null;
   size?: Size;
-  /** agents get a plush rounded-square tile */
   kind?: 'user' | 'agent';
   status?: AgentStatus | PresenceStatus;
-  /**
-   * W2: the living mascot. Pass it only for the avatar in focus (page header, run page, profile card),
-   * never in lists; it animates from md up and stays still under reduced motion.
-   */
   mood?: AgentMood;
   className?: string;
 }
 
-/** a mood animates only where the bee is big enough to read it */
 const LIVE_SIZES: ReadonlySet<Size> = new Set(['md', 'lg', 'tile', 'xl']);
 
 const MOOD_LABEL: Readonly<Record<AgentMood, string>> = lazyRecord(['idle', 'thinking', 'working', 'typing', 'waiting', 'done'], (m) => uiMessages.t(`mood.${m}`));
 
-/** an organza wing like the art's own (translucent, soft seam), drawn once and fluttered behind the body */
 function Wing({ rig }: { rig: MascotRig }) {
   const [x, y] = rig.wing;
   return (

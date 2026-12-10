@@ -2,7 +2,6 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/ui';
 import { firstRunMessages } from './messages';
 
-/** Back button + title of a wizard step. */
 export function StepHeader({ title, onBack, disabled }: { title: string; onBack: () => void; disabled?: boolean }) {
   const { t } = firstRunMessages.useT();
   return (

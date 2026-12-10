@@ -9,12 +9,6 @@ import { rulesMessages } from './rules.messages';
 
 const { t } = rulesMessages;
 
-/**
- * PLQ-434 Settings › Stop rules: the built-in stop rules (always on, can't be switched
- * off) and the organisation's own patterns (admins add and remove them). A matching tool call
- * always waits for a person, also for agents with "full access" and despite "Always allow".
- */
-
 export const stopRuleKeys = {
   list: (orgId: Id) => ['agents', 'stop-rules', orgId] as const,
   all: ['agents', 'stop-rules'] as const,
@@ -53,7 +47,6 @@ function useRemoveStopRule() {
   });
 }
 
-/** a row of a stop-rule list: a `ListRow`'s geometry, but the pattern, examples and chips wrap onto more lines */
 const ROW = 'flex min-h-12 min-w-0 items-start gap-3 px-4 py-2.5';
 
 function BuiltinRow({ rule }: { rule: StopRuleInfo }) {
@@ -115,7 +108,6 @@ function CustomRow({ rule, canManage }: { rule: AgentStopRule; canManage: boolea
   );
 }
 
-/** D63: a new stop rule is a dialog form, [Cancel] [Add rule] in the footer */
 function AddStopRuleDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { projects } = useSession();
   const add = useAddStopRule();
@@ -155,7 +147,6 @@ function AddStopRuleDialog({ open, onClose }: { open: boolean; onClose: () => vo
           <Button variant="ghost" disabled={add.isPending} onClick={close}>
             {t('cancel')}
           </Button>
-          {/* a long form: the primary stays on and marks what needs fixing (D63) */}
           <Button type="submit" form={formId} variant="primary" icon={<Plus className="size-4" />} loading={add.isPending}>
             {t('stop.add')}
           </Button>
@@ -206,7 +197,6 @@ function AddStopRuleDialog({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
-/** Settings › Stop rules: two flat sections (D69), the built-in rules and the organisation's own */
 export function StopRulesPanel() {
   const supported = useServerCapability('stop-rules') !== false;
   const query = useStopRules();
@@ -256,7 +246,6 @@ export function StopRulesPanel() {
   );
 }
 
-/** PLQ-602 `project.settings`: the project's own stop rules, read only, with a link to Settings → Stop rules. */
 export function ProjectStopRulesSummary({ projectId }: ProjectSlotProps) {
   const supported = useServerCapability('stop-rules') !== false;
   const query = useStopRules();

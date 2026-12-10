@@ -19,7 +19,6 @@ const STATUS_PRESETS = [
   { emoji: '🤒', id: 'sick' },
 ] as const;
 
-/** the role chip is plain metadata: neutral, the icon tells the roles apart (PLQ-468, DESIGN.md: amber only waits for a person) */
 const ROLE_ICON: Record<OrgRole, LucideIcon> = { owner: Crown, admin: ShieldCheck, member: UserIcon };
 
 interface Draft {
@@ -28,18 +27,13 @@ interface Draft {
   timezone: string;
   statusEmoji: string;
   statusText: string;
-  /** F11: when the status ends ('keep' = the saved expiry; absent = never) */
   statusExpiry?: StatusExpiryChoice;
-  /** `datetime-local` value for "Custom time…" */
   statusCustom?: string;
-  /** the saved expiry (kept by 'keep') */
   statusKeepAt?: string | null;
-  /** '' = Google photo */
   avatarEmoji: string;
 }
 
 function draftOf(u: User): Draft {
-  // an expired status is no status (the server hides it too; this covers a stale session copy)
   const live = personStatus(u);
   return {
     name: u.name,
@@ -54,7 +48,6 @@ function draftOf(u: User): Draft {
   };
 }
 
-/** only what changed, in the PATCH /api/me/profile shape */
 export function profilePatch(before: Draft, after: Draft, now: Date = new Date()): UpdateProfileBody {
   const out: UpdateProfileBody = {};
   if (after.name.trim() !== before.name.trim()) out.name = after.name.trim();
@@ -63,8 +56,6 @@ export function profilePatch(before: Draft, after: Draft, now: Date = new Date()
   if (after.statusEmoji !== before.statusEmoji) out.statusEmoji = after.statusEmoji || null;
   if (after.statusText.trim() !== before.statusText.trim()) out.statusText = after.statusText.trim();
   if (after.avatarEmoji !== before.avatarEmoji) out.avatarEmoji = after.avatarEmoji || null;
-  // F11: the expiry. A changed status without one lasts until changed (the server resets it), so
-  // only a real expiry (or keeping the saved one across an edit) is sent.
   const hasStatus = Boolean(after.statusEmoji || after.statusText.trim());
   const contentChanged = 'statusEmoji' in out || 'statusText' in out;
   const choice = after.statusExpiry;
@@ -102,7 +93,6 @@ function EmojiGrid({ label, options, value, onPick }: { label: string; options: 
   );
 }
 
-/** Settings → "Overview and profile": what the team sees on the profile card. */
 export function OwnProfileCard() {
   const { t } = profileMessages.useT();
   const { user, org } = useSession();
@@ -114,7 +104,6 @@ export function OwnProfileCard() {
   const [avatarPicker, setAvatarPicker] = useState(false);
   const [statusPicker, setStatusPicker] = useState(false);
   const [error, setError] = useState<{ field: string | null; message: string } | null>(null);
-  // another tab / device saved the profile: take it over unless there are local edits
   if (saved !== baseline && JSON.stringify(saved) !== JSON.stringify(baseline)) {
     const untouched = JSON.stringify(draft) === JSON.stringify(baseline);
     setBaseline(saved);
@@ -171,7 +160,6 @@ export function OwnProfileCard() {
         </Button>
       }
     >
-      {/* the form sits in the faint well; its actions in the well's footer row (DESIGN.md "Settings sections") */}
       <SettingsWell
         as="form"
         onSubmit={submit}
@@ -188,7 +176,6 @@ export function OwnProfileCard() {
           </>
         }
       >
-        {/* avatar */}
         <div className="flex flex-wrap items-center gap-4">
           <Avatar name={draft.name || user.name} src={previewAvatar} size="xl" />
           <div className="min-w-0 flex-1 space-y-1.5">
@@ -230,7 +217,6 @@ export function OwnProfileCard() {
           </Field>
         </div>
 
-        {/* status */}
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{t('own.status')}</legend>
           <div className="flex gap-2">
@@ -310,7 +296,6 @@ export function OwnProfileCard() {
                 onChange={(e) => {
                   const v = e.target.value as StatusExpiryChoice;
                   set('statusExpiry', v);
-                  // "Custom time…" starts an hour from now, rounded to the quarter
                   if (v === 'custom' && !draft.statusCustom) {
                     const d = new Date(Date.now() + 60 * 60_000);
                     d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);

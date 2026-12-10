@@ -13,10 +13,8 @@ import { copiedSlugs } from './marketplace-rules';
 
 const { t: tr } = knowledgeMessages;
 
-/** /knowledge/rules: org guidelines (incl. marketplace) + project rules, merged preview for agents. */
 export function RulesPage() {
   const { projects, project: current, org } = useSession();
-  // D36 / PLQ-460: the rules of the top bar's project; the page has no project select of its own
   const effective = current && projects.some((p) => p.id === current.id) ? current.id : null;
   const rules = useRules(effective);
   const navigate = useNavigate();
@@ -80,11 +78,6 @@ export function RulesPage() {
   );
 }
 
-/**
- * PLQ-634: the same two actions, words and style on both sections: "Marketplace" (a project gets a
- * copy of the rule, the org installs it) and "New". `onNew` is left out for people who may not
- * write rules of that scope.
- */
 export function RuleActions({ onMarketplace, onNew }: { onMarketplace: () => void; onNew?: () => void }) {
   return (
     <>
@@ -111,7 +104,6 @@ function RuleList({ docs, empty, label }: { docs: DocSummary[]; empty: string; l
   );
 }
 
-/** one rule as a row of a grouped list (D69): the whole row opens the rule document */
 function RuleRow({ doc, trailing, muted }: { doc: DocSummary; trailing?: ReactNode; muted?: boolean }) {
   return (
     <ListRow
@@ -186,7 +178,6 @@ function OrgGuidelines({ projectId, rules, canManage }: { projectId: string; rul
 function PreviewCard({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
-    // a folding well, not a card (D69): the heading row is the toggle, the merged text opens under a hairline
     <section className="overflow-hidden rounded-xl bg-fill">
       <button
         type="button"

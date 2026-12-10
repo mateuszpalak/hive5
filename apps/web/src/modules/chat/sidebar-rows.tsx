@@ -10,15 +10,8 @@ import { chatSidebarMessages } from './sidebar.messages';
 
 const { t } = chatSidebarMessages;
 
-/**
- * D71: the conversation rows of the chat sidebar, like a messages app (a chat app): a 36 px face (an
- * agent's still mascot, a person's avatar, a `#` tile for channels), the name with the time of the
- * last message, and one muted line with that message ("You: …" for my own) and the quiet counter.
- */
-
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
-/** 14:05 today, "Yesterday", a weekday within the week, then "28 Nov" (and the year when it is not this one). */
 export function compactTime(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -33,20 +26,17 @@ export function compactTime(iso: string, now: Date = new Date()): string {
   return formatDateParts(d, { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
 }
 
-/** The muted second line: the last message, "You: …" for mine, "Name: …" where several people talk. */
 export function previewLine(c: ChannelSummary, me: Id, lookup: NameLookup): string | null {
   const m = c.lastMessage;
-  if (m === undefined) return null; // an older server: no preview, the row stays one line taller than the name
+  if (m === undefined) return null;
   if (m === null) return c.lastMessageAt ? null : t('preview.empty');
   const text = m.text || (m.attachments > 0 ? t('preview.files', { count: m.attachments }) : t('preview.writing'));
   if (m.author.kind === 'user' && m.author.id === me) return t('preview.you', { text });
-  // a DM with one person or agent: the name above already says who wrote
   if (c.kind === 'dm') return text;
   const name = m.author.kind === 'system' ? '' : lookup.actorName(m.author).split(/\s+/)[0];
   return name ? t('preview.author', { name, text }) : text;
 }
 
-/** The face of a row: an agent's still plush bee (with a dot while it works), a person with presence, a `#` tile. */
 export function ConversationFace({ channel, me }: { channel: ChannelSummary; me: Id }) {
   const { data } = useDirectory();
   const peer = isDirect(channel) ? dmPeer(channel, me) : null;
@@ -77,7 +67,6 @@ export function ConversationFace({ channel, me }: { channel: ChannelSummary; me:
   return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="md" status={presence} />;
 }
 
-/** F11: the DM peer's status (a person's profile status, an agent's `set_status` line) as a mark */
 function PeerStatus({ channel, me }: { channel: ChannelSummary; me: Id }) {
   const { data } = useDirectory();
   const peer = dmPeer(channel, me);
@@ -86,7 +75,6 @@ function PeerStatus({ channel, me }: { channel: ChannelSummary; me: Id }) {
   return <StatusMark status={status} />;
 }
 
-/** The counter of a row: honey only for @mentions (addressed to me), the quiet counter for the rest. */
 export function RowBadge({ unread, mentions }: { unread: number; mentions: number }) {
   if (mentions > 0) return <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-2xs shadow-none" />;
   return <CountBadge count={unread} tone="quiet" />;
@@ -98,12 +86,9 @@ export interface ConversationRowProps {
   title: string;
   lookup: NameLookup;
   active: boolean;
-  /** counted as unread (bold name, the counter) */
   unread: boolean;
   onOpen: () => void;
-  /** the row's own "…" menu (shown on hover / focus, always on touch) */
   menu?: MenuItem[];
-  /** something after the name (e.g. a pin mark) */
   extra?: ReactNode;
 }
 
@@ -188,7 +173,6 @@ export function ConversationRow({ channel: c, me, title, lookup, active, unread,
   );
 }
 
-/** ↑/↓ (Home/End) move between the rows of one list; Tab leaves it as before. */
 export function onRowListKeyDown(e: KeyboardEvent<HTMLElement>) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
   const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-row-main]'));
@@ -199,7 +183,6 @@ export function onRowListKeyDown(e: KeyboardEvent<HTMLElement>) {
   rows[next]?.focus();
 }
 
-/** A list of conversation rows (list semantics, arrow keys). */
 export function ConversationList({ label, children }: { label: string; children: ReactNode }) {
   return (
     <ul aria-label={label} className="space-y-px" onKeyDown={onRowListKeyDown}>

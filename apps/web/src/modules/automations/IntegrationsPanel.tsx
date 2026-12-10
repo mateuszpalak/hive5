@@ -12,13 +12,11 @@ import { automationsMessages } from './messages';
 
 const { t: tr, rich } = automationsMessages;
 
-/** Setup steps per app (read while rendering, so they follow the app language). */
 const SETUP: Record<string, () => string[]> = {
   github: () => [tr('setup.github1'), tr('setup.github2'), tr('setup.github3')],
   sentry: () => ['Sentry → Settings → Developer Settings → Custom Integration (Internal).', tr('setup.sentry2'), tr('setup.sentry3')],
 };
 
-/** The marketplace's own logo (slot `catalog.icon`), so Integracje and the Marketplace always match. */
 function IntegrationMark({ integration }: { integration: IntegrationSummary }) {
   const Logo = slotEntries('catalog.icon')[0]?.component;
   if (Logo) return <Logo kind="app" slug={integration.slug} icon={integration.icon} size="sm" />;
@@ -29,7 +27,6 @@ function IntegrationMark({ integration }: { integration: IntegrationSummary }) {
   );
 }
 
-/** link to the Marketplace "Apps" category, where integrations are installed */
 function MarketplaceAppsLink({ className }: { className?: string }) {
   return (
     <Link to="/marketplace" search={{ tab: 'app' } as never} className={cn('inline-flex shrink-0 items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline', className)}>
@@ -39,11 +36,6 @@ function MarketplaceAppsLink({ className }: { className?: string }) {
   );
 }
 
-/**
- * Settings → Integrations: apps installed in this org (the server lists only installed ones).
- * Installed apps whose plugin is missing stay listed with an "Unavailable" state, so their
- * settings are not hidden; everything else is installed from the Marketplace.
- */
 export function IntegrationsPanel() {
   const { hasRole } = useSession();
   const isAdmin = hasRole('admin');
@@ -63,7 +55,6 @@ export function IntegrationsPanel() {
         {(integrations.error as Error).message}
       </ListEmpty>
     );
-  // available first, then by name; an unavailable leftover should not push working ones down
   const list = [...(integrations.data ?? [])].sort((a, b) => Number(b.available) - Number(a.available) || compareText(a.name, b.name));
   if (list.length === 0) {
     return (
@@ -86,7 +77,6 @@ export function IntegrationsPanel() {
         <p className="max-w-prose text-sm text-muted">{tr('installedIntegrationsGiveAgentsTools')}</p>
         <MarketplaceAppsLink />
       </div>
-      {/* one flat section per app (D69, like Settings → AI accounts): no card, a faint hairline between them */}
       <div className="divide-y divide-border-faint [&>section]:py-6 [&>section:first-child]:pt-2 [&>section:last-child]:pb-0">
         {list.map((i) => (
           <IntegrationSection key={i.slug} integration={i} canEdit={isAdmin} />
@@ -105,7 +95,6 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // reset local edits when the server state changes (after save / WS refresh)
   useEffect(() => {
     setValues({});
     setCleared(new Set());
@@ -156,7 +145,6 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
       </div>
 
       {!i.available ? (
-        // settings stay stored server-side; nothing here can be saved or tested without the plugin
         <SettingsWell
           actionsStart={
             canEdit &&
@@ -184,7 +172,6 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
       ) : !canEdit ? (
         <p className="rounded-xl bg-fill px-4 py-3 text-sm text-muted">{tr('anOrganizationAdminCanChange')}</p>
       ) : (
-        // the settings form sits in the faint well, its actions in the well's footer row
         <SettingsWell
           as="form"
           onSubmit={(e) => {
@@ -401,10 +388,6 @@ function SettingField({
   );
 }
 
-/**
- * PLQ-451 (D36): GitHub maps repositories, not projects. The list comes from each project's
- * "Repositories" (Settings → Projects); webhooks from a repository go to its project.
- */
 function GithubReposList() {
   const { projects } = useSession();
   const repos = useOrgRepos();
@@ -437,11 +420,6 @@ function GithubReposList() {
   );
 }
 
-/**
- * PLQ-599 (PLQ-596 c1): Sentry maps through the projects, like GitHub. The list is read-only: a
- * repository's Sentry project first, then a project's own; older explicit rows (made here before
- * the move) still go first until they are removed, and removing them is all this list can do.
- */
 function SentryProjectsList({ integration: i }: { integration: IntegrationSummary }) {
   const { projects } = useSession();
   const repos = useOrgRepos();

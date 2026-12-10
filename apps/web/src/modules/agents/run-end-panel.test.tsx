@@ -3,8 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { UserSettings } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 
-/** PLQ-617 (D67 b1 c1): Settings → Agents → "When a run ends". */
-
 let settings: UserSettings = {};
 const updateSettings = vi.fn(async (patch: Partial<UserSettings>) => {
   settings = { ...settings, ...patch };

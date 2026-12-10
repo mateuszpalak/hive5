@@ -32,7 +32,6 @@ function useDashboard(projectId: string | null) {
   const qc = useQueryClient();
   const key = useMemo(() => ['dashboard', org.id, projectId ?? ''] as const, [org.id, projectId]);
   const query = useQuery({ queryKey: key, queryFn: () => api.get<DashboardData>('/api/dashboard', { query: projectId ? { projectId } : {} }), refetchInterval: 120_000 });
-  // live: any relevant WS event refreshes the dashboard (debounced: events come in bursts)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const refresh = () => {
@@ -52,31 +51,23 @@ function useDashboard(projectId: string | null) {
   return query;
 }
 
-/** Start page (PLAN §14): what needs me now, counters, my limits, recent activity. */
 export function DashboardPage() {
   const { t, rich } = dashboardMessages.useT();
   const { user, settings, updateSettings, project } = useSession();
   const dash = (settings['dashboard'] ?? {}) as DashboardSettings;
-  // the dashboard follows the app's project context (top bar); null = all projects, org-wide view
   const projectId = project?.id ?? null;
   const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);
   const widgets = saved;
-  // "Customize the dashboard" (PLQ-443): a dialog from the header's "…" menu (D61); the all-hidden
-  // empty state opens it too
   const [customizing, setCustomizing] = useState(false);
   const openCustomize = () => setCustomizing(true);
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
-  // the Inbox tab's counter: unread items plus the ones still waiting for me (server-counted, live)
   const inboxCount = useInboxCount(projectId, inboxOn);
-  // the view is in the URL (D59): /dashboard is the Overview, `?tab=inbox` the Inbox (tab bar, links from
-  // notifications and the status bar, back / forward)
   const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] });
   const tab: DashboardTab = dashboardTab(tabParam, inboxOn);
   const navigate = useNavigate();
   const openInbox = () => void navigate({ to: '/dashboard', search: { tab: 'inbox' } as never });
   const data = q.data;
-  // what the decision hero already lists is not repeated by the counters (one signal per problem)
   const heroOn = widgets.some((w) => w.id === 'decisions' && w.visible);
   const heroShows = useMemo(
     () => (heroOn && data ? { failedRuns: failedRuns(data.activity).length > 0, workflowDecisions: splitDecisions(data.decisions).decide.some((d) => WORKFLOW_DECISION_KINDS.includes(d.kind)) } : {}),
@@ -113,7 +104,6 @@ export function DashboardPage() {
   const lead = (
     <>
       <OnboardingBar />
-      {/* PLQ-577 (D60): agents run only on the person's own devices; without one, say how to add one */}
       <AddDeviceCard />
     </>
   );
@@ -148,7 +138,6 @@ export function DashboardPage() {
         />
       )}
       {tab === 'inbox' ? (
-        // the Inbox draws its filter row under the tabs (SectionToolbar) and scrolls its own list
         <InboxView lead={lead} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -202,7 +191,6 @@ const ACTIVITY_ICON: Record<DashboardActivityItem['kind'], ReactNode> = {
 function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
   const { t } = dashboardMessages.useT();
   const spa = useSpaLinks();
-  // docs/DESIGN.md "Grouped lists" (D69): a flat section with a grouped list; a failure is its red icon, never a fill
   return (
     <ListSection title={t('widget.activity')}>
       {items.length === 0 ? (

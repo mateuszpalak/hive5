@@ -5,7 +5,6 @@ import { Button, Field, Input } from '@/ui';
 import { firstRunMessages } from './messages';
 import { StepHeader } from './StepHeader';
 
-/** PLQ-527: connect to an existing server (address or a `hive5://join` link, probe, save). */
 export function ConnectStep({ url, onUrl, onBack, onConnected }: { url: string; onUrl: (url: string) => void; onBack: () => void; onConnected: () => void }) {
   const { t } = firstRunMessages.useT();
   const [error, setError] = useState<string | null>(null);

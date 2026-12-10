@@ -2,14 +2,9 @@ import { libMessages } from './messages';
 import { serverMessageText } from './server.messages';
 import { apiErrorBodySchema, isApiErrorCode, type ApiErrorCode } from '@hive/contracts';
 
-/**
- * Codes the client produces itself: no response, a blocked request, a code this version does not
- * know, or a 2xx body that does not match its contract schema (PLQ-422, `ContractError`).
- */
 export type ClientErrorCode = 'network' | 'blocked' | 'unknown' | 'contract_mismatch';
 export type ErrorCode = ApiErrorCode | ClientErrorCode;
 
-/** generic fallback text (in the active language) */
 export function genericErrorMessage(): string {
   return libMessages.t('error.generic');
 }
@@ -18,7 +13,6 @@ export function contractErrorMessage(): string {
   return libMessages.t('error.contract');
 }
 
-/** Fallback text per code (active language), used when the server sent no message of its own. */
 export function errorCodeMessage(code: ErrorCode): string {
   const { t } = libMessages;
   switch (code) {
@@ -184,7 +178,6 @@ export function errorCodeMessage(code: ErrorCode): string {
   }
 }
 
-/** Code for a response without a parseable error body (proxy page, empty body), by status. */
 const STATUS_CODES: Readonly<Record<number, ApiErrorCode>> = {
   400: 'bad_request',
   401: 'unauthorized',
@@ -202,18 +195,11 @@ const STATUS_CODES: Readonly<Record<number, ApiErrorCode>> = {
 
 export interface ParsedApiError {
   code: ErrorCode;
-  /** the code as sent by the server (also when this client does not know it) */
   rawCode: string | null;
   message: string;
   details: unknown;
 }
 
-/**
- * Parse the body of a failed response. A known message key (PLQ-485) is translated, otherwise the
- * server's (English) message is kept; a code
- * from a newer server becomes `unknown` and keeps its message, so nothing breaks; a missing or
- * malformed body falls back to the status.
- */
 export function parseApiError(status: number, data: unknown): ParsedApiError {
   const parsed = apiErrorBodySchema.safeParse(data);
   if (!parsed.success) {
@@ -222,7 +208,6 @@ export function parseApiError(status: number, data: unknown): ParsedApiError {
   }
   const { code: rawCode, message, details, key, params } = parsed.data.error;
   const code: ErrorCode = isApiErrorCode(rawCode) ? rawCode : 'unknown';
-  // PLQ-485 (D42): a message key the client knows is shown in the active language; otherwise the server text
   const text = message.trim() ? serverMessageText(key, params, message) : errorCodeMessage(code);
   return { code, rawCode, message: text, details };
 }

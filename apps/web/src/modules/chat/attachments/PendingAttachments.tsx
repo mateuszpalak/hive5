@@ -7,7 +7,6 @@ import { chatAttachmentMessages } from './messages';
 
 const { t: tr } = chatAttachmentMessages;
 
-/** Chips of files attached in the composer (preview, progress, error, remove). */
 export function PendingAttachments({ items, onRemove }: { items: PendingUpload[]; onRemove: (key: string) => void }) {
   if (!items.length) return null;
   return (

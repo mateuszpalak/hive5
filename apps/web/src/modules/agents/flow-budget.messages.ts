@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-561 PR 7 (D57): the flow budget card ("The flow reached its budget"). */
 export const flowBudgetMessages = defineMessages(
   'agents.flowBudget',
   {

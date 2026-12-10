@@ -16,13 +16,13 @@ describe('rankPalette', () => {
   it('finds items without diacritics and groups them by kind', () => {
     const groups = rankPalette('ogl', items, []);
     expect(groups[0]!.heading).toBe(GROUP.channels);
-    expect(groups[0]!.items.map((i) => i.label)).toEqual(['ogłoszenia', 'ogólny']); // prefix beats subsequence
+    expect(groups[0]!.items.map((i) => i.label)).toEqual(['ogłoszenia', 'ogólny']);
     expect(rankPalette('reviewer', items, [])[0]!.items[0]!.label).toBe('Recenzent');
   });
 
   it('boosts recently opened items', () => {
     const without = rankPalette('o', items, []);
-    expect(without[0]!.items[0]!.label).toBe('ogłoszenia'); // unread tie-break
+    expect(without[0]!.items[0]!.label).toBe('ogłoszenia');
     const withRecent = rankPalette('o', items, [{ to: '/chat/c1', at: 1 }]);
     expect(withRecent[0]!.items[0]!.label).toBe('ogólny');
   });

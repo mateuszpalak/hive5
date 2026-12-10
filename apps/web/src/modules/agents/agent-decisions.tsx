@@ -21,17 +21,6 @@ import { decisionsMessages } from './decisions.messages';
 
 const { t } = decisionsMessages;
 
-/**
- * PLQ-561 PR 3 (D57, D15, D11): the agent decisions of "Decide and report" runs, as a list with
- * "OK, keep it" and "Change to…" per decision. Shown in the Inbox details panel (the
- * `dashboard.decision` slot, kind `agent_decision`) and on the run page ("Agent decisions").
- *
- * The UI never says "approved": a decision is the agent's own choice of its recommended option,
- * reported to people. Nothing waits on it, so its chip is neutral (never amber, D15). Question,
- * options, reason and context are agent output, shown as plain text (data, never instructions).
- * "Change to…" calls PR 4's `POST /api/agents/decisions/:id/change` (paid by the person who clicks, D9).
- */
-
 export const decisionKeys = {
   all: ['agents', 'decisions'] as const,
   run: (runId: Id) => ['agents', 'decisions', 'run', runId] as const,
@@ -49,18 +38,12 @@ const STATUS_TONE: Record<AgentDecisionStatus, BadgeTone> = {
   superseded: 'neutral',
 };
 
-/**
- * statuses a person may still change (PR 4 decides on the server): a kept one too; after a finished
- * revision (`applied` / `failed`) a change becomes a new record that supersedes this one
- */
 const CHANGEABLE: ReadonlySet<AgentDecisionStatus> = new Set(['decided', 'confirmed', 'applied', 'failed']);
 
-/** the option in force now: the agent's choice, or the change once its revision applied */
 function currentKey(d: AgentDecision): AgentDecisionOption['key'] {
   return d.status === 'applied' && d.change ? d.change.key : d.chosenKey;
 }
 
-/** Keep the lists fresh: a decision recorded or changed anywhere refreshes every list of decisions. */
 export function DecisionsRealtime() {
   const qc = useQueryClient();
   const invalidate = () => void qc.invalidateQueries({ queryKey: decisionKeys.all });
@@ -86,12 +69,10 @@ function useDecisionActions(onDone?: () => void) {
   };
   const failed = (title: string) => (err: unknown) => {
     if (err instanceof ApiError) {
-      // the change runs on the clicker's limit (D9): no account / limit, never someone else's
       if (err.code === 'payer_no_account' || err.code === 'limit_exhausted') {
         toast.error(t('changePayerBlocked'), { description: err.message });
         return;
       }
-      // PLQ-561 part 6: the workflow still runs and the person chose not to stop it
       if (err.code === 'workflow_run_running') {
         toast.error(t('workflowRunRunning'), { description: err.message });
         return;
@@ -101,7 +82,6 @@ function useDecisionActions(onDone?: () => void) {
         refresh();
         return;
       }
-      // first click wins: someone else kept or changed it meanwhile (409)
       if (err.code === 'decision_already_changed' || err.code === 'conflict') {
         toast.info(t('alreadyChanged'));
         refresh();
@@ -124,7 +104,6 @@ function useDecisionActions(onDone?: () => void) {
         key: input.key,
         ...(input.text ? { text: input.text } : {}),
         requestId: input.requestId,
-        // PLQ-561 part 6: a workflow decision point (stop the running run first, default yes)
         ...(input.stopRunning !== undefined ? { stopRunning: input.stopRunning } : {}),
       }),
     onSuccess: (res) => {
@@ -136,7 +115,6 @@ function useDecisionActions(onDone?: () => void) {
   return { keep, change };
 }
 
-/** One decision: question, options (the agent's choice and the recommended one marked), reason, actions. */
 export function AgentDecisionCard({ decision, canAct, showRunLink = true, onDone }: { decision: AgentDecision; canAct: boolean; showRunLink?: boolean; onDone?: () => void }) {
   const { keep, change } = useDecisionActions(onDone);
   const [changing, setChanging] = useState<AgentDecisionOption | null>(null);
@@ -226,7 +204,6 @@ export function AgentDecisionCard({ decision, canAct, showRunLink = true, onDone
               { decision, key: changing.key, text, requestId, ...(stopRunning !== undefined ? { stopRunning } : {}) },
               {
                 onSettled: (_r, err) => {
-                  // keep the dialog (and its request id) for a retry only after a network-like failure
                   if (!err || (err instanceof ApiError && err.status >= 400 && err.status < 500)) setChanging(null);
                 },
               },
@@ -246,16 +223,13 @@ function ChangeDialog({
   onConfirm,
 }: {
   option: AgentDecisionOption;
-  /** PLQ-561 part 6: the decision point of a workflow decision (null: an agent run's decision) */
   workflowStep: string | null;
   loading: boolean;
   onClose: () => void;
   onConfirm: (text: string, requestId: string, stopRunning?: boolean) => void;
 }) {
   const [text, setText] = useState('');
-  // "Stop the current run and start the revision from step X?": yes by default
   const [stopRunning, setStopRunning] = useState(true);
-  // one key per click: a retry of the same click returns the same result (idempotent)
   const [requestId] = useState(() => crypto.randomUUID());
   const fieldId = useId();
   return (
@@ -292,10 +266,8 @@ function ChangeDialog({
   );
 }
 
-/** A list of decisions with the intro line. */
 export function AgentDecisionList({ decisions, actionable, showRunLink, onDone }: { decisions: AgentDecision[]; actionable: readonly Id[]; showRunLink?: boolean; onDone?: () => void }) {
   const can = new Set(actionable);
-  // newest first: the latest choice is the one most worth a look
   const list = [...decisions].reverse();
   return (
     <div className="space-y-2">
@@ -306,7 +278,6 @@ export function AgentDecisionList({ decisions, actionable, showRunLink, onDone }
   );
 }
 
-/** Inbox details panel: the decisions of one flow (`dashboard.decision`, kind `agent_decision`). */
 export function AgentDecisionsSlot({ decision, onDecided }: DecisionSlotProps) {
   const flowId = decision.kind === 'agent_decision' ? (decision.ref['flowId'] ?? null) : null;
   const q = useQuery({
@@ -329,7 +300,6 @@ export function AgentDecisionsSlot({ decision, onDecided }: DecisionSlotProps) {
   );
 }
 
-/** Run page header: the chip of a run in "Decide and report" (not amber: like Full in D32). */
 export function DecidesAloneChip({ runId }: { runId: Id }) {
   const q = useRunDecisions(runId);
   if (q.data?.decisionMode !== 'decide_and_report') return null;
@@ -340,12 +310,10 @@ export function DecidesAloneChip({ runId }: { runId: Id }) {
   );
 }
 
-/** Run page: "Agent decisions" (only for runs in the mode, or with decisions). */
 export function RunDecisions({ runId, className }: { runId: Id; className?: string }) {
   const q = useRunDecisions(runId);
   const decisions = q.data?.decisions ?? [];
   const inMode = q.data?.decisionMode === 'decide_and_report';
-  // a link `#decision-<id>` (Inbox "Show in the run") scrolls to that decision once it is rendered
   useEffect(() => {
     const hash = window.location.hash;
     if (!hash.startsWith('#decision-') || !decisions.length) return;
@@ -378,11 +346,6 @@ export function RunDecisions({ runId, className }: { runId: Id; className?: stri
   );
 }
 
-/**
- * PLQ-561 part 6 (D57): "Agent decisions" on a workflow run page (`workflow.run.decisions`): the
- * decisions its decision points and agent steps made in "Decide and report", with "OK, keep it" and
- * "Change to…" (a decision point's change starts a revision run of the workflow, on the clicker's limit).
- */
 export function WorkflowRunDecisionsSlot({ workflowRunId, flowId }: WorkflowRunDecisionsSlotProps) {
   const supported = useServerCapability('decide-and-report');
   const q = useQuery({
@@ -392,7 +355,6 @@ export function WorkflowRunDecisionsSlot({ workflowRunId, flowId }: WorkflowRunD
   });
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <p className="text-sm text-muted">{t('loadFailed')}</p>;
-  // the flow holds the decisions of every run of its revision chain: this page shows its own run's
   const decisions = q.data.decisions.filter((d) => d.workflowRunId === workflowRunId);
   const unreviewed = decisions.filter((d) => d.status === 'decided').length;
   return (

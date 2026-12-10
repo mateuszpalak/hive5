@@ -1,11 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/**
- * D77: the release notes, one block of keys per version (`<version>.title`, `<version>.summary`,
- * `<version>.h.<id>.title` / `.body`, `<version>.d.<n>`), in English and Polish. `releases.ts`
- * says which keys a version uses. Short, user-facing, no em dash; Polish follows the glossary in
- * `lib/i18n/README.md` (agenty, Pulpit, Skrzynka, workflow).
- */
 export const releaseMessages = defineMessages(
   'releases',
   {

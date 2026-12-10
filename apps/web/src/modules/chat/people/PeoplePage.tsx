@@ -13,18 +13,8 @@ import { chatPeopleMessages } from './messages';
 
 const { t } = chatPeopleMessages;
 
-/**
- * The rows are a grouped list (D69, `ListGroup`'s look): the row button carries `aria-current` for
- * the open profile, so the row markup stays local instead of `ListRow`.
- */
-/** the profile dialog's reset key on this page (a channel id elsewhere) */
 const PANEL_KEY = 'people';
 
-/**
- * /chat/people (PLQ-498): everyone in the organization, people and agents, with presence. A row
- * opens the profile dialog (as a name in chat does, PLQ-463, D61); "Message" opens or
- * creates the DM. Data: the org member list and the chat directory, which every member already sees.
- */
 export function PeoplePage() {
   const { org, user, hasRole } = useSession();
   const members = useOrgMembers();
@@ -32,7 +22,6 @@ export function PeoplePage() {
   const online = useOnlineUsers();
   const [query, setQuery] = useState('');
   const [inviting, setInviting] = useState(false);
-  // an older server has no invites: hidden only when it says so (as in Settings → Members)
   const invitesSupported = useServerCapability('org-invites') !== false;
   const canInvite = hasRole('admin') && invitesSupported;
 

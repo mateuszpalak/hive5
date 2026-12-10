@@ -16,12 +16,10 @@ import { providerLoginMessages } from './provider-login.messages';
 
 const { t } = providerLoginMessages;
 
-/** how long after a login the server's view of the device's login is read again */
 const PROVIDERS_RECHECK_MS = 2_000;
 
 type LoginDevice = Pick<Device, 'id' | 'name' | 'online' | 'providerLogin'>;
 
-/** the provider logins the person's own devices reported (`device.providers`, D60) */
 export const providerLoginsKey = (userId: string) => ['runners', 'provider-logins', userId] as const;
 
 export function useDeviceProviderLogins(enabled = true) {
@@ -50,18 +48,10 @@ type State =
   | { kind: 'done' }
   | { kind: 'failed'; message: string };
 
-/**
- * PLQ-589 (D64 f1, 4a; D60): sign one of the person's own remote devices in to Claude from Hive5.
- * The device runs `claude auth login` in a terminal of its own, as its own user; this page only
- * opens the claude.ai sign-in page it got and passes back the code the person pastes. The login
- * (credentials) is saved on the device and never passes through Hive5. Devices with an older
- * hive5-core (no `provider_login` in their hello) say "update this device" instead.
- */
 export function DeviceClaudeLogin({ device, signedIn = false }: { device: LoginDevice; signedIn?: boolean }) {
   const qc = useQueryClient();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [code, setCode] = useState('');
-  // a login still waiting when the card goes away is cancelled on the device
   const pending = useRef<{ deviceId: string; loginId: string } | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(
@@ -90,7 +80,6 @@ export function DeviceClaudeLogin({ device, signedIn = false }: { device: LoginD
       void qc.invalidateQueries({ queryKey: ['agents', 'provider-status'] });
     };
     now();
-    // the device reports the new login right after it finished (device.providers): read it again shortly
     timers.current.push(setTimeout(now, PROVIDERS_RECHECK_MS), setTimeout(now, 4 * PROVIDERS_RECHECK_MS));
   };
 
@@ -99,7 +88,6 @@ export function DeviceClaudeLogin({ device, signedIn = false }: { device: LoginD
     setCode('');
     deviceLoginApi.start(device.id).then(
       (res) => {
-        // the device's answer is untrusted: only a Claude page is offered to open (the server checks it too)
         if (!isDeviceProviderLoginUrl('claude', res.url)) {
           void deviceLoginApi.cancel(device.id, res.loginId).catch(() => undefined);
           setState({ kind: 'failed', message: t('badLink') });
@@ -227,7 +215,6 @@ export function DeviceClaudeLogin({ device, signedIn = false }: { device: LoginD
   );
 }
 
-/** A device's reported Claude login as a chip (D15: a state is a chip with a word). */
 export function DeviceLoginBadge({ login }: { login: ProviderDeviceLogin | undefined }) {
   if (login?.loggedIn === true) {
     return (
@@ -241,7 +228,6 @@ export function DeviceLoginBadge({ login }: { login: ProviderDeviceLogin | undef
   return <Badge tone="neutral">{t('status.unknown')}</Badge>;
 }
 
-/** Settings → Devices: the Claude login of one of the person's own remote devices, and the button to log it in. */
 export function DeviceLoginRow({ device, login }: { device: LoginDevice; login: ProviderDeviceLogin | undefined }) {
   if (device.providerLogin === undefined || !device.online) return null;
   return (

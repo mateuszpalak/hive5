@@ -8,7 +8,6 @@ import { toast } from '@/ui';
 import { useSession } from '../session';
 import { profileMessages } from './messages';
 
-/** one org member with profile and org role */
 export function useMemberProfile(userId: Id | null | undefined) {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -17,7 +16,6 @@ export function useMemberProfile(userId: Id | null | undefined) {
     enabled: Boolean(userId),
     retry: false,
     queryFn: async () => (await api.get<OrgMemberResponse>(`/api/orgs/${org.id}/members/${userId}`)).member,
-    // the member list (settings, owner names) is usually loaded already: show it while the profile loads
     placeholderData: () => qc.getQueryData<OrgMembersResponse>(coreKeys.members(org.id))?.members.find((m) => m.userId === userId),
   });
 }
@@ -27,7 +25,6 @@ export function useOrgMembers() {
   return useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
 }
 
-/** same cache entry as the agents module (`agentKeys.detail`) */
 export function useAgentProfile(agentId: Id | null | undefined) {
   return useQuery({
     queryKey: ['agents', 'detail', agentId ?? ''],
@@ -37,7 +34,6 @@ export function useAgentProfile(agentId: Id | null | undefined) {
   });
 }
 
-/** agents in the org (same cache entry as the agents module list) */
 export function useOrgAgents(enabled = true) {
   const { org } = useSession();
   return useQuery({
@@ -60,7 +56,6 @@ export function useUpdateProfile() {
   });
 }
 
-/** "Write a message": open (or create) the DM with a person or an agent and go there */
 export function useStartDm() {
   const navigate = useNavigate();
   return useMutation({

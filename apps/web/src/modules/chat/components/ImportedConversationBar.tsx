@@ -5,19 +5,13 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/** "project · branch main · 120 of 340 messages" */
 export function importDetails(meta: Pick<ChatConversationImport, 'projectPath' | 'gitBranch' | 'imported' | 'messageCount' | 'truncated'>): string {
   const count = meta.truncated || meta.imported < meta.messageCount ? tr('import.partial', { imported: meta.imported, total: meta.messageCount }) : tr('import.all', { count: meta.imported });
   return [meta.projectPath, meta.gitBranch ? tr('import.branch', { name: meta.gitBranch }) : null, count].filter(Boolean).join(' · ');
 }
 
-/**
- * PLQ-436: the composer place of a tab imported from Claude Code CLI. Until "Continue in Hive5"
- * the history is read-only; afterwards a short line says where the agent continues it.
- */
 export function ImportedConversationBar({ meta, mine, busy, onContinue }: { meta: ChatConversationImport; mine: boolean; busy: boolean; onContinue: () => void }) {
   return (
-    // docs/DESIGN.md: the quiet card of the conversation (D70), an inline bar in the composer's place, no tinted band
     <div className="card-quiet flex flex-col gap-3 px-3 py-2.5 text-sm sm:flex-row sm:items-center">
       <span className="card-quiet-icon max-sm:hidden" aria-hidden>
         <SquareTerminal />
@@ -38,7 +32,6 @@ export function ImportedConversationBar({ meta, mine, busy, onContinue }: { meta
   );
 }
 
-/** above the composer of a continued import: where the conversation goes on */
 export function ContinuedImportLine({ meta }: { meta: ChatConversationImport }) {
   return (
     <p className="mb-1.5 flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted">

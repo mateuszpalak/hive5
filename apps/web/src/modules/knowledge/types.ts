@@ -5,7 +5,6 @@ export type DocSource = 'hive' | 'marketplace';
 
 export const DOC_TYPES = ['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact'] as const satisfies readonly KnowledgeDocType[];
 
-/** Scope as sent to the server (org id comes from the session, "user" = me). */
 export type ScopeInput = { kind: 'org' } | { kind: 'project'; projectId: Id } | { kind: 'user' } | { kind: 'agent'; agentId: Id };
 
 export interface DocSummary extends Omit<KnowledgeDoc, 'body'> {
@@ -63,18 +62,14 @@ export interface McpInfo {
 
 export type { KnowledgeDoc, KnowledgeSearchHit, MemoryItem, SearchMode };
 
-/** Why the server answered with full-text although semantic/hybrid was asked for. */
 export type SemanticFallback = 'server-disabled' | 'org-disabled' | 'not-ready';
 
-/** GET /api/knowledge/search */
 export interface SearchResponse {
   hits: KnowledgeSearchHit[];
-  /** mode actually used */
   mode: SearchMode;
   fallback: SemanticFallback | null;
 }
 
-/** GET /api/knowledge/memories */
 export interface MemoriesResponse {
   memories: MemoryItem[];
   mode: SearchMode;
@@ -83,13 +78,11 @@ export interface MemoriesResponse {
 
 export type { CodeFileContent, CodeIndexOverview, CodeRepoInfo, CodeRepoStatus, CodeSearchHit, CodeSearchResult, EmbedderPhase, SemanticStatus } from '@hive/contracts';
 
-/** Filters of the documents page (URL search params). */
 export interface DocFilters {
   scope?: ScopeKind | undefined;
   projectId?: Id | undefined;
   type?: KnowledgeDocType | undefined;
   tag?: string | undefined;
   q?: string | undefined;
-  /** search mode (URL `mode`); undefined = organization default */
   mode?: SearchMode | undefined;
 }

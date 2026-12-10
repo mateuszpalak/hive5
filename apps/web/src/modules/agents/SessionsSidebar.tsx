@@ -13,7 +13,6 @@ import { sessionsMessages } from './sessions.messages';
 
 const { t } = sessionsMessages;
 
-/** the dot on a run's avatar: working while it runs, waiting for a person when blocked */
 const DOT: Record<RunStatus, AgentStatus> = {
   queued: 'idle',
   running: 'working',
@@ -66,12 +65,6 @@ function GroupIcon({ g }: { g: SessionGroup }) {
   return <Icon className="size-4" aria-hidden />;
 }
 
-/**
- * D80: the Agents section of the sidebar: what works on each of my devices right now. My active
- * runs grouped by device (this computer first), each row with its worktree (folder · branch);
- * other modules add their sessions to a device's group (slot `agents.device.sessions`: Orca / Rex /
- * herdr). A group folds; the choice is remembered in this browser.
- */
 export function AgentSessionsSection() {
   const { user } = useSession();
   const qc = useQueryClient();
@@ -80,7 +73,6 @@ export function AgentSessionsSection() {
   const localDeviceId = useLocalDeviceId();
   const [isFolded, toggle] = useSidebarExpandedSet('agents.device-folded');
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  // a device going on- or offline changes what is listed
   useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: ['runners', 'devices', 'picker'] }));
 
   const groups = useMemo(() => sessionGroups(runs.data ?? [], devices.data ?? [], { userId: user.id, localDeviceId }), [runs.data, devices.data, user.id, localDeviceId]);
@@ -124,7 +116,6 @@ export function AgentSessionsSection() {
                     <RunRow key={run.id} run={run} active={pathname === `/agents/runs/${run.id}`} />
                   ))}
                   {g.kind === 'device' && <ModuleSlot name="agents.device.sessions" props={{ deviceId: g.id }} />}
-                  {/* shown only while nothing above rendered a row */}
                   <p className="hidden px-2 py-0.5 text-xs text-sidebar-muted only:block">{t('nothing')}</p>
                 </div>
               )}

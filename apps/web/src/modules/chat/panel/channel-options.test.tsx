@@ -86,13 +86,10 @@ describe('ChannelOptions (PLQ-464)', () => {
     wrap(<ChannelOptions channel={channel()} canManage />);
     expect(screen.getByText('#qa')).toBeTruthy();
     expect(screen.getByText('Testy i release', { selector: 'p' })).toBeTruthy();
-    // the settings form is open, not folded
     expect(screen.getByRole('textbox', { name: 'Nazwa' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Zapisz zmiany' })).toBeTruthy();
-    // D78: nothing but the settings
     expect(screen.queryByText(/Odpowiedzi bez @wzmianki/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Poziom autonomii|Hamulec|Domyślna tablica/ })).toBeNull();
-    // D75: the bell, the Members button and Settings → Appearance hold these
     expect(screen.queryByLabelText('Powiadamiaj mnie o')).toBeNull();
     expect(screen.queryByRole('button', { name: /Powiadomienia/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Członkowie/ })).toBeNull();

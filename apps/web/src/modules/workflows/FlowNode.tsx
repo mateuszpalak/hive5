@@ -10,7 +10,6 @@ const { t: tr } = workflowsMessages;
 
 const handleClass = '!size-3 !border-2 !border-surface !bg-subtle hover:!bg-accent transition-colors';
 
-/** Card used for every node kind, in the editor and in the live run diagram. */
 export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<HiveFlowNode>) {
   const meta = NODE_KIND_META[data.kind];
   const Icon = meta.icon;
@@ -21,13 +20,10 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
   const compact = data.kind === 'start' || data.kind === 'end';
   const label = data.label || meta.label;
   const subtitle = data.subtitle || meta.label;
-  // "The hive comes alive at work": an agent is working on this node right now
   const beeAtWork = data.kind === 'agent' && data.status === 'running';
   return (
     <div
       className={cn(
-        // a quiet card (D68): the surface, a hairline stroke, radius 12, no shadow; selection is the honey
-        // ring, never a fill; a run's step state keeps its own stroke and halo (meta.ts)
         'group relative rounded-xl border bg-surface text-left transition-[outline-color,border-color] duration-(--motion-normal)',
         compact ? 'w-44 px-3 py-2' : 'w-60 px-3 py-2.5',
         status ? status.ring : 'border-border hover:border-border-strong',

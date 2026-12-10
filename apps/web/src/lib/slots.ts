@@ -2,18 +2,6 @@ import { createElement, Fragment, type ComponentType, type ReactNode } from 'rea
 import type { ModuleMenuItem, ModuleMenuName, ModuleSlotEntry, ModuleSlotName, ModuleSlotProps, WebModule } from '../module-api';
 import { isModuleOn, useModulesOff } from './org-modules';
 
-/**
- * Extension points that one web module renders and other modules fill (PLAN §15.1 p.10–12):
- * the chat channel header and side dock (canvas, pinned workflows) and the task page (gate rules
- * card); plus menu entries such as "New channel from a template" in the channel create menu.
- *
- * Modules never import each other; they declare `WebModule.slots` and the host renders
- * `<ModuleSlot name="…" props={…} />` from '@/shell'. The registry is filled once by
- * src/app/modules.ts (this file must not import it: import cycle with the globbed modules).
- *
- * PLQ-639 (D86): entries of a module switched off in the current org are left out.
- */
-
 type Registry = { [K in ModuleSlotName]: (ModuleSlotEntry<K> & { moduleId: string })[] };
 
 const empty = (): Registry => ({
@@ -43,7 +31,6 @@ const empty = (): Registry => ({
 let registry: Registry = empty();
 let menus: Record<ModuleMenuName, (ModuleMenuItem & { moduleId: string })[]> = { 'channel.create': [] };
 
-/** Collect the slot entries of all modules (sorted by `order`, then module id). */
 export function registerModuleSlots(modules: readonly WebModule[]): void {
   const next = empty();
   for (const m of modules) {
@@ -61,7 +48,6 @@ export function registerModuleSlots(modules: readonly WebModule[]): void {
   menus = nextMenus;
 }
 
-/** Entries other modules added to a menu (static, read during render). */
 export function moduleMenuItems(name: ModuleMenuName): readonly ModuleMenuItem[] {
   return menus[name].filter((item) => isModuleOn(item.moduleId));
 }
@@ -70,7 +56,6 @@ export function slotEntries<K extends ModuleSlotName>(name: K): readonly (Module
   return registry[name].filter((e) => isModuleOn(e.moduleId));
 }
 
-/** Render every entry of a slot with the host's props (nothing when no module fills it). */
 export function ModuleSlot<K extends ModuleSlotName>({ name, props }: { name: K; props: ModuleSlotProps[K] }): ReactNode {
   const off = useModulesOff();
   const entries = registry[name].filter((e) => !off.has(e.moduleId));

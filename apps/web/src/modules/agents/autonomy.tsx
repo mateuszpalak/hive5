@@ -11,16 +11,7 @@ import { guardMessages } from './guard.messages';
 
 const { t } = guardMessages;
 
-/** level name (Ask / Auto / Full) with its title and description in the active language */
 const levelInfo = (level: AutonomyLevel) => ({ label: AUTONOMY_LEVEL_LABEL[level].label, title: t(`level.${level}.title`), description: t(`level.${level}.description`) });
-
-/**
- * PLQ-430 autonomy levels in the UI: the effective level with where it comes from ("Auto · from
- * projektu Hive5”), the picker (agent page, project settings, channel header, run page, the org
- * default in Settings), the level of a single run when starting it, and the "What Hive5 decided for
- * Ciebie” log. Full needs press-and-hold and shows a warning chip while active (DESIGN.md: amber is
- * only for "waiting for a person", so this is `tone="warning"`).
- */
 
 export interface AutonomyPlaceQuery {
   projectId?: Id;
@@ -69,7 +60,6 @@ const browserTimeZone = (): string | undefined => {
   }
 };
 
-/** "Auto · from project Hive5": Full is a warning chip (an agent acts without asking). */
 export function AutonomyChip({ view, className }: { view: Pick<AutonomyView, 'effective' | 'label'>; className?: string }) {
   const full = view.effective.level === 'full';
   return (
@@ -82,23 +72,16 @@ export function AutonomyChip({ view, className }: { view: Pick<AutonomyView, 'ef
 
 const SCOPE_HINT: Readonly<Record<AutonomySetting['scope'], string>> = lazyRecord(['org', 'project', 'agent', 'channel', 'automation', 'run'], (s) => t(`scope.${s}`));
 
-/** The value the viewer holds at the editable scope (own, or the admin's for everyone). */
 function heldValue(view: AutonomyView, forEveryone: boolean, userId: Id): AutonomySetting | null {
   const e = view.editable;
   if (!e) return null;
   return view.settings.find((s) => s.scope === e.scope && s.scopeId === e.scopeId && (e.personal ? s.userId === (forEveryone ? null : userId) : s.userId === null)) ?? null;
 }
 
-/**
- * The level picker of one place: the effective level, then Ask / Auto / Full (Full only after
- * press-and-hold) and "Inherit" to remove the value. Admins may also set the value for everyone.
- */
 export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery; className?: string }) {
   const { user } = useSession();
   const query = useAutonomy(place);
   const set = useSetAutonomy();
-  // null = not chosen yet: the org card (no place) is the org default, and an admin who has no own
-  // value where an everyone-value exists edits that one, otherwise their own
   const [forEveryoneChoice, setForEveryone] = useState<boolean | null>(null);
   const [armedFull, setArmedFull] = useState(false);
   const group = useId();
@@ -204,7 +187,6 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   );
 }
 
-/** The picker as a flat section (the agent page's profile column), like the org default in Settings (D69). */
 export function AutonomyCard({ place, title = t('autonomy.title'), description }: { place: AutonomyPlaceQuery; title?: string; description?: string }) {
   if (!useAutonomySupported()) return null;
   return (
@@ -214,7 +196,6 @@ export function AutonomyCard({ place, title = t('autonomy.title'), description }
   );
 }
 
-/** The effective level as a button that opens the picker (channel header, run page). */
 export function AutonomyButton({ place, title }: { place: AutonomyPlaceQuery; title: string }) {
   const [open, setOpen] = useState(false);
   const query = useAutonomy(place);
@@ -236,7 +217,6 @@ export function AutonomyButton({ place, title }: { place: AutonomyPlaceQuery; ti
   );
 }
 
-/** Settings › Autonomy: the org default (admins; Ask or Auto), a flat section (D69). */
 export function OrgAutonomyCard() {
   const { org } = useSession();
   if (!useAutonomySupported()) return null;
@@ -247,14 +227,8 @@ export function OrgAutonomyCard() {
   );
 }
 
-/** `''` = the inherited level */
 export type RunAutonomyChoice = AutonomyLevel | '';
 
-/**
- * D84: the level of one run as a chip of the start field's bar (like the conversation's chip in the
- * chat composer): the inherited level, or Ask / Auto / Full for this run (Full still asks for
- * press-and-hold on "Run").
- */
 export function RunAutonomyChip({ value, onChange, place }: { value: RunAutonomyChoice; onChange: (v: RunAutonomyChoice) => void; place: AutonomyPlaceQuery }) {
   const query = useAutonomy(place);
   if (!useAutonomySupported()) return null;
@@ -307,7 +281,6 @@ export function useAutoDecisions(today: boolean) {
   });
 }
 
-/** "time" / "times" after a count (Polish: "1 raz", "3 razy", "12 razy") */
 export function timesLabel(n: number): string {
   return t('times', { count: n });
 }
@@ -334,7 +307,6 @@ function DecisionRow({ entry }: { entry: AutoDecisionEntry }) {
   );
 }
 
-/** /agents/decided: every tool call Hive5 allowed for me without asking, newest first. */
 export function AutoDecisionsPage() {
   const [tab, setTab] = useState<'today' | 'all'>('today');
   const supported = useAutonomySupported();
@@ -369,7 +341,6 @@ export function AutoDecisionsPage() {
         />
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {/* the section's wide frame (the title never jumps between tabs), the narrower column left-aligned in it (D69) */}
         <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
           <div className="max-w-3xl space-y-3">
             {!supported ? (
@@ -401,7 +372,6 @@ export function AutoDecisionsPage() {
   );
 }
 
-/** `project.settings`: the project's level in Settings → Projekty. */
 export function ProjectAutonomySlot({ projectId, projectName }: ProjectSlotProps) {
   if (!useAutonomySupported()) return null;
   return (

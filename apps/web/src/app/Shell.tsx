@@ -32,11 +32,9 @@ import { noticeFromNotification, pushNotice } from './notice-island/store';
 
 function NotificationBridge() {
   const navigate = useNavigate();
-  // path + query: another tab of the open DM (`?c=`) is not "on screen"
   const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
   const { settings } = useSession();
   useEffect(() => installAudioUnlock(), []);
-  /** PLQ-411 / W6: a sound for mentions, DMs and decisions (throttled; silent when on screen) */
   const maybeBuzz = (notification: HiveNotification, foreground: boolean): boolean => {
     const prefs = soundPrefs(settings);
     const event = notificationSound(notification.kind);
@@ -45,22 +43,17 @@ function NotificationBridge() {
   };
   useWsEvent('notification.quiet', ({ notification }) => {
     void maybeBuzz(notification, platform.isForeground());
-    // an agent's reply in another conversation: no toast or popup, but the island shows it (U4)
     const notice = noticeFromNotification(notification);
     if (notice && !isLinkOnScreen(notification.link, here)) pushNotice(notice);
   });
   useWsEvent('notification', ({ notification }) => {
     const link = notification.link;
     const foreground = platform.isForeground();
-    // already looking at it (e.g. the DM where the message arrived): no toast, no native popup
     if (foreground && isLinkOnScreen(link, here)) return;
     const buzzed = maybeBuzz(notification, foreground);
-    // PLAN §15.1 p.6: no native popup while I'm active in Hive5 on another device
     if (nativeNotificationAllowed(notification, { thisDeviceFocused: foreground, clientId })) {
       void platform.notify({ title: notification.title, body: notification.body, ...(link ? { link } : {}), ...(buzzed ? { silent: true } : {}) });
     }
-    // idea U4: what needs me (mentions, DMs, decisions, handoffs) goes to the Notice Island, where
-    // I can answer in place; every other app message stays a toast
     const notice = noticeFromNotification(notification);
     if (notice) {
       pushNotice(notice);
@@ -74,27 +67,6 @@ function NotificationBridge() {
   return null;
 }
 
-/**
- * Authenticated app layout.
- *
- * Desktop / tablet (md+), drawn on window chrome (translucent on macOS):
- *
- *   ┌──────────────── TopBar (title bar row, slots) ────────────────┐
- *   │ Sidebar (sections + the active one's │ content: <main>         │
- *   │ sub-items, collapsible to icons)     │ StatusBar               │
- *   └───────────────────────────────────────────────────────────────┘
- *
- * The left column (Sidebar, PLQ-493 / D44, D59) is one menu: every section by name, Chat's and
- * Tasks' entity lists (`sidebarSections`) nested below their row while active, Marketplace / Support /
- * Settings and the account menu at the bottom. ⌘\ collapses it to icons with tooltips (remembered per
- * user, `useSidebarCollapsed`). A section's sub-pages and views are tabs on its screen (`NavTabs`,
- * D59), never sidebar rows. There is no right column (D61, supersedes PLQ-444's right sidebar): a
- * screen's secondary content lives on the page itself (a header area, a details card or aside), its
- * actions and settings in the page header's "…" menu, longer forms in a dialog opened from there.
- * Only the workflow editor keeps a panel of its own next to the graph.
- *
- * Phones: TopNav header + content + BottomNav; the drawer shows the active section's lists.
- */
 export function Shell() {
   const { settings } = useSession();
   useSyncedTheme(settings.theme);
@@ -103,7 +75,6 @@ export function Shell() {
   const drawerPresence = usePresence(drawer);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
-  // PLQ-639 (D86): sections, backgrounds and pages of modules switched off in the org are left out
   const off = useModulesOff();
   const navItems = useNavItems();
   const active = activeNavItem(pathname, navItems);
@@ -133,14 +104,11 @@ export function Shell() {
             <DrawerSidebar item={active} chat={chatItem} state={drawerPresence.state} className="relative z-10 motion-drawer-left shadow-pop safe-area-pad" />
           </div>
         )}
-        {/* the content plane: flat and opaque, one tone lighter than the chrome; that tone is the only separation (no frame, no shadow) */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
           <TopNav onOpenSidebar={() => setDrawer(true)} />
           <ServerContractBanner />
-          {/* PLQ-635: module strips above the content (the agents module's transitional server mode warning) */}
           <ModuleSlot name="shell.banner" props={{}} />
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
-            {/* no permanent view-transition-name: styles.css names it `hive-page` only during a route transition */}
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-bg outline-none">
               <ModuleRouteGate>
                 <Outlet />

@@ -49,13 +49,10 @@ describe('<ListGroup> / <ListRow> (D69)', () => {
     );
     const link = screen.getByRole('link', { name: 'Feature delivery' });
     expect(link.getAttribute('href')).toBe('/workflows/w1');
-    // the hit area stretches over the row
     expect(link.className).toContain('after:inset-0');
-    // no interactive element nested in the link
     expect(link.querySelector('button, a')).toBeNull();
     const more = screen.getByRole('button', { name: 'More' });
     expect(link.contains(more)).toBe(false);
-    // actions reveal on hover / focus with a mouse, stay on touch
     expect(more.parentElement!.className).toContain('pointer-fine:opacity-0');
     expect(more.parentElement!.className).toContain('group-focus-within/row:opacity-100');
   });
@@ -146,7 +143,6 @@ describe('<SettingsWell> (D69, Settings sections)', () => {
     expect(footer.className).toContain('border-t');
     expect(footer.className).toContain('border-border-faint');
     expect(footer.className).toContain('justify-end');
-    // the start slot sits at the far left, the actions after it
     expect(footer.firstElementChild?.className).toContain('mr-auto');
     expect(footer.textContent).toBe('Unsaved changesSave');
   });

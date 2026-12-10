@@ -1,14 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { ProfileTarget } from '@/shell';
 
-/**
- * PLQ-463: the profile the chat shows in a dialog over the conversation (`ChatProfileDialog`, D61).
- * A name, avatar or @mention in chat selects it (`ChatProfileLink`); closing the dialog (Esc, ✕) or a
- * channel change clears it.
- */
 export interface ChatProfileState {
   target: ProfileTarget;
-  /** what opened it: focus goes back there on "Back" / Esc */
   opener: HTMLElement | null;
 }
 
@@ -21,7 +15,6 @@ export function showChatProfile(target: ProfileTarget, opener: HTMLElement | nul
   emit();
 }
 
-/** closes the profile; `restoreFocus` returns focus to the name that opened it */
 export function closeChatProfile(restoreFocus = false): void {
   if (!state) return;
   const { opener } = state;
@@ -41,12 +34,10 @@ export function useChatProfile(): ChatProfileState | null {
   );
 }
 
-/** the full profile page of a person or an agent (Cmd/Ctrl-click, middle click, "Open the full profile") */
 export function profileHref(target: ProfileTarget): string {
   return target.kind === 'agent' ? `/agents/${encodeURIComponent(target.id)}` : `/people/${encodeURIComponent(target.id)}`;
 }
 
-/** a plain left click without modifiers: the one that opens the profile dialog; anything else keeps the link's native behaviour */
 export function isPlainClick(e: Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>): boolean {
   return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }

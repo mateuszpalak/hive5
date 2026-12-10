@@ -15,7 +15,6 @@ export function BrowseChannelsDialog({ open, onClose, onCreate }: { open: boolea
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
-  // archived channels (TTL or by hand) are left out of the sidebar and ⌘K; this is the way back
   const [archived, setArchived] = useState(false);
   const list = useQuery({ queryKey: chatKeys.browse(org.id, q.trim(), archived), queryFn: () => chatApi.browse(q.trim(), archived), enabled: open, placeholderData: (prev) => prev });
 

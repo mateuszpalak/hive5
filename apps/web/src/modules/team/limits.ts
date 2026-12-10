@@ -4,11 +4,6 @@ import { teamMessages } from './messages';
 
 const ORDER = ['five_hour', 'seven_day'];
 
-/**
- * The usage windows of one member as the API exposes them to this viewer: every window of the last
- * reading (5 h, week, per-model weeks…), 5 h and week first. Without a reading the 5 h and weekly
- * windows still show, as unknown ("unknown"), never as 0 %.
- */
 export function memberWindows(m: Pick<TeamMemberLimits, 'limits' | 'fiveHour' | 'sevenDay'>): ProviderLimitWindow[] {
   const read = m.limits?.windows ?? [];
   if (read.length) return [...read].sort((a, b) => rank(a.id) - rank(b.id));
@@ -28,7 +23,6 @@ export interface LimitState {
   tone: BadgeTone;
 }
 
-/** One chip for the member's worst window: exhausted / almost exhausted (`warning`), or no reading at all. */
 export function memberLimitState(windows: ProviderLimitWindow[]): LimitState | null {
   const left = windows.map((w) => remainingPercent(w.usedPercent));
   if (left.some((l) => l === 0)) return { label: teamMessages.t('limit.exhausted'), tone: 'warning' };

@@ -3,7 +3,6 @@ import { setLocalePreference } from '@/lib/i18n';
 import { formatBytes, skippedSummary } from './code';
 import { TYPE_LABEL } from './labels';
 
-// PLQ-478: the knowledge module follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('knowledge in English', () => {

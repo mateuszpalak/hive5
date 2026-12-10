@@ -3,9 +3,7 @@ import { createPortal } from 'react-dom';
 import { cn } from './cn';
 import { usePresence } from './motion';
 
-/** a second, smaller action at the end of an item's row (e.g. delete an entry of a list) */
 export interface MenuItemAction {
-  /** accessible name and tooltip */
   label: string;
   icon: ReactNode;
   onSelect: () => void;
@@ -18,14 +16,12 @@ export type MenuItem =
   | { type: 'label'; label: ReactNode };
 
 export interface MenuProps {
-  /** render-prop trigger; spread the props on a button */
   trigger: (props: { onClick: () => void; 'aria-haspopup': 'menu'; 'aria-expanded': boolean; ref: (el: HTMLElement | null) => void }) => ReactElement;
   items: MenuItem[];
   align?: 'start' | 'end';
   className?: string;
 }
 
-/** Dropdown menu with keyboard navigation (↑/↓/Enter/Esc), rendered in a portal; it drops out of its trigger (or rises, when it opens above it). */
 export function Menu({ trigger, items, align = 'start', className }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);

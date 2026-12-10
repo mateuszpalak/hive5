@@ -48,7 +48,7 @@ describe('Board', () => {
     render(<Board columns={columns} tasks={tasks.slice(0, 1).concat(tasks[2]!)} allTasks={tasks} keyPrefix="WEB" onOpen={onOpen} onMove={onMove} onAdd={onAdd} />);
 
     const todo = screen.getByRole('region', { name: 'Do zrobienia' });
-    expect(within(todo).getByText('1/2')).toBeTruthy(); // filtered: 1 of 2 visible
+    expect(within(todo).getByText('1/2')).toBeTruthy();
     expect(within(todo).getByText('bug')).toBeTruthy();
     expect(within(todo).getByText('WEB-1')).toBeTruthy();
     const done = screen.getByRole('region', { name: 'Gotowe' });
@@ -63,13 +63,12 @@ describe('Board', () => {
     fireEvent.click(within(todo).getByRole('button', { name: 'Akcje zadania' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Gotowe' }));
     expect(onMove).toHaveBeenCalledWith({ taskId: 't1', status: 'done', index: 1 });
-    expect(onOpen).toHaveBeenCalledTimes(1); // menu clicks do not open the card
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it('keeps empty lanes passive on an empty board, actionable once the board has tasks', () => {
     const onAdd = vi.fn();
     render(<Board columns={columns} tasks={[]} allTasks={[]} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={onAdd} />);
-    // the page header owns "Nowe zadanie"; lanes only keep their small column "+"
     expect(screen.queryByRole('button', { name: /^(Dodaj zadanie|Pusto, dodaj zadanie)$/ })).toBeNull();
     expect(screen.getByText('Tu wylądują skończone zadania')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj zadanie do „Do zrobienia”' }));

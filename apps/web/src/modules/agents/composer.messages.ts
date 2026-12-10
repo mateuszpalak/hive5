@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** D82, D83, PLQ-627: the agent controls in a conversation's composer and the channel's "Always plan first". */
 export const composerMessages = defineMessages(
   'agents.composer',
   {

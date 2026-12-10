@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of agent runs (run page, work block, approval cards, run location). */
 export const runMessages = defineMessages(
   'agents.run',
   {

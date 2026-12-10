@@ -15,16 +15,10 @@ const GAP = 8;
 const MARGIN = 12;
 const FOCUSABLE = 'a[href],button:not([disabled]),textarea,input,select,[tabindex]:not([tabindex="-1"])';
 
-/**
- * The profile card of a person or an agent, opened by `ProfileTrigger` (names and avatars in chat,
- * member lists, DMs). A non-modal popover next to the trigger (a bottom sheet on phones): focus
- * moves into it, Tab stays inside, Esc closes and gives focus back to the trigger.
- */
 export function ProfileCardHost() {
   const card = useProfileCard();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => closeProfileCard(), [pathname]);
-  // the last card stays mounted (inert) while it animates out
   const [last, setLast] = useState(card);
   if (card && card !== last) setLast(card);
   const presence = usePresence(card !== null);
@@ -58,7 +52,6 @@ function ProfileCardPopover({ anchor, kind, id, state, presenceRef }: { anchor: 
     const { offsetWidth: w, offsetHeight: h } = el;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    // below the trigger, flipped above when it does not fit; next to it when neither does
     let top = r.bottom + GAP;
     if (top + h > vh - MARGIN) top = r.top - GAP - h >= MARGIN ? r.top - GAP - h : Math.max(MARGIN, vh - MARGIN - h);
     const left = Math.min(Math.max(MARGIN, r.left), vw - MARGIN - w);
@@ -86,7 +79,6 @@ function ProfileCardPopover({ anchor, kind, id, state, presenceRef }: { anchor: 
     };
   }, [place]);
 
-  // focus in, Tab trap, Esc, outside click (none of it while the card animates out)
   const open = state === 'open';
   useEffect(() => {
     if (!open) return;
@@ -119,7 +111,6 @@ function ProfileCardPopover({ anchor, kind, id, state, presenceRef }: { anchor: 
       if (el?.contains(t) || anchor.contains(t)) return;
       closeProfileCard();
     };
-    // window capture runs before the document-level handlers of a Dialog the card was opened from
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', onDown, true);
     return () => {
@@ -175,7 +166,6 @@ function AgentCard({ agentId, titleId, anchor }: { agentId: Id; titleId: string;
   if (!agent) return <CardState loading={q.isLoading} error={q.error} />;
   const ownerId = agent.ownerId ?? agent.authorId;
   const owner = ownerId ? members.data?.members.find((m) => m.userId === ownerId) : undefined;
-  // web translation of `AGENT_PERMISSION_LABELS` (PLQ-478)
   const permission = { label: profileMessages.t(`permission.${agent.permissions}`), description: profileMessages.t(`permission.${agent.permissions}.description`) };
   return (
     <div>

@@ -19,33 +19,18 @@ const { t: tr } = chatComponentMessages;
 export interface ComposerProps {
   channelId: Id;
   threadId?: Id | null;
-  /** PLQ-407: tab of a DM: drafts are kept per tab */
   conversationId?: Id | null;
   placeholder?: string;
   disabled?: boolean;
-  /** edit mode: start with this text/mentions, Esc cancels */
   initial?: { text: string; mentions: PickedMention[] };
   onCancel?: () => void;
-  /**
-   * receives the body with mention markup (and the tokens' text) and the uploaded files; return
-   * false to keep the text (e.g. failed), `{ messageId }` to tell the tokens which message took them;
-   * `options`: what the composer bar set for this message (D82, e.g. "Plan")
-   */
   onSubmit: (body: string, attachments: Attachment[], options?: ComposerOptions) => SubmitResult | Promise<SubmitResult>;
   autoFocus?: boolean;
   submitLabel?: string;
   compact?: boolean;
-  /** imperative access (drop zone of the conversation adds files) */
   ref?: Ref<ComposerHandle>;
-  /** "/" menu: actions and skills of the agents here (none = no menu) */
   commands?: SlashCommand[];
-  /** an agent is working on a turn I may stop: with an empty composer Send becomes "Stop · Esc" */
   stop?: { title: string; onStop: () => void } | null;
-  /**
-   * D82, PLQ-627: controls of the composer bar (slot `chat.composer.tools`): "Plan", where the agents
-   * work, the autonomy level, the model. The bar is there in every conversation (the field over "+",
-   * the controls, Send); a DM between people has an empty one. Not in `compact` (thread, edit).
-   */
   tools?: ReactNode;
 }
 
@@ -59,7 +44,6 @@ type SubmitResult = void | boolean | { messageId: Id };
 const DRAFTS = new Map<string, { text: string; mentions: PickedMention[] }>();
 const TYPING_EVERY_MS = 2500;
 
-/** Message composer: autosizing textarea, Enter to send, @mention autocomplete, typing signal, drafts per conversation, file attachments (the attach menu, paste, drag & drop). */
 export function Composer({
   channelId,
   threadId = null,
@@ -79,7 +63,6 @@ export function Composer({
 }: ComposerProps) {
   const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
-  // PLQ-431: chips another module put here (line comments for the agent …)
   const tokens = useComposerTokens(draftKey);
   const [text, setText] = useState(initial?.text ?? draft?.text ?? '');
   const [picked, setPicked] = useState<PickedMention[]>(initial?.mentions ?? draft?.mentions ?? []);
@@ -94,7 +77,6 @@ export function Composer({
   const uploads = usePendingUploads(channelId, draftKey);
   const [dragging, setDragging] = useState(false);
   const hintId = useId();
-  // PLQ-627: one look in every conversation; a thread reply and an edited message stay one row
   const layout = compact || initial ? 'row' : 'bar';
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- uploads.add is the stable part of the uploads object
@@ -109,14 +91,12 @@ export function Composer({
 
   useEffect(() => setActiveIdx(0), [query?.query, slashQuery]);
 
-  // keep the draft when switching conversations
   useEffect(() => {
     if (!draftKey) return;
     if (text) DRAFTS.set(draftKey, { text, mentions: picked });
     else DRAFTS.delete(draftKey);
   }, [draftKey, text, picked]);
 
-  // grows with the text up to its CSS max-height (a share of the visible height, so an open phone keyboard keeps the conversation in view), then scrolls
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -138,7 +118,6 @@ export function Composer({
     const res = insertMention(text, el?.selectionStart ?? caret, c);
     if (!res) return;
     setText(res.text);
-    // remote A2A agents stay plain `@slug` text (no markup)
     const kind = c.kind;
     if (kind !== 'remote') setPicked((p) => (p.some((x) => x.id === c.id && x.kind === kind) ? p : [...p, { kind, id: c.id, name: c.name }]));
     requestAnimationFrame(() => {
@@ -158,7 +137,6 @@ export function Composer({
 
   const chooseCommand = (c: SlashCommand) => {
     const el = ref.current;
-    // the first word (`/za…`) is replaced, the text after it stays
     const rest = text.replace(/^\/\S*\s?/, '');
     if (c.insert) {
       const next = `${c.insert.text}${rest}`;
@@ -191,7 +169,6 @@ export function Composer({
 
   const files = withFiles ? uploads.ready : [];
   const canSend = (!!text.trim() || files.length > 0 || tokens.length > 0) && !(withFiles && uploads.uploading) && !disabled;
-  // typing a new message while the agent works still sends normally
   const stopping = !!stop && !initial && !disabled && !text.trim() && files.length === 0 && tokens.length === 0 && !(withFiles && uploads.uploading);
 
   const submit = async () => {
@@ -271,12 +248,10 @@ export function Composer({
       onCancel();
       return;
     }
-    // D82: ⇧Tab switches "Plan" for the next message when the bar has it (else it moves the focus back)
     if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && draftKey && composerOptions.togglePlan(draftKey)) {
       e.preventDefault();
       return;
     }
-    // U1: Esc in an empty composer stops the agent working on my turn
     if (e.key === 'Escape' && stopping) {
       e.preventDefault();
       stop!.onStop();
@@ -299,7 +274,6 @@ export function Composer({
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     if (!withFiles || disabled) return;
     const pasted = filesFromDataTransfer(e.clipboardData);
-    // copied text that also carries an image (rich text from Office …) pastes as text
     if (!pasted.length || e.clipboardData.getData('text/plain').trim()) return;
     e.preventDefault();
     uploads.add(pasted);
@@ -361,7 +335,6 @@ export function Composer({
           <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
         </Button>
       ) : (
-        // D70: a round send button, honey once there is something to send, muted until then
         <ComposerSendButton
           canSend={canSend}
           sending={sending}
@@ -439,7 +412,6 @@ export function Composer({
           {tr('composer.drop')}
         </div>
       )}
-      {/* D70: the keyboard hints live in the "+" menu; screen readers get them with the field */}
       {!compact && (
         <p id={hintId} className="sr-only">
           {tr('composer.hintSpoken')}
@@ -449,7 +421,6 @@ export function Composer({
   );
 }
 
-/** PLQ-431: the tokens waiting in the composer: each is sent with the message, × removes it. */
 function TokenChips({ tokens, onRemove }: { tokens: readonly ComposerToken[]; onRemove: (t: ComposerToken) => void }) {
   return (
     <ul aria-label={tr('composer.tokens')} className="mb-1.5 flex flex-wrap gap-1.5 px-1" data-testid="composer-tokens">

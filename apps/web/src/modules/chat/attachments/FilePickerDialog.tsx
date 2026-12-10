@@ -13,11 +13,6 @@ import { useAttachmentSrc } from './useAttachmentSrc';
 
 const { t: tr } = chatAttachmentMessages;
 
-/**
- * "Attach, From Files": pick a file already shared in one of my conversations (the Files
- * section's list, `GET /api/chat/attachments`). A sent attachment belongs to its message, so the
- * picked file is downloaded and uploaded again as a fresh attachment of this draft.
- */
 export function FilePickerDialog({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (file: File) => void }) {
   const { org } = useSession();
   const [q, setQ] = useState('');

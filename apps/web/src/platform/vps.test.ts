@@ -53,7 +53,6 @@ describe('platform.vps schemas', () => {
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'https://hive.example.com', pairingToken: TOKEN }).success).toBe(true);
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'http://100.101.1.2:3000', pairingToken: TOKEN, name: 'vps 1', tailscaleAuthKey: 'tskey-auth-kAbc123CNTRL-x' }).success).toBe(true);
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'http://hive.tail0000.ts.net', pairingToken: TOKEN }).success).toBe(true);
-    // http to a private host is fine for the contract; Rust refuses http to a public host
     expect(vpsInstallArgsSchema.safeParse({ serverUrl: 'http://hive:3560', pairingToken: TOKEN }).success).toBe(true);
     for (const bad of [
       { serverUrl: 'ftp://hive.example.com', pairingToken: TOKEN },
@@ -111,7 +110,6 @@ describe('platform.vps', () => {
     expect((await vps.trustHost('root@vps.example.com', FP)).fingerprint).toBe(FP);
     expect(calls.at(-1)).toEqual({ cmd: 'vpsTrustHost', args: ['root@vps.example.com', FP] });
 
-    // checked before anything reaches Rust
     await expect(vps.probe('-oProxyCommand=x')).rejects.toBeInstanceOf(PlatformCommandError);
     await expect(vps.probe('host name')).rejects.toBeInstanceOf(PlatformCommandError);
     await expect(vps.trustHost('vps.example.com', 'SHA256:short')).rejects.toBeInstanceOf(PlatformCommandError);

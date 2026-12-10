@@ -9,24 +9,9 @@ import {
 } from '@hive/contracts';
 import { vpsHostSchema, type TailscalePeer, type VpsErrorCode, type VpsInstallEvent, type VpsInstallStep, type VpsProbe } from '@/shell';
 
-/**
- * PLQ-534 (part of "Add VPS", PLQ-507): the state machine of Settings → Devices → "Add server
- * (VPS)". Pure, so the flow is tested without a dialog:
- *
- *   pick ─┬─ desktop: probing → confirmKey (the user picks the fingerprint they compared; never
- *         │           automatic) → trusting → probing (login check) → minting → installing →
- *         │           waiting → done
- *         └─ browser, or a fallback from any problem: minting → command (copy-paste) → waiting → done
- *
- * Any failure goes to `problem`, which offers the copy-paste command: the same one while its
- * one-time token cannot have been used yet, a new one otherwise.
- */
-
 export interface Problem {
-  /** the `platform.vps` error code; null for a server or other error */
   code: VpsErrorCode | null;
   message: string;
-  /** `message` is the native detail of a login check, not yet a sentence for people */
   raw?: boolean;
 }
 
@@ -35,12 +20,10 @@ export type AddVpsState =
   | { kind: 'probing'; host: string; afterTrust: boolean }
   | { kind: 'confirmKey'; host: string; probe: VpsProbe }
   | { kind: 'trusting'; host: string; probe: VpsProbe; fingerprint: string }
-  /** `host` null: only the command is wanted (browser, or the fallback) */
   | { kind: 'minting'; host: string | null }
   | { kind: 'installing'; host: string; installId: string; install: RunnerInstallCommandResponse; step: VpsInstallStep | null; lines: string[]; cancelling: boolean }
   | { kind: 'command'; install: RunnerInstallCommandResponse; reason: Problem | null }
   | { kind: 'problem'; problem: Problem; host: string | null; install: RunnerInstallCommandResponse | null }
-  /** the installer finished (or the person ran the command): wait for the device */
   | { kind: 'waiting'; install: RunnerInstallCommandResponse };
 
 export type AddVpsEvent =
@@ -57,13 +40,8 @@ export type AddVpsEvent =
   | { type: 'failed'; problem: Problem }
   | { type: 'back' };
 
-/** log lines kept for the tail under the progress */
 export const LOG_LINES = 40;
 
-/**
- * Failures that happen before the installer could use the one-time token (nothing ran on the VPS,
- * or only the sudo / curl checks): the same copy-paste command still works.
- */
 const TOKEN_UNTOUCHED: ReadonlySet<VpsErrorCode> = new Set<VpsErrorCode>([
   'sshMissing',
   'keyscanMissing',
@@ -76,12 +54,10 @@ const TOKEN_UNTOUCHED: ReadonlySet<VpsErrorCode> = new Set<VpsErrorCode>([
   'sudoPasswordRequired',
   'sudoMissing',
   'curlMissing',
-  // PLQ-584: runner.sh or hive5-core could not be downloaded; runner.sh pairs only after both
   'installerUnavailable',
   'alreadyRunning',
 ]);
 
-/** the command of `install` can still be shown: its token was not used and has not expired */
 export function commandReusable(install: RunnerInstallCommandResponse | null, problem: Problem | null, now = Date.now()): install is RunnerInstallCommandResponse {
   if (!install) return false;
   if (Date.parse(install.pairingToken.expiresAt) - now < 60_000) return false;
@@ -95,8 +71,6 @@ export function addVpsReducer(state: AddVpsState, event: AddVpsEvent): AddVpsSta
     case 'probed': {
       if (state.kind !== 'probing') return state;
       const { probe } = event;
-      // a key this app or ~/.ssh/known_hosts trusts already was confirmed before; otherwise the
-      // person compares and picks one (never trusted automatically)
       if (!probe.trusted && !probe.trustedByUserFile) {
         return state.afterTrust ? { kind: 'problem', problem: { code: 'hostKeyMismatch', message: '', raw: true }, host: state.host, install: null } : { kind: 'confirmKey', host: state.host, probe };
       }
@@ -112,7 +86,6 @@ export function addVpsReducer(state: AddVpsState, event: AddVpsEvent): AddVpsSta
     case 'wantCommand': {
       if (state.kind === 'pick') return { kind: 'minting', host: null };
       if (state.kind === 'problem') return commandReusable(state.install, state.problem) ? { kind: 'command', install: state.install, reason: state.problem } : { kind: 'minting', host: null };
-      // a new command (the old one expired or was used)
       if (state.kind === 'command') return { kind: 'minting', host: null };
       return state;
     }
@@ -145,15 +118,12 @@ export function addVpsReducer(state: AddVpsState, event: AddVpsEvent): AddVpsSta
   }
 }
 
-/** the steps of a runner install (`server` and `publish` belong to the server install, PLQ-588) */
 export type RunnerInstallStep = Exclude<VpsInstallStep, 'server' | 'publish'>;
 
-/** the steps shown while installing (Tailscale only when a key goes along) */
 export function installSteps(withTailscale: boolean): RunnerInstallStep[] {
   return withTailscale ? ['connect', 'check', 'download', 'tailscale', 'runner', 'done'] : ['connect', 'check', 'download', 'runner', 'done'];
 }
 
-/** done / current / pending of one step, given the step the installer reported last */
 export function stepState(steps: readonly VpsInstallStep[], step: VpsInstallStep, current: VpsInstallStep | null): 'done' | 'current' | 'pending' {
   if (current === null) return 'pending';
   const i = steps.indexOf(step);
@@ -162,11 +132,9 @@ export function stepState(steps: readonly VpsInstallStep[], step: VpsInstallStep
   return i < c ? 'done' : i === c ? 'current' : 'pending';
 }
 
-/** a machine to install on: from this computer's tailnet or the org's Tailscale integration */
 export interface VpsCandidate {
   key: string;
   name: string;
-  /** what goes into the SSH address (MagicDNS name or tailnet address) */
   host: string;
   os: string | null;
   online: boolean | null;
@@ -175,7 +143,6 @@ export interface VpsCandidate {
 
 const trimDot = (s: string) => s.replace(/\.$/, '');
 
-/** machines of the tailnet, local client first, without duplicates (by SSH host) */
 export function vpsCandidates(local: readonly TailscalePeer[] | null | undefined, server: readonly TailscaleDevice[] | null | undefined): VpsCandidate[] {
   const out: VpsCandidate[] = [];
   const seen = new Set<string>();
@@ -191,18 +158,15 @@ export function vpsCandidates(local: readonly TailscalePeer[] | null | undefined
   for (const d of server ?? []) {
     add({ key: `server:${d.id}`, name: d.name, host: d.magicDnsName ? trimDot(d.magicDnsName) : (d.addresses[0] ?? ''), os: d.os, online: d.online, tags: d.tags });
   }
-  // Linux machines first (the runner installs only there), then online ones, then by name
   const rank = (c: VpsCandidate) => (c.os?.toLowerCase() === 'linux' ? 0 : 1) * 2 + (c.online === false ? 1 : 0);
   return out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
-/** the SSH address for a picked machine, keeping a `user@` the person already typed */
 export function sshAddressFor(current: string, host: string): string {
   const at = current.indexOf('@');
   return at > 0 ? `${current.slice(0, at + 1)}${host}` : host;
 }
 
-/** a device name runner.sh accepts, made from a machine name ('' when nothing is left) */
 export function deviceNameFrom(name: string): string {
   const cleaned = name
     .replace(/[^A-Za-z0-9._ -]+/g, '-')
@@ -225,7 +189,6 @@ export interface PickErrors {
   serverUrl?: 'invalid';
 }
 
-/** field errors of the first step; `needHost` on the desktop path */
 export function validatePick(form: PickForm, needHost: boolean): PickErrors {
   const errors: PickErrors = {};
   if (needHost && !vpsHostSchema.safeParse(form.host.trim()).success) errors.host = 'invalid';
@@ -236,11 +199,6 @@ export function validatePick(form: PickForm, needHost: boolean): PickErrors {
   return errors;
 }
 
-/**
- * `POST /api/runners/install-command` body from the form. PLQ-580 (D60 c1): the admin adds the
- * server as their own device, so it takes their `my-device` runs (`useAsMyDevice`); without it the
- * device got only runs assigned to it by id and the person saw "You have no device".
- */
 export function installCommandBody(form: PickForm, allowTailnet: boolean): RunnerInstallCommandBody {
   const name = form.name.trim();
   const serverUrl = form.serverUrl.trim().replace(/\/+$/, '');
@@ -252,17 +210,11 @@ export function installCommandBody(form: PickForm, allowTailnet: boolean): Runne
   };
 }
 
-/** the device the install's one-time token created, once the server says so */
 export function pairedDevice(token: RunnerPairingTokenInfo | null | undefined, devices: readonly Device[] | null | undefined): Device | null {
   if (!token?.deviceId) return null;
   return (devices ?? []).find((d) => d.id === token.deviceId) ?? null;
 }
 
-/**
- * PLQ-580: why the one-time token of `install` can no longer pair a device, or null while it can
- * (or it already paired one: then the device is the next thing to wait for). From the server's
- * view of the token when there is one, else from its expiry.
- */
 export function tokenProblem(install: RunnerInstallCommandResponse, token: RunnerPairingTokenInfo | null | undefined, now = Date.now()): 'expired' | 'used' | 'revoked' | null {
   if (token?.deviceId) return null;
   if (token?.status === 'used' || token?.status === 'revoked' || token?.status === 'expired') return token.status;

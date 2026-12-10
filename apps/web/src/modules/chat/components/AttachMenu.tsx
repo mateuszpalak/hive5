@@ -7,13 +7,6 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/**
- * The composer's "+" (D70): a menu of the ways to attach a file that the app supports. Upload
- * (any file), Photo or video (the media picker; the photo library or camera on phones), From
- * Files (a file already shared in a conversation) and, where the browser can read it, an image
- * from the clipboard. Paste and drag & drop keep working on the field itself. `hints` (the
- * composer's keyboard help) closes the menu under a separator.
- */
 export function AttachMenu({ disabled, onFiles, hints }: { disabled?: boolean; onFiles: (files: File[]) => void; hints?: ReactNode }) {
   const anyFile = useRef<HTMLInputElement>(null);
   const media = useRef<HTMLInputElement>(null);

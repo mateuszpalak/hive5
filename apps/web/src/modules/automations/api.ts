@@ -87,7 +87,6 @@ export function useRunNow() {
   });
 }
 
-/** PLQ-451: every repository of the org's projects (GET /api/repos), refreshed on changes */
 export function useOrgRepos(enabled = true) {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -132,7 +131,6 @@ export function useRemoveIntegration() {
   });
 }
 
-/** Poll trigger state of an automation (null for other triggers). */
 export function useAutomationPoll(id: string, enabled = true) {
   const { org } = useSession();
   return useQuery({
@@ -150,7 +148,6 @@ export function usePollAutomationNow() {
   });
 }
 
-/** Integration-wide polling (works without a public webhook URL). */
 export function useSetPolling() {
   const invalidate = useInvalidate();
   return useMutation({

@@ -22,7 +22,6 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ hasRole: () => true, projects }),
-  // the marketplace fills `catalog.icon`; the panel must render logos through it (no cross-module import)
   slotEntries: (name: string) =>
     name === 'catalog.icon'
       ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ kind, slug }: { kind: string; slug: string }) => <span data-testid="catalog-icon">{`${kind}:${slug}`}</span> }]
@@ -89,9 +88,7 @@ describe('Settings → Integrations', () => {
     screen.getByText('Niedostępna');
     screen.getByText(/plugin nie jest dostępny na tym serwerze/);
     expect(screen.getByRole('link', { name: 'Marketplace' }).getAttribute('href')).toBe('/marketplace/item/app/jira');
-    // the unavailable card has no form to save, only the way out
     expect(screen.getAllByRole('button', { name: 'Zapisz' })).toHaveLength(1);
-    // PLQ-599 (d1): "remove" here turns the app off, it does not uninstall it
     expect(screen.getAllByRole('button', { name: 'Wyłącz' })).toHaveLength(2);
     expect(screen.getAllByTestId('catalog-icon').map((e) => e.textContent)).toEqual(['app:sentry', 'app:jira']);
   });
@@ -101,14 +98,12 @@ describe('Settings → Integrations', () => {
     data = [summary({ slug: 'sentry', name: 'Sentry', settings: { projects: [{ projectId: P2, sentryProject: 'shop' }] } })];
     render(<IntegrationsPanel />);
     screen.getByText('Projekty Sentry');
-    // no editing: no project picker, no slug input, no "add"
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button', { name: /Dodaj powiązanie/ })).toBeNull();
     screen.getByText('Starsze powiązanie');
     screen.getByText('admin-panel');
     screen.getByText(/repozytorium panel/);
     screen.getByText(/cały projekt/);
-    // the project-level "shop" loses to the older row for "shop"
     screen.getByText('Nieużywane');
     expect(screen.getByRole('link', { name: /Ustawienia projektów/ }).getAttribute('href')).toBe('/settings?tab=projects');
     fireEvent.click(screen.getByRole('button', { name: 'Usuń starsze powiązanie shop' }));

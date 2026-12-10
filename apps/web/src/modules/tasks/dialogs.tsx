@@ -29,10 +29,8 @@ export function CreateTaskDialog({
   open: boolean;
   onClose: () => void;
   projectId: Id;
-  /** columns of `initialBoardId` (or of the only board) */
   columns: TaskColumn[];
   initialStatus?: string | undefined;
-  /** D36: the project's boards; the "Board" field shows when there is more than one */
   boards?: TaskBoard[];
   boardColumns?: Record<Id, TaskColumn[]> | undefined;
   initialBoardId?: Id | null | undefined;
@@ -52,7 +50,6 @@ export function CreateTaskDialog({
   const [workflowId, setWorkflowId] = useState('');
   const [another, setAnother] = useState(false);
   const workflows = useWorkflowOptions(projectId, open);
-  // PLQ-453 (D36): optional; empty = the board's default repository or a choice before the agent starts
   const repos = useTaskRepos(projectId);
   const [repoId, setRepoId] = useState<Id | null>(null);
 
@@ -65,7 +62,6 @@ export function CreateTaskDialog({
 
   const pickBoard = (id: Id) => {
     setBoardId(id);
-    // keep the column when the other board has it too (the default columns share keys)
     setStatus((s) => statusFor(boardColumns?.[id] ?? columns, s));
   };
 
@@ -201,7 +197,6 @@ export function ColumnsDialog({
   open: boolean;
   onClose: () => void;
   projectId: Id;
-  /** D36: the board whose columns these are (null: the default board) */
   boardId?: Id | null;
   boardName?: string | undefined;
   columns: TaskColumn[];
@@ -261,7 +256,6 @@ export function ColumnsDialog({
         </>
       }
     >
-      {/* D69: one grouped list, rows split by hairlines, no card per column */}
       <ul className="divide-y divide-border-faint rounded-xl bg-fill">
         {draft.map((c, i) => (
           <li key={c.uid} className="flex flex-wrap items-center gap-2 px-2 py-2 sm:flex-nowrap">
@@ -330,7 +324,6 @@ export function ColumnsDialog({
 export function AssignAgentDialog({ open, onClose, task, board }: { open: boolean; onClose: () => void; task: Task; board?: TaskBoard | null }) {
   const { data, isLoading } = useAssignees();
   const assign = useAssignAgent(task);
-  // PLQ-453 (D36): an agent never guesses the repository; an ambiguous start needs a choice here
   const repos = useTaskRepos(task.projectId);
   const route = taskRepoRoute(repos, task, board);
   const [repoId, setRepoId] = useState<Id | null>(null);
@@ -340,7 +333,6 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
   const [instruction, setInstruction] = useState('');
   const [run, setRun] = useState(true);
   const [runner, setRunner] = useState<string | null>(null);
-  // PLQ-617 (D67 b1): "Wait for me" for this run; the person's default from Settings → Agents
   const { settings } = useSession();
   const resumeServer = useServerCapability('run-resume-window') === true;
   const waitDefault = runEndOf(settings).mode === 'wait';
@@ -385,7 +377,6 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
                     ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
                     ...(run && runner ? { runnerTarget: runner } : {}),
                     ...(run && resumeServer && waitForMe ? { waitForMe: true } : {}),
-                    // only a choice made here; the routed repository needs no override
                     ...(repoId && repoId !== routedId ? { repoId } : {}),
                   },
                   { onSuccess: onClose },
@@ -481,7 +472,6 @@ export function RunWorkflowDialog({ open, onClose, task }: { open: boolean; onCl
       ) : list.length === 0 ? (
         <EmptyState icon={<Workflow />} title={tr('noWorkflows')} description={workflows.data?.available === false ? tr('theWorkflowsModuleIsNot') : tr('createAWorkflowOrInstall')} />
       ) : (
-        // D69: a grouped list; the chosen row is the selected overlay with a check, not a honey card
         <ul className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill" role="radiogroup" aria-label={tr('workflow')}>
           {list.map((w) => (
             <li key={w.id}>

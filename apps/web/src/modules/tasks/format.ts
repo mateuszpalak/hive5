@@ -9,7 +9,6 @@ export const PRIORITIES: TaskPriority[] = ['urgent', 'high', 'medium', 'low', 'n
 
 export const PRIORITY_LABEL: Readonly<Record<TaskPriority, string>> = lazyRecord(PRIORITIES, (p) => t(`priority.${p}`));
 
-/** Tailwind text colour per priority (tokens where possible). */
 export const PRIORITY_TONE: Record<TaskPriority, string> = {
   urgent: 'text-danger',
   high: 'text-warning',
@@ -45,7 +44,6 @@ export function formatDate(iso: string): string {
   return formatDateParts(iso, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** <input type="date"> value ↔ ISO (midnight UTC). */
 export function dateInputValue(iso: string | null): string {
   return iso ? iso.slice(0, 10) : '';
 }
@@ -59,9 +57,7 @@ export function isOverdue(iso: string | null, now = Date.now()): boolean {
 
 export interface LinkView {
   label: string;
-  /** in-app path */
   to?: string;
-  /** external URL */
   href?: string;
 }
 
@@ -81,7 +77,6 @@ export function linkView(link: TaskLink): LinkView {
 const FIELDS = ['title', 'description', 'dueAt', 'links'] as const;
 const FIELD_LABEL: Readonly<Record<string, string>> = lazyRecord(FIELDS, (f) => t(`field.${f}`));
 
-/** Human readable activity line (without the actor name). */
 export function activityText(a: TaskActivity, resolveName: (kind: 'user' | 'agent', id: string) => string): string {
   const d = a.data as Record<string, unknown>;
   const actorName = (v: unknown) => {

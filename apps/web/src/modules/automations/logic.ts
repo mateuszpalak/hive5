@@ -32,7 +32,6 @@ export const CATCH_UP_OPTIONS: readonly { readonly value: CatchUpPolicy; readonl
 
 export const DELIVERY_LABEL: Readonly<Record<DeliveryMode, string>> = lazyRecord(['webhook', 'polling', 'webhook+polling', 'none'], (k) => t(`delivery.${k}`));
 
-/** "every 5 min" for poll intervals given in seconds. */
 export function describeIntervalSeconds(seconds: number): string {
   return seconds % 60 === 0 ? describeInterval(seconds / 60) : t('interval.seconds', { count: seconds });
 }
@@ -63,7 +62,6 @@ export const RUN_STATUS: Readonly<Record<RunStatus, { readonly label: string; re
     },
     tone: RUN_TONE.no_changes,
   },
-  // PLQ-574 (D60, a1): an automatic start waits for, or has no, device of the owner
   waiting: {
     get label() {
       return t('runStatus.waiting');
@@ -92,7 +90,6 @@ export function describeInterval(minutes: number): string {
   return minutes === 1 ? t('interval.everyMinute') : t('interval.minutes', { count: minutes });
 }
 
-/** Human description of a cron pattern for the simple cases, else the raw pattern. */
 export function describeCron(cron: string): string {
   const parts = cron.trim().split(/\s+/);
   if (parts.length !== 5) return `cron: ${cron}`;
@@ -190,8 +187,6 @@ export function duration(start: string, end: string | null): string {
   return `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`;
 }
 
-// Filters (editor rows ↔ JSON filter)
-
 const FILTER_OP_IDS = ['eq', 'ne', 'in', 'contains', 'regex', 'gt', 'lt', 'exists'] as const;
 export const FILTER_OPS: readonly { readonly op: (typeof FILTER_OP_IDS)[number]; readonly label: string }[] = FILTER_OP_IDS.map((op) => ({
   op,
@@ -251,7 +246,6 @@ export function rowsToFilter(rows: FilterRow[]): JsonObject | undefined {
         break;
     }
     const prev = out[path];
-    // two conditions on one path: merge operator objects
     if (prev && typeof prev === 'object' && !Array.isArray(prev) && cond && typeof cond === 'object' && !Array.isArray(cond)) out[path] = { ...prev, ...cond };
     else out[path] = cond;
   }
@@ -260,7 +254,6 @@ export function rowsToFilter(rows: FilterRow[]): JsonObject | undefined {
 
 const OP_BY_KEY: Record<string, FilterOp> = { $ne: 'ne', $contains: 'contains', $regex: 'regex', $gt: 'gt', $gte: 'gt', $lt: 'lt', $lte: 'lt', $exists: 'exists', $eq: 'eq', $in: 'in' };
 
-/** JSON filter → rows; null when it uses constructs the row editor can't show ($or, nested objects). */
 export function filterToRows(filter: JsonObject | undefined): FilterRow[] | null {
   if (!filter) return [];
   const rows: FilterRow[] = [];
@@ -286,16 +279,13 @@ export interface Draft {
   ownerId: string;
   triggerKind: TriggerKind;
   schedule: { preset: SchedulePreset['type']; time: string; minutes: number; cron: string; timezone: string; catchUp: CatchUpPolicy };
-  /** integration + event of webhook and poll triggers */
   webhook: { source: string; event: string };
   poll: { intervalMinutes: number };
   event: { event: string };
   filters: FilterRow[];
-  /** raw JSON filter (advanced mode / unsupported constructs) */
   filterJson: string | null;
   dedupeKey: string;
   actions: AutomationActionDef[];
-  /** PLQ-574 (D60, b2): "Where to run" for automatic starts (null = any online device of the owner; absent = not loaded / unchanged) */
   runWhere?: string | null;
 }
 
@@ -367,10 +357,8 @@ export function draftFromAutomation(a: AutomationDef): Draft {
   return d;
 }
 
-/** Why the advanced filter field cannot be used: not JSON, or JSON that is not an object. */
 export type FilterJsonError = 'json' | 'object';
 
-/** The advanced filter field: empty means no filter; otherwise it must be a JSON object. */
 export function parseFilterJson(text: string): { ok: true; filter: JsonObject | undefined } | { ok: false; error: FilterJsonError } {
   const raw = text.trim();
   if (!raw) return { ok: true, filter: undefined };
@@ -399,13 +387,11 @@ export function draftTrigger(d: Draft): AutomationTriggerDef {
           : s.preset === 'interval'
             ? { type: 'interval', minutes: s.minutes }
             : { type: 'cron' };
-    // the default policy is not stored, so existing automations keep an unchanged trigger
     return { kind: 'schedule', cron: s.preset === 'cron' ? s.cron.trim() : '', timezone: s.timezone || DEFAULT_TIMEZONE, preset, ...(s.catchUp !== 'once' ? { catchUp: s.catchUp } : {}) };
   }
   let filter: JsonObject | undefined;
   if (d.filterJson !== null) {
     const parsed = parseFilterJson(d.filterJson);
-    // validateDraft reports this at the field and blocks saving; never save without the filter
     if (!parsed.ok) throw new Error(filterJsonMessage(parsed.error));
     filter = parsed.filter;
   } else filter = rowsToFilter(d.filters);
@@ -415,7 +401,6 @@ export function draftTrigger(d: Draft): AutomationTriggerDef {
   return { kind: 'event', event: d.event.event.trim(), ...(filter ? { filter } : {}) };
 }
 
-/** Strip empty optional fields so the server schema accepts the action. */
 export function cleanAction(a: AutomationActionDef): AutomationActionDef {
   switch (a.kind) {
     case 'run_agent':
@@ -473,7 +458,6 @@ export function draftToInput(d: Draft): AutomationInput {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isRef = (v: string | undefined) => !!v && (UUID_RE.test(v) || v.includes('{{'));
 
-/** Client-side validation (messages keyed by field). The server validates again. */
 export function validateDraft(d: Draft): Record<string, string> {
   const e: Record<string, string> = {};
   if (!d.name.trim()) e['name'] = t('validate.name');
@@ -509,8 +493,6 @@ export function validateDraft(d: Draft): Record<string, string> {
   });
   return e;
 }
-
-// Quick-start templates (match the catalog automations)
 
 export const TEMPLATES = {
   digest: {
@@ -590,7 +572,6 @@ export const TEMPLATES = {
 } as const;
 export type TemplateId = keyof typeof TEMPLATES;
 
-/** Variables available for the chosen trigger (for the hint chips). */
 export function variablesFor(d: Pick<Draft, 'triggerKind' | 'webhook' | 'event'>, options: AutomationOptions | undefined): string[] {
   const common = options?.variables ?? ['automation.name', 'date', 'now'];
   let specific: string[] = [];
@@ -600,11 +581,6 @@ export function variablesFor(d: Pick<Draft, 'triggerKind' | 'webhook' | 'event'>
   return [...new Set([...specific, ...common])];
 }
 
-/**
- * Automation → catalog `automation.json` for the org marketplace. Org-specific ids become
- * settings filled in after installing (`{{settings.projectId}}`, `{{settings.channelId}}`),
- * agents and workflows are referenced by slug.
- */
 export function automationToCatalogFile(
   a: Pick<AutomationDef, 'trigger' | 'actions' | 'projectId'>,
   opts: Pick<AutomationOptions, 'agents' | 'workflows'>,
@@ -671,8 +647,6 @@ export function automationToCatalogFile(
   return { schemaVersion: 1, trigger, actions, settings: [...settings.values()] };
 }
 
-// Delivery (webhook / polling)
-
 export const POLL_INTERVALS: readonly { readonly seconds: number; readonly label: string }[] = [60, 120, 300, 900, 1800, 3600].map((seconds) => ({
   seconds,
   get label() {
@@ -684,7 +658,6 @@ export function deliveryTone(mode: DeliveryMode): 'success' | 'info' | 'warning'
   return mode === 'none' ? 'warning' : mode === 'polling' ? 'info' : 'success';
 }
 
-/** One-line state of a poller for the UI. */
 export function describePoller(
   p: { enabled: boolean; lastPolledAt: string | null; lastError: string | null; failures: number; lastEventCount: number; nextPollAt: string | null },
   now: number = Date.now(),

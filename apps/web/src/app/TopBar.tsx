@@ -10,15 +10,6 @@ export const SIDEBAR_TOGGLE_SHORTCUT = 'mod+\\';
 const centerRef = registerTopBarSlot('center');
 const actionsRef = registerTopBarSlot('actions');
 
-/**
- * The desktop window's top row (md+), drawn as window chrome. On macOS it is the title bar: the
- * traffic lights sit at its left (`.titlebar-pad`) and it drags the window (platform/macos.ts:
- * any `<header>` at the top edge).
- *
- *   [traffic lights] [sidebar toggle] [org / project]  [ center slot: title · tabs ]  [search] [actions slot]
- *
- * Screens fill the slots with `<TopBarSlot name="center | actions">` from '@/shell'.
- */
 export function TopBar({ collapsed, onToggleSidebar }: { collapsed: boolean; onToggleSidebar: () => void }) {
   const label = collapsed ? shellMessages.t('sidebar.expand') : shellMessages.t('sidebar.collapse');
   return (

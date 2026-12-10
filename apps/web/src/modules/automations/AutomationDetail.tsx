@@ -13,7 +13,6 @@ import { automationsMessages } from './messages';
 
 const { t, rich } = automationsMessages;
 
-/** Marketplace slug from a name ("Nowy PR → review" → "nowy-pr-review"). */
 export function slugOf(name: string): string {
   return (
     name
@@ -28,7 +27,6 @@ export function slugOf(name: string): string {
   );
 }
 
-/** /automations/$automationId: definition, controls and run history (live). */
 export function AutomationDetailPage() {
   const { automationId } = useParams({ strict: false }) as { automationId: string };
   const automation = useAutomation(automationId);
@@ -64,7 +62,6 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
   const runNow = useRunNow();
   const remove = useDeleteAutomation();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // matches the server: the current owner or an admin (not the original creator after a hand-over)
   const canEdit = a.ownerId === user.id || hasRole('admin');
   const missing = a.configMissing ?? [];
   const owner = options.data?.members.find((m) => m.id === a.ownerId);
@@ -76,7 +73,6 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
   };
   const projectName = a.projectId ? lookup.project(a.projectId) : undefined;
 
-  // the definition: a flat section with one faint well of label / value rows (D69), no card
   const definition = (
     <ListSection title={t('definition')} description={a.description || undefined}>
       <dl className="divide-y divide-border-faint rounded-xl bg-fill text-sm">
@@ -187,7 +183,6 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
           )
         }
       />
-      {/* one row of chips and muted meta under the title, like the run pages; no band under the header */}
       <div className={cn('mx-auto w-full shrink-0 space-y-1.5 px-4 sm:px-6', PAGE_WIDTH.medium)}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
           <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -199,7 +194,6 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
           {a.lastRunAt && <span title={formatDateTime(a.lastRunAt)}>{timeAgo(a.lastRunAt)}</span>}
           {a.enabled && <NextRun iso={a.nextRunAt} />}
         </div>
-        {/* a marketplace automation with settings still to fill in: a warning chip and a sentence, not a tinted band (D15) */}
         {a.catalogSlug && missing.length > 0 && (
           <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <Badge tone="warning">{t('needsSetup')}</Badge>
@@ -217,7 +211,6 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
           <div className="order-2 min-w-0 lg:order-1">
             <RunHistory automationId={a.id} />
           </div>
-          {/* the definition: beside the history (above it on narrow screens), D61 */}
           <aside aria-label={t('automationDefinition')} className="order-1 min-w-0 lg:order-2">
             {definition}
           </aside>
@@ -249,7 +242,6 @@ function RunHistory({ automationId }: { automationId: string }) {
   const [limit, setLimit] = useState(30);
   const runs = useRuns(automationId, limit);
   return (
-    // a flat section with the runs as one grouped list (D69), like the run pages' steps
     <ListSection title={t('runHistory')} description={t('consecutiveRunsWithNoChanges')}>
       {runs.isLoading ? (
         <div className="flex justify-center py-8">
@@ -308,11 +300,9 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
               </Badge>
             )}
           </span>
-          {/* PLQ-574: a run without the owner's device shows the translated reason, not the stored English one */}
           {run.error && !run.runnerHold ? (
             <span className="block truncate text-xs text-danger">{run.error}</span>
           ) : run.status === 'waiting' && run.runnerHold?.state === 'waiting' ? (
-            // PLQ-577 (D60, a1): the countdown to the deadline, as on the run page and in chat
             <span className="block truncate text-xs text-muted">
               {t('runStatus.waiting')} · <WaitCountdown deadline={run.runnerHold.deadline} short />
             </span>
@@ -326,7 +316,6 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
       <Collapse open={open}>
         <div className="space-y-3 border-t border-border-faint px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            {/* PLQ-577: the device notice below carries the state */}
             {!hold && <RunStatusBadge status={run.status} />}
             {run.dedupeKey && <span className="font-mono text-[11px] text-muted">{t('key', { dedupeKey: run.dedupeKey })}</span>}
           </div>
@@ -370,7 +359,6 @@ function StepRow({ step }: { step: RunStep }) {
       <div className="flex items-center gap-2 text-sm">
         <span className="grid size-5 place-items-center rounded-sm bg-fill text-[11px] font-semibold text-muted tabular-nums">{step.index + 1}</span>
         <span className="flex-1 font-medium">{ACTION_LABEL[step.kind]}</span>
-        {/* the step's state is a chip (D15) */}
         <Badge tone={step.status === 'failed' ? 'danger' : step.status === 'succeeded' ? 'success' : 'neutral'}>{STEP_STATUS[step.status]}</Badge>
       </div>
       {step.error && (
@@ -380,7 +368,6 @@ function StepRow({ step }: { step: RunStep }) {
         </p>
       )}
       {task?.title && <p className="mt-1 text-xs text-muted">{t('task', { number: task.number ?? '', title: task.title })}</p>}
-      {/* PLQ-542: the run behind the step is one click away (e.g. the merged code review findings of the PR review workflow) */}
       {typeof out['workflowRunId'] === 'string' && (
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
           {t('workflowRun')} <span className="font-mono">{out['workflowRunId'].slice(0, 8)}</span>
@@ -405,7 +392,6 @@ function StepRow({ step }: { step: RunStep }) {
 
 function summary(run: AutomationRunRecord): string {
   if (run.status === 'running') return t('inProgress');
-  // PLQ-574 (D60, a1): an automatic start without the owner's device
   const hold = run.runnerHold;
   if (run.status === 'waiting' && hold?.state === 'waiting') {
     const waits = t('runnerHold.waiting', { deadline: formatDateTime(hold.deadline) });
@@ -417,7 +403,6 @@ function summary(run: AutomationRunRecord): string {
   return t('actionsDone', { done, count: run.steps.length });
 }
 
-/** one label / value row of the definition well */
 function DefinitionItem({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="px-4 py-3">
@@ -432,7 +417,6 @@ function catchUpLabel(a: AutomationDef): string {
   return (CATCH_UP_OPTIONS.find((o) => o.value === policy)?.label ?? '').toLowerCase();
 }
 
-/** Poll trigger: last poll, errors, "Check now". */
 function PollStatus({ automation, canPoll }: { automation: AutomationDef; canPoll: boolean }) {
   const poll = useAutomationPoll(automation.id);
   const pollNow = usePollAutomationNow();
@@ -460,11 +444,6 @@ function PollStatus({ automation, canPoll }: { automation: AutomationDef; canPol
   );
 }
 
-/**
- * PLQ-577 (D60, a1): an automatic start without a device of the owner, in the same notice as the run
- * page, chat and workflow steps. An automation run has no agent run yet, so there is nothing to hand
- * off: the way out is a device of the owner or another "Where to run".
- */
 function RunnerHoldNotice({ automationId, hold }: { automationId: string; hold: RunnerHold }) {
   const where = hold.state === 'blocked' && hold.reason !== 'no_device' && hold.reason !== 'timeout';
   return (

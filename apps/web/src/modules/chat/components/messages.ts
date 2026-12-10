@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the chat components (`apps/web/src/modules/chat/components`). */
 export const chatComponentMessages = defineMessages(
   'chat.components',
   {
@@ -173,7 +172,6 @@ export const chatComponentMessages = defineMessages(
     'ref.conversationUnavailable': 'Conversation unavailable',
     'ref.conversation': 'Conversation',
     'ref.conversationLabel': 'Conversation "{title}" with {place}',
-    // NotificationMenu / Settings card
     'level.all': 'All messages',
     'level.mentions': 'Mentions only',
     'level.none': 'Muted',

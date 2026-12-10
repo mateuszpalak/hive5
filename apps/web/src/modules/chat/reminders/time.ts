@@ -5,11 +5,6 @@ import { chatReminderMessages } from './messages';
 
 const { t: tr } = chatReminderMessages;
 
-/**
- * Time helpers of "Remind me later" (PLAN §15.1 p.2). Presets are sent to the server with
- * the person's IANA zone and resolved there; the labels below preview the same time locally.
- */
-
 export function userTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Warsaw';
@@ -32,7 +27,6 @@ function sameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
-/** "today 14:30", "tomorrow 9:00", "Mon, Nov 30 9:00", "Nov 30, 2027 9:00" in the active language */
 export function formatRemindAt(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
   if (sameDay(d, now)) return tr('at.today', { time: hm(d) });
@@ -52,19 +46,16 @@ export function formatRemindAt(iso: string, now: Date = new Date()): string {
   return tr('at.date', { date, time: hm(d) });
 }
 
-/** Menu label with the resolved time, e.g. "Tomorrow at 9:00 · Fri 27 Nov". */
 export function presetLabel(preset: QuickPreset, now: Date = new Date()): { label: string; hint: string } {
   const at = reminderPresetTime(preset, now)!;
   const hint = preset === '20m' || preset === '1h' || preset === '3h' ? hm(at) : formatDateParts(at, { weekday: 'short', day: 'numeric', month: 'short' });
   return { label: tr(`preset.${preset}`), hint };
 }
 
-/** `<input type="datetime-local">` value for a Date (local time). */
 export function toLocalInput(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** Parse a datetime-local value (local time) → ISO; null when empty / invalid. */
 export function fromLocalInput(v: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v);
   if (!m) return null;
@@ -72,7 +63,6 @@ export function fromLocalInput(v: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-/** "in 5 min", "in 2 h", "in 3 days", "5 min ago" in the active language */
 export function relativeTime(iso: string, now: Date = new Date()): string {
   const diff = new Date(iso).getTime() - now.getTime();
   const abs = Math.abs(diff);

@@ -8,10 +8,6 @@ const { t } = rexMessages;
 
 const OFF: DeviceWorkspaceSettings = { export: false, import: false };
 
-/**
- * PLQ-547 (D54): Rex on a device, an experiment, both directions opt-in, owner only. Stored on the
- * server, which tells the device; a server without the `rex` capability cannot store it.
- */
 export function RexToggles({ device }: { device: Device }) {
   const setRex = useSetRex();
   const serverSupports = useServerCapability('rex') === true;

@@ -30,11 +30,9 @@ export interface NodeKindMeta {
   label: string;
   description: string;
   icon: LucideIcon;
-  /** Tailwind classes for the icon chip */
   chip: string;
 }
 
-/** `extra` with a `label` (and `description`) read in the active language. */
 function labelled<T extends object>(key: `stepStatus.${WorkflowStepStatus}` | `runStatus.${WorkflowRunStatus}`, extra: T): T & { readonly label: string } {
   return Object.defineProperty({ ...extra }, 'label', { get: () => t(key), enumerable: true }) as T & { readonly label: string };
 }
@@ -59,18 +57,11 @@ export const NODE_KIND_META: Record<WorkflowNodeKind, NodeKindMeta> = {
   condition: kindMeta('condition', GitBranch, 'bg-surface-3 text-fg'),
   action: kindMeta('action', Zap, 'bg-danger-soft text-danger'),
   human_task: kindMeta('human_task', ClipboardCheck, 'bg-success-soft text-success'),
-  // PLQ-561: advisory, never a gate: a neutral chip, not the gate's honey
   decision: kindMeta('decision', Signpost, 'bg-surface-3 text-fg'),
 };
 
-/** Order in the editor palette. */
 export const PALETTE: WorkflowNodeKind[] = ['agent', 'approval', 'condition', 'decision', 'action', 'human_task', 'end', 'start'];
 
-/**
- * Step states in the live diagram. Each has its own icon (shape) as well as a colour, so states
- * stay apart without colour vision: "Waiting for a person" is an amber hand, "To review" a violet
- * magnifier on a dashed border.
- */
 export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone: BadgeTone; ring: string; dot: string; icon: LucideIcon; text: string }> = {
   pending: labelled('stepStatus.pending', { tone: 'neutral', ring: 'border-border', dot: 'bg-status-idle', icon: Circle, text: 'text-subtle' }),
   running: labelled('stepStatus.running', {
@@ -99,11 +90,6 @@ export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone:
   skipped: labelled('stepStatus.skipped', { tone: 'neutral', ring: 'border-dashed border-border opacity-60', dot: 'bg-surface-3', icon: CircleMinus, text: 'text-subtle' }),
 };
 
-/**
- * PLQ-577 (D60, a1): a `blocked` agent step that waits for, or has no, device of the author is not
- * waiting for a person, so it never shows the amber hand (D15): a laptop ("Waiting for a device",
- * `info`) or the caution mark ("No device", neutral `warning`).
- */
 export type StepDeviceHold = 'waiting' | 'blocked';
 export const STEP_DEVICE_HOLD_META: Record<StepDeviceHold, (typeof STEP_STATUS_META)[WorkflowStepStatus]> = {
   waiting: {
@@ -128,7 +114,6 @@ export const STEP_DEVICE_HOLD_META: Record<StepDeviceHold, (typeof STEP_STATUS_M
   },
 };
 
-/** The status look of a step: its device hold (a blocked step without a runner) wins over `blocked`. */
 export function stepStatusMeta(status: WorkflowStepStatus, deviceHold?: StepDeviceHold | null): (typeof STEP_STATUS_META)[WorkflowStepStatus] {
   return status === 'blocked' && deviceHold ? STEP_DEVICE_HOLD_META[deviceHold] : STEP_STATUS_META[status];
 }
@@ -142,7 +127,6 @@ export const RUN_STATUS_META: Record<WorkflowRunStatus, { label: string; tone: B
   cancelled: labelled('runStatus.cancelled', { tone: 'neutral' }),
 };
 
-/** Stroke colours for edges (CSS variables from styles.css so both themes work). */
 export const EDGE_COLORS = {
   idle: 'var(--color-subtle)',
   taken: 'var(--color-status-done)',
@@ -151,11 +135,6 @@ export const EDGE_COLORS = {
   reject: 'var(--color-danger)',
 } as const;
 
-/**
- * Step logs stamp lines with the server's UTC clock (`[18:29:43] …`); show them in the viewer's
- * local time like every other date on the page. `baseIso` (the step start) gives the date, and a
- * time earlier than the previous line means the log crossed midnight.
- */
 export function localizeLog(log: string, baseIso: string | null | undefined): string {
   if (!log || !baseIso) return log;
   const base = new Date(baseIso);

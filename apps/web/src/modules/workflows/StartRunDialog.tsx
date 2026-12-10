@@ -13,7 +13,6 @@ const { t: tr, rich } = workflowsMessages;
 interface Row {
   key: string;
   value: string;
-  /** declared by the start node (`config.inputs`) */
   label?: string;
   required?: boolean;
 }
@@ -24,7 +23,6 @@ export interface StartInput {
   required: boolean;
 }
 
-/** Inputs declared on start nodes (catalog workflows: `data.inputs: [{ key, label, required }]`). */
 export function startInputs(graph: WorkflowGraph | undefined): StartInput[] {
   const out: StartInput[] = [];
   for (const n of graph?.nodes ?? []) {
@@ -41,7 +39,6 @@ function initialRows(inputs: StartInput[]): Row[] {
   return inputs.length ? inputs.map((i) => ({ key: i.key, value: '', label: i.label, required: i.required })) : [{ key: '', value: '' }];
 }
 
-/** Parse "42" → 42, "true" → true, JSON objects/arrays, otherwise keep the string. */
 export function parseContextValue(raw: string): Json {
   const v = raw.trim();
   if (v === '') return '';
@@ -65,7 +62,6 @@ function parseJson(text: string): { ok: true; value: Json } | { ok: false; messa
   }
 }
 
-/** The "Context (JSON)" field: a JSON object, or a message to show at the field. */
 export function parseContextJson(text: string): { ok: true; context: JsonObject } | { ok: false; error: string } {
   const parsed = parseJson(text.trim() || '{}');
   if (!parsed.ok) return { ok: false, error: tr('invalidJson', { message: parsed.message }) };
@@ -73,11 +69,6 @@ export function parseContextJson(text: string): { ok: true; context: JsonObject 
   return object.success ? { ok: true, context: object.data } : { ok: false, error: tr('invalidJson', { message: tr('expectedObject') }) };
 }
 
-/**
- * PLQ-561 (D57): what the start sends about "Decide and report". Nothing when the person kept the
- * workflow's default as it is (the server applies it); `{ mode: 'ask' }` to switch it off for this
- * run; the settings when they switched it on or changed them.
- */
 export function startLongFlow(draft: DecideAndReportDraft, workflowDefault: WorkflowLongFlowDefault | null | undefined): LongFlowSettingsInput | undefined {
   const chosen = longFlowSettingsOf(draft);
   if (!chosen) return undefined;
@@ -91,7 +82,6 @@ export function rowsToContext(rows: Row[]): JsonObject {
   return out;
 }
 
-/** Run launcher: project, optional task (its title/description become {{task.*}}), extra context. */
 export function StartRunDialog({
   open,
   onClose,
@@ -228,7 +218,6 @@ export function StartRunDialog({
             {workflow.longFlow && !longFlow.on && <p className="text-xs text-muted">{tr('longFlow.offForThisRun')}</p>}
           </div>
         )}
-        {/* the raw key/value context is for people who write workflows, so out of the way by default */}
         <details className="group rounded-xl bg-fill" open={advanced} onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="flex min-h-control-lg cursor-pointer list-none items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />

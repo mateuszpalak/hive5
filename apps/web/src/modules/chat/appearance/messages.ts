@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the chat appearance settings (`apps/web/src/modules/chat/appearance`). */
 export const chatAppearanceMessages = defineMessages(
   'chat.appearance',
   {

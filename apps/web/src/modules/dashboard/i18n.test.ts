@@ -4,7 +4,6 @@ import { formatCost, relativeTime, tabLabel, turnsLabel } from './inbox-logic';
 import { countersHealth, resolveWidgets } from './logic';
 import { onboardingSteps } from './onboarding';
 
-// PLQ-478: the dashboard follows the active language (tests run in Polish by default)
 afterEach(() => setLocalePreference('pl'));
 
 describe('dashboard in English', () => {

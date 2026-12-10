@@ -17,7 +17,6 @@ const CLOSE_DELAY_MS = 180;
 const LONG_PRESS_MS = 500;
 const MAX_CHARS = 900;
 
-/** Last `max` characters, on a word boundary, for the preview. */
 export function tail(text: string, max = MAX_CHARS): string {
   const t = text.trim();
   if (t.length <= max) return t;
@@ -26,11 +25,6 @@ export function tail(text: string, max = MAX_CHARS): string {
   return `…${space > 0 && space < 40 ? cut.slice(space + 1) : cut}`;
 }
 
-/**
- * herdr-style "peek": hover (desktop) or long-press (touch) an agent in the sidebar to see what it
- * is doing right now (the streamed text of the current run or the result of the last one) and
- * mark it as seen without opening it.
- */
 export function AgentPeek({ agent, children }: { agent: AgentDetails; children: ReactNode }) {
   const anchor = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -82,7 +76,6 @@ export function AgentPeek({ agent, children }: { agent: AgentDetails; children: 
         if (openTimer.current) window.clearTimeout(openTimer.current);
       }}
       onClickCapture={(e) => {
-        // a long press opens the peek instead of navigating
         if (longPressed.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -124,7 +117,6 @@ function PeekBody({ agent, onClose }: { agent: AgentDetails; onClose: () => void
   const live = latest && !latest.finishedAt ? latest.id : null;
   const [streamed, setStreamed] = useState('');
   useEffect(() => setStreamed(''), [live]);
-  // PLQ-607: the live stream of a run is for its participants only
   useWsTopic(live && !latest?.privateView ? `agent.run:${live}` : null);
   useWsEvent(
     'agent.run.event',

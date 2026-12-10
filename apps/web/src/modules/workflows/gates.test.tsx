@@ -37,7 +37,6 @@ describe('gate logic', () => {
   it('describes run provenance', () => {
     expect(provenanceView({ kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false })).toEqual({ label: 'Webhook', detail: 'github:pull_request.opened', trusted: false });
     expect(provenanceView({ kind: 'user', actorId: 'x', onBehalfOfOwner: true }, { actor: 'Ala' })).toEqual({ label: 'Osoba', detail: 'Ala', trusted: true });
-    // ids are not shown as details
     expect(provenanceView({ kind: 'workflow', sourceId: '00000000-0000-4000-8000-000000000001', onBehalfOfOwner: true }).detail).toBeNull();
     expect(provenanceView(null).label).toContain('Nieznana przyczyna');
   });

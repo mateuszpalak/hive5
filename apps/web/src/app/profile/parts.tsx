@@ -9,7 +9,6 @@ import { useStartDm } from './api';
 import { localTimeHint } from './format';
 import { profileMessages } from './messages';
 
-/** re-render once a minute (local time on profiles) */
 export function useMinuteClock(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -19,7 +18,6 @@ export function useMinuteClock(): Date {
   return now;
 }
 
-/** "● Available · 14:05 local time" */
 export function PresenceLine({ userId, timezone, className }: { userId: Id; timezone?: string | null | undefined; className?: string }) {
   const presence: PresenceStatus = usePresence(userId);
   const now = useMinuteClock();
@@ -42,7 +40,6 @@ export function PresenceLine({ userId, timezone, className }: { userId: Id; time
   );
 }
 
-/** the person's presence as a chip (the profile page header, like the agent page's state chip) */
 export function PresenceBadge({ userId }: { userId: Id }) {
   const presence: PresenceStatus = usePresence(userId);
   return (
@@ -55,7 +52,6 @@ export function PresenceBadge({ userId }: { userId: Id }) {
   );
 }
 
-/** a labelled line in the profile details (icon + term + value) */
 export function InfoRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
     <div className="flex items-start gap-2.5">
@@ -70,7 +66,6 @@ export function InfoRow({ icon, label, children }: { icon: ReactNode; label: str
   );
 }
 
-/** skill / app slugs as badges, the rest folded into "+3" */
 export function SlugBadges({ slugs, max = 6 }: { slugs: string[]; max?: number }) {
   const shown = slugs.slice(0, max);
   const rest = slugs.length - shown.length;
@@ -85,14 +80,10 @@ export function SlugBadges({ slugs, max = 6 }: { slugs: string[]; max?: number }
 }
 
 export interface ActionOptions {
-  /** called before navigating away (close the card) */
   onAction?: () => void;
-  /** the full profile page is already open: no "Open profile" */
   onProfilePage?: boolean;
   size?: 'sm' | 'md';
-  /** buttons share the row evenly (profile card) */
   stretch?: boolean;
-  /** label of the full-profile button (default "Open profile") */
   profileLabel?: string;
 }
 

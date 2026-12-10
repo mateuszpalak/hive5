@@ -53,7 +53,6 @@ describe('Add VPS state machine (PLQ-534)', () => {
     expect(s).toEqual({ kind: 'probing', host: 'root@vps-1', afterTrust: false });
     s = addVpsReducer(s, { type: 'probed', probe: probe() });
     expect(s.kind).toBe('confirmKey');
-    // nothing is trusted until the person picks one of the offered keys
     expect(addVpsReducer(s, { type: 'confirmKey', fingerprint: `SHA256:${'C'.repeat(43)}` })).toBe(s);
     s = addVpsReducer(s, { type: 'confirmKey', fingerprint: FP2 });
     expect(s).toMatchObject({ kind: 'trusting', fingerprint: FP2 });
@@ -65,7 +64,6 @@ describe('Add VPS state machine (PLQ-534)', () => {
     expect(s).toMatchObject({ kind: 'installing', installId: 'i1', step: null, lines: [] });
     s = addVpsReducer(s, { type: 'installEvent', event: { type: 'step', installId: 'i1', step: 'download' } });
     s = addVpsReducer(s, { type: 'installEvent', event: { type: 'line', installId: 'i1', stream: 'stdout', text: 'Hive5: installing' } });
-    // events of another install are ignored
     s = addVpsReducer(s, { type: 'installEvent', event: { type: 'step', installId: 'other', step: 'done' } });
     expect(s).toMatchObject({ step: 'download', lines: ['Hive5: installing'] });
     s = addVpsReducer(s, { type: 'installed' });
@@ -93,7 +91,6 @@ describe('Add VPS state machine (PLQ-534)', () => {
     expect(failed).toEqual({ kind: 'minting', host: null });
     const rejected = run([{ type: 'failed', problem: { code: 'pairingTokenRejected', message: 'x' } }, { type: 'wantCommand' }], installing);
     expect(rejected.kind).toBe('minting');
-    // a command that is about to expire is not shown again
     expect(commandReusable(install(30_000), null)).toBe(false);
     expect(commandReusable(install(), null)).toBe(true);
     expect(commandReusable(install(), { code: 'cancelled', message: '' })).toBe(false);

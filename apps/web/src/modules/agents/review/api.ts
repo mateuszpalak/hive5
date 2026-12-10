@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { reviewDiffResponseSchema, reviewResponseSchema, reviewsByRunsResponseSchema, runReviewResponseSchema, type Id, type ResultReview } from '@hive/contracts';
 import { api, useWsEvent } from '@/shell';
 
-/** PLQ-429 result review queries: every key starts with 'agents' like the rest of the module. */
 export const reviewKeys = {
   all: ['agents', 'review'] as const,
   ofRun: (runId: Id) => ['agents', 'review', 'run', runId] as const,
@@ -18,7 +17,6 @@ export function useRunReview(runId: Id, enabled = true) {
   });
 }
 
-/** versions are immutable: a diff never changes once loaded */
 export function useReviewDiff(reviewId: Id, version: number, against: number | null) {
   return useQuery({
     queryKey: reviewKeys.diff(reviewId, version, against),
@@ -59,7 +57,6 @@ function loadRunReview(runId: Id): Promise<ResultReview | null> {
   });
 }
 
-/** Same cache entry as `useRunReview`, loaded in batches (chat replies). */
 export function useRunReviewBatched(runId: Id | null) {
   return useQuery({
     queryKey: reviewKeys.ofRun(runId ?? ''),
@@ -90,7 +87,6 @@ export function useMergeResult() {
   });
 }
 
-/** `agent.review.changed`: refetch every review query that mentions one of its runs. */
 export function useReviewRealtime(): void {
   const qc = useQueryClient();
   useWsEvent('agent.review.changed', (p) => {

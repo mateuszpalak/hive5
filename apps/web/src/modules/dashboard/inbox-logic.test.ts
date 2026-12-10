@@ -51,7 +51,6 @@ describe('inbox logic', () => {
     expect(inboxKeyAction(key('j', { metaKey: true }))).toBeNull();
     expect(inboxKeyAction(key('j', {}, document.createElement('textarea')))).toBeNull();
     expect(inboxKeyAction(key('j', {}, document.createElement('input')))).toBeNull();
-    // PLQ-496: ARIA text boxes and IME composition count as typing too
     const box = document.createElement('div');
     box.setAttribute('role', 'textbox');
     expect(inboxKeyAction(key('j', {}, box))).toBeNull();

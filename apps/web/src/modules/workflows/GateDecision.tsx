@@ -15,10 +15,8 @@ const { t: tr } = workflowsMessages;
 
 const IS_MAC = detectMac();
 
-/** Gate decision shortcuts (shown on the card; bare letters never fire while typing). */
 export const GATE_SHORTCUTS = { approve: 'mod+enter', reject: 'r', back: 'escape' } as const;
 
-/** "What is a gate?": one short explanation, opened on demand where gates first appear. */
 export function GateHelp({ className }: { className?: string }) {
   return (
     <details className={cn('group text-sm', className)}>
@@ -43,11 +41,6 @@ function Keys({ keys }: { keys: string }) {
   );
 }
 
-/**
- * The gate card with its decision: rules card (checklist ticking, CI refresh), approvers, agent
- * opinions, decisions so far and (for people who may decide) comment, approve and reject.
- * The only place a person votes on a gate; lists link here instead of approving in one click.
- */
 export function GateDecisionCard({ detail, approval, catalog, current }: { detail: RunDetail; approval: Approval; catalog: Catalog | undefined; current: boolean }) {
   const { user, hasRole } = useSession();
   const decide = useDecideGate(detail.run.id);
@@ -77,7 +70,6 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
         nodeId: approval.nodeId,
         decision,
         ...(comment.trim() ? { comment: comment.trim() } : {}),
-        // approving confirms the criteria ticked on the card (others stay open)
         ...(decision === 'approve' && checklist.length ? { checkedCriteria: checklist.filter((c) => c.checkedBy).map((c) => c.id) } : {}),
       });
       const fb = voteFeedback(
@@ -93,7 +85,6 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
     }
   };
 
-  // keyboard: ⌘↵ / Ctrl+↵ approves (or sends the rejection), R starts a rejection, Esc goes back
   const live = useRef({ submit, rejecting, comment, blockReason });
   live.current = { submit, rejecting, comment, blockReason };
   useEffect(() => {
@@ -129,7 +120,6 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
     void tick.mutateAsync({ nodeId: approval.nodeId, itemId, checked }).catch((err: Error) => toast.error(tr('couldNotSaveTheCriterion'), { description: err.message }));
 
   return (
-    // the quiet card (D70), like the gate summary in chat: pending ("waiting for a person", amber) and decided differ by the chip, never by a fill
     <section className="card-quiet space-y-3 p-3" data-testid="gate-decision">
       <div className="flex items-center gap-2">
         <span className="card-quiet-icon" aria-hidden>

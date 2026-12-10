@@ -21,31 +21,22 @@ const { t, rich } = runnersMessages;
 
 const ago = (iso: string | null) => (iso ? formatDateParts(iso, { dateStyle: 'short', timeStyle: 'short' }) : t('never'));
 
-/** Settings → Devices: devices that can run agents locally (PLAN §4a, §4b). */
 export function DevicesPanel() {
   const { user } = useSession();
   const devices = useDevices();
-  // D46: herdr is an experimental feature (Settings → Experimental), off by default
   const herdr = useFeature(PREVIEW_FEATURE_IDS.herdr);
-  // D54: so is Orca (PLQ-544)
   const orca = useFeature(PREVIEW_FEATURE_IDS.orca);
-  // and Rex, an experiment (PLQ-547)
   const rex = useFeature(PREVIEW_FEATURE_IDS.rex);
   const [registering, setRegistering] = useState(false);
   const [revoking, setRevoking] = useState<Device | null>(null);
-  // headless runners: `hive5-core pair` prints a link with ?pair=CODE
   const [pairCode, setPairCode] = useState<string | null>(() => pairCodeFromUrl(window.location.search));
-  /** the code came from a link (not typed): the user must retype what the device shows */
   const [codeFromLink, setCodeFromLink] = useState(() => pairCodeFromUrl(window.location.search) !== null);
   const [enteringCode, setEnteringCode] = useState(false);
-  // PLQ-577: "Add server (VPS)" from the "Add a device" card links here with ?addVps=1
   const [addVpsFromLink] = useState(() => new URLSearchParams(window.location.search).has('addVps'));
   const setMyDevice = useSetMyDevice();
-  // D60 (PLQ-573, d1): runs without a device choice go to the preferred device first
   const preferred = usePreferredDevice();
   const setPreferred = useSetPreferredDevice();
   const revoke = useRevokeDevice();
-  // PLQ-589: the Claude login of the person's own remote devices (and a button to log them in)
   const remoteLogin = (devices.data ?? []).some((d) => d.ownerId === user.id && d.online && d.providerLogin !== undefined);
   const providerLogins = useDeviceProviderLogins(remoteLogin);
   const localDevice = useQuery({ queryKey: ['runners', 'local', 'binding'], queryFn: () => platform.localDevice(), enabled: platform.kind === 'desktop', staleTime: 30_000 });
@@ -63,9 +54,7 @@ export function DevicesPanel() {
     <div className="space-y-8">
       <ThisDeviceCard devices={devices.data ?? []} />
       <HostClaimCard />
-      {/* the device list is a grouped list (D69): a heading, then one faint well with hairlines */}
       <section className="space-y-3">
-        {/* three actions: the long description gets the full width under them */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="min-w-0 flex-1 text-sm font-semibold">{t('devices.title')}</h3>
           <p className="order-last basis-full text-sm text-muted">{t('devices.description')}</p>
@@ -97,7 +86,6 @@ export function DevicesPanel() {
                     <Laptop className="size-4 text-muted" />
                     <StatusDot status={d.online ? 'online' : 'offline'} className="absolute -right-1 -bottom-1" />
                   </span>
-                  {/* at least 12rem wide: on a phone the actions wrap below instead of squeezing the switches */}
                   <div className="min-w-48 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {d.name}
@@ -109,7 +97,6 @@ export function DevicesPanel() {
                           {t('devices.preferred')}
                         </Badge>
                       )}
-                      {/* D60 (c1): only admins see other people's devices; nobody else runs on them */}
                       {!mine && <Badge>{d.ownerName ? t('devices.ownedBy', { name: d.ownerName }) : t('devices.otherPerson')}</Badge>}
                       {mine && d.myDevice === false && <Badge tone="warning">{t('devices.notMyDevice')}</Badge>}
                     </p>
@@ -117,7 +104,6 @@ export function DevicesPanel() {
                       {[d.os || null, d.runnerVersion ? t('devices.runner', { version: d.runnerVersion }) : null, t('devices.lastOnline', { when: ago(d.lastSeenAt) })].filter(Boolean).join(' · ')}
                     </p>
                     <DeviceSandboxSummary device={d} mine={mine} />
-                    {/* this computer logs in with its own button (This device card, PLQ-587) */}
                     {mine && !here && <DeviceLoginRow device={d} login={providerLogins.data?.find((l) => l.deviceId === d.id)} />}
                     {mine && herdr && <HerdrToggles device={d} here={here} />}
                     {mine && orca && <OrcaToggle device={d} />}
@@ -151,7 +137,6 @@ export function DevicesPanel() {
             })}
           </ul>
         )}
-        {/* PLQ-595 (D11, D67 c1): what a device keeps of a DM run */}
         <p className="text-xs text-muted">{t('devices.privateRetention')}</p>
       </section>
       {registering && <RegisterDialog onClose={() => setRegistering(false)} />}

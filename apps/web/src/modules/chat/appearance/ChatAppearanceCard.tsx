@@ -6,7 +6,6 @@ import { chatAppearanceMessages } from './messages';
 
 const { t: tr } = chatAppearanceMessages;
 
-/** Settings → Appearance: how the chat looks for me, with a live preview next to the choices. */
 export function ChatAppearanceCard() {
   const [appearance, set] = useChatAppearance();
   return (

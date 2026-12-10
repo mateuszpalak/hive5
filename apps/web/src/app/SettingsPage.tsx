@@ -76,7 +76,6 @@ import { settingsMessages } from './settings.messages';
 
 const ROLE_LABEL: Readonly<Record<OrgRole, string>> = lazyRecord(['owner', 'admin', 'member'], (r) => settingsMessages.t(`role.${r}`));
 
-/** switches the settings section (the landing page links to the others) */
 const OpenSection = createContext<(id: string) => void>(() => {});
 
 const THEMES: { id: ThemePreference; icon: LucideIcon }[] = [
@@ -85,18 +84,15 @@ const THEMES: { id: ThemePreference; icon: LucideIcon }[] = [
   { id: 'dark', icon: Moon },
 ];
 
-/** PLQ-478: language names are shown in their own language; „System” in the active one */
 const LANGUAGES: { id: LocalePreference; label: () => string; icon: LucideIcon }[] = [
   { id: 'en', label: () => 'English', icon: Languages },
   { id: 'pl', label: () => 'Polski', icon: Languages },
   { id: 'system', label: () => settingsMessages.t('language.system'), icon: Monitor },
 ];
 
-/** what each section is for; the landing page lists the ones this person can open, in this order */
 const SECTION_IDS = ['appearance', 'notifications', 'ai-accounts', 'devices', 'projects', 'org', 'team', 'tokens'] as const;
 const SECTION_HINT: Readonly<Record<(typeof SECTION_IDS)[number], string>> = lazyRecord(SECTION_IDS, (id) => settingsMessages.t(`hint.${id}`));
 
-/** light / dark / follow the system: only in Appearance (the overview shows the current choice and links here) */
 function ThemePicker({ labelledBy }: { labelledBy: string }) {
   const { updateSettings } = useSession();
   const [theme, setTheme] = useTheme();
@@ -126,10 +122,6 @@ function ThemePicker({ labelledBy }: { labelledBy: string }) {
   );
 }
 
-/**
- * PLQ-478: English / Polski / System. Saved in the person's settings on the server (all their
- * devices follow it, `useSyncedLocale` in the shell applies it); the app switches without a reload.
- */
 function LanguagePicker({ labelledBy, describedBy }: { labelledBy: string; describedBy: string }) {
   const { settings, updateSettings } = useSession();
   const current = parseLocalePreference(settings.locale) ?? 'en';
@@ -156,7 +148,6 @@ function LanguagePicker({ labelledBy, describedBy }: { labelledBy: string; descr
   );
 }
 
-/** Appearance: the app theme and language here, the chat look from the chat module (`appearance` slot) */
 function AppearancePanel() {
   const { t } = settingsMessages.useT();
   const themeId = useId();
@@ -181,7 +172,7 @@ function ProfilePanel() {
   const { t } = settingsMessages.useT();
   const openSection = useContext(OpenSection);
   const panels = useSettingsPanelDefs();
-  const sections = SECTION_IDS.flatMap((id) => panels.filter((p) => p.id === id)); // in SECTION_IDS order
+  const sections = SECTION_IDS.flatMap((id) => panels.filter((p) => p.id === id));
   const language = LANGUAGES.find((l) => l.id === (parseLocalePreference(settings.locale) ?? 'en'));
   const meta: Record<string, string | undefined> = {
     appearance: [t('meta.theme', { theme: t(`theme.${theme}`).toLowerCase() }), language && t('meta.language', { language: language.label() })].filter(Boolean).join(' · '),
@@ -211,7 +202,6 @@ function ProfilePanel() {
           </ListGroup>
         </ListSection>
       )}
-      {/* D76: the first-run onboarding once more (the gate shows it as soon as the setting is saved) */}
       <ListSection title={t('setup.title')}>
         <ListGroup>
           <ListRow
@@ -232,7 +222,6 @@ function MemberRow({ m, canEdit, isOwner, canRemove }: { m: OrgMembersResponse['
   const { org } = useSession();
   const qc = useQueryClient();
   const [removing, setRemoving] = useState(false);
-  // PLQ-477: remove a person from the org (their sessions end when it was their only org)
   const remove = useMutation({
     mutationFn: () => api.delete(`/api/orgs/${org.id}/members/${m.userId}`),
     onSuccess: () => {
@@ -296,7 +285,6 @@ function OrgPanel() {
   const { org, user, hasRole } = useSession();
   const isAdmin = hasRole('admin');
   const isOwner = hasRole('owner');
-  // an older server has no invites: keep the button hidden only when it says so
   const invitesSupported = useServerCapability('org-invites') !== false;
   const [inviting, setInviting] = useState(false);
   const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
@@ -379,10 +367,6 @@ function projectSummary(p: Project): string {
     .join(' · ');
 }
 
-/**
- * Settings → API tokens: personal tokens for the MCP server and scripts. A flat section with a
- * grouped list (D69); the token is made in a dialog form (D63: [Cancel] [Create token] in the footer).
- */
 function TokensPanel() {
   const qc = useQueryClient();
   const { t } = settingsMessages.useT();
@@ -569,7 +553,6 @@ type PanelGroup = 'account' | 'team' | 'agents' | 'integrations' | 'app';
 
 const GROUP_ORDER: PanelGroup[] = ['account', 'team', 'agents', 'integrations', 'app'];
 const GROUP_LABEL: Readonly<Record<PanelGroup, string>> = lazyRecord(GROUP_ORDER, (g) => settingsMessages.t(`group.${g}`));
-/** where module sections go (by what people look for, not by which module adds them); unknown → Integracje */
 const MODULE_GROUP: Record<string, PanelGroup> = {
   team: 'team',
   'ai-accounts': 'agents',
@@ -590,7 +573,6 @@ interface PanelDef {
   component: ComponentType;
 }
 
-/** Cards that modules put into a core tab (`WebModule.settingsCards`), in order. */
 function SlotCards({ slot, minOrder = -Infinity, maxOrder = Infinity }: { slot: SettingsCardSlot; minOrder?: number; maxOrder?: number }) {
   const { hasRole } = useSession();
   const off = useModulesOff();
@@ -606,7 +588,6 @@ function SlotCards({ slot, minOrder = -Infinity, maxOrder = Infinity }: { slot: 
   );
 }
 
-/** a core panel followed by the module cards of its slot (cards with order < 0 go first) */
 function withSlot(slot: SettingsCardSlot, Core: ComponentType): ComponentType {
   return function SlottedPanel() {
     return (
@@ -624,7 +605,6 @@ function NotificationsPanel() {
     <div className="space-y-8">
       <NotificationKindsCard />
       <NotificationSoundCard />
-      {/* module cards: per-channel levels, muted threads, reminders … */}
       <SlotCards slot="notifications" maxOrder={1000} />
       <DeviceNotificationsCard />
       <SlotCards slot="notifications" minOrder={1000} />
@@ -633,7 +613,6 @@ function NotificationsPanel() {
 }
 
 type CorePanelId = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'org' | 'projects' | 'modules' | 'app' | 'experimental';
-/** a core panel; its label is translated when read */
 const core = (id: CorePanelId, icon: LucideIcon, group: PanelGroup, component: ComponentType): PanelDef => ({
   id,
   get label() {
@@ -656,10 +635,6 @@ const CORE_PANELS: PanelDef[] = [
   core('experimental', FlaskConical, 'app', withSlot('experimental', ExperimentalPanel)),
 ];
 
-/**
- * PLQ-639 (D86): `modules` shows Settings → Modules (admins and owners on a server with the
- * capability `org-modules`); `off` leaves out the panels of modules switched off in the org.
- */
 export function settingsPanelDefs(isAllowed: (role: OrgRole) => boolean, opts: { modules?: boolean; off?: ReadonlySet<string> } = {}): PanelDef[] {
   const corePanels = CORE_PANELS.filter((p) => p.id !== 'modules' || (opts.modules && isAllowed('admin')));
   const modulePanels: PanelDef[] = settingsPanels
@@ -675,7 +650,6 @@ function useSettingsPanelDefs(): PanelDef[] {
   return settingsPanelDefs(hasRole, { modules, off });
 }
 
-/** The open settings tab (`?tab=`, default: the first panel the user may see) and a setter. */
 function useSettingsTab() {
   const panels = useSettingsPanelDefs();
   const searchTab: unknown = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] as string | undefined });
@@ -685,12 +659,6 @@ function useSettingsTab() {
   return { panels, current, setTab };
 }
 
-/**
- * /settings: core panels + panels contributed by modules (AI accounts, Integrations …). Panel in `?tab=`.
- * The panels are tabs on the screen (D59), two levels so twenty panels stay findable at any width:
- * the groups (Your account, Team, Agents …) as the section's tab bar, then the open group's panels
- * as a segmented row. A group's tab opens its first panel.
- */
 export function SettingsPage() {
   const { panels, current, setTab } = useSettingsTab();
   const Panel = current.component;
@@ -718,7 +686,6 @@ export function SettingsPage() {
   );
 }
 
-/** One broken module card must not take the whole settings page down. */
 class SettingsCardBoundary extends Component<{ id: string; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError(): { failed: boolean } {

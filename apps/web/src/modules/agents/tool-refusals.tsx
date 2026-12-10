@@ -10,14 +10,6 @@ import { toolRefusalMessages } from './tool-refusals.messages';
 
 const { t } = toolRefusalMessages;
 
-/**
- * PLQ-561 part 8 (D57 answer c): tool calls of a "Decide and report" run that nobody approved in
- * 15 minutes were refused (`refuse_after_15m`). The run page lists them on a neutral card with a
- * "Refused" chip and "Approve and finish": the next turn of the same session on the clicker's
- * limit, where that one call is allowed once. The first click wins; the server says why when the
- * session cannot be continued.
- */
-
 const refusalKeys = { run: (runId: Id) => ['agents', 'tool-refusals', runId] as const };
 
 function useRunToolRefusals(runId: Id) {
@@ -33,7 +25,6 @@ function useRunToolRefusals(runId: Id) {
 export function RunToolRefusals({ runId, runActive }: { runId: Id; runActive: boolean }) {
   const q = useRunToolRefusals(runId);
   const qc = useQueryClient();
-  // a refusal decides the approval: refresh the list
   useWsEvent('agent.approval.decided', (p) => {
     if (p.approval.runId === runId) void qc.invalidateQueries({ queryKey: refusalKeys.run(runId) });
   });
@@ -58,7 +49,6 @@ export function RunToolRefusals({ runId, runActive }: { runId: Id; runActive: bo
 function RefusalRow({ refusal, runActive }: { refusal: ToolRefusal; runActive: boolean }) {
   const { user, hasRole } = useSession();
   const qc = useQueryClient();
-  // one key per click on this row: a retry of the same click is idempotent on the server
   const requestId = useRef(`finish-${refusal.id}-${Math.random().toString(36).slice(2, 12)}`);
   const finish = useMutation({
     mutationFn: () => api.post<ApproveAndFinishResponse>(`/api/agents/tool-refusals/${refusal.id}/finish`, { requestId: requestId.current }),

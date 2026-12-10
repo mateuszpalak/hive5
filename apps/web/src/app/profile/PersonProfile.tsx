@@ -23,21 +23,12 @@ export function CardState({ loading, error }: { loading: boolean; error: unknown
 
 export interface PersonProfileCardProps {
   userId: Id;
-  /** id for the name heading (the popover is labelled by it) */
   titleId?: string;
-  /** called before an action navigates away (closes the popover) */
   onAction?: () => void;
-  /** label of the full-profile button (default "Open profile") */
   fullProfileLabel?: string;
-  /** the name's heading level (default h2: the popover's title; h3 under a dialog's own heading) */
   heading?: 'h2' | 'h3';
 }
 
-/**
- * A person's compact profile: avatar, name, title, presence and local time, status, e-mail, org
- * role, "Write a message" and the full profile. The body of the profile popover and of the chat's
- * profile dialog (PLQ-463, D61); draws no surface of its own.
- */
 export function PersonProfileCard({ userId, titleId, onAction, fullProfileLabel, heading: Heading = 'h2' }: PersonProfileCardProps) {
   const q = useMemberProfile(userId);
   const now = useMinuteClock();
@@ -47,7 +38,6 @@ export function PersonProfileCard({ userId, titleId, onAction, fullProfileLabel,
   const status = statusLine(u);
   const local = localTimeHint(u.timezone, undefined, now);
   return (
-    // flat like the agent profile (D69): spacing separates the parts, no inner hairlines; the host draws the surface
     <div className="space-y-3 p-4">
       <div className="flex items-start gap-3">
         <Avatar name={u.name} src={u.avatarUrl} size="xl" />

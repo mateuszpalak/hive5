@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-639 (D86): Settings → Modules and the "Module is off" page. */
 export const modulesMessages = defineMessages(
   'modules',
   {
@@ -114,13 +113,11 @@ export const modulesMessages = defineMessages(
   },
 );
 
-/** a module's name in the app language; the id itself for a module this client does not know */
 export function moduleName(id: string): string {
   const key = `module.${id}.name`;
   return key in modulesMessages.catalogs.en ? (modulesMessages.t as (key: string) => string)(key) : id;
 }
 
-/** a module's short description, or null for a module this client does not know */
 export function moduleDescription(id: string): string | null {
   const key = `module.${id}.description`;
   return key in modulesMessages.catalogs.en ? (modulesMessages.t as (key: string) => string)(key) : null;

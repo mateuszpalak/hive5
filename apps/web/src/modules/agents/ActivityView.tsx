@@ -27,8 +27,6 @@ import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
 
-/** PLAN §15.1 p.13: the run as readable rows "action · object · result". */
-
 export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
   read: BookOpen,
   searched: Search,
@@ -48,7 +46,6 @@ export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
   failed: AlertTriangle,
 };
 
-/** "Edited" + "src/pay.ts" + "+12 −3" */
 function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: boolean }) {
   const Icon = row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench);
   const error = row.status === 'error';
@@ -56,7 +53,6 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
   const outcome = activityOutcome(row);
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
   return (
-    // D15: a row is never tinted by its state; a failed step has the red icon and its outcome as a chip
     <div className={cn('flex min-w-0 items-start gap-2 text-sm', nested ? 'px-2 py-1.5' : 'px-4 py-2')} data-status={row.status}>
       <span className="mt-0.5 shrink-0" aria-hidden>
         {row.status === 'running' ? <Spinner className="size-4" /> : <Icon className={cn('size-4', error ? 'text-danger' : row.status === 'blocked' ? 'text-waiting-ink' : 'text-muted')} />}
@@ -74,7 +70,6 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
         )}
         {outcome && (
           <>
-            {/* "Ran echo smoke · OK"; without an object: "Replied: text" */}
             {row.object ? <span className="text-subtle"> · </span> : <span className="text-subtle">: </span>}
             {diff ? (
               <span className="font-mono text-[13px]">
@@ -82,7 +77,6 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
                 {typeof row.detail!.removed === 'number' && <span className="text-danger"> −{row.detail!.removed}</span>}
               </span>
             ) : error && row.object ? (
-              // a short result ("2 errors") is the chip; a whole message stays text
               <Badge tone="danger" className="align-text-bottom">
                 {outcome}
               </Badge>
@@ -148,7 +142,6 @@ export function ActivityView({ rows, loading = false }: { rows: readonly AgentAc
           {errors.length === 1 ? t('activity.oneError') : t('activity.errors', { count: errors.length })}
         </p>
       )}
-      {/* D69: the steps are one grouped list (faint well, hairlines between rows) */}
       <ListGroup>
         {items.map((item) => (
           <li key={item.key}>{item.kind === 'group' ? <Group item={item} /> : <RowLine row={item.row} />}</li>

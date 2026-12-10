@@ -9,7 +9,6 @@ import { runnersMessages } from './messages';
 
 const { t: tr } = runnersMessages;
 
-/** the next unit and how many of the current one make it */
 const STEPS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
   ['hour', 60],
   ['day', 24],
@@ -18,7 +17,6 @@ const STEPS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
   ['year', 12],
 ];
 
-/** "5 minutes ago", "yesterday", "3 weeks ago" */
 export function lastActivity(iso: string | null, now = Date.now()): string {
   const t = iso ? Date.parse(iso) : Number.NaN;
   if (!Number.isFinite(t)) return tr('import.unknownDate');
@@ -32,7 +30,6 @@ export function lastActivity(iso: string | null, now = Date.now()): string {
   return formatRelative(Math.round(value), unit);
 }
 
-/** own devices first online, then by name (only the owner may read their Claude Code history) */
 export function importDevices(devices: readonly Device[], userId: Id): Device[] {
   return devices.filter((d) => d.ownerId === userId && !d.revokedAt).sort((a, b) => Number(b.online) - Number(a.online) || compareText(a.name, b.name));
 }
@@ -43,11 +40,6 @@ export function matchesSession(s: ClaudeCliSession, query: string): boolean {
   return [s.title, s.projectPath, s.gitBranch].some((v) => v?.toLocaleLowerCase(getLocale()).includes(q));
 }
 
-/**
- * /import/claude-code (PLQ-436): conversations of Claude Code CLI on one of my devices. The list is
- * read on the device while this page is open; importing copies one conversation into a new DM tab
- * with the chosen agent (read-only until "Continue in Hive5").
- */
 export function ClaudeImportPage() {
   const { user } = useSession();
   const navigate = useNavigate();
@@ -55,7 +47,6 @@ export function ClaudeImportPage() {
   const own = useMemo(() => importDevices(devices.data ?? [], user.id), [devices.data, user.id]);
   const [picked, setPicked] = useState<Id | null>(null);
   const device = own.find((d) => d.id === picked) ?? own.find((d) => d.online) ?? own[0] ?? null;
-  // PLQ-421: a server without the import (older than PLQ-436) says so instead of failing each request
   const supported = useServerCapability('claude-code-import') !== false;
   const sessions = useClaudeSessions(supported && device?.online ? device.id : null);
   const agents = useImportAgents();

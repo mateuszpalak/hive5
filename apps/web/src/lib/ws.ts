@@ -27,7 +27,6 @@ export interface TypingEntry {
 
 const TYPING_TTL_MS = 4000;
 
-/** what kind of frame was dropped, for the debug log (never its contents) */
 function frameKind(raw: unknown): string {
   if (typeof raw !== 'object' || raw === null) return typeof raw;
   const t: unknown = Reflect.get(raw, 't');
@@ -36,17 +35,13 @@ function frameKind(raw: unknown): string {
   return typeof type === 'string' ? `${name}:${type.slice(0, 80)}` : name;
 }
 
-/**
- * WebSocket client with automatic reconnect (exponential backoff + jitter), topic subscriptions
- * that survive reconnects, presence and typing state. One shared instance: `ws`.
- */
 export class WsClient {
   #socket: WebSocket | null = null;
   #status: WsStatus = 'idle';
   #attempt = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #shouldRun = false;
-  #topics = new Map<string, number>(); // ref counts
+  #topics = new Map<string, number>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one map for every event type; the typed on() keeps the type per key
   #eventListeners = new Map<string, Set<EventListener<any>>>();
   #frameListeners = new Set<FrameListener>();
@@ -60,7 +55,6 @@ export class WsClient {
   #urlFactory: () => string;
   #WebSocketImpl: typeof WebSocket;
   userId: Id | null = null;
-  /** id of this connection (from the server's hello), e.g. to tell this device from others */
   connectionId: string | null = null;
 
   constructor(urlFactory: () => string = () => platform.wsUrl(), impl: typeof WebSocket = globalThis.WebSocket) {
@@ -95,7 +89,6 @@ export class WsClient {
     }
   }
 
-  /** Drop the connection and reconnect immediately (e.g. after login with a new token). */
   restart(): void {
     this.stop();
     this.start();
@@ -108,7 +101,6 @@ export class WsClient {
     this.#connect();
   };
 
-  // presence (online/away + activity heartbeat) is sent by the shell's activity tracker (lib/activity)
   #onVisibility = () => {
     if (document.visibilityState === 'visible') this.#reconnectNow();
   };
@@ -139,13 +131,12 @@ export class WsClient {
       if (this.#socket !== socket) return;
       this.#socket = null;
       this.#setStatus('closed');
-      if (ev.code === 4401) return; // unauthorized → the app will show the login screen
+      if (ev.code === 4401) return;
       this.#scheduleReconnect();
     };
     socket.onerror = () => socket.close();
   }
 
-  /** PLQ-515: a frame that is not JSON or not a valid server message is dropped and counted, never thrown */
   #parse(data: unknown): WsServerMessage | null {
     let raw: unknown;
     try {
@@ -165,7 +156,6 @@ export class WsClient {
     console.debug('[ws] dropped an invalid server message', { kind, issues, dropped: this.#dropped });
   }
 
-  /** how many server messages were dropped as invalid since this client was created */
   get droppedMessages(): number {
     return this.#dropped;
   }
@@ -182,9 +172,7 @@ export class WsClient {
       case 'hello':
         this.userId = msg.userId;
         this.connectionId = msg.connectionId;
-        // PLQ-421: compared on every connect: a reconnect may land on an updated server
         serverContract.announce(msg);
-        // PLQ-639 (D86): the modules switched off in each org of the connection (absent on older servers)
         orgModules.announce(msg.modulesOff);
         this.#presence = new Map(msg.online.map((o) => [o.userId, o.status]));
         this.#presence.set(msg.userId, 'online');
@@ -204,7 +192,6 @@ export class WsClient {
         break;
       }
       case 'event':
-        // PLQ-639 (D86): an admin switched a module; kept here so the state is current before any listener runs
         if (msg.type === 'modules.changed') orgModules.setStates(msg.payload.orgId, msg.payload.modules);
         for (const l of this.#eventListeners.get(msg.type) ?? []) l(msg.payload, msg.ts);
         break;
@@ -216,13 +203,11 @@ export class WsClient {
     this.#socket?.send(JSON.stringify(msg));
   }
 
-  /** Send now, or queue until the connection is open (ping/typing are dropped instead). */
   send(msg: WsClientMessage): void {
     if (this.#status === 'open' && this.#socket?.readyState === 1) this.#rawSend(msg);
     else if (msg.t !== 'typing' && msg.t !== 'ping') this.#queue.push(msg);
   }
 
-  /** Subscribe to a server topic (ref-counted); returns unsubscribe. */
   subscribe(topic: string): () => void {
     const n = this.#topics.get(topic) ?? 0;
     this.#topics.set(topic, n + 1);
@@ -269,7 +254,7 @@ export class WsClient {
     return () => this.#presenceListeners.delete(listener);
   }
   #emitPresence(): void {
-    this.#presence = new Map(this.#presence); // new identity for useSyncExternalStore
+    this.#presence = new Map(this.#presence);
     this.#presenceListeners.forEach((l) => l());
   }
 

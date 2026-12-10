@@ -12,12 +12,6 @@ import { providerPlanSupport, useChannelPlanFirst, usePlanFirstSupported } from 
 
 const { t } = composerMessages;
 
-/**
- * Slot `chat.composer.tools` (D82, PLQ-627): the agent controls in the composer bar, like a chat app Build:
- * "Plan" for the next message on the left; where the agents work (repository, my device), the
- * autonomy level and the agent's model on the right. The same set in a channel, a DM with an agent
- * and a group DM with an agent; the agent page's start field shows the same parts.
- */
 export function ComposerAgentTools(props: ComposerToolsSlotProps) {
   const { channelId, channelName, direct, agentId, archived } = props;
   return (
@@ -31,17 +25,12 @@ export function ComposerAgentTools(props: ComposerToolsSlotProps) {
   );
 }
 
-/**
- * "Plan" for the next message (D82): on, the agents it starts prepare a plan and wait for approval.
- * A channel or agent default "always plan first" shows it on and fixed (changed where it is set).
- */
 export function PlanChip({ channelId, composerKey, direct, agentId, canWrite, archived }: ComposerToolsSlotProps) {
   const supported = usePlanFirstSupported();
   const channelDefault = useChannelPlanFirst(channelId, supported && !direct).data?.planFirst === true;
   const agent = useAgent(agentId ?? undefined).data?.agent;
   const providers = useProviders().data;
   const options = useComposerOptions(composerKey);
-  // a DM agent whose provider cannot plan (Codex) gets no chip; in a channel the server decides per agent
   const providerCan = !agent || !providers || providerPlanSupport(providers, agent.provider).status === 'supported';
   const agentDefault = agent?.planFirst === true;
   const fixed = channelDefault || agentDefault;
@@ -67,10 +56,6 @@ export function PlanChip({ channelId, composerKey, direct, agentId, canWrite, ar
   );
 }
 
-/**
- * D82, D84: a quiet rounded toggle chip of the composer bar ("Plan", "Wait for me"): honey tint when
- * on; `fixed` = on and set elsewhere (the tooltip says where), clicking does nothing.
- */
 export function BarToggle({
   icon,
   label,
@@ -86,7 +71,6 @@ export function BarToggle({
   on: boolean;
   fixed?: boolean;
   title: string;
-  /** the keyboard shortcut, shown with a mouse on wide screens */
   keys?: string;
   testId?: string;
   onToggle: () => void;
@@ -111,7 +95,6 @@ export function BarToggle({
   );
 }
 
-/** The model of a DM's agent, read only; it opens the agent, where its owner changes it. */
 function ModelLabel({ agentId }: { agentId: string }) {
   const agent = useAgent(agentId).data?.agent;
   if (!agent?.model) return null;

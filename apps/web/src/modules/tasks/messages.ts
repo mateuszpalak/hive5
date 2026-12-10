@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the tasks module (`apps/web/src/modules/tasks`). */
 export const tasksMessages = defineMessages(
   'tasks',
   {
@@ -53,7 +52,6 @@ export const tasksMessages = defineMessages(
     contextConversation: 'Context: conversation',
     openInChat: 'Open in chat',
     agentRuns: 'Agent runs',
-    // PLQ-613 (D67): a finished run opens on its page with the instruction field
     'agentRuns.continue': 'Add instruction',
     related: 'Related',
     comments: 'Comments',

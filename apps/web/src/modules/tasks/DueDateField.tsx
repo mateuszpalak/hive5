@@ -6,7 +6,6 @@ import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
 
-/** "YYYY-MM-DD" of a local date */
 export function ymd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -19,26 +18,19 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 const LONG = () => dateTimeFormat({ weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const MONTH = () => dateTimeFormat({ month: 'long', year: 'numeric' });
 const DAY_NAME = () => dateTimeFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-// Monday first, two-letter calendar headings (Intl gives uneven "czw", "niedz" in Polish)
 const WEEKDAYS = () => t('weekdays').split(' ');
 
-/** "pt., 12 grudnia 2026" (Fri, 12 December 2026): the due date as the field shows it */
 export function dueDateLabel(v: string): string {
   const d = parseYmd(v);
   return d ? LONG().format(d) : '';
 }
 
-/** the 6×7 grid of days around `month` (Monday first) */
 function monthGrid(month: Date): Date[] {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const start = addDays(first, -((first.getDay() + 6) % 7));
   return Array.from({ length: 42 }, (_, i) => addDays(start, i));
 }
 
-/**
- * Due date picker in Polish: the field shows "pt., 12 grudnia 2026", the popover has quick picks
- * and a month calendar (Monday first). Value is "YYYY-MM-DD" or "" (no due date).
- */
 export function DueDateField({
   value,
   onChange,
@@ -51,7 +43,6 @@ export function DueDateField({
   onChange: (v: string) => void;
   id?: string;
   className?: string;
-  /** without a <label for={id}>: names the field (the chosen date is appended) */
   'aria-label'?: string;
   'aria-describedby'?: string;
 }) {
@@ -75,7 +66,6 @@ export function DueDateField({
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // keep DOM focus on the focused day while navigating with the keyboard
   useEffect(() => {
     if (open && grid.current?.contains(document.activeElement)) grid.current.querySelector<HTMLButtonElement>(`[data-day="${ymd(focus)}"]`)?.focus();
   }, [focus, open]);

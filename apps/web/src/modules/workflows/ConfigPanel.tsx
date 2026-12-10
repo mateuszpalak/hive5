@@ -23,7 +23,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Clickable list of template variables (inserted at the end of the focused field by the caller). */
 function VariablesHelp({ nodeIds, onInsert }: { nodeIds: string[]; onInsert?: (v: string) => void }) {
   const vars = ['task.title', 'task.description', tr('var.contextKey'), 'prev.result', ...nodeIds.slice(0, 8).map((id) => `steps.${id}.result`), tr('var.artifactTitle'), 'lastRejection.comment'];
   return (
@@ -102,12 +101,6 @@ function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, 
   );
 }
 
-/**
- * PLQ-539: provider and model of one agent step; empty = the agent's own settings. Switching the
- * provider clears the model (the server then takes that provider's recommended model), so a Codex
- * step never keeps a Claude model id. A stored value the provider no longer lists stays selectable.
- */
-/** PLQ-540 / PLQ-541: the step's reviewer mode: '' = agent setting, 'off' = none, 'list' = the step's reviewers */
 export function stepReviewerValue(config: JsonObject): '' | 'off' | 'list' {
   const list = config['reviewers'];
   if (!Array.isArray(list)) return '';
@@ -128,13 +121,6 @@ const reviewerFromOption = (v: string): JsonObject => {
   return model ? { kind: 'model', provider, model } : { kind: 'model', provider };
 };
 
-/**
- * PLQ-540 / PLQ-541 (D52): who reviews in this step. The step's own reviewers (up to 3, each
- * "different from the author" or a model) choose the provider and model of each run, so the
- * provider / model fields above are cleared and locked; with several reviewers the step starts one
- * run per reviewer and merges the findings. "Code written by" names the step whose run wrote the
- * code (default: the steps that work in the task worktree).
- */
 function StepReviewerFields({ config, set, nodeIds }: { config: JsonObject; set: FormProps['set']; nodeIds: string[] }) {
   const providers = (useProviders().data ?? []).filter((p) => p.available);
   const mode = stepReviewerValue(config);
@@ -236,7 +222,6 @@ function StepReviewerFields({ config, set, nodeIds }: { config: JsonObject; set:
 
 function StepModelFields({ config, set, agent }: { config: JsonObject; set: FormProps['set']; agent: CatalogAgent | undefined }) {
   const providers = useProviders().data ?? [];
-  // PLQ-540 / PLQ-541: the step's reviewers choose the provider and model of each run
   const byRule = stepReviewerValue(config) === 'list';
   const usable = providers.filter((p) => p.available);
   const provider = str(config['provider']);
@@ -289,7 +274,6 @@ function StepModelFields({ config, set, agent }: { config: JsonObject; set: Form
   );
 }
 
-/** value of the agent picker: `<slug>` for Hive5 agents, `a2a:<slug>` for remote A2A agents */
 export function agentChoiceValue(config: Record<string, unknown>, catalog: Catalog | undefined): string {
   const remote = str(config['remoteAgent']) || str(config['remoteAgentId']);
   if (remote) {
@@ -383,7 +367,6 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
   );
 }
 
-/** Shown on gates a member cannot change (server: PUT /api/workflows/:id → 403). */
 export const approvalLockMessage = () => tr('approvalLock');
 
 function LockNote({ children }: { children: ReactNode }) {
@@ -472,10 +455,6 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
   );
 }
 
-/**
- * v3 (PLAN §15.1 p.12): workflow-level rules of the gate. Org and project defaults (Ustawienia →
- * Gate rules) add to these; the gate passes only when the whole rules card is green.
- */
 function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | 'set' | 'catalog'>) {
   const list = (key: string) =>
     Array.isArray(config[key])
@@ -707,7 +686,6 @@ function HumanTaskForm({ config, set, catalog, nodeIds }: FormProps) {
   );
 }
 
-/** PLQ-561 (D57): the advisory decision point. Its options are its outgoing connections. */
 function DecisionForm({ config, set, catalog, nodeIds }: FormProps) {
   const agents = catalog?.agents ?? [];
   const current = str(config['agentId']) || str(config['agentSlug']);
@@ -766,7 +744,6 @@ interface FormProps {
   set: (key: string, value: Json | undefined) => void;
   catalog: Catalog | undefined;
   nodeIds: string[];
-  /** approval settings are admin-only for this node */
   locked?: boolean;
 }
 
@@ -799,13 +776,11 @@ export function NodeConfigPanel({
   onDelete: () => void;
   onClose: () => void;
   readOnly?: boolean;
-  /** a saved approval gate edited by a non-admin: its settings and removal are locked */
   locked?: boolean;
 }) {
   const meta = NODE_KIND_META[node.data.kind];
   const Icon = meta.icon;
   const config = node.data.config;
-  // several set() calls in one handler build on each other (not on the stale render's config)
   let pending: JsonObject | null = null;
   const set = (key: string, value: Json | undefined) => {
     const next: JsonObject = { ...(pending ?? config) };
@@ -883,7 +858,6 @@ export function EdgeConfigPanel({
   onDelete: () => void;
   onClose: () => void;
   readOnly?: boolean;
-  /** a decision path of a saved gate, edited by a non-admin */
   locked?: boolean;
 }) {
   const condition = edge.data?.condition ?? '';

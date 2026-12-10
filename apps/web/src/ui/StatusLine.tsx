@@ -2,11 +2,6 @@ import { MessageSquareText } from 'lucide-react';
 import { cn } from './cn';
 import { statusLabel, type ShownStatus } from './status-line';
 
-/**
- * F11: a person's or an agent's status in a narrow row (sidebar, mention picker, member list):
- * only the emoji (a speech icon when the status has none), the full text in the tooltip and for
- * screen readers.
- */
 export function StatusMark({ status, className }: { status: ShownStatus | null | undefined; className?: string }) {
   if (!status) return null;
   const label = statusLabel(status);
@@ -18,7 +13,6 @@ export function StatusMark({ status, className }: { status: ShownStatus | null |
   );
 }
 
-/** emoji + text on one truncated line (agent rows, headers); `until` adds "· until 17:00" */
 export function StatusText({ status, className, until = false }: { status: ShownStatus | null | undefined; className?: string; until?: boolean }) {
   if (!status) return null;
   const label = statusLabel(status);

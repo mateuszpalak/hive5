@@ -13,11 +13,6 @@ import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
 
-/**
- * PLQ-608 (D66, PLQ-604 c1): a workflow run the viewer does not take part in: its existence, status
- * and the status of each step; no context, step results or artifacts. Admins also see the error and
- * may cancel an active run.
- */
 export function RestrictedRunView({ detail }: { detail: RunDetail }) {
   const { run, graph } = detail;
   const { org } = useSession();
@@ -51,7 +46,6 @@ export function RestrictedRunView({ detail }: { detail: RunDetail }) {
       />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto w-full max-w-3xl space-y-4 px-4 pb-4 sm:px-6 sm:pb-6">
-          {/* the run's state and meta as chips under the title (docs/DESIGN.md "Page header") */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
               <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -62,7 +56,6 @@ export function RestrictedRunView({ detail }: { detail: RunDetail }) {
               <span>{t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
               {task?.title && <span className="truncate">{t('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
             </div>
-            {/* D15: the error is text beside the status chip, not a red card */}
             {run.error && (
               <p className="flex items-start gap-1.5 text-sm text-fg">
                 <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
@@ -79,7 +72,6 @@ export function RestrictedRunView({ detail }: { detail: RunDetail }) {
               <p className="text-muted">{admin ? t('privateRunAdmin') : t('privateRunMember')}</p>
             </div>
           </div>
-          {/* D69: the steps as one grouped list; a status dot on the step's kind and the state as a chip */}
           <ListGroup label={t('privateRunSteps')}>
             {nodes.map((n) => {
               const step = latest[n.id];

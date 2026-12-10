@@ -8,10 +8,6 @@ import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
 
-/**
- * PLQ-578 (D60, D15): a blocked run whose only open steps wait for, or have no, device of the author
- * (`deviceHold`) is not waiting for a person: the step's device look (laptop / caution), never amber.
- */
 export function RunStatusBadge({ status, deviceHold }: { status: RunView['status']; deviceHold?: RunView['deviceHold'] }) {
   if (status === 'blocked' && deviceHold) {
     const hold = STEP_DEVICE_HOLD_META[deviceHold];
@@ -32,7 +28,6 @@ export function RunStatusBadge({ status, deviceHold }: { status: RunView['status
   );
 }
 
-/** PLQ-608 (D66): the "Private" chip of a run the viewer does not take part in. */
 export function PrivateRunChip() {
   return (
     <Badge className="whitespace-nowrap" title={t('privateRunHint')}>
@@ -62,7 +57,6 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
   if (!runs.data?.length) {
     return <ListEmpty icon={<History />}>{emptyText ?? t('runAWorkflowToSee')}</ListEmpty>;
   }
-  // a grouped list (D69): the whole row opens the run; the status chip sits after the name
   return (
     <ListGroup aria-label={t('runs')}>
       {runs.data.map((run) => {

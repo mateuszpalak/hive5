@@ -5,28 +5,17 @@ import { decideAndReportMessages } from './decide-and-report.messages';
 
 const { t } = decideAndReportMessages;
 
-/**
- * PLQ-600 (PLQ-596 e1, D57): the one "Decide and report" form. The agent start form and the
- * workflow default and start dialogs use it, with one set of strings and the same defaults: off,
- * the D57 flow budget, "plan first" on, tool approvals wait for a person, no resume after reset.
- * Who may switch it on is checked by the server (the payer or an admin, app session).
- */
-
 type BudgetKey = keyof FlowBudget;
 const BUDGET_KEYS = ['maxUnreviewedDecisions', 'maxRuns', 'maxWindowSharePercent', 'maxDurationHours'] as const satisfies readonly BudgetKey[];
 
 export interface DecideAndReportDraft {
   on: boolean;
-  /** the inputs as typed (validated by `checkDecideAndReport`) */
   budget: Record<BudgetKey, string>;
-  /** the answer to "Plan first, then no stops?"; yes by default (PLQ-596 e1) */
   planFirst: boolean;
   toolApprovalPolicy: ToolApprovalPolicy;
-  /** D19: when the flow parks at the payer's limit, resume by itself after the window resets */
   resumeAfterReset: boolean;
 }
 
-/** The draft for saved settings (switched on), or the defaults (switched off) when there are none. */
 export function decideAndReportDraft(settings?: DecideAndReportSettings | null): DecideAndReportDraft {
   const budget = settings?.budget ?? DEFAULT_FLOW_BUDGET;
   return {
@@ -43,17 +32,13 @@ export function decideAndReportDraft(settings?: DecideAndReportSettings | null):
   };
 }
 
-/** What the plan question can offer for the agent of the run (a workflow has no such limits). */
 export interface PlanContext {
-  /** the agent always plans first: "No" would not switch it off (D35), so it is not offered */
   locked: boolean;
-  /** the provider cannot plan first: "Yes" is not offered */
   unsupported: boolean;
 }
 
 const FREE_PLAN: PlanContext = { locked: false, unsupported: false };
 
-/** The effective answer: forced by the agent when it always plans first or cannot, else the person's. */
 export function planAnswer(draft: DecideAndReportDraft, plan: PlanContext = FREE_PLAN): boolean {
   if (plan.locked) return true;
   if (plan.unsupported) return false;
@@ -62,7 +47,6 @@ export function planAnswer(draft: DecideAndReportDraft, plan: PlanContext = FREE
 
 export interface DecideAndReportCheck {
   errors: Partial<Record<BudgetKey, string>>;
-  /** the settings to send; undefined when the mode is off or the draft is invalid */
   settings?: DecideAndReportSettings;
 }
 
@@ -101,7 +85,6 @@ export function DecideAndReportFields({
   onChange: (next: DecideAndReportDraft) => void;
   plan?: PlanContext;
   errors: DecideAndReportCheck['errors'];
-  /** read only (e.g. a workflow default that only its author or an admin may change) */
   disabled?: boolean;
 }) {
   const ids = useId();

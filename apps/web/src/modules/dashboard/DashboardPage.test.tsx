@@ -5,11 +5,8 @@ import type { ReactNode } from 'react';
 
 const get = vi.fn();
 const PROJECT = { id: 'p1', name: 'Płatności' };
-// the app's project context (top bar); null = all projects
 let currentProject: typeof PROJECT | null = null;
-// an older UserSettings.dashboard may still carry its own project (pre-PLQ-441)
 let settings: Record<string, unknown> = { dashboard: { projectId: 'p-old', widgets: [] } };
-// the Inbox preview feature (tabs Overview / Inbox)
 let inboxOn = false;
 const wsHandlers = new Map<string, () => void>();
 vi.mock('@/shell', async () => ({
@@ -41,7 +38,6 @@ vi.mock('@tanstack/react-router', () => ({
     </a>
   ),
 }));
-// the widgets have their own tests; here only the page's project scope matters
 vi.mock('./OnboardingBar', () => ({ OnboardingBar: () => null }));
 vi.mock('./DashboardGrid', () => ({ DashboardGrid: ({ after }: { after?: ReactNode }) => <div data-testid="grid">{after}</div> }));
 
@@ -126,7 +122,6 @@ describe('DashboardPage Inbox tab counter', () => {
     expect(get).toHaveBeenCalledWith('/api/dashboard/inbox/count', { query: { projectId: 'p1' } });
     get.mockImplementation(route(0));
     wsHandlers.get('inbox.changed')!();
-    // 0: no badge
     await waitFor(() => expect(inboxTab().textContent).not.toMatch(/\d/));
   });
 

@@ -17,9 +17,7 @@ function read(userId: string): SidebarFilter {
   try {
     const stored = localStorage.getItem(`${KEY}.${userId}`);
     if (isFilter(stored)) value = stored;
-  } catch {
-    /* storage unavailable (private mode) */
-  }
+  } catch {}
   cache.set(userId, value);
   return value;
 }
@@ -31,7 +29,6 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The current sidebar filter, remembered per user in this browser. */
 export function useSidebarFilter(): [SidebarFilter, (next: SidebarFilter) => void] {
   const { user } = useSession();
   const filter = useSyncExternalStore(
@@ -44,9 +41,7 @@ export function useSidebarFilter(): [SidebarFilter, (next: SidebarFilter) => voi
       cache.set(user.id, next);
       try {
         localStorage.setItem(`${KEY}.${user.id}`, next);
-      } catch {
-        /* storage unavailable (private mode) */
-      }
+      } catch {}
       listeners.forEach((l) => l());
     },
     [user.id],
@@ -54,7 +49,6 @@ export function useSidebarFilter(): [SidebarFilter, (next: SidebarFilter) => voi
   return [filter, set];
 }
 
-/** test helper: forget the in-memory copy (localStorage is the source of truth across reloads) */
 export function resetSidebarFilterCache(): void {
   cache.clear();
 }

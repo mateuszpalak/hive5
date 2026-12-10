@@ -1,10 +1,3 @@
-/**
- * Data of the status bar. Everything reuses what the app already has: the dashboard feed (limits,
- * agents, decisions, devices: the same query the Pulpit uses, refreshed by WS events), the WS
- * connection state, `/api/health` (version + latency + contract revision, once a minute) and, in the desktop app, the
- * `host_metrics` command (every 5 s while the window is visible; React Query pauses intervals in
- * the background).
- */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DashboardData, HiveEventType } from '@hive/contracts';
@@ -16,11 +9,9 @@ import { platform } from '@/platform';
 import { useSession } from '../session';
 import { syncingRepos } from './format';
 
-/** events that change limits / agents / decisions / devices (subset of the Pulpit's list) */
 const STATUS_EVENTS: HiveEventType[] = [
   'agent.approval.requested',
   'agent.approval.decided',
-  // PLQ-438: a plan waiting for me counts (and ⌘J reaches it) as soon as it is handed over or decided
   'agent.plan.changed',
   'agent.status.changed',
   'agent.run.finished',
@@ -37,7 +28,6 @@ const REFRESH_DEBOUNCE_MS = 1500;
 export const HOST_POLL_MS = 5_000;
 const HEALTH_POLL_MS = 60_000;
 
-/** the Pulpit's feed without a project filter; shares its cache entry with DashboardPage */
 export const statusDashboardKey = (orgId: string) => ['dashboard', orgId, ''] as const;
 export const fetchStatusDashboard = () => api.get<DashboardData>('/api/dashboard', { query: {} });
 
@@ -63,7 +53,6 @@ export function useStatusDashboard(enabled: boolean) {
       timer.current = null;
     };
   }, [qc, org.id, enabled]);
-  // new limit readings arrive in full: patch them in without refetching the whole feed
   useWsEvent(
     'agent.provider.limits',
     ({ userId, limits }) => {
@@ -87,7 +76,6 @@ export function useHostMetrics(enabled: boolean) {
   });
 }
 
-/** server version and round-trip time; measured again when the connection comes back */
 export function useServerHealth(enabled: boolean) {
   const status = useWsStatus();
   const query = useQuery({
@@ -109,7 +97,6 @@ export function useAppVersion(enabled: boolean) {
   return useQuery({ queryKey: ['status-bar', 'app-version'], queryFn: () => platform.appVersion(), enabled: enabled && platform.isNative, staleTime: Infinity });
 }
 
-/** projects whose code index is syncing right now (live from WS events, nothing fetched) */
 export function useCodeSync(enabled: boolean): string[] {
   const [repos, setRepos] = useState<ReadonlyMap<string, string>>(new Map());
   useWsEvent('knowledge.code.status', ({ repo }) => setRepos((prev) => syncingRepos(prev, repo)), enabled);

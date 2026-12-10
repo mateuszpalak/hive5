@@ -32,12 +32,6 @@ import { chatApi, chatKeys } from './api';
 import type { ChannelSummary, Directory } from './types';
 import { chatPaletteMessages } from './palette.messages';
 
-/**
- * PLQ-635 (PLQ-624): the chat's part of the ⌘K palette and of the global keyboard shortcuts, moved
- * out of the shell. The palette reads the chat module's cache (`chatKeys.channels` /
- * `chatKeys.directory`), so it shares the live unread counters with the sidebar.
- */
-
 const { t } = chatPaletteMessages;
 
 interface MessageHit {
@@ -56,22 +50,16 @@ function usePaletteDirectory(enabled = true) {
   return useQuery({ queryKey: chatKeys.directory(org.id), queryFn: chatApi.directory, staleTime: 60_000, enabled });
 }
 
-/** `useChatChannels` from '@/shell' (Dashboard "First steps", search chips). */
 export function useChatChannels() {
   const q = usePaletteChannels();
   return { data: q.data, isLoading: q.isLoading };
 }
 
-/** `useChatDirectory` from '@/shell' (the palette's search chips). */
 export function useChatDirectory(enabled = true) {
   const q = usePaletteDirectory(enabled);
   return { data: q.data };
 }
 
-/**
- * Mark a conversation as read (Esc, palette command): POST …/read, then clear its counters in the
- * shared chat cache right away (the server also sends `chat.unread.changed`).
- */
 export function useMarkChannelRead(): (channelId: Id) => Promise<void> {
   const qc = useQueryClient();
   const { org } = useSession();
@@ -81,7 +69,6 @@ export function useMarkChannelRead(): (channelId: Id) => Promise<void> {
       const before = qc.getQueryData<ChannelSummary[]>(key);
       qc.setQueryData<ChannelSummary[]>(key, (prev) => prev?.map((c) => (c.id === channelId ? { ...c, unread: 0, mentions: 0 } : c)));
       try {
-        // DMs with tabs (PLQ-407): the badge counts every tab, so all of them are marked read
         await api.post(`/api/chat/channels/${channelId}/read`, { allTabs: true });
       } catch (err) {
         if (before) qc.setQueryData(key, before);
@@ -99,7 +86,6 @@ export function dmTitle(c: ChannelSummary, me: Id, dir: Directory | undefined): 
   return others.map((m) => (m.kind === 'user' ? (dir?.users.find((u) => u.id === m.id)?.name ?? t('unknownUser')) : (dir?.agents.find((a) => a.id === m.id)?.name ?? t('agent')))).join(', ');
 }
 
-/** Channels, DMs, agents, message hits and the commands about the open conversation (⌘K, search mode). */
 function useChatSearchItems({ open, messageQuery, filtered, pathname }: PaletteSourceInput): PaletteSourceResult {
   const { user, org, projects } = useSession();
   const channels = usePaletteChannels(open);
@@ -151,7 +137,6 @@ function useChatSearchItems({ open, messageQuery, filtered, pathname }: PaletteS
     return out;
   }, [channels.data, directory.data, user.id, projects]);
 
-  // the commands about the open conversation: mark it read, jump to the next unread one
   const commands = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];
     const currentChannelId = channelIdFromPath(pathname);
@@ -215,7 +200,6 @@ function useChatSearchItems({ open, messageQuery, filtered, pathname }: PaletteS
   return { items, searching: messageQuery !== null && messages.isFetching };
 }
 
-/** People and agents to start a conversation with (⇧⌘K). */
 function useNewMessageItems({ open }: PaletteSourceInput): PaletteSourceResult {
   const { user, org } = useSession();
   const directory = usePaletteDirectory(open);
@@ -267,16 +251,11 @@ export const chatPaletteSources: PaletteSource[] = [
 
 const IS_MAC = detectMac();
 
-/** in-app navigation for paths that may carry a query string (`/chat/<id>?message=…`) */
 function useNavigateTo(): (to: string) => void {
   const router = useRouter();
   return useCallback((to: string) => router.history.push(to), [router]);
 }
 
-/**
- * The chat's global shortcuts (PLAN §15.1 p.1): Alt+↑/↓ previous / next unread conversation, Esc
- * marks the open conversation as read. Mounted once with the chat module's background.
- */
 export function ChatShortcuts() {
   const { project } = useSession();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -284,7 +263,6 @@ export function ChatShortcuts() {
   const markRead = useMarkChannelRead();
   const navigate = useNavigateTo();
 
-  // the handler reads the latest values without re-binding on every render
   const state = useRef({ pathname, channels: channels.data, projectId: project?.id ?? null, markRead, navigate });
   state.current = { pathname, channels: channels.data, projectId: project?.id ?? null, markRead, navigate };
 
@@ -295,7 +273,6 @@ export function ChatShortcuts() {
       const s = state.current;
       const up = matchesShortcut(e, 'alt+arrowup', IS_MAC);
       if (up || matchesShortcut(e, 'alt+arrowdown', IS_MAC)) {
-        // in editors outside the chat ⌥↑/⌥↓ keep their text meaning (macOS: paragraph jump)
         if (isEditableTarget(e.target) && !s.pathname.startsWith('/chat')) return;
         e.preventDefault();
         const list = sidebarOrder(s.channels ?? [], s.projectId);
@@ -318,10 +295,6 @@ export function ChatShortcuts() {
   return null;
 }
 
-/**
- * Activity heartbeat (PLAN §15.1 p.6): reports this window as actively used, so the server can hold
- * native notifications back on my other devices; also keeps WS presence (online / away) current.
- */
 export function ActivityHeartbeat() {
   useEffect(
     () =>

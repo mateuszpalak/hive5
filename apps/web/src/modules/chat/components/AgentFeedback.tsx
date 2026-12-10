@@ -9,23 +9,15 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/**
- * Private feedback on an agent reply: 👍 / 👎 that only the rater sees (never a public count in the
- * channel). A 👎 opens "What should improve?" right under the reply; what the person writes becomes a lesson
- * in the agent's memory (the owner's at once, anyone else's after the owner accepts it).
- */
-
 type Ratings = Record<Id, AgentFeedbackRating>;
 const ratingsKey = (channelId: Id) => ['chat', 'agent-feedback', channelId] as const;
 
-/** a finished reply of an agent (not a refusal note, not streaming) */
 export function isRateableAgentReply(m: Pick<ChatMessage, 'author' | 'metadata' | 'deletedAt' | 'pending'>): boolean {
   if (m.author.kind !== 'agent' || m.deletedAt || m.pending) return false;
   const md = m.metadata ?? {};
   return md['streaming'] !== true && md['kind'] !== 'agent_unavailable';
 }
 
-/** my ratings in the channel: one request per channel, shared by every message */
 export function useMyRating(channelId: Id, messageId: Id, enabled: boolean): AgentFeedbackRating | null {
   const q = useQuery({
     queryKey: ratingsKey(channelId),
@@ -67,7 +59,6 @@ export function useRateAgentReply(m: Pick<ChatMessage, 'id' | 'channelId'>) {
   });
 }
 
-/** 👍 / 👎 in the message toolbar (agent replies only) */
 export function FeedbackButtons({ rating, onUp, onDown }: { rating: AgentFeedbackRating | null; onUp: () => void; onDown: () => void }) {
   return (
     <>
@@ -97,7 +88,6 @@ export function FeedbackButtons({ rating, onUp, onDown }: { rating: AgentFeedbac
   );
 }
 
-/** the private mark of my rating next to the time of the reply */
 export function MyRatingMark({ rating }: { rating: AgentFeedbackRating }) {
   const Icon = rating === 'up' ? ThumbsUp : ThumbsDown;
   return (
@@ -108,7 +98,6 @@ export function MyRatingMark({ rating }: { rating: AgentFeedbackRating }) {
   );
 }
 
-/** "What should improve?": inline under the reply, only the rater sees it */
 export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 'id' | 'channelId'>; agentName: string; onClose: () => void }) {
   const [reasons, setReasons] = useState<AgentFeedbackReason[]>([]);
   const [comment, setComment] = useState('');

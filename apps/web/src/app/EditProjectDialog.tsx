@@ -38,11 +38,6 @@ export function draftOf(project: Project): Draft {
   };
 }
 
-/**
- * PATCH body with only the changed fields ("" clears a setting). With project repositories
- * (PLQ-451) the repository and its branch are edited in "Repositories", so `legacyRepo` is false and
- * those keys are never sent.
- */
 export function projectPatch(project: Project, d: Draft, legacyRepo = true): UpdateProjectBody {
   const before = draftOf(project);
   const body: UpdateProjectBody = {};
@@ -57,18 +52,14 @@ export function projectPatch(project: Project, d: Draft, legacyRepo = true): Upd
   return body;
 }
 
-/** Settings → Projekty: name, description, repository and integration mapping, archive (admins). */
 export function EditProjectDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
   const { org } = useSession();
   const { t } = projectMessages.useT();
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  // a server from before PLQ-451 (or still unknown) keeps the single "GitHub repository" field
   const reposSupported = useServerCapability('project-repos') === true;
   const repoWebhooks = useServerCapability('repo-webhooks') === true;
-  // PLQ-456 (D36): the Linear team is set per board (Tasks → Boards); the project field stays
-  // only while it still holds a value from before, so it can be cleared
   const linearBoards = useServerCapability('linear-boards') === true;
   useEffect(() => setDraft(project ? draftOf(project) : null), [project]);
 
@@ -142,8 +133,6 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
           </div>
           {linearBoards && <p className="text-xs text-muted">{t('edit.linearBoardsNote')}</p>}
           <p className="text-xs text-muted">{t('edit.githubTokenNote')}</p>
-          {/* module sections (agents: the project's autonomy level, PLQ-430, saved on their own, not with "Save"; PLQ-602: read-only
-              summaries of the project's network override, stop rules and gate rules, each linking to its settings tab) */}
           <ModuleSlot name="project.settings" props={{ projectId: project.id, projectName: project.name }} />
         </div>
       </Dialog>

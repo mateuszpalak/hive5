@@ -14,11 +14,6 @@ import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
 
-/**
- * The members of a conversation: the list, and in a channel adding (its members or managers, while it is not
- * archived) and removing (managers). A group DM only lists them: DM membership is its
- * identity (D14), and its content stays with the members (D11).
- */
 export function ConversationMembers({ channel, canManage }: { channel: ChannelSummary; canManage: boolean }) {
   const { org, user } = useSession();
   const qc = useQueryClient();
@@ -90,12 +85,10 @@ export function ConversationMembers({ channel, canManage }: { channel: ChannelSu
       )}
       {direct && (
         <>
-          {/* D14: membership of a DM is its identity: guests answer one message, nobody joins */}
           <p className="text-xs text-muted">
             {tr('dm.membership')}
             {channel.kind === 'group_dm' ? tr('dm.membershipGroup') : ''}
           </p>
-          {/* D11: the content stays with the members */}
           <p className="flex gap-2 text-xs text-muted">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             {tr('dm.privacy')}
@@ -106,7 +99,6 @@ export function ConversationMembers({ channel, canManage }: { channel: ChannelSu
   );
 }
 
-/** The "Members" dialog opened from the conversation header's Members button (or its "…" menu on phones). */
 export function MembersDialog({ channel, canManage, open, onClose }: { channel: ChannelSummary; canManage: boolean; open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onClose={onClose} title={tr('membersTitle', { count: channel.memberCount })} size="md">

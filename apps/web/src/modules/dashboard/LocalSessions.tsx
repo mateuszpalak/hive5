@@ -7,35 +7,23 @@ import { dashboardMessages } from './messages';
 
 const STATUS_TEXT = lazyRecord(['working', 'blocked', 'done', 'idle', 'unknown'] as const satisfies readonly LocalSession['status'][], (s) => dashboardMessages.t(`local.${s}`));
 
-/** the state chip: amber only when the agent waits for a person (D15) */
 const STATUS_TONE: Record<LocalSession['status'], BadgeTone> = { working: 'info', blocked: 'waiting', done: 'success', idle: 'neutral', unknown: 'neutral' };
 
-/** herdr's key; other tools live under it, so one invalidation refreshes every tool */
 export const localSessionsKey = (orgId: string) => ['runners', 'local-sessions', orgId] as const;
 export const toolSessionsKey = (orgId: string, source: ExternalWorkspaceSource) => (source === 'herdr' ? localSessionsKey(orgId) : ([...localSessionsKey(orgId), source] as const));
 
-/** what differs between the tools in this list */
 const TOOLS = {
-  // PLQ-470: each herdr session opens its live view (the runners module's `/herdr/<device>/<session>`)
   herdr: { feature: PREVIEW_FEATURE_IDS.herdr, capability: null, url: '/api/runners/local-sessions', link: '/herdr/$deviceId/$sessionId' },
-  // PLQ-544, PLQ-545: each Orca session opens `/orca/<device>/<session>` (live, or the read-only preview)
   orca: { feature: PREVIEW_FEATURE_IDS.orca, capability: 'orca-import', url: '/api/runners/local-sessions?source=orca', link: '/orca/$deviceId/$sessionId' },
-  // PLQ-547: each Rex session opens its page (`/rex/<device>/<session>`): live view or preview
   rex: { feature: PREVIEW_FEATURE_IDS.rex, capability: 'rex', url: '/api/runners/local-sessions?source=rex', link: '/rex/$deviceId/$sessionId' },
 } as const satisfies Record<ExternalWorkspaceSource, { feature: string; capability: 'orca-import' | 'rex' | null; url: string; link: string }>;
 
-/** the per-tool words of the list (herdr's are the unprefixed keys) */
 const WORDS = {
   herdr: { title: 'local.title', empty: 'local.empty', session: 'local.session', notRunning: 'local.notRunning', outdated: 'local.outdated' },
   orca: { title: 'local.orca.title', empty: 'local.orca.empty', session: 'local.orca.session', notRunning: 'local.orca.notRunning', outdated: 'local.outdated' },
   rex: { title: 'local.rex.title', empty: 'local.rex.empty', session: 'local.rex.session', notRunning: 'local.rex.notRunning', outdated: 'local.rex.outdated' },
 } as const satisfies Record<ExternalWorkspaceSource, Record<'title' | 'empty' | 'session' | 'notRunning' | 'outdated', string>>;
 
-/**
- * One tool's sessions of the user's own devices (only devices with "Show sessions from <tool>"
- * on). Nothing is asked for, and nothing is returned, while the tool's experimental feature is
- * off (D46, D54) or the server does not know the tool.
- */
 export function useLocalSessions(source: ExternalWorkspaceSource = 'herdr') {
   const { org } = useSession();
   const tool = TOOLS[source];
@@ -58,14 +46,12 @@ export function useLocalSessions(source: ExternalWorkspaceSource = 'herdr') {
   return { ...query, data: on ? query.data : undefined };
 }
 
-/** last path segment of a working directory, for a compact second line */
 export function shortCwd(cwd: string | null): string | null {
   if (!cwd) return null;
   const parts = cwd.replace(/\/+$/, '').split('/');
   return parts[parts.length - 1] || cwd;
 }
 
-/** one-line explanation for a device whose tool did not answer */
 export function deviceHint(d: DeviceLocalSessions, source: ExternalWorkspaceSource = 'herdr'): string | null {
   if (!d.online) return dashboardMessages.t('local.offline', { device: d.deviceName });
   if (d.outdated) return dashboardMessages.t(WORDS[source].outdated, { device: d.deviceName });
@@ -73,14 +59,6 @@ export function deviceHint(d: DeviceLocalSessions, source: ExternalWorkspaceSour
   return null;
 }
 
-/**
- * "In herdr" / "In Orca": agents started in an external workspace tool on the user's computers.
- * A herdr session opens its live view (PLQ-470): watch, or take control and answer the agent in
- * its own TUI; devices or servers without the live relay keep the read-only preview. An Orca
- * session (PLQ-544) opens the same way since PLQ-545 (polled screen, the person's keys), with the
- * read-only preview on older devices and servers. Hidden entirely until a device has the tool's
- * import switched on.
- */
 export function LocalSessionsSection({ source = 'herdr' }: { source?: ExternalWorkspaceSource }) {
   const { t } = dashboardMessages.useT();
   const devices = useLocalSessions(source);
@@ -91,10 +69,8 @@ export function LocalSessionsSection({ source = 'herdr' }: { source?: ExternalWo
   const sessions = list.flatMap((d) => d.sessions.map((s) => ({ device: d, session: s })));
   const hints = list.map((d) => deviceHint(d, source)).filter((h): h is string => h !== null);
   const many = list.length > 1;
-  // herdr (PLQ-470), Rex (PLQ-547) and Orca (PLQ-545, with the server's `orca-live`) have a live view
   const live = (source === 'herdr' ? serverLive : source === 'orca' ? serverOrcaLive : source === 'rex') && list.some((d) => d.live === true);
   const titleId = `local-sessions-title-${source}`;
-  // a grouped list of its own under the agents (D69): a small muted heading, rows with a state chip
   return (
     <section aria-labelledby={titleId} className="space-y-2" data-source={source}>
       <h3 id={titleId} className="flex min-h-control-sm items-center gap-2 text-xs font-medium text-muted">

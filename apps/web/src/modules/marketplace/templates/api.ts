@@ -4,8 +4,6 @@ import type { CanvasDocument, ChannelTemplateType, ChannelTemplateVariable, Id }
 import { api, useSession, useWsEvent } from '@/shell';
 import { mkKeys } from '../api';
 
-/** Wire types of apps/server/src/modules/marketplace/template-channels.ts */
-
 export interface TemplateVariableView extends ChannelTemplateVariable {
   builtin: boolean;
 }
@@ -69,14 +67,12 @@ export interface CreateFromTemplateInput {
   slug: string;
   projectId: Id | null;
   variables: Record<string, string>;
-  /** creator's IANA time zone; the server renders {{date}} as today there */
   timeZone?: string;
   name?: string;
 }
 
 declare module '@hive/contracts' {
   interface HiveEventMap {
-    /** pins of a channel changed (server: marketplace/template-channels.ts) */
     'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
   }
 }
@@ -107,7 +103,6 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-/** Server-rendered name / topic / canvas for the form values (debounced). */
 export function useTemplatePreview(input: CreateFromTemplateInput | null) {
   const { org } = useSession();
   const debounced = useDebounced(input, 250);
@@ -125,7 +120,6 @@ export function useCreateFromTemplate() {
   return useMutation({
     mutationFn: (input: CreateFromTemplateInput) => api.post<CreateFromTemplateResult>(`${B}/channels/from-template`, input),
     onSuccess: () => {
-      // a template may have been installed on the way; the new channel shows up through chat events
       void qc.invalidateQueries({ queryKey: mkKeys.all(org.id) });
     },
   });

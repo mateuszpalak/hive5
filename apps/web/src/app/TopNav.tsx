@@ -10,7 +10,6 @@ import { moduleOf, navItems, sectionRoutes } from './modules';
 import { useSession } from './session';
 import { shellMessages } from './messages';
 
-/** desktop: at the bottom of the sidebar below Marketplace and Support, above the user menu; phones: the bottom bar's "More" */
 export const SETTINGS_NAV_ITEM: NavItem = {
   to: '/settings',
   get label() {
@@ -21,7 +20,6 @@ export const SETTINGS_NAV_ITEM: NavItem = {
   placement: 'footer',
 };
 
-/** PLQ-466: at the bottom of the sidebar right below Marketplace (above Settings); phones: "More" */
 export const SUPPORT_NAV_ITEM: NavItem = {
   to: '/support',
   get label() {
@@ -32,10 +30,8 @@ export const SUPPORT_NAV_ITEM: NavItem = {
   placement: 'footer',
 };
 
-/** core routes without a nav item of their own: a person's profile opens next to the conversations */
 const CORE_SECTION_ROUTES: { path: string; nav: string }[] = [{ path: '/people', nav: '/chat' }];
 
-/** Adds `sectionRoutes` (`{ path, nav }`) to the `match` prefixes of the section they belong to. */
 export function withSectionRoutes(items: readonly NavItem[], routes: readonly { path: string; nav: string }[]): NavItem[] {
   return items.map((item) => {
     const extra = routes.filter((r) => r.nav === item.to).map((r) => r.path);
@@ -45,7 +41,6 @@ export function withSectionRoutes(items: readonly NavItem[], routes: readonly { 
 
 export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM, SUPPORT_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
 
-/** PLQ-639 (D86): `allNavItems` without the sections of modules switched off in the current org */
 export function useNavItems(): NavItem[] {
   const off = useModulesOff();
   return useMemo(() => {
@@ -55,12 +50,10 @@ export function useNavItems(): NavItem[] {
   }, [off]);
 }
 
-/** the desktop sidebar's main sections (`placement: 'footer'` items sit at its bottom) */
 export function mainNavItems(items: NavItem[] = allNavItems): NavItem[] {
   return items.filter((item) => item.placement === undefined);
 }
 
-/** items at the bottom of the desktop sidebar, right above the user menu, by `order` (Marketplace, Support, then Settings) */
 export function footerNavItems(items: NavItem[] = allNavItems): NavItem[] {
   return items.filter((item) => item.placement === 'footer').sort((a, b) => a.order - b.order);
 }
@@ -75,7 +68,6 @@ function Badge({ item }: { item: NavItem }) {
   return <CountBadge count={count} className="h-[18px] min-w-[18px] px-1" />;
 }
 
-/** Phone-only header with the drawer button (desktop: the sidebar and the top bar). */
 export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   return (
     <header className="titlebar-pad flex h-12 shrink-0 items-center gap-1 bg-sidebar px-2 text-sidebar-fg safe-area-pad md:hidden">
@@ -109,7 +101,6 @@ function BottomNavLink({ item }: { item: NavItem }) {
   );
 }
 
-/** how many module items fit next to "More" at 360–430 px */
 export const BOTTOM_NAV_PRIMARY = 4;
 
 export function splitBottomNav(items: NavItem[], primary = BOTTOM_NAV_PRIMARY): { primary: NavItem[]; more: NavItem[] } {
@@ -148,7 +139,6 @@ function MoreSheet({ items, open, onClose }: { items: NavItem[]; open: boolean; 
   );
 }
 
-/** PLQ-467: the phone's way to my own profile (desktop: the user menu's header row) */
 function ProfileLink({ onNavigate }: { onNavigate: () => void }) {
   const { user } = useSession();
   const active = useActive(`/people/${user.id}`);
@@ -191,11 +181,6 @@ function MoreLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
   );
 }
 
-/**
- * Phone bottom navigation: the first items plus a "More" sheet with the rest. While the on-screen
- * keyboard is up (typing in the composer, a search) it is gone, so the keyboard does not leave a
- * sliver of screen for the content; it comes back on blur. No transition: the keyboard animates already.
- */
 export function BottomNav() {
   const [open, setOpen] = useState(false);
   const keyboard = useSoftKeyboardOpen();

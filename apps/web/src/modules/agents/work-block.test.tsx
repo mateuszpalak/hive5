@@ -4,8 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { activityTool, summarizeActivity, type AgentActivityRow, type AgentRunWorkSummary } from '@hive/contracts';
 
-/** Idea W1: "N steps · tools · time" under an agent's reply in chat. */
-
 const get = vi.fn();
 let continueCapability: boolean | null = null;
 const handlers = new Map<string, (p: unknown) => void>();
@@ -17,7 +15,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' }, hasRole: () => false }),
   useWsEvent: (name: string, fn: (p: unknown) => void) => void handlers.set(name, fn),
   useWsTopic: (topic: string | null | undefined) => void topics.push(topic),
-  // PLQ-613: "Add instruction" (continue-run.test.tsx) stays off here unless a test turns it on
   useServerCapability: () => continueCapability,
 }));
 vi.mock('@tanstack/react-router', () => ({
@@ -110,7 +107,6 @@ describe('work summary (contracts)', () => {
     expect(activityTool({ verb: 'called', object: 'github: create_issue' })).toEqual({ key: 'tool:github', label: 'github' });
     expect(activityTool({ verb: 'searched', object: 'knowledge: refunds' })).toEqual({ key: 'knowledge', label: 'Knowledge' });
     expect(activityTool({ verb: 'thought', object: null })).toBeNull();
-    // a pending approval is the current step even when a tool is still running
     const live = summarizeActivity([row({ verb: 'ran', status: 'running' }), row({ verb: 'asked', object: 'uruchomienie', status: 'blocked' })], {
       id: 'r',
       status: 'blocked',
@@ -135,7 +131,6 @@ describe('AgentWorkBlock', () => {
     const line = await screen.findByRole('button', { name: /3 kroki/ });
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0]![1]).toEqual({ query: { ids: 'run1,run2' } });
-    // PLQ-490: tool families in the active language (the server sends English labels)
     expect(line.textContent).toContain('Pliki');
     expect(line.textContent).toContain('Testy');
     expect(line.textContent).toContain('12 s');
@@ -200,7 +195,6 @@ describe('AgentWorkBlock', () => {
     act(() => handlers.get('agent.activity.row')!({ runId: 'live', agentId: 'ag1', row: { ...running, status: 'ok', finishedAt: '2026-11-26T10:00:05Z' } }));
     act(() => handlers.get('agent.activity.row')!({ runId: 'live', agentId: 'ag1', row: row({ id: 'f', verb: 'tested', object: 'npm test', status: 'running', finishedAt: null }) }));
     await waitFor(() => expect(screen.getByRole('button', { name: /Uruchamia testy npm test/ }).textContent).toContain('3 kroki'));
-    // rows of other runs are ignored
     act(() => handlers.get('agent.activity.row')!({ runId: 'other', agentId: 'ag1', row: row({ id: 'g', verb: 'ran' }) }));
     expect(screen.getByRole('button', { name: /3 kroki/ })).toBeTruthy();
     act(() => handlers.get('agent.run.event')!({ runId: 'live', agentId: 'ag1', event: { type: 'status', status: 'blocked' } }));

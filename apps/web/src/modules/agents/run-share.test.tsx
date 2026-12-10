@@ -48,10 +48,8 @@ describe('RunShareButton (PLQ-615)', () => {
     wrap(<RunShareButton run={run} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Udostępniono (1)' }));
 
-    // the picker offers neither the person who started the run nor someone it is already shared with
     const select = screen.getByTestId('run-share-person') as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(['Wybierz osobę…', 'Cezary']);
-    // PLQ-633: a person share shows their photo
     expect(document.querySelector('img[alt="Eryk"]')?.getAttribute('src')).toBe('https://lh3.test/eryk.jpg');
     fireEvent.change(select, { target: { value: 'u2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Udostępnij' }));

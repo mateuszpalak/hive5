@@ -56,13 +56,11 @@ describe('MessageList day groups (PLQ-625)', () => {
     const groups = [...container.querySelectorAll<HTMLElement>('[data-chat-day-group]')];
     expect(groups).toHaveLength(3);
     for (const group of groups) {
-      // the sticky label is the first child of its day: its containing block ends where the day ends
       expect(group.firstElementChild?.hasAttribute('data-chat-day')).toBe(true);
       expect(group.querySelectorAll('[data-chat-day]')).toHaveLength(1);
     }
     const ids = (g: HTMLElement) => [...g.querySelectorAll('[data-message-id]')].map((n) => n.getAttribute('data-message-id'));
     expect(groups.map(ids)).toEqual([['a', 'b'], ['c'], ['d', 'e']]);
-    // the "New" divider stays inside its day, right before the first unread message
     const unread = groups[2]!.querySelector('[role="separator"]');
     expect(unread?.nextElementSibling?.getAttribute('data-message-id')).toBe('d');
   });

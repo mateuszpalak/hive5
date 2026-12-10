@@ -1,6 +1,5 @@
 import { defineMessages } from '@/lib/i18n';
 
-/** PLQ-478: strings of the Support page and the problem report (`apps/web/src/app/support`). */
 export const supportMessages = defineMessages(
   'support',
   {

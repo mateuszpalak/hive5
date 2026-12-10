@@ -39,7 +39,6 @@ describe('<NavTabs> (D59)', () => {
     expect(tabs.map((t) => t.getAttribute('href'))).toEqual(['/workflows', '/workflows?tab=runs', '/workflows?tab=approvals']);
     expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
     expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
-    // the counter that used to sit on the sidebar row
     expect(tabs[2]!.textContent).toBe('To approve3');
   });
 
@@ -73,7 +72,6 @@ describe('<NavTabs> (D59)', () => {
     expect(runs!.className).toContain('text-fg');
     expect(defs!.className).not.toContain('bg-selected');
     expect(defs!.className).toContain('text-muted');
-    // no underline any more
     expect(document.querySelector('.bg-accent')).toBeNull();
   });
 

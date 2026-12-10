@@ -3,10 +3,6 @@ import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyf
 import { cn } from '@/ui';
 import { HIVE_EDGE, labelPosition, loopBackPath, type HiveFlowEdge } from './graph-utils';
 
-/**
- * Bezier edge whose label sits at a pre-computed spot on the curve (`data.labelPlacement`, see
- * layoutEdgeLabels), so labels of sibling edges and labels near nodes do not overlap.
- */
 export const FlowEdge = memo(function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, style, markerEnd, data, selected }: EdgeProps<HiveFlowEdge>) {
   const loop = loopBackPath({ x: sourceX, y: sourceY }, { x: targetX, y: targetY });
   const [bezier] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });

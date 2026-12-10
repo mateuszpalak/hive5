@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of chat attachments (`apps/web/src/modules/chat/attachments`). */
 export const chatAttachmentMessages = defineMessages(
   'chat.attachments',
   {

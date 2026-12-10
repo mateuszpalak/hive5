@@ -43,7 +43,6 @@ const components: Components = {
   th: ({ children }) => <th className="border border-border bg-surface-2 px-2 py-1 text-left font-semibold">{children}</th>,
   td: ({ children }) => <td className="border border-border px-2 py-1">{children}</td>,
   blockquote: ({ children }) => <blockquote className="my-2 border-l-4 border-border pl-3 text-muted">{children}</blockquote>,
-  // GFM task lists ("- [ ] task"): checkboxes instead of bullets
   ul: ({ children, className }) => <ul className={cn('my-1', className?.includes('contains-task-list') ? 'list-none pl-1' : 'list-disc pl-5')}>{children}</ul>,
   input: ({ type, checked }) =>
     type === 'checkbox' ? (
@@ -67,11 +66,6 @@ const components: Components = {
 
 const EMPTY_TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\])[ \t]*$/;
 
-/**
- * An empty task item ("- [ ]", as templates leave them to be filled in) is not a task in GFM: it
- * would render as a literal "[ ]". Give it a non-breaking space so it becomes an empty checkbox.
- * Fenced code blocks are left alone.
- */
 export function withEmptyTasks(md: string): string {
   if (!md.includes('[')) return md;
   let fence: string | null = null;
@@ -89,7 +83,6 @@ export function withEmptyTasks(md: string): string {
     .join('\n');
 }
 
-/** GitHub-flavoured markdown renderer (raw HTML disabled). External links open in the system browser. */
 export const Markdown = memo(function Markdown({ children, className }: { children: string; className?: string }) {
   return (
     <div className={cn('text-sm break-words text-fg [&>*:first-child]:mt-0 [&>*:last-child]:mb-0', className)}>

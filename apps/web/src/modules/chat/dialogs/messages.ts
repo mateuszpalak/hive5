@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the chat dialogs (`apps/web/src/modules/chat/dialogs`). */
 export const chatDialogMessages = defineMessages(
   'chat.dialogs',
   {
@@ -68,7 +67,6 @@ export const chatDialogMessages = defineMessages(
     'task.workflows': 'Workflows',
     'task.descriptionField': 'Description (optional)',
     'task.descriptionPlaceholder': 'What needs doing? Acceptance criteria…',
-    // Member picker / new DM
     'members.search': 'Search people and agents…',
     'members.none': 'Nobody found',
     'dm.failed': 'Could not start the conversation',
@@ -76,7 +74,6 @@ export const chatDialogMessages = defineMessages(
     'dm.description': 'A 1:1 or group conversation (up to 8 people and agents). In a conversation with an agent, it answers every message.',
     'dm.startGroup': 'Start a group conversation',
     'dm.start': 'Start the conversation',
-    // Save to knowledge
     'knowledge.saved': 'Saved to knowledge',
     'knowledge.title': 'Save to knowledge',
     'knowledge.description': 'The conversation goes to the knowledge base as a note: agents and the team will find it in search.',
@@ -115,7 +112,6 @@ export const chatDialogMessages = defineMessages(
     'search.exactHint': 'The whole phrase in this order',
     'search.exclude': '-word',
     'search.excludeHint': 'Without messages with this word',
-    // Transcript / TTL
     'transcript.context': { one: 'Context: {count} message', other: 'Context: {count} messages' },
     'transcript.loading': 'Context: …',
     'ttl.label': 'Temporary channel',

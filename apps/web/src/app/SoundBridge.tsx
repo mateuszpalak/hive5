@@ -13,12 +13,9 @@ const ACTIVE_TAB_KEY = 'hive.sound.activeTab';
 function markActive(): void {
   try {
     localStorage.setItem(ACTIVE_TAB_KEY, clientId);
-  } catch {
-    /* storage unavailable: every tab counts as the active one */
-  }
+  } catch {}
 }
 
-/** the tab I used last on this device, the only one that may ring from the background */
 function lastActiveTab(): boolean {
   try {
     const id = localStorage.getItem(ACTIVE_TAB_KEY);
@@ -28,15 +25,8 @@ function lastActiveTab(): boolean {
   }
 }
 
-/**
- * W6. Event sounds that aren't notifications: my message went out, an approval was granted, a run
- * I started finished or failed, someone took over my handoff. Same rules as the notification buzz
- * (per-event switch, silent for what's on screen, one shared throttle across tabs); from the
- * background only the tab I used last rings.
- */
 export function SoundBridge() {
   const { user, settings } = useSession();
-  // path + query: a message in another tab of the open DM (`?c=`) is not on screen
   const pathname = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
   const myRuns = useRef(new Set<Id>());
 

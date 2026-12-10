@@ -9,7 +9,6 @@ import type { CatalogKind } from './types';
 
 const repo = join(__dirname, '../../../../..');
 
-/** Every built-in catalog listing and code plugin: kind + slug from the newest manifest on disk. */
 function manifests(): { kind: CatalogKind; slug: string }[] {
   const out = new Map<string, { kind: CatalogKind; slug: string }>();
   const scan = (dir: string) => {
@@ -29,7 +28,6 @@ function manifests(): { kind: CatalogKind; slug: string }[] {
   return [...out.values()];
 }
 
-// Kinds whose built-in items each stand for a real tool: integrations, model providers and per-technology rules.
 const BRANDED_KINDS: CatalogKind[] = ['app', 'provider', 'guideline'];
 
 describe('brand logos', () => {
@@ -57,7 +55,6 @@ describe('brand logos', () => {
     expect(findItemBrand('provider', 'claude')?.title).toBe('Claude');
     expect(findItemBrand('guideline', 'go')?.title).toBe('Go');
     expect(findItemBrand('guideline', 'git-pr')?.title).toBe('Git');
-    // Hive5's own items keep their icon
     expect(findItemBrand('skill', 'security-review')).toBeNull();
     expect(findItemBrand('workflow', 'bugfix-sentry')).toBeNull();
   });

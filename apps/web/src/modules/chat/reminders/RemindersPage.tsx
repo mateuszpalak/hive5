@@ -14,7 +14,6 @@ type Tab = Extract<ReminderListStatus, 'due' | 'pending' | 'done'>;
 
 const empty = (tab: Tab) => ({ title: tr(`empty.${tab}`), description: tr(`empty.${tab}Hint`) });
 
-/** /chat/reminders: the person's reminders (PLAN §15.1 p.2): due, scheduled, done. */
 export function RemindersPage() {
   const summary = useReminderSummary().data;
   const [tab, setTab] = useState<Tab | null>(null);

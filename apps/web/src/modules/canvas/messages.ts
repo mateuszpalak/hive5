@@ -1,6 +1,5 @@
 import { defineMessages } from '@/shell';
 
-/** PLQ-478: strings of the channel document (canvas) module (`apps/web/src/modules/canvas`). */
 export const canvasMessages = defineMessages(
   'canvas',
   {

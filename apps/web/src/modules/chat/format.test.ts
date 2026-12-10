@@ -146,7 +146,6 @@ describe('helpers', () => {
       { id: 'a1', kind: 'agent', name: 'Reviewer', src: '🔍', slug: 'code-reviewer' },
       { id: 'gone', kind: 'user', name: '?', src: null },
     ]);
-    // the same people, in the same order, as the title
     expect(channelTitle(dm, ME, makeLookup(dir))).toBe('Ala, Reviewer, Nieznany użytkownik');
   });
 

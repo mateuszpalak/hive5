@@ -59,7 +59,6 @@ describe('UsageWidget', () => {
     expect(await screen.findByText('Cała organizacja')).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/api/dashboard/usage', { query: { tzOffset: new Date().getTimezoneOffset() } });
     expect(screen.getByText('Pisarz')).toBeTruthy();
-    // Pisarz did not work today
     expect(screen.getByText('Pisarz').closest('tr')!.textContent).toContain('–');
     expect(screen.getByText(/dolnym oszacowaniem/)).toBeTruthy();
   });

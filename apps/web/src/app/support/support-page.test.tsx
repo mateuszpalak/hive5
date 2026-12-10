@@ -5,7 +5,6 @@ import { API_CONTRACT_REVISION, SERVER_CAPABILITIES } from '@hive/contracts';
 
 const h = vi.hoisted(() => ({ health: {} as Record<string, unknown>, shortcuts: vi.fn(), palette: vi.fn(), search: {} as Record<string, unknown>, hash: '' }));
 
-// like the real client: the response goes through the contract schema
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(async (_path: string, schema?: { parse: (v: unknown) => unknown }) => (schema ? schema.parse(h.health) : h.health)) },
   ContractError: class extends Error {},
@@ -41,7 +40,6 @@ describe('<SupportPage> (PLQ-466)', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     writeText.mockClear();
     h.shortcuts.mockClear();
-    // most cases are about the report: its tab (?tab=report)
     h.search = { tab: 'report' };
     h.hash = '';
   });
@@ -90,7 +88,6 @@ describe('<SupportPage> (PLQ-466)', () => {
     const copied = (writeText.mock.calls[0] as unknown as [string])[0];
     expect(copied).toContain('Hive5: zgłoszenie problemu');
     expect(copied).toContain('Nie wysyła się wiadomość.');
-    // "Start over" brings back the generated text
     fireEvent.click(screen.getByRole('button', { name: 'Zacznij od nowa' }));
     expect(field.value).not.toContain('Nie wysyła się wiadomość.');
   });

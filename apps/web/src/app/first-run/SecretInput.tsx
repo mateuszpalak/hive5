@@ -3,7 +3,6 @@ import { Eye, EyeOff } from 'lucide-react';
 import { Button, Input } from '@/ui';
 import { firstRunMessages } from './messages';
 
-/** A password-style input with a show / hide toggle (passwords, setup tokens). */
 export function SecretInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
   const { t } = firstRunMessages.useT();
   const [shown, setShown] = useState(false);

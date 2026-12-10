@@ -11,8 +11,6 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-/** PLAN §15.1 p.6: what notifies me in this conversation (quiet by default). */
-
 export const LEVEL_LABELS = lazyRecord(CHANNEL_NOTIFICATION_LEVELS, (l) => tr(`level.${l}`));
 export const LEVEL_HINTS = lazyRecord(CHANNEL_NOTIFICATION_LEVELS, (l) => tr(`levelHint.${l}`));
 
@@ -26,12 +24,6 @@ export function effectiveLevel(channel: Pick<ChannelSummary, 'notificationLevel'
   return channel.notificationLevel ?? defaultNotificationLevel(channel.kind);
 }
 
-/**
- * Choosing a level. The kind's default level means "follow the default" in every place that sets it
- * (header bell, channel and DM options, Settings → Notifications; PLQ-603, i1 of PLQ-596): the
- * explicit choice is cleared instead of being saved, so the option labelled "(default)" really is
- * the default. Any other level is saved as an explicit choice.
- */
 export function chosenLevel(kind: ChannelSummary['kind'], level: ChannelNotificationLevel | null): ChannelNotificationLevel | null {
   return level === null || level === defaultNotificationLevel(kind) ? null : level;
 }

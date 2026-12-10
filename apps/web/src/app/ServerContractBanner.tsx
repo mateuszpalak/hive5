@@ -8,7 +8,6 @@ import { platform } from '@/platform';
 import { Button, toast } from '@/ui';
 import { shellMessages } from './messages';
 
-/** the explanation under the title: what does not work and who can fix it */
 export function contractBannerText(state: ContractState, where: { desktop: boolean; native: boolean }): string {
   const { compatibility, missing, contract } = state;
   const { t } = shellMessages;
@@ -55,14 +54,7 @@ function UpdateAppButton() {
   );
 }
 
-/**
- * PLQ-421: a persistent strip above the content when this client and the server disagree on the
- * contract revision. It stays until the revision matches (the WS hello after a reconnect, or the
- * next health check, clears it). Features the server lacks are gated where they live; this strip
- * only says what is wrong and who fixes it.
- */
 export function ServerContractBanner() {
-  // one health check at start (the WS hello also reports the contract on every connect)
   useQuery({ queryKey: SERVER_HEALTH_KEY, queryFn: fetchServerHealth, retry: false, staleTime: 30_000 });
   const state = useContractState();
   const mismatch = useContractMismatch();
@@ -87,10 +79,6 @@ export function ServerContractBanner() {
   );
 }
 
-/**
- * PLQ-422: the revisions agree (or are unknown), yet a response did not match its contract (e.g. a
- * server built from a different commit. The view that asked shows the error; this strip says why.
- */
 function ContractMismatchStrip({ endpoint }: { endpoint: string }) {
   return (
     <div role="status" data-testid="contract-mismatch" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2.5 text-sm">

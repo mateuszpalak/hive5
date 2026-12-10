@@ -14,14 +14,12 @@ import { api } from '@/shell';
 import { agentKeys } from '../api';
 import { reviewKeys } from './api';
 
-/** PLQ-431 line comments and the live worktree: keys under ['agents', 'review', …]. */
 export const commentKeys = {
   ofReview: (reviewId: Id) => ['agents', 'review', 'comments', 'review', reviewId] as const,
   ofRun: (runId: Id) => ['agents', 'review', 'comments', 'run', runId] as const,
   worktree: (runId: Id) => ['agents', 'review', 'worktree', runId] as const,
 };
 
-/** where comments are written: a result version, or the live changes of a run's worktree */
 export type CommentScope = { kind: 'review'; reviewId: Id } | { kind: 'run'; runId: Id };
 
 const keyOf = (scope: CommentScope) => (scope.kind === 'review' ? commentKeys.ofReview(scope.reviewId) : commentKeys.ofRun(scope.runId));
@@ -35,7 +33,6 @@ export function useDiffComments(scope: CommentScope | null) {
   });
 }
 
-/** live changes: refreshed every few seconds while the agent works */
 export function useRunWorktree(runId: Id, opts: { live: boolean; enabled?: boolean }) {
   return useQuery({
     queryKey: commentKeys.worktree(runId),
@@ -81,7 +78,6 @@ function refreshAfterSend(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: agentKeys.all, predicate: (q) => q.queryKey[1] === 'runs' || q.queryKey[1] === 'detail' });
 }
 
-/** The review's composer: "Revise" with the text and the comment tokens (the next turn). */
 export function useSendReviewComments(reviewId: Id) {
   const qc = useQueryClient();
   return useMutation({
@@ -94,7 +90,6 @@ export function useSendReviewComments(reviewId: Id) {
   });
 }
 
-/** The worktree panel's composer: a steer while the run works, else its next turn. */
 export function useSendRunComments(runId: Id) {
   const qc = useQueryClient();
   return useMutation({
@@ -103,7 +98,6 @@ export function useSendRunComments(runId: Id) {
   });
 }
 
-/** The chat composer sent the tokens: record the comments as sent. */
 export async function markSentInChat(commentIds: Id[], chatMessageId: Id): Promise<void> {
   await api.post('/api/agents/diff-comments/sent', { commentIds, chatMessageId }, markCommentsSentResponseSchema);
 }

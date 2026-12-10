@@ -1,9 +1,6 @@
-/* Workflows-local tokens and motion (kept out of styles.css). */
 :root {
-  /* "To review": violet, so it never reads as the amber "Waiting for a person" */
   --wf-review: var(--color-status-review);
 }
-/* "The hive comes alive at work": a plush bee hovering by a node an agent is working on */
 @keyframes wf-bee-hover {
   0%,
   100% {
@@ -23,9 +20,6 @@
   }
 }
 
-/* The graph canvas's overlays (graph-view.tsx): themed with the app's tokens (xyflow's own colours
-   follow the OS scheme, not the app theme), the minimap a little see-through so it reads as an
-   overlay. */
 .wf-flow-controls {
   --xy-controls-button-background-color: var(--color-surface);
   --xy-controls-button-background-color-hover: var(--color-surface-2);

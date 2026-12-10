@@ -13,7 +13,6 @@ const { t } = knowledgeMessages;
 
 const PHASE_TONE: Record<EmbedderPhase, BadgeTone> = { disabled: 'neutral', idle: 'neutral', loading: 'info', ready: 'success', error: 'danger' };
 
-/** Settings → Knowledge: semantic search (local embeddings): status for everyone, switches for admins. */
 export function SemanticSettingsPanel() {
   const semantic = useSemantic();
   const code = useCodeIndex();
@@ -111,7 +110,6 @@ export function SemanticSettingsPanel() {
           )}
 
           {s.lastError && (
-            // an error is text with a red icon, never a tinted box (D15)
             <p className="flex items-start gap-2 text-fg">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
               <span>{t('lastModelErrorUntilThe', { lastError: s.lastError })}</span>
@@ -137,7 +135,6 @@ export function SemanticSettingsPanel() {
         />
       </ListSection>
       <ListSection title={t('whatIsIndexed')} description={t('theScopeOfTheKnowledge')}>
-        {/* PLQ-598: the code index switch is per repository and lives on Knowledge → Code */}
         <SettingsWell
           flush
           actionsStart={<span className="text-sm">{t('codeIndexPerRepository')}</span>}

@@ -19,12 +19,7 @@ function ModuleProviders({ children }: { children: ReactNode }) {
   return moduleProviders.reduceRight<ReactNode>((acc, Provider) => <Provider>{acc}</Provider>, children);
 }
 
-/**
- * PLQ-422: /api/me answered with data this app does not understand: a server and app of different
- * versions. Say so (and what to do) instead of failing later somewhere in the shell.
- */
 export function ContractErrorPage({ error, onRetry }: { error: ContractError; onRetry: () => void }) {
-  // /api/me comes before the shell's health check: ask now, so the message names the server's revision
   const health = useQuery({ queryKey: SERVER_HEALTH_KEY, queryFn: fetchServerHealth, retry: false, staleTime: 30_000 });
   const revision = useServerContract()?.revision ?? error.serverRevision;
   const version = health.data?.version ?? error.serverVersion;
@@ -51,9 +46,6 @@ export function ContractErrorPage({ error, onRetry }: { error: ContractError; on
   );
 }
 
-/**
- * Root route component: server setup (native first run) → login → authenticated shell.
- */
 export function AppGate() {
   const me = useMeQuery();
   const signedIn = Boolean(me.data);
@@ -66,11 +58,7 @@ export function AppGate() {
   }, [signedIn]);
 
   if (platform.needsServerSetup()) {
-    return (
-      // reload, not re-render: the native webview's CSP is built per page load from the saved
-      // server (apps/desktop/src-tauri/src/webview_guard.rs, PLQ-420)
-      <FirstRunPage onDone={() => window.location.reload()} />
-    );
+    return <FirstRunPage onDone={() => window.location.reload()} />;
   }
   if (me.isLoading) return <FullPageSpinner label={t('gate.connecting')} />;
   if (me.isError && me.error instanceof ContractError) return <ContractErrorPage error={me.error} onRetry={() => void me.refetch()} />;

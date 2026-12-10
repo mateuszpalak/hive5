@@ -10,7 +10,6 @@ import { runMessages } from './run.messages';
 
 const { t: tr } = runMessages;
 
-/** Where a run executes (PLAN §4a/§4b), as shown on the run page. */
 export interface RunLocation {
   kind: 'server' | 'device';
   label: string;
@@ -19,7 +18,6 @@ export interface RunLocation {
 }
 
 export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'context' | 'runtime'> & { error?: string | null }, devices: Device[]): RunLocation {
-  // PLQ-577 (D60, a1): no device of the payer could take it; it never ran anywhere (not "the server")
   if (!run.runner.startsWith('device:') && payerBlockReason(run.error) === 'no_runner') return { kind: 'device', label: tr('where.noDevice'), detail: '', online: null };
   if (!run.runner.startsWith('device:')) {
     return run.runtime === 'core'
@@ -37,11 +35,6 @@ export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'conte
   };
 }
 
-/**
- * PLQ-556 (D53): did this server run get an OS sandbox? What the run recorded wins; the in-process
- * Agent SDK never has one; otherwise (not started yet, runs before PLQ-556) the server's current
- * state. `undefined` = a device run or not known yet (no chip).
- */
 export function serverRunSandbox(run: Pick<AgentRunDetails, 'runner' | 'runtime' | 'sandbox'>, serverSandbox: AgentRunSandbox | undefined): AgentRunSandbox | undefined {
   if (run.runner.startsWith('device:') || run.runtime === 'device') return undefined;
   if (run.sandbox) return run.sandbox;
@@ -49,28 +42,17 @@ export function serverRunSandbox(run: Pick<AgentRunDetails, 'runner' | 'runtime'
   return serverSandbox;
 }
 
-/**
- * PLQ-554: the OS sandbox a device run got, as its device reported it (`run.accepted.sandbox`).
- * `undefined` = a server run, a device before PLQ-554 or not started yet (no chip: unknown).
- */
 export function deviceRunSandbox(run: Pick<AgentRunDetails, 'runner' | 'runtime' | 'sandbox'>): AgentRunSandbox | undefined {
   if (!run.runner.startsWith('device:') && run.runtime !== 'device') return undefined;
   return run.sandbox ?? undefined;
 }
 
-/** PLQ-554: the device's sandbox notices of a run (`thinking` lines the runner adds after the session starts, HIVE5-CORE.md §10.6). */
 export function sandboxNotices(texts: readonly string[]): string[] {
-  // the "Sandbox on (…)" line says what the note already says; skipped paths and reasons are the news
   return texts.filter((text) => /^(Sandbox( off| unavailable)?:|No sandbox on Windows)/.test(text)).slice(0, 5);
 }
 
 const SANDBOX_LABEL = { bwrap: 'bubblewrap', seatbelt: 'Seatbelt' } as const;
 
-/**
- * PLQ-554 (D53): a device run's sandbox on the run page: what the agent could see and, word for word,
- * what the device said (skipped extra paths, why the sandbox was unavailable). A neutral note: the
- * state itself is the chip next to the device (D15).
- */
 export function RunSandboxNote({ run, notices }: { run: Pick<AgentRunDetails, 'runner' | 'runtime' | 'sandbox'>; notices: readonly string[] }) {
   const sandbox = deviceRunSandbox(run);
   if (!sandbox) return null;
@@ -101,7 +83,6 @@ export function RunWhereBadge({ run }: { run: AgentRunDetails }) {
   const where = describeRunLocation(run, devices.data ?? []);
   const noSandbox = where.kind === 'server' && serverRunSandbox(run, serverSandbox) === 'none';
   const onDevice = where.kind === 'device' ? deviceRunSandbox(run) : undefined;
-  // the shield means isolation: not for a server run without a sandbox
   const Icon = where.kind === 'server' ? (run.runtime === 'core' && !noSandbox ? ShieldCheck : Server) : Laptop;
   return (
     <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-xs text-muted" title={where.detail}>
@@ -117,7 +98,6 @@ export function RunWhereBadge({ run }: { run: AgentRunDetails }) {
   );
 }
 
-/** Extra instruction for a run in progress (hive5-core and device runs are steerable). */
 export function SteerBox({ runId }: { runId: string }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
