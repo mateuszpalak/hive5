@@ -32,7 +32,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run --project web --project packages",
-    "check": "npm run check:em-dash && npm run check:comments && npm run typecheck && npm run lint && npm run check:dup && npm run format:check && npm run test:unit",
+    "check": "npm run check:em-dash && npm run check:comments && node scripts/check-rust-fn-size.ts && npm run typecheck && npm run lint && npm run check:dup && npm run format:check && npm run test:unit",
     "check:em-dash": "node scripts/check-em-dash.ts",
     "check:comments": "node scripts/check-comments.ts",
     "start": "node apps/server/src/main.ts",
