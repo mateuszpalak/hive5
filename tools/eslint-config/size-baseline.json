@@ -216,11 +216,6 @@
       "ChoiceCard": 236
     }
   },
-  "apps/web/src/modules/chat/components/MessageItem.tsx": {
-    "functions": {
-      "MessageItem": 362
-    }
-  },
   "apps/web/src/modules/chat/components/MessageList.tsx": {
     "functions": {
       "MessageList": 202
