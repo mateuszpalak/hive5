@@ -18,7 +18,7 @@ import type {
 } from '@hive/contracts';
 import { DEFAULT_TASK_BOARD_NAME } from '@hive/contracts';
 import type { ModuleContext, Queryable, Localizable, ServerLocale } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, projectArchived, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
 import { BOARD_SLUG_RE, boardSlugFromName, defaultColumns, MAX_BOARDS, normalizeColumns, positionAt, POSITION_STEP, renumbered, statusOnBoard, taskKeyPrefix } from './board.ts';
 import { buildAgentPrompt } from './prompt.ts';
 import {
@@ -361,7 +361,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     const title = input.title?.trim();
     if (!title) throw badRequest(sm('taskTitleRequired'));
     const project = await requireProject(input.projectId, input.orgId);
-    if (project.archivedAt) throw badRequest(sm('projectArchived'));
+    if (project.archivedAt) throw projectArchived();
     const priority = input.priority ?? 'none';
     if (!PRIORITIES.has(priority)) throw badRequest(sm('invalidPriority'));
     await validateAssignee(project.orgId, input.assignee);
@@ -760,7 +760,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
 
   async function createBoard(projectId: Id, input: BoardInput & { name: string; copyColumnsFrom?: Id | null }, actor: Actor): Promise<TaskBoard> {
     const project = await requireProject(projectId);
-    if (project.archivedAt) throw badRequest(sm('projectArchived'));
+    if (project.archivedAt) throw projectArchived();
     const clean = cleanBoardInput(input);
     const defaultRepoIds = input.defaultRepoIds ? await cleanBoardRepos(project.id, input.defaultRepoIds) : [];
     const board = await db

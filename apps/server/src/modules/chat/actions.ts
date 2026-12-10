@@ -1,6 +1,6 @@
 import type { Actor, Id, KnowledgeDoc, KnowledgeScope, Task, TaskPriority } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, renderServerMessage, sm } from '../../sdk.ts';
+import { badRequest, HttpError, notFound, projectArchived, renderServerMessage, sm } from '../../sdk.ts';
 import { systemI18n, type Chat } from './service.ts';
 import { suggestTitle } from './transcript.ts';
 
@@ -54,7 +54,7 @@ export class ChatActions {
     const { message, access } = await this.#load(input.userId, input.orgId, input.messageId);
     const project = await this.#ctx.identity.getProject(input.projectId);
     if (!project || project.orgId !== input.orgId) throw badRequest(sm('unknownProject'));
-    if (project.archivedAt) throw badRequest(sm('projectArchived'));
+    if (project.archivedAt) throw projectArchived();
     if (input.assignee?.kind === 'agent' && !(await this.#chat.agentInOrg(input.assignee.id, input.orgId))) throw badRequest(sm('unknownAgent'));
     if (input.assignee?.kind === 'user' && !(await this.#ctx.auth.getOrgRole(input.assignee.id, input.orgId))) throw badRequest(sm('userNotMemberOrganization'));
 

@@ -32,7 +32,7 @@ import {
   chatPreviewText,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable, ServerMessage } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm, renderServerMessage, serverLocaleOf } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, projectArchived, sm, renderServerMessage, serverLocaleOf } from '../../sdk.ts';
 import { ChatAttachments } from './attachments.ts';
 import { ChatConversations, isDirectKind } from './conversations.ts';
 import { ChatDecisions } from './decisions.ts';
@@ -433,6 +433,8 @@ export class Chat implements ChatService {
     if (input.projectId) {
       const project = await this.#ctx.identity.getProject(input.projectId);
       if (!project || project.orgId !== input.orgId) throw badRequest(sm('unknownProject'));
+      // PLQ-631 (D89): nothing new is put into an archived project
+      if (project.archivedAt) throw projectArchived();
     }
     const extra = await this.validateMembers(input.orgId, input.members ?? []);
     let channel: ChannelRow;
@@ -500,6 +502,7 @@ export class Chat implements ChatService {
       if (patch.projectId) {
         const p = await this.#ctx.identity.getProject(patch.projectId);
         if (!p || p.orgId !== a.channel.orgId) throw badRequest(sm('unknownProject'));
+        if (p.archivedAt) throw projectArchived();
       }
       sets['projectId'] = patch.projectId;
     }

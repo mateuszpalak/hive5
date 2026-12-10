@@ -110,6 +110,9 @@ export const API_ERROR_CODES = [
   'module_dependency',
   // PLQ-637 (D86): the Tailscale Marketplace item is not installed (or turned off)
   'tailscale_not_installed',
+  // PLQ-631 (D89): archived projects are read-only; only an archived project can be deleted
+  'project_archived',
+  'project_not_archived',
 ] as const;
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES);

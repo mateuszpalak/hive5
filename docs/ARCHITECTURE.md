@@ -554,6 +554,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 | `dataDir` | `<HIVE_DATA_DIR>/<name>` (created), e.g. agents put `users/<id>/claude` and workspaces in their own dirs |
 | `audit(entry)` | append to `audit_log` |
 | `onReady(fn)` / `onClose(fn)` | lifecycle hooks |
+| `onProjectDelete(fn)` | PLQ-631 (D89): remove or unlink the module's own rows of an archived project an admin deletes (`DELETE /api/projects/:id`); runs in the delete's transaction, may return work for after the commit (files on disk) |
 
 ### HTTP conventions
 

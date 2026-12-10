@@ -67,6 +67,18 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await engine.resumeWaiting(device).catch((err: unknown) => ctx.log.warn({ err, deviceId: device.id }, 'resuming automation runs waiting for a device failed'));
   });
 
+  // PLQ-631 (D89): deleting an archived project: automations stay without the project; the
+  // integrations' project mappings (Sentry) drop the project
+  ctx.onProjectDelete(async (tx, project) => {
+    await tx`UPDATE automations SET project_id = NULL WHERE project_id = ${project.id}`;
+    await tx`
+      UPDATE automation_integrations
+      SET settings = jsonb_set(settings, '{projects}', (
+        SELECT coalesce(jsonb_agg(e ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(settings -> 'projects') WITH ORDINALITY AS x(e, n)
+        WHERE e ->> 'projectId' IS DISTINCT FROM ${project.id}::text))
+      WHERE org_id = ${project.orgId} AND jsonb_typeof(settings -> 'projects') = 'array'`;
+  });
+
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(automationsDashboard(ctx.db));
     const stale = await runs.failStale();

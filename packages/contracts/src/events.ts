@@ -74,6 +74,8 @@ export interface HiveEventMap {
   /** `createdBy`: PLQ-485, the person who created it (seeded names follow their language) */
   'project.created': { project: Project; createdBy?: Id };
   'project.updated': { project: Project };
+  /** PLQ-631 (D89): an admin deleted an archived project for good (audience: the org); ids only, no content */
+  'project.deleted': { orgId: Id; projectId: Id };
   /** PLQ-451: a project's repositories changed (audience: the org); `repos` is the full new list */
   'project.repos.updated': { orgId: Id; projectId: Id; repos: ProjectRepo[] };
   'user.settings.changed': { userId: Id; settings: UserSettings };

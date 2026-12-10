@@ -53,6 +53,15 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await knowledge.code.refreshForGithubRepo(orgId, typeof payload['repo'] === 'string' ? payload['repo'] : null);
   });
   ctx.onClose(() => knowledge.code.stop());
+  // PLQ-631 (D89): deleting an archived project removes its documents (versions, links and vectors
+  // go with them), its rules switches and its code index; the mirrors on disk after the commit.
+  // Memories stay: their project is only a note of where they came from.
+  ctx.onProjectDelete(async (tx, project) => {
+    await tx`DELETE FROM knowledge_docs WHERE project_id = ${project.id}`;
+    await tx`DELETE FROM knowledge_project_settings WHERE project_id = ${project.id}`;
+    await tx`DELETE FROM knowledge_code_repos WHERE project_id = ${project.id}`;
+    return () => knowledge.code.pruneMirrors();
+  });
   ctx.onReady(() => ctx.services.optional('dashboard')?.register(knowledgeDashboard(ctx.db)));
   ctx.onClose(() => semantic.stop());
 
