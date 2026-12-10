@@ -260,6 +260,14 @@ export interface AgentsService {
   /** v2: stop a run (handoff deadlines, executor stopping work on their account) */
   cancelRun?(runId: Id, reason?: string): Promise<void>;
   /**
+   * PLQ-638 (D88): a chat conversation tab is being deleted. Removes the content of its runs
+   * (prompt, result, error, transcript, approvals, plans, decisions, diff comments, shares) and
+   * ends their resume window on the device; the run rows and their usage and cost stay (D11),
+   * without a link to the conversation. Refuses (HTTP 409 `conflict`, key `conversationRunActive`) before
+   * changing anything while a run of the conversation has not finished. Idempotent.
+   */
+  eraseConversationRuns?(input: { orgId: Id; conversationId: Id }): Promise<{ runs: number }>;
+  /**
    * idea F4: deliver a message to a run in progress (the agent sees it at its next step). Throws
    * (HTTP 409 `not_steerable`) when the run cannot take it: finished, not started yet, or an
    * in-process SDK run (turn based); the caller then queues the message for the next turn.

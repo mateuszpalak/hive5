@@ -149,6 +149,8 @@ export const chatApi = {
   /** title / archived are shared with everyone in the DM; hidden ("Close tab") is mine only */
   updateConversation: (id: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }) =>
     api.patch<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}`, patch).then((r) => r.conversation),
+  /** PLQ-638 (D88): delete a tab for good (only when I am the only person in the DM) */
+  deleteConversation: (id: Id) => api.delete<void>(`${B}/conversations/${id}`),
   /** PLQ-436: "Continue in Hive5": an imported Claude Code conversation goes on with the agent */
   continueImport: (id: Id) => api.post<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}/continue`, {}).then((r) => r.conversation),
 
