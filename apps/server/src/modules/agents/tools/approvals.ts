@@ -33,7 +33,7 @@ function proposeInstructionsChange(s: ToolScope): ToolDefinition {
     }),
     handler: async (input) => {
       const agents = c.services.optional('agents');
-      if (!agents?.proposeInstructionsChange) return unavailable('agents');
+      if (!agents) return unavailable('agents');
       try {
         const r = await agents.proposeInstructionsChange({ agentId: c.agent.id, runId: c.runId, actingUserId: c.actingUserId, instructions: input.instructions, rationale: input.rationale });
         return ok({

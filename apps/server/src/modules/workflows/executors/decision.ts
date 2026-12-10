@@ -135,7 +135,6 @@ export const decisionExecutor: Executor = async (ec) => {
   if (!decides) return waitForPerson(`The agent recommends ${chosen.key}. ${chosen.label}: waiting for a person to choose`, withRec);
   if (rec.impact === 'irreversible') return waitForPerson('The agent marked the choice as irreversible, so a person decides', withRec);
   if (!longFlow) return waitForPerson('"Decide and report" is off for this step: waiting for a person to choose', withRec);
-  if (!agents.recordDecision) return waitForPerson('The agents module cannot record decisions: waiting for a person to choose', withRec);
   try {
     const decision = await agents.recordDecision({
       runId: res.runId,

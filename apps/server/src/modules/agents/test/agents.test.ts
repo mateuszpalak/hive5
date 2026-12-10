@@ -88,6 +88,8 @@ beforeAll(async () => {
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
   t.services.provide('knowledge', fakeKnowledge);
   t.services.provide('tasks', fakeTasks);
+  t.services.provide('chatTasks', fakeTasks);
+  t.services.provide('agentTasks', fakeTasks);
   owner = await t.login('owner@example.com', 'Ola Owner');
   member = await t.login('jan@example.com', 'Jan');
 });

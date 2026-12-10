@@ -237,7 +237,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       if (
         channel.kind === 'private' &&
         !(await chat()
-          .canManage?.(user.id, channelId)
+          .canManage(user.id, channelId)
           .catch(() => false))
       ) {
         throw forbidden(sm('documentPrivateChannelPublishedChannelOwner'));

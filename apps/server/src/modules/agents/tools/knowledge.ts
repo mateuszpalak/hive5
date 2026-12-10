@@ -130,7 +130,7 @@ function searchCode(s: ToolScope): ToolDefinition {
     }),
     handler: async (input) => {
       const knowledge = c.services.optional('knowledge');
-      if (!knowledge?.searchCode) return unavailable('knowledge');
+      if (!knowledge) return unavailable('knowledge');
       if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
       const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
       let res;
@@ -184,7 +184,7 @@ function readCode(s: ToolScope): ToolDefinition {
     }),
     handler: async (input) => {
       const knowledge = c.services.optional('knowledge');
-      if (!knowledge?.readCode) return unavailable('knowledge');
+      if (!knowledge) return unavailable('knowledge');
       if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
       const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
       if (!projectId && !input.repo) return fail('Give projectId or the file repo (from search_code).');

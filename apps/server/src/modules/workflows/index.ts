@@ -17,7 +17,7 @@ export const workflowsInternals: Internals =
 
 export async function register(ctx: WorkflowsContext): Promise<void> {
   const mod = createWorkflowsModule(ctx);
-  ctx.services.provide('workflows', mod.service);
+  for (const name of ['workflows', 'chatWorkflows', 'agentWorkflows', 'taskWorkflows'] as const) ctx.services.provide(name, mod.service);
   workflowsInternals.set(ctx.services, { engine: mod.engine, ctx });
 
   ctx.bus.registerTopicAuthorizer('workflow.run', async (userId, topic) => {
