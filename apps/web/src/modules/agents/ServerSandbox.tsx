@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
-import { agentRunSandbox, type AgentRunSandbox, type AgentsRuntimeResponse } from '@hive/contracts';
+import { agentRunSandbox, agentsRuntimeResponseSchema, type AgentRunSandbox, type AgentsRuntimeResponse } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import { Badge, Button } from '@/ui';
 import { serverSandboxMessages } from './server-sandbox.messages';
@@ -11,7 +11,7 @@ function useAgentsRuntime(): AgentsRuntimeResponse | null | undefined {
     queryKey: ['agents', 'runtime'],
     queryFn: async (): Promise<AgentsRuntimeResponse | null> => {
       try {
-        return await api.get<AgentsRuntimeResponse>('/api/agents/runtime');
+        return await api.get('/api/agents/runtime', agentsRuntimeResponseSchema);
       } catch {
         return null;
       }
