@@ -11,7 +11,8 @@ export const manifest = { id: 'canvas', optional: true, requires: [] } satisfies
  * history and restore, optimistic concurrency (`expectedRevision` → 409 `canvas_conflict`), live
  * updates (`canvas.updated` to the channel audience), agent tools (`canvas_get`, `canvas_set`,
  * `canvas_append` via `services.canvas.agentTools`) and "Publish to knowledge".
- * Preview feature `channel-canvas` (the org flag gates the API; the UI also honours the user toggle).
+ * PLQ-640 (D86): the module switch gates the API, the agent tools and the MCP tools; the preview flag
+ * `channel-canvas` no longer gates the server (migration 893 carried an org's "off" over once).
  */
 export async function register(ctx: ModuleContext): Promise<void> {
   const canvas = createCanvasService(ctx);

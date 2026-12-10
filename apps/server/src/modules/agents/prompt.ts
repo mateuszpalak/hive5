@@ -117,7 +117,10 @@ export function buildSystemPrompt(input: PromptInput): string {
         'Project repositories (a map for orientation, not a permission):',
         bullets(repos.map((r) => `${repoMapLine(r)}${r.id === workRepo?.id ? ' **(you work here)**' : ''}`)),
         'One task = one repository. When a change touches several repositories, do only the part in your repository and propose separate tasks for the others (one per repository).',
-        'You can search the code of repositories with the index turned on, read-only, with the search_code tool (parameter repo = slug from the list), and read a file with read_code.',
+        // PLQ-640 (D86): only when the run has the code index tools (the knowledge module is on)
+        ...(input.tools.some((t) => t.name === 'search_code')
+          ? ['You can search the code of repositories with the index turned on, read-only, with the search_code tool (parameter repo = slug from the list), and read a file with read_code.']
+          : []),
       ].join('\n'),
     );
   }
@@ -158,7 +161,9 @@ export function buildSystemPrompt(input: PromptInput): string {
     ? [
         'You have Hive5 tools (MCP server "hive"):',
         bullets(input.tools.map((t) => `\`${t.name}\`: ${t.description}`)),
-        'Search the organization knowledge before you guess. Save important agreements (`write_knowledge`), and facts about the user and your own conclusions in memory (`remember`).',
+        input.tools.some((t) => t.name === 'write_knowledge')
+          ? 'Search the organization knowledge before you guess. Save important agreements (`write_knowledge`), and facts about the user and your own conclusions in memory (`remember`).'
+          : 'Keep facts about the user and your own conclusions in memory (`remember`).',
       ].join('\n')
     : '';
 

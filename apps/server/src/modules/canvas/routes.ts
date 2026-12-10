@@ -19,10 +19,12 @@ export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): v
   const member = { preHandler: auth.requireOrgRole('member') };
   const params = z.object({ channelId: z.string().uuid() });
 
+  // PLQ-640 (D86): while the canvas module is off in the org, the module guard answers 404
+  // `module_off` before these handlers run; the check here covers a switch between the two
   const context = async (req: Parameters<typeof auth.user>[0]) => {
     const user = auth.user(req);
     const org = auth.org(req);
-    if (!(await canvas.orgEnabled(org.id))) throw new HttpError(403, 'feature_disabled', sm('channelDocumentTurnedOffOrganization'));
+    if (!(await canvas.orgEnabled(org.id))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'canvas' }), { module: 'canvas' });
     return { user, org };
   };
 

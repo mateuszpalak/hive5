@@ -74,7 +74,16 @@ export interface HiveToolsContext {
 }
 
 /** PLQ-641 (D86): tools that belong to an optional module (left out while it is off in the org) */
-const TOOL_MODULE: Readonly<Record<string, string>> = { workflow_gate_decide: 'workflows' };
+// PLQ-640: while `knowledge` is off the run gets no knowledge base or code index tools; memory
+// (`remember` / `recall`) is the agent's, not the knowledge base, and stays (D10, D16)
+const TOOL_MODULE: Readonly<Record<string, string>> = {
+  workflow_gate_decide: 'workflows',
+  search_knowledge: 'knowledge',
+  read_knowledge: 'knowledge',
+  write_knowledge: 'knowledge',
+  search_code: 'knowledge',
+  read_code: 'knowledge',
+};
 
 /** PLQ-561 (D57): what the agent hands over when it decides on its own (agent output: bounded data) */
 interface DecideInput {
@@ -132,6 +141,8 @@ async function decideAndReport(record: (d: AgentDecisionInput) => Promise<AgentD
   });
 }
 
+const KNOWLEDGE_OFF = 'The knowledge base is turned off in this organization.';
+
 const NO_AGENT_MEMORY = 'This run has no access to the agent memory or its private knowledge; it was started by a webhook, an event or someone other than the agent owner.';
 const NO_PERSONAL_MEMORY = 'This run has no access to the personal memory or private knowledge of the person whose account it runs on; it was started by a webhook, an event or someone else.';
 
@@ -184,6 +195,14 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const memoryRefusal = (about: 'user' | 'agent'): string | null => (about === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : about === 'agent' && !caps.agentMemory ? NO_AGENT_MEMORY : null);
   const docAllowed = (doc: KnowledgeDoc): boolean => scopeRefusal(doc.scope.kind as 'org') === null;
   const defaultProjectId = c.context.projectId ?? (c.agent.knowledgeScope.kind === 'project' ? c.agent.knowledgeScope.projectId : undefined);
+  /** PLQ-640 (D86): a module switch may change during a run: the tool re-checks it when called */
+  const moduleOff = async (id: string): Promise<boolean> =>
+    (
+      await c.services
+        .optional('modules')
+        ?.offIds(c.orgId)
+        .catch((): string[] => [])
+    )?.includes(id) ?? false;
   /** PLQ-614: the project the run works in (null = none: the task and chat tools are not limited) */
   const runProject = async (): Promise<RunProjectRef | null> => (c.runProject ? await c.runProject() : null);
 
@@ -237,6 +256,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge) return unavailable('knowledge');
+        if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
         const projectId = input.projectId ?? defaultProjectId;
         const restricted = allowedScopes.length < 4;
         const scopes = input.scopes ? input.scopes.filter((k) => (allowedScopes as readonly string[]).includes(k)) : restricted ? [...allowedScopes] : undefined;
@@ -271,6 +291,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async ({ id }) => {
         const k = c.services.optional('knowledge');
         if (!k) return unavailable('knowledge');
+        if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
         const doc = await k.readDoc({ docId: id, viewer: agentActor, actingUserId: c.actingUserId });
         if (!doc || !canAgentRead(doc, c.orgId, c.agent.id, c.actingUserId)) return fail('Document not found or no access.');
         if (!docAllowed(doc)) return fail(scopeRefusal(doc.scope.kind as 'org') ?? 'No access.');
@@ -294,6 +315,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge?.searchCode) return unavailable('knowledge');
+        if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
         // a repository id names its project itself; slugs and GitHub names are read in the current project
         const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
         let res;
@@ -344,6 +366,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge?.readCode) return unavailable('knowledge');
+        if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
         const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
         if (!projectId && !input.repo) return fail('Give projectId or the file repo (from search_code).');
         let file;
@@ -380,6 +403,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge) return unavailable('knowledge');
+        if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
         const refused = scopeRefusal(input.scope);
         if (refused) return fail(refused);
         let scope = scopeFor(input.scope, input.projectId);
