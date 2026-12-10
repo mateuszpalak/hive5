@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { KanbanSquare } from 'lucide-react';
-import type { Task } from '@hive/contracts';
+import { tasksListResponseSchema } from '@hive/contracts';
 import { api, GROUP, useSession, type PaletteItem, type PaletteSource, type PaletteSourceInput, type PaletteSourceResult } from '@/shell';
 import { taskKeyPrefix } from './logic';
 
@@ -15,7 +15,7 @@ function useTaskSearchItems({ query, remote }: PaletteSourceInput): PaletteSourc
       const lists = await Promise.all(
         searchProjects.map((p) =>
           api
-            .get<{ tasks: Task[] }>(`/api/tasks/projects/${p.id}/tasks`, { query: { q: query, limit: 5 } })
+            .get(`/api/tasks/projects/${p.id}/tasks`, tasksListResponseSchema, { query: { q: query, limit: 5 } })
             .then((r) => r.tasks.map((t) => ({ task: t, prefix: taskKeyPrefix(p.slug), projectName: p.name })))
             .catch(() => []),
         ),
