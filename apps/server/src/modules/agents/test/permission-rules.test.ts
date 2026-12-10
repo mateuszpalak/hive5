@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentActivityRow, AgentPermissionRule, AuthTokenResponse, PermissionRuleOptions } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 
@@ -34,15 +34,12 @@ async function start(token: string, agentId: string, calls: Call[], project: str
 }
 
 async function asked(runId: string): Promise<AgentApproval> {
-  for (let i = 0; i < 750; i++) {
-    const [row] = await t.db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE run_id = ${runId} AND status = 'pending' ORDER BY created_at LIMIT 1`;
-    if (row) {
-      await t.bus.idle();
-      return row;
-    }
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error(`run ${runId} did not ask`);
+  const row = await waitUntil(async () => (await t.db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE run_id = ${runId} AND status = 'pending' ORDER BY created_at LIMIT 1`)[0], {
+    timeoutMs: 15_000,
+    message: `run ${runId} did not ask`,
+  });
+  await t.bus.idle();
+  return row;
 }
 
 async function finished(runId: string): Promise<boolean[]> {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export interface ToolRefusalFinish {
   by: { id: Id; name: string } | null;

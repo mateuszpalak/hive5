@@ -3,7 +3,21 @@ import { act, cleanup, render, renderHook, screen } from '@testing-library/react
 import { onboardingFactModule, onboardingFactSource, paletteSourceModule, paletteSources, provided, providerOf, registerModuleContributions } from './provides';
 import { orgModules } from './org-modules';
 import { setApiOrg } from './api';
-import { HandoffButton, RunnerField, useAgentList, useRunnerDeviceList, useServerAgents } from '@/app/module-provided';
+import {
+  dashboardFetcher,
+  HandoffButton,
+  PublishButton,
+  RunnerField,
+  startDm,
+  useAgentList,
+  useAgentProfile,
+  useCatalogItem,
+  useCatalogItems,
+  useOrgAgents,
+  useProviderNames,
+  useRunnerDeviceList,
+  useServerAgents,
+} from '@/app/module-provided';
 
 afterEach(() => {
   cleanup();
@@ -100,5 +114,45 @@ describe('contributions of a module switched off in the org (PLQ-639, D86)', () 
 
     act(() => orgModules.setOff('o1', []));
     expect(screen.getByTestId('host').textContent).toBe('Hand off');
+  });
+});
+
+describe('shell calls into modules go through provides (PLQ-643 plan row 3.5)', () => {
+  const none = { data: undefined, isLoading: false, isError: false, error: null };
+
+  it('without the providing modules: no button, empty data and a clear error for a DM', async () => {
+    registerModuleContributions([]);
+    render(
+      <div data-testid="host">
+        <PublishButton kind="agent" slug="a" name="A" build={() => ({ kind: 'agent', slug: 'a', name: 'A', content: '' })} />
+      </div>,
+    );
+    expect(screen.getByTestId('host').innerHTML).toBe('');
+    expect(renderHook(() => useCatalogItems('agent')).result.current).toEqual(none);
+    expect(renderHook(() => useCatalogItem('agent', 'a')).result.current).toEqual(none);
+    expect(renderHook(() => useAgentProfile('a1')).result.current).toEqual(none);
+    expect(renderHook(() => useOrgAgents()).result.current).toEqual(none);
+    expect(renderHook(() => useProviderNames()).result.current).toEqual({});
+    expect(dashboardFetcher()).toBeUndefined();
+    await expect(startDm([{ kind: 'agent', id: 'a1' }])).rejects.toThrow();
+  });
+
+  it("uses the providing modules' hooks, components and actions", async () => {
+    const items = { data: [{ slug: 'reviewer' } as never], isLoading: false, isError: false, error: null };
+    const open = vi.fn(async () => ({ id: 'dm-1' }));
+    const fetchDashboard = vi.fn();
+    registerModuleContributions([
+      { id: 'marketplace', provides: { PublishButton: ({ name }) => <button>Publish {name}</button>, useCatalogItems: () => items } },
+      { id: 'agents', provides: { useProviderNames: () => ({ claude: 'Claude' }) } },
+      { id: 'chat', provides: { startDm: open } },
+      { id: 'dashboard', provides: { fetchDashboard } },
+    ]);
+    render(<PublishButton kind="agent" slug="a" name="Ala" build={() => ({ kind: 'agent', slug: 'a', name: 'Ala', content: '' })} />);
+    expect(screen.getByRole('button', { name: 'Publish Ala' })).toBeTruthy();
+    expect(renderHook(() => useCatalogItems('agent')).result.current).toBe(items);
+    expect(renderHook(() => useProviderNames()).result.current).toEqual({ claude: 'Claude' });
+    await expect(startDm([{ kind: 'user', id: 'u2' }])).resolves.toEqual({ id: 'dm-1' });
+    expect(open).toHaveBeenCalledWith([{ kind: 'user', id: 'u2' }]);
+    expect(dashboardFetcher()).toBe(fetchDashboard);
   });
 });

@@ -40,3 +40,17 @@ export { StatusMark, StatusText } from './StatusLine';
 export { agentStatus, personStatus, statusLabel, statusUntil, type ShownStatus } from './status-line';
 export { afterMotion, Collapse, usePresence, type CollapseProps, type Presence, type PresenceState } from './motion';
 export { ComposerField, ComposerFrame, ComposerSendButton, composerTextareaClass, type ComposerFieldProps, type ComposerFrameProps, type ComposerLayout } from './ComposerField';
+export {
+  RenameInput,
+  RowMenu,
+  TreeRow,
+  handleRowKey,
+  handleTreeRowKey,
+  rowMenuOpen,
+  useRowMenu,
+  type RenameInputProps,
+  type RowDelta,
+  type RowKeys,
+  type RowMenuProps,
+  type TreeRowProps,
+} from './TreeRow';

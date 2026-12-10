@@ -1,4 +1,5 @@
-import type { Id, ProjectRepo } from './domain.ts';
+import type { Id } from './primitives.ts';
+import type { ProjectRepo } from './projects.ts';
 
 export type RepoRouteVia = 'run' | 'task' | 'board' | 'only';
 

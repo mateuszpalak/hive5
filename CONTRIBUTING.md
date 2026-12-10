@@ -104,6 +104,7 @@ Maintainers review and merge. Contributors, people and agents, never merge their
 Hive5 is licensed under the [Apache License 2.0](LICENSE). By contributing you agree that your
 contribution is licensed under the same terms (section 5 of the licence).
 
-Some projects that inspired Hive5 may not be copied from. `AGENTS.md` section 8 lists which
-sources allow ideas only and which allow code with attribution. Copied Apache-2.0 code keeps its
-header and is listed in [`NOTICE`](NOTICE).
+Code from outside the project is accepted only under a permissive licence: the copied file keeps
+its original header and says where it came from, and the source is listed in [`NOTICE`](NOTICE).
+From copyleft or noncommercial sources take ideas only, and don't name the projects you took ideas
+from (`AGENTS.md` section 8).

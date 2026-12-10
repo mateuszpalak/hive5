@@ -3,14 +3,15 @@ import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleStop, CornerDownRight, Hourglass, MessageSquarePlus, RotateCcw, Send } from 'lucide-react';
 import {
+  continueRunPreviewSchema,
+  continueRunResponseSchema,
+  releaseRunResponseSchema,
   CONTINUABLE_RUN_STATUSES,
   MAX_CONTINUE_TEXT,
   payerBlockReason,
   type ContinueRunPreview,
   type ContinueRunRequest,
-  type ContinueRunResponse,
   type Id,
-  type ReleaseRunResponse,
   type RunStatus,
 } from '@hive/contracts';
 import { api, formatDateParts, formatTime, useServerCapability, useSession } from '@/shell';
@@ -30,7 +31,7 @@ export function useContinuePreview(runId: Id, enabled: boolean) {
   const supported = useServerCapability('run-continue') === true;
   return useQuery({
     queryKey: continueKeys.preview(runId),
-    queryFn: () => api.get<ContinueRunPreview>(`/api/agents/runs/${runId}/continue`),
+    queryFn: () => api.get(`/api/agents/runs/${runId}/continue`, continueRunPreviewSchema),
     enabled: supported && enabled,
     staleTime: 15_000,
     retry: false,
@@ -42,7 +43,7 @@ export function useContinueRun() {
   return useMutation({
     mutationFn: (input: { runId: Id } & ContinueRunRequest) => {
       const { runId, ...body } = input;
-      return api.post<ContinueRunResponse>(`/api/agents/runs/${runId}/continue`, body);
+      return api.post(`/api/agents/runs/${runId}/continue`, body, continueRunResponseSchema);
     },
     onSuccess: (out) => {
       toast.success(t('started'));
@@ -151,7 +152,7 @@ function modeLine(preview: ContinueRunPreview): string {
 function useEndRun(runId: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<ReleaseRunResponse>(`/api/agents/runs/${runId}/release`, {}),
+    mutationFn: () => api.post(`/api/agents/runs/${runId}/release`, {}, releaseRunResponseSchema),
     onSuccess: () => {
       toast.success(t('end.done'));
       void qc.invalidateQueries({ queryKey: continueKeys.preview(runId) });

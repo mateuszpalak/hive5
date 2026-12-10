@@ -1,18 +1,25 @@
-import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { MessageSquareCode, Square, X } from 'lucide-react';
+import { useId, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import type { Attachment, Id } from '@hive/contracts';
-import { composerOptions, composerTokens, hasComposerOptions, useComposerTokens, withTokens, ws, type ComposerOptions, type ComposerToken } from '@/shell';
-import { Avatar, Button, cn, ComposerFrame, ComposerSendButton, composerTextareaClass, StatusMark } from '@/ui';
+import { composerTokens, useComposerTokens, type ComposerOptions } from '@/shell';
+import { ComposerFrame, composerTextareaClass } from '@/ui';
 import { useMentionCandidates } from '../hooks';
-import { filesFromDataTransfer, hasFiles } from '../attachments/files';
 import { PendingAttachments } from '../attachments/PendingAttachments';
 import { usePendingUploads } from '../attachments/usePendingUploads';
-import { activeMentionQuery, filterCandidates, insertMention, MENTION_GROUP_LABEL, toMarkup, type MentionCandidate, type PickedMention } from '../mentions';
-import { activeSlashQuery, filterCommands, parseSlash, type SlashCommand } from '../slash';
+import type { PickedMention } from '../mentions';
+import type { SlashCommand } from '../slash';
 import { AttachMenu } from './AttachMenu';
 import { ComposerHints } from './ComposerHints';
 import { SlashMenu } from './SlashMenu';
 import { chatComponentMessages } from './messages';
+import { composerKeyHandler } from './composer/composer-keys';
+import { MentionList } from './composer/MentionList';
+import { SendControls } from './composer/SendControls';
+import { TokenChips } from './composer/TokenChips';
+import { useComposerFiles } from './composer/use-composer-files';
+import { useComposerMenus } from './composer/use-composer-menus';
+import { useComposerPick } from './composer/use-composer-pick';
+import { useComposerSubmit } from './composer/use-composer-submit';
+import { composerDraftKey, useComposerAutoFocus, useComposerText, useTypingSignal } from './composer/use-composer-text';
 
 const { t: tr } = chatComponentMessages;
 
@@ -39,10 +46,7 @@ export interface ComposerHandle {
   focus(): void;
 }
 
-type SubmitResult = void | boolean | { messageId: Id };
-
-const DRAFTS = new Map<string, { text: string; mentions: PickedMention[] }>();
-const TYPING_EVERY_MS = 2500;
+export type SubmitResult = void | boolean | { messageId: Id };
 
 export function Composer({
   channelId,
@@ -61,238 +65,27 @@ export function Composer({
   stop,
   tools,
 }: ComposerProps) {
-  const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
-  const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
+  const editing = !!initial;
+  const draftKey = composerDraftKey(channelId, threadId, conversationId, initial);
   const tokens = useComposerTokens(draftKey);
-  const [text, setText] = useState(initial?.text ?? draft?.text ?? '');
-  const [picked, setPicked] = useState<PickedMention[]>(initial?.mentions ?? draft?.mentions ?? []);
-  const [caret, setCaret] = useState(0);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const lastTyping = useRef(0);
+  const { text, setText, picked, setPicked, caret, setCaret, ref } = useComposerText(draftKey, initial);
   const candidates = useMentionCandidates();
   const withFiles = !initial;
   const uploads = usePendingUploads(channelId, draftKey);
-  const [dragging, setDragging] = useState(false);
+  const files = useComposerFiles({ enabled: withFiles && !disabled, add: uploads.add, ref });
   const hintId = useId();
   const layout = compact || initial ? 'row' : 'bar';
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- uploads.add is the stable part of the uploads object
   useImperativeHandle(handleRef, () => ({ addFiles: (files) => withFiles && !disabled && uploads.add(files), focus: () => ref.current?.focus() }), [withFiles, disabled, uploads.add]);
+  useComposerAutoFocus(ref, autoFocus, channelId, threadId, conversationId);
 
-  const slashQuery = commands?.length && !initial ? activeSlashQuery(text, caret) : null;
-  const slashOpen = slashQuery !== null && dismissedAt !== -1 && !disabled;
-  const slashOptions: SlashCommand[] = slashOpen ? filterCommands(commands!, slashQuery) : [];
-  const query = slashQuery !== null ? null : activeMentionQuery(text, caret);
-  const open = !!query && dismissedAt !== query.start && !disabled;
-  const options: MentionCandidate[] = open ? filterCandidates(candidates, query.query) : [];
-
-  useEffect(() => setActiveIdx(0), [query?.query, slashQuery]);
-
-  useEffect(() => {
-    if (!draftKey) return;
-    if (text) DRAFTS.set(draftKey, { text, mentions: picked });
-    else DRAFTS.delete(draftKey);
-  }, [draftKey, text, picked]);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    const max = parseFloat(getComputedStyle(el).maxHeight) || 240;
-    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
-    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
-  }, [text]);
-
-  useEffect(() => {
-    if (!autoFocus || !ref.current) return;
-    const el = ref.current;
-    el.focus();
-    el.setSelectionRange(el.value.length, el.value.length);
-  }, [autoFocus, channelId, threadId, conversationId]);
-
-  const choose = (c: MentionCandidate) => {
-    const el = ref.current;
-    const res = insertMention(text, el?.selectionStart ?? caret, c);
-    if (!res) return;
-    setText(res.text);
-    const kind = c.kind;
-    if (kind !== 'remote') setPicked((p) => (p.some((x) => x.id === c.id && x.kind === kind) ? p : [...p, { kind, id: c.id, name: c.name }]));
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(res.caret, res.caret);
-      setCaret(res.caret);
-    });
-  };
-
-  const placeCaret = (el: HTMLTextAreaElement | null, at: number) => {
-    setCaret(at);
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(at, at);
-    });
-  };
-
-  const chooseCommand = (c: SlashCommand) => {
-    const el = ref.current;
-    const rest = text.replace(/^\/\S*\s?/, '');
-    if (c.insert) {
-      const next = `${c.insert.text}${rest}`;
-      setText(next);
-      const m = c.insert.mention;
-      if (m) setPicked((p) => (p.some((x) => x.id === m.id && x.kind === m.kind) ? p : [...p, m]));
-      placeCaret(el, c.insert.text.length);
-      return;
-    }
-    if (c.instant) {
-      setText(rest);
-      void runCommand(c, rest);
-      placeCaret(el, 0);
-      return;
-    }
-    const head = `/${c.name} `;
-    setText(`${head}${rest}`);
-    placeCaret(el, head.length + rest.length);
-  };
-
-  const runCommand = async (c: SlashCommand, rest: string) => {
-    const body = toMarkup(rest, picked);
-    const keep = (await c.run?.({ text: rest, body, mentions: picked.filter((m) => body.includes(`(${m.kind}:${m.id})`)) })) === false;
-    if (!keep) {
-      setText('');
-      setPicked([]);
-      if (draftKey) DRAFTS.delete(draftKey);
-    }
-  };
-
-  const files = withFiles ? uploads.ready : [];
-  const canSend = (!!text.trim() || files.length > 0 || tokens.length > 0) && !(withFiles && uploads.uploading) && !disabled;
-  const stopping = !!stop && !initial && !disabled && !text.trim() && files.length === 0 && tokens.length === 0 && !(withFiles && uploads.uploading);
-
-  const submit = async () => {
-    const trimmed = text.trim();
-    if (!canSend || sending) return;
-    const slash = commands?.length && !initial && files.length === 0 && tokens.length === 0 ? parseSlash(trimmed, commands) : null;
-    if (slash) {
-      setSending(true);
-      try {
-        await runCommand(slash.command, slash.rest);
-      } finally {
-        setSending(false);
-      }
-      return;
-    }
-    const sent = [...tokens];
-    const body = withTokens(toMarkup(trimmed, picked), sent);
-    setSending(true);
-    try {
-      const options = draftKey ? composerOptions.get(draftKey) : null;
-      const result = await (hasComposerOptions(options) ? onSubmit(body, files, options) : onSubmit(body, files));
-      const keep = result === false;
-      if (!keep && !initial) {
-        setText('');
-        setPicked([]);
-        if (draftKey) {
-          DRAFTS.delete(draftKey);
-          composerOptions.clear(draftKey);
-          for (const t of sent) composerTokens.remove(draftKey, t.id);
-        }
-        uploads.clear();
-        if (result && typeof result === 'object') for (const t of sent) void t.onSent?.(result.messageId);
-      }
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (slashOpen && slashOptions.length) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        setActiveIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : slashOptions.length - 1)) % slashOptions.length);
-        return;
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault();
-        chooseCommand(slashOptions[activeIdx] ?? slashOptions[0]!);
-        return;
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setDismissedAt(-1);
-        return;
-      }
-    }
-    if (open && options.length) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        setActiveIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
-        return;
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault();
-        choose(options[activeIdx] ?? options[0]!);
-        return;
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setDismissedAt(query!.start);
-        return;
-      }
-    }
-    if (e.key === 'Escape' && onCancel) {
-      e.preventDefault();
-      onCancel();
-      return;
-    }
-    if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && draftKey && composerOptions.togglePlan(draftKey)) {
-      e.preventDefault();
-      return;
-    }
-    if (e.key === 'Escape' && stopping) {
-      e.preventDefault();
-      stop!.onStop();
-      return;
-    }
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      void submit();
-    }
-  };
-
-  const signalTyping = () => {
-    if (initial) return;
-    const now = Date.now();
-    if (now - lastTyping.current < TYPING_EVERY_MS) return;
-    lastTyping.current = now;
-    ws.sendTyping(channelId, threadId);
-  };
-
-  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!withFiles || disabled) return;
-    const pasted = filesFromDataTransfer(e.clipboardData);
-    if (!pasted.length || e.clipboardData.getData('text/plain').trim()) return;
-    e.preventDefault();
-    uploads.add(pasted);
-  };
-  const onDragOver = (e: DragEvent) => {
-    if (!withFiles || disabled || !hasFiles(e.dataTransfer)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = 'copy';
-    setDragging(true);
-  };
-  const onDrop = (e: DragEvent) => {
-    if (!withFiles || disabled || !hasFiles(e.dataTransfer)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setDragging(false);
-    uploads.add(filesFromDataTransfer(e.dataTransfer));
-    ref.current?.focus();
-  };
+  const menus = useComposerMenus({ text, caret, commands, editing, disabled, candidates });
+  const { sending, canSend, stopping, runCommand, submit } = useComposerSubmit({ text, setText, picked, setPicked, draftKey, tokens, uploads, withFiles, editing, disabled, commands, stop, onSubmit });
+  const { choose, chooseCommand } = useComposerPick({ ref, text, caret, setText, setCaret, setPicked, runCommand });
+  const onKeyDown = composerKeyHandler({ menus, choose, chooseCommand, onCancel, draftKey, stopping, onStop: stop?.onStop, submit });
+  const signalTyping = useTypingSignal(channelId, threadId, editing);
+  const { slashOpen, slashOptions, activeIdx, setActiveIdx } = menus;
 
   const field = (
     <textarea
@@ -307,86 +100,24 @@ export function Composer({
       onChange={(e) => {
         setText(e.target.value);
         setCaret(e.target.selectionStart ?? e.target.value.length);
-        setDismissedAt((d) => (d === -1 ? (e.target.value.startsWith('/') ? d : null) : d !== null && activeMentionQuery(e.target.value, e.target.selectionStart ?? 0)?.start === d ? d : null));
+        menus.onTextChange(e.target.value, e.target.selectionStart);
         signalTyping();
       }}
       onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
       onKeyDown={onKeyDown}
-      onPaste={onPaste}
+      onPaste={files.onPaste}
       className={composerTextareaClass(layout)}
     />
   );
 
-  const sendControls = (
-    <>
-      {initial ? (
-        <div className="flex shrink-0 gap-1">
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            {tr('cancel')}
-          </Button>
-          <Button variant="primary" size="sm" loading={sending} disabled={!text.trim()} onClick={() => void submit()}>
-            {submitLabel ?? tr('save')}
-          </Button>
-        </div>
-      ) : stopping ? (
-        <Button variant="outline" size="sm" aria-label={tr('composer.stop')} title={stop!.title} onClick={stop!.onStop} data-testid="composer-stop" className="shrink-0 rounded-full px-2.5">
-          <Square className="size-3 fill-current" aria-hidden />
-          {tr('composer.stopShort')}
-          <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
-        </Button>
-      ) : (
-        <ComposerSendButton
-          canSend={canSend}
-          sending={sending}
-          label={tr('composer.send')}
-          title={withFiles && uploads.uploading ? tr('composer.waitForFiles') : tr('composer.sendTitle')}
-          onClick={() => void submit()}
-          testId="composer-send"
-        />
-      )}
-    </>
-  );
-
   return (
-    <div className="relative" onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)} onDrop={onDrop}>
+    <div className="relative" {...files.zone}>
       {slashOpen && slashOptions.length > 0 && <SlashMenu options={slashOptions} activeIdx={activeIdx} onHover={setActiveIdx} onChoose={chooseCommand} />}
-      {open && options.length > 0 && (
-        <div
-          role="listbox"
-          aria-label={tr('composer.mentionList')}
-          className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop"
-        >
-          {options.map((c, i) => (
-            <Fragment key={`${c.kind}:${c.id}`}>
-              {c.kind !== options[i - 1]?.kind && (
-                <div role="presentation" className={cn('px-2.5 pb-1 text-xs font-medium text-subtle', i === 0 ? 'pt-1.5' : 'mt-1 border-t border-border pt-2')}>
-                  {MENTION_GROUP_LABEL[c.kind]}
-                </div>
-              )}
-              <button
-                type="button"
-                role="option"
-                aria-selected={i === activeIdx}
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActiveIdx(i)}
-                onClick={() => choose(c)}
-                className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm', i === activeIdx && 'bg-surface-2')}
-              >
-                <Avatar name={c.name} src={c.avatar} slug={c.kind === 'agent' ? c.hint : null} size="xs" kind={c.kind === 'user' ? 'user' : 'agent'} />
-                <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <span className="min-w-0 truncate font-medium">{c.name}</span>
-                  <StatusMark status={c.status} />
-                </span>
-                <span className="truncate text-xs text-subtle">{c.kind === 'user' ? c.hint : `@${c.hint}`}</span>
-              </button>
-            </Fragment>
-          ))}
-        </div>
-      )}
+      {menus.open && menus.options.length > 0 && <MentionList options={menus.options} activeIdx={activeIdx} onHover={setActiveIdx} onChoose={choose} />}
       <ComposerFrame
         layout={layout}
         disabled={disabled}
-        highlight={dragging}
+        highlight={files.dragging}
         above={
           <>
             {withFiles && <PendingAttachments items={uploads.items} onRemove={uploads.remove} />}
@@ -405,9 +136,22 @@ export function Composer({
         start={withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
         tools={tools}
         field={field}
-        send={sendControls}
+        send={
+          <SendControls
+            editing={editing}
+            stopping={stopping}
+            stop={stop}
+            canSend={canSend}
+            sending={sending}
+            empty={!text.trim()}
+            waitingForFiles={withFiles && uploads.uploading}
+            submitLabel={submitLabel}
+            onCancel={onCancel}
+            onSubmit={() => void submit()}
+          />
+        }
       />
-      {dragging && (
+      {files.dragging && (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed border-accent bg-surface/80 text-sm font-medium text-fg">
           {tr('composer.drop')}
         </div>
@@ -418,26 +162,5 @@ export function Composer({
         </p>
       )}
     </div>
-  );
-}
-
-function TokenChips({ tokens, onRemove }: { tokens: readonly ComposerToken[]; onRemove: (t: ComposerToken) => void }) {
-  return (
-    <ul aria-label={tr('composer.tokens')} className="mb-1.5 flex flex-wrap gap-1.5 px-1" data-testid="composer-tokens">
-      {tokens.map((t) => (
-        <li key={t.id} className="flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-surface-2 py-0.5 pr-0.5 pl-2 text-xs" title={t.title}>
-          <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />
-          <span className="min-w-0 truncate font-mono text-[12px]">{t.label}</span>
-          <button
-            type="button"
-            onClick={() => onRemove(t)}
-            aria-label={tr('composer.removeToken', { label: t.label })}
-            className="grid size-6 shrink-0 place-items-center rounded text-muted hover:bg-surface hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-10"
-          >
-            <X className="size-3.5" aria-hidden />
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { UserSettings } from './domain.ts';
+import type { UserSettings } from './user-settings.ts';
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/;
 

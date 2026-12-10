@@ -2,16 +2,19 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
-use super::herdr_live::{paint, Cmd, LiveAttach, LiveEvent, LiveHub, LiveRequest};
+use super::adapter::{self, clean, CliState, Flow, Polled};
+use super::herdr_live::{Cmd, LiveAttach, LiveEvent, LiveHub, LiveRequest};
 use super::{CheckError, ExportCandidate, ExternalWorkspace, ImportHub, ImportSnapshot, IntegrationSettings, LocalSession, Probe};
 use crate::error::{ErrorReason, RpcError};
 use crate::session::DetachReason;
+
+pub use super::adapter::{AttachCommand, Status};
 
 pub const ID: &str = "rex";
 pub const LOCAL: &str = "local";
@@ -66,11 +69,6 @@ pub fn parse_local_id(id: &str) -> Option<&str> {
 
 fn block_arg(part: &str) -> String {
     format!("block:{part}")
-}
-
-fn clean(s: &str, max: usize) -> String {
-    let flat: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    crate::util::truncate_chars(flat.trim(), max)
 }
 
 fn text(v: &Value, keys: &[&str], max: usize) -> Option<String> {
@@ -290,13 +288,8 @@ pub fn map_sessions(blocks: &Value, windows: &Value, own_blocks: &HashSet<String
 }
 
 pub fn tail_lines(raw: &str, lines: usize) -> String {
-    let rows: Vec<String> = raw
-        .trim_end_matches(['\n', '\r'])
-        .split('\n')
-        .map(|l| l.chars().map(|c| if c.is_control() && c != '\t' { ' ' } else { c }).collect::<String>().trim_end().to_string())
-        .collect();
-    let skip = rows.len().saturating_sub(lines);
-    rows[skip..].join("\n")
+    let rows: Vec<String> = raw.trim_end_matches(['\n', '\r']).split('\n').map(adapter::plain_line).collect();
+    adapter::last_lines(&rows, lines)
 }
 
 pub fn parse_version(v: &Value) -> Option<String> {
@@ -305,7 +298,7 @@ pub fn parse_version(v: &Value) -> Option<String> {
         .or_else(|| v.get("client").and_then(pick))
         .or_else(|| v.get("server").and_then(pick))
         .or_else(|| v.as_str().map(|s| clean(s, 40)))
-        .filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c)))
+        .filter(|s| adapter::plain_version(s))
 }
 
 fn ids_in(v: &Value, key: &str, out: &mut Vec<String>, depth: u8) {
@@ -332,7 +325,7 @@ pub struct RexEnv {
 
 impl RexEnv {
     pub fn from_process(configured: Option<&str>) -> Self {
-        Self { configured: configured.map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from), path_var: std::env::var_os("PATH") }
+        Self { configured: adapter::configured_path(configured), path_var: std::env::var_os("PATH") }
     }
 
     pub fn candidates(&self) -> Vec<PathBuf> {
@@ -343,22 +336,8 @@ impl RexEnv {
     }
 
     pub fn locate(&self) -> Option<PathBuf> {
-        self.candidates().into_iter().find(|p| is_executable(p))
+        self.candidates().into_iter().find(|p| crate::isolation::is_executable(p))
     }
-}
-
-fn is_executable(p: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(p) else { return false };
-    if !meta.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    true
 }
 
 pub fn not_found_message() -> String {
@@ -392,18 +371,7 @@ pub async fn call_json(program: &Path, args: &[&str]) -> Result<Value, String> {
     all.push("--json");
     let mut cmd = command(program, &all);
     cmd.stdin(Stdio::null());
-    let mut child = cmd.spawn().map_err(|e| format!("Cannot start the rex CLI: {e}"))?;
-    let mut stdout = child.stdout.take().ok_or("The rex CLI has no output")?;
-    let run = async {
-        let mut buf = Vec::new();
-        (&mut stdout).take(MAX_OUTPUT as u64 + 1).read_to_end(&mut buf).await.map_err(|e| format!("Reading the rex CLI failed: {e}"))?;
-        if buf.len() > MAX_OUTPUT {
-            return Err("The rex CLI printed too much; the answer was ignored".to_string());
-        }
-        let status = child.wait().await.map_err(|e| format!("The rex CLI failed: {e}"))?;
-        Ok::<_, String>((buf, status))
-    };
-    let (buf, status) = tokio::time::timeout(CALL_TIMEOUT, run).await.map_err(|_| "The rex CLI did not answer in time".to_string())??;
+    let (buf, status) = adapter::run_cli(cmd, ID, CALL_TIMEOUT, |out| adapter::read_bounded(out, ID, MAX_OUTPUT)).await?;
     if !status.success() {
         return Err(exit_message(status));
     }
@@ -414,30 +382,7 @@ pub async fn capture(program: &Path, block: &str) -> Result<String, String> {
     let b = block_arg(block);
     let mut cmd = command(program, &["capture", "-b", &b, "--format", "text", "--trim"]);
     cmd.stdin(Stdio::null());
-    let mut child = cmd.spawn().map_err(|e| format!("Cannot start the rex CLI: {e}"))?;
-    let mut stdout = child.stdout.take().ok_or("The rex CLI has no output")?;
-    let run = async {
-        let mut tail: Vec<u8> = Vec::new();
-        let mut total = 0usize;
-        let mut chunk = vec![0u8; 64 * 1024];
-        loop {
-            let n = stdout.read(&mut chunk).await.map_err(|e| format!("Reading the rex CLI failed: {e}"))?;
-            if n == 0 {
-                break;
-            }
-            total += n;
-            if total > MAX_CAPTURE_SCAN {
-                return Err("The Rex block has too much text to read".to_string());
-            }
-            tail.extend_from_slice(&chunk[..n]);
-            if tail.len() > 2 * CAPTURE_TAIL {
-                tail.drain(..tail.len() - CAPTURE_TAIL);
-            }
-        }
-        let status = child.wait().await.map_err(|e| format!("The rex CLI failed: {e}"))?;
-        Ok::<_, String>((tail, status))
-    };
-    let (mut tail, status) = tokio::time::timeout(CALL_TIMEOUT, run).await.map_err(|_| "The rex CLI did not answer in time".to_string())??;
+    let (mut tail, status) = adapter::run_cli(cmd, ID, CALL_TIMEOUT, read_tail).await?;
     if !status.success() {
         return Err(exit_message(status));
     }
@@ -446,6 +391,26 @@ pub async fn capture(program: &Path, block: &str) -> Result<String, String> {
     }
     let s = String::from_utf8_lossy(&tail);
     Ok(if tail.len() == CAPTURE_TAIL { s.split_once('\n').map_or(String::new(), |(_, rest)| rest.to_string()) } else { s.into_owned() })
+}
+
+async fn read_tail(mut stdout: tokio::process::ChildStdout) -> Result<Vec<u8>, String> {
+    let mut tail: Vec<u8> = Vec::new();
+    let mut total = 0usize;
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        let n = stdout.read(&mut chunk).await.map_err(|e| format!("Reading the rex CLI failed: {e}"))?;
+        if n == 0 {
+            return Ok(tail);
+        }
+        total += n;
+        if total > MAX_CAPTURE_SCAN {
+            return Err("The Rex block has too much text to read".to_string());
+        }
+        tail.extend_from_slice(&chunk[..n]);
+        if tail.len() > 2 * CAPTURE_TAIL {
+            tail.drain(..tail.len() - CAPTURE_TAIL);
+        }
+    }
 }
 
 pub async fn send(program: &Path, block: &str, data: &[u8]) -> Result<(), String> {
@@ -467,45 +432,14 @@ pub async fn send(program: &Path, block: &str, data: &[u8]) -> Result<(), String
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct AttachCommand {
-    pub exe: PathBuf,
-    pub socket: PathBuf,
-    pub state_dir: PathBuf,
-}
-
-impl AttachCommand {
-    pub fn argv(&self, session_id: &str) -> Vec<String> {
-        vec![
-            self.exe.to_string_lossy().into_owned(),
-            "--socket".into(),
-            self.socket.to_string_lossy().into_owned(),
-            "--state-dir".into(),
-            self.state_dir.to_string_lossy().into_owned(),
-            "attach".into(),
-            session_id.to_string(),
-            "--control".into(),
-        ]
-    }
-}
-
 fn valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Status {
-    pub reachable: bool,
-    pub version: Option<String>,
-    pub error: Option<String>,
 }
 
 pub struct RexWorkspace {
     env: RexEnv,
     cmd: Option<AttachCommand>,
-    program: Option<PathBuf>,
-    status: Status,
-    probed_at: Option<Instant>,
+    cli: CliState,
     exported: HashSet<String>,
     own_blocks: HashSet<String>,
     session_id: Option<String>,
@@ -514,25 +448,15 @@ pub struct RexWorkspace {
 
 impl RexWorkspace {
     pub fn new(env: RexEnv, cmd: Option<AttachCommand>) -> Self {
-        Self {
-            env,
-            cmd,
-            program: None,
-            status: Status::default(),
-            probed_at: None,
-            exported: HashSet::new(),
-            own_blocks: HashSet::new(),
-            session_id: None,
-            adopted: false,
-        }
+        Self { env, cmd, cli: CliState::default(), exported: HashSet::new(), own_blocks: HashSet::new(), session_id: None, adopted: false }
     }
 
     pub fn status(&self) -> &Status {
-        &self.status
+        &self.cli.status
     }
 
     pub fn version(&self) -> Option<String> {
-        self.status.version.clone()
+        self.cli.status.version.clone()
     }
 
     fn remember_blocks(&mut self, answer: &Value) {
@@ -581,59 +505,40 @@ impl ExternalWorkspace for RexWorkspace {
     }
 
     async fn probe(&mut self) -> Probe {
-        let program = self.env.locate();
-        let changed = program != self.program;
-        self.program = program;
-        let Some(program) = self.program.clone() else {
-            self.status = Status { reachable: false, version: None, error: Some(not_found_message()) };
-            return Probe { found: false, error: self.status.error.clone() };
-        };
-        if changed || !self.status.reachable || self.probed_at.is_none_or(|t| t.elapsed() >= PROBE_EVERY) {
-            let was_reachable = self.status.reachable;
-            self.status = match call_json(&program, &["server", "status"]).await {
+        let check = |program: PathBuf, changed: bool, before: Status| async move {
+            match call_json(&program, &["server", "status"]).await {
                 Ok(_) => {
-                    let version = if changed || !was_reachable {
+                    let version = if changed || !before.reachable {
                         call_json(&program, &["version"]).await.ok().as_ref().and_then(parse_version)
                     } else {
-                        self.status.version.clone()
+                        before.version
                     };
                     Status { reachable: true, version, error: None }
                 }
-                Err(e) => Status { reachable: false, version: None, error: Some(e) },
-            };
-            if !self.status.reachable {
-                self.session_id = None;
+                Err(e) => Status::down(e),
             }
-            self.probed_at = Some(Instant::now());
+        };
+        let probe = self.cli.probe(self.env.locate(), not_found_message, PROBE_EVERY, check).await;
+        if probe.found && !self.cli.status.reachable {
+            self.session_id = None;
         }
-        Probe { found: true, error: self.status.error.clone() }
+        probe
     }
 
     async fn list(&mut self) -> ImportSnapshot {
-        let Some(program) = self.program.clone().filter(|_| self.status.reachable) else {
-            return ImportSnapshot { available: false, sessions: Vec::new(), error: self.status.error.clone().or_else(|| Some(not_found_message())) };
-        };
-        let blocks = call_json(&program, &["block", "ls", "-A"]).await;
-        let windows = call_json(&program, &["window", "ls", "-A"]).await;
-        match (blocks, windows) {
-            (Ok(b), Ok(w)) => ImportSnapshot { available: true, sessions: map_sessions(&b, &w, &self.own_blocks), error: None },
-            (Err(e), _) | (_, Err(e)) => {
-                self.status.reachable = false;
-                self.status.error = Some(e.clone());
-                ImportSnapshot { available: false, sessions: Vec::new(), error: Some(e) }
-            }
-        }
+        let fetch = |program: PathBuf| async move { (call_json(&program, &["block", "ls", "-A"]).await, call_json(&program, &["window", "ls", "-A"]).await) };
+        let own = &self.own_blocks;
+        self.cli.list(not_found_message, fetch, |b, w| map_sessions(b, w, own)).await
     }
 
     fn can_export(&self) -> bool {
-        self.status.reachable && self.cmd.is_some()
+        self.cli.status.reachable && self.cmd.is_some()
     }
 
     async fn export(&mut self, sessions: &[ExportCandidate]) -> Result<usize, String> {
-        let (Some(program), Some(cmd)) = (self.program.clone(), self.cmd.clone()) else { return Ok(0) };
+        let (Some(program), Some(cmd)) = (self.cli.program.clone(), self.cmd.clone()) else { return Ok(0) };
         let sessions: Vec<&ExportCandidate> = sessions.iter().filter(|s| valid_session_id(&s.id)).collect();
-        let alive: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
-        self.exported.retain(|id| alive.contains(id.as_str()));
+        let alive = adapter::retain_alive(&mut self.exported, sessions.iter().copied());
         if sessions.iter().all(|s| self.exported.contains(&s.id)) {
             return Ok(0);
         }
@@ -644,7 +549,7 @@ impl ExternalWorkspace for RexWorkspace {
                 continue;
             }
             let label = export_label(&s.name, &s.id);
-            let argv = cmd.argv(&s.id);
+            let argv = cmd.argv_with_paths(&s.id);
             let answer = match &sid {
                 Some(session) => {
                     let mut args: Vec<&str> = vec!["window", "new", "-s", session, "--focus=false"];
@@ -690,19 +595,14 @@ impl ExternalWorkspace for RexWorkspace {
 
     async fn read(&self, id: &str, lines: Option<u32>) -> Result<String, String> {
         let block = parse_local_id(id).ok_or_else(|| check_message(CheckError::BadId))?;
-        let program = self.program.clone().or_else(|| self.env.locate()).ok_or_else(not_found_message)?;
+        let program = self.cli.program.clone().or_else(|| self.env.locate()).ok_or_else(not_found_message)?;
         let lines = lines.unwrap_or(200).clamp(1, MAX_READ_LINES);
         Ok(tail_lines(&capture(&program, block).await?, lines as usize))
     }
 }
 
 pub fn check_message(e: CheckError) -> String {
-    match e {
-        CheckError::ImportOff => "Showing Rex sessions is turned off on this device",
-        CheckError::BadId => "Invalid Rex session id",
-        CheckError::Gone => "No such Rex session (it may have ended)",
-    }
-    .into()
+    adapter::check_message("Rex", e)
 }
 
 pub async fn read(hub: &ImportHub, env: RexEnv, id: &str, lines: Option<u32>) -> Result<String, String> {
@@ -714,58 +614,43 @@ fn screen(raw: &str, rows: u16) -> String {
     tail_lines(raw, usize::from(rows.clamp(4, 500)))
 }
 
+struct Poll {
+    program: PathBuf,
+    block: String,
+    rows: u16,
+}
+
+impl Polled for Poll {
+    type Screen = String;
+
+    async fn read(&self) -> Result<String, String> {
+        capture(&self.program, &self.block).await.map(|raw| screen(&raw, self.rows))
+    }
+
+    fn gone(e: &str) -> bool {
+        e == GONE
+    }
+
+    async fn input(&self, b: Vec<u8>, _cmds: &mut mpsc::UnboundedReceiver<Cmd>) -> Flow {
+        match send(&self.program, &self.block, &b).await {
+            Err(e) if e == GONE => return Flow::Stop(Some(DetachReason::Exited)),
+            Err(e) => tracing::debug!(error = %e, "rex send"),
+            Ok(()) => {}
+        }
+        Flow::Go
+    }
+}
+
 pub(crate) async fn live_run(
     program: PathBuf,
     block: String,
     rows: u16,
     first: String,
-    mut cmds: mpsc::UnboundedReceiver<Cmd>,
+    cmds: mpsc::UnboundedReceiver<Cmd>,
     out: mpsc::UnboundedSender<LiveEvent>,
     every: Duration,
 ) -> Option<DetachReason> {
-    if out.send(LiveEvent::Output(paint(&first))).is_err() {
-        return None;
-    }
-    let mut last = first;
-    let mut tick = tokio::time::interval(every);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    tick.tick().await;
-    let mut failures = 0u32;
-    loop {
-        tokio::select! {
-            c = cmds.recv() => match c {
-                Some(Cmd::Input(b)) => {
-                    match send(&program, &block, &b).await {
-                        Err(e) if e == GONE => return Some(DetachReason::Exited),
-                        Err(e) => tracing::debug!(error = %e, "rex send"),
-                        Ok(()) => {}
-                    }
-                    tick.reset_immediately();
-                }
-                Some(Cmd::Resize(..)) => {}
-                Some(Cmd::Close) | None => return None,
-            },
-            _ = tick.tick() => match capture(&program, &block).await {
-                Ok(raw) => {
-                    failures = 0;
-                    let now = screen(&raw, rows);
-                    if now != last {
-                        if out.send(LiveEvent::Output(paint(&now))).is_err() {
-                            return None;
-                        }
-                        last = now;
-                    }
-                }
-                Err(e) if e == GONE => return Some(DetachReason::Exited),
-                Err(_) => {
-                    failures += 1;
-                    if failures >= MAX_LIVE_FAILURES {
-                        return Some(DetachReason::Lost);
-                    }
-                }
-            },
-        }
-    }
+    adapter::poll_loop(Poll { program, block, rows }, Some(first), cmds, out, every, MAX_LIVE_FAILURES).await
 }
 
 pub async fn attach_live(
@@ -776,11 +661,7 @@ pub async fn attach_live(
     req: LiveRequest,
     owner: &str,
 ) -> Result<(LiveAttach, mpsc::UnboundedReceiver<LiveEvent>), RpcError> {
-    hub.check(session_id, |i| parse_local_id(i).is_some()).map_err(|e| match e {
-        CheckError::ImportOff => RpcError::invalid_state(ErrorReason::HerdrUnavailable, check_message(e)),
-        CheckError::BadId => RpcError::invalid_params(check_message(e)),
-        CheckError::Gone => RpcError::not_found(ErrorReason::SessionNotFound, check_message(e)),
-    })?;
+    hub.check(session_id, |i| parse_local_id(i).is_some()).map_err(|e| adapter::check_error("Rex", e))?;
     let block = parse_local_id(session_id).map(str::to_string).ok_or_else(|| RpcError::invalid_params(check_message(CheckError::BadId)))?;
     let program = env.locate().ok_or_else(|| RpcError::invalid_state(ErrorReason::HerdrUnavailable, not_found_message()))?;
     let rows = req.rows;
@@ -794,22 +675,8 @@ pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Conf
 }
 
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
-    let mut stop = d.shutdown_signal();
-    let mut wake = d.rex.wake_signal();
-    let cmd = AttachCommand { exe: d.self_exe.clone(), socket: d.paths.socket.clone(), state_dir: d.paths.state.clone() };
-    let mut rex = RexWorkspace::new(RexEnv::from_process(d.cfg.rex_path.as_deref()), Some(cmd));
-    loop {
-        let settings = d.rex.settings();
-        if settings.any() {
-            let out = super::pass(&mut rex, settings, || super::candidates(&d.list(None, None, None, false), LABEL_NO_EXPORT)).await;
-            d.rex.record(out.snapshot, rex.version(), out.error);
-        }
-        tokio::select! {
-            _ = tokio::time::sleep(TICK) => {}
-            _ = wake.changed() => {}
-            _ = stop.changed() => if *stop.borrow() { break },
-        }
-    }
+    let rex = RexWorkspace::new(RexEnv::from_process(d.cfg.rex_path.as_deref()), Some(AttachCommand::of(&d)));
+    adapter::run_import(&d, &d.rex, rex, LABEL_NO_EXPORT, TICK, RexWorkspace::version).await;
 }
 
 #[cfg(test)]

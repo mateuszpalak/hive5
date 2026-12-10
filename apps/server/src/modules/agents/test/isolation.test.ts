@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { coreIsolation, coreIsolationConfig, readOnlyToolNames, sessionEnv } from '../sandbox-policy.ts';
-import { loadConfig } from '../../../core/config.ts';
+import { agentsSettings } from '../settings.ts';
 import { coreSocketPath } from '../core-bridge.ts';
 import { safeClaudeSettings, WorkspaceManager } from '../workspace.ts';
 
@@ -96,7 +96,7 @@ describe('session policy', () => {
   });
 
   it('selects the runtime and socket', () => {
-    const runtimeMode = (env: Record<string, string>) => loadConfig(env).modules.agentRuntime;
+    const runtimeMode = (env: Record<string, string>) => agentsSettings.parse(env).runtime;
     expect(runtimeMode({})).toBe('auto');
     expect(runtimeMode({ HIVE_AGENT_RUNTIME: 'SDK' })).toBe('sdk');
     expect(runtimeMode({ HIVE_AGENT_RUNTIME: ' core ' })).toBe('core');

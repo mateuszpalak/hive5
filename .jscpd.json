@@ -1,0 +1,27 @@
+{
+  "path": ["apps", "packages", "plugins", "crates", "scripts", "tools"],
+  "format": ["typescript", "tsx", "javascript", "rust"],
+  "minTokens": 60,
+  "minLines": 8,
+  "threshold": 1,
+  "reporters": ["threshold"],
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/target/**",
+    "**/coverage/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/test/**",
+    "**/tests/**",
+    "**/messages.ts",
+    "**/messages/**",
+    "**/i18n/**",
+    "**/i18n.rs",
+    "apps/web/src/platform/bindings.ts",
+    "apps/desktop/src-tauri/gen/**",
+    "apps/landing/public/**",
+    "apps/web/public/**"
+  ]
+}

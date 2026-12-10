@@ -14,9 +14,9 @@ export function cheapestModel(models: ProviderModel[]): string | undefined {
   return (models.find((m) => /haiku/i.test(m.id) || /haiku/i.test(m.label)) ?? models.find((m) => /mini|small|fast|szybk/i.test(`${m.id} ${m.label}`)))?.id;
 }
 
-export function createQuickJudge(ctx: ModuleContext, providers: ProvidersServiceImpl): NonNullable<AgentsService['quickJudge']> {
+export function createQuickJudge(ctx: ModuleContext, providers: ProvidersServiceImpl): AgentsService['quickJudge'] {
   const onServer = createServerQuickJudge(ctx, providers);
-  const legacy = ctx.config.modules.legacyServerRuntime;
+  const legacy = ctx.config.legacyServerRuntime;
   return async (input: QuickJudgeInput): Promise<QuickJudgeResult> => {
     const payer = input.payerUserId;
     const provider = input.provider ?? 'claude';
@@ -24,7 +24,7 @@ export function createQuickJudge(ctx: ModuleContext, providers: ProvidersService
     if (exhaustedLimitWindow(limits)) return { ok: false, reason: 'limit' };
     if (input.system.length > RUNNER_JUDGE_LIMITS.systemChars || input.prompt.length > RUNNER_JUDGE_LIMITS.promptChars) return { ok: false, reason: 'error', error: 'The judging prompt is too long' };
     const runners = ctx.services.optional('runners');
-    const outcome: RunnerJudgeOutcome = runners?.judge
+    const outcome: RunnerJudgeOutcome = runners
       ? await runners
           .judge({
             orgId: input.orgId,
@@ -59,7 +59,7 @@ async function deviceCheapestModel(providers: ProvidersServiceImpl): Promise<str
   return (plugin && cheapestModel(plugin.models)) ?? DEVICE_CHEAPEST_FALLBACK;
 }
 
-export function createServerQuickJudge(ctx: ModuleContext, providers: ProvidersServiceImpl): NonNullable<AgentsService['quickJudge']> {
+export function createServerQuickJudge(ctx: ModuleContext, providers: ProvidersServiceImpl): AgentsService['quickJudge'] {
   return async (input: QuickJudgeInput): Promise<QuickJudgeResult> => {
     const provider = input.provider ?? 'claude';
     const payer = input.payerUserId;

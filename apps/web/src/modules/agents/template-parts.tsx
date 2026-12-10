@@ -2,7 +2,7 @@ import { useQueries } from '@tanstack/react-query';
 import { Plug, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, catalogKeys, useSession } from '@/shell';
 import { Badge } from '@/ui';
-import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
+import { catalogItemResponseSchema, type CatalogItemView } from '@hive/contracts';
 import { PERMISSIONS } from './format';
 import { agentsMessages } from './messages';
 
@@ -13,7 +13,7 @@ export function useTemplateDetails(items: CatalogItemView[]) {
   return useQueries({
     queries: items.map((i) => ({
       queryKey: catalogKeys.item(org.id, 'agent', i.slug),
-      queryFn: () => api.get<{ item: CatalogItemDetail }>(`/api/marketplace/items/agent/${i.slug}`).then((r) => r.item),
+      queryFn: () => api.get(`/api/marketplace/items/agent/${i.slug}`, catalogItemResponseSchema).then((r) => r.item),
       staleTime: 60_000,
     })),
   });

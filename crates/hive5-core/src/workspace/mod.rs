@@ -1,3 +1,4 @@
+mod adapter;
 pub mod herdr;
 pub mod herdr_live;
 pub mod orca;

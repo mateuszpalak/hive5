@@ -16,6 +16,7 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { activityFromEvents } from '../activity.ts';
 import { LIMIT_RESUME_PROMPT } from '../runner.ts';
+import { agentsSettings } from '../settings.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 describe('limit guard (pure)', () => {
@@ -208,7 +209,7 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect(decided.body.pause.status).toBe('scheduled');
     expect(new Date(decided.body.pause.resumeAt!).getTime()).toBe(new Date(pause.resetsAt!).getTime() + 60_000);
     await setLimits(ala.user.id, 3);
-    expect(t.config.modules.limitPauseSweepMs).toBe(150);
+    expect(agentsSettings.parse(t.config.moduleEnv).limitPauseSweepMs).toBe(150);
     const due = Date.now();
     await t.db`UPDATE agent_run_pauses SET resume_at = now() - interval '1 second' WHERE id = ${pause.id}`;
     expect((await run.done).status).toBe('succeeded');

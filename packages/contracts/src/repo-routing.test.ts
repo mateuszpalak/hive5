@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectRepo } from './domain.ts';
+import type { ProjectRepo } from './projects.ts';
 import { repoMapLine, resolveRepoRoute } from './repo-routing.ts';
 
 const repo = (id: string, over: Partial<ProjectRepo> = {}): ProjectRepo => ({

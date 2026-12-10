@@ -8,8 +8,14 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import boundaries from './module-boundaries.mjs';
 import noProcessEnv from './no-process-env.mjs';
+import sizeLimit from './size-limit.mjs';
+import apiResponseSchema from './api-response-schema.mjs';
+import serviceLayers from './service-layers.mjs';
 
-const hive = { meta: { name: 'hive' }, rules: { ...boundaries.rules, 'no-process-env': noProcessEnv } };
+const hive = {
+  meta: { name: 'hive' },
+  rules: { ...boundaries.rules, ...serviceLayers.rules, 'no-process-env': noProcessEnv, 'size-limit': sizeLimit, 'api-response-schema': apiResponseSchema },
+};
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const WEB_SRC = path.join(ROOT, 'apps/web/src');
@@ -17,6 +23,21 @@ const SERVER_SRC = path.join(ROOT, 'apps/server/src');
 
 const TS = ['**/*.ts', '**/*.tsx', '**/*.mts'];
 const TESTS = ['**/*.test.ts', '**/*.test.tsx', '**/test/**/*.ts'];
+
+const MAX_FILE_LINES = 600;
+const MAX_FUNCTION_LINES = 120;
+const MAX_COMPONENT_LINES = 200;
+
+const NO_UNKNOWN_DOUBLE_CAST = {
+  selector: "TSAsExpression[expression.type='TSAsExpression'][expression.typeAnnotation.type='TSUnknownKeyword']",
+  message: '`as unknown as` hides a type mismatch. Parse the value with a schema or fix the types (D92).',
+};
+
+const TYPE_AWARE_RULES = {
+  '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }],
+  '@typescript-eslint/no-floating-promises': 'error',
+  '@typescript-eslint/no-misused-promises': 'error',
+};
 
 const NODE_OR_SERVER = '^(?:node:|@fastify/|(?:fastify|postgres|pino|ws|sharp|@anthropic-ai/claude-agent-sdk|@huggingface/transformers|@hive/server|@hive/plugin-sdk/node)(?:/|$))';
 
@@ -157,6 +178,21 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/server/src/modules/**/*.ts'],
+    ignores: TESTS,
+    plugins: { hive },
+    rules: {
+      'hive/service-layers': [
+        'error',
+        {
+          modulesRoot: path.join(SERVER_SRC, 'modules'),
+          layers: { chat: 1, agents: 2, tasks: 3, workflows: 4, 'integrations-linear': 5, 'integrations-github': 5, 'integrations-sentry': 5, 'workspace-tools': 5 },
+          hint: 'Call a higher layer through its port in packages/contracts/src/services/ports.ts (D95).',
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/server/src/**/*.ts'],
     ignores: [...TESTS, 'apps/server/src/core/config.ts', 'apps/server/src/cli/hive.ts'],
     plugins: { hive },
@@ -164,7 +200,7 @@ export default tseslint.config(
       'hive/no-process-env': [
         'error',
         {
-          hint: 'Add the setting to the schema in apps/server/src/core/config.ts and read ctx.config.modules (or ctx.config.moduleEnv for a module-owned parser). Spreading process.env into a child process env is allowed.',
+          hint: 'Add a module setting to the settings schema in the module manifest (settings.ts) and read ctx.settings; a core setting goes into apps/server/src/core/config.ts. Spreading process.env into a child process env is allowed.',
         },
       ],
     },
@@ -184,6 +220,41 @@ export default tseslint.config(
         },
       ],
     },
+  },
+
+  {
+    files: ['**/*.ts', '**/*.mts'],
+    ignores: TESTS,
+    plugins: { hive },
+    rules: {
+      'hive/size-limit': ['error', { maxFileLines: MAX_FILE_LINES, maxFunctionLines: MAX_FUNCTION_LINES }],
+      'no-restricted-syntax': ['error', NO_UNKNOWN_DOUBLE_CAST],
+    },
+  },
+  {
+    files: ['**/*.tsx'],
+    ignores: TESTS,
+    plugins: { hive },
+    rules: {
+      'hive/size-limit': ['error', { maxFileLines: MAX_FILE_LINES, maxFunctionLines: MAX_COMPONENT_LINES }],
+      'no-restricted-syntax': ['error', NO_UNKNOWN_DOUBLE_CAST],
+    },
+  },
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: TESTS,
+    plugins: { hive },
+    rules: { 'hive/api-response-schema': 'error' },
+  },
+  {
+    files: ['apps/server/**/*.ts', 'packages/**/*.ts'],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: ROOT } },
+    rules: TYPE_AWARE_RULES,
+  },
+  {
+    files: ['plugins/**/*.ts'],
+    languageOptions: { parserOptions: { project: path.join(ROOT, 'tsconfig.plugins.json'), tsconfigRootDir: ROOT } },
+    rules: TYPE_AWARE_RULES,
   },
 
   prettier,

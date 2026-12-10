@@ -1,4 +1,5 @@
-import type { Id, IsoDate, OrgRole } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { OrgRole } from './identity.ts';
 import type { ServerLocale } from './server-messages.ts';
 
 export type InboxItemKind = 'mention' | 'dm' | 'thread_reply' | 'decision' | 'agent_activity' | 'agent_decision' | 'reminder' | 'draft';

@@ -88,6 +88,8 @@ beforeAll(async () => {
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
   t.services.provide('knowledge', fakeKnowledge);
   t.services.provide('tasks', fakeTasks);
+  t.services.provide('chatTasks', fakeTasks);
+  t.services.provide('agentTasks', fakeTasks);
   owner = await t.login('owner@example.com', 'Ola Owner');
   member = await t.login('jan@example.com', 'Jan');
 });
@@ -163,6 +165,14 @@ describe('agent definitions', () => {
     expect((await api('POST', '/api/agents', member.token, { name: 'X', model: 'gpt-5' })).status).toBe(400);
     expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'somewhere' })).status).toBe(400);
     expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'device:abc' })).status).toBe(400);
+  });
+
+  it('answers 400 validation_failed for malformed route params', async () => {
+    for (const url of ['/api/agents/not-a-uuid', '/api/agents/runs/not-a-uuid', '/api/agents/approvals/not-a-uuid/rule-options', '/api/agents/providers/Not_A_Provider/status']) {
+      const res = await api<{ error: { code: string } }>('GET', url, member.token);
+      expect(res.status, url).toBe(400);
+      expect(res.body.error.code, url).toBe('validation_failed');
+    }
   });
 
   it('offers skills, apps and providers for the form', async () => {

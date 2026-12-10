@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_FLOW_BUDGET, TOOL_APPROVAL_REFUSE_AFTER_MS, type ApproveAndFinishResponse, type AuthTokenResponse, type Id, type RunToolRefusalsResponse } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { createTestApp, createTestClock, installClock, waitUntil, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { ApprovalCenter, approvalClock } from '../approvals.ts';
 import type { AgentApproval, AgentRunDetails } from '../types.ts';
@@ -14,20 +14,14 @@ let cezary: AuthTokenResponse;
 let askingAgent = '';
 let fullAgent = '';
 
-interface Timer {
-  ms: number;
-  fn: () => void;
-  cleared: boolean;
-}
-let timers: Timer[] = [];
-const realClock = { now: approvalClock.now, schedule: approvalClock.schedule };
-const live = () => timers.filter((x) => !x.cleared);
+const clock = createTestClock();
+let restoreClock = () => {};
+const live = () => clock.pending();
+const refusedCount = async () => (await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_approvals WHERE status = 'rejected' AND decided_by IS NULL`)[0]!.n;
 async function pass15Minutes(): Promise<void> {
-  for (const timer of live()) {
-    timer.cleared = true;
-    timer.fn();
-  }
-  await new Promise((r) => setTimeout(r, 50));
+  const before = await refusedCount();
+  const fired = clock.advance(TOOL_APPROVAL_REFUSE_AFTER_MS);
+  await waitUntil(async () => (await refusedCount()) >= before + fired, { message: 'unanswered approvals refused' });
   await t.bus.idle();
 }
 
@@ -50,15 +44,12 @@ async function start(token: string, agentId: Id, calls: unknown[], flow?: Record
 }
 
 async function asked(runId: Id): Promise<AgentApproval> {
-  for (let i = 0; i < 750; i++) {
-    const [row] = await t.db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE run_id = ${runId} AND status = 'pending' ORDER BY created_at LIMIT 1`;
-    if (row) {
-      await t.bus.idle();
-      return row;
-    }
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error(`run ${runId} did not ask`);
+  const row = await waitUntil(async () => (await t.db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE run_id = ${runId} AND status = 'pending' ORDER BY created_at LIMIT 1`)[0], {
+    timeoutMs: 15_000,
+    message: `run ${runId} did not ask`,
+  });
+  await t.bus.idle();
+  return row;
 }
 
 async function results(runId: Id): Promise<boolean[]> {
@@ -87,19 +78,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  approvalClock.now = realClock.now;
-  approvalClock.schedule = realClock.schedule;
   await t?.close();
   await rm(pluginsDir, { recursive: true, force: true });
 });
 
 beforeEach(() => {
-  timers = [];
-  approvalClock.schedule = (ms, fn) => {
-    const timer: Timer = { ms, fn, cleared: false };
-    timers.push(timer);
-    return () => void (timer.cleared = true);
-  };
+  clock.reset();
+  restoreClock = installClock(approvalClock, clock);
   const s = fakeState();
   s.connected = true;
   s.sessions.length = 0;
@@ -107,14 +92,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  approvalClock.schedule = realClock.schedule;
+  restoreClock();
 });
 
 describe('refuse after 15 minutes and continue (PLQ-561 part 8)', { timeout: 30_000 }, () => {
   it('an unanswered tool approval is refused after 15 minutes, recorded and reported; the run goes on', async () => {
     const runId = await start(bartek.token, askingAgent, [bash('npm install left-pad'), bash('ls')], longFlow({ toolApprovalPolicy: 'refuse_after_15m' }));
     const first = await asked(runId);
-    expect(live()).toHaveLength(1);
+    await waitUntil(() => live().length === 1, { message: 'refusal timer armed' });
     expect(live()[0]!.ms).toBeGreaterThan(TOOL_APPROVAL_REFUSE_AFTER_MS - 5_000);
     expect(live()[0]!.ms).toBeLessThanOrEqual(TOOL_APPROVAL_REFUSE_AFTER_MS);
     await pass15Minutes();
@@ -150,9 +135,9 @@ describe('refuse after 15 minutes and continue (PLQ-561 part 8)', { timeout: 30_
         tool: 'Bash',
         input: { command: 'rm -rf build' },
       },
-      { refuse: { at: Date.now() + TOOL_APPROVAL_REFUSE_AFTER_MS, comment: 'nobody', agentMessage: 'Nobody was available', onRefused: (a) => void (refused = a) } },
+      { refuse: { at: clock.now() + TOOL_APPROVAL_REFUSE_AFTER_MS, comment: 'nobody', agentMessage: 'Nobody was available', onRefused: (a) => void (refused = a) } },
     );
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => live().length > 0, { message: 'refusal timer armed' });
     await pass15Minutes();
     expect(await outcome).toMatchObject({ approved: false, status: 'rejected', decidedBy: null, agentMessage: 'Nobody was available' });
     expect(refused).not.toBeNull();
@@ -163,12 +148,11 @@ describe('refuse after 15 minutes and continue (PLQ-561 part 8)', { timeout: 30_
   it('a person who answers before the 15 minutes wins; the timer then does nothing', async () => {
     const runId = await start(bartek.token, askingAgent, [bash('npm run build')], longFlow({ toolApprovalPolicy: 'refuse_after_15m' }));
     const approval = await asked(runId);
-    expect(live()).toHaveLength(1);
-    const timer = timers[0]!;
+    await waitUntil(() => live().length === 1, { message: 'refusal timer armed' });
+    const timer = clock.timers[0]!;
     expect((await decide(bartek.token, approval.id, 'approve')).status).toBe(200);
     expect(timer.cleared).toBe(true);
     timer.fn();
-    await new Promise((r) => setTimeout(r, 50));
     expect(await results(runId)).toEqual([true]);
     const [row] = await t.db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE id = ${approval.id}`;
     expect(row).toMatchObject({ status: 'approved', decidedBy: bartek.user.id });
@@ -205,7 +189,7 @@ describe('"Approve and finish" (PLQ-561 part 8)', { timeout: 30_000 }, () => {
   async function refusedRun(): Promise<{ runId: Id; refusalId: Id }> {
     const runId = await start(bartek.token, askingAgent, [bash('npm run seed')], longFlow({ toolApprovalPolicy: 'refuse_after_15m' }));
     await asked(runId);
-    expect(live()).toHaveLength(1);
+    await waitUntil(() => live().length === 1, { message: 'refusal timer armed' });
     await pass15Minutes();
     expect(await results(runId)).toEqual([false]);
     const [refusal] = await refusals(runId);
@@ -232,6 +216,7 @@ describe('"Approve and finish" (PLQ-561 part 8)', { timeout: 30_000 }, () => {
     expect(row).toEqual({ actingUserId: bartek.user.id, executorUserId: null });
     const detail = await api<{ run: AgentRunDetails & { payer?: { userId: Id } } }>('GET', `/api/agents/runs/${followUp}`, bartek.token);
     expect(detail.body.run.payer?.userId).toBe(bartek.user.id);
+    await waitUntil(async () => (await t.db`SELECT 1 FROM agent_approvals WHERE run_id = ${followUp} AND status = 'approved'`).length > 0, { message: 'grant used once' });
     const again = await asked(followUp);
     expect(fakeState().sessions[session]!.resumeSessionId).toBe(original!.providerSessionId);
     expect(again.title).toBe('again Bash');

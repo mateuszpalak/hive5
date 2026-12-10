@@ -1,6 +1,9 @@
-import type { Id, IsoDate, OrgRole, ProviderLimits } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { OrgRole } from './identity.ts';
+import type { ProviderLimits } from './providers.ts';
 import type { UsageTotals } from './agents-v3.ts';
 import type { ServerLocale } from './server-messages.ts';
+import type { Reminder } from './reminders.ts';
 
 export type DashboardDecisionKind =
   'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm' | 'instructions_proposal' | 'limit_pause' | 'chain_brake' | 'choice' | 'plan' | 'flow_budget';
@@ -113,4 +116,47 @@ export interface DashboardSettings {
   recapSeenAt?: Record<Id, IsoDate>;
   askAgentId?: Record<Id, Id>;
   askStay?: boolean;
+}
+
+export interface ConversationMessage {
+  id: Id;
+  threadId: Id | null;
+  author: { kind: 'user' | 'agent' | 'system'; id: Id | null; name: string };
+  body: string;
+  createdAt: IsoDate;
+  replyCount: number;
+}
+
+export interface ConversationResponse {
+  channel: { id: Id; name: string; kind: string; projectId: Id | null };
+  threadId: Id | null;
+  canWrite: boolean;
+  messages: ConversationMessage[];
+  draft: string;
+}
+
+export interface RemindersWidgetResponse {
+  due: Reminder[];
+  upcoming: Reminder[];
+  source: 'service' | 'mirror';
+}
+
+export interface AgentUsageRow {
+  agentId: Id;
+  name: string;
+  totals: UsageTotals;
+}
+
+export interface UsagePeriod {
+  totals: UsageTotals;
+  perAgent: AgentUsageRow[];
+}
+
+export interface DashboardUsageResponse {
+  scope: 'mine' | 'org';
+  source: 'service' | 'turns' | 'runs';
+  today: UsagePeriod;
+  last7Days: UsagePeriod & { perDay: { day: string; totals: UsageTotals }[] };
+  from: IsoDate;
+  generatedAt: IsoDate;
 }

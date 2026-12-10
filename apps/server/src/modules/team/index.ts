@@ -1,15 +1,16 @@
 import type { HandoffResponse, HandoffsResponse, TeamLimitsResponse, TeamSettingsResponse } from '@hive/contracts';
 import { z } from 'zod';
 import type { HandoffStatus } from '@hive/contracts';
-import type { ModuleContext, ServerMessage, ModuleManifestInput } from '../../sdk.ts';
+import type { ServerMessage, ModuleManifestInput } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 import { createTeamService } from './service.ts';
+import { teamSettings, type TeamContext } from './settings.ts';
 
-export const manifest = { id: 'team', optional: true, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'team', optional: true, requires: [], settings: teamSettings } satisfies ModuleManifestInput;
 
 const SWEEP_MS = 60_000;
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: TeamContext): Promise<void> {
   const service = createTeamService(ctx);
   ctx.services.provide('team', service);
   const member = { preHandler: ctx.auth.requireOrgRole('member') };
@@ -64,7 +65,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
         };
       },
     });
-    if (ctx.config.modules.teamBackground) {
+    if (ctx.settings.background) {
       timer = setInterval(() => void service.sweep().catch((err: unknown) => ctx.log.warn({ err }, 'team sweep failed')), SWEEP_MS);
       timer.unref();
     }

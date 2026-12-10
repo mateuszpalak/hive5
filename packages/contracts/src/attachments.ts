@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { Attachment, Id, IsoDate } from './domain.ts';
-import type { RunAttachment } from './runners.ts';
+import type { Attachment } from './chat.ts';
+import type { Id, IsoDate } from './primitives.ts';
+import type { RunAttachment } from './runner-jobs.ts';
 
 export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
 export const ATTACHMENTS_PER_MESSAGE_MAX = 10;

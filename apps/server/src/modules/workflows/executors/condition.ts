@@ -1,0 +1,16 @@
+import { evaluate, truthy } from '../expression.ts';
+import type { Executor } from './context.ts';
+import { errMsg, s, toJson } from './util.ts';
+
+export const conditionExecutor: Executor = async (ec) => {
+  const expr = s(ec.node.config['expression']);
+  if (!expr) return { status: 'failed', error: 'Missing condition expression' };
+  try {
+    const value = evaluate(expr, ec.scope);
+    const result = truthy(value);
+    ec.log(`Condition "${expr}" → ${result ? 'true' : 'false'}`);
+    return { status: 'succeeded', output: { result, value: toJson(value) } };
+  } catch (err) {
+    return { status: 'failed', error: `Expression error: ${errMsg(err)}` };
+  }
+};

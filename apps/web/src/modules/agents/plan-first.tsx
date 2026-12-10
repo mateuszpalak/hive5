@@ -1,7 +1,18 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, CircleSlash, ListChecks, PencilLine, X } from 'lucide-react';
-import { MAX_PLAN_FEEDBACK_CHARS, planFirstSupport, type Id, type PlanFirstChannelSetting, type PlanFirstSupport, type ProviderInfo, type RunPlan, type RunPlanAction } from '@hive/contracts';
+import {
+  planFirstChannelResponseSchema,
+  runPlanResponseSchema,
+  runPlansResponseSchema,
+  MAX_PLAN_FEEDBACK_CHARS,
+  planFirstSupport,
+  type Id,
+  type PlanFirstSupport,
+  type ProviderInfo,
+  type RunPlan,
+  type RunPlanAction,
+} from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type DecisionSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, cn, Markdown, Spinner, Switch, Textarea, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -25,7 +36,7 @@ export function useChannelPlans(channelId: Id) {
   return useQuery({
     queryKey: planKeys.channel(channelId),
     enabled: supported,
-    queryFn: async () => (await api.get<{ plans: RunPlan[] }>(`/api/agents/plans/channel/${channelId}`)).plans,
+    queryFn: async () => (await api.get(`/api/agents/plans/channel/${channelId}`, runPlansResponseSchema)).plans,
     staleTime: 30_000,
   });
 }
@@ -35,7 +46,7 @@ export function useRunPlans(runId: Id, enabled = true) {
   return useQuery({
     queryKey: planKeys.run(runId),
     enabled: enabled && supported,
-    queryFn: async () => (await api.get<{ plans: RunPlan[] }>(`/api/agents/runs/${runId}/plans`)).plans,
+    queryFn: async () => (await api.get(`/api/agents/runs/${runId}/plans`, runPlansResponseSchema)).plans,
     staleTime: 30_000,
   });
 }
@@ -60,7 +71,7 @@ function useDecidePlan() {
   return useMutation({
     mutationFn: (input: { plan: Pick<RunPlan, 'id' | 'version'> } & Decision) => {
       const { plan, ...decision } = input;
-      return api.post<{ plan: RunPlan }>(`/api/agents/plans/${plan.id}/decide`, { ...decision, version: plan.version });
+      return api.post(`/api/agents/plans/${plan.id}/decide`, { ...decision, version: plan.version }, runPlanResponseSchema);
     },
     onSuccess: invalidate,
   });
@@ -268,7 +279,7 @@ export function PlanNoticeActions({ notice, onResolved }: NoticeSlotProps) {
 }
 
 function NoticePlan({ id, onResolved }: { id: Id; onResolved: () => void }) {
-  const q = useQuery({ queryKey: planKeys.one(id), queryFn: async () => (await api.get<{ plan: RunPlan }>(`/api/agents/plans/${id}`)).plan });
+  const q = useQuery({ queryKey: planKeys.one(id), queryFn: async () => (await api.get(`/api/agents/plans/${id}`, runPlanResponseSchema)).plan });
   if (!q.data) return null;
   if (q.data.status !== 'pending') return <p className="text-sm text-muted">{t('plan.notWaiting')}</p>;
   return (
@@ -283,7 +294,7 @@ export function PlanDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
   const q = useQuery({
     queryKey: planKeys.one(id ?? ''),
     enabled: Boolean(id),
-    queryFn: async () => (await api.get<{ plan: RunPlan }>(`/api/agents/plans/${id}`)).plan,
+    queryFn: async () => (await api.get(`/api/agents/plans/${id}`, runPlanResponseSchema)).plan,
   });
   if (!id) return null;
   if (q.isLoading) return <Spinner />;
@@ -338,7 +349,7 @@ export function useChannelPlanFirst(channelId: Id, enabled: boolean) {
   return useQuery({
     queryKey: planKeys.channelSetting(channelId),
     enabled,
-    queryFn: async () => (await api.get<{ setting: PlanFirstChannelSetting }>(`/api/agents/plan-first/channels/${channelId}`)).setting,
+    queryFn: async () => (await api.get(`/api/agents/plan-first/channels/${channelId}`, planFirstChannelResponseSchema)).setting,
     staleTime: 60_000,
   });
 }
@@ -348,7 +359,7 @@ export function ChannelPlanFirstOption({ channelId, canWrite, archived }: Channe
   const qc = useQueryClient();
   const q = useChannelPlanFirst(channelId, supported);
   const save = useMutation({
-    mutationFn: (planFirst: boolean) => api.put<{ setting: PlanFirstChannelSetting }>(`/api/agents/plan-first/channels/${channelId}`, { planFirst }),
+    mutationFn: (planFirst: boolean) => api.put(`/api/agents/plan-first/channels/${channelId}`, { planFirst }, planFirstChannelResponseSchema),
     onSuccess: ({ setting }) => {
       qc.setQueryData(planKeys.channelSetting(channelId), setting);
       toast.success(setting.planFirst ? t('plan.channelOn') : t('plan.channelOff'));

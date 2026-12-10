@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id } from './domain.ts';
+import type { Id } from './primitives.ts';
 
 export const CHOICE_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 export type ChoiceKey = (typeof CHOICE_KEYS)[number];

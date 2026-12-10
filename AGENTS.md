@@ -70,10 +70,12 @@ Where the details live:
 - **Server modules** live in `apps/server/src/modules/<name>/` and export `register(ctx)`; they are
   auto-discovered. They import only from `apps/server/src/sdk.ts` and their own directory.
   Other modules are reached **only** through the typed service registry (`ctx.services.<name>`,
-  interfaces in `packages/contracts/src/services.ts`) and bus events (`HiveEventMap` in
+  interfaces in `packages/contracts/src/services/<module>.ts`) and bus events (`HiveEventMap` in
   `packages/contracts/src/events.ts`). Never import another module's files, never duck-type a
   service (`typeof svc.x === 'function'`), never call another service inside `register()` (use
-  `ctx.onReady`).
+  `ctx.onReady`). Service interfaces have no optional methods and no setters that wire a dependency
+  later. Layers `chat` < `agents` < `tasks` < `workflows`: a lower module reaches a higher one only
+  through a port in `packages/contracts/src/services/ports.ts` (lint `hive/service-layers`, D95).
 - **Web modules** live in `apps/web/src/modules/<name>/module.tsx` (`defineWebModule`) and import
   only `@/shell`, `@/ui`, `@hive/contracts` and their own files. Cross-module UI goes through slots
   (`<ModuleSlot>`, `slotEntries(...)`, e.g. `chat.message.after`, `dashboard.decision`,
@@ -90,8 +92,8 @@ Where the details live:
 - Code plugins pin `manifest.sha256`; changing a released plugin version's files fails the test;
   bump the version instead. Every version started again at 0.1.0 before the first release (D90);
   released versions are immutable from the first release on.
-- Known violations exist in a few server tests (cross-module test imports). Don't add new ones;
-  automated boundary checks are coming with PLQ-418.
+- Module boundaries hold in tests too and are lint errors (§10): a server test may use `app.ts` and
+  the core, never another module.
 
 ## 4. Database and migrations
 
@@ -175,18 +177,20 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   dark themes both work; every page works at phone width; respect `prefers-reduced-motion`.
 - Things that need me while I'm elsewhere go to the Notice Island, not to a toast.
 
-## 8. Licensing of borrowed ideas and code (D6, D20, D39)
+## 8. Licensing and provenance (D39, D93)
 
 - Hive5 itself is **Apache-2.0** (`LICENSE`, `NOTICE`; D39). New `package.json` / `Cargo.toml`
   files say `"license": "Apache-2.0"`.
-- **an AGPL chat app (AGPL)**: ideas only. No code, CSS, tokens, icons, assets or copy. PRs that take
-  an idea say "Idea inspired by an AGPL chat app, own implementation".
-- **a noncommercial project (PolyForm Noncommercial)**: ideas only.
-- **herdr / herdr-core (Apache-2.0)** and **an Apache-2.0 project (Apache-2.0)**: ideas; code only with the
-  licence kept (NOTICE and attribution in the file).
-- **an MIT project (MIT, © 2026 its author)**: code may be reused with attribution: add the MIT
-  notice and copyright to `THIRD_PARTY_NOTICES.md` (create it with the first such reuse) and name
-  the source in the PR.
+- The repository does not name the projects or products Hive5 takes ideas from (D93). It names
+  only real integrations and the attributions a licence requires. `npm run check:names` (part of
+  `npm run check`) fails on a known source name outside the allowlisted attribution files; the
+  list of sources is kept outside the repository.
+- From a source under a copyleft or noncommercial licence: ideas only. No code, CSS, tokens,
+  icons, assets or copy.
+- Outside code only under a permissive licence, and only with its licence kept: the copied file
+  keeps the original copyright and licence header and says where it came from and what changed,
+  and the source is listed in `NOTICE` under "Included code" (or in `THIRD_PARTY_NOTICES.md` when
+  its licence asks for the full text).
 - A new dependency is named in the PR with its licence. Don't add dependencies the issue doesn't
   need.
 
@@ -224,8 +228,8 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 | Rust dependencies | `cargo deny --manifest-path <crate>/Cargo.toml --config deny.toml --locked check` (policy: `deny.toml`) |
 | end to end | `npm run smoke` against a fresh DB with `ALLOW_DEV_LOGIN=1` (see `docs/ARCHITECTURE.md`) |
 
-- `npm run check` = em dash check + comment check + typecheck + lint + format check + `npm run test:unit` (the web and packages
-  vitest projects; server tests need Postgres and are not in it). `npm run format` / `npm run lint:fix`
+- `npm run check` = em dash check + comment check + name check (D93) + Rust function size + typecheck + lint + duplication + format check + `npm run test:unit` (the web and packages
+  vitest projects, the latter with `scripts/*.test.ts`; server tests need Postgres and are not in it). `npm run format` / `npm run lint:fix`
   fix what they can. Prettier skips Markdown, HTML, Rust and the integrity-hashed `plugins/*/<version>/`
   and `catalog/` (`.prettierignore`).
 - Module boundaries are lint errors (`tools/eslint-config`, rule `hive/module-boundaries`): a web
@@ -234,7 +238,28 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
   `src/sdk.ts` (tests may use `app.ts`/`core`, never another module; shared fixtures live in
   `apps/server/test/`); `@hive/contracts` imports only `zod`. Need something from the app in a web
   module? Export it from `apps/web/src/shell.ts`.
-- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check, typecheck, build, `npm test` on pgvector
+- **Size and quality ratchet (D92).** Over-limit code that existed when a limit came in is listed in
+  a committed baseline; new code must stay under the limit, a baselined entry may only shrink, and
+  the baseline is lowered in the same PR that shrinks it. Never raise a baseline entry or add one
+  to make a check pass: split the code instead.
+  - TS/TSX (ESLint `hive/size-limit`, production code, not tests): a file has at most 600 code
+    lines, a function 120 (TSX 200). Baseline: `tools/eslint-config/size-baseline.json`.
+  - Counted rules (ESLint bulk suppressions in `eslint-suppressions.json`, per file and rule): no
+    `as unknown as` in production code; no `api.get<T>()`, `api.post<T>()` or another `api.*` call
+    with a type argument in `apps/web` (pass a response schema instead); type-aware `switch-exhaustiveness-check`, `no-floating-promises` and
+    `no-misused-promises` in `apps/server`, `packages` and plugin tests. A file over its count fails;
+    a file under it fails until the count is lowered.
+  - `npm run lint:baseline` lowers both baselines to the current code and drops fixed or deleted
+    entries; it never raises one. `npm run lint` also fails when a baseline names a file that no
+    longer exists. `node scripts/lint-baseline.ts --reset` rewrites them and needs an owner decision.
+  - Rust (`node scripts/check-rust-fn-size.ts`, clippy `too_many_lines`, threshold 120 in each
+    crate's `clippy.toml`): a function over the limit carries `#[allow(clippy::too_many_lines)]` and an
+    entry in `scripts/rust-fn-size-baseline.json`; growing fails, and so does shrinking until
+    `node scripts/check-rust-fn-size.ts --update` lowers the entry.
+  - Duplication (`npm run check:dup`, jscpd, `.jscpd.json`): at most 1 % duplicated lines in
+    production TS, TSX, JS and Rust (tests, i18n catalogs, generated files and older plugin versions
+    are ignored). List the clones with `npm run check:dup -- --reporters console`.
+- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check + name check + Rust function size + duplication, typecheck, build, `npm test` on pgvector
   Postgres, `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
   Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a

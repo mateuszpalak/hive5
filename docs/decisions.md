@@ -20,7 +20,7 @@ follows in code and product), **links**.
 | [D3](#d3) | 2026-11-26 | Own Rust agent runtime Hive5 Core instead of herdr-core |
 | [D4](#d4) | 2026-11-26 | Modular monolith: auto-registered modules, typed services, migration ranges |
 | [D5](#d5) | 2026-11-26 | Agent safeguards: an agent never replaces a required human approval |
-| [D6](#d6) | 2026-11-26 | Borrowed projects: ideas vs code by licence (a noncommercial project, herdr, an Apache-2.0 project) |
+| [D6](#d6) | 2026-11-26 | Borrowed projects: ideas vs code by licence |
 | [D7](#d7) | 2026-11-27 | Workflow gates are decided only on their run page |
 | [D8](#d8) | 2026-11-27 | CORS allows every method the desktop app uses |
 | [D9](#d9) | 2026-11-27 | Shared agent, the caller pays; no silent fallback |
@@ -34,7 +34,7 @@ follows in code and product), **links**.
 | [D17](#d17) | 2026-11-28 | Tool approvals in chat: who decides, what others see, hold-to-confirm |
 | [D18](#d18) | 2026-11-28 | Channel router without @mention is opt-in, off by default |
 | [D19](#d19) | 2026-11-28 | Limit pause at 95 % and the agent chain brake (6 runs / 15 %) |
-| [D20](#d20) | 2026-11-28 | an AGPL chat app (AGPL): ideas only; an MIT project (MIT): code with attribution |
+| [D20](#d20) | 2026-11-28 | Copyleft source: ideas only; MIT source: code with attribution |
 | [D21](#d21) | 2026-11-27 | Post-merge verification PR after merges without CI |
 | [D22](#d22) | 2026-11-29 | Agent governance: AGENTS.md, CLAUDE.md and this register |
 | [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
@@ -81,7 +81,7 @@ follows in code and product), **links**.
 | [D64](#d64) | 2026-12-04 | Setup without copying secrets: SSH from the desktop app is the trust anchor, a setup link as fallback, pairing and provider login without a pasted secret |
 | [D65](#d65) | 2026-12-04 | One default for where a person's runs go: the preferred device; a device is chosen only per start |
 | [D66](#d66) | 2026-12-04 | Run content belongs to its participants; work is split by project, knowledge stays shared |
-| [D70](#d70) | 2026-12-04 | The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field |
+| [D70](#d70) | 2026-12-04 | The conversation looks like a calm AI chat app: bubbles by default, neutral fills, a header pill, one composer field |
 | [D72](#d72) | 2026-12-05 | A chat layout saved as Flat before the appearance had a version moves to Bubbles once |
 | [D73](#d73) | 2026-12-05 | The landing page follows the app's design language |
 | [D74](#d74) | 2026-12-05 | Members install from the Marketplace and create their own items |
@@ -127,8 +127,8 @@ follows in code and product), **links**.
   own device with their own Claude login and limits, and be isolated on the server.
 - **Decision:** build **Hive5 Core** (`crates/hive-core`), a Rust daemon with durable agent and
   terminal sessions, JSON-RPC 2.0 over a per-user unix socket (named pipe on Windows), seq-numbered
-  events with replay, and a runner mode for `/ws/runner`. It borrows ideas, not code, from
-  herdr-core. The same binary is the desktop sidecar, the headless device runner and the server
+  events with replay, and a runner mode for `/ws/runner`. It is an own implementation. The same
+  binary is the desktop sidecar, the headless device runner and the server
   runtime.
 - **Consequences:** `docs/HIVE5-CORE.md` is normative; the protocol changes together in the doc,
   `packages/hive-core-client/src/protocol.ts` and the OpenRPC schema. Server sessions run as a
@@ -158,7 +158,7 @@ follows in code and product), **links**.
 <a id="d5"></a>
 ## D5 (2026-11-26) Agent safeguards: an agent never replaces a required human approval
 
-- **Context:** v3 (ideas from an Apache-2.0 project) gave agents more reach: gates with rule cards, agents
+- **Context:** v3 gave agents more reach: gates with rule cards, agents
   calling agents, automations.
 - **Decision:**
   - An agent never fills a required human approval on a gate. An agent's approval counts as its
@@ -175,12 +175,13 @@ follows in code and product), **links**.
 ## D6 (2026-11-26) Borrowed projects: ideas vs code by licence
 
 - **Context:** Hive5 learns from several open projects with different licences.
-- **Decision:** a noncommercial project (PolyForm Noncommercial): **ideas only, no code**. herdr / herdr-core
-  (Apache-2.0): ideas; code only with the licence kept. an Apache-2.0 project (Apache-2.0): ideas; code only
-  with NOTICE and attribution in the file. Not taken from an Apache-2.0 project: Nostr and crypto keys, own git
-  hosting, community moderation, GPU mesh.
+- **Decision:** from a source under a noncommercial licence: **ideas only, no code**. From
+  Apache-2.0 sources (herdr / herdr-core among them): ideas; code only with the licence kept, NOTICE
+  and attribution in the file. Not taken for v3: Nostr and crypto keys, own git hosting, community
+  moderation, GPU mesh.
 - **Consequences:** PRs that take an idea name the source. Extended by D20.
 - **Links:** `docs/PLAN.md` intro and §15; `docs/HIVE5-CORE.md` intro; commit `3489077`.
+- **Superseded by D93.**
 
 <a id="d7"></a>
 ## D7 (2026-11-27) Workflow gates are decided only on their run page
@@ -380,19 +381,18 @@ follows in code and product), **links**.
 - **Links:** PR #52.
 
 <a id="d20"></a>
-## D20 (2026-11-28) an AGPL chat app (AGPL): ideas only; an MIT project (MIT): code with attribution
+## D20 (2026-11-28) Copyleft source: ideas only; MIT source: code with attribution
 
-- **Context:** a batch of features (F2–F12, U1–U9, W1–W6) came from an analysis of an AGPL chat app,
-  which is AGPL; the next round of architecture work (PLQ-417–426) comes from an analysis of
-  an MIT project, which is MIT.
-- **Decision:** from **an AGPL chat app**: ideas only: no code, CSS, tokens, icons, assets or copy;
-  each such PR says "Idea inspired by an AGPL chat app, own implementation". From **an MIT project**
-  (MIT, © 2026 its author): patterns freely; code may be reused **with attribution**, by adding
-  the MIT notice and copyright to `THIRD_PARTY_NOTICES.md` and naming the source in the PR. Extends
-  D6.
-- **Consequences:** `THIRD_PARTY_NOTICES.md` is created with the first reused an MIT project code.
-- **Links:** PR #40, PR #44, PR #45, PR #46, PR #52; analysis `analizy/an MIT project/ARCHITEKTURA-HIVE5.md`
-  (section "Uwagi o licencji", the licence notes).
+- **Context:** a batch of features (F2–F12, U1–U9, W1–W6) came from an analysis of a project
+  under the AGPL; the next round of architecture work (PLQ-417–426) comes from an analysis of a
+  project under the MIT licence.
+- **Decision:** from the **AGPL project**: ideas only: no code, CSS, tokens, icons, assets or copy;
+  each such PR says the idea is an own implementation. From the **MIT project**: patterns freely;
+  code may be reused **with attribution**, by adding the MIT notice and copyright to
+  `THIRD_PARTY_NOTICES.md` and naming the source in the PR. Extends D6.
+- **Consequences:** `THIRD_PARTY_NOTICES.md` is created with the first reused MIT code.
+- **Links:** PR #40, PR #44, PR #45, PR #46, PR #52; the analysis is kept outside the repository.
+- **Superseded by D93.**
 
 <a id="d21"></a>
 ## D21 (2026-11-27) Post-merge verification PR after merges without CI
@@ -568,7 +568,7 @@ follows in code and product), **links**.
   brake's 15 % rule still reads the payer's Claude window only (follow-up); Codex sessions have no
   guard hooks; the server image needs the `codex`
   CLI for Codex agents on the server (`HIVE_CODEX_BIN` / `HIVE_CORE_CODEX_PATH`).
-- **Links:** PLQ-427. Ideas from an MIT project's Codex host (MIT), own implementation.
+- **Links:** PLQ-427. Own implementation.
 
 <a id="d30"></a>
 ## D30 (2026-11-29) Decision requests and scoped decision tokens
@@ -866,12 +866,13 @@ follows in code and product), **links**.
   attributions; every `package.json` and `Cargo.toml` says `Apache-2.0`. Contributions are accepted
   under the same licence (section 5 of the licence, no separate CLA). Marketplace content and code
   plugins keep the licence stated in their own `manifest.json`.
-- **Consequences:** copied Apache-2.0 code from an Apache-2.0 project or herdr keeps its header and is listed
+- **Consequences:** copied Apache-2.0 code (e.g. from herdr) keeps its header and is listed
   in `NOTICE` (D6). `deny.toml` also checks our own crates. New dependencies must be compatible with
   Apache-2.0 distribution: permissive licences and MPL-2.0 as allowed by `deny.toml`; anything else
   is reviewed first. Community files: `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability
   reporting on GitHub), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), issue and PR templates.
 - **Links:** PLQ-476.
+- Superseded by D93 in part: `NOTICE` lists included code and required attributions, not sources of ideas.
 
 <a id="d40"></a>
 ## D40 (2026-11-29) The chain brake's 15 % rule counts the window of the agent's provider
@@ -1150,6 +1151,7 @@ follows in code and product), **links**.
   as in D48; who pays for runs does not change (D9). A Tailscale-side change (e.g. ACL writes,
   device approval, removing devices from Hive5) needs a new decision.
 - **Links:** PLQ-532, PLQ-507, PLQ-533 (desktop), D48, D24, `docs/RUNNER-VPS.md`.
+- Extended by D98 (Tailscale is the optional module `tailscale`).
 
 <a id="d52"></a>
 ## D52 (2026-12-02) Code review with another model than the author: "different from the author" rule, per-provider limits, one payer
@@ -1269,6 +1271,7 @@ follows in code and product), **links**.
   each with a fake in tests; Rex is closed-source beta, so CI tests it only against a fake. T3 Code
   is not an external workspace.
 - **Links:** PLQ-538, PLQ-543, D5, D9, D12, D13, D38, D46, `docs/HIVE5-CORE.md` §17.9.
+- Extended by D98 (the tools live in the optional module `workspace-tools`).
 
 <a id="d55"></a>
 ## D55 (2026-12-02) Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin
@@ -1912,15 +1915,15 @@ follows in code and product), **links**.
 - **Links:** PLQ-605, PLQ-611, PLQ-612, D9, D11, D28, D57, D60, D66.
 
 <a id="d68"></a>
-## D68 (2026-12-04) a code editor / a chat app density and type: system UI font, Nunito only for brand moments, a theme-following sidebar, flat surfaces with alpha strokes, colours unchanged
+## D68 (2026-12-04) Desktop developer tool density and type: system UI font, Nunito only for brand moments, a theme-following sidebar, flat surfaces with alpha strokes, colours unchanged
 
 - **Context:** the owner, 2026-12-04 (chat, no Linear issue: the workspace hit its issue limit):
-  move the web and desktop UI toward the look of a code editor (example.com) and a chat app
-  (a code editor maker's desktop app): denser, calmer, closer to a native tool. Reference values were taken
-  from a chat app's shipped CSS and measured on example.com. Delivered in five PRs; the first one
+  move the web and desktop UI toward the look of a dense desktop developer tool and a calm AI chat
+  app: denser, calmer, closer to a native tool. Reference values were measured on such tools.
+  Delivered in five PRs; the first one
   changes only the shared design layer (tokens and `ui/*` defaults).
 - **Decision:**
-  - **Density.** code-editor-like on desktop: with a mouse (`pointer: fine`) the control heights are
+  - **Density.** Developer-tool density on desktop: with a mouse (`pointer: fine`) the control heights are
     24 / 28 / 32 px (sm / md default / lg), menu rows 32 px. On touch screens (`pointer: coarse`)
     nothing tappable is under 40 px: sm and md are 40, lg 48. The chat composer and the command
     palette stay big input boxes (`--control-field`, 44 px, 48 on touch). Supersedes the 32 / 40 / 48
@@ -1952,8 +1955,8 @@ follows in code and product), **links**.
 ## D69 (2026-12-04) Section tabs and filter choices are pills; row-shaped data is a grouped list; a section's header keeps one width on every tab
 
 - **Context:** the owner, 2026-12-04 (chat, no Linear issue: the workspace hit its issue limit),
-  PR 3 of the five D68 PRs moving the UI toward a code editor (example.com: its Automations and
-  Customize screens) and a chat app. The underline tabs of D59, the 24 px search row and one card per
+  PR 3 of the five D68 PRs moving the UI toward the reference look (its list and settings
+  screens). The underline tabs of D59, the 24 px search row and one card per
   item made list screens busy and unlike the reference; the page title also jumped sideways when a
   section's tabs had different content widths (Agents, Knowledge). In dark mode the sidebar and the
   content plane were nearly the same tone.
@@ -1986,11 +1989,11 @@ follows in code and product), **links**.
 - **Links:** D15, D59, D62, D68.
 
 <a id="d70"></a>
-## D70 (2026-12-04) The conversation looks like a chat app: bubbles by default, neutral fills, a header pill, one composer field
+## D70 (2026-12-04) The conversation looks like a calm AI chat app: bubbles by default, neutral fills, a header pill, one composer field
 
 - **Context:** the owner, 2026-12-04 (chat, no Linear issue: the workspace hit its issue limit):
   PR 4 of the D68 series moves the conversation pane (DMs with people and agents, channels) toward
-  a chat app, where people chat with AI "Bots": bubbles in a centred column, a minimal header, one
+  a calm AI chat app, where people chat with AI "Bots": bubbles in a centred column, a minimal header, one
   rounded composer field, a shimmering "Working…" line. `docs/DESIGN.md` ("Chat appearance") had the
   flat rows as the default look and honey bubbles for my own messages.
 - **Decision:**
@@ -2080,7 +2083,7 @@ follows in code and product), **links**.
 ## D73 (2026-12-05) The landing page follows the app's design language
 
 - **Context:** the owner, 2026-12-05 (chat, no Linear issue: the workspace hit its issue limit). The
-  web app was redesigned in the calm a code editor / a chat app style (D68-D71), but the landing page
+  web app was redesigned in the calm desktop-tool style (D68-D71), but the landing page
   (`apps/landing`) predated it: its own fonts (Bricolage Grotesque, Instrument Sans, JetBrains Mono),
   a cold blue-grey palette, its own spacing, and text with poor contrast over the hero video (the
   trust line and the download note sat on the glowing hive at about 1.5-3:1).
@@ -2422,10 +2425,10 @@ follows in code and product), **links**.
 - **Links:** D60, PLQ-611.
 
 <a id="d82"></a>
-## D82 (2026-12-08) The agent controls live in the composer, like a chat app Build: "Plan" for one message, the autonomy level, the model
+## D82 (2026-12-08) The agent controls live in the composer, like in AI coding tools: "Plan" for one message, the autonomy level, the model
 
-- **Context:** the owner, 2026-12-08 (chat, no Linear issue), with a screenshot of the a chat app Build
-  composer (the field, under it "+", the model and Send, chips such as "Plan New Idea ⇧Tab"): turning
+- **Context:** the owner, 2026-12-08 (chat, no Linear issue), with a screenshot of an AI coding
+  tool's composer (the field, under it "+", the model and Send, chips such as "Plan New Idea ⇧Tab"): turning
   on plan mode or changing the autonomy level happened elsewhere on the screen (icons in the
   conversation header, and only in channels). The owner confirmed this proposal: "Plan" applies to the
   next message only, autonomy stays my level in this conversation, the model is a read-only label,
@@ -2464,7 +2467,7 @@ follows in code and product), **links**.
 ## D83 (2026-12-08) The composer's context row: the project, a repository and one of my devices, per conversation
 
 - **Context:** the owner, 2026-12-08 (chat, no Linear issue): the second part of the D82 proposal,
-  confirmed with it ("hive · main · This Mac" above the a chat app Build field). Until now a conversation
+  confirmed with it ("hive · main · This Mac" above the reference field). Until now a conversation
   had no device or repository of its own: the run went to the payer's preferred device (D65) and
   the repository came from routing (D36); picking either was possible only when starting from the
   agent's page.
@@ -2583,6 +2586,9 @@ follows in code and product), **links**.
   Tailscale from the Marketplace (PLQ-637). Public routes outside `/api/<id>` (A2A cards,
   webhooks) check the switch in their module's own PR.
 - **Links:** PLQ-624, PLQ-636, PLQ-637, D4, D24, D46, D51, D54, D60, D74, D76.
+- Extended by D94 (module settings in the manifest).
+- Extended by D97 (Linear, GitHub and Sentry as optional integration modules).
+- Extended by D98 (Tailscale and the workspace tools as optional modules).
 
 <a id="d87"></a>
 ## D87 (2026-12-10) One composer everywhere; no row above the field
@@ -2755,3 +2761,270 @@ follows in code and product), **links**.
   header comment print the same text from a `print_help` heredoc. The code plugins' files changed
   and their `manifest.sha256` was recomputed (pre-release, D90).
 - **Links:** PLQ-644, PLQ-643, #327, D90.
+
+## D92 (2026-12-10) Size and quality limits as a ratchet; target module shape
+
+- **Context:** PLQ-643 measured the code (`RunManager` 2771 lines, 223 functions over 100 lines,
+  372 web API calls without a response schema, 0.86 % duplicated lines) and planned a
+  behaviour-preserving refactor in waves. The owner accepted the recommendation (a1, b1, c1, h1, j1,
+  k1 among others). Wave 0 (PLQ-647 for TypeScript, PLQ-648 for Rust) stops the numbers from growing
+  before the refactor starts.
+- **Decision:**
+  - **Ratchet, not a big bang (b1).** Every limit is an error for new code at once. Code that was
+    over a limit when it came in is listed in a committed baseline with its current size or count;
+    a baselined entry may not grow, and when it shrinks the baseline is lowered in the same PR (the
+    check fails until it is). Entries that drop under the limit or whose file is gone are removed.
+    Nobody raises a baseline entry or adds one to get a check green; resetting a baseline needs a
+    new owner decision.
+  - **TypeScript size** (ESLint rule `hive/size-limit`, production code only, tests exempt): a file
+    has at most **600** code lines (non-blank, non-comment), a function **120** (TSX **200**,
+    components). Baseline: `tools/eslint-config/size-baseline.json` (per file: its lines and its
+    over-limit functions by qualified name). Targets for later tightening: 400 per file, 80 per
+    function (TSX 150), a module's `register()` under 80.
+  - **Counted rules** use ESLint bulk suppressions (`eslint-suppressions.json`, a count per file and
+    rule; more fails, fewer fails until pruned):
+    - no `as unknown as` in production code (parse with a schema or fix the types);
+    - **h1:** no `api.get<T>()` / `api.post<T>()` / `api.put<T>()` / `api.patch<T>()` /
+      `api.delete<T>()` in `apps/web`: a new call passes a response schema; the existing ones are
+      migrated per module (PLQ-643 wave 3);
+    - **c1:** type-aware `@typescript-eslint/switch-exhaustiveness-check`, `no-floating-promises`
+      and `no-misused-promises` for `apps/server`, `packages` and the plugin tests; `apps/web`
+      follows later. The code of plugin versions (`plugins/<slug>/<version>/`) is not linted by
+      ESLint at all, as before.
+  - `npm run lint` runs ESLint and `node scripts/lint-baseline.ts --check` (no baseline names a
+    missing file); `npm run lint:baseline` lowers both baselines and never raises one.
+  - **Rust size** (PLQ-648): clippy `too_many_lines` with `too-many-lines-threshold = 120` in both
+    crates' `clippy.toml`; an existing longer function carries `#[allow(clippy::too_many_lines)]`
+    and an entry in `scripts/rust-fn-size-baseline.json`. `node scripts/check-rust-fn-size.ts` (in
+    `npm run check` and CI) fails when such a function grows, when a new allow appears, and when one
+    shrinks until `--update` lowers its entry. Target: 80.
+  - **Duplication:** `jscpd` (MIT, devDependency) in `npm run check` and CI as `npm run check:dup`,
+    configured in `.jscpd.json`: at most **1 %** duplicated lines (clones of at least 8 lines and 60
+    tokens) in production TS, TSX, JS and Rust; tests, i18n catalogs, generated files and older
+    plugin versions are ignored. Target: 0.5 %.
+  - **Target module shape** (for the refactor and new code): a server module is `index.ts`
+    (manifest and a short `register`), `routes/<resource>.ts`, `service/<domain>.ts`, `repo.ts` and
+    `schemas.ts`. **j1:** a service is composed from small per-domain factories
+    (`createTaskComments(deps)`) in the existing `createXService` style, not classes per domain.
+    Handlers live in tables (`satisfies Record<Kind, Handler>`) instead of long `switch` / `match`
+    blocks; dependencies are narrow functions rather than whole services.
+  - **k1:** integrations (Linear, GitHub, Sentry) become optional server modules
+    (`integrations-linear` and so on) that the host knows only through events and ports, switched on
+    per org as in D86; the core keeps no integration-specific queries.
+  - Behaviour stays the same: wave 0 changes tooling only, the refactor PRs move code.
+- **Consequences:** `npm run lint` takes about 31 s instead of about 14 s on a 20-core machine
+  (type information for the server and packages); peak memory is about 3.4 GB. Touching a baselined
+  file means lowering its entry when it shrinks (`npm run lint:baseline`). Not yet enforced from
+  the PLQ-643 proposal: `complexity`, `consistent-type-assertions` for object literals, type-aware
+  rules in `apps/web`, `react-hooks/exhaustive-deps` as an error.
+- **Links:** PLQ-643, PLQ-647, PLQ-648, PLQ-422, D86, D91.
+
+<a id="d93"></a>
+## D93 (2026-12-10) The repository does not name sources of inspiration
+
+- **Context:** PLQ-645, the owner (2026-12-10): Hive5 was only meant to take ideas from other
+  projects, so the repository should neither copy their code nor name them. The PLQ-645 audit
+  confirmed that no code was copied apart from the attributed herdr-core wire-format client, and
+  found 76 lines in 25 files that named projects or products Hive5 only took ideas from (rules,
+  `NOTICE`, docs, old decisions, the landing page). The owner chose "according to the
+  recommendation" (a2, b1, c1, d1).
+- **Decision:**
+  - **The repository does not name sources of inspiration; only licence-required attributions and
+    real integrations stay.** Real integrations keep their names (herdr, Orca, Rex, Claude, Codex,
+    OpenAI, GitHub, GitLab, Linear, Sentry, Jira, Notion, Vercel, Tailscale, among others). Required
+    attributions stay where they are: `NOTICE` "Included code" (herdr-core), the attribution in
+    `crates/hive5-core/src/workspace/herdr_live.rs`, the Contributor Covenant in
+    `CODE_OF_CONDUCT.md`, the OFL font licence, `LOGOS.md`, the Claude SDK notice.
+  - Licence rule without project names (`AGENTS.md` §8): from a copyleft or noncommercial source,
+    ideas only; outside code only under a permissive licence, with an attribution in the file and
+    an entry in `NOTICE` (`THIRD_PARTY_NOTICES.md` when the licence needs the full text); a new
+    dependency is named in the PR with its licence. The list of specific projects is kept outside
+    the repository.
+  - **a2:** a one-time redaction of the names in older entries of this file (D3, D5, D6, D20,
+    D29, D39, D68-D71, D73, D82) and in `docs/decision-map.md`: each name is replaced by a neutral
+    description, and what each decision decides is unchanged. This is the only exception to the
+    append-only rule; the git history keeps the original text.
+  - **b1:** no git history rewrite.
+  - **c1:** `npm run check:names` (`scripts/check-names.ts`, in `npm run check`) holds the
+    forbidden names only as SHA-256 hashes of normalised words and 2-3 word phrases and fails with
+    `file:line` on one outside an allowlist of files with required attributions, applied
+    migrations and published (non-latest) plugin and catalog versions.
+  - **d1:** the landing page names no other product ("Channels, threads and DMs").
+  - Applied migrations stay as they are (immutable); the forbidden-name check allowlists them.
+- **Consequences:** supersedes D6 and D20; updates D39 (`NOTICE` has no "Acknowledgements"
+  section). A PR that takes an idea says "own implementation" without naming the source. Adding a
+  name to the check means adding its hash, never the plain text. Licence gaps found by the audit
+  (manifest `license` fields, a bundled third-party licence file, logo attributions, the Docker
+  image's LGPL dependency, one copyright holder) are handled separately.
+- **Links:** PLQ-645, D6, D20, D39.
+
+<a id="d94"></a>
+## D94 (2026-12-10) A module declares its settings in its manifest
+
+- **Context:** PLQ-643 (code quality audit, plan row 3.1, the owner chose "according to the
+  recommendation" = a1 to k1). Module settings lived in the core: `ModuleSettings` (17 fields) and
+  `MODULE_ENV_KEYS` (21 keys) in `apps/server/src/core/config.ts`, so every new module setting
+  changed a shared file.
+- **Decision:**
+  - The manifest (D86) gets an optional `settings`: a zod schema over the environment variables
+    the module reads, usually with a `.transform` to named, typed fields. It lives in the module's
+    `settings.ts`.
+  - The core parses it generically: `loadConfig` keeps the non-secret `HIVE_*` / `HIVE5_*`
+    variables in `config.moduleEnv` (never the keys in `SECRET_ENV_KEYS` or names ending in
+    `TOKEN`, `SECRET`, `PASSWORD`, `AUTH_KEY`); `loadModules` parses each module's schema against
+    it before the first `register` runs and gives the result as `ctx.settings`. A rejected value
+    aborts start with the module id and the variable. `ctx.config` in a module has no
+    `moduleEnv`: a module reads only what its own schema declares.
+  - A module types its context as `ModuleContext<z.output<typeof schema>>` (e.g. `ChatContext`).
+  - Variable names and defaults are unchanged. `HIVE_LEGACY_SERVER_RUNTIME` stays a core setting
+    (`config.legacyServerRuntime`) because agents, automations and workflows read it through the
+    core helper `agentServerMode`.
+- **Consequences:** the core has no `ModuleSettings`, `MODULE_ENV_KEYS` or `AgentRuntimeMode`; a
+  new module setting changes only that module. Shared env parsers (`envOffWhenZero`,
+  `envPositiveMs`, `envMsAtLeast`, `envCsv`, `envString`) come from `sdk.ts`.
+- **Links:** PLQ-643, D4, D86, D92.
+
+<a id="d95"></a>
+## D95 (2026-12-10) Service layers: chat, agents, tasks, workflows call down; upward calls go through ports
+
+- **Context:** PLQ-643 plan row 3.2 (wave 3). The service registry hid one big module: agents,
+  chat, tasks and workflows called each other's services in both directions (every pair of the
+  four formed a cycle), 37 service members were optional (34 methods such as `append?()` and 3
+  sub-services), so callers checked whether a method existed, and two late bindings (`ResultReviews.setRunStarter`,
+  `RunnersService.setOrphanHandler`, plus `DiffComments.setDeps`) wired dependencies after construction. The owner accepted
+  the recommendation of the plan (a1 to k1; D92: "dependencies are narrow functions rather than
+  whole services").
+- **Decision:**
+  - **No optional members on service interfaces** (`packages/contracts/src/services/*`). Every
+    method a service declares is implemented; whether a module is present is decided by
+    `ctx.services.optional('<name>')`, never by checking a method. A method nothing implements is
+    removed (`ChatService.searchMessages`).
+  - **No setters that wire a dependency after construction.** A dependency is a constructor or
+    factory argument; a dependency on a later object is a closure. A capability one module needs
+    from a module that depends on it is a **port**: a small interface in contracts
+    (`packages/contracts/src/services/ports.ts`), provided by the implementing module in the
+    registry under its own name. `RunnersService.setOrphanHandler` becomes the `runOrphans` port
+    (provided by agents when it is ready, as before).
+  - **Layers:** `chat` < `agents` < `tasks` < `workflows`, the order of their migration ranges
+    and of their foreign keys (AGENTS.md §4). A module calls the services of lower layers
+    directly. It reaches a higher layer only through a port named after the pair
+    (`chatAgents`, `chatTasks`, `chatWorkflows`, `agentTasks`, `agentWorkflows`, `taskWorkflows`),
+    which lists only the methods it uses and is provided by the higher module next to its service.
+    ESLint rule `hive/service-layers` enforces this for production code.
+  - **Ports, not events, for these calls.** Every upward call needs an answer or must finish
+    before the caller goes on (erase a conversation's runs before deleting its messages, start a
+    run and stream it). The bus delivers asynchronously and nobody awaits handlers, so turning
+    these calls into events would reorder them. Events stay for notifications that need no
+    answer.
+- **Consequences:** a test that replaces a higher module with a fake also provides the port (the
+  same fake object). `automations`, `team` and the integrations are outside these layers for now;
+  their cycles (agents and tasks with automations) go with plan row 3.3 (integrations as
+  modules). Adding a module to the layers is an edit of the rule's options in
+  `tools/eslint-config/index.mjs` and of this list.
+- **Links:** PLQ-643, D92, D86.
+
+## D96 (2026-12-10) Stored JSON is decoded by a schema; a bad row falls back safely and is logged without content
+
+- **Context:** PLQ-643 plan row 3.7 (owner choice "according to the recommendation", D92). The
+  server read JSONB columns and JSON inside them with `as` casts (`agent_run_events.data` as an
+  activity event, a run's stored provenance, handoff context, workflow revision info, the
+  multi-review carry, task agent runs, Linear task context, integration settings). A row that did
+  not match its type could crash a request or, for provenance, be trusted as if it were valid.
+- **Decision:**
+  - A JSON value read from the database goes through a zod schema per column (or per key inside a
+    column) with `safeParse`, never an `as` cast. The schema describes what the server actually
+    writes, older shapes included: no length caps that the writer never had, optional fields that
+    were optional when written, `null` accepted where old rows may hold it.
+  - **A row that does not match uses a fallback, and the fallback never widens authority.** A
+    malformed stored provenance becomes an untrusted one (`UNTRUSTED_RUN_PROVENANCE`, kind
+    `event`, not on behalf of the owner), never "no provenance" (which means full capabilities for
+    legacy runs). A missing provenance stays missing. Other fallbacks are "empty" (no assignee, no
+    carried reviewers, no revision fields) or skip the bad item (a run event, a list entry).
+  - **A list is never shortened on write because of a bad entry**: task agent runs keep unreadable
+    entries as they are and only skip them when looking a run up.
+  - **The fallback is logged with where, not what**: column name, row id, zod issue path and code
+    (`decodeJsonColumn` / `decodeJsonArray` in `apps/server/src/core/json-column.ts`, exported from
+    `sdk.ts`). Values, messages and keys of the row are not logged.
+  - Public HTTP responses stay the same: raw run events in `GET /runs/:id` are returned as stored;
+    only derived views (activity rows, summaries, continuation prompts) skip unreadable events.
+- **Consequences:** follows the `runnerHold` codec from plan row 2.2a. Rows typed only through a
+  query generic (for example `automations.trigger` / `actions`) and manifests from the plugin
+  registry are not covered yet and stay a follow-up.
+- **Links:** PLQ-643, D92, AGENTS.md §5 (safe defaults).
+
+<a id="d97"></a>
+## D97 (2026-12-10) Linear, GitHub and Sentry are optional integration modules
+
+- **Context:** PLQ-643 (code quality audit, plan row 3.3; the owner chose "according to the
+  recommendation", here k1 and f1). The Linear sync lived in `tasks`, the GitHub and Sentry project
+  mapping, CI checks and GitHub access in `automations`, and lookups by GitHub repository and
+  Sentry project in the core (`identity.findReposByGithub`, `findReposBySentry`). A new integration
+  touched the core, the contracts, a host module and the plugin.
+- **Decision:**
+  - Each integration is its own server module: `integrations-linear`, `integrations-github`,
+    `integrations-sentry`. They are **optional** (D86) and switched per org in Settings → Modules.
+    The default is **on** for every org (no `org_modules` row = on), so existing orgs keep what
+    they had. While one is off in an org, its routes and webhook answer 404 `module_off`, its
+    listeners, schedulers and ports skip the org; nothing is deleted.
+  - The host modules know them only through **bus events and narrow ports** in
+    `packages/contracts`: tasks gives `taskSync` (find by source, tombstones, create and update
+    with an `origin`, activity) and `task.updated` carries `origin`; automations gives the app
+    settings and accepts a per-app project mapping (settings with the derived mapping, an event
+    payload with its project and repository, a check of a settings patch); consumers of GitHub
+    access and CI checks call the `github` service of `integrations-github`. The ports follow D95: they live in
+    `packages/contracts/src/services/ports.ts` (`taskSync`), the `github` service is a module service
+    (`services/github.ts`), and the integration modules are layers above `workflows` in
+    `hive/service-layers`, so they only call down.
+  - **Data stays where it is (f1):** `project_repos.github_repo`, `project_repos.sentry_project`,
+    `projects.settings` keys and `task_boards.linear_team` keep their columns and the core keeps
+    storing them with the repository row (the project API does not change). Lookups by those
+    columns belong to the integration modules. No data migration; the modules have no migrations,
+    so no migration range is allocated.
+  - Public paths and responses stay the same (`/api/tasks/linear/*`, `/api/plugins/<app>/webhook`,
+    the CI and access results); environment variable names stay the same.
+- **Consequences:** two PRs: Linear first, then GitHub and Sentry together (they share the
+  automations mapping port). The core loses `findRepoByGithub`, `findReposByGithub` and
+  `findReposBySentry`; `AutomationsService` loses `githubAccess` and `ciChecks`. A new integration
+  is a new module that uses the ports, without core or host changes.
+- **Links:** PLQ-643, D4, D36, D86, D94.
+
+<a id="d98"></a>
+## D98 (2026-12-10) Tailscale and the workspace tools leave runners as optional modules
+
+- **Context:** PLQ-643 (code quality audit, plan row 3.4; the owner chose "according to the
+  recommendation"). `runners` held the device registry and `/ws/runner`, but also the Tailscale
+  integration (D51, from the Marketplace since D86) and the external workspace tools herdr, Orca
+  and Rex (D54) with their routes, live views and Orca handoffs. D86 said Tailscale comes from the
+  Marketplace, yet it could not be switched off as a module.
+- **Decision:**
+  - Two new server modules, both **optional** (D86) and switched per org in Settings → Modules.
+    The default is **on** (no `org_modules` row = on), so every org keeps what it had.
+    - `tailscale`: the connection, the sealed secret, its routes, the tailnet device list and the
+      one-time auth keys. It provides the `tailscale` service (`createAuthKey`, `discardAuthKey`);
+      the runners install command uses it only when "Add VPS" asks for an auth key. Installing the
+      Marketplace item stays admin only (D86), an uninstall still deletes the stored connection,
+      and an org that connected before PLQ-637 still gets the item installed on start. D51 is
+      unchanged.
+    - `workspace-tools`: the herdr, Orca and Rex adapters on the server: local session routes,
+      live views, the Orca handoff and the device settings push. Each tool stays its own
+      experimental feature, off by default (D12, D46, D54); the module switch comes on top, so a
+      tool works only when both are on.
+  - `runners` keeps devices, pairing, the runner hub and runs. The hub stays the only end of
+    `/ws/runner`; the `hive5-core` protocol does not change. The device record keeps its
+    per-tool switches and `PATCH /devices/:id` keeps storing them.
+  - While a module is off in an org, its routes answer **404 `module_off`**; nothing is deleted.
+    Off `tailscale`: "Add VPS" shows no Tailscale option and the install command refuses an auth
+    key. Off `workspace-tools`: devices get every tool switched off (as with the preview feature
+    off), the Orca poller skips the org, and the web hides the tool settings, pages and the task
+    panel.
+  - Paths and responses stay the same (`/api/runners/tailscale*`, `/api/runners/local-sessions*`,
+    `/api/runners/orca/*`), so the desktop and web keep working. The tables stay where they are
+    (`runner_tailscale_integrations`, migration 807; `runner_orca_handoffs`, migration 815): no
+    data migration, no new migration range.
+- **Consequences:** two PRs: `tailscale` first, then `workspace-tools`. The web gets a `tailscale`
+  module with the Integrations → Tailscale panel and a `workspace-tools` module with the tool pages,
+  the task panel, the notices and the per-device switches (slot `devices.device.tools`). Runners
+  provides the `deviceWorkspace` service (devices and the hub) and the module gives runners the
+  `workspaceGate` port (D95); without the module a device gets every tool off after its hello.
+  `HIVE_RUNNER_LIVE_LEASE_MS` and `HIVE_ORCA_HANDOFF_POLL_MS` keep their names and move with it.
+- **Links:** PLQ-643, PLQ-637, D12, D46, D51, D54, D60, D86, D95, D97.
