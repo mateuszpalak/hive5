@@ -101,6 +101,7 @@ export * from './agent-network.ts';
 export * from './run-continue.ts';
 export * from './run-shares.ts';
 export * from './text.ts';
+export * from './stored-runs.ts';
 export * from './schemas/chat.ts';
 export * from './schemas/canvas.ts';
 export * from './schemas/org.ts';

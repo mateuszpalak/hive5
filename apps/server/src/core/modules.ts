@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { moduleManifestSchema, type ModuleManifest, type ModuleManifestInput } from '@hive/contracts';
 import type { HiveConfig } from './config.ts';
+import { parseModuleSettings } from './settings.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './bus.ts';
 import type { ServiceRegistry } from './services.ts';
@@ -17,8 +18,11 @@ import type { Identity } from './identity.ts';
 import { moduleGuard, type ModulesServiceImpl } from './org-modules.ts';
 import type { ProjectDeleteHandler, ProjectDeletion } from './project-deletion.ts';
 
-export interface ModuleContext {
+export type ModuleConfig = Omit<HiveConfig, 'moduleEnv'>;
+
+export interface ModuleContext<S = unknown> {
   name: string;
+  settings: S;
   app: FastifyInstance;
   rootApp: FastifyInstance;
   db: Db;
@@ -27,7 +31,7 @@ export interface ModuleContext {
   auth: AuthApi;
   presence: PresenceApi;
   identity: Identity;
-  config: HiveConfig;
+  config: ModuleConfig;
   plugins: PluginRegistry;
   log: Logger;
   dataDir: string;
@@ -42,7 +46,7 @@ export interface HiveModule {
   manifest?: ModuleManifestInput;
 }
 
-export type ModuleContextBase = Omit<ModuleContext, 'name' | 'app' | 'log' | 'dataDir' | 'onReady' | 'onClose' | 'onProjectDelete'>;
+export type ModuleContextBase = Omit<ModuleContext, 'name' | 'settings' | 'config' | 'app' | 'log' | 'dataDir' | 'onReady' | 'onClose' | 'onProjectDelete'> & { config: HiveConfig };
 
 export interface LoadedModules {
   names: string[];
@@ -69,14 +73,15 @@ export async function loadModules(opts: {
     .filter((n) => !opts.only || opts.only.includes(n))
     .sort();
 
-  const loaded: { name: string; mod: Partial<HiveModule>; manifest: ModuleManifest }[] = [];
+  const loaded: { name: string; mod: Partial<HiveModule>; manifest: ModuleManifest; settings: unknown }[] = [];
   for (const name of dirs) {
     const mod = (await import(pathToFileURL(join(opts.modulesDir, name, 'index.ts')).href)) as Partial<HiveModule>;
     if (typeof mod.register !== 'function') {
       opts.log.warn({ module: name }, 'module index.ts does not export register(ctx); skipped');
       continue;
     }
-    loaded.push({ name, mod, manifest: readManifest(name, mod.manifest) });
+    const manifest = readManifest(name, mod.manifest);
+    loaded.push({ name, mod, manifest, settings: parseModuleSettings(name, manifest.settings, opts.base.config.moduleEnv) });
   }
   const loadedIds = new Set(loaded.map((l) => l.name));
   for (const { manifest } of loaded) {
@@ -85,7 +90,7 @@ export async function loadModules(opts: {
   }
   opts.modules?.setManifests(loaded.map((l) => l.manifest));
 
-  for (const { name, mod, manifest } of loaded) {
+  for (const { name, mod, manifest, settings } of loaded) {
     const dataDir = join(opts.base.config.dataDir, name);
     await mkdir(dataDir, { recursive: true });
     const log = opts.log.child({ module: name });
@@ -95,6 +100,7 @@ export async function loadModules(opts: {
         const ctx: ModuleContext = {
           ...opts.base,
           name,
+          settings,
           app: scoped,
           log,
           dataDir,

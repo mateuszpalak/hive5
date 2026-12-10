@@ -4,42 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { SETUP_TOKEN_PREFIX, type SupportContact } from '@hive/contracts';
+import { envCsv as csv, moduleEnvOf, type ModuleEnv } from './settings.ts';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 export const SERVER_SRC = resolve(REPO_ROOT, 'apps/server/src');
 
 const bool = z.union([z.boolean(), z.string()]).transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())));
-
-const csv = z
-  .string()
-  .default('')
-  .transform((v) =>
-    v
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean),
-  );
-
-export type AgentRuntimeMode = 'core' | 'sdk' | 'auto';
-
-const offWhenZero = z
-  .string()
-  .optional()
-  .transform((v) => v !== '0');
-const positiveMs = z
-  .string()
-  .optional()
-  .transform((v) => {
-    const n = Number(v ?? '');
-    return Number.isFinite(n) && n > 0 ? n : null;
-  });
-const msAtLeast1000 = z
-  .string()
-  .optional()
-  .transform((v) => {
-    const n = Number(v);
-    return Number.isFinite(n) && n >= 1000 ? n : null;
-  });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -88,73 +58,11 @@ const envSchema = z.object({
     .default('')
     .refine((v) => v === '' || z.email().max(254).safeParse(v).success, 'expected an e-mail address'),
 
-  HIVE_AGENT_RUNTIME: z
-    .string()
-    .optional()
-    .transform((v): AgentRuntimeMode => {
-      const t = (v ?? '').trim().toLowerCase();
-      return t === 'core' || t === 'sdk' ? t : 'auto';
-    }),
   HIVE_LEGACY_SERVER_RUNTIME: z
     .string()
     .optional()
     .transform((v) => v?.trim() === '1'),
-  HIVE_LIMIT_PAUSE: offWhenZero,
-  HIVE_LIMIT_PAUSE_SWEEP: offWhenZero,
-  HIVE_LIMIT_PAUSE_SWEEP_MS: z
-    .string()
-    .optional()
-    .transform((v) => (Number(v) >= 100 ? Number(v) : null)),
-  HIVE_AUTOMATIONS_BACKGROUND: offWhenZero,
-  HIVE_TEAM_BACKGROUND: offWhenZero,
-  HIVE_DASHBOARD_BACKGROUND: offWhenZero,
-  HIVE_TASKS_LINEAR_SCHEDULER: offWhenZero,
-  HIVE_WORKFLOW_GATE_POLL_MS: z
-    .string()
-    .optional()
-    .transform((v) => {
-      const n = v === undefined ? 60_000 : Number(v);
-      return Number.isFinite(n) && n > 0 ? Math.max(n, 5_000) : 0;
-    }),
-  HIVE_RUNNER_RESUME_GRACE_MS: positiveMs,
-  HIVE_RUNNER_LIVE_LEASE_MS: positiveMs,
-  HIVE_ORCA_HANDOFF_POLL_MS: positiveMs,
-  HIVE_CHAT_BATCH_MS: z
-    .string()
-    .optional()
-    .transform((v) => {
-      const n = v === undefined || v === '' ? NaN : Number(v);
-      return Number.isFinite(n) ? Math.max(0, Math.min(n, 30_000)) : null;
-    }),
-  HIVE_CHAT_REMINDER_TICK_MS: msAtLeast1000,
-  HIVE_CHAT_TTL_SWEEP_MS: msAtLeast1000,
-  HIVE_A2A_ALLOWED_PRIVATE_HOSTS: csv,
 });
-
-export const MODULE_ENV_KEYS = [
-  'HIVE_ATTACHMENT_MAX_BYTES',
-  'HIVE_ATTACHMENT_URL_TTL_S',
-  'HIVE_CODE_INDEX',
-  'HIVE_CODE_INDEX_MAX_FILE_KB',
-  'HIVE_CODE_INDEX_MAX_FILES',
-  'HIVE_CODE_INDEX_MAX_TOTAL_MB',
-  'HIVE_CODE_INDEX_INTERVAL_MIN',
-  'HIVE_EMBEDDINGS',
-  'HIVE_EMBEDDING_MODEL',
-  'HIVE_EMBEDDING_DTYPE',
-  'HIVE_EMBEDDINGS_OFFLINE',
-  'HIVE_EMBEDDING_MIN_SIMILARITY',
-  'HIVE_EMBEDDING_THREADS',
-  'HIVE_EMBEDDING_CACHE_DIR',
-  'HIVE5_CORE_SOCKET',
-  'HIVE5_CORE_STATE_DIR',
-  'HIVE5_CORE_MCP_URL',
-  'HIVE5_CORE_SANDBOX',
-  'HIVE5_CORE_REQUIRE_ISOLATION',
-  'HIVE_HOST_RUNNER_SECRET_HASH',
-] as const;
-
-export type ModuleEnvKey = (typeof MODULE_ENV_KEYS)[number];
 
 export const SECRET_ENV_KEYS = [
   'SESSION_SECRET',
@@ -197,28 +105,8 @@ export interface HiveConfig {
   desktopUpdateManifestUrl: string;
   desktopUpdatePreviewManifestUrl: string;
   support: SupportContact;
-  modules: ModuleSettings;
-  moduleEnv: Readonly<Partial<Record<ModuleEnvKey, string>>>;
-}
-
-export interface ModuleSettings {
-  agentRuntime: AgentRuntimeMode;
   legacyServerRuntime: boolean;
-  limitPause: boolean;
-  limitPauseSweep: boolean;
-  limitPauseSweepMs: number | null;
-  automationsBackground: boolean;
-  teamBackground: boolean;
-  dashboardBackground: boolean;
-  tasksLinearScheduler: boolean;
-  workflowGatePollMs: number;
-  runnerResumeGraceMs: number | null;
-  runnerLiveLeaseMs: number | null;
-  orcaHandoffPollMs: number | null;
-  chatBatchMs: number | null;
-  chatReminderTickMs: number | null;
-  chatTtlSweepMs: number | null;
-  a2aAllowedPrivateHosts: string[];
+  moduleEnv: ModuleEnv;
 }
 
 const absolute = (p: string) => (isAbsolute(p) ? p : resolve(REPO_ROOT, p));
@@ -331,26 +219,8 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     desktopUpdateManifestUrl: e.HIVE_DESKTOP_UPDATE_MANIFEST_URL.trim(),
     desktopUpdatePreviewManifestUrl: e.HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL.trim(),
     support: { ...(e.HIVE_SUPPORT_URL ? { url: e.HIVE_SUPPORT_URL } : {}), ...(e.HIVE_SUPPORT_EMAIL ? { email: e.HIVE_SUPPORT_EMAIL } : {}) },
-    modules: {
-      agentRuntime: e.HIVE_AGENT_RUNTIME,
-      legacyServerRuntime: e.HIVE_LEGACY_SERVER_RUNTIME,
-      limitPause: e.HIVE_LIMIT_PAUSE,
-      limitPauseSweep: e.HIVE_LIMIT_PAUSE_SWEEP,
-      limitPauseSweepMs: e.HIVE_LIMIT_PAUSE_SWEEP_MS,
-      automationsBackground: e.HIVE_AUTOMATIONS_BACKGROUND,
-      teamBackground: e.HIVE_TEAM_BACKGROUND,
-      dashboardBackground: e.HIVE_DASHBOARD_BACKGROUND,
-      tasksLinearScheduler: e.HIVE_TASKS_LINEAR_SCHEDULER,
-      workflowGatePollMs: e.HIVE_WORKFLOW_GATE_POLL_MS,
-      runnerResumeGraceMs: e.HIVE_RUNNER_RESUME_GRACE_MS,
-      runnerLiveLeaseMs: e.HIVE_RUNNER_LIVE_LEASE_MS,
-      orcaHandoffPollMs: e.HIVE_ORCA_HANDOFF_POLL_MS,
-      chatBatchMs: e.HIVE_CHAT_BATCH_MS,
-      chatReminderTickMs: e.HIVE_CHAT_REMINDER_TICK_MS,
-      chatTtlSweepMs: e.HIVE_CHAT_TTL_SWEEP_MS,
-      a2aAllowedPrivateHosts: e.HIVE_A2A_ALLOWED_PRIVATE_HOSTS,
-    },
-    moduleEnv: Object.fromEntries(MODULE_ENV_KEYS.flatMap((k) => (env[k] === undefined ? [] : [[k, env[k]]]))),
+    legacyServerRuntime: e.HIVE_LEGACY_SERVER_RUNTIME,
+    moduleEnv: moduleEnvOf(env, SECRET_ENV_KEYS),
   };
 }
 
