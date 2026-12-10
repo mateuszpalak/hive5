@@ -116,12 +116,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 934
-  },
-  "apps/server/src/modules/runners/orca-handoff.ts": {
-    "functions": {
-      "registerOrcaHandoffs": 192
-    }
+    "lines": 922
   },
   "apps/server/src/modules/workflows/dashboard.ts": {
     "functions": {
@@ -248,11 +243,6 @@
       "AddVpsDialog": 218
     }
   },
-  "apps/web/src/modules/runners/HerdrLiveView.tsx": {
-    "functions": {
-      "HerdrLiveView": 219
-    }
-  },
   "apps/web/src/modules/runners/HostRunner.tsx": {
     "functions": {
       "HostRunnerInstall": 214
@@ -282,6 +272,11 @@
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {
       "StartRunDialog": 216
+    }
+  },
+  "apps/web/src/modules/workspace-tools/HerdrLiveView.tsx": {
+    "functions": {
+      "HerdrLiveView": 219
     }
   },
   "packages/contracts/src/permission-rules.ts": {

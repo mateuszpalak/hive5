@@ -64,6 +64,8 @@ export const modulesMessages = defineMessages(
     'module.team.description': 'Sharing Claude limits and handing work off to a teammate.',
     'module.workflows.name': 'Workflows',
     'module.workflows.description': 'Multi-step processes of agents and people, with approval gates.',
+    'module.workspace-tools.name': 'Workspace tools',
+    'module.workspace-tools.description': 'herdr, Orca and Rex on your devices: their agent sessions in Hive5 and "Open in Orca" on a task. Each tool is still an experiment you switch on yourself.',
   },
   {
     title: 'Moduły',
@@ -126,6 +128,9 @@ export const modulesMessages = defineMessages(
     'module.team.description': 'Udostępnianie limitów Claude i przekazywanie pracy osobie z zespołu.',
     'module.workflows.name': 'Workflow',
     'module.workflows.description': 'Wieloetapowe procesy agentów i ludzi z bramkami zatwierdzeń.',
+    'module.workspace-tools.name': 'Narzędzia przestrzeni roboczej',
+    'module.workspace-tools.description':
+      'herdr, Orca i Rex na Twoich urządzeniach: ich sesje agentów w Hive5 i „Otwórz w Orca” przy zadaniu. Każde narzędzie nadal jest eksperymentem, który włączasz sam.',
   },
 );
 

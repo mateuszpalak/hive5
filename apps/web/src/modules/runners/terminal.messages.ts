@@ -1,0 +1,37 @@
+import { defineMessages } from '@/shell';
+
+export const terminalMessages = defineMessages(
+  'runners.terminal',
+  {
+    sendFailed: 'Characters not sent',
+    inControl: 'You are in control',
+    viewOnly: 'View only',
+    takeControl: 'Take control',
+    reconnect: 'Reconnect',
+    'terminal.takenOver': 'Another person or window took control.',
+    'terminal.slow': 'The connection could not keep up: reconnect.',
+    'terminal.exited': 'The session ended.',
+    'terminal.removed': 'The session was removed.',
+    'terminal.busy': 'Someone else controls the terminal now. You can take control.',
+    'terminal.detached': 'Disconnected ({reason}).',
+    'terminal.connecting': 'Connecting to the terminal…',
+    'terminal.preview': 'Preview',
+    'terminal.control': 'Control',
+  },
+  {
+    sendFailed: 'Nie wysłano znaków',
+    inControl: 'Sterujesz',
+    viewOnly: 'Tylko podgląd',
+    takeControl: 'Przejmij sterowanie',
+    reconnect: 'Połącz ponownie',
+    'terminal.takenOver': 'Sterowanie przejęła inna osoba lub inne okno.',
+    'terminal.slow': 'Połączenie nie nadążało: połącz ponownie.',
+    'terminal.exited': 'Sesja się zakończyła.',
+    'terminal.removed': 'Sesja została usunięta.',
+    'terminal.busy': 'Terminalem steruje teraz ktoś inny. Możesz przejąć sterowanie.',
+    'terminal.detached': 'Odłączono ({reason}).',
+    'terminal.connecting': 'Łączę z terminalem…',
+    'terminal.preview': 'Podgląd',
+    'terminal.control': 'Steruj',
+  },
+);

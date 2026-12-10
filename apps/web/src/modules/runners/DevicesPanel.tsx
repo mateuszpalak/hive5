@@ -1,15 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Laptop, Plus, Star, Trash2 } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type Device } from '@hive/contracts';
-import { formatDateParts, platform, useFeature, useSession } from '@/shell';
+import type { Device } from '@hive/contracts';
+import { formatDateParts, ModuleSlot, platform, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, Select, Spinner, StatusDot, toast } from '@/ui';
 import { detectOs, useDevices, usePreferredDevice, useRegisterDevice, useRevokeDevice, useSetMyDevice, useSetPreferredDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
 import { ApprovePairingDialog } from './ApprovePairing';
-import { HerdrToggles } from './HerdrSettings';
-import { OrcaToggle } from './OrcaSettings';
-import { RexToggles } from './RexSettings';
 import { DeviceSandboxSummary } from './SandboxSettings';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { DeviceLoginRow, useDeviceProviderLogins } from './ProviderLogin';
@@ -24,9 +21,6 @@ const ago = (iso: string | null) => (iso ? formatDateParts(iso, { dateStyle: 'sh
 export function DevicesPanel() {
   const { user } = useSession();
   const devices = useDevices();
-  const herdr = useFeature(PREVIEW_FEATURE_IDS.herdr);
-  const orca = useFeature(PREVIEW_FEATURE_IDS.orca);
-  const rex = useFeature(PREVIEW_FEATURE_IDS.rex);
   const [registering, setRegistering] = useState(false);
   const [revoking, setRevoking] = useState<Device | null>(null);
   const [pairCode, setPairCode] = useState<string | null>(() => pairCodeFromUrl(window.location.search));
@@ -105,9 +99,7 @@ export function DevicesPanel() {
                     </p>
                     <DeviceSandboxSummary device={d} mine={mine} />
                     {mine && !here && <DeviceLoginRow device={d} login={providerLogins.data?.find((l) => l.deviceId === d.id)} />}
-                    {mine && herdr && <HerdrToggles device={d} here={here} />}
-                    {mine && orca && <OrcaToggle device={d} />}
-                    {mine && rex && <RexToggles device={d} />}
+                    {mine && <ModuleSlot name="devices.device.tools" props={{ device: d, here }} />}
                   </div>
                   {mine && (
                     <Button

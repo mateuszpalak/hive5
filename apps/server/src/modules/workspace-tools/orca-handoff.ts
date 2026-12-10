@@ -9,7 +9,6 @@ import {
   orcaHandoffPrompt,
   orcaHandoffStateSchema,
   taskKeyPrefix,
-  type ExternalWorkspaceSource,
   type Id,
   type IsoDate,
   type OrcaHandoff,
@@ -18,13 +17,13 @@ import {
   type OrcaHandoffsResponse,
   type OrcaHandoffState,
   type OrcaHandoffStatus,
+  type StoredDevice,
   type Task,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { badRequest, forbidden, notFound, sm, type Queryable } from '../../sdk.ts';
-import type { RunnersContext } from './settings.ts';
-import type { RunnerHub } from './hub.ts';
-import type { DeviceRecord, DevicesRepo } from './repo.ts';
+import { BASE } from './routes.ts';
+import type { WorkspaceRuntime } from './runtime.ts';
 
 const POLL_MS = 30_000;
 const EXPIRE_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
@@ -126,17 +125,10 @@ function view(row: HandoffRow, deviceName: string | null): OrcaHandoff {
   };
 }
 
-export interface OrcaHandoffDeps {
-  hub: RunnerHub;
-  devices: DevicesRepo;
-  workspaceOn(source: ExternalWorkspaceSource, orgId: Id, userId: Id): Promise<boolean>;
-  loadDevice(orgId: Id, id: Id): Promise<DeviceRecord>;
-}
-
-export function registerOrcaHandoffs(ctx: RunnersContext, deps: OrcaHandoffDeps): void {
-  const { hub, devices, workspaceOn, loadDevice } = deps;
+export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
+  const { ctx, devices, workspaceOn, loadDevice, member } = rt;
+  const app = ctx.rootApp;
   const repo = new HandoffsRepo(ctx.db);
-  const member = { preHandler: ctx.auth.requireOrgRole('member') };
 
   async function person(req: FastifyRequest): Promise<{ userId: Id; orgId: Id }> {
     const user = ctx.auth.user(req);
@@ -153,38 +145,29 @@ export function registerOrcaHandoffs(ctx: RunnersContext, deps: OrcaHandoffDeps)
     return task;
   }
 
-  async function ownDevice(orgId: Id, userId: Id, deviceId: Id): Promise<DeviceRecord> {
+  async function ownDevice(orgId: Id, userId: Id, deviceId: Id): Promise<StoredDevice> {
     const d = await loadDevice(orgId, deviceId);
     if (d.ownerId !== userId) throw forbidden(sm('orcaHandoffOnlyOwnDevice'));
-    if (!hub.isOnline(d.id)) throw badRequest(sm('deviceOfflineStartHive5App'));
-    if (!hub.supportsOrcaHandoff(d.id)) throw badRequest(sm('orcaHandoffNotSupported'));
+    if (!devices.isOnline(d.id)) throw badRequest(sm('deviceOfflineStartHive5App'));
+    if (!devices.supportsOrcaHandoff(d.id)) throw badRequest(sm('orcaHandoffNotSupported'));
     return d;
   }
 
-  async function taskKey(task: Task): Promise<string> {
-    const project = await ctx.identity.getProject(task.projectId);
-    return `${taskKeyPrefix(project?.slug ?? 'task')}-${task.number}`;
-  }
+  const taskKey = (task: Task) => taskKeyOf(rt, task);
 
-  async function deviceNames(ids: Id[]): Promise<Map<Id, string>> {
-    const out = new Map<Id, string>();
-    for (const id of new Set(ids)) {
-      const d = await devices.get(id);
-      if (d) out.set(id, d.name);
-    }
-    return out;
-  }
-
-  ctx.app.get('/orca/handoffs', member, async (req): Promise<OrcaHandoffsResponse> => {
+  app.get(`${BASE}/orca/handoffs`, member, async (req): Promise<OrcaHandoffsResponse> => {
     const user = ctx.auth.user(req);
     const org = ctx.auth.org(req);
     const { taskId } = z.object({ taskId: z.string().uuid() }).parse(req.query);
     if (!(await workspaceOn('orca', org.id, user.id))) return { enabled: false, handoffs: [], devices: [], draft: null };
     const task = await taskOf(taskId, user.id, org.id);
     const rows = await repo.ofTask(task.id);
-    const names = await deviceNames(rows.map((r) => r.deviceId));
-    const own = (await devices.ownIn(org.id, user.id)).filter((d) => d.ownerId === user.id);
-    const deviceList: OrcaHandoffDevice[] = own.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), supported: hub.supportsOrcaHandoff(d.id) }));
+    const names = await deviceNames(
+      rt,
+      rows.map((r) => r.deviceId),
+    );
+    const own = (await devices.ownDevices(org.id, user.id)).filter((d) => d.ownerId === user.id);
+    const deviceList: OrcaHandoffDevice[] = own.map((d) => ({ id: d.id, name: d.name, online: devices.isOnline(d.id), supported: devices.supportsOrcaHandoff(d.id) }));
     const key = await taskKey(task);
     const repoRow = task.repoId ? await ctx.identity.getProjectRepo(task.repoId) : null;
     return {
@@ -195,18 +178,18 @@ export function registerOrcaHandoffs(ctx: RunnersContext, deps: OrcaHandoffDeps)
     };
   });
 
-  ctx.app.get('/orca/devices/:id/options', { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<OrcaHandoffOptions> => {
+  app.get(`${BASE}/orca/devices/:id/options`, { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<OrcaHandoffOptions> => {
     const { userId, orgId } = await person(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const d = await ownDevice(orgId, userId, id);
     try {
-      return orcaHandoffOptionsSchema.parse(await hub.orcaHandoff(d.id, { op: 'options' }, OPTIONS_TIMEOUT_MS));
+      return orcaHandoffOptionsSchema.parse(await devices.orcaHandoff(d.id, { op: 'options' }, OPTIONS_TIMEOUT_MS));
     } catch (err) {
       throw badRequest(sm('orcaHandoffFailed', { error: errorText(err) }));
     }
   });
 
-  ctx.app.post('/orca/handoffs', { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<{ handoff: OrcaHandoff }> => {
+  app.post(`${BASE}/orca/handoffs`, { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<{ handoff: OrcaHandoff }> => {
     const { userId, orgId } = await person(req);
     const body = createOrcaHandoffBodySchema.parse(req.body);
     const task = await taskOf(body.taskId, userId, orgId);
@@ -216,7 +199,7 @@ export function registerOrcaHandoffs(ctx: RunnersContext, deps: OrcaHandoffDeps)
     let created;
     try {
       created = orcaHandoffCreatedSchema.parse(
-        await hub.orcaHandoff(
+        await devices.orcaHandoff(
           d.id,
           { op: 'create', repoId: body.repoId, name: `${key} ${task.title}`.slice(0, 120), agent: body.agent, prompt: body.prompt, ...(linearIssue ? { linearIssue } : {}) },
           CREATE_TIMEOUT_MS,
@@ -251,7 +234,7 @@ export function registerOrcaHandoffs(ctx: RunnersContext, deps: OrcaHandoffDeps)
     return { handoff: view(row, d.name) };
   });
 
-  ctx.app.delete('/orca/handoffs/:id', member, async (req) => {
+  app.delete(`${BASE}/orca/handoffs/:id`, member, async (req) => {
     const user = ctx.auth.user(req);
     const org = ctx.auth.org(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
@@ -263,6 +246,26 @@ export function registerOrcaHandoffs(ctx: RunnersContext, deps: OrcaHandoffDeps)
     }
     return { handoff: view((await repo.get(id))!, null) };
   });
+
+  pollOrcaHandoffs(rt, repo);
+}
+
+async function taskKeyOf({ ctx }: WorkspaceRuntime, task: Task): Promise<string> {
+  const project = await ctx.identity.getProject(task.projectId);
+  return `${taskKeyPrefix(project?.slug ?? 'task')}-${task.number}`;
+}
+
+async function deviceNames({ devices }: WorkspaceRuntime, ids: Id[]): Promise<Map<Id, string>> {
+  const out = new Map<Id, string>();
+  for (const id of new Set(ids)) {
+    const d = await devices.device(id);
+    if (d) out.set(id, d.name);
+  }
+  return out;
+}
+
+function pollOrcaHandoffs(rt: WorkspaceRuntime, repo: HandoffsRepo): void {
+  const { ctx, devices, workspaceOn } = rt;
 
   async function deliver(row: HandoffRow, state: OrcaHandoffState): Promise<void> {
     if (!(await repo.close(row.id, 'returned'))) return;
@@ -314,10 +317,12 @@ export function registerOrcaHandoffs(ctx: RunnersContext, deps: OrcaHandoffDeps)
           }
           continue;
         }
-        if (!hub.isOnline(row.deviceId) || !hub.supportsOrcaHandoff(row.deviceId) || !(await workspaceOn('orca', row.orgId, row.userId))) continue;
+        if (!devices.isOnline(row.deviceId) || !devices.supportsOrcaHandoff(row.deviceId) || !(await workspaceOn('orca', row.orgId, row.userId))) continue;
         let state: OrcaHandoffState;
         try {
-          state = orcaHandoffStateSchema.parse(await hub.orcaHandoff(row.deviceId, { op: 'status', worktreeId: row.worktreeId, ...(row.paneKey ? { paneKey: row.paneKey } : {}) }, STATUS_TIMEOUT_MS));
+          state = orcaHandoffStateSchema.parse(
+            await devices.orcaHandoff(row.deviceId, { op: 'status', worktreeId: row.worktreeId, ...(row.paneKey ? { paneKey: row.paneKey } : {}) }, STATUS_TIMEOUT_MS),
+          );
         } catch (err) {
           ctx.log.debug({ err, handoffId: row.id }, 'orca handoff: status check failed');
           await repo.checked(row.id, null);

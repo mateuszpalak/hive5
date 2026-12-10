@@ -80,7 +80,7 @@ class FakeDevice {
 const HANDOFF_DEVICE = ['seq', 'resume', 'approvals', 'local_sessions', 'orca_handoff'];
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['runners', 'tasks'], env: { HIVE_ORCA_HANDOFF_POLL_MS: '100' } });
+  t = await createTestApp({ modules: ['runners', 'tasks', 'workspace-tools'], env: { HIVE_ORCA_HANDOFF_POLL_MS: '100' } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;

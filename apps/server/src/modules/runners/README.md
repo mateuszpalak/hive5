@@ -2,10 +2,11 @@
 
 Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §10). Migrations 800–849.
 
-- **Code layout** (PLQ-662): `index.ts` only wires the module. `runtime.ts` builds the hub, the live
-  views and the shared device helpers, `service.ts` is the `RunnersService`, and the HTTP routes live
-  in `routes/` by domain (`devices`, `live`, `claude-sessions`, `provider-login`, `pairing`,
-  `pairing-tokens` with `/install-command`, `host-runner`, `socket` for `/ws/runner`). `RunnerHub`
+- **Code layout** (PLQ-662): `index.ts` only wires the module. `runtime.ts` builds the hub and the
+  shared device helpers, `service.ts` is the `RunnersService`, `workspace-port.ts` the
+  `deviceWorkspace` service, and the HTTP routes live in `routes/` by domain (`devices`,
+  `claude-sessions`, `provider-login`, `pairing`, `pairing-tokens` with `/install-command`,
+  `host-runner`, `socket` for `/ws/runner`). `RunnerHub`
   dispatches runner messages through a handler table keyed by message type.
 - **Devices**: `POST/GET/PATCH/DELETE /api/runners/devices`. Tokens `hive_dev_…` (HMAC stored).
   Online status = live `/ws/runner` connection (`runner.device.changed`). `GET /devices` lists the
@@ -83,26 +84,15 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   transcript line) on a device without `egress_mcp` (HIVE5-CORE §10.1).
 - Tests: `test/runners-v2.test.ts` (pairing, v2 protocol), `test/runners-restart.test.ts` (adoption
   after a restart); v1 flow in `agents/test/runners.test.ts`.
-- **herdr** (docs/HIVE5-CORE.md §17, migration 803, `test/runners-herdr.test.ts`): per-device opt-in
-  `herdr {export, import}` (`PATCH /devices/:id`), pushed as `device.settings` after every hello;
-  runners with feature `local_sessions` report herdr's agent panes (`local.sessions`, kept in memory,
-  `runner.local_sessions.changed` to the owner) → `GET /local-sessions`; `GET /local-sessions/:id/screen`
-  asks the device (`local.read` → `local.read.result`). Owner only.
-- **herdr live** (PLQ-470, D38, §17.8, `live.ts`, `test/runners-herdr-live.test.ts`): runners with
-  `local_sessions_live` relay a live view and the owner's typing: `POST /local-sessions/:id/live`
-  (`local.attach` → `local.attach.result`), `…/live/:attachId/input|resize|keepalive`,
-  `DELETE …/live/:attachId`. Bytes reach only the owner (`runner.local_live.*` events); a view ends
-  without a keep-alive for 60 s, when the device disconnects or the import is switched off. Control
-  sessions are audited (`runner.herdr.control_started|control_ended`, counts only).
-- **external workspaces** (PLQ-543, D54, §17.9, migration 811): the switches are stored per tool in
-  `runner_devices.integrations` (jsonb `{herdr: {export, import}}`, a missing tool = off) and sent
-  as `Device.integrations` (and `Device.herdr`), `PATCH /devices/:id {integrations}` (the older
-  `{herdr}` still works; `integrations` wins), `device.settings {integrations, herdr}`. Each tool has
-  its own experimental feature (`EXTERNAL_WORKSPACE_FEATURES`). Since PLQ-544 the in-memory
-  snapshot is keyed by device **and tool** (`RunnerHub.localSessions(deviceId, source)`; a
-  `local.sessions` replaces only its own tool's snapshot, sessions of another tool in it are
-  dropped, a disconnect clears every tool) and the routes take `source` (`?source=herdr|orca|rex`, no
-  `source` = herdr for older clients); `runner.local_sessions.changed {deviceId, source}`.
+- **External workspace tools** (herdr, Orca, Rex; D54, D98): the routes, live views, the Orca
+  handoff and the device settings push live in the optional module `workspace-tools`
+  (`apps/server/src/modules/workspace-tools`). Runners keeps the transport: the hub handles the
+  `local.*`, `device.settings` and `orca.handoff` messages, `runner_devices.integrations` stores the
+  per-tool switches (`PATCH /devices/:id {integrations | herdr}`, checked through the
+  `workspaceGate` port; without the module the switches are refused), and the `deviceWorkspace`
+  service (`workspace-port.ts`) gives the module the devices and the hub. After a hello and after a
+  switch changes, runners signals the module (`watch`), which sends the effective settings;
+  without the module a device gets every tool off after its hello.
 - **judge jobs** (PLQ-571, D60 f2, HIVE5-CORE.md §10.7, `agents/test/quick-judge-device.test.ts`):
   feature `judge`; `RunnersService.judge` sends `judge.start` (one tool-less model turn) to an online
   device the payer **owns** (never a shared one; "my device" ones first, the next one on `busy` or a
@@ -133,43 +123,3 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   by `deviceRunner().start`). The runner's hello reports `sandbox {kind, reason}` (in memory,
   `Device.sandboxStatus`, null offline); `run.accepted {sandbox}` goes to the run's sink
   (`isolation`), which stores it in `agent_runs.sandbox`. Capability `device-sandbox`.
-- **Orca** (PLQ-544, PLQ-545, D54, §17.9, `test/runners-orca.test.ts`): behind the preview
-  feature `orca` (off by default) and the server capabilities `orca-import`, `orca-export`,
-  `orca-live`; `PATCH /devices/:id {integrations: {orca: {export, import}}}` stores both switches
-  (PLQ-545; before it the export was stored as off). Runners with `local_sessions_orca` report
-  Orca's agents (`local.sessions {source: "orca", version}`); `GET /local-sessions?source=orca`
-  lists them (with `version`, `live`, and `outdated: true` for an online device whose hive5-core
-  does not know Orca), `GET /local-sessions/:id/screen?source=orca` reads the terminal's screen
-  through the device. Owner only. Live view (PLQ-545): runners with `local_sessions_orca_live` get
-  `POST /local-sessions/:id/live` for an `orca:` session (always `keepSize`: Orca keeps the
-  terminal's size; `flavor: legacy` = polled screen) with the same lease, per-user view limit,
-  input limits and owner-only bytes as herdr (`live.ts` keeps the tool per view); the audit is
-  `runner.orca.control_started|ended` (counts, never the text); switching a tool's import off ends
-  only that tool's views. An older device answers `orcaLiveNotSupported` (the page keeps the
-  preview).
-- **Orca handoff** (PLQ-546, D54, §17.9, `orca-handoff.ts`, migration 815,
-  `test/runners-orca-handoff.test.ts`): "Open in Orca" on a task. `GET /orca/handoffs?taskId=`
-  (the task's handoffs, the caller's own devices with `supported`, the dialog's draft: prompt, the
-  task's Linear key, its GitHub repository), `GET /orca/devices/:id/options` (Orca's repositories
-  and agents on the device), `POST /orca/handoffs {taskId, deviceId, repoId, repoName, agent,
-  prompt, linkLinear, outsideBilling: true}` (10/min), `DELETE /orca/handoffs/:id` (dismiss). Only
-  a person (an API token gets `orcaHandoffOnlyPerson`), only the device's owner, only with the
-  `orca` feature, only a device with `orca_handoff`; capability `orca-handoff`. Only the task's own
-  Linear issue is ever linked. Audit `runner.orca.handoff|handoff_failed|handoff_returned|
-  handoff_dismissed|handoff_expired` (never the prompt). A timer (`HIVE_ORCA_HANDOFF_POLL_MS`, 30 s)
-  asks the device about open handoffs; `done` becomes one untrusted system comment on the task
-  through `ctx.services.tasks.addComment` (claimed with a conditional update, reopened if the
-  comment fails), the task is never moved; open handoffs expire after 14 days.
-- **Rex** (PLQ-547, D54, §17.10, `test/runners-rex.test.ts`): an experiment, both directions.
-  Behind the preview feature `rex` (off by default) and the server capability `rex`; `PATCH
-  /devices/:id {integrations: {rex}}` stores export and import. Runners with `local_sessions_rex`
-  report Rex's agents (`?source=rex`, `outdated: true` without the feature); the preview reads the
-  block through the device, and `POST /local-sessions/:id/live` with a `rex:` session opens a live
-  view (needs `local_sessions_live` too), checked against the `rex` feature and import, audited as
-  `runner.rex.control_started` / `control_ended`. Switching one tool's import off ends only that
-  tool's views (`LiveViews.closeDevice(deviceId, reason, source)`).
-- **herdr is experimental** (PLQ-494, D46, `test/runners-herdr-experimental.test.ts`): everything
-  above needs the preview feature `herdr` (off by default) for the device owner. Off: the device gets
-  `device.settings` all off (after a hello, and on `user.settings.changed` / `features.changed`, only
-  when the effective value changed), `PATCH` with `herdr` and the herdr routes answer
-  `herdrIntegrationOff`, `GET /local-sessions` is empty. The stored switches are kept.

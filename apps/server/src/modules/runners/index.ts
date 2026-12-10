@@ -1,10 +1,8 @@
 import type { ModuleManifestInput } from '../../sdk.ts';
-import { registerOrcaHandoffs } from './orca-handoff.ts';
 import { tokenBox } from './pairing.ts';
 import { registerClaudeSessionRoutes } from './routes/claude-sessions.ts';
 import { registerDeviceRoutes } from './routes/devices.ts';
 import { registerHostRunner } from './routes/host-runner.ts';
-import { registerLocalSessionRoutes } from './routes/live.ts';
 import { registerPairingRoutes } from './routes/pairing.ts';
 import { registerInstallCommandRoute, registerPairingTokenRoutes } from './routes/pairing-tokens.ts';
 import { registerProviderLoginRoutes } from './routes/provider-login.ts';
@@ -12,6 +10,7 @@ import { registerRunnerSocket } from './routes/socket.ts';
 import { createRunnersRuntime } from './runtime.ts';
 import { createRunnersService } from './service.ts';
 import { runnersSettings, type RunnersContext } from './settings.ts';
+import { createDeviceWorkspace } from './workspace-port.ts';
 
 export const manifest = { id: 'runners', optional: false, requires: [], settings: runnersSettings } satisfies ModuleManifestInput;
 
@@ -19,6 +18,7 @@ export async function register(ctx: RunnersContext): Promise<void> {
   const rt = createRunnersRuntime(ctx);
   const service = createRunnersService(rt);
   ctx.services.provide('runners', service);
+  ctx.services.provide('deviceWorkspace', createDeviceWorkspace(rt));
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register({
       id: 'runners',
@@ -29,9 +29,7 @@ export async function register(ctx: RunnersContext): Promise<void> {
     });
   });
 
-  registerOrcaHandoffs(ctx, { hub: rt.hub, devices: rt.repo, workspaceOn: rt.workspaceOn, loadDevice: rt.loadDevice });
   registerDeviceRoutes(rt);
-  registerLocalSessionRoutes(rt);
   registerClaudeSessionRoutes(rt);
   registerProviderLoginRoutes(rt);
 
@@ -43,7 +41,6 @@ export async function register(ctx: RunnersContext): Promise<void> {
   registerRunnerSocket(rt);
 
   ctx.onClose(async () => {
-    rt.live.dispose();
     rt.hub.close();
   });
 }

@@ -1271,6 +1271,7 @@ follows in code and product), **links**.
   each with a fake in tests; Rex is closed-source beta, so CI tests it only against a fake. T3 Code
   is not an external workspace.
 - **Links:** PLQ-538, PLQ-543, D5, D9, D12, D13, D38, D46, `docs/HIVE5-CORE.md` §17.9.
+- Extended by D98 (the tools live in the optional module `workspace-tools`).
 
 <a id="d55"></a>
 ## D55 (2026-12-02) Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin
@@ -3021,5 +3022,9 @@ follows in code and product), **links**.
     (`runner_tailscale_integrations`, migration 807; `runner_orca_handoffs`, migration 815): no
     data migration, no new migration range.
 - **Consequences:** two PRs: `tailscale` first, then `workspace-tools`. The web gets a `tailscale`
-  module with the Integrations → Tailscale panel.
+  module with the Integrations → Tailscale panel and a `workspace-tools` module with the tool pages,
+  the task panel, the notices and the per-device switches (slot `devices.device.tools`). Runners
+  provides the `deviceWorkspace` service (devices and the hub) and the module gives runners the
+  `workspaceGate` port (D95); without the module a device gets every tool off after its hello.
+  `HIVE_RUNNER_LIVE_LEASE_MS` and `HIVE_ORCA_HANDOFF_POLL_MS` keep their names and move with it.
 - **Links:** PLQ-643, PLQ-637, D12, D46, D51, D54, D60, D86, D95, D97.
