@@ -259,7 +259,7 @@ export const agentResponseSchema = conforms<AgentResponse>()(z.looseObject({ age
 
 export const RUN_STATUSES = exhaustive<RunStatus>()(['queued', 'running', 'blocked', 'waiting_for_runner', 'succeeded', 'failed', 'cancelled']);
 
-const payerSchema = conforms<RunPayer>()(
+export const runPayerSchema = conforms<RunPayer>()(
   z.looseObject({ userId: idSchema, name: z.string().max(500).nullable(), rule: z.enum(exhaustive<RunPayerRule>()(['caller', 'handoff', 'workflow', 'automation_owner'])) }),
 );
 
@@ -279,7 +279,7 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     startedAt: isoDateSchema,
     finishedAt: nullableDate,
     provenance: droppable(unvalidatedObject<RunProvenance>().nullable()),
-    payer: droppable(payerSchema),
+    payer: droppable(runPayerSchema),
     provider: z.string().max(200),
     model: z.string().max(200).nullable(),
     runner: z.string().max(200),
