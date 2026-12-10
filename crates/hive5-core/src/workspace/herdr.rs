@@ -10,9 +10,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
-use super::{ExternalWorkspace, IntegrationSettings, Probe};
+use super::adapter;
+use super::{CheckError, ExternalWorkspace, IntegrationSettings, Probe};
 use crate::types::CoreSession;
 
+pub use super::adapter::AttachCommand;
 pub use super::{ExportCandidate, ImportSnapshot, LocalSession};
 
 pub const ID: &str = "herdr";
@@ -485,26 +487,6 @@ pub fn candidates(sessions: &[CoreSession]) -> Vec<ExportCandidate> {
     super::candidates(sessions, LABEL_NO_EXPORT)
 }
 
-#[derive(Debug, Clone)]
-pub struct AttachCommand {
-    pub exe: PathBuf,
-    pub socket: PathBuf,
-    pub state_dir: PathBuf,
-}
-
-impl AttachCommand {
-    pub fn argv(&self, session_id: &str) -> Vec<String> {
-        vec![self.exe.to_string_lossy().into_owned(), "attach".into(), session_id.to_string(), "--control".into()]
-    }
-
-    fn env(&self) -> Value {
-        json!({
-            "HIVE5_CORE_SOCKET": self.socket.to_string_lossy(),
-            "HIVE5_CORE_STATE_DIR": self.state_dir.to_string_lossy(),
-        })
-    }
-}
-
 #[derive(Debug, Default)]
 pub struct Exporter {
     exported: HashSet<String>,
@@ -517,8 +499,7 @@ impl Exporter {
     }
 
     pub async fn sync<A: HerdrApi>(&mut self, flavor: Flavor, api: &A, sessions: &[ExportCandidate], cmd: &AttachCommand) -> Result<usize, String> {
-        let alive: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
-        self.exported.retain(|id| alive.contains(id.as_str()));
+        let alive = adapter::retain_alive(&mut self.exported, sessions);
         if sessions.iter().all(|s| self.exported.contains(&s.id)) {
             return Ok(0);
         }
@@ -844,8 +825,7 @@ fn truncate_bytes(s: &str, max: usize) -> String {
 }
 
 fn sanitize_message(m: &str) -> String {
-    let flat: String = m.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    crate::util::truncate_chars(flat.trim(), 200)
+    adapter::clean(m, 200)
 }
 
 fn on_path(cmd: &str) -> bool {
@@ -1000,12 +980,11 @@ pub enum ResolveError {
 impl ResolveError {
     pub fn message(self) -> String {
         match self {
-            Self::ImportOff => "Showing herdr sessions is turned off on this device",
-            Self::BadId => "Invalid herdr session id",
-            Self::Gone => "No such herdr session (it may have ended)",
-            Self::NotRunning => "The herdr session is not running",
+            Self::ImportOff => adapter::check_message(ID, CheckError::ImportOff),
+            Self::BadId => adapter::check_message(ID, CheckError::BadId),
+            Self::Gone => adapter::check_message(ID, CheckError::Gone),
+            Self::NotRunning => "The herdr session is not running".into(),
         }
-        .into()
     }
 }
 
@@ -1122,8 +1101,7 @@ impl ExternalWorkspace for HerdrWorkspace {
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
     let mut stop = d.shutdown_signal();
     let mut wake = d.herdr.wake.subscribe();
-    let cmd = AttachCommand { exe: d.self_exe.clone(), socket: d.paths.socket.clone(), state_dir: d.paths.state.clone() };
-    let mut herdr = HerdrWorkspace::new(HerdrEnv::from_process(), Some(cmd));
+    let mut herdr = HerdrWorkspace::new(HerdrEnv::from_process(), Some(AttachCommand::of(&d)));
     loop {
         let settings = d.herdr.settings();
         if settings.any() {
@@ -1133,10 +1111,8 @@ pub async fn run(d: Arc<crate::daemon::Daemon>) {
             }
             d.herdr.record(herdr.pass_report(out.error));
         }
-        tokio::select! {
-            _ = tokio::time::sleep(TICK) => {}
-            _ = wake.changed() => {}
-            _ = stop.changed() => if *stop.borrow() { break },
+        if !adapter::wait_next(TICK, &mut wake, &mut stop).await {
+            break;
         }
     }
 }
