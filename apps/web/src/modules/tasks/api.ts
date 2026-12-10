@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { Actor, Id, Task, TaskLink, TaskPriority } from '@hive/contracts';
-import { api, ApiError, useSession, useWsEvent } from '@/shell';
+import { api, ApiError, useModuleEnabled, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
 import { inView, moveTaskLocally, upsertTask } from './logic';
 import type { AssigneesResponse, BoardResponse, BoardView, LinearStatus, TaskBoard, TaskColumn, TaskComment, TaskDetailResponse, WorkflowOption } from './types';
@@ -94,13 +94,18 @@ export function useWorkflowOptions(projectId: Id | null, enabled = true) {
   });
 }
 
+export const LINEAR_MODULE = 'integrations-linear';
+
 export function useLinearStatus() {
   const { org } = useSession();
-  return useQuery({
+  const on = useModuleEnabled(LINEAR_MODULE);
+  const query = useQuery({
     queryKey: tasksKeys.linear(org.id),
     queryFn: async () => (await api.get<{ status: LinearStatus }>('/api/tasks/linear/status')).status,
     staleTime: 60_000,
+    enabled: on,
   });
+  return on ? query : { ...query, data: undefined };
 }
 
 function patchBoard(qc: QueryClient, projectId: Id, fn: (tasks: Task[], view: BoardResponse) => Task[]): void {

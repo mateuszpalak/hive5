@@ -6,6 +6,7 @@ export const DEFAULT_TASK_COLUMNS = ['backlog', 'todo', 'in_progress', 'in_revie
 export type TaskStatus = (typeof DEFAULT_TASK_COLUMNS)[number] | (string & {});
 export type TaskPriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
 export type TaskSourceKind = 'hive' | 'linear' | 'sentry' | 'github';
+export type TaskUpdateOrigin = 'hive' | 'internal' | Exclude<TaskSourceKind, 'hive'>;
 
 export interface TaskConversationContext {
   channelId: Id;

@@ -2585,6 +2585,7 @@ follows in code and product), **links**.
   webhooks) check the switch in their module's own PR.
 - **Links:** PLQ-624, PLQ-636, PLQ-637, D4, D24, D46, D51, D54, D60, D74, D76.
 - Extended by D94 (module settings in the manifest).
+- Extended by D97 (Linear, GitHub and Sentry as optional integration modules).
 
 <a id="d87"></a>
 ## D87 (2026-12-10) One composer everywhere; no row above the field
@@ -2880,3 +2881,34 @@ follows in code and product), **links**.
   `envPositiveMs`, `envMsAtLeast`, `envCsv`, `envString`) come from `sdk.ts`.
 - **Links:** PLQ-643, D4, D86, D92.
 
+
+<a id="d97"></a>
+## D97 (2026-12-10) Linear, GitHub and Sentry are optional integration modules
+
+- **Context:** PLQ-643 (code quality audit, plan row 3.3; the owner chose "according to the
+  recommendation", here k1 and f1). The Linear sync lived in `tasks`, the GitHub and Sentry project
+  mapping, CI checks and GitHub access in `automations`, and lookups by GitHub repository and
+  Sentry project in the core (`identity.findReposByGithub`, `findReposBySentry`). A new integration
+  touched the core, the contracts, a host module and the plugin.
+- **Decision:**
+  - Each integration is its own server module: `integrations-linear`, `integrations-github`,
+    `integrations-sentry`. They are **optional** (D86) and switched per org in Settings → Modules.
+    The default is **on** for every org (no `org_modules` row = on), so existing orgs keep what
+    they had. While one is off in an org, its routes and webhook answer 404 `module_off`, its
+    listeners, schedulers and ports skip the org; nothing is deleted.
+  - The host modules know them only through **bus events and narrow ports** in
+    `packages/contracts`: tasks gives `taskSync` (find by source, tombstones, create and update
+    with an `origin`, activity) and `task.updated` carries `origin`; automations gives the app
+    settings and accepts a per-app project mapping (settings with the derived mapping, an event
+    payload with its project and repository, a check of a settings patch); consumers of GitHub
+    access and CI checks call the `integrations-github` service.
+  - **Data stays where it is (f1):** `project_repos.github_repo`, `project_repos.sentry_project`,
+    `projects.settings` keys and `task_boards.linear_team` keep their columns and the core keeps
+    storing them with the repository row (the project API does not change). Lookups by those
+    columns belong to the integration modules. No data migration; the modules have no migrations,
+    so no migration range is allocated.
+  - Public paths and responses stay the same (`/api/tasks/linear/*`, `/api/plugins/<app>/webhook`,
+    the CI and access results); environment variable names stay the same.
+- **Consequences:** one PR per integration (Linear first). A new integration is a new module that
+  uses the ports, without core or host changes.
+- **Links:** PLQ-643, D4, D36, D86, D94.
