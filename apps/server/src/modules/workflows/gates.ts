@@ -3,6 +3,7 @@ import { makeProvenance, roleAtLeast, runProvenanceSchema } from '@hive/contract
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { cleanRuleSet, evaluateGate, gateDeciders, mergeRuleLevels, workflowRulesFromConfig, type GateAuthor, type GateCard, type GateEvalInput, type GateRuleLevels } from './gate-rules.ts';
 import * as store from './store.ts';
+import { contextAssignee } from './stored-json.ts';
 import type { CiTarget, RunRow, WorkflowApproval } from './types.ts';
 
 export function runProvenance(input: Pick<StartWorkflowRunInput, 'startedBy' | 'provenance'>, actingUserId: Id | null): RunProvenance {
@@ -75,8 +76,7 @@ export async function gateAuthors(ctx: ModuleContext, run: RunRow): Promise<Gate
     assignee = task?.assignee ?? null;
   }
   if (!assignee) {
-    const a = (run.context['task'] as JsonObject | undefined)?.['assignee'] as Actor | null | undefined;
-    if (a && (a.kind === 'user' || a.kind === 'agent') && typeof a.id === 'string') assignee = a;
+    assignee = contextAssignee(run.context, ctx.log, run.id);
   }
   if (assignee?.kind === 'user') add({ userId: assignee.id, reason: 'assignee' });
   else if (assignee?.kind === 'agent') {

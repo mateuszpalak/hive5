@@ -72,7 +72,7 @@ describe('marketplace rules for a project (PLQ-634)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj TypeScript do projektu' }));
     await waitFor(() => expect(h.save).toHaveBeenCalledOnce());
-    expect(h.get).toHaveBeenCalledWith('/api/marketplace/items/guideline/typescript');
+    expect(h.get).toHaveBeenCalledWith('/api/marketplace/items/guideline/typescript', expect.anything());
     expect(h.save.mock.calls[0]![0]).toMatchObject({ scope: { kind: 'project', projectId: 'p1' }, type: 'guideline', body: 'Body' });
   });
 });

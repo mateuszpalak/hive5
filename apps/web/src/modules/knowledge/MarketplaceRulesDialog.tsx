@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ScrollText } from 'lucide-react';
-import type { CatalogItemDetail } from '@hive/contracts';
+import { catalogItemDetailResponseSchema } from '@hive/contracts';
 import { api, catalogKeys, queryClient, useCatalogItems, useSession } from '@/shell';
 import { Badge, Button, Dialog, ListEmpty, ListGroup, ListRow, SearchField, Spinner, toast } from '@/ui';
 import { useSaveDoc } from './api';
@@ -35,7 +35,7 @@ export function MarketplaceRulesDialog({
     try {
       const item = await queryClient.fetchQuery({
         queryKey: catalogKeys.item(org.id, 'guideline', slug),
-        queryFn: () => api.get<{ item: CatalogItemDetail }>(`/api/marketplace/items/guideline/${encodeURIComponent(slug)}`).then((r) => r.item),
+        queryFn: () => api.get(`/api/marketplace/items/guideline/${encodeURIComponent(slug)}`, catalogItemDetailResponseSchema).then((r) => r.item),
       });
       const doc = await save.mutateAsync(projectRuleFromCatalog(item, projectId));
       toast.success(tr('ruleAddedToProject', { title: doc.title, name: projectName }));

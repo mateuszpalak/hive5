@@ -132,11 +132,6 @@
       "count": 3
     }
   },
-  "apps/web/src/modules/automations/api.ts": {
-    "hive/api-response-schema": {
-      "count": 16
-    }
-  },
   "apps/web/src/modules/canvas/api.ts": {
     "hive/api-response-schema": {
       "count": 8
@@ -195,21 +190,6 @@
   "apps/web/src/modules/files/api.ts": {
     "hive/api-response-schema": {
       "count": 3
-    }
-  },
-  "apps/web/src/modules/knowledge/api.ts": {
-    "hive/api-response-schema": {
-      "count": 26
-    }
-  },
-  "apps/web/src/modules/knowledge/MarketplaceRulesDialog.tsx": {
-    "hive/api-response-schema": {
-      "count": 1
-    }
-  },
-  "apps/web/src/modules/knowledge/palette.ts": {
-    "hive/api-response-schema": {
-      "count": 1
     }
   },
   "apps/web/src/modules/marketplace/api.ts": {

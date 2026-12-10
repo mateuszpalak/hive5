@@ -738,3 +738,14 @@ a decision, add or move the path here.
 - `apps/server/test/`: `project-delete.test.ts`
 - `apps/web/src/app/`: `ProjectLifecycle.tsx`, `Sidebar.tsx`, `session.tsx`
 - `packages/contracts/src/`: `api-errors.ts`, `events.ts`, `server-contract.ts`
+
+## D96: Stored JSON is decoded by a schema; a bad row falls back safely and is logged without content
+
+- `apps/server/src/core/`: `json-column.ts`
+- `apps/server/test/`: `json-column.test.ts`
+- `packages/contracts/src/`: `stored-runs.ts`
+- `apps/server/src/modules/agents/`: `autonomy.ts`, `run-event-codec.ts`, `run-event-codec.test.ts`
+- `apps/server/src/modules/team/service/`: `start.ts`, `start.test.ts`
+- `apps/server/src/modules/workflows/`: `stored-json.ts`, `stored-json.test.ts`
+- `apps/server/src/modules/tasks/`: `stored-json.ts`, `stored-json.test.ts`
+- `apps/server/src/modules/automations/`: `service.ts`, `integrations/mapping.ts`
