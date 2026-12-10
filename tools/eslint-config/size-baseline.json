@@ -122,19 +122,9 @@
       "registerAttachmentRoutes": 121
     }
   },
-  "apps/server/src/modules/chat/routes.ts": {
-    "functions": {
-      "registerRoutes": 325
-    }
-  },
   "apps/server/src/modules/dashboard/inbox-routes.ts": {
     "functions": {
       "registerInbox": 312
-    }
-  },
-  "apps/server/src/modules/knowledge/routes.ts": {
-    "functions": {
-      "registerRoutes": 304
     }
   },
   "apps/server/src/modules/marketplace/org-items.ts": {
@@ -206,12 +196,6 @@
   "apps/server/src/modules/workflows/multi-review.ts": {
     "functions": {
       "multiReviewStep": 141
-    }
-  },
-  "apps/server/src/modules/workflows/routes.ts": {
-    "lines": 601,
-    "functions": {
-      "registerRoutes": 531
     }
   },
   "apps/server/src/modules/workflows/service.ts": {
