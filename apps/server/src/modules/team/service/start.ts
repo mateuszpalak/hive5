@@ -10,7 +10,7 @@ export function createHandoffStarter(deps: Pick<TeamDeps, 'ctx' | 'db' | 'emit' 
     const runnerTarget = row.runnerTarget ?? 'my-device';
     if (row.source.kind === 'workflow_step') {
       const workflows = ctx.services.optional('workflows');
-      if (!workflows?.handoffStep || !row.source.id || !row.source.nodeId) throw badRequest(sm('workflowModuleUnavailable'));
+      if (!workflows || !row.source.id || !row.source.nodeId) throw badRequest(sm('workflowModuleUnavailable'));
       await workflows.handoffStep({ runId: row.source.id, nodeId: row.source.nodeId, executorUserId: row.executorId, runnerTarget, maxTurns: row.maxTurns, actingUserId: row.requesterId });
       return (await repo.transition(db, row.id, ['accepted'], 'done', { finished: true })) ?? row;
     }
@@ -27,7 +27,7 @@ export function createHandoffStarter(deps: Pick<TeamDeps, 'ctx' | 'db' | 'emit' 
       idempotencyKey: `handoff:${row.id}`,
     });
     const waiting = typeof row.context['handedOffRunId'] === 'string' ? row.context['handedOffRunId'] : null;
-    if (waiting) await agents.cancelRun?.(waiting, 'Handed off').catch((err: unknown) => ctx.log.warn({ err, runId: waiting }, 'cancelling the handed-off waiting run failed'));
+    if (waiting) await agents.cancelRun(waiting, 'Handed off').catch((err: unknown) => ctx.log.warn({ err, runId: waiting }, 'cancelling the handed-off waiting run failed'));
     const deadline = row.maxMinutes ? new Date(Date.now() + row.maxMinutes * 60_000) : null;
     return (await repo.transition(db, row.id, ['accepted'], 'running', { runId: handle.runId, deadlineAt: deadline })) ?? row;
   }

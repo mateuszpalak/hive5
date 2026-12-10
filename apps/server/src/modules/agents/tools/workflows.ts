@@ -16,7 +16,7 @@ function workflowGateDecide(s: ToolScope): ToolDefinition {
     }),
     handler: async (input) => {
       const workflows = c.services.optional('workflows');
-      if (!workflows?.decideGateAsAgent) return unavailable('workflows');
+      if (!workflows) return unavailable('workflows');
       const fromContext = c.context['workflowRunId'];
       const ownRun = typeof fromContext === 'string' ? fromContext : undefined;
       const runId = input.runId ?? ownRun;

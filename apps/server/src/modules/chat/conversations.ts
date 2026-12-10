@@ -211,7 +211,7 @@ export class ChatConversations {
     const people = await this.#chat.getChannelUserIds(conversation.channelId);
     if (people.length !== 1 || people[0] !== userId) throw forbidden(sm('conversationDeleteOnlyAlone'));
     const agents = this.#ctx.services.optional('agents');
-    const { runs } = (await agents?.eraseConversationRuns?.({ orgId: a.channel.orgId, conversationId })) ?? { runs: 0 };
+    const { runs } = (await agents?.eraseConversationRuns({ orgId: a.channel.orgId, conversationId })) ?? { runs: 0 };
     const removed = await this.#db.begin(async (tx) => {
       const [row] = await tx`SELECT id FROM chat_conversations WHERE id = ${conversationId} FOR UPDATE`;
       if (!row) return null;
