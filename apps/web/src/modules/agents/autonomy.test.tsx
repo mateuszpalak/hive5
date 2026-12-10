@@ -1,3 +1,4 @@
+import { autonomyUpdateResponseSchema, autonomyViewSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -51,7 +52,7 @@ describe('autonomy levels UI (PLQ-430)', () => {
   it('shows the effective level and where it comes from', async () => {
     wrap(<AutonomyPicker place={{ agentId: 'a1' }} />);
     expect(await screen.findByText('Auto · z projektu Hive5')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/api/agents/autonomy', { query: { agentId: 'a1' } });
+    expect(get).toHaveBeenCalledWith('/api/agents/autonomy', autonomyViewSchema, { query: { agentId: 'a1' } });
   });
 
   it('Full is a warning chip (never amber)', () => {
@@ -63,7 +64,7 @@ describe('autonomy levels UI (PLQ-430)', () => {
   it('Ask / Auto save at once; Full only after press-and-hold', async () => {
     wrap(<AutonomyPicker place={{ agentId: 'a1' }} />);
     fireEvent.click(await screen.findByRole('radio', { name: /Ask/ }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: 'ask' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: 'ask' }, autonomyUpdateResponseSchema));
     put.mockClear();
 
     fireEvent.click(screen.getByRole('radio', { name: /Full/ }));
@@ -77,7 +78,7 @@ describe('autonomy levels UI (PLQ-430)', () => {
     fireEvent.pointerDown(hold, { pointerId: 1 });
     act(() => vi.advanceTimersByTime(1500));
     vi.useRealTimers();
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: 'full' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: 'full' }, autonomyUpdateResponseSchema));
   });
 
   it('„Dziedzicz” removes my own value', async () => {
@@ -85,7 +86,7 @@ describe('autonomy levels UI (PLQ-430)', () => {
     wrap(<AutonomyPicker place={{ agentId: 'a1' }} />);
     expect(((await screen.findByRole('radio', { name: /Auto/ })) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Dziedzicz/ }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: null }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: null }, autonomyUpdateResponseSchema));
   });
 
   it('renders nothing on servers without autonomy levels', () => {
@@ -121,7 +122,7 @@ describe('autonomy levels UI (PLQ-430)', () => {
     expect(await screen.findByText('Run command: npm test')).toBeTruthy();
     expect(screen.getByText('poziom autonomii Auto')).toBeTruthy();
     expect(screen.getByText(/Hive5 zdecydował dziś za Ciebie/).textContent).toContain('3 razy');
-    const call = get.mock.calls.find((c) => c[1] && typeof c[1] === 'object' && 'query' in (c[1] as object));
-    expect(call?.[1]).toMatchObject({ query: { today: '1', limit: '50' } });
+    const call = get.mock.calls.find((c) => c[2] && typeof c[2] === 'object' && 'query' in (c[2] as object));
+    expect(call?.[2]).toMatchObject({ query: { today: '1', limit: '50' } });
   });
 });

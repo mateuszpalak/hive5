@@ -626,6 +626,23 @@ describe('usage per turn and readable activity', () => {
     ]);
     expect(live.filter((r) => r.id === 'e1').map((r) => r.status)).toEqual(['running', 'ok']);
     expect(live.filter((r) => r.runId === h.runId).at(-1)).toMatchObject({ verb: 'replied' });
+
+    const before = await api<{ rows: AgentActivityRow[] }>('GET', `/api/agents/runs/${h.runId}/activity`, jan.token);
+    const summaryBefore = await api<{ summaries: unknown[] }>('GET', `/api/agents/runs/summaries?ids=${h.runId}`, jan.token);
+    for (const [seq, data] of [
+      [9001, { type: 'tool_use', id: 9, name: { secret: true } }],
+      [9002, 'not an event'],
+      [9003, { type: 'tool_result', id: 'e1', output: 'late', isError: 'yes' }],
+    ] as const) {
+      await t.db`INSERT INTO agent_run_events (run_id, seq, type, data) VALUES (${h.runId}, ${seq}, 'tool_use', ${t.db.json(data as never)})`;
+    }
+    const after = await api<{ rows: AgentActivityRow[] }>('GET', `/api/agents/runs/${h.runId}/activity`, jan.token);
+    expect(after.status).toBe(200);
+    expect(after.body.rows).toEqual(before.body.rows);
+    const summaryAfter = await api<{ summaries: unknown[] }>('GET', `/api/agents/runs/summaries?ids=${h.runId}`, jan.token);
+    expect(summaryAfter.body).toEqual(summaryBefore.body);
+    const detail = await api<{ events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${h.runId}`, jan.token);
+    expect(detail.body.events.filter((e) => e.seq > 9000)).toHaveLength(3);
   });
 });
 
@@ -635,13 +652,15 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
   const runId = crypto.randomUUID();
 
   beforeAll(() => {
-    t.services.provide('workflows', {
+    const workflows = {
       getRun: async (id: string) => (id === runId ? { id, orgId } : null),
       decideGateAsAgent: async (input: Record<string, unknown>) => {
         decisions.push(input);
         return { id: runId, orgId, status: 'blocked' };
       },
-    } as never);
+    } as never;
+    t.services.provide('workflows', workflows);
+    t.services.provide('agentWorkflows', workflows);
     t.services.provide('canvas', {
       agentTools: (input: Record<string, unknown>) => {
         canvasInputs.push(input);

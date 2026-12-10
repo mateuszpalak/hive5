@@ -1,4 +1,4 @@
-import type { Id } from './domain.ts';
+import type { Id } from './primitives.ts';
 
 export type RunPayerRule = 'caller' | 'handoff' | 'workflow' | 'automation_owner';
 

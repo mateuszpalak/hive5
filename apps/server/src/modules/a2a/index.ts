@@ -1,26 +1,27 @@
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import { registerChatBridge } from './chat-bridge.ts';
 import { createRemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
 import { guardedFetch } from './net-guard.ts';
 import { registerRoutes } from './routes.ts';
-import { createSecretBox } from './secrets.ts';
+import { a2aSecretBox } from './secrets.ts';
 import { mountA2AServer } from './server.ts';
 import { createA2AService, type A2AServiceImpl } from './service.ts';
+import { a2aSettings, type A2AContext } from './settings.ts';
 
-export const manifest = { id: 'a2a', optional: true, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'a2a', optional: true, requires: [], settings: a2aSettings } satisfies ModuleManifestInput;
 
 export interface A2ATestHooks {
   setFetch(fetchImpl: typeof fetch): void;
   idle(): Promise<void>;
 }
 
-export async function register(ctx: ModuleContext): Promise<void> {
-  const allowedPrivateHosts = ctx.config.modules.a2aAllowedPrivateHosts;
+export async function register(ctx: A2AContext): Promise<void> {
+  const allowedPrivateHosts = ctx.settings.allowedPrivateHosts;
   let fetchImpl: typeof fetch = guardedFetch((input, init) => globalThis.fetch(input, init), { allowedPrivateHosts });
   const remote = createRemoteAgents(ctx, {
     fetch: () => fetchImpl,
-    box: createSecretBox(ctx.config.sessionSecret),
+    box: a2aSecretBox(ctx.config.sessionSecret),
     ...(ctx.config.env === 'test' ? { pollMinMs: 20, pollMaxMs: 100 } : {}),
   });
   const service = createA2AService(ctx, remote);

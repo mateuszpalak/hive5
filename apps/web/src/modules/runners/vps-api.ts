@@ -1,14 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
-  TAILSCALE_APP_SLUG,
+  tailscaleStatusSchema,
+  tailscaleDevicesResponseSchema,
+  runnerInstallCommandResponseSchema,
+  runnerPairingTokensResponseSchema,
   type RunnerInstallCommandBody,
   type RunnerInstallCommandResponse,
-  type RunnerPairingTokensResponse,
-  type TailscaleConnectBody,
-  type TailscaleDevicesResponse,
   type TailscaleStatus,
 } from '@hive/contracts';
-import { api, platform, useServerCapability, useSession, useWsEvent } from '@/shell';
+import { api, platform, useModuleEnabled, useServerCapability, useSession } from '@/shell';
+
+const TAILSCALE_MODULE = 'tailscale';
 
 export const vpsKeys = {
   tailscale: (orgId: string) => ['runners', 'tailscale', orgId] as const,
@@ -22,23 +24,17 @@ export function useCanAddVps(): { admin: boolean; supported: boolean | null } {
   return { admin: hasRole('admin'), supported: useServerCapability('runner-install-command') };
 }
 
-export function useTailscaleIntegration(enabled = true) {
+export function useTailscaleOn(): boolean {
+  return useModuleEnabled(TAILSCALE_MODULE);
+}
+
+export function useTailscaleStatus(): TailscaleStatus | undefined {
   const { org, hasRole } = useSession();
-  const qc = useQueryClient();
+  const on = useTailscaleOn();
   const supported = useServerCapability('tailscale') !== false;
-  const refresh = (slug: string, kind: string) => {
-    if (kind === 'app' && slug === TAILSCALE_APP_SLUG) void qc.invalidateQueries({ queryKey: vpsKeys.tailscale(org.id) });
-  };
-  useWsEvent('marketplace.installed', ({ installation }) => refresh(installation.slug, installation.kind));
-  useWsEvent('marketplace.settings.updated', ({ installation }) => refresh(installation.slug, installation.kind));
-  useWsEvent('marketplace.uninstalled', ({ slug, kind }) => refresh(slug, kind));
-  return useQuery({
-    queryKey: vpsKeys.tailscale(org.id),
-    queryFn: () => api.get<TailscaleStatus>('/api/runners/tailscale'),
-    enabled: enabled && supported && hasRole('admin'),
-    staleTime: 30_000,
-    retry: false,
-  });
+  const enabled = on && supported && hasRole('admin');
+  const query = useQuery({ queryKey: vpsKeys.tailscale(org.id), queryFn: () => api.get('/api/runners/tailscale', tailscaleStatusSchema), enabled, staleTime: 30_000, retry: false });
+  return enabled ? query.data : undefined;
 }
 
 export function useTailscaleDevices(status: TailscaleStatus | undefined) {
@@ -46,7 +42,7 @@ export function useTailscaleDevices(status: TailscaleStatus | undefined) {
   const enabled = status?.connected === true && status.secretReadable && status.capabilities.includes('devices:read');
   return useQuery({
     queryKey: vpsKeys.tailscaleDevices(org.id),
-    queryFn: () => api.get<TailscaleDevicesResponse>('/api/runners/tailscale/devices'),
+    queryFn: () => api.get('/api/runners/tailscale/devices', tailscaleDevicesResponseSchema),
     enabled,
     staleTime: 30_000,
     retry: false,
@@ -54,42 +50,21 @@ export function useTailscaleDevices(status: TailscaleStatus | undefined) {
 }
 
 export function useLocalTailscale() {
-  return useQuery({ queryKey: vpsKeys.localTailscale, queryFn: () => platform.vps.tailscaleStatus(), enabled: platform.vps.available, staleTime: 30_000, retry: false });
-}
-
-export function useConnectTailscale() {
-  const { org } = useSession();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: TailscaleConnectBody) => api.put<TailscaleStatus>('/api/runners/tailscale', body),
-    onSuccess: (status) => {
-      qc.setQueryData(vpsKeys.tailscale(org.id), status);
-      void qc.invalidateQueries({ queryKey: vpsKeys.tailscaleDevices(org.id) });
-    },
-  });
-}
-
-export function useDisconnectTailscale() {
-  const { org } = useSession();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.delete('/api/runners/tailscale'),
-    onSuccess: () => {
-      qc.setQueryData<TailscaleStatus>(vpsKeys.tailscale(org.id), { connected: false, installed: true });
-      qc.removeQueries({ queryKey: vpsKeys.tailscaleDevices(org.id) });
-    },
-  });
+  const on = useTailscaleOn();
+  const enabled = on && platform.vps.available;
+  const query = useQuery({ queryKey: vpsKeys.localTailscale, queryFn: () => platform.vps.tailscaleStatus(), enabled, staleTime: 30_000, retry: false });
+  return enabled ? query.data : undefined;
 }
 
 export function mintInstallCommand(body: RunnerInstallCommandBody): Promise<RunnerInstallCommandResponse> {
-  return api.post<RunnerInstallCommandResponse>('/api/runners/install-command', body);
+  return api.post('/api/runners/install-command', body, runnerInstallCommandResponseSchema);
 }
 
 export function usePairingTokens(enabled: boolean) {
   const { org } = useSession();
   return useQuery({
     queryKey: vpsKeys.pairingTokens(org.id),
-    queryFn: async () => (await api.get<RunnerPairingTokensResponse>('/api/runners/pairing-tokens')).tokens,
+    queryFn: async () => (await api.get('/api/runners/pairing-tokens', runnerPairingTokensResponseSchema)).tokens,
     enabled,
     refetchInterval: enabled ? 5_000 : false,
     retry: false,

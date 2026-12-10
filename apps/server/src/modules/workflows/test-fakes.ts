@@ -186,8 +186,8 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
   }
 
   budgetAllowed = true;
-  budgetChecks: Parameters<NonNullable<AgentsService['checkFlowBudget']>>[0][] = [];
-  async checkFlowBudget(input: Parameters<NonNullable<AgentsService['checkFlowBudget']>>[0]): Promise<FlowBudgetCheck> {
+  budgetChecks: Parameters<AgentsService['checkFlowBudget']>[0][] = [];
+  async checkFlowBudget(input: Parameters<AgentsService['checkFlowBudget']>[0]): Promise<FlowBudgetCheck> {
     this.budgetChecks.push(input);
     const hits = this.budgetAllowed ? [] : [{ limit: 'runs', used: 50, allowed: 50 }];
     return { allowed: this.budgetAllowed, flow: { flowId: input.flowId, status: this.budgetAllowed ? 'active' : 'parked', stop: this.budgetAllowed ? null : { hits } } } as unknown as FlowBudgetCheck;

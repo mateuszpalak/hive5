@@ -1,22 +1,23 @@
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
-import { registerRoutes } from './routes.ts';
+import { registerRoutes } from './routes/index.ts';
 import { isRunParticipant } from './participants.ts';
 import { createWorkflowsModule } from './service.ts';
 import * as store from './store.ts';
 import type { WorkflowEngine } from './engine.ts';
+import { workflowsSettings, type WorkflowsContext } from './settings.ts';
 
-export const manifest = { id: 'workflows', optional: true, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'workflows', optional: true, requires: [], settings: workflowsSettings } satisfies ModuleManifestInput;
 
 const INTERNALS = Symbol.for('hive.workflows.internals');
 type Internals = WeakMap<object, { engine: WorkflowEngine; ctx: ModuleContext }>;
 export const workflowsInternals: Internals =
   ((globalThis as Record<symbol, unknown>)[INTERNALS] as Internals | undefined) ?? ((globalThis as Record<symbol, unknown>)[INTERNALS] = new WeakMap() as Internals);
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: WorkflowsContext): Promise<void> {
   const mod = createWorkflowsModule(ctx);
-  ctx.services.provide('workflows', mod.service);
+  for (const name of ['workflows', 'chatWorkflows', 'agentWorkflows', 'taskWorkflows'] as const) ctx.services.provide(name, mod.service);
   workflowsInternals.set(ctx.services, { engine: mod.engine, ctx });
 
   ctx.bus.registerTopicAuthorizer('workflow.run', async (userId, topic) => {
@@ -71,7 +72,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(workflowsDashboard(ctx));
     const resumed = await mod.engine.recover();
-    const pollMs = ctx.config.modules.workflowGatePollMs;
+    const pollMs = ctx.settings.gatePollMs;
     if (pollMs > 0) mod.engine.startGatePolling(pollMs);
     mod.engine.startRunnerHoldSweep(60_000);
     void mod.engine.expireRunnerHolds().catch((err: unknown) => ctx.log.warn({ err }, 'runner hold sweep failed'));

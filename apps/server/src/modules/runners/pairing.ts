@@ -1,6 +1,6 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import type { Id, IsoDate } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import { createSecretBox, type Queryable, type SecretBox } from '../../sdk.ts';
 
 export const PAIRING_TTL_MS = 10 * 60_000;
 export const PAIRING_POLL_INTERVAL_S = 3;
@@ -34,24 +34,8 @@ export interface PairingRow {
   decidedAt: IsoDate | null;
 }
 
-export class TokenBox {
-  readonly #key: Buffer;
-  constructor(secret: string, purpose = 'hive-runner-pairing') {
-    this.#key = createHash('sha256').update(`${purpose}:${secret}`).digest();
-  }
-  seal(plain: string): string {
-    const iv = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', this.#key, iv);
-    const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-    return [iv, cipher.getAuthTag(), data].map((b) => b.toString('base64url')).join('.');
-  }
-  open(sealed: string): string {
-    const [iv, tag, data] = sealed.split('.').map((p) => Buffer.from(p, 'base64url'));
-    if (!iv || !tag || !data) throw new Error('invalid sealed token');
-    const decipher = createDecipheriv('aes-256-gcm', this.#key, iv);
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
-  }
+export function tokenBox(secret: string, purpose = 'hive-runner-pairing'): SecretBox {
+  return createSecretBox(secret, purpose, { kind: 'sha256-bare' });
 }
 
 export class PairingsRepo {

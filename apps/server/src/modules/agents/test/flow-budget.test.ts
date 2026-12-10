@@ -14,7 +14,7 @@ import {
   type LimitPause,
   type LongFlowRequest,
 } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { openPauseOf, pausedRunIds } from '../limit-pause.ts';
 import { recoverRestartedRuns } from '../repo.ts';
@@ -41,23 +41,13 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
   return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
 }
 
-async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, ms = 8000): Promise<T> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    const v = await fn();
-    if (v) return v;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error('timeout');
-}
-
 const budget = (over: Partial<FlowBudget> = {}): FlowBudget => ({ ...DEFAULT_FLOW_BUDGET, ...over });
 const longFlow = (b: FlowBudget, over: Record<string, unknown> = {}) => ({ mode: 'decide_and_report', budget: b, planFirstAtStart: false, ...over });
 const startRun = (token: string, b: FlowBudget, prompt = 'long', over: Record<string, unknown> = {}) =>
   api<{ run: { id: Id } }>('POST', `/api/agents/${agentId}/runs`, token, { prompt, longFlow: longFlow(b, over) });
 const runOf = async (runId: Id) => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, ala.token)).body.run;
 const pauseOfRun = async (runId: Id) => (await api<{ pause: LimitPause | null }>('GET', `/api/agents/runs/${runId}/limit-pause`, ala.token)).body.pause;
-const waitPause = (runId: Id) => waitFor(async () => (await pauseOfRun(runId))?.status === 'pending' && (await pauseOfRun(runId)));
+const waitPause = (runId: Id) => waitUntil(async () => (await pauseOfRun(runId))?.status === 'pending' && (await pauseOfRun(runId)));
 
 const limitsAt = (provider: string, usedPercent: number, resetsInMs = 3_600_000) => ({
   provider,
@@ -120,7 +110,7 @@ describe('a decide-and-report run parks at its flow budget', () => {
     expect((await runOf(run.id)).status).toBe('blocked');
     const flow = (await api<{ flow: FlowBudgetState }>('GET', `/api/agents/flow-budgets/${run.id}`, ala.token)).body.flow;
     expect(flow).toMatchObject({ status: 'parked', runId: run.id, pauseId: pause.id, usage: { unreviewedDecisions: 2, runs: 1 } });
-    await waitFor(async () => notices.some((n) => n.kind === 'approval' && n.link?.includes(`limitPause=${pause.id}`)));
+    await waitUntil(async () => notices.some((n) => n.kind === 'approval' && n.link?.includes(`limitPause=${pause.id}`)));
     const sessions = fakeState().sessions.length;
 
     expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'after_reset' })).status).toBe(400);
@@ -129,7 +119,7 @@ describe('a decide-and-report run parks at its flow budget', () => {
     expect(res.body.pause.status).toBe('continued');
     const after = (await agents().getFlowBudget(run.id))!;
     expect(after).toMatchObject({ status: 'active', budget: { maxUnreviewedDecisions: 12 }, decidedBy: ala.user.id });
-    await waitFor(async () => (await runOf(run.id)).status === 'succeeded');
+    await waitUntil(async () => (await runOf(run.id)).status === 'succeeded');
     expect(fakeState().sessions.length).toBe(sessions + 1);
   });
 
@@ -140,8 +130,9 @@ describe('a decide-and-report run parks at its flow budget', () => {
     const res = await api<{ flow: FlowBudgetState }>('POST', `/api/agents/flow-budgets/${run.id}/decide`, ala.token, { action: 'end' });
     expect(res.status).toBe(200);
     expect(res.body.flow.status).toBe('ended');
-    expect(await waitFor(async () => (await runOf(run.id)).status === 'cancelled')).toBe(true);
+    expect(await waitUntil(async () => (await runOf(run.id)).status === 'cancelled')).toBe(true);
     expect(await pauseOfRun(run.id)).toMatchObject({ id: pause.id, status: 'cancelled' });
+    await t.bus.idle();
     expect(decided.at(-1)).toMatchObject({ flowId: run.id, action: 'end', decidedBy: ala.user.id, workflowRunId: null });
     expect((await api('POST', `/api/agents/flow-budgets/${run.id}/decide`, ala.token, { action: 'continue' })).status).toBe(409);
   });
@@ -192,7 +183,7 @@ describe('a decide-and-report run parks at its flow budget', () => {
   it('"Resume after reset" chosen up front schedules the 95 % pause instead of waiting for a click', async () => {
     await setLimits(ala.user.id, 96);
     const run = (await startRun(ala.token, budget(), 'long', { resumeAfterReset: true })).body.run;
-    const pause = await waitFor(async () => {
+    const pause = await waitUntil(async () => {
       const p = await pauseOfRun(run.id);
       return p?.status === 'scheduled' && p;
     });
@@ -227,10 +218,11 @@ describe('a workflow asks before each agent step (checkFlowBudget)', () => {
     const third = await check(flowId, b);
     expect(third).toMatchObject({ allowed: false, flow: { status: 'parked', workflowRunId: flowId, stop: { hits: [{ limit: 'runs', used: 3, allowed: 2 }] } } });
     expect((await check(flowId, b)).allowed).toBe(false);
-    await waitFor(async () => notices.some((n) => n.kind === 'approval' && n.link === `/workflows/runs/${flowId}?flowBudget=${flowId}`));
+    await waitUntil(async () => notices.some((n) => n.kind === 'approval' && n.link === `/workflows/runs/${flowId}?flowBudget=${flowId}`));
     const res = await api<{ flow: FlowBudgetState }>('POST', `/api/agents/flow-budgets/${flowId}/decide`, ala.token, { action: 'continue' });
     expect(res.status).toBe(200);
     expect(res.body.flow).toMatchObject({ status: 'active', budget: { maxRuns: 13 } });
+    await t.bus.idle();
     expect(decided.at(-1)).toEqual({ flowId, orgId, workflowRunId: flowId, action: 'continue', decidedBy: ala.user.id });
     expect((await check(flowId, b)).allowed).toBe(true);
   });

@@ -1,7 +1,17 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ShieldCheck, Trash2 } from 'lucide-react';
-import { isRepoScopedRuleKind, type AgentApproval, type AgentPermissionRule, type Id, type PermissionRuleOptions, type PermissionRuleScope } from '@hive/contracts';
+import {
+  approvalDecisionResponseSchema,
+  permissionRuleOptionsResponseSchema,
+  permissionRuleResponseSchema,
+  permissionRulesResponseSchema,
+  isRepoScopedRuleKind,
+  type AgentApproval,
+  type AgentPermissionRule,
+  type Id,
+  type PermissionRuleScope,
+} from '@hive/contracts';
 import { api, compareText, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { agentKeys } from './api';
@@ -21,7 +31,7 @@ export function useRuleOptions(approvalId: Id, enabled: boolean) {
     queryKey: ruleKeys.options(approvalId),
     enabled,
     staleTime: 10_000,
-    queryFn: async () => (await api.get<{ options: PermissionRuleOptions }>(`/api/agents/approvals/${approvalId}/rule-options`)).options,
+    queryFn: async () => (await api.get(`/api/agents/approvals/${approvalId}/rule-options`, permissionRuleOptionsResponseSchema)).options,
   });
 }
 
@@ -30,7 +40,7 @@ export function useApproveWithRule() {
   const { org } = useSession();
   return useMutation({
     mutationFn: (input: { id: Id; rule: { key: string; scope: PermissionRuleScope; forEveryone?: boolean } }) =>
-      api.post<{ approval: AgentApproval; rule?: AgentPermissionRule }>(`/api/agents/approvals/${input.id}`, { decision: 'approve', rule: input.rule }),
+      api.post(`/api/agents/approvals/${input.id}`, { decision: 'approve', rule: input.rule }, approvalDecisionResponseSchema),
     onSuccess: ({ approval }) => {
       void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) });
       void qc.invalidateQueries({ queryKey: agentKeys.run(approval.runId) });
@@ -47,14 +57,14 @@ export function usePermissionRules(agentId?: Id) {
   return useQuery({
     queryKey: ruleKeys.list(org.id, agentId),
     enabled: supported,
-    queryFn: async () => (await api.get<{ rules: AgentPermissionRule[] }>('/api/agents/permission-rules', agentId ? { query: { agentId } } : undefined)).rules,
+    queryFn: async () => (await api.get('/api/agents/permission-rules', permissionRulesResponseSchema, agentId ? { query: { agentId } } : undefined)).rules,
   });
 }
 
 export function useRevokeRule() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: Id) => api.delete<{ rule: AgentPermissionRule }>(`/api/agents/permission-rules/${id}`),
+    mutationFn: (id: Id) => api.delete(`/api/agents/permission-rules/${id}`, permissionRuleResponseSchema),
     onSuccess: () => {
       toast.success(t('perm.removed'), { description: t('perm.removedHint') });
       void qc.invalidateQueries({ queryKey: ruleKeys.all });

@@ -1,0 +1,107 @@
+import { DEFAULT_DEVICE_SANDBOX, contractIssues, deviceReviewResultSchemas, parseRunnerTarget, roleAtLeast, runnerJobSandbox, type RunnerJudgeOutcome, type RunnersService } from '@hive/contracts';
+import type { RunnersRuntime } from './runtime.ts';
+
+const REVIEW_GIT_TIMEOUT_MS = 120_000;
+
+export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): RunnersService {
+  return {
+    protocolOf: (deviceId) => hub.protocolOf(deviceId),
+    supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
+    releaseRun: (deviceId, runId) => hub.releaseRun(deviceId, runId),
+    async resolveDevice(userId, orgId, target) {
+      const parsed = parseRunnerTarget(target);
+      if (!parsed || parsed.kind === 'server') return null;
+      const own = await repo.ownIn(orgId, userId);
+      if (parsed.kind === 'device') {
+        const d = own.find((x) => x.id === parsed.deviceId);
+        return d ? { deviceId: d.id, online: hub.isOnline(d.id) } : null;
+      }
+      const mine = own.filter((d) => d.myDevice !== false);
+      const pick = mine.find((d) => hub.isOnline(d.id)) ?? mine[0];
+      return pick ? { deviceId: pick.id, online: hub.isOnline(pick.id) } : null;
+    },
+    preferredDeviceOf: (userId, orgId) => repo.preferred(orgId, userId),
+    deviceRunner(deviceId) {
+      const runner = hub.runnerFor(deviceId);
+      return {
+        ...runner,
+        start: async (job, sink) => {
+          const d = await repo.get(deviceId);
+          return runner.start({ ...job, sandbox: runnerJobSandbox(d?.sandbox ?? DEFAULT_DEVICE_SANDBOX) }, sink);
+        },
+      };
+    },
+    async onlineDeviceOf(userId, orgId) {
+      const own = (await repo.ownIn(orgId, userId)).filter((d) => d.myDevice !== false);
+      return own.find((d) => hub.isOnline(d.id))?.id ?? null;
+    },
+    async judge(input) {
+      const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => hub.isOnline(d.id));
+      if (!own.length) return { ok: false, reason: 'no_device' };
+      const able = own.filter((d) => hub.supportsFeature(d.id, 'judge')).sort((a, b) => Number(b.myDevice !== false) - Number(a.myDevice !== false));
+      if (!able.length) return { ok: false, reason: 'outdated', code: 'outdated', error: 'Your device runs an older Hive5 app; update it' };
+      let last: RunnerJudgeOutcome = { ok: false, reason: 'no_device' };
+      for (const d of able) {
+        const answer = await hub.judge(
+          d.id,
+          { provider: 'claude', ...(input.model ? { model: input.model } : {}), system: input.system, prompt: input.prompt, timeoutMs: input.timeoutMs },
+          input.signal,
+        );
+        if (answer.ok) return { ok: true, text: answer.text, model: answer.model, deviceId: d.id };
+        last = { ok: false, reason: answer.code === 'offline' ? 'no_device' : 'error', code: answer.code, error: answer.error };
+        if (answer.code !== 'busy' && answer.code !== 'offline') break;
+      }
+      return last;
+    },
+    async providerLogins(userId, provider) {
+      const rows = await repo.providerLoginsOf(userId);
+      return rows.map((d) => {
+        const r = d.providerLogins?.[provider];
+        const account = r && (r.email || r.plan) ? { ...(r.email ? { email: r.email } : {}), ...(r.plan ? { plan: r.plan } : {}) } : undefined;
+        return {
+          deviceId: d.id,
+          name: d.name,
+          online: hub.isOnline(d.id),
+          loggedIn: typeof r?.loggedIn === 'boolean' ? r.loggedIn : null,
+          ...(account ? { account } : {}),
+          ...(r?.error ? { error: r.error } : {}),
+          checkedAt: r?.checkedAt ?? null,
+        };
+      });
+    },
+    async devicesOf(userId, orgId) {
+      const own = await repo.ownIn(orgId, userId);
+      return own.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), myDevice: d.myDevice !== false }));
+    },
+    async runRunnerDevices(userId, orgId) {
+      const own = await repo.ownIn(orgId, userId);
+      return own.map((d) => {
+        const online = hub.isOnline(d.id);
+        return {
+          id: d.id,
+          ownerId: d.ownerId,
+          online,
+          myDevice: d.myDevice !== false,
+          sandboxEnabled: (d.sandbox ?? DEFAULT_DEVICE_SANDBOX).enabled,
+          sandboxKind: online ? (hub.sandboxStatusOf(d.id)?.kind ?? null) : null,
+          networkRestriction: online ? hub.supportsFeature(d.id, 'egress_proxy') : null,
+        };
+      });
+    },
+    async visibleDevices(userId, orgId) {
+      const role = await ctx.auth.getOrgRole(userId, orgId);
+      if (!role) return [];
+      const list = await repo.listVisible(orgId, userId, roleAtLeast(role, 'admin'));
+      return list.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), ownerId: d.ownerId }));
+    },
+    async reviewGit(deviceId, request, timeoutMs = REVIEW_GIT_TIMEOUT_MS) {
+      const raw = await hub.reviewGit(deviceId, request, timeoutMs);
+      const parsed = deviceReviewResultSchemas[request.op].safeParse(raw);
+      if (!parsed.success) {
+        ctx.log.warn({ deviceId, op: request.op, issues: contractIssues(parsed.error) }, 'dropped an invalid review.git answer from a runner');
+        throw new Error('The device sent an invalid answer');
+      }
+      return parsed.data as never;
+    },
+  };
+}

@@ -110,7 +110,6 @@ export const MCP_TOOLS = [
     input: z.object({ channelId: uuid, text: z.string().min(1).max(50_000), section: z.string().max(200).optional() }),
     async run(args, t) {
       const canvas = await canvasAccess(t, args.channelId, 'write');
-      if (!canvas.append) throw new ServiceUnavailableError('canvas');
       const doc = await canvas.append(args.channelId, { text: args.text, section: args.section ?? null }, t.actor);
       return json({ saved: true, revision: doc.revision });
     },

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
+import { dashboardDataSchema, PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings, type HiveEventType } from '@hive/contracts';
 import { AddDeviceCard, api, useFeature, useSession, ws } from '@/shell';
 import { Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, ListSection, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
@@ -31,7 +31,7 @@ function useDashboard(projectId: string | null) {
   const { org } = useSession();
   const qc = useQueryClient();
   const key = useMemo(() => ['dashboard', org.id, projectId ?? ''] as const, [org.id, projectId]);
-  const query = useQuery({ queryKey: key, queryFn: () => api.get<DashboardData>('/api/dashboard', { query: projectId ? { projectId } : {} }), refetchInterval: 120_000 });
+  const query = useQuery({ queryKey: key, queryFn: () => api.get('/api/dashboard', dashboardDataSchema, { query: projectId ? { projectId } : {} }), refetchInterval: 120_000 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const refresh = () => {

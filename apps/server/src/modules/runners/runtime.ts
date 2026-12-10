@@ -1,0 +1,114 @@
+import { EXTERNAL_WORKSPACE_SOURCES, type Device, type DeviceIntegrationSettings, type DeviceWorkspaceSignal, type ExternalWorkspaceSource, type Id } from '@hive/contracts';
+import type { ModuleContext } from '../../sdk.ts';
+import type { RunnersContext } from './settings.ts';
+import { badRequest, hmac, notFound, sm } from '../../sdk.ts';
+import { RunnerHub } from './hub.ts';
+import { DevicesRepo, type DeviceRecord } from './repo.ts';
+
+const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = {
+  herdr: sm('herdrIntegrationOff'),
+  orca: sm('orcaIntegrationOff'),
+  rex: sm('rexIntegrationOff'),
+};
+
+const ALL_TOOLS_OFF = Object.fromEntries(EXTERNAL_WORKSPACE_SOURCES.map((source) => [source, { export: false, import: false }])) as Required<DeviceIntegrationSettings>;
+
+type WorkspaceListener = (deviceId: Id, signal: DeviceWorkspaceSignal) => Promise<void> | void;
+
+export interface RunnersRuntime {
+  ctx: ModuleContext;
+  repo: DevicesRepo;
+  hub: RunnerHub;
+  member: { preHandler: ReturnType<ModuleContext['auth']['requireOrgRole']> };
+  hashToken: (token: string) => string;
+  view: (d: DeviceRecord) => Device;
+  audienceOf: (d: DeviceRecord) => Promise<Id[]>;
+  announce: (deviceId: Id) => Promise<void>;
+  assertWorkspaceOn: (source: ExternalWorkspaceSource, orgId: Id, userId: Id) => Promise<void>;
+  watchWorkspace: (listener: WorkspaceListener) => () => void;
+  signalWorkspace: (deviceId: Id, signal: DeviceWorkspaceSignal) => Promise<void>;
+  loadDevice: (orgId: Id, id: Id) => Promise<DeviceRecord>;
+}
+
+export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
+  const repo = new DevicesRepo(ctx.db);
+
+  const view = (d: DeviceRecord): Device => {
+    const online = hub.isOnline(d.id);
+    return { ...d, online, sandboxStatus: hub.sandboxStatusOf(d.id), providerLogin: online ? hub.supportsFeature(d.id, 'provider_login') : null };
+  };
+
+  async function audienceOf(d: DeviceRecord): Promise<Id[]> {
+    const admins = (await ctx.identity.listMembers(d.orgId)).filter((m) => m.role !== 'member').map((m) => m.userId);
+    return [...new Set([d.ownerId, ...admins])];
+  }
+
+  async function announce(deviceId: Id): Promise<void> {
+    const d = await repo.get(deviceId);
+    if (!d) return;
+    await ctx.bus.emit('runner.device.changed', { device: view(d) }, { audience: { users: await audienceOf(d) } });
+  }
+
+  const hub = createHub(ctx, repo, announce);
+
+  const workspaceListeners = new Set<WorkspaceListener>();
+  function watchWorkspace(listener: WorkspaceListener): () => void {
+    workspaceListeners.add(listener);
+    return () => workspaceListeners.delete(listener);
+  }
+  async function signalWorkspace(deviceId: Id, signal: DeviceWorkspaceSignal): Promise<void> {
+    if (!workspaceListeners.size && signal === 'hello') hub.sendSettings(deviceId, ALL_TOOLS_OFF);
+    for (const listener of workspaceListeners) await listener(deviceId, signal);
+  }
+
+  async function assertWorkspaceOn(source: ExternalWorkspaceSource, orgId: Id, userId: Id): Promise<void> {
+    const gate = ctx.services.optional('workspaceGate');
+    if (!gate) throw badRequest(WORKSPACE_OFF_MESSAGE[source]);
+    await gate.assertOn(source, orgId, userId);
+  }
+
+  async function loadDevice(orgId: Id, id: Id): Promise<DeviceRecord> {
+    const d = await repo.get(id);
+    if (!d || d.orgId !== orgId || d.revokedAt) throw notFound(sm('deviceNotFound'));
+    return d;
+  }
+
+  return {
+    ctx,
+    repo,
+    hub,
+    member: { preHandler: ctx.auth.requireOrgRole('member') },
+    hashToken: (token) => hmac(ctx.config.sessionSecret, `device:${token}`),
+    view,
+    audienceOf,
+    announce,
+    assertWorkspaceOn,
+    watchWorkspace,
+    signalWorkspace,
+    loadDevice,
+  };
+}
+
+function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: Id) => Promise<void>): RunnerHub {
+  const graceOverride = ctx.settings.resumeGraceMs;
+  return new RunnerHub({
+    log: ctx.log,
+    ...(graceOverride !== null ? { graceMs: graceOverride } : {}),
+    onStatus: (deviceId) => {
+      void announce(deviceId).catch((err) => ctx.log.warn({ err, deviceId }, 'device status broadcast failed'));
+    },
+    onLocalSessions: (deviceId, source) => {
+      void repo
+        .get(deviceId)
+        .then((d) => (d ? ctx.bus.emit('runner.local_sessions.changed', { deviceId, source }, { audience: { users: [d.ownerId] } }) : undefined))
+        .catch((err) => ctx.log.warn({ err, deviceId }, 'local sessions broadcast failed'));
+    },
+    onProviders: (deviceId, reports) => {
+      void repo.setProviderLogins(deviceId, reports).catch((err) => ctx.log.warn({ err, deviceId }, 'storing the device provider logins failed'));
+    },
+    orphans: () => {
+      const port = ctx.services.optional('runOrphans');
+      return port ? (orphan) => port.adopt(orphan) : null;
+    },
+  });
+}

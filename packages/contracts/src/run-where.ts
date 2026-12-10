@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import type { Id, IsoDate, JsonObject, RunProvenance, WorkflowRunStatus, WorkflowStepStatus } from './domain.ts';
+import type { Id, IsoDate, JsonObject } from './primitives.ts';
+import type { RunProvenance } from './runs.ts';
+import type { WorkflowRunStatus, WorkflowStepStatus } from './workflows.ts';
 import type { RunRunnerBlockReason, RunRunnerDevice, RunRunnerServerMode } from './run-runner.ts';
 import { RUN_RUNNER_BLOCK_REASONS, resolveRunRunner } from './run-runner.ts';
 

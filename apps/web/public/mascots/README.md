@@ -37,7 +37,7 @@ new art; without one the mascot still breathes, tilts and hops, but doesn't blin
 
 ## Art brief (every file)
 
-- Plush felt bee character, animated-feature-film style, exactly the same look as `public/splash/bee.webp`
+- Plush felt bee character in the style of an animated feature film, exactly the same look as `public/splash/bee.webp`
   (soft wool felt, visible stitched seams, honey-yellow and chocolate stripes, rosy cheeks, pom-pom antennae,
   organza wings as in `splash/wings.svg`).
 - One prop matching the role (table above), made of the same felt/fabric materials, held or worn; never text or logos.

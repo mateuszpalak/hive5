@@ -119,6 +119,9 @@ vi.mock('@/platform', () => ({
 
 import { StatusBar } from './StatusBar';
 import { StatusBarSettingsCard } from './StatusBarSettingsCard';
+import { registerModuleContributions } from '@/lib/provides';
+
+registerModuleContributions([{ id: 'dashboard', provides: { fetchDashboard: async () => h.dashboard as DashboardData } }]);
 
 function renderWith(ui: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

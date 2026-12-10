@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CHOICE_KEYS, MAX_CHOICE_OPTIONS, choiceOptionSchema, type ChoiceKey, type ChoiceOption } from './choices.ts';
-import type { Id, IsoDate } from './domain.ts';
+import type { Id, IsoDate } from './primitives.ts';
 
 export const DECISION_TOKEN_PREFIX = 'hive_dec_';
 export const DECISION_SCOPES = ['decisions:ask'] as const;

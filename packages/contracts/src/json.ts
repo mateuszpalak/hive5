@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Json, JsonObject } from './domain.ts';
+import type { Json, JsonObject } from './primitives.ts';
 
 export const jsonValueSchema: z.ZodType<Json> = z.json();
 export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(z.string(), jsonValueSchema);

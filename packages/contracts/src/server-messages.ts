@@ -1,4 +1,4 @@
-import type { UserSettings } from './domain.ts';
+import type { UserSettings } from './user-settings.ts';
 import { SERVER_MESSAGES_EN } from './server-messages.en.ts';
 import { SERVER_MESSAGES_PL } from './server-messages.pl.ts';
 

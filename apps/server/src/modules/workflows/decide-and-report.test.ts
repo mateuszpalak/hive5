@@ -83,8 +83,11 @@ const runners = new FakeRunners();
 beforeAll(async () => {
   t = await createTestApp({ modules: ['workflows'] });
   t.services.provide('agents', agents as unknown as AgentsService);
+  t.services.provide('chatAgents', agents as unknown as AgentsService);
   t.services.provide('chat', new FakeChat() as unknown as ChatService);
   t.services.provide('tasks', new FakeTasks(t.bus) as unknown as TasksService);
+  t.services.provide('chatTasks', new FakeTasks(t.bus) as unknown as TasksService);
+  t.services.provide('agentTasks', new FakeTasks(t.bus) as unknown as TasksService);
   t.bus.onAny((type, payload) => {
     events.push({ type, payload });
   });

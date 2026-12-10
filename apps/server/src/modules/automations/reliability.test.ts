@@ -119,7 +119,12 @@ function installFakes(app: TestApp): void {
     },
   };
   app.services.provide('tasks', taskService as unknown as TasksService);
+  app.services.provide('chatTasks', taskService as unknown as TasksService);
+  app.services.provide('agentTasks', taskService as unknown as TasksService);
   app.services.provide('workflows', workflows as unknown as WorkflowsService);
+  app.services.provide('chatWorkflows', workflows as unknown as WorkflowsService);
+  app.services.provide('agentWorkflows', workflows as unknown as WorkflowsService);
+  app.services.provide('taskWorkflows', workflows as unknown as WorkflowsService);
   app.services.provide('chat', chat as unknown as ChatService);
 }
 

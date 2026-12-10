@@ -1,9 +1,21 @@
-import type { ChatChannelView, Device, Id } from '@hive/contracts';
-import type { HandoffButtonProps, HandoffDialogProps, InstallDialogProps, NewAgentRequest, RunWhereFieldProps, RunnerFieldProps, RunnerSelectProps } from '@/module-api';
+import type { AgentDetails, CatalogItemDetail, CatalogItemView, CatalogKind, ChatChannelView, DashboardData, Device, Id } from '@hive/contracts';
+import type {
+  DmMember,
+  HandoffButtonProps,
+  HandoffDialogProps,
+  InstallDialogProps,
+  NewAgentRequest,
+  ProvidedQuery,
+  PublishButtonProps,
+  RunWhereFieldProps,
+  RunnerFieldProps,
+  RunnerSelectProps,
+} from '@/module-api';
 import { isModuleOn, useModulesOff } from '@/lib/org-modules';
 import { provided, providerOf } from '@/lib/provides';
 import type { ModuleProvides, ModuleProvidesKey } from '@/module-api';
 import type { ChipDirectory } from '@/lib/search-chips';
+import { modulesMessages } from './modules.messages';
 
 function useProvided<K extends ModuleProvidesKey>(key: K): ModuleProvides[K] | undefined {
   const off = useModulesOff();
@@ -136,4 +148,75 @@ export function useChatDirectory(enabled = true): { data: ChipDirectory | undefi
 export function InstallDialog(props: InstallDialogProps) {
   const C = useProvided('InstallDialog');
   return C ? <C {...props} /> : null;
+}
+
+export function PublishButton(props: PublishButtonProps) {
+  const C = useProvided('PublishButton');
+  return C ? <C {...props} /> : null;
+}
+
+const noQuery = { data: undefined, isLoading: false, isError: false, error: null } as const;
+
+function useNoAgentProfile(_agentId: Id | null | undefined): ProvidedQuery<{ agent: AgentDetails }> {
+  return noQuery;
+}
+
+export function useAgentProfile(agentId: Id | null | undefined): ProvidedQuery<{ agent: AgentDetails }> {
+  const useImpl = provided('useAgentProfile') ?? useNoAgentProfile;
+  const value = useImpl(agentId);
+  return useProviderOff('useAgentProfile') ? noQuery : value;
+}
+
+function useNoOrgAgents(): ProvidedQuery<AgentDetails[]> {
+  return noQuery;
+}
+
+export function useOrgAgents(): ProvidedQuery<AgentDetails[]> {
+  const useImpl = provided('useOrgAgents') ?? useNoOrgAgents;
+  const value = useImpl();
+  return useProviderOff('useOrgAgents') ? noQuery : value;
+}
+
+const noNames: Record<string, string> = {};
+function useNoProviderNames(): Record<string, string> {
+  return noNames;
+}
+
+export function useProviderNames(): Record<string, string> {
+  const useImpl = provided('useProviderNames') ?? useNoProviderNames;
+  const value = useImpl();
+  return useProviderOff('useProviderNames') ? noNames : value;
+}
+
+export function startDm(members: DmMember[]): Promise<{ id: Id }> {
+  const open = providedAction('startDm');
+  return open ? open(members) : Promise.reject(new Error(modulesMessages.t('turnedOff', { name: modulesMessages.t('module.chat.name') })));
+}
+
+export function dashboardFetcher(): (() => Promise<DashboardData>) | undefined {
+  return providedAction('fetchDashboard');
+}
+
+export function useDashboardFetcher(): (() => Promise<DashboardData>) | undefined {
+  return useProvided('fetchDashboard');
+}
+
+function useNoCatalogItems(_kind?: CatalogKind, _q?: string): ProvidedQuery<CatalogItemView[]> {
+  return noQuery;
+}
+
+export function useCatalogItems(kind?: CatalogKind, q?: string): ProvidedQuery<CatalogItemView[]> {
+  const useImpl = provided('useCatalogItems') ?? useNoCatalogItems;
+  const value = useImpl(kind, q);
+  return useProviderOff('useCatalogItems') ? noQuery : value;
+}
+
+function useNoCatalogItem(_kind: string, _slug: string, _version?: string): ProvidedQuery<CatalogItemDetail> {
+  return noQuery;
+}
+
+export function useCatalogItem(kind: string, slug: string, version?: string): ProvidedQuery<CatalogItemDetail> {
+  const useImpl = provided('useCatalogItem') ?? useNoCatalogItem;
+  const value = useImpl(kind, slug, version);
+  return useProviderOff('useCatalogItem') ? noQuery : value;
 }
