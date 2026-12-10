@@ -589,6 +589,7 @@ pub(crate) mod hc {
 }
 
 pub(crate) mod legacy {
+    use super::super::adapter::{poll_loop, Flow, Polled, Screen};
     use super::*;
 
     pub async fn read_visible<A: HerdrApi>(api: &A, pane: &str) -> Result<(u64, String), String> {
@@ -602,62 +603,53 @@ pub(crate) mod legacy {
         e.contains("not_found") || e.contains("pane_not_found")
     }
 
+    impl Screen for (u64, String) {
+        fn text(&self) -> &str {
+            &self.1
+        }
+
+        fn changed(&self, last: Option<&Self>) -> bool {
+            last.is_none_or(|(rev, text)| (self.0 != *rev || self.0 == 0) && *text != self.1)
+        }
+    }
+
+    struct Pane<A> {
+        api: A,
+        pane: String,
+    }
+
+    impl<A: HerdrApi> Polled for Pane<A> {
+        type Screen = (u64, String);
+
+        async fn read(&self) -> Result<(u64, String), String> {
+            read_visible(&self.api, &self.pane).await
+        }
+
+        fn gone(e: &str) -> bool {
+            gone(e)
+        }
+
+        async fn input(&self, b: Vec<u8>, _cmds: &mut mpsc::UnboundedReceiver<Cmd>) -> Flow {
+            let text = String::from_utf8_lossy(&b).into_owned();
+            if let Err(e) = self.api.call("pane.send_text", json!({"pane_id": self.pane, "text": text})).await {
+                if gone(&e) {
+                    return Flow::Stop(Some(DetachReason::Exited));
+                }
+                tracing::debug!(error = %e, "herdr pane.send_text");
+            }
+            Flow::Go
+        }
+    }
+
     pub async fn run<A: HerdrApi>(
         api: A,
         pane: String,
         first: Option<(u64, String)>,
-        mut cmds: mpsc::UnboundedReceiver<Cmd>,
+        cmds: mpsc::UnboundedReceiver<Cmd>,
         out: mpsc::UnboundedSender<LiveEvent>,
         every: Duration,
     ) -> Option<DetachReason> {
-        let mut last: Option<(u64, String)> = None;
-        if let Some(f) = first {
-            if out.send(LiveEvent::Output(paint(&f.1))).is_err() {
-                return None;
-            }
-            last = Some(f);
-        }
-        let mut tick = tokio::time::interval(every);
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        tick.tick().await;
-        let mut failures = 0u32;
-        loop {
-            tokio::select! {
-                c = cmds.recv() => match c {
-                    Some(Cmd::Input(b)) => {
-                        let text = String::from_utf8_lossy(&b).into_owned();
-                        if let Err(e) = api.call("pane.send_text", json!({"pane_id": pane, "text": text})).await {
-                            if gone(&e) {
-                                return Some(DetachReason::Exited);
-                            }
-                            tracing::debug!(error = %e, "herdr pane.send_text");
-                        }
-                        tick.reset_immediately();
-                    }
-                    Some(Cmd::Resize(..)) => {}
-                    Some(Cmd::Close) | None => return None,
-                },
-                _ = tick.tick() => match read_visible(&api, &pane).await {
-                    Ok(now) => {
-                        failures = 0;
-                        let changed = last.as_ref().is_none_or(|(rev, text)| (now.0 != *rev || now.0 == 0) && *text != now.1);
-                        if changed {
-                            if out.send(LiveEvent::Output(paint(&now.1))).is_err() {
-                                return None;
-                            }
-                            last = Some(now);
-                        }
-                    }
-                    Err(e) if gone(&e) => return Some(DetachReason::Exited),
-                    Err(_) => {
-                        failures += 1;
-                        if failures >= MAX_READ_FAILURES {
-                            return Some(DetachReason::Lost);
-                        }
-                    }
-                },
-            }
-        }
+        poll_loop(Pane { api, pane }, first, cmds, out, every, MAX_READ_FAILURES).await
     }
 }
 

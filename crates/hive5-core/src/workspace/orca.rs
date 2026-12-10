@@ -1,15 +1,17 @@
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use tokio::io::AsyncReadExt;
 
-use std::collections::{HashMap, HashSet};
-
+use super::adapter::{self, CliState};
 use super::{Capabilities, CheckError, ExportCandidate, ExternalWorkspace, ImportHub, ImportSnapshot, IntegrationSettings, LocalSession, Probe};
 use crate::herdr::AttachCommand;
+
+pub(crate) use super::adapter::clean;
+pub use super::adapter::Status;
 
 pub const ID: &str = "orca";
 pub const LOCAL_HOST: &str = "local";
@@ -38,11 +40,6 @@ pub fn valid_handle(h: &str) -> bool {
 pub fn parse_local_id(id: &str) -> Option<&str> {
     let handle = id.strip_prefix(ID)?.strip_prefix(':')?.strip_prefix(LOCAL_HOST)?.strip_prefix(':')?;
     valid_handle(handle).then_some(handle)
-}
-
-pub(crate) fn clean(s: &str, max: usize) -> String {
-    let flat: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    crate::util::truncate_chars(flat.trim(), max)
 }
 
 fn opt_text(v: &Value, key: &str, max: usize) -> Option<String> {
@@ -117,13 +114,8 @@ pub fn map_sessions(agents: &Value, terminals: &Value) -> Vec<LocalSession> {
 
 pub fn screen_text(result: &Value, lines: u32) -> String {
     let tail = result.pointer("/terminal/tail").and_then(Value::as_array).cloned().unwrap_or_default();
-    let rows: Vec<String> = tail
-        .iter()
-        .filter_map(Value::as_str)
-        .map(|l| l.chars().map(|c| if c.is_control() && c != '\t' { ' ' } else { c }).collect::<String>().trim_end().to_string())
-        .collect();
-    let skip = rows.len().saturating_sub(lines as usize);
-    rows[skip..].join("\n")
+    let rows: Vec<String> = tail.iter().filter_map(Value::as_str).map(adapter::plain_line).collect();
+    adapter::last_lines(&rows, lines as usize)
 }
 
 pub fn candidates(sessions: &[crate::types::CoreSession]) -> Vec<ExportCandidate> {
@@ -194,8 +186,7 @@ impl Exporter {
     }
 
     pub async fn sync(&mut self, program: &Path, sessions: &[ExportCandidate], cmd: &AttachCommand) -> Result<usize, String> {
-        let alive: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
-        self.exported.retain(|id| alive.contains(id.as_str()));
+        let alive = adapter::retain_alive(&mut self.exported, sessions);
         self.outside.retain(|id, _| alive.contains(id.as_str()));
         let due: Vec<&ExportCandidate> = sessions
             .iter()
@@ -257,7 +248,7 @@ pub struct OrcaEnv {
 impl OrcaEnv {
     pub fn from_process(configured: Option<&str>) -> Self {
         Self {
-            configured: configured.map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from),
+            configured: adapter::configured_path(configured),
             path_var: std::env::var_os("PATH"),
             home: std::env::var_os("HOME").map(PathBuf::from),
             user_data: std::env::var_os("ORCA_USER_DATA_PATH").map(PathBuf::from),
@@ -283,22 +274,8 @@ impl OrcaEnv {
     }
 
     pub fn locate(&self) -> Option<PathBuf> {
-        self.candidates().into_iter().find(|p| is_executable(p))
+        self.candidates().into_iter().find(|p| crate::isolation::is_executable(p))
     }
-}
-
-fn is_executable(p: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(p) else { return false };
-    if !meta.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    true
 }
 
 pub fn not_found_message() -> String {
@@ -312,21 +289,7 @@ pub async fn call(program: &Path, args: &[&str]) -> Result<Value, String> {
 pub async fn call_with(program: &Path, args: &[&str], timeout: Duration) -> Result<Value, String> {
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args).arg("--json").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| format!("Cannot start the orca CLI: {e}"))?;
-    let mut stdout = child.stdout.take().ok_or("The orca CLI has no output")?;
-    let run = async {
-        let mut buf = Vec::new();
-        (&mut stdout).take(MAX_OUTPUT as u64 + 1).read_to_end(&mut buf).await.map_err(|e| format!("Reading the orca CLI failed: {e}"))?;
-        if buf.len() > MAX_OUTPUT {
-            return Err("The orca CLI printed too much; the answer was ignored".to_string());
-        }
-        let status = child.wait().await.map_err(|e| format!("The orca CLI failed: {e}"))?;
-        Ok::<_, String>((buf, status))
-    };
-    let (buf, status) = match tokio::time::timeout(timeout, run).await {
-        Ok(r) => r?,
-        Err(_) => return Err("The orca CLI did not answer in time".into()),
-    };
+    let (buf, status) = adapter::run_cli(cmd, ID, timeout, |out| adapter::read_bounded(out, ID, MAX_OUTPUT)).await?;
     let v: Value = match serde_json::from_slice(&buf) {
         Ok(v) => v,
         Err(_) if !status.success() => return Err(format!("The orca CLI failed ({status})")),
@@ -344,17 +307,10 @@ pub async fn call_with(program: &Path, args: &[&str], timeout: Duration) -> Resu
     })
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Status {
-    pub reachable: bool,
-    pub version: Option<String>,
-    pub error: Option<String>,
-}
-
 pub fn parse_status(result: &Value) -> Status {
     let runtime = result.get("runtime").cloned().unwrap_or(Value::Null);
     let reachable = runtime.get("reachable").and_then(Value::as_bool) == Some(true);
-    let version = opt_text(&runtime, "appVersion", 40).filter(|v| v.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c)));
+    let version = opt_text(&runtime, "appVersion", 40).filter(|v| adapter::plain_version(v));
     let error = (!reachable).then(|| match runtime.get("state").and_then(Value::as_str) {
         Some("not_running") | None => "Orca is not running (start the Orca app)".to_string(),
         Some(state) => format!("Orca is not ready ({})", clean(state, 40)),
@@ -364,16 +320,14 @@ pub fn parse_status(result: &Value) -> Status {
 
 pub struct OrcaWorkspace {
     env: OrcaEnv,
-    program: Option<PathBuf>,
-    status: Status,
-    probed_at: Option<Instant>,
+    cli: CliState,
     cmd: Option<AttachCommand>,
     exporter: Exporter,
 }
 
 impl OrcaWorkspace {
     pub fn new(env: OrcaEnv) -> Self {
-        Self { env, program: None, status: Status::default(), probed_at: None, cmd: None, exporter: Exporter::default() }
+        Self { env, cli: CliState::default(), cmd: None, exporter: Exporter::default() }
     }
 
     pub fn with_export(mut self, cmd: AttachCommand) -> Self {
@@ -386,11 +340,11 @@ impl OrcaWorkspace {
     }
 
     pub fn status(&self) -> &Status {
-        &self.status
+        &self.cli.status
     }
 
     pub fn version(&self) -> Option<String> {
-        self.status.version.clone()
+        self.cli.status.version.clone()
     }
 }
 
@@ -404,45 +358,26 @@ impl ExternalWorkspace for OrcaWorkspace {
     }
 
     async fn probe(&mut self) -> Probe {
-        let program = self.env.locate();
-        let changed = program != self.program;
-        self.program = program;
-        let Some(program) = self.program.clone() else {
-            self.status = Status { reachable: false, version: None, error: Some(not_found_message()) };
-            return Probe { found: false, error: self.status.error.clone() };
-        };
-        if changed || !self.status.reachable || self.probed_at.is_none_or(|t| t.elapsed() >= PROBE_EVERY) {
-            self.status = match call(&program, &["status"]).await {
+        let check = |program: PathBuf, _, _| async move {
+            match call(&program, &["status"]).await {
                 Ok(r) => parse_status(&r),
-                Err(e) => Status { reachable: false, version: None, error: Some(e) },
-            };
-            self.probed_at = Some(Instant::now());
-        }
-        Probe { found: true, error: self.status.error.clone() }
+                Err(e) => Status::down(e),
+            }
+        };
+        self.cli.probe(self.env.locate(), not_found_message, PROBE_EVERY, check).await
     }
 
     async fn list(&mut self) -> ImportSnapshot {
-        let Some(program) = self.program.clone().filter(|_| self.status.reachable) else {
-            return ImportSnapshot { available: false, sessions: Vec::new(), error: self.status.error.clone().or_else(|| Some(not_found_message())) };
-        };
-        let agents = call(&program, &["agent", "list"]).await;
-        let terminals = call(&program, &["terminal", "list"]).await;
-        match (agents, terminals) {
-            (Ok(a), Ok(t)) => ImportSnapshot { available: true, sessions: map_sessions(&a, &t), error: None },
-            (Err(e), _) | (_, Err(e)) => {
-                self.status.reachable = false;
-                self.status.error = Some(e.clone());
-                ImportSnapshot { available: false, sessions: Vec::new(), error: Some(e) }
-            }
-        }
+        let fetch = |program: PathBuf| async move { (call(&program, &["agent", "list"]).await, call(&program, &["terminal", "list"]).await) };
+        self.cli.list(not_found_message, fetch, map_sessions).await
     }
 
     fn can_export(&self) -> bool {
-        cfg!(unix) && self.cmd.is_some() && self.program.is_some() && self.status.reachable
+        cfg!(unix) && self.cmd.is_some() && self.cli.program.is_some() && self.cli.status.reachable
     }
 
     async fn export(&mut self, sessions: &[ExportCandidate]) -> Result<usize, String> {
-        let (Some(program), Some(cmd)) = (self.program.clone(), self.cmd.clone()) else { return Ok(0) };
+        let (Some(program), Some(cmd)) = (self.cli.program.clone(), self.cmd.clone()) else { return Ok(0) };
         self.exporter.sync(&program, sessions, &cmd).await
     }
 
@@ -452,7 +387,7 @@ impl ExternalWorkspace for OrcaWorkspace {
 
     async fn read(&self, id: &str, lines: Option<u32>) -> Result<String, String> {
         let handle = parse_local_id(id).ok_or_else(|| check_message(CheckError::BadId))?;
-        let program = self.program.clone().or_else(|| self.env.locate()).ok_or_else(not_found_message)?;
+        let program = self.cli.program.clone().or_else(|| self.env.locate()).ok_or_else(not_found_message)?;
         let lines = lines.unwrap_or(200).clamp(1, MAX_READ_LINES);
         let r = call(&program, &["terminal", "read", "--terminal", handle, "--screen"]).await?;
         Ok(screen_text(&r, lines))
@@ -460,12 +395,7 @@ impl ExternalWorkspace for OrcaWorkspace {
 }
 
 pub fn check_message(e: CheckError) -> String {
-    match e {
-        CheckError::ImportOff => "Showing Orca sessions is turned off on this device",
-        CheckError::BadId => "Invalid Orca session id",
-        CheckError::Gone => "No such Orca session (it may have ended)",
-    }
-    .into()
+    adapter::check_message("Orca", e)
 }
 
 pub async fn read(hub: &ImportHub, env: OrcaEnv, id: &str, lines: Option<u32>) -> Result<String, String> {
@@ -478,22 +408,8 @@ pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Conf
 }
 
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
-    let mut stop = d.shutdown_signal();
-    let mut wake = d.orca.wake_signal();
-    let cmd = AttachCommand { exe: d.self_exe.clone(), socket: d.paths.socket.clone(), state_dir: d.paths.state.clone() };
-    let mut orca = OrcaWorkspace::new(OrcaEnv::from_process(d.cfg.orca_path.as_deref())).with_export(cmd);
-    loop {
-        let settings = d.orca.settings();
-        if settings.any() {
-            let out = super::pass(&mut orca, settings, || candidates(&d.list(None, None, None, false))).await;
-            d.orca.record(out.snapshot, orca.version(), out.error);
-        }
-        tokio::select! {
-            _ = tokio::time::sleep(TICK) => {}
-            _ = wake.changed() => {}
-            _ = stop.changed() => if *stop.borrow() { break },
-        }
-    }
+    let orca = OrcaWorkspace::new(OrcaEnv::from_process(d.cfg.orca_path.as_deref())).with_export(AttachCommand::of(&d));
+    adapter::run_import(&d, &d.orca, orca, LABEL_NO_EXPORT, TICK, OrcaWorkspace::version).await;
 }
 
 #[cfg(test)]
