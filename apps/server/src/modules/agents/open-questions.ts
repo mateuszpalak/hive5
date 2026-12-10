@@ -25,7 +25,7 @@ export async function listOpenQuestions(
   const chat = ctx.services.optional('chat');
 
   const [chatQuestions, approvals, agents] = await Promise.all([
-    chat?.agentQuestionsFor
+    chat
       ? chat.agentQuestionsFor({ orgId: input.orgId, personId: input.personId, viewerId: input.viewerId, since, answeredSince, limit: limit * 2 }).catch((err: unknown) => {
           ctx.log.warn({ err }, 'open questions: chat unavailable');
           return [];

@@ -102,7 +102,7 @@ export async function stepLongFlow(
     return { ok: true, request: undefined };
   }
   const agents = ec.ctx.services.optional('agents');
-  if (agents?.checkFlowBudget) {
+  if (agents) {
     const check = await agents.checkFlowBudget({
       orgId: ec.run.orgId,
       flowId: flowIdOf(ec.run),

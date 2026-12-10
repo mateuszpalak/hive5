@@ -37,7 +37,7 @@ export async function eraseConversationRuns(ctx: ModuleContext, input: { orgId: 
   for (const r of runs) {
     if (r.resumeReleasedAt || !r.runner.startsWith('device:')) continue;
     try {
-      runners?.releaseRun?.(r.runner.slice('device:'.length), r.id);
+      runners?.releaseRun(r.runner.slice('device:'.length), r.id);
     } catch (err) {
       ctx.log.warn({ err, runId: r.id }, 'run.release for a deleted conversation failed');
     }

@@ -10,10 +10,11 @@ import boundaries from './module-boundaries.mjs';
 import noProcessEnv from './no-process-env.mjs';
 import sizeLimit from './size-limit.mjs';
 import apiResponseSchema from './api-response-schema.mjs';
+import serviceLayers from './service-layers.mjs';
 
 const hive = {
   meta: { name: 'hive' },
-  rules: { ...boundaries.rules, 'no-process-env': noProcessEnv, 'size-limit': sizeLimit, 'api-response-schema': apiResponseSchema },
+  rules: { ...boundaries.rules, ...serviceLayers.rules, 'no-process-env': noProcessEnv, 'size-limit': sizeLimit, 'api-response-schema': apiResponseSchema },
 };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -173,6 +174,21 @@ export default tseslint.config(
       'hive/module-boundaries': [
         'error',
         { srcRoot: SERVER_SRC, allowAnyOutsideModules: true, hint: 'Tests may use the app and core (buildApp, config); shared fixtures belong in apps/server/test/.' },
+      ],
+    },
+  },
+  {
+    files: ['apps/server/src/modules/**/*.ts'],
+    ignores: TESTS,
+    plugins: { hive },
+    rules: {
+      'hive/service-layers': [
+        'error',
+        {
+          modulesRoot: path.join(SERVER_SRC, 'modules'),
+          layers: { chat: 1, agents: 2, tasks: 3, workflows: 4 },
+          hint: 'Call a higher layer through its port in packages/contracts/src/services/ports.ts (D95).',
+        },
       ],
     },
   },
