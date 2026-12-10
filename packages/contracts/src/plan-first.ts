@@ -86,7 +86,7 @@ export interface PlanFirstChannelSetting {
 
 /**
  * Can the provider plan first? Declared by the provider plugin's manifest
- * (`provider.planMode: true`, Claude ≥ 1.5.0). Providers without it (Codex, PLQ-427) get the
+ * (`provider.planMode: true`, e.g. Claude). Providers without it (Codex, PLQ-427) get the
  * option disabled with this reason.
  */
 export type PlanFirstSupport = { status: 'supported' } | { status: 'unsupported'; reason: string };
@@ -95,7 +95,7 @@ export function planFirstSupport(provider: { id: string; name?: string; planMode
   if (!provider) return { status: 'unsupported', reason: 'Unknown provider: the "Plan first" mode is not available.' };
   if (provider.planMode === true && provider.available !== false) return { status: 'supported' };
   const name = provider.name || provider.id;
-  return { status: 'unsupported', reason: `${name} has no planning mode: "Plan first" works with providers that support it (e.g. Claude from plugin version 1.5.0).` };
+  return { status: 'unsupported', reason: `${name} has no planning mode: "Plan first" works with providers that support it (e.g. Claude).` };
 }
 
 /** Which inputs make a run plan first: the run's own option, the conversation's default, the agent's default. */

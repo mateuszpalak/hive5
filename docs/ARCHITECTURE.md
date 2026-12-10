@@ -629,8 +629,8 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   by the plugin's mapping (Linear project, label, team), then `linearProjectId`, then the boards
   linked to its team (one project only), then the legacy `linearTeamId`, then `*` /
   `defaultProject`; inside the project to the named board, the team's board or the default board.
-  Statuses map to the task board's columns and are pushed to the issue team's states. The plugin
-  `repoMapping` (1.3.0) fills an empty task repository from labels when it names exactly one.
+  Statuses map to the task board's columns and are pushed to the issue team's states. The plugin's
+  `repoMapping` fills an empty task repository from labels when it names exactly one.
   Capability: `linear-boards`.
 - **Repository routing (PLQ-453, D36):** a task may name its repository (`tasks.repo_id`, FK to
   `project_repos`, cleared when the repository is deleted) and a board its default repositories

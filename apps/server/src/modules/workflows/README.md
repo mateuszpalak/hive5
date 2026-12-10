@@ -89,10 +89,10 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
 - **Idempotency keys**: every step attempt gets `workflow_steps.idempotency_key` =
   `workflowStepIdempotencyKey(runId, nodeId, attempt)`; an attempt that re-runs an interrupted one
   inherits the key (`ExecContext.recovered`). App actions receive it as `params.idempotencyKey`
-  (plugins ≥ 1.1.0 mark the effect: GitHub hidden `<!-- hive:<key> -->`, Sentry note `hive:<ref>`,
+  (the plugins mark the effect: GitHub hidden `<!-- hive:<key> -->`, Sentry note `hive:<ref>`,
   Linear client-chosen comment/issue ids). Retries inside one attempt look for the effect first.
 - **Checks**: app plugins expose `actionChecks[action].check(ctx, input, key)` (duck-typed, see
-  `plugins/*/1.1.0/extensions.ts`); built-ins: `hive.create_task` (task dedupe key), `hive.save_artifact`
+  `plugins/*/0.1.0/extensions.ts`); built-ins: `hive.create_task` (task dedupe key), `hive.save_artifact`
   (artifact of a step with the key), `hive.set|update_task|notify` (safe to repeat), `hive.post_message`
   (unknown → review). Reached through `marketplace.getAppContext`, fallback `automations.checkAppAction`.
 - **`needs_review`** ("Review manually"): run is `blocked`; `step.review = { reason, requestedAt, decision… }`;

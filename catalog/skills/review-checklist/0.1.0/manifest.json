@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "review-checklist",
+  "name": "Code review checklist",
+  "version": "0.1.0",
+  "description": "A systematic PR review: correctness, tests, readability, performance; comments with the levels [blocker]…[nit] and an approve/request_changes verdict.",
+  "author": "Hive5",
+  "icon": "✅",
+  "category": "engineering",
+  "tags": [
+    "code-review",
+    "quality",
+    "pull-request"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

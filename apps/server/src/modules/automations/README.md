@@ -46,7 +46,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   `POST /integrations/:slug/poll` = "Check now"): polled events feed every webhook automation
   of the app with webhook-identical names/payloads (`payload.via = 'poll'`), or per automation with a
   `poll` trigger (`{ kind:'poll', source, event, intervalSeconds, params?, dedupeKey?, filter? }`,
-  runs with `triggerKind: 'poll'`; `GET /:id` → `poll` state, `POST /:id/poll`). Plugins (≥ 1.1.0)
+  runs with `triggerKind: 'poll'`; `GET /:id` → `poll` state, `POST /:id/poll`). Plugins
   expose `pollers[id] = { events, defaultIntervalSeconds, poll(ctx, {cursor, params}) }`; the first
   poll only records a baseline; the cursor is persisted; failures back off exponentially (max 1 h);
   `automation.poll.updated` events. A 15 s loop claims due pollers with a lease (`FOR UPDATE SKIP LOCKED`).

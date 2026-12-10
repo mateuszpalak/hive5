@@ -86,7 +86,7 @@ Headless runner binaries (PLQ-506, written by `packaging/core/release.sh`, insta
 | `core/<release>/hive5-core-aarch64-unknown-linux-musl` | `application/octet-stream` | `public, max-age=31536000, immutable` |
 | `core/<release>/SHA256SUMS` | `text/plain` | `public, max-age=31536000, immutable` |
 
-`<release>` is `<crate version>-g<commit>` (e.g. `0.2.0-g1a2b3c4d5e`); the binaries are static (musl)
+`<release>` is `<crate version>-g<commit>` (e.g. `0.1.0-g1a2b3c4d5e`); the binaries are static (musl)
 and run on any Linux distribution. `runner.sh` validates the name, downloads the binary for the
 machine's architecture and checks it against `SHA256SUMS` before installing anything.
 

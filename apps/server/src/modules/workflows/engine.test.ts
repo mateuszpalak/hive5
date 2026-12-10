@@ -842,7 +842,7 @@ describe('marketplace', () => {
   });
 });
 
-const CATALOG_PR = join(import.meta.dirname, '../../../../../catalog/workflows/code-review-pr/1.0.0/workflow.json');
+const CATALOG_PR = join(import.meta.dirname, '../../../../../catalog/workflows/code-review-pr/0.1.0/workflow.json');
 
 describe('catalog workflows', () => {
   it.skipIf(!existsSync(CATALOG_PR))('runs the catalog "Code review PR" workflow end to end', async () => {
@@ -857,14 +857,14 @@ describe('catalog workflows', () => {
     // required start inputs
     const bad = await t.app.inject({ method: 'POST', url: `/api/workflows/${id}/runs`, headers: t.bearer(owner.token), payload: { context: { repo: 'acme/hive' } } });
     expect(bad.statusCode).toBe(400);
-    expect(bad.json().error.message).toMatch(/Missing required inputs: Numer PR/);
+    expect(bad.json().error.message).toMatch(/Missing required inputs: PR number/);
 
     const before = marketplace.actions.length;
     const r = await start(id, { context: { repo: 'acme/hive', prNumber: 12, prUrl: 'https://github.com/acme/hive/pull/12' } });
     let run = await waitFor(r.id, settled);
     expect(run.status).toBe('blocked');
     expect(current(run)['review']!.output).toMatchObject({ verdict: 'approve', securityRisk: true });
-    expect(agents.callsFor('code-reviewer').at(-1)!.options.prompt).toContain('#12 w acme/hive');
+    expect(agents.callsFor('code-reviewer').at(-1)!.options.prompt).toContain('#12 in acme/hive');
     expect((await decide(r.id, 'security_gate', 'approve')).statusCode).toBe(200);
     run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');

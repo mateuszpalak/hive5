@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext } from '@hive/plugin-sdk';
-import { createSentryPlugin, settingsSchema, verifySignature, type SentrySettings } from '../1.0.0/index.ts';
-import { formatExceptions, stacktraceText, type SentryEvent } from '../1.0.0/stacktrace.ts';
+import { createSentryPlugin, settingsSchema, verifySignature, type SentrySettings } from '../0.1.0/index.ts';
+import { formatExceptions, stacktraceText, type SentryEvent } from '../0.1.0/stacktrace.ts';
 
 const settings: SentrySettings = settingsSchema.parse({
   authToken: 'sntrys_test',
@@ -136,7 +136,7 @@ describe('sentry plugin', () => {
     const short = formatExceptions(many, 10);
     expect(short[0]!.frames).toHaveLength(10);
     expect(short[0]!.frames[0]!.function).toBe('mine');
-    expect(stacktraceText(short)).toContain('pominięto 41 ramek');
+    expect(stacktraceText(short)).toContain('… 41 frames omitted');
   });
 
   it('tools fetch the issue and latest event (with legacy fallback)', async () => {

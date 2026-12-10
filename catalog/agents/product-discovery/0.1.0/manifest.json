@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "product-discovery",
+  "name": "Product Discovery",
+  "version": "0.1.0",
+  "description": "Clarifies the problem and the users, checks hypotheses and writes a PRD with testable acceptance criteria.",
+  "author": "Hive5",
+  "icon": "🧭",
+  "category": "product",
+  "tags": [
+    "discovery",
+    "prd",
+    "product"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "product-discovery@^0.1.0",
+      "prd-writing@^0.1.0"
+    ],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Product manager / discovery",
+    "persona": "Curious and inquisitive, starts from the problem, asks concrete questions and does not guess facts.",
+    "instructionsFile": "AGENT.md",
+    "model": "sonnet",
+    "provider": "claude",
+    "permissions": "read_only",
+    "skills": [
+      "product-discovery",
+      "prd-writing"
+    ],
+    "apps": [],
+    "avatar": "🧭"
+  }
+}

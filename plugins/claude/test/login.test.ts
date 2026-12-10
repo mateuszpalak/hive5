@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { PluginHost, ProviderPlugin, ProviderUserContext } from '@hive/plugin-sdk';
-import { createClaudeProvider } from '../1.1.0/index.ts';
+import { createClaudeProvider } from '../0.1.0/index.ts';
 import { existsSync } from 'node:fs';
-import { ClaudeLoginManager, firstBrowserUrl, LoginError, loginFailureMessage, normalizeLoginCode, parseLoginPrompt, pipeLauncher, ptyLauncher } from '../1.1.0/login.ts';
-import { readAccountStatus } from '../1.1.0/credentials.ts';
+import { ClaudeLoginManager, firstBrowserUrl, LoginError, loginFailureMessage, normalizeLoginCode, parseLoginPrompt, pipeLauncher, ptyLauncher } from '../0.1.0/login.ts';
+import { readAccountStatus } from '../0.1.0/credentials.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-claude.mjs');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
@@ -35,13 +35,13 @@ describe('login prompt parsing', () => {
     expect(normalizeLoginCode('  abc#def \n')).toBe('abc#def');
     expect(normalizeLoginCode('https://platform.claude.com/oauth/code/callback?code=XYZ&state=ST')).toBe('XYZ#ST');
     expect(() => normalizeLoginCode('   ')).toThrow(LoginError);
-    expect(() => normalizeLoginCode('a'.repeat(3000))).toThrow(/Niepoprawny kod/);
+    expect(() => normalizeLoginCode('a'.repeat(3000))).toThrow(/Invalid login code/);
   });
 
-  it('explains failures in Polish', () => {
-    expect(loginFailureMessage('OAuth error: Invalid code')).toMatch(/odrzucony/);
-    expect(loginFailureMessage("We couldn't save your login")).toMatch(/zapisać/);
-    expect(loginFailureMessage('')).toBe('Logowanie nie powiodło się.');
+  it('explains failures in plain words', () => {
+    expect(loginFailureMessage('OAuth error: Invalid code')).toMatch(/rejected the code/);
+    expect(loginFailureMessage("We couldn't save your login")).toMatch(/could not save the login/);
+    expect(loginFailureMessage('')).toBe('The login failed.');
   });
 });
 
@@ -100,7 +100,7 @@ describe('claude provider login flow (fake CLI)', () => {
   it('rejects a wrong code with a readable error', async () => {
     newCtx('u2');
     const start = await provider.login.start(ctx);
-    await expect(provider.login.complete(ctx, { loginId: start.loginId, code: 'bad#code' })).rejects.toThrow(/odrzucony/);
+    await expect(provider.login.complete(ctx, { loginId: start.loginId, code: 'bad#code' })).rejects.toThrow(/rejected the code/);
     // the login is gone after a failure
     await expect(provider.login.complete(ctx, { loginId: start.loginId, code: 'good-code#state' })).rejects.toMatchObject({ code: 'not_waiting' });
   });

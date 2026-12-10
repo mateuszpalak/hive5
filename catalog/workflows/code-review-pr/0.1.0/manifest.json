@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "kind": "workflow",
+  "slug": "code-review-pr",
+  "name": "Code review PR",
+  "version": "0.1.0",
+  "description": "A pull request review by the Code Reviewer; on a security risk a human sign-off gate, then a comment in the PR (github.comment).",
+  "author": "Hive5",
+  "icon": "🔍",
+  "category": "delivery",
+  "tags": [
+    "code-review",
+    "github"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [
+      "github"
+    ],
+    "agents": [
+      "code-reviewer@^0.1.0"
+    ],
+    "guidelines": []
+  },
+  "workflow": {
+    "entry": "workflow.json"
+  }
+}

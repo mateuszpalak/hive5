@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "prd-writing",
+  "name": "PRD writing",
+  "version": "0.1.0",
+  "description": "A product requirements document with requirement IDs, Given/When/Then acceptance criteria, non-functional requirements and open questions.",
+  "author": "Hive5",
+  "icon": "📝",
+  "category": "product",
+  "tags": [
+    "prd",
+    "requirements",
+    "acceptance-criteria"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

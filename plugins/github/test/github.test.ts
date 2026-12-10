@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext, AppPlugin, PluginHost } from '@hive/plugin-sdk';
-import plugin, { createGitHubPlugin, resolveRepo, settingsSchema, verifySignature, type GitHubSettings } from '../1.0.0/index.ts';
+import plugin, { createGitHubPlugin, resolveRepo, settingsSchema, verifySignature, type GitHubSettings } from '../0.1.0/index.ts';
 
 const settings: GitHubSettings = settingsSchema.parse({
   token: 'ghp_test',
@@ -64,8 +64,8 @@ describe('github plugin', () => {
         { projectId: 'b', repo: 'b/b' },
       ],
     });
-    expect(() => resolveRepo(many, {})).toThrow(/repozytorium/);
-    expect(() => resolveRepo(settings, { repo: 'bad' })).toThrow(/Niepoprawne/);
+    expect(() => resolveRepo(many, {})).toThrow(/which repository to use/);
+    expect(() => resolveRepo(settings, { repo: 'bad' })).toThrow(/Invalid repository/);
   });
 
   it('verifies HMAC signatures', () => {

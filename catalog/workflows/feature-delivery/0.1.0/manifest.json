@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "kind": "workflow",
+  "slug": "feature-delivery",
+  "name": "Feature delivery",
+  "version": "0.1.0",
+  "description": "The full feature path: requirements (PRD) → gate → technical plan → gate → implementation → code review → QA tests → release gate → deploy. A rejection at a gate goes back for rework.",
+  "author": "Hive5",
+  "icon": "🚀",
+  "category": "delivery",
+  "tags": [
+    "delivery",
+    "gates",
+    "prd"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [
+      "product-discovery@^0.1.0",
+      "tech-planner@^0.1.0",
+      "implementer@^0.1.0",
+      "code-reviewer@^0.1.0",
+      "qa-tester@^0.1.0"
+    ],
+    "guidelines": []
+  },
+  "workflow": {
+    "entry": "workflow.json"
+  }
+}

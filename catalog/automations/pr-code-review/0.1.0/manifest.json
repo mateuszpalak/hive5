@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "kind": "automation",
+  "slug": "pr-code-review",
+  "name": "New PR → Code Reviewer",
+  "version": "0.1.0",
+  "description": "Every new (non-draft) pull request from GitHub starts the \"Code review PR\" workflow: the Code Reviewer (one or several models) reviews it and one merged review is published in the PR.",
+  "author": "Hive5",
+  "icon": "🔁",
+  "category": "automation",
+  "tags": [
+    "github",
+    "code-review"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [
+      "github"
+    ],
+    "agents": [
+      "code-reviewer@^0.1.0"
+    ],
+    "guidelines": [],
+    "workflows": [
+      "code-review-pr@^0.1.0"
+    ]
+  },
+  "automation": {
+    "entry": "automation.json"
+  }
+}

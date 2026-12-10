@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "kind": "provider",
+  "slug": "codex",
+  "name": "Codex",
+  "version": "0.1.0",
+  "description": "Codex provider (OpenAI): sign-in with a ChatGPT account through a device code, plan limits and running agents through codex app-server. Codex and Claude agents work side by side in the same channels.",
+  "author": "Hive5",
+  "icon": "🧩",
+  "category": "ai",
+  "tags": [
+    "openai",
+    "codex",
+    "provider"
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "provider": {
+    "entry": "index.ts",
+    "models": [
+      {
+        "id": "default",
+        "label": "Default Codex model (recommended)"
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "label": "GPT-6.2-Sol"
+      },
+      {
+        "id": "gpt-6.2-astra",
+        "label": "GPT-6.2-Astra"
+      },
+      {
+        "id": "gpt-6.1-terra",
+        "label": "GPT-6.1 Terra (fast)"
+      },
+      {
+        "id": "gpt-6-luna",
+        "label": "GPT-6-Luna (light)"
+      }
+    ],
+    "login": "device_code",
+    "status": "experimental"
+  },
+  "sha256": "740f460b689ad2221bce127cb303f9835ad57b0537aa3c2a10780c263661642f"
+}

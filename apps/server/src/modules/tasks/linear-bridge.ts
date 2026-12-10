@@ -50,10 +50,10 @@ interface LinearTaskFieldsLike {
   dueAt: string | null;
   assigneeEmail: string | null;
   projectRefs: string[];
-  /** plugin ≥ 1.3.0 (PLQ-456): mapped references only, then the fallback ones */
+  /** PLQ-456: mapped references only, then the fallback ones */
   mappedProjectRefs?: string[];
   fallbackProjectRefs?: string[];
-  /** plugin ≥ 1.3.0 (PLQ-456): repositories from the label mapping */
+  /** PLQ-456: repositories from the label mapping */
   repoRefs?: string[];
   teamId: string | null;
   teamKey: string | null;
