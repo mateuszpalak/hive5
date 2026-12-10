@@ -64,29 +64,7 @@ export function startInputs(graph: WorkflowGraph): { key: string; label: string;
   return out;
 }
 
-export async function startRun(core: EngineCore, input: StartRunInput): Promise<WorkflowRunView> {
-  await core.assertModuleOn(input.orgId);
-  const key = input.idempotencyKey?.trim().slice(0, 300) || null;
-  if (key) {
-    const existing = await store.getRunByIdempotencyKey(core.ctx.db, input.orgId, key);
-    if (existing) return (await core.view(existing.id))!;
-  }
-  const def = await store.getDefinition(core.ctx.db, input.workflowId);
-  if (!def || def.orgId !== input.orgId) throw notFound(sm('workflowNotFound'));
-  if (def.archivedAt) throw conflict(sm('workflowArchived'));
-  const graph = await core.graphFor(def.id, def.version);
-  const issues = validateGraph(graph);
-  if (hasErrors(issues)) {
-    throw badRequest(
-      sm('workflowHasErrors', {
-        errors: issues
-          .filter((i) => i.level === 'error')
-          .map((i) => i.message)
-          .join('; '),
-      }),
-    );
-  }
-
+async function runContext(core: EngineCore, input: StartRunInput, def: { projectId: Id | null }, graph: WorkflowGraph): Promise<{ context: JsonObject; projectId: Id | null; taskId: Id | null }> {
   const context: JsonObject = { ...(input.context ?? {}) };
   delete context['task'];
   delete context['project'];
@@ -120,6 +98,32 @@ export async function startRun(core: EngineCore, input: StartRunInput): Promise<
   const provided = { ...context, ...(context['inputs'] && typeof context['inputs'] === 'object' && !Array.isArray(context['inputs']) ? (context['inputs'] as JsonObject) : {}) };
   const missingInputs = startInputs(graph).filter((i) => i.required && (provided[i.key] === undefined || provided[i.key] === null || provided[i.key] === ''));
   if (missingInputs.length) throw badRequest(sm('missingRequiredInputs', { inputs: missingInputs.map((i) => i.label).join(', ') }));
+  return { context, projectId, taskId };
+}
+
+export async function startRun(core: EngineCore, input: StartRunInput): Promise<WorkflowRunView> {
+  await core.assertModuleOn(input.orgId);
+  const key = input.idempotencyKey?.trim().slice(0, 300) || null;
+  if (key) {
+    const existing = await store.getRunByIdempotencyKey(core.ctx.db, input.orgId, key);
+    if (existing) return (await core.view(existing.id))!;
+  }
+  const def = await store.getDefinition(core.ctx.db, input.workflowId);
+  if (!def || def.orgId !== input.orgId) throw notFound(sm('workflowNotFound'));
+  if (def.archivedAt) throw conflict(sm('workflowArchived'));
+  const graph = await core.graphFor(def.id, def.version);
+  const issues = validateGraph(graph);
+  if (hasErrors(issues)) {
+    throw badRequest(
+      sm('workflowHasErrors', {
+        errors: issues
+          .filter((i) => i.level === 'error')
+          .map((i) => i.message)
+          .join('; '),
+      }),
+    );
+  }
+  const { context, projectId, taskId } = await runContext(core, input, def, graph);
   const actingUserId = await resolveActingUser(core, input, def.createdBy, context);
   const derived = runProvenance(input, actingUserId);
   const provenance = isUnattendedStart(input) && input.startedBy.kind === 'user' && input.startedBy.id !== actingUserId ? { ...derived, onBehalfOfOwner: false } : derived;

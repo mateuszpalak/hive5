@@ -4,23 +4,14 @@ import { runProvenance } from '../gates.ts';
 import { decisionOptions, indexGraph } from '../graph.ts';
 import { flowIdOf, revisionContext, revisionIdempotencyKey, revisionPlan } from '../revision.ts';
 import * as store from '../store.ts';
+import type { RunRow } from '../types.ts';
 import { runLongFlowOf } from '../store.ts';
 import { completeStep } from './complete.ts';
 import { clock, type EngineCore } from './core.ts';
 import { cancelRun } from './lifecycle.ts';
 import { linkRunToTask } from './start.ts';
 
-export async function startRevision(core: EngineCore, input: StartWorkflowRevisionInput): Promise<StartWorkflowRevisionResult> {
-  if (input.via !== 'app') throw forbidden(sm('revisionApiToken'));
-  const original = await store.getRunRow(core.ctx.db, input.runId);
-  if (!original) throw notFound(sm('runNotFound'));
-  const role = await core.ctx.identity.getOrgRole(input.actingUserId, original.orgId);
-  if (!role) throw forbidden(sm('noAccessRun'));
-  await core.assertModuleOn(original.orgId);
-  const key = revisionIdempotencyKey(original.id, input.nodeId, input.requestId);
-  const existing = await store.getRunByIdempotencyKey(core.ctx.db, original.orgId, key);
-  if (existing) return { run: (await core.view(existing.id))!, stoppedRunIds: [], replayed: true };
-
+async function revisionTarget(core: EngineCore, original: RunRow, input: StartWorkflowRevisionInput) {
   const graph = await core.graphFor(original.workflowId, original.workflowVersion);
   const idx = indexGraph(graph);
   const node = idx.nodes.get(input.nodeId);
@@ -32,8 +23,10 @@ export async function startRevision(core: EngineCore, input: StartWorkflowRevisi
   if (!decided || decided.status !== 'succeeded' || !previousKey) throw conflict(sm('revisionStepNotDecided'));
   if (previousKey === input.key) throw badRequest(sm('revisionSameOption'));
   const nodeLabel = node.label || node.id;
+  return { idx, option, decided, previousKey, nodeLabel };
+}
 
-  const flowId = flowIdOf(original);
+async function stopFlowRuns(core: EngineCore, input: StartWorkflowRevisionInput, flowId: Id, nodeLabel: string) {
   const running = await store.activeFlowRuns(core.ctx.db, flowId);
   if (running.length && !input.stopRunning) {
     const details: WorkflowRunRunningDetails = { runIds: running.map((r) => r.id), nodeId: input.nodeId, nodeLabel };
@@ -50,6 +43,25 @@ export async function startRevision(core: EngineCore, input: StartWorkflowRevisi
       if (!(err instanceof HttpError && err.status === 409)) throw err;
     }
   }
+  return { stoppedRunIds, user };
+}
+
+export async function startRevision(core: EngineCore, input: StartWorkflowRevisionInput): Promise<StartWorkflowRevisionResult> {
+  if (input.via !== 'app') throw forbidden(sm('revisionApiToken'));
+  const original = await store.getRunRow(core.ctx.db, input.runId);
+  if (!original) throw notFound(sm('runNotFound'));
+  const role = await core.ctx.identity.getOrgRole(input.actingUserId, original.orgId);
+  if (!role) throw forbidden(sm('noAccessRun'));
+  await core.assertModuleOn(original.orgId);
+  const key = revisionIdempotencyKey(original.id, input.nodeId, input.requestId);
+  const existing = await store.getRunByIdempotencyKey(core.ctx.db, original.orgId, key);
+  if (existing) return { run: (await core.view(existing.id))!, stoppedRunIds: [], replayed: true };
+
+  const { idx, option, decided, previousKey, nodeLabel } = await revisionTarget(core, original, input);
+
+  const flowId = flowIdOf(original);
+  const { stoppedRunIds, user } = await stopFlowRuns(core, input, flowId, nodeLabel);
+  const who = user?.name ?? input.actingUserId;
 
   const def = await store.getDefinition(core.ctx.db, original.workflowId);
   const latest = await store.latestSteps(core.ctx.db, original.id);
