@@ -1,3 +1,5 @@
+import { egressOrgResponseSchema } from '@hive/contracts';
+import { agentsRuntimeResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -155,12 +157,12 @@ describe('Network access of an agent (PLQ-562)', () => {
     wrap(<AgentNetworkSummary agent={agent} target="my-device" />);
     expect(await screen.findByText('Allowlist')).toBeTruthy();
     expect(screen.queryByTestId('agent-network-server')).toBeNull();
-    expect(get).not.toHaveBeenCalledWith('/api/agents/runtime');
+    expect(get).not.toHaveBeenCalledWith('/api/agents/runtime', agentsRuntimeResponseSchema);
     cleanup();
     runtime = { server: 'core', sandbox: 'bwrap' };
     wrap(<AgentNetworkSummary agent={agent} target="server" />);
     expect(await screen.findByText('Allowlist')).toBeTruthy();
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/agents/runtime'));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/agents/runtime', agentsRuntimeResponseSchema));
     expect(screen.queryByTestId('agent-network-server')).toBeNull();
   });
 
@@ -193,7 +195,11 @@ describe('Network access of an agent (PLQ-562)', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Agents may have their own extra domains' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
-      expect(put).toHaveBeenCalledWith('/api/agents/egress', { enforced: true, includeDefaults: true, allow: ['registry.corp.example'], agentExtraDomains: true, agentFullAccess: true }),
+      expect(put).toHaveBeenCalledWith(
+        '/api/agents/egress',
+        { enforced: true, includeDefaults: true, allow: ['registry.corp.example'], agentExtraDomains: true, agentFullAccess: true },
+        egressOrgResponseSchema,
+      ),
     );
   });
 });

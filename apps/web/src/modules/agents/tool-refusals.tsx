@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleSlash, ExternalLink } from 'lucide-react';
-import { TOOL_APPROVAL_REFUSE_AFTER_MS, type ApproveAndFinishResponse, type Id, type RunToolRefusalsResponse, type ToolRefusal } from '@hive/contracts';
+import { approveAndFinishResponseSchema, runToolRefusalsResponseSchema, TOOL_APPROVAL_REFUSE_AFTER_MS, type Id, type ToolRefusal } from '@hive/contracts';
 import { api, useServerCapability, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -17,7 +17,7 @@ function useRunToolRefusals(runId: Id) {
   return useQuery({
     queryKey: refusalKeys.run(runId),
     enabled: supported,
-    queryFn: async () => (await api.get<RunToolRefusalsResponse>(`/api/agents/runs/${runId}/tool-refusals`)).refusals,
+    queryFn: async () => (await api.get(`/api/agents/runs/${runId}/tool-refusals`, runToolRefusalsResponseSchema)).refusals,
     staleTime: 30_000,
   });
 }
@@ -51,7 +51,7 @@ function RefusalRow({ refusal, runActive }: { refusal: ToolRefusal; runActive: b
   const qc = useQueryClient();
   const requestId = useRef(`finish-${refusal.id}-${Math.random().toString(36).slice(2, 12)}`);
   const finish = useMutation({
-    mutationFn: () => api.post<ApproveAndFinishResponse>(`/api/agents/tool-refusals/${refusal.id}/finish`, { requestId: requestId.current }),
+    mutationFn: () => api.post(`/api/agents/tool-refusals/${refusal.id}/finish`, { requestId: requestId.current }, approveAndFinishResponseSchema),
     onSuccess: () => {
       toast.success(t('finishDone'));
       void qc.invalidateQueries({ queryKey: refusalKeys.run(refusal.runId) });

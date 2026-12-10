@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authTokenResponseSchema, featuresResponseSchema, orgMembersResponseSchema, projectReposResponseSchema, sidebarLayoutResponseSchema } from './core.ts';
+import { authTokenResponseSchema, featuresResponseSchema, orgMemberResponseSchema, projectReposResponseSchema, sidebarLayoutResponseSchema } from './core.ts';
 
 const user = { id: 'u1', email: 'ala@example.com', name: 'Ala', avatarUrl: null, createdAt: '2026-01-01T00:00:00Z' };
 
@@ -10,8 +10,8 @@ describe('core response schemas', () => {
   });
 
   it('an unknown member role or repo role falls back to the safest value', () => {
-    const members = orgMembersResponseSchema.parse({ members: [{ orgId: 'o1', userId: 'u1', role: 'emperor', joinedAt: '2026-01-01T00:00:00Z', user, online: true }] });
-    expect(members.members[0]!.role).toBe('member');
+    const member = orgMemberResponseSchema.parse({ member: { orgId: 'o1', userId: 'u1', role: 'emperor', joinedAt: '2026-01-01T00:00:00Z', user, online: true } });
+    expect(member.member.role).toBe('member');
     const repo = {
       id: 'r1',
       orgId: 'o1',

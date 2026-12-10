@@ -8,7 +8,6 @@ import {
   type OrgInvitesResponse,
   type OrgMemberProfile,
   type OrgMemberResponse,
-  type OrgMembersResponse,
   type ProjectReposResponse,
   type ProjectsResponse,
 } from '../api.ts';
@@ -73,7 +72,6 @@ export const orgMemberProfileSchema = conforms<OrgMemberProfile>()(
   }),
 );
 
-export const orgMembersResponseSchema = conforms<OrgMembersResponse>()(z.looseObject({ members: z.array(orgMemberProfileSchema) }));
 export const orgMemberResponseSchema = conforms<OrgMemberResponse>()(z.looseObject({ member: orgMemberProfileSchema }));
 
 const orgInviteSchema = conforms<OrgInvite>()(
