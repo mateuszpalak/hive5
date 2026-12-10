@@ -9,6 +9,7 @@ export * from './providers.ts';
 export * from './marketplace.ts';
 export * from './tasks.ts';
 export * from './workflows.ts';
+export * from './schemas/workflows.ts';
 export * from './automations.ts';
 export * from './knowledge.ts';
 export * from './notifications.ts';
