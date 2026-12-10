@@ -70,7 +70,7 @@ import {
   type TokenUsage,
 } from '@hive/contracts';
 import type { CoreApproval, Hive5CoreClient } from '@hive/hive5-core-client';
-import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
+import type { ProviderSession, ToolDefinition } from '@hive/plugin-sdk';
 import type { Localizable, ModuleContext, Tx } from '../../sdk.ts';
 import { agentServerMode, badRequest, HttpError, notFound, REPO_ROOT, sm, renderLocalizable } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
@@ -110,7 +110,8 @@ import { materializeSkills, prepareSkillsPlugin, resolveSkills } from './skills.
 import type { Egress } from './egress.ts';
 import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
 import { aggregateStatus } from './status.ts';
-import { buildHiveTools, type HiveToolsContext } from './tools.ts';
+import { buildHiveTools } from './tools.ts';
+import { canvasTools, createRunTools, decisionTools, modulesOffIn, remoteAgentTools, statusAndQuestionTools, type RunTools } from './run/tools.ts';
 import { runProjectLoader } from './tool-project.ts';
 import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
@@ -118,7 +119,7 @@ import { AFTER_RESET_MS, createPause, duePauses, flowPauseWindow, getPause, open
 import { resolveRunModel } from './run-model.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
-import { checkLongFlowRequest, getRunLongFlow, insertRunLongFlow, recordDecision } from './decide-and-report.ts';
+import { checkLongFlowRequest, getRunLongFlow, insertRunLongFlow } from './decide-and-report.ts';
 import { bindFinishRun, recordRefusal, refusalFor, takeGrant } from './refuse-and-continue.ts';
 import type { FlowBudgets } from './flow-budget.ts';
 import { flowHitMessage } from './flow-budget.ts';
@@ -134,10 +135,6 @@ const RESUME_RETRY_MS = 10 * 60_000;
 
 export const LIMIT_RESUME_PROMPT =
   'Your work was paused because the Claude limit of the person whose account you run on reached 95%. Now you can continue: finish the task from where it stopped (check the state of the working directory and what was already done).';
-
-async function modulesOffIn(ctx: ModuleContext, orgId: Id): Promise<string[]> {
-  return (await ctx.services.optional('modules')?.offIds(orgId)) ?? [];
-}
 
 function limitRestartPrompt(prompt: string): string {
   return `${prompt}\n\n(Note: the previous attempt at this work was paused at 95% of the Claude limit. Check what was already done in the working directory and finish the task.)`;
@@ -330,7 +327,7 @@ export class ServerRunner implements Runner {
   }
 }
 
-interface RunIO {
+export interface RunIO {
   emit(event: AgentRunEvent): void;
   setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<void>;
   flush(): Promise<void>;
@@ -450,7 +447,7 @@ export class RunManager {
   readonly #statusLocks = new Map<Id, Promise<unknown>>();
   readonly #coreRuns = new Map<Id, { sessionId: string | null; client: Hive5CoreClient }>();
   readonly #deviceRuns = new Set<Id>();
-  readonly #runTools = new Map<Id, Promise<RunToolSet | null>>();
+  readonly #tools: RunTools;
   readonly #usage: UsageRecorder;
   readonly #usageMeta = new Map<Id, Promise<{ input: TurnUsageInput; audience: Id[] } | null>>();
   readonly #activity = new Map<Id, { tracker: ActivityTracker; chain: Promise<void> }>();
@@ -459,6 +456,12 @@ export class RunManager {
   constructor(deps: RunManagerDeps) {
     this.#d = deps;
     this.#usage = new UsageRecorder(deps.ctx);
+    this.#tools = createRunTools({
+      ctx: deps.ctx,
+      approvalRequester: (live, agent, io, actingUserId) => this.#approvalRequester(live, agent, io, actingUserId),
+      planTools: (live, agent, io, tools) => this.#planTools(live, agent, io, tools),
+      rehydrate: (runId) => this.#rehydrate(runId),
+    });
   }
 
   get(runId: Id): LiveRun | null {
@@ -1157,7 +1160,7 @@ export class RunManager {
     await repo.updateRun(ctx.db, runId, { status, result, error, usage, finished: true, eventCount: io.seq() });
     live.status = status;
     if (live.planPhase !== null) await this.#cancelPendingPlan(runId);
-    this.#runTools.delete(runId);
+    this.#tools.forget(runId);
     this.#deviceRuns.delete(runId);
     await this.#d.tokens?.finish(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'expiring run tokens failed'));
     const core = this.#coreRuns.get(runId);
@@ -1358,7 +1361,7 @@ export class RunManager {
     live.session = null;
     live.execution = null;
     if (out.providerSessionId) await repo.updateRun(this.#d.ctx.db, runId, { providerSessionId: out.providerSessionId });
-    this.#runTools.delete(runId);
+    this.#tools.forget(runId);
     this.#deviceRuns.delete(runId);
     const core = this.#coreRuns.get(runId);
     if (core) {
@@ -1686,15 +1689,15 @@ export class RunManager {
         runId,
         context: options.context,
         capabilities: caps,
-        ...this.#statusAndQuestionTools(agent, options, runId),
-        ...(await this.#decisionTools(runId)),
+        ...statusAndQuestionTools(ctx, agent, options, runId),
+        ...(await decisionTools(ctx, runId)),
         modulesOff,
         runProject: runProjectLoader(ctx, runId, agent.orgId),
         requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
       for (const u of apps.unavailable) emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
-      const tools = this.#planTools(live, agent, io, [...hiveTools, ...this.#remoteAgentTools(agent.orgId, modulesOff), ...this.#canvasTools(agent, options, caps, modulesOff), ...apps.tools]);
+      const tools = this.#planTools(live, agent, io, [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools]);
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools, runId));
@@ -1754,108 +1757,6 @@ export class RunManager {
     await this.#finalize(live, agent, io, { status, result, error, usage }, options);
   }
 
-  async #buildRunTools(
-    live: LiveRun,
-    agent: AgentDetails,
-    io: RunIO,
-    options: { actingUserId: Id; context: AgentRunContext },
-  ): Promise<RunToolSet & { unavailable: { slug: string; reason: string }[] }> {
-    const { ctx } = this.#d;
-    const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
-    const modulesOff = await modulesOffIn(ctx, agent.orgId);
-    const hiveTools = buildHiveTools({
-      services: ctx.services,
-      agent,
-      orgId: agent.orgId,
-      actingUserId: options.actingUserId,
-      runId: live.runId,
-      context: options.context,
-      capabilities: this.#caps(options),
-      ...this.#statusAndQuestionTools(agent, options, live.runId),
-      ...(await this.#decisionTools(live.runId)),
-      modulesOff,
-      runProject: runProjectLoader(ctx, live.runId, agent.orgId),
-      requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
-    });
-    const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
-    const context: ToolCallContext = {
-      orgId: agent.orgId,
-      actingUserId: options.actingUserId,
-      agentId: agent.id,
-      runId: live.runId,
-      ...(options.context.projectId ? { projectId: options.context.projectId } : {}),
-    };
-    const tools = this.#planTools(live, agent, io, [
-      ...hiveTools,
-      ...this.#remoteAgentTools(agent.orgId, modulesOff),
-      ...this.#canvasTools(agent, options, this.#caps(options), modulesOff),
-      ...apps.tools,
-    ]);
-    return { tools, context, unavailable: apps.unavailable };
-  }
-
-  async #decisionTools(runId: Id): Promise<Pick<HiveToolsContext, 'decisionMode' | 'recordDecision'>> {
-    const { ctx } = this.#d;
-    const longFlow = await getRunLongFlow(ctx.db, runId);
-    return { decisionMode: longFlow ? 'decide_and_report' : 'ask', recordDecision: (decision) => recordDecision(ctx, { runId, decision }) };
-  }
-
-  #statusAndQuestionTools(agent: AgentDetails, options: { actingUserId: Id; context: AgentRunContext }, runId: Id): Pick<HiveToolsContext, 'setStatusLine' | 'listOpenQuestions'> {
-    const { ctx } = this.#d;
-    const runChannelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
-    return {
-      setStatusLine: async (input) => {
-        const line = await repo.setStatusLine(ctx.db, agent.id, { ...input, runId });
-        const run = await repo.getRun(ctx.db, runId);
-        const users = runParticipants(run ?? { actingUserId: options.actingUserId });
-        await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: line }, { audience: { users } });
-        return line;
-      },
-      listOpenQuestions: async (person) => {
-        const defaultPerson = replyStylePerson(options.context.provenance, options.actingUserId) ?? options.actingUserId;
-        const members = await ctx.identity.listMembers(agent.orgId);
-        const q = person?.trim().toLowerCase().replace(/^@/, '') ?? '';
-        const found =
-          !q || q === 'me'
-            ? members.find((m) => m.userId === defaultPerson)
-            : (members.find((m) => m.userId === person || m.user.email.toLowerCase() === q) ??
-              members.find((m) => m.user.name.toLowerCase() === q) ??
-              members.find((m) => m.user.name.toLowerCase().startsWith(q)));
-        if (!found) return { person: null, questions: [] };
-        const questions = await listOpenQuestions(ctx, { orgId: agent.orgId, personId: found.userId, viewerId: options.actingUserId, runChannelId, limit: 20 });
-        return { person: { id: found.userId, name: found.user.name }, questions };
-      },
-    };
-  }
-
-  #canvasTools(agent: AgentDetails, options: { actingUserId: Id; context: AgentRunContext }, caps: RunCapabilities, modulesOff: readonly string[]): ToolDefinition[] {
-    if (modulesOff.includes('canvas')) return [];
-    try {
-      return (
-        this.#d.ctx.services.optional('canvas')?.agentTools({
-          orgId: agent.orgId,
-          agentId: agent.id,
-          actingUserId: options.actingUserId,
-          channelId: options.context.channelId ?? null,
-          onlyRunChannelOrPublic: !caps.postAnywhere,
-        }) ?? []
-      );
-    } catch (err) {
-      this.#d.ctx.log.warn({ err, orgId: agent.orgId }, 'canvas tools unavailable');
-      return [];
-    }
-  }
-
-  #remoteAgentTools(orgId: Id, modulesOff: readonly string[]): ToolDefinition[] {
-    if (modulesOff.includes('a2a')) return [];
-    try {
-      return this.#d.ctx.services.optional('a2a')?.agentTools(orgId) ?? [];
-    } catch (err) {
-      this.#d.ctx.log.warn({ err, orgId }, 'remote agent tools unavailable');
-      return [];
-    }
-  }
-
   async #attachmentInput(
     runId: Id,
     options: RunAgentOptions & { context: AgentRunContext },
@@ -1876,21 +1777,7 @@ export class RunManager {
   }
 
   async toolsForRun(runId: Id): Promise<RunToolSet | null> {
-    const cached = this.#runTools.get(runId);
-    if (cached) return cached;
-    const p = (async (): Promise<RunToolSet | null> => {
-      const h = await this.#rehydrate(runId);
-      if (!h || !['running', 'blocked', 'queued'].includes(h.run.status) || h.live.finished) return null;
-      const set = await this.#buildRunTools(h.live, h.agent, h.io, { actingUserId: h.run.actingUserId, context: h.run.context });
-      return { tools: set.tools, context: set.context };
-    })();
-    this.#runTools.set(runId, p);
-    const set = await p.catch((err: unknown) => {
-      this.#d.ctx.log.warn({ err, runId }, 'building run tools failed');
-      return null;
-    });
-    if (!set) this.#runTools.delete(runId);
-    return set;
+    return this.#tools.forRun(runId);
   }
 
   async #egressFor(agent: AgentDetails, options: { context: AgentRunContext }, mcpUrls: string[] = [], onDevice = false): Promise<RunEgress | null> {
@@ -1955,9 +1842,9 @@ export class RunManager {
       const skills = await materializeSkills(workspace.cwd, found);
       if (missing.length) io.emit({ type: 'thinking', text: `Unavailable skills: ${missing.join(', ')}` });
 
-      const set = await this.#buildRunTools(live, agent, io, { actingUserId: options.actingUserId, context: options.context });
+      const set = await this.#tools.build(live, agent, io, { actingUserId: options.actingUserId, context: options.context });
       for (const u of set.unavailable) io.emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
-      this.#runTools.set(runId, Promise.resolve({ tools: set.tools, context: set.context }));
+      this.#tools.remember(runId, set);
 
       const skillsPlugin = await prepareSkillsPlugin(workspace.cwd).catch((err: unknown) => {
         ctx.log.warn({ err, runId }, 'preparing the skills plugin failed');
@@ -2224,8 +2111,8 @@ export class RunManager {
         runId: live.runId,
         context: options.context,
         capabilities: this.#caps(options),
-        ...this.#statusAndQuestionTools(agent, options, live.runId),
-        ...(await this.#decisionTools(live.runId)),
+        ...statusAndQuestionTools(ctx, agent, options, live.runId),
+        ...(await decisionTools(ctx, live.runId)),
         modulesOff: await modulesOffIn(ctx, agent.orgId),
         requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
       });
