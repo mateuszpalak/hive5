@@ -100,6 +100,7 @@ export async function createFakeAgents(t: TestApp) {
     getRun: async () => null,
   };
   t.services.provide('agents', service as unknown as AgentsService);
+  t.services.provide('chatAgents', service as unknown as AgentsService);
   return service;
 }
 

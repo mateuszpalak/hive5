@@ -139,7 +139,7 @@ export function createTaskWorkflowRuns(deps: Pick<TasksDeps, 'ctx' | 'db' | 'get
   const { updateTask } = updates;
 
   async function runWorkflow(taskId: Id, workflowId: Id, actor: Actor, opts: { provenance?: RunProvenance } = {}): Promise<{ task: Task; runId: Id }> {
-    const workflows = ctx.services.workflows;
+    const workflows = ctx.services.taskWorkflows;
     const task = await getTask(taskId);
     if (!task) throw notFound(sm('taskNotFound'));
     const key = await taskKey(task);

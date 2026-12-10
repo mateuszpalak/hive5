@@ -14,7 +14,7 @@ function getTask(s: ToolScope): ToolDefinition {
     readOnly: true,
     inputSchema: z.object({ taskId: z.string().uuid() }),
     handler: async ({ taskId }) => {
-      const tasks = c.services.optional('tasks');
+      const tasks = c.services.optional('agentTasks');
       if (!tasks) return unavailable('tasks');
       const task = await tasks.getTask(taskId);
       if (!task || task.orgId !== c.orgId) return fail('Task not found.');
@@ -40,7 +40,7 @@ function createTask(s: ToolScope): ToolDefinition {
       assignToMe: z.boolean().default(false).describe('assign the task to yourself (the agent)'),
     }),
     handler: async (input) => {
-      const tasks = c.services.optional('tasks');
+      const tasks = c.services.optional('agentTasks');
       if (!tasks) return unavailable('tasks');
       const project = await runProject();
       if (project && input.projectId && input.projectId !== project.id) return fail(createOutsideProject(project));
@@ -81,7 +81,7 @@ function updateTask(s: ToolScope): ToolDefinition {
       assignee: z.enum(['me', 'acting_user', 'nobody']).optional().describe('me = this agent, acting_user = the person you act for'),
     }),
     handler: async (input) => {
-      const tasks = c.services.optional('tasks');
+      const tasks = c.services.optional('agentTasks');
       if (!tasks) return unavailable('tasks');
       const taskId = input.taskId ?? c.context.taskId;
       if (!taskId) return fail('Give taskId.');

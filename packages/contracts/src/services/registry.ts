@@ -14,8 +14,9 @@ import type { KnowledgeService } from './knowledge.ts';
 import type { RunOrphansPort, RunnersService } from './runners.ts';
 import type { A2AService } from './a2a.ts';
 import type { CanvasService } from './canvas.ts';
+import type { HivePorts } from './ports.ts';
 
-export interface HiveServices {
+export interface HiveServices extends HivePorts {
   chat: ChatService;
   agents: AgentsService;
   providers: ProvidersService;

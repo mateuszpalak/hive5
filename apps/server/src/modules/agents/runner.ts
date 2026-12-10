@@ -240,7 +240,7 @@ export class RunManager {
       if (context.projectId && context.projectId !== chosen.projectId) throw badRequest(sm('repositoryDoesNotBelongRunProject'));
       if (context.taskId) {
         const task = await ctx.services
-          .optional('tasks')
+          .optional('agentTasks')
           ?.getTask(context.taskId)
           .catch(() => null);
         if (task && task.projectId !== chosen.projectId) throw badRequest(sm('repositoryDoesNotBelongTaskProject'));
@@ -340,7 +340,7 @@ export class RunManager {
     const taskId = options.context.taskId;
     const task = taskId
       ? await this.#d.ctx.services
-          .optional('tasks')
+          .optional('agentTasks')
           ?.getTask(taskId)
           .catch(() => null)
       : null;

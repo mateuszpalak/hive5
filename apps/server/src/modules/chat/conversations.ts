@@ -210,7 +210,7 @@ export class ChatConversations {
     if (!a.member) throw forbidden(sm('notParticipantConversation'));
     const people = await this.#chat.getChannelUserIds(conversation.channelId);
     if (people.length !== 1 || people[0] !== userId) throw forbidden(sm('conversationDeleteOnlyAlone'));
-    const agents = this.#ctx.services.optional('agents');
+    const agents = this.#ctx.services.optional('chatAgents');
     const { runs } = (await agents?.eraseConversationRuns({ orgId: a.channel.orgId, conversationId })) ?? { runs: 0 };
     const removed = await this.#db.begin(async (tx) => {
       const [row] = await tx`SELECT id FROM chat_conversations WHERE id = ${conversationId} FOR UPDATE`;
@@ -238,7 +238,7 @@ export class ChatConversations {
 
   async importClaude(input: { orgId: Id; userId: Id; agentId: Id; deviceId: Id; transcript: ClaudeCliTranscript }): Promise<{ channelId: Id; conversationId: Id; imported: number }> {
     const agent = await this.#ctx.services
-      .optional('agents')
+      .optional('chatAgents')
       ?.getAgent(input.agentId)
       .catch(() => null);
     if (!agent || agent.orgId !== input.orgId) throw notFound(sm('agentNotFound'));
