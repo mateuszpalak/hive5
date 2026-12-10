@@ -107,7 +107,7 @@ export class DecisionChanges {
     const replay = await this.#replay(id, actor, orgId, body.requestId);
     if (replay) return replay;
 
-    if (decision.source === 'workflow_node' && (!decision.workflowRunId || !decision.workflowNodeId || !this.#ctx.services.optional('workflows')?.startRevision)) {
+    if (decision.source === 'workflow_node' && (!decision.workflowRunId || !decision.workflowNodeId || !this.#ctx.services.has('workflows'))) {
       throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
     }
     if (!decision.options.some((o) => o.key === body.key)) throw badRequest(sm('decisionChangeUnknownOption', { key: body.key }));
@@ -329,7 +329,7 @@ export class DecisionChanges {
     stopRunning: boolean,
   ): Promise<{ delivery: AgentDecisionChangeDelivery; revisionRunId: null; revisionWorkflowRunId: Id }> {
     const workflows = this.#ctx.services.optional('workflows');
-    if (!workflows?.startRevision || !d.workflowRunId || !d.workflowNodeId || !d.change) throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
+    if (!workflows || !d.workflowRunId || !d.workflowNodeId || !d.change) throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
     const { run } = await workflows.startRevision({
       runId: d.workflowRunId,
       nodeId: d.workflowNodeId,

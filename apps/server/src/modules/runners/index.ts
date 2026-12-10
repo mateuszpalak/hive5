@@ -13,8 +13,6 @@ import { createRunnersRuntime } from './runtime.ts';
 import { createRunnersService } from './service.ts';
 import { registerTailscale } from './tailscale-routes.ts';
 
-export type { RunnersServiceImpl } from './service.ts';
-
 export const manifest = { id: 'runners', optional: false, requires: [] } satisfies ModuleManifestInput;
 
 export async function register(ctx: ModuleContext): Promise<void> {

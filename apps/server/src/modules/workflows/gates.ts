@@ -208,7 +208,7 @@ export class CiStatusCache {
     if (hit && !opts.fresh && Date.now() - hit.at < CI_CACHE_MS) return hit.value;
     const automations = this.#ctx.services.optional('automations');
     let value: CiChecksResult;
-    if (!automations?.ciChecks) value = { configured: false, repo: target.repo, ref: target.ref, checks: [] };
+    if (!automations) value = { configured: false, repo: target.repo, ref: target.ref, checks: [] };
     else {
       try {
         value = await automations.ciChecks(orgId, {

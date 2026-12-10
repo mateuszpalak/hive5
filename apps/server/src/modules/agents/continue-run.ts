@@ -141,7 +141,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
     if (!(CONTINUABLE_RUN_STATUSES as readonly string[]).includes(source.status) || !(await windowOf(source)).endsAt) throw conflict(sm('runEndNoWindow'));
     if (!(await repo.releaseResumeWindow(db, source.id))) throw conflict(sm('runEndNoWindow'));
     const deviceId = source.runner.startsWith('device:') ? source.runner.slice('device:'.length) : null;
-    const deviceNotified = deviceId ? (ctx.services.optional('runners')?.releaseRun?.(deviceId, source.id) ?? false) : false;
+    const deviceNotified = deviceId ? (ctx.services.optional('runners')?.releaseRun(deviceId, source.id) ?? false) : false;
     await ctx.audit({ orgId: source.orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.run.released', target: source.id, data: { deviceNotified } });
     return { runId: source.id, deviceNotified };
   }
