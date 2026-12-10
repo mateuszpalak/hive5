@@ -2755,3 +2755,60 @@ follows in code and product), **links**.
   header comment print the same text from a `print_help` heredoc. The code plugins' files changed
   and their `manifest.sha256` was recomputed (pre-release, D90).
 - **Links:** PLQ-644, PLQ-643, #327, D90.
+
+## D92 (2026-12-10) Size and quality limits as a ratchet; target module shape
+
+- **Context:** PLQ-643 measured the code (`RunManager` 2771 lines, 223 functions over 100 lines,
+  372 web API calls without a response schema, 0.86 % duplicated lines) and planned a
+  behaviour-preserving refactor in waves. The owner accepted the recommendation (a1, b1, c1, h1, j1,
+  k1 among others). Wave 0 (PLQ-647 for TypeScript, PLQ-648 for Rust) stops the numbers from growing
+  before the refactor starts.
+- **Decision:**
+  - **Ratchet, not a big bang (b1).** Every limit is an error for new code at once. Code that was
+    over a limit when it came in is listed in a committed baseline with its current size or count;
+    a baselined entry may not grow, and when it shrinks the baseline is lowered in the same PR (the
+    check fails until it is). Entries that drop under the limit or whose file is gone are removed.
+    Nobody raises a baseline entry or adds one to get a check green; resetting a baseline needs a
+    new owner decision.
+  - **TypeScript size** (ESLint rule `hive/size-limit`, production code only, tests exempt): a file
+    has at most **600** code lines (non-blank, non-comment), a function **120** (TSX **200**,
+    components). Baseline: `tools/eslint-config/size-baseline.json` (per file: its lines and its
+    over-limit functions by qualified name). Targets for later tightening: 400 per file, 80 per
+    function (TSX 150), a module's `register()` under 80.
+  - **Counted rules** use ESLint bulk suppressions (`eslint-suppressions.json`, a count per file and
+    rule; more fails, fewer fails until pruned):
+    - no `as unknown as` in production code (parse with a schema or fix the types);
+    - **h1:** no `api.get<T>()` / `api.post<T>()` / `api.put<T>()` / `api.patch<T>()` /
+      `api.delete<T>()` in `apps/web`: a new call passes a response schema; the existing ones are
+      migrated per module (PLQ-643 wave 3);
+    - **c1:** type-aware `@typescript-eslint/switch-exhaustiveness-check`, `no-floating-promises`
+      and `no-misused-promises` for `apps/server`, `packages` and the plugin tests; `apps/web`
+      follows later. The code of plugin versions (`plugins/<slug>/<version>/`) is not linted by
+      ESLint at all, as before.
+  - `npm run lint` runs ESLint and `node scripts/lint-baseline.ts --check` (no baseline names a
+    missing file); `npm run lint:baseline` lowers both baselines and never raises one.
+  - **Rust size** (PLQ-648): clippy `too_many_lines` with `too-many-lines-threshold = 120` in both
+    crates' `clippy.toml`; an existing longer function carries `#[allow(clippy::too_many_lines)]`
+    and an entry in `scripts/rust-fn-size-baseline.json`. `node scripts/check-rust-fn-size.ts` (in
+    `npm run check` and CI) fails when such a function grows, when a new allow appears, and when one
+    shrinks until `--update` lowers its entry. Target: 80.
+  - **Duplication:** `jscpd` (MIT, devDependency) in `npm run check` and CI as `npm run check:dup`,
+    configured in `.jscpd.json`: at most **1 %** duplicated lines (clones of at least 8 lines and 60
+    tokens) in production TS, TSX, JS and Rust; tests, i18n catalogs, generated files and older
+    plugin versions are ignored. Target: 0.5 %.
+  - **Target module shape** (for the refactor and new code): a server module is `index.ts`
+    (manifest and a short `register`), `routes/<resource>.ts`, `service/<domain>.ts`, `repo.ts` and
+    `schemas.ts`. **j1:** a service is composed from small per-domain factories
+    (`createTaskComments(deps)`) in the existing `createXService` style, not classes per domain.
+    Handlers live in tables (`satisfies Record<Kind, Handler>`) instead of long `switch` / `match`
+    blocks; dependencies are narrow functions rather than whole services.
+  - **k1:** integrations (Linear, GitHub, Sentry) become optional server modules
+    (`integrations-linear` and so on) that the host knows only through events and ports, switched on
+    per org as in D86; the core keeps no integration-specific queries.
+  - Behaviour stays the same: wave 0 changes tooling only, the refactor PRs move code.
+- **Consequences:** `npm run lint` takes about 31 s instead of about 14 s on a 20-core machine
+  (type information for the server and packages); peak memory is about 3.4 GB. Touching a baselined
+  file means lowering its entry when it shrinks (`npm run lint:baseline`). Not yet enforced from
+  the PLQ-643 proposal: `complexity`, `consistent-type-assertions` for object literals, type-aware
+  rules in `apps/web`, `react-hooks/exhaustive-deps` as an error.
+- **Links:** PLQ-643, PLQ-647, PLQ-648, PLQ-422, D86, D91.
