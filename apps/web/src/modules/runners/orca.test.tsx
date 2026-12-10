@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Device, DeviceLocalSessions } from '@hive/contracts';
+import { localSessionScreenResponseSchema, type Device, type DeviceLocalSessions } from '@hive/contracts';
 
 const h = vi.hoisted(() => {
   const state = { orca: false, capability: true as boolean | null, live: true as boolean | null };
@@ -127,7 +127,7 @@ describe('OrcaPreviewPage', () => {
     respond();
     wrap(<OrcaPreviewPage />);
     expect((await screen.findByTestId('orca-screen')).textContent).toContain('Do you want to run the migration?');
-    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions/d1/screen?source=orca&sessionId=orca%3Alocal%3Aterm_25e1785c&lines=200');
+    expect(get).toHaveBeenCalledWith('/api/runners/local-sessions/d1/screen?source=orca&sessionId=orca%3Alocal%3Aterm_25e1785c&lines=200', localSessionScreenResponseSchema);
     expect(screen.getByText('czeka na Ciebie').closest('[data-tone]')?.getAttribute('data-tone')).toBe('waiting');
     expect(screen.getByText('tylko podgląd')).toBeTruthy();
     expect(screen.getByText(/Odpowiedz agentowi w Orca/)).toBeTruthy();
