@@ -10,7 +10,8 @@ import {
   type IsoDate,
   type RunnerPairingTokenCreated,
 } from '@hive/contracts';
-import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type ModuleContext, type Queryable, type SecretBox } from '../../../sdk.ts';
+import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type Queryable, type SecretBox } from '../../../sdk.ts';
+import type { RunnersContext } from '../settings.ts';
 import type { PairingTokensRepo } from '../pairing.ts';
 
 const ONLINE_WINDOW_MS = 3 * HOST_RUNNER_POLL_INTERVAL_S * 1000;
@@ -137,14 +138,14 @@ async function hostInfo(claims: HostClaimsRepo, secretHash: string | null, curre
 const sha256Hex = (value: string) => createHash('sha256').update(value).digest('hex');
 
 export function registerHostRunner(
-  ctx: ModuleContext,
+  ctx: RunnersContext,
   deps: {
     box: SecretBox;
     pairingTokens: PairingTokensRepo;
     mintPairingToken: (input: { orgId: Id; userId: Id; ip: string | null; name: string | null; ttlMinutes: number; useAsMyDevice: boolean; via: 'host_claim' }) => Promise<RunnerPairingTokenCreated>;
   },
 ): void {
-  const raw = ctx.config.moduleEnv['HIVE_HOST_RUNNER_SECRET_HASH'];
+  const raw = ctx.settings.hostRunnerSecretHash;
   const secretHash = hostSecretHash(raw);
   if (raw && !secretHash) ctx.log.warn('HIVE_HOST_RUNNER_SECRET_HASH is not a SHA-256 in hex: the host runner cannot connect');
   const claims = new HostClaimsRepo(ctx.db);
