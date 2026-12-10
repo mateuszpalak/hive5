@@ -185,9 +185,15 @@ function installFakes(app: TestApp): void {
     },
   };
   app.services.provide('tasks', tasks as unknown as TasksService);
+  app.services.provide('chatTasks', tasks as unknown as TasksService);
+  app.services.provide('agentTasks', tasks as unknown as TasksService);
   app.services.provide('workflows', workflows as unknown as WorkflowsService);
+  app.services.provide('chatWorkflows', workflows as unknown as WorkflowsService);
+  app.services.provide('agentWorkflows', workflows as unknown as WorkflowsService);
+  app.services.provide('taskWorkflows', workflows as unknown as WorkflowsService);
   app.services.provide('chat', chat as unknown as ChatService);
   app.services.provide('agents', agents as unknown as AgentsService);
+  app.services.provide('chatAgents', agents as unknown as AgentsService);
 }
 
 const engine = () => automationsInternals(t.services.automations)!.engine;

@@ -45,7 +45,7 @@ export type DeviceReviewer = <T extends DeviceReviewOp>(deviceId: string, reques
 export function deviceReviewer(ctx: Pick<ModuleContext, 'services'>): DeviceReviewer {
   return async (deviceId, request) => {
     const runners: RunnersService | undefined = ctx.services.optional('runners');
-    if (!runners?.reviewGit) throw new ReviewGitError('device-unavailable', 'The changes are on a device, and devices are not available on this server.');
+    if (!runners) throw new ReviewGitError('device-unavailable', 'The changes are on a device, and devices are not available on this server.');
     if (!runners.deviceRunner(deviceId)?.isAvailable()) throw new ReviewGitError('device-unavailable', 'The device with these changes is offline. Start the Hive5 app on it and try again.');
     if (!runners.supportsFeature(deviceId, 'result_snapshots'))
       throw new ReviewGitError('device-unavailable', 'The device with these changes has an older Hive5 app without result reviews. Update the Hive5 app on it.');

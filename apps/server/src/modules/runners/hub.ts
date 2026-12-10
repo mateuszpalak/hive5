@@ -179,8 +179,6 @@ interface DeviceRun {
   cancelled: boolean;
 }
 
-export type OrphanHandler = RunnerOrphanHandler;
-
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
   readonly #runs = new Map<Id, DeviceRun>();
@@ -198,7 +196,7 @@ export class RunnerHub {
   readonly #onLocalSessions: (deviceId: Id, source: ExternalWorkspaceSource) => void;
   readonly #onProviders: (deviceId: Id, reports: DeviceProviderReport[]) => void;
   readonly #graceMs: number;
-  #orphanHandler: OrphanHandler | null = null;
+  readonly #orphans: () => RunnerOrphanHandler | null;
   #heartbeat: NodeJS.Timeout | null = null;
 
   constructor(opts: {
@@ -206,12 +204,14 @@ export class RunnerHub {
     onStatus: (deviceId: Id, online: boolean) => void;
     onLocalSessions?: (deviceId: Id, source: ExternalWorkspaceSource) => void;
     onProviders?: (deviceId: Id, reports: DeviceProviderReport[]) => void;
+    orphans?: () => RunnerOrphanHandler | null;
     graceMs?: number;
   }) {
     this.#log = opts.log;
     this.#onStatus = opts.onStatus;
     this.#onLocalSessions = opts.onLocalSessions ?? (() => {});
     this.#onProviders = opts.onProviders ?? (() => {});
+    this.#orphans = opts.orphans ?? (() => null);
     this.#graceMs = opts.graceMs ?? RUNNER_RESUME_GRACE_MS;
     this.#heartbeat = setInterval(() => {
       for (const conn of this.#connections.values()) {
@@ -226,10 +226,6 @@ export class RunnerHub {
       }
     }, HEARTBEAT_MS);
     this.#heartbeat.unref();
-  }
-
-  setOrphanHandler(handler: OrphanHandler | null): void {
-    this.#orphanHandler = handler;
   }
 
   isOnline(deviceId: Id): boolean {
@@ -836,8 +832,9 @@ export class RunnerHub {
         this.#send(conn, { t: 'run.resume', runId: ar.runId, action: 'abandon', lastSeq: 0 });
         continue;
       }
-      if (!run && this.#orphanHandler) {
-        const adopted = await this.#orphanHandler({ deviceId: conn.deviceId, runId: ar.runId, lastSeq: ar.lastSeq, finished: ar.finished }).catch((err: unknown) => {
+      const adopt = run ? null : this.#orphans();
+      if (!run && adopt) {
+        const adopted = await adopt({ deviceId: conn.deviceId, runId: ar.runId, lastSeq: ar.lastSeq, finished: ar.finished }).catch((err: unknown) => {
           this.#log.warn({ err, runId: ar.runId }, 'adopting device run failed');
           return null;
         });
