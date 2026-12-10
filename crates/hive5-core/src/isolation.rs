@@ -1031,6 +1031,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn network_options() {
         use crate::types::NetworkPolicy;
         let caps = Caps { root: false, bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };

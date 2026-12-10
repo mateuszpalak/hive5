@@ -767,6 +767,7 @@ fn notification(method: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "method": method, "params": params})
 }
 
+#[allow(clippy::too_many_lines)]
 pub fn sample_frames() -> Vec<Value> {
     let agent = sample_session(SessionKind::Agent);
     let term = sample_session(SessionKind::Terminal);

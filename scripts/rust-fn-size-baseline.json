@@ -1,0 +1,15 @@
+{
+  "crates/hive5-core/src/agent/codex.rs::spawn": 146,
+  "crates/hive5-core/src/agent/mod.rs::spawn": 233,
+  "crates/hive5-core/src/daemon.rs::load_sessions": 136,
+  "crates/hive5-core/src/daemon.rs::start_session_with": 247,
+  "crates/hive5-core/src/isolation.rs::network_options": 139,
+  "crates/hive5-core/src/main.rs::attach": 160,
+  "crates/hive5-core/src/openrpc.rs::document": 331,
+  "crates/hive5-core/src/openrpc.rs::schemas": 368,
+  "crates/hive5-core/src/protocol.rs::sample_frames": 190,
+  "crates/hive5-core/src/rpc/methods.rs::dispatch": 316,
+  "crates/hive5-core/src/runner/client.rs::on_server": 152,
+  "crates/hive5-core/src/runner/client.rs::session": 167,
+  "crates/hive5-core/src/runner/client.rs::start_job": 180
+}
