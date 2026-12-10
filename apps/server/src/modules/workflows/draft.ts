@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ORG_ROLES,
   WORKFLOW_DRAFT_TRIGGER_KINDS,
+  type GraphIssue,
   type Id,
   type Json,
   type JsonObject,
@@ -13,7 +14,7 @@ import {
   type WorkflowNode,
 } from '@hive/contracts';
 import type { WorkflowCatalog } from './catalog.ts';
-import { approvalChanges, graphSchema, indexGraph, normalizeGraph, validateGraph, type GraphIssue } from './graph.ts';
+import { approvalChanges, graphSchema, indexGraph, normalizeGraph, validateGraph } from './graph.ts';
 
 export const MAX_REPAIRS = 2;
 export const DRAFT_TIMEOUT_MS = 120_000;

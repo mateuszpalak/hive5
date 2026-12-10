@@ -21,8 +21,8 @@ import {
   Signpost,
   Hourglass,
 } from 'lucide-react';
-import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
-import { api, isTypingEvent, ModuleSlot, useSession, useWsEvent } from '@/shell';
+import { riskFromRef, type ConversationResponse, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
+import { api, isTypingEvent, matchesMedia, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import {
@@ -42,7 +42,6 @@ import {
   tabLabel,
 } from './inbox-logic';
 import { invalidateInbox } from './inbox-count';
-import type { ConversationResponse } from './types';
 import { dashboardMessages } from './messages';
 import { DASHBOARD_CONTENT } from './layout';
 
@@ -122,7 +121,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
   useEffect(() => {
     if (!query.data) return;
     if (selectedId && !items.some((i) => i.id === selectedId)) setSelectedId(items[0]?.id ?? null);
-    else if (!selectedId && items.length && window.matchMedia?.('(min-width: 1024px)').matches) setSelectedId(items[0]!.id);
+    else if (!selectedId && items.length && matchesMedia('(min-width: 1024px)')) setSelectedId(items[0]!.id);
   }, [items, selectedId, query.data]);
 
   const select = useCallback(
@@ -584,7 +583,7 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
     const end = endRef.current;
     const box = end?.closest<HTMLElement>('[data-inbox-scroll]');
     if (box && box.scrollHeight > box.clientHeight) box.scrollTop = box.scrollHeight;
-    else if (!window.matchMedia?.('(min-width: 1024px)').matches) end?.scrollIntoView?.({ block: 'end' });
+    else if (!matchesMedia('(min-width: 1024px)')) end?.scrollIntoView?.({ block: 'end' });
   }, [conv.data?.messages.length]);
 
   if (conv.isLoading)

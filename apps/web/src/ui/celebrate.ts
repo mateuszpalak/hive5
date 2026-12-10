@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from '@/lib/use-media-query';
+
 const BEE = '/splash/bee.webp';
 const WINGS = '/splash/wings.svg';
 const BEE_RATIO = 540 / 480;
@@ -22,13 +24,9 @@ export function resetCelebrations(): void {
   lastAt.clear();
 }
 
-function reducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 export function celebrate(opts: CelebrateOptions = {}): boolean {
   if (typeof document === 'undefined' || !document.body) return false;
-  if (reducedMotion() || document.visibilityState === 'hidden') return false;
+  if (prefersReducedMotion() || document.visibilityState === 'hidden') return false;
   if (!opts.kind && !opts.force) return false;
   const now = performance.now();
   if (!opts.force && opts.kind && now - (lastAt.get(opts.kind) ?? -Infinity) < CELEBRATION_COOLDOWN_MS[opts.kind]) return false;

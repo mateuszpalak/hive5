@@ -1,8 +1,7 @@
 import type { A2AAgentCardSummary, A2ATaskState, Id, IsoDate, JsonObject, RemoteAgent, RemoteAgentAuth, RemoteAgentStatus, RemoteAgentTask } from '@hive/contracts';
 import { z } from 'zod';
-import type { Queryable } from '../../sdk.ts';
+import type { Encrypted, Queryable } from '../../sdk.ts';
 import type { AdvertisedSkill } from './card.ts';
-import type { Encrypted } from './secrets.ts';
 
 export type StoredAuth = { kind: 'none' } | { kind: 'bearer'; secret?: Encrypted } | { kind: 'api_key'; headerName: string; secret?: Encrypted };
 

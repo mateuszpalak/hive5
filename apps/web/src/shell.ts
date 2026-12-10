@@ -73,6 +73,7 @@ export {
 export { ModuleSlot, slotEntries, moduleMenuItems } from './lib/slots';
 export { usePaletteCommands, registerPaletteCommands, openCommandPalette, openShortcutsHelp, type PaletteMode } from './lib/commands';
 export { fuzzyScore, foldText } from './lib/fuzzy';
+export { matchesMedia, prefersReducedMotion, useMediaQuery, usePrefersReducedMotion } from './lib/use-media-query';
 export { api, ApiError, apiUrl, ContractError } from './lib/api';
 export { errorCodeMessage, type ErrorCode } from './lib/api-errors';
 export { ws } from './lib/ws';

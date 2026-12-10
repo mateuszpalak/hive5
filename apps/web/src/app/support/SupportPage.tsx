@@ -7,6 +7,7 @@ import { openShortcutsHelp } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
 import { useServerContract } from '@/lib/server-contract';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
+import { prefersReducedMotion } from '@/lib/use-media-query';
 import type { WsStatus } from '@/lib/ws';
 import { platform } from '@/platform';
 import { Button, ListGroup, ListRow, ListSection, NavTabs, PageHeader, SettingsWell, Textarea, toast } from '@/ui';
@@ -251,6 +252,6 @@ export function SupportPage() {
 
 function focusReport() {
   const section = document.getElementById(REPORT_ID);
-  section?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  section?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   section?.querySelector('textarea')?.focus({ preventScroll: true });
 }
