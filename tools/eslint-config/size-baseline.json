@@ -222,15 +222,6 @@
       "sanitizeDraftGraph > graph.nodes.map()": 135
     }
   },
-  "apps/server/src/modules/workflows/engine.ts": {
-    "lines": 1807,
-    "functions": {
-      "WorkflowEngine.#completeLocked": 144,
-      "WorkflowEngine.#completeLocked > this.#ctx.db.begin()": 135,
-      "WorkflowEngine.startRevision": 132,
-      "WorkflowEngine.startRun": 121
-    }
-  },
   "apps/server/src/modules/workflows/gate-rules.ts": {
     "functions": {
       "evaluateGate": 163
