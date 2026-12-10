@@ -1,37 +1,3 @@
-# Desktop release: builds the Tauri app for macOS (Apple Silicon + Intel), Windows and Linux when a
-# tag `v*` is pushed and attaches the bundles to a *draft* GitHub Release (publish it by hand).
-# Every bundle contains the Hive5 Core sidecar (crates/hive5-core, built per target first and passed
-# as `bundle.externalBin` through src-tauri/tauri.sidecar.conf.json, docs/HIVE5-CORE.md §12); the
-# plain hive5-core binaries are attached too (headless runners: `hive5-core pair --server …`).
-# The binaries https://hive5.run/runner.sh installs (static musl, R2 core/<release>/) do not come
-# from this workflow: packaging/core/release.sh builds and uploads them (docs/RUNNER-VPS.md,
-# "Releasing hive5-core").
-# Windows: hive5-core talks over a per-user named pipe (owner-only DACL, remote clients rejected)
-# and runs terminals through ConPTY, so the Windows app ships the sidecar too.
-#
-#   git tag v0.1.0 && git push origin v0.1.0
-#
-# Required secret: TAURI_SIGNING_PRIVATE_KEY (contents of ~/.tauri/hive-updater.key on the machine
-# that generated the key pair; its public key is plugins.updater.pubkey in tauri.conf.json) and
-# TAURI_SIGNING_PRIVATE_KEY_PASSWORD (empty for the generated key). Release builds create signed
-# updater artifacts and latest.json (tauri.release.conf.json).
-# Optional secrets:
-#   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
-#   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID                         - macOS signing + notarization
-# Optional repository variable: HIVE_UPDATER_ENDPOINT: an updater manifest URL baked into the app
-# (https only; Tauri placeholders {{target}}, {{arch}}, {{current_version}} allowed). Without it the
-# app asks the Hive5 server the user configured, /api/desktop/updates/… (D23); GitHub Releases'
-# latest.json is an option once the repository or its releases are public.
-#
-# Server image (PLQ-524): the `server-image` jobs build apps/server/Dockerfile natively on
-# linux/amd64 and linux/arm64 runners and, on a tag, push ghcr.io/mateuszpalak/hive5-server:<version>
-# and :latest (not for a pre-release such as v0.2.0-rc.1) as one multi-arch manifest. deploy/compose.yml
-# (also served as https://hive5.run/compose.yml) runs that image. Only these jobs get `packages: write`.
-#
-# Gates: the tag must equal the desktop version (apps/desktop/package.json, src-tauri/tauri.conf.json,
-# src-tauri/Cargo.toml, and apps/web/package.json: one app version, D77) before anything is built; with the Apple secrets present, the macOS app must
-# pass codesign --verify (and spctl + stapler validate when notarized). A red run means: do not
-# publish the draft. The last job attaches SHA256SUMS.txt for every release asset.
 name: release
 
 on:
@@ -39,7 +5,6 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-# read-only by default; only the job that creates the draft release and uploads assets gets write
 permissions:
   contents: read
 
@@ -65,9 +30,7 @@ jobs:
           d=apps/desktop
           pkg=$(node -p "require('./$d/package.json').version")
           conf=$(node -p "require('./$d/src-tauri/tauri.conf.json').version")
-          # first `version = ` line is the [package] version
           cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$d/src-tauri/Cargo.toml" | head -n1)
-          # D77: the web bundle shows "What's new" for this same version (injected as __APP_VERSION__)
           web=$(node -p "require('./apps/web/package.json').version")
           echo "package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo web=$web"
           if ! [[ "$pkg" == "$conf" && "$pkg" == "$cargo" && "$pkg" == "$web" ]]; then
@@ -113,7 +76,7 @@ jobs:
             sidecar: true
     runs-on: ${{ matrix.platform }}
     permissions:
-      contents: write # tauri-action creates the draft release, `gh release upload` adds hive5-core
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,8 +107,6 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      # optional override of the updater manifest URL (repository variable HIVE_UPDATER_ENDPOINT);
-      # without it the app asks its configured server at runtime (src-tauri/src/updates.rs, D23)
       - name: Updater endpoint
         id: updater
         shell: bash
@@ -165,7 +126,6 @@ jobs:
           echo "updater endpoint: $ENDPOINT"
           echo "args=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
 
-      # Tauri sidecar naming: src-tauri/binaries/hive5-core-<target-triple>[.exe]
       - name: Build Hive5 Core sidecar
         if: matrix.sidecar
         shell: bash
@@ -197,15 +157,10 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # optional repository variable: server address pre-filled on the first run (empty = none)
           VITE_HIVE_DEFAULT_SERVER_URL: ${{ vars.HIVE_DEFAULT_SERVER_URL }}
         with:
           projectPath: apps/desktop
           tauriScript: npx tauri
-          # signed updater artifacts (+ latest.json, which the server serves to the apps at
-          # /api/desktop/updates/…, D23);
-          # the sidecar merge config adds bundle.externalBin (binaries/hive5-core-<triple>);
-          # everything after `--` goes to cargo: build exactly what src-tauri/Cargo.lock pins
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json ${{ matrix.sidecar && '--config src-tauri/tauri.sidecar.conf.json' || '' }} ${{ steps.updater.outputs.args }} -- --locked
           tagName: ${{ github.ref_name }}
           releaseName: Hive5 ${{ github.ref_name }}
@@ -227,9 +182,6 @@ jobs:
           releaseDraft: true
           prerelease: false
 
-      # Gate: with a real Developer ID (APPLE_CERTIFICATE) the bundle must verify; with notarization
-      # credentials (APPLE_ID) Gatekeeper must accept it and the ticket must be stapled. Without the
-      # secrets the app is ad-hoc signed and the gate only reports that.
       - name: Verify macOS signature and notarization
         if: runner.os == 'macOS'
         shell: bash
@@ -254,9 +206,6 @@ jobs:
           spctl --assess --type execute --verbose=2 "$app"
           xcrun stapler validate "$app"
 
-      # Arch Linux / Omarchy package (PLQ-499): repackages the .deb in an archlinux container
-      # (makepkg as a non-root user, namcap), tests install / ldd / desktop file / removal in a fresh
-      # container (packaging/arch/test.sh) and uploads hive5-<ver>-<rel>-x86_64.pkg.tar.zst
       - name: Arch Linux package
         if: matrix.name == 'linux-x64'
         shell: bash
@@ -280,12 +229,8 @@ jobs:
         run: |
           set -euo pipefail
           tag='${{ github.ref_name }}'
-          # the draft release was created by tauri-action (same tag)
           gh release upload "$tag" dist-core/* --clobber
 
-  # Server image, one native build per platform, pushed by digest (no tag yet) on a tag build; a
-  # workflow_dispatch run only builds. hive5-core is compiled inside the image, so a native arm64
-  # runner instead of QEMU keeps the Rust build fast.
   server-image:
     name: server image (${{ matrix.platform }})
     needs: version
@@ -300,7 +245,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-      packages: write # push the per-platform image by digest to ghcr.io
+      packages: write
     env:
       IMAGE: ghcr.io/mateuszpalak/hive5-server
       PUSH: ${{ startsWith(github.ref, 'refs/tags/') }}
@@ -353,7 +298,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # One multi-arch manifest from the per-platform digests: :<version> and :latest (stable tags only)
   server-image-manifest:
     name: server image manifest
     needs: server-image
@@ -361,7 +305,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      packages: write # create and push the multi-arch tags
+      packages: write
     env:
       IMAGE: ghcr.io/mateuszpalak/hive5-server
     steps:
@@ -388,7 +332,6 @@ jobs:
           version=${TAG#v}
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::tag $TAG is not v<semver>"; exit 1; }
           tags=(-t "$IMAGE:$version")
-          # a pre-release (v0.2.0-rc.1) never moves :latest, which deploy/compose.yml pulls by default
           if [[ "$version" != *-* ]]; then tags+=(-t "$IMAGE:latest"); fi
           sources=()
           for f in digests/*; do sources+=("$IMAGE@sha256:$(basename "$f")"); done
@@ -396,15 +339,13 @@ jobs:
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
           docker buildx imagetools inspect "$IMAGE:$version"
 
-  # SHA256SUMS.txt over every asset of the draft release (bundles, updater archives and signatures,
-  # latest.json, hive5-core binaries), computed after all platform jobs have uploaded theirs
   checksums:
     name: SHA256SUMS.txt
     needs: desktop
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # read the draft release, upload SHA256SUMS.txt
+      contents: write
     steps:
       - name: Checksum the release assets
         shell: bash

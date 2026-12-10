@@ -18,7 +18,6 @@ const SERVER_SRC = path.join(ROOT, 'apps/server/src');
 const TS = ['**/*.ts', '**/*.tsx', '**/*.mts'];
 const TESTS = ['**/*.test.ts', '**/*.test.tsx', '**/test/**/*.ts'];
 
-/** Node built-ins and server-only packages: never in the browser/webview bundle. Bare specifiers only (a regex, so `./lib/ws` is not `ws`). */
 const NODE_OR_SERVER = '^(?:node:|@fastify/|(?:fastify|postgres|pino|ws|sharp|@anthropic-ai/claude-agent-sdk|@huggingface/transformers|@hive/server|@hive/plugin-sdk/node)(?:/|$))';
 
 export default tseslint.config(
@@ -30,11 +29,9 @@ export default tseslint.config(
       '**/target/**',
       'apps/desktop/src-tauri/gen/**',
       'apps/desktop/src-tauri/binaries/**',
-      // generated from the Tauri command signatures (PLQ-423); cargo test checks it is up to date
       'apps/web/src/platform/bindings.ts',
       'apps/landing/public/**',
       'apps/web/public/**',
-      // published plugin versions are integrity-hashed (manifest.json sha256); changing them needs a new version
       'plugins/*/[0-9]*/**',
       'catalog/**',
       'data/**',
@@ -44,22 +41,19 @@ export default tseslint.config(
   js.configs.recommended,
   {
     rules: {
-      // the code initializes `let x = fallback` before a try that may reassign it; tsc's definite
-      // assignment analysis already covers the bug class this rule is after
       'no-useless-assignment': 'off',
+      'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
   ...tseslint.configs.recommended.map((config) => ({ ...config, files: TS })),
   {
     files: TS,
     rules: {
-      // typecheck (tsc) already reports undefined names, with type information
       'no-undef': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none', ignoreRestSiblings: true }],
     },
   },
   {
-    // `api<T = any>(…)` helpers read JSON bodies of many shapes; production code stays any-free
     files: TESTS,
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
@@ -72,7 +66,6 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
 
-  // ---- packages/contracts: schemas + pure shared logic, nothing app-specific ----
   {
     files: ['packages/contracts/src/**/*.ts'],
     rules: {
@@ -96,7 +89,6 @@ export default tseslint.config(
     },
   },
 
-  // ---- apps/web ----
   {
     files: ['apps/web/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
@@ -136,7 +128,6 @@ export default tseslint.config(
     },
   },
 
-  // ---- apps/server ----
   {
     files: ['apps/server/**/*.ts', 'packages/plugin-sdk/**/*.ts', 'packages/hive5-core-client/**/*.ts', 'plugins/**/*.ts', 'scripts/**/*.ts', '*.ts'],
     languageOptions: { globals: { ...globals.node } },
@@ -166,15 +157,8 @@ export default tseslint.config(
     },
   },
   {
-    // PLQ-530: settings come from HiveConfig, so createTestApp({ env }) reaches them
     files: ['apps/server/src/**/*.ts'],
-    ignores: [
-      ...TESTS,
-      // the one place that reads the environment (loadConfig, .env, secrets file, scrubbing secrets)
-      'apps/server/src/core/config.ts',
-      // the `hive` CLI is its own process; it reads HIVE_URL / HIVE_TOKEN of the person running it
-      'apps/server/src/cli/hive.ts',
-    ],
+    ignores: [...TESTS, 'apps/server/src/core/config.ts', 'apps/server/src/cli/hive.ts'],
     plugins: { hive },
     rules: {
       'hive/no-process-env': [
