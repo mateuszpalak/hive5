@@ -1,24 +1,11 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, Cpu, FileCode2, SearchCheck } from 'lucide-react';
 import { rankFindings, severityCounts, REVIEW_SEVERITIES, type AuthorModel, type MergedFinding, type ReviewerView, type ReviewSeverity, type ReviewView } from '@hive/contracts';
-import { api } from '@/lib/api';
 import { Badge, Markdown, cn, type BadgeTone } from '@/ui';
-import { useSession } from '../session';
 import { reviewFindingsMessages } from './messages';
 
 const { t } = reviewFindingsMessages;
-
-export function useProviderNames(): Record<string, string> {
-  const { org } = useSession();
-  const q = useQuery({
-    queryKey: ['shell', 'provider-names', org.id],
-    queryFn: async () => (await api.get<{ providers: { id: string; name: string }[] }>('/api/agents/providers')).providers,
-    staleTime: 5 * 60_000,
-  });
-  return useMemo(() => Object.fromEntries((q.data ?? []).map((p) => [p.id, p.name])), [q.data]);
-}
 
 export function providerName(provider: string, names: Record<string, string> = {}): string {
   return names[provider] ?? (provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : provider);

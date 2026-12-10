@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const navigate = vi.hoisted(() => vi.fn());
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPost = vi.hoisted(() => vi.fn());
+const startDm = vi.hoisted(() => vi.fn());
 
 vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: '/chat/c1', search: {} } }),
@@ -15,12 +16,22 @@ vi.mock('../session', () => ({
   useSession: () => ({ user: { id: 'me', name: 'Ja', email: 'ja@acme.pl', avatarUrl: null }, org: { id: 'org-1', name: 'Acme', role: 'member' } }),
 }));
 
+import { useQuery } from '@tanstack/react-query';
+import { registerModuleContributions } from '@/lib/provides';
 import { ProfileCardHost } from './ProfileCardHost';
 import { ProfileTrigger } from './ProfileTrigger';
 import { closeProfileCard } from './store';
 import { localTimeHint, offsetLabel, offsetMinutes, statusExpiry, statusLine, timeZoneLabel } from './format';
 import { StatusMark, StatusText, agentStatus, statusUntil } from '@/ui';
 import { profilePatch } from './OwnProfileCard';
+
+function useAgentProfile(agentId: string | null | undefined) {
+  return useQuery({ queryKey: ['agent', agentId], enabled: Boolean(agentId), queryFn: () => apiGet(`/api/agents/${agentId}`) as Promise<{ agent: never }> });
+}
+registerModuleContributions([
+  { id: 'agents', provides: { useAgentProfile } },
+  { id: 'chat', provides: { startDm } },
+]);
 
 const ala = {
   orgId: 'org-1',
@@ -87,7 +98,7 @@ describe('profile card', () => {
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: 'Ala Kowalska' });
-    expect(apiGet).toHaveBeenCalledWith('/api/orgs/org-1/members/u-ala');
+    expect(apiGet).toHaveBeenCalledWith('/api/orgs/org-1/members/u-ala', expect.anything());
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(dialog);
     expect(dialog.textContent).toContain('Frontend developer');
@@ -109,7 +120,7 @@ describe('profile card', () => {
 
   it('shows an agent with model, permissions, owner and skills, and starts a DM', async () => {
     apiGet.mockImplementation(async (path: string) => (path === '/api/agents/a-bee' ? { agent: bee } : { members: [ala] }));
-    apiPost.mockResolvedValue({ channel: { id: 'dm-1' } });
+    startDm.mockResolvedValue({ id: 'dm-1' });
     renderWith(
       <>
         <ProfileTrigger target={{ kind: 'agent', id: 'a-bee' }} name="Recenzent">
@@ -134,7 +145,7 @@ describe('profile card', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Napisz wiadomość/ }));
     });
-    expect(apiPost).toHaveBeenCalledWith('/api/chat/dms', { members: [{ kind: 'agent', id: 'a-bee' }] });
+    expect(startDm).toHaveBeenCalledWith([{ kind: 'agent', id: 'a-bee' }]);
     expect(navigate).toHaveBeenCalledWith({ to: '/chat/$channelId', params: { channelId: 'dm-1' } });
   });
 

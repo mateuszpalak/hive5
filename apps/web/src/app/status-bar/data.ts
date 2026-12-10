@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DashboardData, HiveEventType } from '@hive/contracts';
-import { api } from '@/lib/api';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { useWsEvent, useWsStatus } from '@/lib/hooks';
 import { ws } from '@/lib/ws';
 import { platform } from '@/platform';
+import { useDashboardFetcher } from '../module-provided';
 import { useSession } from '../session';
 import { syncingRepos } from './format';
 
@@ -29,13 +29,13 @@ export const HOST_POLL_MS = 5_000;
 const HEALTH_POLL_MS = 60_000;
 
 export const statusDashboardKey = (orgId: string) => ['dashboard', orgId, ''] as const;
-export const fetchStatusDashboard = () => api.get<DashboardData>('/api/dashboard', { query: {} });
 
 export function useStatusDashboard(enabled: boolean) {
   const { org, user } = useSession();
   const qc = useQueryClient();
   const key = statusDashboardKey(org.id);
-  const query = useQuery({ queryKey: key, queryFn: fetchStatusDashboard, enabled, refetchInterval: 120_000, staleTime: 30_000 });
+  const fetchDashboard = useDashboardFetcher();
+  const query = useQuery({ queryKey: key, queryFn: fetchDashboard ?? skipToken, enabled, refetchInterval: 120_000, staleTime: 30_000 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!enabled) return;

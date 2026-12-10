@@ -1,3 +1,4 @@
+import { sidebarLayoutResponseSchema } from '@hive/contracts';
 import { useCallback, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SidebarGroup, SidebarGroupScope, SidebarLayout, UpdateSidebarLayoutBody } from '@hive/contracts';
@@ -111,7 +112,7 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
   const supported = useServerCapability('sidebar-groups') !== false;
   const query = useQuery({
     queryKey: key,
-    queryFn: async () => (await api.get<{ layout: SidebarLayout }>(`/api/sidebar-layouts/${scope}`)).layout,
+    queryFn: async () => (await api.get(`/api/sidebar-layouts/${scope}`, sidebarLayoutResponseSchema)).layout,
     enabled: supported,
     staleTime: 60_000,
   });
@@ -122,7 +123,7 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
   const current = useCallback(() => qc.getQueryData<SidebarLayout>(key) ?? query.data ?? emptyLayout(scope), [qc, key, query.data, scope]);
 
   const save = useMutation({
-    mutationFn: (body: UpdateSidebarLayoutBody) => api.patch<{ layout: SidebarLayout }>(`/api/sidebar-layouts/${scope}`, body),
+    mutationFn: (body: UpdateSidebarLayoutBody) => api.patch(`/api/sidebar-layouts/${scope}`, body, sidebarLayoutResponseSchema),
     onMutate: async (body) => {
       await qc.cancelQueries({ queryKey: key });
       const prev = current();
@@ -156,7 +157,7 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
       },
       resetToDefault: () => save.mutate({ groups: null }),
       publishDefault: async (groups) => {
-        const { layout: fresh } = await api.put<{ layout: SidebarLayout }>(`/api/sidebar-layouts/${scope}/org-default`, { groups });
+        const { layout: fresh } = await api.put(`/api/sidebar-layouts/${scope}/org-default`, { groups }, sidebarLayoutResponseSchema);
         qc.setQueryData(key, fresh);
       },
       canPublish: hasRole('admin'),
