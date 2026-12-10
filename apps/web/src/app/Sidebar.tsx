@@ -9,12 +9,13 @@ import { afterMotion, CountBadge, cn, Menu } from '@/ui';
 export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './sidebar-parts';
 export { CreateProjectDialog } from './CreateProjectDialog';
 import { CreateProjectDialog } from './CreateProjectDialog';
-import { sidebarSections } from './modules';
+import { isModuleOn } from '@/lib/org-modules';
+import { moduleOf, sidebarSections } from './modules';
 import { useSession } from './session';
 import { Logo } from './Logo';
 import { useSidebarFilter } from './sidebar-filter';
 import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from './SidebarFilters';
-import { footerNavItems, mainNavItems } from './TopNav';
+import { footerNavItems, mainNavItems, useNavItems } from './TopNav';
 import { NavTip } from './NavTip';
 import { UserMenu } from './UserMenu';
 import { shellMessages } from './messages';
@@ -25,7 +26,8 @@ import { shellMessages } from './messages';
  * sub-pages and views as tabs on its screen.
  */
 export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = sidebarSections): SidebarSection[] {
-  return nav ? sections.filter((s) => s.nav === nav) : [];
+  // PLQ-639 (D86): lists of a module switched off in the org are left out
+  return nav ? sections.filter((s) => s.nav === nav && isModuleOn(moduleOf(s) ?? '')) : [];
 }
 
 export const SECTION_SIDEBAR_ID = 'section-sidebar';
@@ -260,9 +262,6 @@ function onNavKeyDown(e: KeyboardEvent<HTMLElement>) {
   items[next]?.focus();
 }
 
-const MAIN_ITEMS = mainNavItems();
-const FOOTER_ITEMS = footerNavItems();
-
 /**
  * The desktop sidebar (PLQ-493, D44, D59): one menu with every section by name (Chat's, Tasks' and Agents'
  * entity lists nested right below their row while active), then (pushed to the bottom) Marketplace,
@@ -289,6 +288,7 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
   useLayoutEffect(() => {
     listRef.current?.querySelector('[data-nav-item][aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }, [active?.to, listRef]);
+  const navItems = useNavItems();
   const entry = (item: NavItem) => <SectionEntry key={item.to} item={item} active={active?.to === item.to} collapsed={iconsOnly} />;
   // full-width content while the column is (or is becoming) wide: clipped by the moving edge
   const fixedWidth = !iconsOnly && 'w-65 shrink-0';
@@ -310,9 +310,9 @@ export function Sidebar({ active, collapsed }: { active: NavItem | null; collaps
         className={cn('min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2', fixedWidth, iconsOnly ? '[scrollbar-width:none]' : 'scrollbar-thin', fadeWhenMoreBelow(moreBelow))}
       >
         <div className={cn('flex min-h-full flex-col', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>
-          {MAIN_ITEMS.map(entry)}
+          {mainNavItems(navItems).map(entry)}
           {/* Marketplace, Support, Settings: at the bottom while there is room, scrolled to otherwise */}
-          <div className={cn('mt-auto flex w-full flex-col pt-4', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>{FOOTER_ITEMS.map(entry)}</div>
+          <div className={cn('mt-auto flex w-full flex-col pt-4', iconsOnly ? 'items-center gap-1' : 'gap-0.5')}>{footerNavItems(navItems).map(entry)}</div>
         </div>
       </nav>
       <div className={cn('flex shrink-0 flex-col gap-1 border-t border-sidebar-ink/8 p-2', fixedWidth, iconsOnly && 'items-center')}>

@@ -1,4 +1,5 @@
 import { ZodType, type output } from 'zod';
+import { orgModules } from './org-modules';
 import { API_CONTRACT_REVISION, contractIssues, LOCALE_HEADER, ORG_HEADER, type ContractIssue } from '@hive/contracts';
 import { platform } from '@/platform';
 import { contractErrorMessage as contractErrorText, errorCodeMessage, parseApiError, type ErrorCode } from './api-errors';
@@ -79,6 +80,8 @@ const unauthorizedListeners = new Set<() => void>();
 /** Set by the session provider; sent as `x-hive-org` on every request. */
 export function setApiOrg(orgId: string | null): void {
   currentOrgId = orgId;
+  // PLQ-639 (D86): the modules switched off are read for this org
+  orgModules.setCurrentOrg(orgId);
 }
 
 export function onUnauthorized(fn: () => void): () => void {

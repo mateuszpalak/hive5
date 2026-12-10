@@ -23,3 +23,16 @@ export const sidebarCountHooks = webModules.flatMap((m) => (m.useSidebarCounts ?
 export const settingsPanels = webModules.flatMap((m) => m.settingsPanels ?? []).sort((a, b) => a.order - b.order);
 export const moduleProviders = webModules.flatMap((m) => (m.Provider ? [m.Provider] : []));
 export const moduleBackgrounds = webModules.flatMap((m) => (m.Background ? [{ id: m.id, Component: m.Background }] : []));
+
+// PLQ-639 (D86): which module registered an item, so the shell can hide what belongs to a module switched off in the org
+const owners = new WeakMap<object, string>();
+for (const m of webModules) {
+  for (const item of [...(m.navItems ?? []), ...(m.sidebarSections ?? []), ...(m.sectionRoutes ?? []), ...(m.settingsPanels ?? []), ...(m.settingsCards ?? []), ...(m.paletteCommands ?? [])])
+    owners.set(item, m.id);
+  if (m.useSidebarCounts) owners.set(m.useSidebarCounts, m.id);
+}
+
+/** the web module that registered a nav item, sidebar section, section route, settings panel or card, palette command or counts hook */
+export function moduleOf(item: object): string | undefined {
+  return owners.get(item);
+}

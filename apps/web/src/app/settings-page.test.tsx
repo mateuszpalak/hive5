@@ -58,6 +58,7 @@ vi.mock('./modules', () => {
   ];
   return {
     webModules: modules,
+    moduleOf: () => undefined,
     navItems: [],
     sectionRoutes: [],
     sidebarSections: [],
@@ -67,7 +68,7 @@ vi.mock('./modules', () => {
   };
 });
 
-import { SettingsPage } from './SettingsPage';
+import { SettingsPage, settingsPanelDefs } from './SettingsPage';
 import { collectSettingsCards } from './settings-cards';
 import { setLocalePreference } from '@/lib/i18n';
 import { api } from '@/lib/api';
@@ -239,5 +240,16 @@ describe('language picker (PLQ-478)', () => {
     expect(within(en).getByRole('radio', { name: 'System' })).toBeTruthy();
     expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeTruthy();
     expect(screen.getByText('Settings')).toBeTruthy();
+  });
+});
+
+describe('Settings → Modules tab (PLQ-639, D86)', () => {
+  const ids = (role: 'admin' | 'member', opts: Parameters<typeof settingsPanelDefs>[1]) => settingsPanelDefs((r) => r === 'member' || role === 'admin', opts).map((p) => p.id);
+
+  it('is shown only to admins and owners on a server with the capability org-modules', () => {
+    expect(ids('admin', { modules: true })).toContain('modules');
+    expect(ids('member', { modules: true })).not.toContain('modules');
+    expect(ids('admin', { modules: false })).not.toContain('modules');
+    expect(ids('admin', {})).not.toContain('modules');
   });
 });
