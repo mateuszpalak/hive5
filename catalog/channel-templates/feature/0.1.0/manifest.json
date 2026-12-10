@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "kind": "channel-template",
+  "slug": "feature",
+  "name": "New feature",
+  "version": "0.1.0",
+  "description": "A channel for work on a new feature: Product Discovery and Tech Planner as members, the \"Feature delivery\" workflow pinned and a PRD skeleton in the channel document.",
+  "author": "Hive5",
+  "icon": "✨",
+  "category": "product",
+  "tags": [
+    "feature",
+    "prd",
+    "discovery",
+    "planning"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "channelTemplate": {
+    "type": "feature",
+    "visibility": "public",
+    "namePattern": "feat-{{name}}",
+    "topic": "New feature: {{name}}",
+    "variables": [
+      {
+        "key": "name",
+        "label": "Feature name",
+        "required": true,
+        "help": "For example \"Export invoices to CSV\"."
+      },
+      {
+        "key": "goal",
+        "label": "Goal in one sentence",
+        "required": false,
+        "default": "to be decided"
+      }
+    ],
+    "canvas": {
+      "title": "PRD: {{name}}",
+      "entry": "CANVAS.md"
+    },
+    "agents": [
+      "product-discovery",
+      "tech-planner"
+    ],
+    "workflows": [
+      "feature-delivery"
+    ],
+    "automations": [],
+    "ttlDays": null
+  }
+}

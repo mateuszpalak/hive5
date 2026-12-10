@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { decidePermission } from '../1.1.0/permissions.ts';
-import { SandboxGuard } from '../1.1.0/sandbox.ts';
-import { buildQueryOptions } from '../1.1.0/session.ts';
+import { decidePermission } from '../0.1.0/permissions.ts';
+import { SandboxGuard } from '../0.1.0/sandbox.ts';
+import { buildQueryOptions } from '../0.1.0/session.ts';
 
 const base = mkdtempSync(join(tmpdir(), 'hive-sandbox-'));
 const repoRoot = join(base, 'repo');

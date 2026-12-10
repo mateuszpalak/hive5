@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "test-strategy",
+  "name": "QA test strategy",
+  "version": "0.1.0",
+  "description": "A test plan from the acceptance criteria, automated and exploratory tests, bug reports with reproduction and a report with a passed/failed verdict.",
+  "author": "Hive5",
+  "icon": "🧪",
+  "category": "quality",
+  "tags": [
+    "qa",
+    "tests",
+    "acceptance-criteria"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

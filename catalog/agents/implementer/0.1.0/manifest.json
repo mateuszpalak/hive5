@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "implementer",
+  "name": "Implementer",
+  "version": "0.1.0",
+  "description": "Implements tasks in a git worktree in small steps with tests and opens a pull request that follows the Git & PR rules.",
+  "author": "Hive5",
+  "icon": "🛠️",
+  "category": "engineering",
+  "tags": [
+    "implementation",
+    "github",
+    "tdd"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "incremental-implementation@^0.1.0"
+    ],
+    "apps": [
+      "github"
+    ],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Software engineer",
+    "persona": "A careful engineer: small steps, tests first, no changes outside the scope.",
+    "instructionsFile": "AGENT.md",
+    "model": "sonnet",
+    "provider": "claude",
+    "permissions": "full",
+    "skills": [
+      "incremental-implementation"
+    ],
+    "apps": [
+      "github"
+    ],
+    "avatar": "🛠️"
+  }
+}

@@ -9,7 +9,7 @@ import * as repo from '../repo.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
 
 /**
- * PLQ-427 end to end on the server (SDK runtime): the real plugins/codex/1.2.0 driving a scripted
+ * PLQ-427 end to end on the server (SDK runtime): the real plugins/codex/0.1.0 driving a scripted
  * fake `codex app-server` (plugins/codex/test/fake-codex.mjs). Proves: account status, a Codex
  * agent next to Claude, a command approval through the Hive5 approval card (never auto-approved),
  * the reply and the usage accounting.
@@ -42,7 +42,7 @@ beforeAll(async () => {
   const fakeClaude = await writeFakePlugins();
   await cp(fakeClaude, pluginsDir, { recursive: true });
   await rm(fakeClaude, { recursive: true, force: true });
-  await cp(join(REPO, 'plugins/codex/1.2.0'), join(pluginsDir, 'codex', '1.2.0'), { recursive: true });
+  await cp(join(REPO, 'plugins/codex/0.1.0'), join(pluginsDir, 'codex', '0.1.0'), { recursive: true });
   process.env['HIVE_CODEX_BIN'] = FAKE;
   const catalogDir = await mkdtemp(join(tmpdir(), 'hive-codex-catalog-'));
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });

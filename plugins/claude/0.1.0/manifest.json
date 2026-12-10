@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "kind": "provider",
+  "slug": "claude",
+  "name": "Claude",
+  "version": "0.1.0",
+  "description": "Claude provider (Anthropic): sign-in with a claude.ai account through the Claude Code CLI, plan limits and running agents through the Claude Agent SDK.",
+  "author": "Hive5",
+  "icon": "sparkles",
+  "category": "ai",
+  "tags": [
+    "claude",
+    "anthropic",
+    "provider"
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "provider": {
+    "entry": "index.ts",
+    "models": [
+      {
+        "id": "sonnet",
+        "label": "Claude Sonnet (recommended)"
+      },
+      {
+        "id": "opus",
+        "label": "Claude Opus"
+      },
+      {
+        "id": "haiku",
+        "label": "Claude Haiku (fast)"
+      }
+    ],
+    "login": "cli_code",
+    "status": "stable",
+    "planMode": true
+  },
+  "sha256": "accfe260e3babc09a7f3854ec7c324af0a05d38128d44fe9ca12ea37f2a8cb40"
+}

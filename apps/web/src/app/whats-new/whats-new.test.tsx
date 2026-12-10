@@ -21,16 +21,16 @@ import { WhatsNewHost } from './WhatsNew';
 import { WhatsNewPage } from './WhatsNewPage';
 
 const older: Release = {
-  version: '0.1.5',
+  version: '0.0.5',
   date: '2026-11-20',
-  title: '0.2.0.title',
-  summary: '0.2.0.summary',
-  highlights: [{ id: 'x', icon: Sparkles, title: '0.2.0.h.chat.title', body: '0.2.0.h.chat.body' }],
+  title: '0.1.0.title',
+  summary: '0.1.0.summary',
+  highlights: [{ id: 'x', icon: Sparkles, title: '0.1.0.h.chat.title', body: '0.1.0.h.chat.body' }],
 };
 
 describe("What's new (D77)", () => {
   beforeEach(() => {
-    h.settings = { lastSeenRelease: '0.1.0' };
+    h.settings = { lastSeenRelease: '0.0.1' };
     h.updateSettings.mockClear();
     h.pathname = '/chat';
   });
@@ -40,20 +40,20 @@ describe("What's new (D77)", () => {
   });
 
   it('shows the dialog once after an update and marks the version seen on "Got it"', async () => {
-    render(<WhatsNewHost version="0.2.0" />);
+    render(<WhatsNewHost version="0.1.0" />);
     const dialog = await screen.findByRole('dialog', { name: 'Spokojniejszy Hive5' });
-    expect(dialog.textContent).toContain('Wersja 0.2.0, 5 grudnia 2026');
+    expect(dialog.textContent).toContain('Wersja 0.1.0, 10 grudnia 2026');
     for (const title of ['Spokojniejszy wygląd wszędzie', 'Dymki w czacie i nowe pole wiadomości', 'Przypnij swoje agenty', 'Każdy instaluje z Marketplace', 'Przycisk Członkowie w czacie'])
       expect(screen.getByText(title)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Wszystkie aktualizacje' }).getAttribute('href')).toBe('/whats-new');
     expect(h.updateSettings).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Rozumiem' }));
-    expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.2.0' });
+    expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.1.0' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('expands all changes and marks the version seen on Esc too', async () => {
-    render(<WhatsNewHost version="0.2.0" />);
+    render(<WhatsNewHost version="0.1.0" />);
     await screen.findByRole('dialog');
     const more = screen.getByRole('button', { name: 'Zobacz wszystkie zmiany' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
@@ -61,56 +61,56 @@ describe("What's new (D77)", () => {
     expect(more.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText(/Strona agenta podąża za projektem/)).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.2.0' });
+    expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.1.0' });
   });
 
   it('stores the running version for a brand-new person and shows nothing', async () => {
     h.settings = {};
-    render(<WhatsNewHost version="0.2.0" />);
-    await waitFor(() => expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.2.0' }));
+    render(<WhatsNewHost version="0.1.0" />);
+    await waitFor(() => expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.1.0' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('shows nothing when the version was seen or has no entry', () => {
-    h.settings = { lastSeenRelease: '0.2.0' };
-    render(<WhatsNewHost version="0.2.0" />);
+    h.settings = { lastSeenRelease: '0.1.0' };
+    render(<WhatsNewHost version="0.1.0" />);
     cleanup();
-    h.settings = { lastSeenRelease: '0.2.0' };
-    render(<WhatsNewHost version="0.2.1" />);
+    h.settings = { lastSeenRelease: '0.1.0' };
+    render(<WhatsNewHost version="0.1.1" />);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(h.updateSettings).not.toHaveBeenCalled();
   });
 
   it('folds older skipped releases below the newest one', async () => {
-    render(<WhatsNewHost version="0.2.0" releases={[older, ...(await import('./releases')).RELEASES]} />);
+    render(<WhatsNewHost version="0.1.0" releases={[older, ...(await import('./releases')).RELEASES]} />);
     await screen.findByRole('dialog', { name: 'Spokojniejszy Hive5' });
     const earlier = screen.getByRole('button', { name: 'Wcześniejsza aktualizacja' });
     fireEvent.click(earlier);
-    expect(screen.getByText('Wersja 0.1.5, 20 listopada 2026')).toBeTruthy();
+    expect(screen.getByText('Wersja 0.0.5, 20 listopada 2026')).toBeTruthy();
   });
 
   it('does not open over /whats-new, and counts opening that page as seen', async () => {
     h.pathname = '/whats-new';
-    render(<WhatsNewHost version="0.2.0" />);
-    await waitFor(() => expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.2.0' }));
+    render(<WhatsNewHost version="0.1.0" />);
+    await waitFor(() => expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.1.0' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('speaks English with the English catalog', async () => {
     setLocalePreference('en');
-    render(<WhatsNewHost version="0.2.0" />);
+    render(<WhatsNewHost version="0.1.0" />);
     expect(await screen.findByRole('dialog', { name: 'A calmer Hive5' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Got it' })).toBeTruthy();
-    expect(screen.getByText('Version 0.2.0, December 5, 2026')).toBeTruthy();
+    expect(screen.getByText('Version 0.1.0, December 10, 2026')).toBeTruthy();
   });
 
   it('lists every release up to the running version on /whats-new', () => {
-    render(<WhatsNewPage version="0.2.0" releases={[older, ...[]]} />);
+    render(<WhatsNewPage version="0.1.0" releases={[older, ...[]]} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Nowości' })).toBeTruthy();
-    expect(screen.getByText('Wersja 0.1.5, 20 listopada 2026')).toBeTruthy();
+    expect(screen.getByText('Wersja 0.0.5, 20 listopada 2026')).toBeTruthy();
     expect(screen.queryByText('Twoja wersja')).toBeNull();
     cleanup();
-    render(<WhatsNewPage version="0.2.0" />);
+    render(<WhatsNewPage version="0.1.0" />);
     expect(screen.getByRole('heading', { level: 2, name: 'Spokojniejszy Hive5' })).toBeTruthy();
     expect(screen.getByText('Twoja wersja')).toBeTruthy();
     // the newest release has its smaller changes open

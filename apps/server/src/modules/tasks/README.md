@@ -83,19 +83,19 @@ decrypted settings come from the marketplace service (`getInstalledItem` + `getA
 - D36 (PLQ-456): a Linear team = a Hive5 board (`task_boards.linear_team`, a team key such as `ENG` or the team id,
   set in Tasks → Boards; unique inside a project, the same team may link boards of several projects), a Linear
   project = a Hive5 project. Where a new issue lands (`routeIssue` in `linear-routing.ts`):
-  1. the plugin's `projectMapping`, in the order Linear project, label (`etykieta:Nazwa` / `label:Nazwa`, plugin
-     1.3.0), team; the target is `slug` or `slug/board` (board slug, id or name);
+  1. the plugin's `projectMapping`, in the order Linear project, label (`etykieta:Nazwa` / `label:Nazwa`),
+     team; the target is `slug` or `slug/board` (board slug, id or name);
   2. a project whose settings name the issue's Linear project (`linearProjectId`);
   3. the boards linked to the issue's team, when they all belong to one project;
   4. a project whose settings name the team (`linearTeamId`, before D36), only while no board links the team;
   5. the `*` mapping and `defaultProject`;
   6. the org's only project.
   A team linked in several projects with nothing else deciding is skipped, never guessed. Inside the chosen project
-  the task goes to the named board, else the board of its team, else the default board. Plugin versions before
-  1.3.0 send one reference list; the bridge splits off `*` and `defaultProject` using the settings.
+  the task goes to the named board, else the board of its team, else the default board. A plugin that sends
+  only one reference list gets `*` and `defaultProject` split off using the settings.
 - When an issue moves to another Linear team, its task moves to that team's board in the same project (a
   `board_changed` activity); with no such board it stays. A task never moves to another project.
-- Repository (plugin 1.3.0 `repoMapping`, "label => repository"): fills an empty `repoId` when the issue's labels
+- Repository (plugin `repoMapping`, "label => repository"): fills an empty `repoId` when the issue's labels
   name exactly one repository of the project (slug, id, name or GitHub owner/name); a repository a person set is
   never replaced, and several candidates leave it empty so the agent asks (D36).
 - Status: Linear state → a column of the task's board (`backlog/todo/in_progress/in_review/done`, custom columns

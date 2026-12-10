@@ -71,7 +71,7 @@ export interface ProviderModel {
 export type McpServerSpec = { type: 'http'; url: string; headers?: Record<string, string> } | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> };
 
 export interface ProviderSessionOptions {
-  /** v3 (PLAN §15.1 p.4): guard hooks (plugins/claude ≥ 1.4.0; older plugins ignore it) */
+  /** v3 (PLAN §15.1 p.4): guard hooks (plugins/claude; plugins without it ignore it) */
   guards?: RunGuardSpec;
   cwd: string;
   model?: string;

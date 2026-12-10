@@ -24,9 +24,9 @@ export interface RoutingBoard {
 export interface RoutingFields {
   /** every candidate reference, mapped ones first, then `*` and defaultProject (all plugin versions) */
   projectRefs: string[];
-  /** PLQ-456 plugin ≥ 1.3.0: references from the Linear project, label or team mapping only */
+  /** PLQ-456: references from the Linear project, label or team mapping only */
   mappedProjectRefs?: string[];
-  /** PLQ-456 plugin ≥ 1.3.0: `*` mapping and defaultProject */
+  /** PLQ-456: `*` mapping and defaultProject */
   fallbackProjectRefs?: string[];
   teamId: string | null;
   teamKey: string | null;
@@ -47,9 +47,9 @@ export interface IssueTarget {
 const norm = (s: string) => s.trim().toLowerCase();
 
 /**
- * Split the plugin's references into mapped and fallback ones. Plugin versions before 1.3.0 send
- * one list ending with the `*` mapping and defaultProject; those are recognised from the settings
- * so a board linked to the issue's team wins over the fallback, as with 1.3.0.
+ * Split the plugin's references into mapped and fallback ones. A plugin that sends only
+ * `projectRefs` (one list ending with the `*` mapping and defaultProject) has them recognised from
+ * the settings, so a board linked to the issue's team still wins over the fallback.
  */
 export function splitRefs(fields: RoutingFields, settings: RoutingSettings): { mapped: string[]; fallback: string[] } {
   if (fields.mappedProjectRefs) return { mapped: fields.mappedProjectRefs, fallback: fields.fallbackProjectRefs ?? [] };

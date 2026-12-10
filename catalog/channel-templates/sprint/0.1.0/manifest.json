@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "kind": "channel-template",
+  "slug": "sprint",
+  "name": "Sprint",
+  "version": "0.1.0",
+  "description": "A sprint channel with the plan in the channel document: goal, commitments, risks, daily notes and a retrospective. Archived after 30 days without activity.",
+  "author": "Hive5",
+  "icon": "🏃",
+  "category": "delivery",
+  "tags": [
+    "sprint",
+    "scrum",
+    "plan",
+    "retrospective"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "channelTemplate": {
+    "type": "sprint",
+    "visibility": "public",
+    "namePattern": "sprint-{{number}}",
+    "topic": "Sprint {{number}} ({{start}} – {{end}}): {{goal}}",
+    "variables": [
+      {
+        "key": "number",
+        "label": "Sprint number or name",
+        "required": true,
+        "help": "For example \"42\" or \"2026-w48\"."
+      },
+      {
+        "key": "start",
+        "label": "Start",
+        "required": false,
+        "type": "date",
+        "default": "{{date}}",
+        "help": "First day of the sprint. Default: today."
+      },
+      {
+        "key": "end",
+        "label": "End",
+        "required": false,
+        "type": "date",
+        "help": "Last day of the sprint. Empty: to be decided."
+      },
+      {
+        "key": "goal",
+        "label": "Sprint goal",
+        "required": true,
+        "help": "One sentence, for example \"Customers pay with BLIK\"."
+      }
+    ],
+    "canvas": {
+      "title": "Sprint plan {{number}}",
+      "entry": "CANVAS.md"
+    },
+    "agents": [],
+    "workflows": [],
+    "automations": [],
+    "ttlDays": 30
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "bug-triage",
+  "name": "Bug triage",
+  "version": "0.1.0",
+  "description": "Triage of reports from Sentry and from users: impact, P0–P3 severity, duplicates, reproduction, owner and the decision whether to fix now.",
+  "author": "Hive5",
+  "icon": "🐞",
+  "category": "quality",
+  "tags": [
+    "bug",
+    "sentry",
+    "triage"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

@@ -230,7 +230,7 @@ describe('This host as a runner (PLQ-580, D60 h3)', () => {
     expect(screen.getByText('This host runs your agents now.')).toBeTruthy();
   }, 10_000);
 
-  it('a host with hive5-core 0.4 is logged in to Claude from here; an older one says "update" (PLQ-589)', async () => {
+  it('a host with the provider-login feature is logged in to Claude from here; one without it says "update" (PLQ-589)', async () => {
     token = { status: 'used', deviceId: 'dev-1' };
     device = { online: true, providerLogin: true };
     login = { loggedIn: false };
