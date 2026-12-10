@@ -3,7 +3,7 @@ import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { knowledgeDashboard } from './dashboard.ts';
 import { registerMcp } from './mcp.ts';
-import { registerRoutes } from './routes.ts';
+import { registerRoutes } from './routes/index.ts';
 import { createKnowledgeService } from './service.ts';
 import { createSemanticIndex } from './semantic/index.ts';
 
