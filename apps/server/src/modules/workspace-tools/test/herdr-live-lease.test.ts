@@ -40,7 +40,7 @@ const agent: LocalSession = {
 const detached: { attachId: string; reason: string }[] = [];
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['runners'], env: { HIVE_RUNNER_LIVE_LEASE_MS: '300' } });
+  t = await createTestApp({ modules: ['runners', 'workspace-tools'], env: { HIVE_RUNNER_LIVE_LEASE_MS: '300' } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;

@@ -10,7 +10,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `approvals.ts`, `autonomy.ts`, `limit-routes.ts`, `permission-rules.ts`, `refuse-and-continue.ts`
 - `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `refuse-and-continue.test.ts`
 - `apps/server/src/modules/automations/`: `engine.ts`, `run-where.test.ts`
-- `apps/server/src/modules/runners/`: `orca-handoff.ts`
+- `apps/server/src/modules/workspace-tools/`: `orca-handoff.ts`
 - `apps/server/src/modules/workflows/`: `decide-and-report.test.ts`, `draft.ts`, `engine.ts`, `executors.ts`, `routes.ts`, `run-where.test.ts`
 - `crates/hive5-core/src/workspace/`: `orca_handoff.rs`
 - `packages/contracts/src/`: `agent-decisions.ts`, `agent-network.ts`, `tool-refusals.ts`, `workflow-draft.ts`
@@ -24,7 +24,8 @@ a decision, add or move the path here.
 
 - `apps/server/src/modules/agents/`: `access.ts`, `continue-run.ts`, `decision-changes.ts`, `diff-comments.ts`, `flow-budget.ts`, `index.ts`, `providers.ts`, `refuse-and-continue.ts`, `reviews.ts`, `runner-choice.ts`, `runner.ts`
 - `apps/server/src/modules/agents/test/`: `active-runs.test.ts`, `device-routing.test.ts`, `refuse-and-continue.test.ts`
-- `apps/server/src/modules/runners/`: `orca-handoff.ts`, `service.ts`
+- `apps/server/src/modules/runners/`: `service.ts`
+- `apps/server/src/modules/workspace-tools/`: `orca-handoff.ts`
 - `apps/server/src/modules/team/`: `modules-off.test.ts`, `service.ts`
 - `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`
 - `apps/web/src/modules/agents/`: `AgentForm.tsx`, `agent-decisions.tsx`, `continue-run.tsx`, `start-flow.tsx`
@@ -59,8 +60,8 @@ a decision, add or move the path here.
 
 ## D12: herdr integration, opt-in per device, both directions
 
-- `apps/server/src/modules/runners/test/`: `runners-herdr-experimental.test.ts`, `runners-orca.test.ts`
-- `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`
+- `apps/server/src/modules/workspace-tools/test/`: `herdr-experimental.test.ts`, `orca.test.ts`
+- `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`
 - `crates/hive5-core/src/workspace/`: `mod.rs`
 - `packages/contracts/src/`: `devices.ts`, `features.ts`
 
@@ -86,7 +87,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `AgentsWidget.tsx`, `CountersWidget.tsx`, `DecisionsWidget.tsx`, `InboxView.tsx`, `LocalSessions.tsx`
 - `apps/web/src/modules/knowledge/`: `SemanticSettingsPanel.tsx`
 - `apps/web/src/modules/marketplace/`: `ContentView.tsx`, `MarketplacePage.tsx`
-- `apps/web/src/modules/runners/`: `OrcaHandoffPanel.tsx`, `ProviderLogin.tsx`, `herdr-live.ts`
+- `apps/web/src/modules/runners/`: `ProviderLogin.tsx`
+- `apps/web/src/modules/workspace-tools/`: `OrcaHandoffPanel.tsx`, `herdr-live.ts`
 - `apps/web/src/modules/workflows/`: `LongFlowSettings.tsx`, `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `meta.ts`, `run-status-badge.test.tsx`
 - `apps/web/src/ui/`: `AvatarStack.tsx`
 - `packages/contracts/src/`: `run-where.ts`, `workflows.ts`
@@ -125,7 +127,7 @@ a decision, add or move the path here.
 
 ## D24: Closed error codes on the wire (HTTP API and Hive5 Core)
 
-- `apps/server/src/modules/runners/`: `tailscale-routes.ts`
+- `apps/server/src/modules/tailscale/`: `integration.ts`, `routes.ts`
 - `apps/server/src/modules/workflows/`: `draft.ts`
 
 ## D25: "Always allow…": permission rules from a tool approval
@@ -222,10 +224,10 @@ a decision, add or move the path here.
 
 ## D38: herdr sessions are interactive in Hive5: live view and the owner's typing
 
-- `apps/server/src/modules/runners/`: `live.ts`
-- `apps/server/src/modules/runners/routes/`: `live.ts`
-- `apps/server/src/modules/runners/test/`: `runners-herdr-live-lease.test.ts`, `runners-herdr-live.test.ts`, `runners-orca.test.ts`, `runners-rex.test.ts`
-- `apps/web/src/modules/runners/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `rex.ts`
+- `apps/server/src/modules/workspace-tools/`: `live.ts`
+- `apps/server/src/modules/workspace-tools/`: `routes.ts`
+- `apps/server/src/modules/workspace-tools/test/`: `herdr-live-lease.test.ts`, `herdr-live.test.ts`, `orca.test.ts`, `rex.test.ts`
+- `apps/web/src/modules/workspace-tools/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `rex.ts`
 - `crates/hive5-core/src/daemon/`: `attach.rs`, `mod.rs`
 - `crates/hive5-core/src/workspace/`: `herdr_live.rs`, `orca.rs`, `orca_live.rs`, `rex.rs`
 - `crates/hive5-core/tests/`: `herdr.rs`, `orca.rs`, `runner.rs`
@@ -272,11 +274,12 @@ a decision, add or move the path here.
 ## D46: The herdr integration is experimental: opt-in in Settings → Experimental, off by default
 
 - `apps/server/src/modules/runners/`: `runtime.ts`
-- `apps/server/src/modules/runners/routes/`: `live.ts`
-- `apps/server/src/modules/runners/test/`: `runners-herdr-experimental.test.ts`, `runners-herdr-live-lease.test.ts`, `runners-herdr-live.test.ts`, `runners-herdr.test.ts`
+- `apps/server/src/modules/workspace-tools/`: `routes.ts`
+- `apps/server/src/modules/workspace-tools/test/`: `herdr-experimental.test.ts`, `herdr-live-lease.test.ts`, `herdr-live.test.ts`, `herdr.test.ts`
 - `apps/server/test/`: `features.test.ts`
 - `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
-- `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `DevicesPanel.tsx`, `HerdrLivePage.tsx`, `herdr-gate.test.tsx`, `herdr-live.ts`
+- `apps/web/src/modules/runners/`: `DevicesPanel.tsx`, `herdr-gate.test.tsx`
+- `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`, `HerdrLivePage.tsx`, `herdr-live.ts`
 - `crates/hive5-core/src/workspace/`: `herdr.rs`, `mod.rs`
 - `packages/contracts/src/`: `device-sandbox.ts`, `features.ts`
 
@@ -304,7 +307,8 @@ a decision, add or move the path here.
 
 ## D51: Tailscale integration for "Add VPS": opt-in per org, admin only, secret sealed on the server, one-time short-lived tagged auth keys
 
-- `apps/server/src/modules/runners/`: `index.ts`, `tailscale-routes.ts`, `tailscale.ts`
+- `apps/server/src/modules/tailscale/`: `integration.ts`, `routes.ts`
+- `apps/server/src/modules/runners/`: `index.ts`, `tailscale.ts`
 - `apps/server/src/modules/runners/routes/`: `pairing-tokens.ts`
 - `apps/server/src/modules/runners/test/`: `runners-tailscale-marketplace.test.ts`, `runners-tailscale.test.ts`
 - `apps/web/src/modules/runners/`: `TailscaleSettings.tsx`, `module.tsx`, `vps-api.ts`
@@ -343,10 +347,12 @@ a decision, add or move the path here.
 
 ## D54: External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default
 
-- `apps/server/src/modules/runners/`: `hub.ts`, `orca-handoff.ts`, `runtime.ts`
-- `apps/server/src/modules/runners/test/`: `runners-orca-handoff.test.ts`, `runners-orca.test.ts`, `runners-rex.test.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `runtime.ts`
+- `apps/server/src/modules/workspace-tools/`: `orca-handoff.ts`
+- `apps/server/src/modules/workspace-tools/test/`: `orca-handoff.test.ts`, `orca.test.ts`, `rex.test.ts`
 - `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
-- `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `DevicesPanel.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `module.tsx`, `orca-handoff.messages.ts`, `orca-handoff.test.tsx`, `orca.test.tsx`, `orca.ts`, `rex.test.tsx`, `rex.ts`
+- `apps/web/src/modules/runners/`: `DevicesPanel.tsx`, `module.tsx`, `orca-handoff.test.tsx`, `orca.test.tsx`, `rex.test.tsx`
+- `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `orca-handoff.messages.ts`, `orca.ts`, `rex.ts`
 - `apps/web/src/modules/tasks/`: `comment-body.test.tsx`
 - `crates/hive5-core/src/runner/client/`: `live.rs`, `server.rs`, `session.rs`
 - `crates/hive5-core/src/workspace/`: `mod.rs`, `orca.rs`, `orca_handoff.rs`, `orca_live.rs`, `rex.rs`
@@ -645,7 +651,8 @@ a decision, add or move the path here.
 - `apps/web/src/`: `module-api.ts`
 - `apps/web/src/app/`: `Sidebar.tsx`, `shell-fixes.test.ts`, `sidebar-parts.tsx`
 - `apps/web/src/modules/agents/`: `Realtime.tsx`, `SessionsSidebar.tsx`, `api.ts`, `module.tsx`, `sessions.messages.ts`, `sessions.ts`
-- `apps/web/src/modules/runners/`: `DeviceSessionsSlot.tsx`, `module.tsx`
+- `apps/web/src/modules/runners/`: `module.tsx`
+- `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`
 - `packages/contracts/src/`: `api-responses.ts`, `modules.ts`
 
 ## D81: How many agents run at once on this computer is a setting of the desktop app
@@ -699,7 +706,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/knowledge/`: `index.ts`, `mcp.ts`, `module-off.test.ts`
 - `apps/server/src/modules/knowledge/code/`: `index.ts`
 - `apps/server/src/modules/marketplace/`: `index.ts`, `template-channels.ts`
-- `apps/server/src/modules/runners/`: `index.ts`, `tailscale-routes.ts`
+- `apps/server/src/modules/tailscale/`: `integration.ts`, `routes.ts`
+- `apps/server/src/modules/runners/`: `index.ts`
 - `apps/server/src/modules/runners/test/`: `runners-tailscale-marketplace.test.ts`
 - `apps/server/src/modules/tasks/`: `index.ts`, `routes.ts`
 - `apps/server/src/modules/team/`: `index.ts`, `modules-off.test.ts`, `service.ts`

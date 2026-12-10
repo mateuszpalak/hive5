@@ -88,7 +88,8 @@ describe('module settings (PLQ-530, D94)', () => {
     expect(await settingsOf('tasks', {})).toEqual({});
     expect(await settingsOf('integrations-linear', {})).toEqual({ linearScheduler: true });
     expect(await settingsOf('workflows', {})).toEqual({ gatePollMs: 60_000 });
-    expect(await settingsOf('runners', {})).toEqual({ resumeGraceMs: null, liveLeaseMs: null, orcaHandoffPollMs: null, hostRunnerSecretHash: undefined });
+    expect(await settingsOf('runners', {})).toEqual({ resumeGraceMs: null, hostRunnerSecretHash: undefined });
+    expect(await settingsOf('workspace-tools', {})).toEqual({ liveLeaseMs: null, orcaHandoffPollMs: null });
     expect(await settingsOf('chat', {})).toEqual({ batchMs: null, reminderTickMs: null, ttlSweepMs: null });
     expect(await settingsOf('a2a', {})).toEqual({ allowedPrivateHosts: [] });
     expect(await settingsOf('files', {})).toMatchObject({ limits: { maxBytes: 25 * 1024 * 1024, signedUrlTtlSeconds: 300 } });
@@ -112,7 +113,8 @@ describe('module settings (PLQ-530, D94)', () => {
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: '1000' })).toEqual({ gatePollMs: 5_000 });
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: '0' })).toEqual({ gatePollMs: 0 });
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: 'x' })).toEqual({ gatePollMs: 0 });
-    expect(await settingsOf('runners', { HIVE_RUNNER_RESUME_GRACE_MS: '600', HIVE_RUNNER_LIVE_LEASE_MS: '-1' })).toMatchObject({ resumeGraceMs: 600, liveLeaseMs: null });
+    expect(await settingsOf('runners', { HIVE_RUNNER_RESUME_GRACE_MS: '600' })).toMatchObject({ resumeGraceMs: 600 });
+    expect(await settingsOf('workspace-tools', { HIVE_RUNNER_LIVE_LEASE_MS: '-1', HIVE_ORCA_HANDOFF_POLL_MS: '100' })).toEqual({ liveLeaseMs: null, orcaHandoffPollMs: 100 });
     expect(await settingsOf('chat', { HIVE_CHAT_REMINDER_TICK_MS: '1000', HIVE_CHAT_TTL_SWEEP_MS: '999' })).toMatchObject({ reminderTickMs: 1000, ttlSweepMs: null });
     expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: '1' }).legacyServerRuntime).toBe(true);
     expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: 'true' }).legacyServerRuntime).toBe(false);
