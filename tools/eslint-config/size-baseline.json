@@ -113,11 +113,6 @@
       "registerAttachmentRoutes": 121
     }
   },
-  "apps/server/src/modules/dashboard/inbox-routes.ts": {
-    "functions": {
-      "registerInbox": 312
-    }
-  },
   "apps/server/src/modules/marketplace/org-items.ts": {
     "functions": {
       "createOrgItems": 202
