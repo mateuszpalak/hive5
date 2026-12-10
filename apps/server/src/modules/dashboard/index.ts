@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import type { DashboardContributor, DashboardData, DashboardService, Id, ProviderLimits } from '@hive/contracts';
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import { badRequest, sm } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
 import { registerInbox } from './routes/index.ts';
 import { viewerLocale } from './locale.ts';
+import { dashboardSettings, type DashboardContext } from './settings.ts';
 
-export const manifest = { id: 'dashboard', optional: false, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'dashboard', optional: false, requires: [], settings: dashboardSettings } satisfies ModuleManifestInput;
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: DashboardContext): Promise<void> {
   const contributors = new Map<string, DashboardContributor>();
   const service: DashboardService = {
     register(c) {
