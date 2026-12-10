@@ -73,9 +73,9 @@ const memberKind = tolerantEnum(['user', 'agent'], 'user');
 
 export const mentionSchema = conforms<Mention>()(z.looseObject({ kind: memberKind, id: idSchema, auto: z.boolean().optional() }));
 
-const reactionSchema = conforms<Reaction>()(z.looseObject({ emoji: z.string().max(64), userIds: z.array(idSchema) }));
+export const reactionSchema = conforms<Reaction>()(z.looseObject({ emoji: z.string().max(64), userIds: z.array(idSchema) }));
 
-const attachmentSchema = conforms<Attachment>()(
+export const attachmentSchema = conforms<Attachment>()(
   z.looseObject({
     id: idSchema,
     name: z.string().max(1000),
@@ -187,7 +187,7 @@ export interface ChatMessagesPage {
 }
 export const chatMessagesPageSchema = conforms<ChatMessagesPage>()(z.looseObject({ messages: z.array(chatMessageSchema), hasMore: z.boolean() }));
 
-const statusLineSchema = conforms<AgentStatusLine>()(
+export const statusLineSchema = conforms<AgentStatusLine>()(
   z.looseObject({ emoji: z.string().max(64).nullable(), text: z.string().max(1000), expiresAt: nullableDate, setAt: isoDateSchema, runId: nullableId }),
 );
 
