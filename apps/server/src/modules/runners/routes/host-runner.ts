@@ -10,8 +10,8 @@ import {
   type IsoDate,
   type RunnerPairingTokenCreated,
 } from '@hive/contracts';
-import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type ModuleContext, type Queryable, type SecretBox } from '../../sdk.ts';
-import type { PairingTokensRepo } from './pairing.ts';
+import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type ModuleContext, type Queryable, type SecretBox } from '../../../sdk.ts';
+import type { PairingTokensRepo } from '../pairing.ts';
 
 const ONLINE_WINDOW_MS = 3 * HOST_RUNNER_POLL_INTERVAL_S * 1000;
 
@@ -105,6 +105,35 @@ export function hostSecretHash(raw: string | undefined): string | null {
   return /^[0-9a-f]{64}$/.test(v) ? v : null;
 }
 
+type HostSeen = { at: number; name: string; os: string; runnerVersion: string | null };
+
+const isHostOnline = (seen: HostSeen | null) => seen !== null && Date.now() - seen.at < ONLINE_WINDOW_MS;
+
+async function hostInfo(claims: HostClaimsRepo, secretHash: string | null, current: () => HostSeen | null, orgId: Id, userId: Id): Promise<HostRunnerInfo> {
+  const none: HostRunnerInfo = { state: 'none', online: false, name: null, os: null, runnerVersion: null, lastSeenAt: null, canClaim: false, claimedBy: null, claimedAt: null, deviceId: null };
+  if (!secretHash) return none;
+  const first = await claims.firstAdmin();
+  if (!first || first.orgId !== orgId) return none;
+  await claims.dropLapsed(secretHash);
+  const row = await claims.get(secretHash);
+  if (row && row.orgId !== orgId) return none;
+  const seen = current();
+  const base = {
+    ...none,
+    online: isHostOnline(seen),
+    name: seen?.name ?? row?.name ?? null,
+    os: seen?.os ?? row?.os ?? null,
+    runnerVersion: seen?.runnerVersion ?? row?.runnerVersion ?? null,
+    lastSeenAt: seen ? new Date(seen.at).toISOString() : null,
+    canClaim: first.userId === userId,
+  };
+  if (!row) return { ...base, state: 'unclaimed' };
+  const decided = { claimedBy: row.decidedBy, claimedAt: row.decidedAt };
+  if (row.status === 'removed') return { ...base, state: 'removed', online: false };
+  if (row.tokenUsedAt) return { ...base, ...decided, state: 'claimed', online: false, deviceId: row.tokenDeviceId };
+  return { ...base, ...decided, state: 'connecting' };
+}
+
 const sha256Hex = (value: string) => createHash('sha256').update(value).digest('hex');
 
 export function registerHostRunner(
@@ -121,37 +150,15 @@ export function registerHostRunner(
   const claims = new HostClaimsRepo(ctx.db);
   const admin = { preHandler: ctx.auth.requireOrgRole('admin') };
 
-  let seen: { at: number; name: string; os: string; runnerVersion: string | null } | null = null;
-  const online = () => seen !== null && Date.now() - seen.at < ONLINE_WINDOW_MS;
+  let seen: HostSeen | null = null;
+  const online = () => isHostOnline(seen);
 
   const matches = (presented: string): boolean => {
     if (!secretHash || !presented.startsWith(HOST_RUNNER_SECRET_PREFIX) || presented.length > 200) return false;
     return timingSafeEqual(Buffer.from(sha256Hex(presented), 'hex'), Buffer.from(secretHash, 'hex'));
   };
 
-  async function info(orgId: Id, userId: Id): Promise<HostRunnerInfo> {
-    const none: HostRunnerInfo = { state: 'none', online: false, name: null, os: null, runnerVersion: null, lastSeenAt: null, canClaim: false, claimedBy: null, claimedAt: null, deviceId: null };
-    if (!secretHash) return none;
-    const first = await claims.firstAdmin();
-    if (!first || first.orgId !== orgId) return none;
-    await claims.dropLapsed(secretHash);
-    const row = await claims.get(secretHash);
-    if (row && row.orgId !== orgId) return none;
-    const base = {
-      ...none,
-      online: online(),
-      name: seen?.name ?? row?.name ?? null,
-      os: seen?.os ?? row?.os ?? null,
-      runnerVersion: seen?.runnerVersion ?? row?.runnerVersion ?? null,
-      lastSeenAt: seen ? new Date(seen.at).toISOString() : null,
-      canClaim: first.userId === userId,
-    };
-    if (!row) return { ...base, state: 'unclaimed' };
-    const decided = { claimedBy: row.decidedBy, claimedAt: row.decidedAt };
-    if (row.status === 'removed') return { ...base, state: 'removed', online: false };
-    if (row.tokenUsedAt) return { ...base, ...decided, state: 'claimed', online: false, deviceId: row.tokenDeviceId };
-    return { ...base, ...decided, state: 'connecting' };
-  }
+  const info = (orgId: Id, userId: Id) => hostInfo(claims, secretHash, () => seen, orgId, userId);
 
   async function assertFirstAdmin(orgId: Id, userId: Id): Promise<string> {
     if (!secretHash) throw notFound(sm('hostRunnerNotAvailable'));
