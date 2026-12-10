@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Device } from '@hive/contracts';
+import { deviceResponseSchema, type Device } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 
 const h = vi.hoisted(() => ({ patch: vi.fn(), success: vi.fn(), capability: true as boolean | null }));
@@ -116,7 +116,7 @@ describe('device sandbox in Settings → Devices', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Run agents in the sandbox (recommended)' }));
     expect(screen.getByText('Agents on this device will run without a sandbox.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(h.patch).toHaveBeenCalledWith('/api/runners/devices/d1', { sandbox: { enabled: false, paths: [{ path: '~/datasets', access: 'write' }] } }));
+    await vi.waitFor(() => expect(h.patch).toHaveBeenCalledWith('/api/runners/devices/d1', { sandbox: { enabled: false, paths: [{ path: '~/datasets', access: 'write' }] } }, deviceResponseSchema));
   });
 
   it('cannot save on a server without the capability', () => {

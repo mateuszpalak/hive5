@@ -2,7 +2,15 @@ import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, RefreshCw, Server } from 'lucide-react';
-import { buildRunnerInstallPromptCommand, buildRunnerPairCommand, type Device, type HostRunnerInfo, type ProviderAccountStatus, type RunnerInstallCommandResponse } from '@hive/contracts';
+import {
+  hostRunnerInfoSchema,
+  providerStatusResponseSchema,
+  buildRunnerInstallPromptCommand,
+  buildRunnerPairCommand,
+  type Device,
+  type HostRunnerInfo,
+  type RunnerInstallCommandResponse,
+} from '@hive/contracts';
 import { api, formatTime, platform, useSession, vpsHostSchema, type HostRunnerSlotProps } from '@/shell';
 import { Badge, Button, cn, ConfirmDialog, Field, Input, ListSection, toast } from '@/ui';
 import { addVpsReducer, pairedDevice, tokenProblem, type AddVpsState } from './add-vps';
@@ -38,7 +46,7 @@ function useHostRunner() {
     queryKey: hostKey(org.id),
     queryFn: async (): Promise<HostRunnerInfo | null> => {
       try {
-        return await api.get<HostRunnerInfo>('/api/runners/host');
+        return await api.get('/api/runners/host', hostRunnerInfoSchema);
       } catch {
         return null;
       }
@@ -92,7 +100,7 @@ function ClaimHost({ info, className, onOther }: { info: HostRunnerInfo; classNa
   const devices = useDevices();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const act = useMutation({
-    mutationFn: (what: 'claim' | 'remove') => api.post<HostRunnerInfo>(`/api/runners/host/${what}`, {}),
+    mutationFn: (what: 'claim' | 'remove') => api.post(`/api/runners/host/${what}`, {}, hostRunnerInfoSchema),
     onSuccess: (next, what) => {
       qc.setQueryData(hostKey(org.id), next);
       setConfirmRemove(false);
@@ -394,7 +402,7 @@ function Connected({ device }: { device: Pick<Device, 'id' | 'name' | 'os' | 'on
   const { user } = useSession();
   const status = useQuery({
     queryKey: ['runners', 'host-login', user.id, deviceId] as const,
-    queryFn: async () => (await api.get<{ status: ProviderAccountStatus }>('/api/agents/providers/claude/status')).status,
+    queryFn: async () => (await api.get('/api/agents/providers/claude/status', providerStatusResponseSchema)).status,
     retry: false,
     refetchInterval: (q) => (q.state.data?.devices?.find((d) => d.deviceId === deviceId)?.loggedIn === true ? false : 5_000),
   });

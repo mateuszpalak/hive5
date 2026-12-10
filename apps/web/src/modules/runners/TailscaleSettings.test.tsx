@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { TailscaleStatus } from '@hive/contracts';
+import { tailscaleStatusSchema, type TailscaleStatus } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 
 const get = vi.fn();
@@ -80,7 +80,9 @@ describe('Tailscale form (PLQ-534)', () => {
     fireEvent.change(secret, { target: { value: SECRET } });
     fireEvent.click(screen.getByRole('switch', { name: 'Create one-time auth keys for new servers' }));
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/runners/tailscale', { kind: 'oauth', clientId: 'kAbc123CNTRL', clientSecret: SECRET, tailnet: '-', authKeys: true }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/api/runners/tailscale', { kind: 'oauth', clientId: 'kAbc123CNTRL', clientSecret: SECRET, tailnet: '-', authKeys: true }, tailscaleStatusSchema),
+    );
 
     expect(await screen.findByText('Connected')).toBeTruthy();
     expect(screen.getByText('example.com')).toBeTruthy();
