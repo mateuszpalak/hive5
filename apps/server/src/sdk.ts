@@ -1,11 +1,12 @@
-export type { ModuleContext, HiveModule } from './core/modules.ts';
+export type { ModuleConfig, ModuleContext, HiveModule } from './core/modules.ts';
 export type { Db, Tx, Queryable } from './core/db.ts';
 export type { EventBus, EmitOptions, EventMeta, AudienceResolver, TopicAuthorizer } from './core/bus.ts';
 export type { ServiceRegistry } from './core/services.ts';
 export type { AuthApi, AuthUser, OrgContext } from './core/auth/guards.ts';
 export type { PresenceApi } from './core/ws.ts';
 export type { PluginRegistry, LoadedPlugin, PluginVersionInfo } from './core/plugins.ts';
-export type { AgentRuntimeMode, HiveConfig, ModuleEnvKey, ModuleSettings } from './core/config.ts';
+export type { HiveConfig } from './core/config.ts';
+export { envCsv, envMsAtLeast, envOffWhenZero, envPositiveMs, envString } from './core/settings.ts';
 export type { Logger } from './core/logger.ts';
 export type { AuditInput } from './core/audit.ts';
 export type { Identity } from './core/identity.ts';
