@@ -1,16 +1,24 @@
-import type { Actor, Id, IsoDate, JsonObject, RunProvenance, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepReview } from '@hive/contracts';
+import type {
+  Actor,
+  ApprovalDecisionEntry,
+  EdgeStateMap,
+  Id,
+  IsoDate,
+  JsonObject,
+  RunProvenance,
+  WorkflowGraph,
+  WorkflowRun,
+  WorkflowStep,
+  WorkflowStepReview,
+  WorkflowVersionInfo,
+} from '@hive/contracts';
 import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
 
 export type { WorkflowStepReview } from '@hive/contracts';
 
 export type { WorkflowArtifact } from '@hive/contracts';
 
-export interface ApprovalDecisionEntry {
-  userId: Id;
-  decision: 'approve' | 'reject';
-  comment: string | null;
-  at: IsoDate;
-}
+export type { ApprovalDecisionEntry, EdgeStateMap, WorkflowVersionInfo } from '@hive/contracts';
 
 export interface WorkflowApproval {
   id: Id;
@@ -44,8 +52,6 @@ export interface CiTarget {
   pullNumber: number | null;
   repoId?: Id | null;
 }
-
-export type EdgeStateMap = Record<string, 'taken' | 'skipped'>;
 
 export interface StepRow extends WorkflowStep {
   idempotencyKey: string | null;
@@ -87,14 +93,6 @@ export interface WorkflowRunView extends WorkflowRun {
   workflowName: string;
   edgeStates: EdgeStateMap;
   updatedAt: IsoDate;
-}
-
-export interface WorkflowVersionInfo {
-  version: number;
-  name: string;
-  note: string;
-  createdBy: Id | null;
-  createdAt: IsoDate;
 }
 
 export interface WorkflowVersionSnapshot extends WorkflowVersionInfo {

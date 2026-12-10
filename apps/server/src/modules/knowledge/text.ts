@@ -1,3 +1,5 @@
+import { clipText } from '@hive/contracts';
+
 export const MAX_TAGS = 20;
 export const MAX_TAG_LENGTH = 40;
 
@@ -60,8 +62,7 @@ export function markdownToText(md: string): string {
 }
 
 export function excerpt(body: string, max = 200): string {
-  const text = markdownToText(body);
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+  return clipText(markdownToText(body), max, { trimEndBeforeEllipsis: true });
 }
 
 export const HL_START = '\uE000';

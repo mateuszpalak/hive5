@@ -99,7 +99,7 @@
     }
   },
   "apps/server/src/modules/automations/engine.ts": {
-    "lines": 753,
+    "lines": 751,
     "functions": {
       "AutomationEngine.#runAction": 145
     }
@@ -220,7 +220,7 @@
   },
   "apps/server/src/modules/tasks/routes.ts": {
     "functions": {
-      "registerRoutes": 268
+      "registerRoutes": 266
     }
   },
   "apps/server/src/modules/tasks/service.ts": {
@@ -283,7 +283,7 @@
     }
   },
   "apps/server/src/modules/workflows/store.ts": {
-    "lines": 677
+    "lines": 671
   },
   "apps/web/src/app/CommandPalette.tsx": {
     "functions": {
@@ -383,7 +383,7 @@
     }
   },
   "apps/web/src/modules/dashboard/InboxView.tsx": {
-    "lines": 717
+    "lines": 716
   },
   "apps/web/src/modules/dashboard/messages.ts": {
     "lines": 751

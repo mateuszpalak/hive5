@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { roleAtLeast, type Id } from '@hive/contracts';
+import { roleAtLeast } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, sm } from '../../sdk.ts';
+import { notFound, sm, routeParams } from '../../sdk.ts';
 import { listRulesQuerySchema, type PermissionRules } from './permission-rules.ts';
 import { listStopRulesQuerySchema, stopRuleBodySchema, type StopRules } from './stop-rules.ts';
 import * as repo from './repo.ts';
 
-const idParam = (key: string) => z.object({ [key]: z.string().uuid('Invalid identifier') });
+const idValue = z.string().uuid('Invalid identifier');
 
 export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: PermissionRules): void {
   const { app, auth, db } = ctx;
@@ -14,7 +14,7 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
   const signedIn = { preHandler: auth.requireUser };
 
   app.get('/approvals/:approvalId/rule-options', signedIn, async (req) => {
-    const { approvalId } = idParam('approvalId').parse(req.params) as { approvalId: Id };
+    const { approvalId } = routeParams(req, z.object({ approvalId: idValue }));
     const user = auth.user(req);
     const approval = await repo.getApproval(db, approvalId);
     if (!approval) throw notFound(sm('approvalRequestNotFound'));
@@ -31,7 +31,7 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
   });
 
   app.delete('/permission-rules/:ruleId', member, async (req) => {
-    const { ruleId } = idParam('ruleId').parse(req.params) as { ruleId: Id };
+    const { ruleId } = routeParams(req, z.object({ ruleId: idValue }));
     const org = auth.org(req);
     const user = auth.user(req);
     return { rule: await rules.revoke(ruleId, org.id, { userId: user.id, isAdmin: roleAtLeast(org.role, 'admin') }) };
@@ -54,7 +54,7 @@ export function registerStopRuleRoutes(ctx: ModuleContext, stopRules: StopRules)
   });
 
   app.delete('/stop-rules/:ruleId', admin, async (req) => {
-    const { ruleId } = idParam('ruleId').parse(req.params) as { ruleId: Id };
+    const { ruleId } = routeParams(req, z.object({ ruleId: idValue }));
     const org = auth.org(req);
     return { rule: await stopRules.revoke(org.id, auth.user(req).id, ruleId) };
   });

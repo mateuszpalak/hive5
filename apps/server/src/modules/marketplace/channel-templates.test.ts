@@ -8,6 +8,8 @@ import {
   type Agent,
   type AgentsService,
   type CanvasDocument,
+  type ChannelTemplateView,
+  type CreateFromTemplateResult,
   type WorkflowDefinition,
   type WorkflowsService,
 } from '@hive/contracts';
@@ -15,7 +17,7 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { dependenciesOf, loadCatalog } from './catalog.ts';
 import { BUILTIN_TEMPLATE_VARIABLES, channelTemplateManifestSchema, channelTemplateProblems, parseCatalogManifest } from './channel-template.ts';
 import { planInstall } from './resolver.ts';
-import { channelNameFrom, formVariables, localDate, renderTemplate, tidyLine, type ChannelTemplateView, type CreateFromTemplateResult } from './template-channels.ts';
+import { channelNameFrom, formVariables, localDate, renderTemplate, tidyLine } from './template-channels.ts';
 import { createFixture, REPO_ROOT, type Fixture } from './test-fixtures.ts';
 import type { CatalogItemView, InstallationView } from './types.ts';
 import './types.ts';
