@@ -133,11 +133,6 @@
       "registerInbox": 312
     }
   },
-  "apps/server/src/modules/knowledge/routes.ts": {
-    "functions": {
-      "registerRoutes": 304
-    }
-  },
   "apps/server/src/modules/marketplace/org-items.ts": {
     "functions": {
       "createOrgItems": 202
