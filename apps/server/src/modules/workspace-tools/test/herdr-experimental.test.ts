@@ -74,7 +74,7 @@ const OFF = { export: false, import: false };
 const ON = { export: true, import: true };
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['runners'] });
+  t = await createTestApp({ modules: ['runners', 'workspace-tools'] });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
@@ -136,5 +136,45 @@ describe('herdr as an experimental feature (D46)', () => {
     await again.connect(reg.token);
     expect((await again.nthSettings(0)).herdr).toEqual(OFF);
     await again.close();
+  });
+});
+
+describe('the workspace-tools module switch (D86, D98)', () => {
+  const toggle = async (enabled: boolean) => expect((await api('PUT', `/api/orgs/${orgId}/modules/workspace-tools`, { enabled })).status).toBe(200);
+  const code = (r: { body: unknown }) => (r.body as { error?: { code?: string } }).error?.code;
+
+  it('off: the device gets every tool off, the routes answer module_off; on: the stored switches come back', async () => {
+    expect((await api('PUT', `/api/orgs/${orgId}/features/herdr`, { enabled: true })).status).toBe(200);
+    await setFeature(true);
+    const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', { name: 'Studio', os: 'macOS' })).body;
+    const dev = new Device();
+    await dev.connect(reg.token);
+    await dev.nthSettings(0);
+    expect((await api('PATCH', `/api/runners/devices/${reg.device.id}`, { herdr: ON })).status).toBe(200);
+    expect((await dev.nthSettings(1)).herdr).toEqual(ON);
+
+    await toggle(false);
+    try {
+      expect((await dev.nthSettings(2)).integrations).toEqual({ herdr: OFF, orca: OFF, rex: OFF });
+      for (const [method, url, body] of [
+        ['GET', '/api/runners/local-sessions', undefined],
+        ['GET', `/api/runners/local-sessions/${reg.device.id}/screen?sessionId=${encodeURIComponent(pane.id)}`, undefined],
+        ['POST', `/api/runners/local-sessions/${reg.device.id}/live`, { sessionId: pane.id, mode: 'observe', cols: 80, rows: 24 }],
+        ['GET', `/api/runners/orca/handoffs?taskId=${reg.device.id}`, undefined],
+        ['PATCH', `/api/runners/devices/${reg.device.id}`, { herdr: OFF }],
+      ] as const) {
+        const res = await api(method, url, body);
+        expect(res.status, `${method} ${url}`).toBe(404);
+        expect(code(res), `${method} ${url}`).toBe('module_off');
+      }
+      expect((await api('PATCH', `/api/runners/devices/${reg.device.id}`, { name: 'Studio 2' })).status).toBe(200);
+      const listed = (await api<{ devices: { id: string; herdr?: unknown }[] }>('GET', '/api/runners/devices')).body.devices.find((d) => d.id === reg.device.id);
+      expect(listed?.herdr).toEqual(ON);
+    } finally {
+      await toggle(true);
+    }
+    expect((await dev.nthSettings(3)).herdr).toEqual(ON);
+    expect((await api('GET', '/api/runners/local-sessions')).status).toBe(200);
+    await dev.close();
   });
 });

@@ -66,7 +66,7 @@ const pane: LocalSession = {
 };
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['runners'] });
+  t = await createTestApp({ modules: ['runners', 'workspace-tools'] });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;

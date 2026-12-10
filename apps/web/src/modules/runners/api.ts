@@ -14,9 +14,7 @@ import {
   projectReposResponseSchema,
   projectsResponseSchema,
   registerDeviceResponseSchema,
-  type DeviceHerdrSettings,
   type DeviceSandboxSettings,
-  type DeviceWorkspaceSettings,
   type Id,
   type ProjectRepo,
 } from '@hive/contracts';
@@ -207,43 +205,6 @@ export function useSetMyDevice() {
   return useMutation({
     mutationFn: (input: { id: string; myDevice: boolean }) => api.patch(`/api/runners/devices/${input.id}`, { myDevice: input.myDevice }, deviceResponseSchema),
     onSuccess: invalidate,
-  });
-}
-
-export function useSetHerdr() {
-  const invalidate = useInvalidate();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { id: string; herdr: DeviceHerdrSettings }) => api.patch(`/api/runners/devices/${input.id}`, { herdr: input.herdr }, deviceResponseSchema),
-    onSuccess: () => {
-      invalidate();
-      void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
-    },
-  });
-}
-
-export function useSetOrcaIntegration() {
-  const invalidate = useInvalidate();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { id: string; export: boolean; import: boolean }) =>
-      api.patch(`/api/runners/devices/${input.id}`, { integrations: { orca: { export: input.export, import: input.import } } }, deviceResponseSchema),
-    onSuccess: () => {
-      invalidate();
-      void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
-    },
-  });
-}
-
-export function useSetRex() {
-  const invalidate = useInvalidate();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { id: string; rex: DeviceWorkspaceSettings }) => api.patch(`/api/runners/devices/${input.id}`, { integrations: { rex: input.rex } }, deviceResponseSchema),
-    onSuccess: () => {
-      invalidate();
-      void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
-    },
   });
 }
 

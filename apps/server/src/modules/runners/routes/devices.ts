@@ -115,7 +115,7 @@ async function updateDevice(rt: RunnersRuntime, orgId: Id, userId: Id, id: Id, b
     await repo.setIntegration(id, source, settings);
     await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: `runner.device.${source}`, target: id, data: { export: settings.export, import: settings.import } });
   }
-  if (changed.length > 0) await rt.pushSettings((await repo.get(id))!);
+  if (changed.length > 0) await rt.signalWorkspace(id, 'changed');
   if (body.sandbox) {
     await repo.setSandbox(id, body.sandbox);
     await ctx.audit({

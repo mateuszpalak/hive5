@@ -41,7 +41,7 @@ const status = async () => (await api<TailscaleStatus>('GET', '/api/runners/tail
 const rows = async () => (await t.db<{ orgId: string }[]>`SELECT org_id FROM runner_tailscale_integrations`).length;
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['runners', 'marketplace'] });
+  t = await createTestApp({ modules: ['runners', 'marketplace', 'tailscale'] });
   admin = await t.login('ola@example.com', 'Ola');
   member = await t.login('piotr@example.com', 'Piotr');
 });
@@ -131,7 +131,7 @@ describe('Tailscale from the Marketplace (PLQ-637)', () => {
 
     const installs = async () => (await t.db`SELECT 1 FROM audit_log WHERE action = 'marketplace.install' AND target = 'app:tailscale'`).length;
     const before = await installs();
-    const start = () => buildApp({ config: t.config, log: createLogger({ level: 'silent' }), modules: ['runners', 'marketplace'] });
+    const start = () => buildApp({ config: t.config, log: createLogger({ level: 'silent' }), modules: ['runners', 'marketplace', 'tailscale'] });
     const restarted = await start();
     try {
       const [row] = await t.db<{ installedBy: string; explicit: boolean; enabled: boolean }[]>`
