@@ -2,6 +2,11 @@
 
 Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §10). Migrations 800–849.
 
+- **Code layout** (PLQ-662): `index.ts` only wires the module. `runtime.ts` builds the hub, the live
+  views and the shared device helpers, `service.ts` is the `RunnersService`, and the HTTP routes live
+  in `routes/` by domain (`devices`, `live`, `claude-sessions`, `provider-login`, `pairing`,
+  `pairing-tokens` with `/install-command`, `host-runner`, `socket` for `/ws/runner`). `RunnerHub`
+  dispatches runner messages through a handler table keyed by message type.
 - **Devices**: `POST/GET/PATCH/DELETE /api/runners/devices`. Tokens `hive_dev_…` (HMAC stored).
   Online status = live `/ws/runner` connection (`runner.device.changed`). `GET /devices` lists the
   caller's own devices (admins: every device of the org).
@@ -31,7 +36,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   once at `POST /pairing-tokens/redeem` (Bearer token, no session, 10/min) for a device owned by the
   admin who minted it. Unknown / used / expired / revoked / creator no longer admin: the same 401.
   `GET /pairing-tokens` lists the last 7 days without secrets, `DELETE /pairing-tokens/:id` revokes.
-- **Host runner from the installer** (PLQ-590, D64 2b, extends D48; migration 825, `host-runner.ts`,
+- **Host runner from the installer** (PLQ-590, D64 2b, extends D48; migration 825, `routes/host-runner.ts`,
   `test/runners-host-claim.test.ts`): `server.sh` installs `runner.sh` on its host unpaired with a
   host secret (`hive_host_…`) that stays on the host (the runner's state, 0600); `.env` holds only
   its SHA-256 (`HIVE_HOST_RUNNER_SECRET_HASH`, a `MODULE_ENV_KEYS` entry). The runner's claim helper
