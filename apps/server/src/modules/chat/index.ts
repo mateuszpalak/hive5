@@ -7,7 +7,7 @@ import { chatChoicesDashboard } from './decision-dashboard.ts';
 import { registerDecisionRoutes } from './decision-routes.ts';
 import { DecisionTokens } from './decision-tokens.ts';
 import { ChatChoices } from './choices.ts';
-import { registerRoutes } from './routes.ts';
+import { registerRoutes } from './routes/index.ts';
 import { createChat } from './service.ts';
 import './types.ts';
 import { registerV3Routes } from './v3-routes.ts';
