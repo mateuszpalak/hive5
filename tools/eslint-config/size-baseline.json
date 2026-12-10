@@ -178,11 +178,6 @@
       "createLinearBridge": 363
     }
   },
-  "apps/server/src/modules/tasks/routes.ts": {
-    "functions": {
-      "registerRoutes": 266
-    }
-  },
   "apps/server/src/modules/team/service.ts": {
     "functions": {
       "createTeamService": 457
