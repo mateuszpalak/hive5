@@ -1,8 +1,8 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { Ellipsis, Hash, Lock, Users } from 'lucide-react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { Hash, Lock, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { formatDateParts, formatTime, usePresence } from '@/shell';
-import { Avatar, AvatarStack, CountBadge, Menu, StatusMark, agentStatus, cn, personStatus, type MenuItem } from '@/ui';
+import { Avatar, AvatarStack, CountBadge, RowMenu, StatusMark, agentStatus, cn, handleRowKey, personStatus, useRowMenu, type MenuItem } from '@/ui';
 import { dmPeer, groupMembers, isDirect, type NameLookup } from './format';
 import { useDirectory } from './hooks';
 import type { ChannelSummary } from './types';
@@ -93,31 +93,18 @@ export interface ConversationRowProps {
 }
 
 export function ConversationRow({ channel: c, me, title, lookup, active, unread, onOpen, menu, extra }: ConversationRowProps) {
-  const menuButton = useRef<HTMLButtonElement | null>(null);
+  const rowMenu = useRowMenu(menu);
   const preview = previewLine(c, me, lookup);
   const time = c.lastMessage?.createdAt ?? c.lastMessageAt;
-  const hasMenu = !!menu?.length;
+  const hasMenu = rowMenu.has;
   return (
-    <li
-      data-chat-row
-      className="group/row relative"
-      onContextMenu={(e) => {
-        if (!hasMenu) return;
-        e.preventDefault();
-        menuButton.current?.click();
-      }}
-    >
+    <li data-chat-row className="group/row relative" onContextMenu={rowMenu.onContextMenu}>
       <button
         type="button"
         data-row-main
         aria-current={active ? 'page' : undefined}
         onClick={onOpen}
-        onKeyDown={(e) => {
-          if (hasMenu && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
-            e.preventDefault();
-            menuButton.current?.click();
-          }
-        }}
+        onKeyDown={(e) => handleRowKey(e, hasMenu ? { onMenu: rowMenu.open } : {})}
         className={cn(
           'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-13',
           active ? 'bg-selected' : 'hover:bg-hover',
@@ -145,29 +132,15 @@ export function ConversationRow({ channel: c, me, title, lookup, active, unread,
           )}
         </span>
       </button>
-      {hasMenu && (
-        <span className="absolute top-1 right-1.5 hidden group-focus-within/row:flex group-hover/row:flex has-[[aria-expanded=true]]:flex pointer-coarse:flex">
-          <Menu
-            align="end"
-            items={menu}
-            trigger={(p) => (
-              <button
-                {...p}
-                ref={(el) => {
-                  p.ref(el);
-                  menuButton.current = el;
-                }}
-                type="button"
-                tabIndex={-1}
-                aria-label={t('row.options', { name: title })}
-                title={t('row.options', { name: title })}
-                className="grid size-5 place-items-center rounded-md text-sidebar-muted hover:bg-hover hover:text-sidebar-ink pointer-coarse:size-8"
-              >
-                <Ellipsis className="size-3.5" />
-              </button>
-            )}
-          />
-        </span>
+      {menu && hasMenu && (
+        <RowMenu
+          items={menu}
+          buttonRef={rowMenu.ref}
+          label={t('row.options', { name: title })}
+          isolate={false}
+          wrapClassName="absolute top-1 right-1.5 hidden group-focus-within/row:flex group-hover/row:flex has-[[aria-expanded=true]]:flex pointer-coarse:flex"
+          className="grid size-5 place-items-center rounded-md text-sidebar-muted hover:bg-hover hover:text-sidebar-ink pointer-coarse:size-8"
+        />
       )}
     </li>
   );
