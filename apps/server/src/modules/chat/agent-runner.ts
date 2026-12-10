@@ -269,7 +269,7 @@ export class AgentRunner {
 
   async #chainAllows(message: Message, payerId: Id, agentIds: Id[]): Promise<boolean> {
     const chainId = chainIdOf(message);
-    const agents = this.#ctx.services.optional('agents');
+    const agents = this.#ctx.services.optional('chatAgents');
     if (!chainId || !agents) return true;
     const channel = await this.#chat.getChannelRow(message.channelId);
     if (!channel) return false;
@@ -369,7 +369,7 @@ export class AgentRunner {
   }
 
   async #steer(agentId: Id, turn: Turn, message: Message, actingUserId: Id): Promise<void> {
-    const agents = this.#ctx.services.optional('agents');
+    const agents = this.#ctx.services.optional('chatAgents');
     const runId = turn.runId;
     if (runId && turn.replyId && !turn.cancelled && agents && message.attachments.length === 0) {
       const channel = await this.#chat.getChannelRow(message.channelId);
@@ -397,7 +397,7 @@ export class AgentRunner {
     const earlier = batch.slice(0, -1);
     const channel = await this.#chat.getChannelRow(trigger.channelId);
     if (!channel) return null;
-    const agents = this.#ctx.services.optional('agents');
+    const agents = this.#ctx.services.optional('chatAgents');
     if (!agents) {
       await this.#chat.createMessage({
         channelId: channel.id,

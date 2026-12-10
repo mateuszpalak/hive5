@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, OctagonPause, Plus, Trash2 } from 'lucide-react';
-import { parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo, type StopRulesListing } from '@hive/contracts';
+import { stopRuleResponseSchema, stopRulesListingSchema, parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo } from '@hive/contracts';
 import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Field, Input, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -20,14 +20,14 @@ export function useStopRules() {
   return useQuery({
     queryKey: stopRuleKeys.list(org.id),
     enabled: supported,
-    queryFn: () => api.get<StopRulesListing>('/api/agents/stop-rules'),
+    queryFn: () => api.get('/api/agents/stop-rules', stopRulesListingSchema),
   });
 }
 
 function useAddStopRule() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { label: string; pattern: string; description?: string; projectId?: Id | null }) => api.post<{ rule: AgentStopRule }>('/api/agents/stop-rules', body),
+    mutationFn: (body: { label: string; pattern: string; description?: string; projectId?: Id | null }) => api.post('/api/agents/stop-rules', body, stopRuleResponseSchema),
     onSuccess: ({ rule }) => {
       toast.success(t('stop.added'), { description: t('stop.addedHint', { pattern: rule.pattern }) });
       void qc.invalidateQueries({ queryKey: stopRuleKeys.all });
@@ -38,7 +38,7 @@ function useAddStopRule() {
 function useRemoveStopRule() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: Id) => api.delete<{ rule: AgentStopRule }>(`/api/agents/stop-rules/${id}`),
+    mutationFn: (id: Id) => api.delete(`/api/agents/stop-rules/${id}`, stopRuleResponseSchema),
     onSuccess: () => {
       toast.success(t('stop.removed'));
       void qc.invalidateQueries({ queryKey: stopRuleKeys.all });

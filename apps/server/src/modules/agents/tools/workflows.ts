@@ -15,7 +15,7 @@ function workflowGateDecide(s: ToolScope): ToolDefinition {
       comment: z.string().max(4000).optional().describe('rationale (markdown)'),
     }),
     handler: async (input) => {
-      const workflows = c.services.optional('workflows');
+      const workflows = c.services.optional('agentWorkflows');
       if (!workflows) return unavailable('workflows');
       const fromContext = c.context['workflowRunId'];
       const ownRun = typeof fromContext === 'string' ? fromContext : undefined;

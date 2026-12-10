@@ -1,3 +1,4 @@
+import { approvalDecisionResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentApprovalsResponseSchema } from '@hive/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -102,7 +103,7 @@ describe('ApprovalCard', () => {
     expect(screen.getByText('Polecenie w terminalu')).toBeTruthy();
     expect(screen.queryByRole('list', { name: /ryzyk/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Zatwierdź' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve' }, approvalDecisionResponseSchema));
   });
 
   it('shows risk chips and asks for press-and-hold on high risk', () => {
@@ -122,7 +123,7 @@ describe('ApprovalCard', () => {
     fireEvent.change(screen.getByLabelText(/Powód odmowy/), { target: { value: 'Nie listuj katalogu domowego' } });
     expect(await screen.findByText(/W pamięci agenta, wspólnej dla zespołu/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Odrzuć' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'reject', comment: 'Nie listuj katalogu domowego' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'reject', comment: 'Nie listuj katalogu domowego' }, approvalDecisionResponseSchema));
 
     cleanup();
     post.mockClear();
@@ -131,7 +132,7 @@ describe('ApprovalCard', () => {
     fireEvent.change(screen.getByLabelText(/Powód odmowy/), { target: { value: 'Nie' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /Zapamiętaj jako lekcję/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Odrzuć' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'reject', comment: 'Nie', lesson: false }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'reject', comment: 'Nie', lesson: false }, approvalDecisionResponseSchema));
   });
 
   it('shows only the status to people who may not decide', () => {

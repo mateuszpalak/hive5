@@ -13,23 +13,7 @@ export type {
   PlanStepView,
 } from '@hive/contracts';
 
-export interface SettingsFieldView {
-  key: string;
-  label: string;
-  type: 'string' | 'secret' | 'number' | 'boolean' | 'select' | 'url' | 'project' | 'channel';
-  required: boolean;
-  help?: string;
-  placeholder?: string;
-  options?: { value: string; label: string }[];
-  default?: string | number | boolean;
-}
-
-export interface InstallationSettings {
-  fields: SettingsFieldView[];
-  settings: Record<string, unknown>;
-  secretsSet: string[];
-  webhookUrl: string;
-}
+export type { MarketplaceSettingsFieldView as SettingsFieldView, MarketplaceInstallationSettings as InstallationSettings } from '@hive/contracts';
 
 export interface OrgItemInput {
   name: string;

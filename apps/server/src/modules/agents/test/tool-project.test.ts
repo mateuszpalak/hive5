@@ -60,6 +60,8 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['chat', 'agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
   t.services.provide('tasks', fakeTasks);
+  t.services.provide('chatTasks', fakeTasks);
+  t.services.provide('agentTasks', fakeTasks);
   ala = await t.login('ala@example.com', 'Ala Kowalska');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
   const post = async <T>(url: string, payload: unknown): Promise<T> => (await t.app.inject({ method: 'POST', url, headers: t.bearer(ala.token), payload: payload as object })).json<T>();

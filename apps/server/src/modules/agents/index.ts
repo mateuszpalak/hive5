@@ -101,7 +101,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
   });
   const learning = createLearning(ctx, { service });
 
-  ctx.services.provide('agents', service);
+  for (const name of ['agents', 'chatAgents'] as const) ctx.services.provide(name, service);
   ctx.services.provide('providers', providers);
 
   const access = createRunAccess(ctx);

@@ -141,7 +141,7 @@ async function routeRepo(
   const task = plan.task;
   if (task && !task.repoId) {
     await ctx.services
-      .optional('tasks')
+      .optional('agentTasks')
       ?.updateTask(task.id, { repoId: repo.id }, { kind: 'agent', id: agent.id })
       .catch((err: unknown) => ctx.log.warn({ err, taskId: task.id }, 'agents: could not save the chosen repository on the task'));
   }
