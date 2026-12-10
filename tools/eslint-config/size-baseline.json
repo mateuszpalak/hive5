@@ -255,12 +255,6 @@
       "WorkflowEngine.startRun": 121
     }
   },
-  "apps/server/src/modules/workflows/executors.ts": {
-    "lines": 1063,
-    "functions": {
-      "agentExecutor": 129
-    }
-  },
   "apps/server/src/modules/workflows/gate-rules.ts": {
     "functions": {
       "evaluateGate": 163
