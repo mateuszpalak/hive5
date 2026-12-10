@@ -184,7 +184,7 @@ export default tseslint.config(
       'hive/no-process-env': [
         'error',
         {
-          hint: 'Add the setting to the schema in apps/server/src/core/config.ts and read ctx.config.modules (or ctx.config.moduleEnv for a module-owned parser). Spreading process.env into a child process env is allowed.',
+          hint: 'Add a module setting to the settings schema in the module manifest (settings.ts) and read ctx.settings; a core setting goes into apps/server/src/core/config.ts. Spreading process.env into a child process env is allowed.',
         },
       ],
     },

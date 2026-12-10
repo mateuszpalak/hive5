@@ -1,8 +1,13 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { loadConfig, resolveDatabaseUrl } from '../src/core/config.ts';
+import { z } from 'zod';
+import type { ModuleManifest } from '@hive/contracts';
+import { loadConfig, resolveDatabaseUrl, SERVER_SRC } from '../src/core/config.ts';
+import { readManifest } from '../src/core/modules.ts';
+import { parseModuleSettings } from '../src/core/settings.ts';
 
 const base = { NODE_ENV: 'development', DATABASE_URL: '', HIVE_DATABASE_HOST: '', POSTGRES_USER: 'hive', POSTGRES_PASSWORD: '', POSTGRES_DB: 'hive' };
 const prodSecret = 'x'.repeat(40);
@@ -54,53 +59,79 @@ describe('support contact (PLQ-466)', () => {
   });
 });
 
-describe('module settings (PLQ-530)', () => {
-  it('keeps the defaults of the former process.env reads', () => {
-    const { modules, moduleEnv } = loadConfig({});
-    expect(modules).toEqual({
-      agentRuntime: 'auto',
-      legacyServerRuntime: false,
+describe('module settings (PLQ-530, D94)', () => {
+  const manifests = new Map<string, ModuleManifest>();
+  const settingsOf = async (id: string, env: Record<string, string>) => {
+    let manifest = manifests.get(id);
+    if (!manifest) {
+      const mod = (await import(pathToFileURL(join(SERVER_SRC, 'modules', id, 'index.ts')).href)) as { manifest?: unknown };
+      manifest = readManifest(id, mod.manifest);
+      manifests.set(id, manifest);
+    }
+    return parseModuleSettings(id, manifest.settings, loadConfig(env).moduleEnv) as Record<string, unknown>;
+  };
+
+  it('keeps the defaults of the former process.env reads', async () => {
+    expect(loadConfig({}).legacyServerRuntime).toBe(false);
+    expect(loadConfig({}).moduleEnv).toEqual({});
+    expect(await settingsOf('agents', {})).toMatchObject({
+      runtime: 'auto',
       limitPause: true,
       limitPauseSweep: true,
       limitPauseSweepMs: null,
-      automationsBackground: true,
-      teamBackground: true,
-      dashboardBackground: true,
-      tasksLinearScheduler: true,
-      workflowGatePollMs: 60_000,
-      runnerResumeGraceMs: null,
-      runnerLiveLeaseMs: null,
-      orcaHandoffPollMs: null,
-      chatBatchMs: null,
-      chatReminderTickMs: null,
-      chatTtlSweepMs: null,
-      a2aAllowedPrivateHosts: [],
+      coreMcpUrl: '',
+      coreIsolation: { requireRunAs: false, sandbox: 'auto' },
     });
-    expect(moduleEnv).toEqual({});
+    expect(await settingsOf('automations', {})).toEqual({ background: true });
+    expect(await settingsOf('team', {})).toEqual({ background: true });
+    expect(await settingsOf('dashboard', {})).toEqual({ background: true });
+    expect(await settingsOf('tasks', {})).toEqual({ linearScheduler: true });
+    expect(await settingsOf('workflows', {})).toEqual({ gatePollMs: 60_000 });
+    expect(await settingsOf('runners', {})).toEqual({ resumeGraceMs: null, liveLeaseMs: null, orcaHandoffPollMs: null, hostRunnerSecretHash: undefined });
+    expect(await settingsOf('chat', {})).toEqual({ batchMs: null, reminderTickMs: null, ttlSweepMs: null });
+    expect(await settingsOf('a2a', {})).toEqual({ allowedPrivateHosts: [] });
+    expect(await settingsOf('files', {})).toMatchObject({ limits: { maxBytes: 25 * 1024 * 1024, signedUrlTtlSeconds: 300 } });
+    expect(await settingsOf('knowledge', {})).toMatchObject({ codeIndex: { enabled: true, maxFiles: 5000 }, embeddingsEnv: {} });
+    expect(await settingsOf('canvas', {})).toEqual({});
   });
 
-  it('parses the values like the modules did', () => {
-    const m = (env: Record<string, string>) => loadConfig(env).modules;
-    expect(m({ HIVE_TEAM_BACKGROUND: '0', HIVE_AUTOMATIONS_BACKGROUND: 'false', HIVE_LIMIT_PAUSE: '0', HIVE_LIMIT_PAUSE_SWEEP: '0' })).toMatchObject({
-      teamBackground: false,
-      automationsBackground: true,
+  it('parses the values like the modules did', async () => {
+    expect(await settingsOf('team', { HIVE_TEAM_BACKGROUND: '0' })).toEqual({ background: false });
+    expect(await settingsOf('automations', { HIVE_AUTOMATIONS_BACKGROUND: 'false' })).toEqual({ background: true });
+    expect(await settingsOf('agents', { HIVE_LIMIT_PAUSE: '0', HIVE_LIMIT_PAUSE_SWEEP: '0', HIVE_LIMIT_PAUSE_SWEEP_MS: '150' })).toMatchObject({
       limitPause: false,
       limitPauseSweep: false,
+      limitPauseSweepMs: 150,
     });
-    expect(m({ HIVE_LIMIT_PAUSE_SWEEP_MS: '150' }).limitPauseSweepMs).toBe(150);
-    expect(m({ HIVE_LIMIT_PAUSE_SWEEP_MS: '99' }).limitPauseSweepMs).toBeNull();
-    expect(m({ HIVE_WORKFLOW_GATE_POLL_MS: '1000' }).workflowGatePollMs).toBe(5_000);
-    expect(m({ HIVE_WORKFLOW_GATE_POLL_MS: '0' }).workflowGatePollMs).toBe(0);
-    expect(m({ HIVE_WORKFLOW_GATE_POLL_MS: 'x' }).workflowGatePollMs).toBe(0);
-    expect(m({ HIVE_RUNNER_RESUME_GRACE_MS: '600', HIVE_RUNNER_LIVE_LEASE_MS: '-1' })).toMatchObject({ runnerResumeGraceMs: 600, runnerLiveLeaseMs: null });
-    expect(m({ HIVE_CHAT_REMINDER_TICK_MS: '1000', HIVE_CHAT_TTL_SWEEP_MS: '999' })).toMatchObject({ chatReminderTickMs: 1000, chatTtlSweepMs: null });
-    expect(m({ HIVE_LEGACY_SERVER_RUNTIME: '1' }).legacyServerRuntime).toBe(true);
-    expect(m({ HIVE_LEGACY_SERVER_RUNTIME: 'true' }).legacyServerRuntime).toBe(false);
-    expect(m({ HIVE_A2A_ALLOWED_PRIVATE_HOSTS: ' 127.0.0.1, LocalHost ,' }).a2aAllowedPrivateHosts).toEqual(['127.0.0.1', 'localhost']);
+    expect(await settingsOf('agents', { HIVE_LIMIT_PAUSE_SWEEP_MS: '99' })).toMatchObject({ limitPauseSweepMs: null });
+    expect(await settingsOf('agents', { HIVE5_CORE_SANDBOX: 'none', HIVE5_CORE_REQUIRE_ISOLATION: 'yes', HIVE5_CORE_MCP_URL: 'http://x' })).toMatchObject({
+      coreMcpUrl: 'http://x',
+      coreIsolation: { requireRunAs: true, sandbox: 'none' },
+    });
+    expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: '1000' })).toEqual({ gatePollMs: 5_000 });
+    expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: '0' })).toEqual({ gatePollMs: 0 });
+    expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: 'x' })).toEqual({ gatePollMs: 0 });
+    expect(await settingsOf('runners', { HIVE_RUNNER_RESUME_GRACE_MS: '600', HIVE_RUNNER_LIVE_LEASE_MS: '-1' })).toMatchObject({ resumeGraceMs: 600, liveLeaseMs: null });
+    expect(await settingsOf('chat', { HIVE_CHAT_REMINDER_TICK_MS: '1000', HIVE_CHAT_TTL_SWEEP_MS: '999' })).toMatchObject({ reminderTickMs: 1000, ttlSweepMs: null });
+    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: '1' }).legacyServerRuntime).toBe(true);
+    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: 'true' }).legacyServerRuntime).toBe(false);
+    expect(await settingsOf('a2a', { HIVE_A2A_ALLOWED_PRIVATE_HOSTS: ' 127.0.0.1, LocalHost ,' })).toEqual({ allowedPrivateHosts: ['127.0.0.1', 'localhost'] });
+    expect(await settingsOf('knowledge', { HIVE_CODE_INDEX: 'off', HIVE_EMBEDDINGS: 'off', SESSION_SECRET: 'x'.repeat(40) })).toMatchObject({
+      codeIndex: { enabled: false },
+      embeddingsEnv: { HIVE_CODE_INDEX: 'off', HIVE_EMBEDDINGS: 'off' },
+    });
   });
 
-  it('copies only the declared keys into moduleEnv (never secrets)', () => {
-    const { moduleEnv } = loadConfig({ HIVE_CODE_INDEX: 'off', HIVE5_CORE_SOCKET: '/x.sock', HIVE_SETUP_TOKEN: '', SESSION_SECRET: 'x'.repeat(40) });
-    expect(moduleEnv).toEqual({ HIVE_CODE_INDEX: 'off', HIVE5_CORE_SOCKET: '/x.sock' });
+  it('keeps secrets out of moduleEnv and of every module', async () => {
+    const env = { HIVE_CODE_INDEX: 'off', HIVE5_CORE_SOCKET: '/x.sock', HIVE_SETUP_TOKEN: '', SESSION_SECRET: 'x'.repeat(40), HIVE_GIT_TOKEN: 't', HIVE_ORG_NAME: 'Acme', PATH: '/bin' };
+    expect(loadConfig(env).moduleEnv).toEqual({ HIVE_CODE_INDEX: 'off', HIVE5_CORE_SOCKET: '/x.sock' });
+    expect(await settingsOf('runners', { HIVE_HOST_RUNNER_SECRET_HASH: 'ab' })).toMatchObject({ hostRunnerSecretHash: 'ab' });
+  });
+
+  it('refuses settings its module schema rejects, naming the module', () => {
+    const schema = z.object({ HIVE_X_MS: z.string().regex(/^\d+$/) });
+    expect(parseModuleSettings('x1', schema, { HIVE_X_MS: '12' })).toEqual({ HIVE_X_MS: '12' });
+    expect(() => parseModuleSettings('x1', schema, { HIVE_X_MS: 'abc' })).toThrow(/module "x1": HIVE_X_MS/);
+    expect(parseModuleSettings('x1', undefined, { HIVE_X_MS: 'abc' })).toEqual({});
   });
 });

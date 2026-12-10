@@ -1,5 +1,5 @@
 import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
-import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
+import type { ModuleManifestInput } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter, createApprovalAudience } from './approvals.ts';
 import { registerToolRefusalRoutes } from './refuse-and-continue.ts';
@@ -36,21 +36,22 @@ import { WorkspaceManager } from './workspace.ts';
 import { deleteProjectData } from './project-delete.ts';
 import { createWorktreeCleanups, registerWorktreeCleanupRoutes } from './worktree-cleanup.ts';
 import './types.ts';
+import { agentsSettings, type AgentsContext } from './settings.ts';
 
-export const manifest = { id: 'agents', optional: false, requires: [] } satisfies ModuleManifestInput;
+export const manifest = { id: 'agents', optional: false, requires: [], settings: agentsSettings } satisfies ModuleManifestInput;
 
 const PAUSE_SWEEP_MS = 30_000;
 
-export async function register(ctx: ModuleContext): Promise<void> {
+export async function register(ctx: AgentsContext): Promise<void> {
   let pauseTimer: NodeJS.Timeout | null = null;
   const providers = createProvidersService(ctx);
   const approvals = new ApprovalCenter(ctx.db, ctx.bus, createApprovalAudience(ctx));
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
-  const runtime = ctx.config.modules.agentRuntime;
+  const runtime = ctx.settings.runtime;
   const core =
-    !ctx.config.modules.legacyServerRuntime || runtime === 'sdk'
+    !ctx.config.legacyServerRuntime || runtime === 'sdk'
       ? null
-      : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir, ctx.config.moduleEnv), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
+      : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir, ctx.settings.coreSocket), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
   const tokens = new RunTokens(ctx);
   const stopRules = createStopRules(ctx);
   const autonomy = createAutonomy(ctx);
@@ -187,7 +188,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
     await tokens.cleanup().catch(() => 0);
     await decisionChanges.sweep().catch((err: unknown) => ctx.log.warn({ err }, 'agent decision changes: sweep failed'));
-    if (ctx.config.modules.limitPauseSweep) {
+    if (ctx.settings.limitPauseSweep) {
       let sweeping = false;
       pauseTimer = setInterval(() => {
         if (sweeping) return;
@@ -200,7 +201,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
           .then((n) => n && ctx.log.info({ blocked: n }, 'runs that waited for a device were blocked'))
           .catch((err: unknown) => ctx.log.warn({ err }, 'blocking runs that waited for a device failed'))
           .finally(() => (sweeping = false));
-      }, ctx.config.modules.limitPauseSweepMs ?? PAUSE_SWEEP_MS);
+      }, ctx.settings.limitPauseSweepMs ?? PAUSE_SWEEP_MS);
       pauseTimer.unref();
     }
   });
