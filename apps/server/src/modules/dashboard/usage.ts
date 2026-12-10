@@ -1,26 +1,6 @@
-import { EMPTY_USAGE_TOTALS, type Id, type IsoDate, type UsageTotals } from '@hive/contracts';
+import { EMPTY_USAGE_TOTALS, type AgentUsageRow, type DashboardUsageResponse, type Id, type UsagePeriod, type UsageTotals } from '@hive/contracts';
 import type { Logger, Queryable } from '../../sdk.ts';
 import type { UsageReportShim } from './shims.ts';
-
-export interface AgentUsageRow {
-  agentId: Id;
-  name: string;
-  totals: UsageTotals;
-}
-
-export interface UsagePeriod {
-  totals: UsageTotals;
-  perAgent: AgentUsageRow[];
-}
-
-export interface DashboardUsageResponse {
-  scope: 'mine' | 'org';
-  source: 'service' | 'turns' | 'runs';
-  today: UsagePeriod;
-  last7Days: UsagePeriod & { perDay: { day: string; totals: UsageTotals }[] };
-  from: IsoDate;
-  generatedAt: IsoDate;
-}
 
 export interface UsageBucket {
   agentId: Id;

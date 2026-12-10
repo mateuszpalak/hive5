@@ -14,6 +14,7 @@ import {
   type Id,
   type ReleaseRunResponse,
   type RunContinuation,
+  clipText,
 } from '@hive/contracts';
 import { z } from 'zod';
 import { conflict, forbidden, notFound, sm, type ModuleContext } from '../../sdk.ts';
@@ -25,8 +26,6 @@ import type { AgentRunDetails } from './types.ts';
 
 const MAX_SUMMARY_CHARS = 2_000;
 const MAX_CHANGED_FILES = 30;
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-
 export interface ContinueRunDeps {
   start(request: ReviseRequest): Promise<{ runId: Id }>;
   reviews: Pick<ResultReviews, 'openFor' | 'revise'>;
@@ -51,9 +50,9 @@ export function continuationPrompt(input: {
   const { source } = input;
   const lines = [
     `${input.by} continues an earlier run (${source.id}). Its session is not available here, so this is a new session; here is the context:`,
-    `- Original instruction: ${clip(source.prompt.trim(), MAX_SUMMARY_CHARS)}`,
-    `- How it ended: ${source.status}${source.status !== 'succeeded' && source.error?.trim() ? ` (${clip(source.error.trim(), 300)})` : ''}`,
-    `- Result: ${source.result?.trim() ? clip(source.result.trim(), MAX_SUMMARY_CHARS) : '(none recorded)'}`,
+    `- Original instruction: ${clipText(source.prompt.trim(), MAX_SUMMARY_CHARS)}`,
+    `- How it ended: ${source.status}${source.status !== 'succeeded' && source.error?.trim() ? ` (${clipText(source.error.trim(), 300)})` : ''}`,
+    `- Result: ${source.result?.trim() ? clipText(source.result.trim(), MAX_SUMMARY_CHARS) : '(none recorded)'}`,
   ];
   if (input.files.length) {
     const shown = input.files.slice(0, MAX_CHANGED_FILES);

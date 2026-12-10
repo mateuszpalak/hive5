@@ -21,3 +21,4 @@ export { slugify } from './core/identity.ts';
 export { randomToken, hmac } from './core/auth/tokens.ts';
 export { REPO_ROOT } from './core/config.ts';
 export { agentServerMode } from './core/server-mode.ts';
+export { routeParams } from './core/route-params.ts';

@@ -1,4 +1,4 @@
-import { OPEN_QUESTIONS_ANSWERED_DAYS, OPEN_QUESTIONS_WINDOW_DAYS, type Id, type IsoDate, type OpenQuestion } from '@hive/contracts';
+import { clipText, OPEN_QUESTIONS_ANSWERED_DAYS, OPEN_QUESTIONS_WINDOW_DAYS, type Id, type IsoDate, type OpenQuestion } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -87,7 +87,7 @@ export async function listOpenQuestions(
       question: a.title,
       askedAt: a.createdAt,
       answered: decided,
-      answer: decided ? `${decision}${a.comment?.trim() ? `: ${clip(a.comment.trim())}` : ''}` : null,
+      answer: decided ? `${decision}${a.comment?.trim() ? `: ${clipText(a.comment.trim(), 120, { collapseWhitespace: true })}` : ''}` : null,
       answeredAt: a.decidedAt,
       where,
       channelId: a.channelId,
@@ -100,11 +100,6 @@ export async function listOpenQuestions(
 }
 
 const toTime = (iso: IsoDate | Date): number => new Date(iso).getTime();
-
-function clip(s: string, max = 120): string {
-  const one = s.replace(/\s+/g, ' ');
-  return one.length > max ? `${one.slice(0, max - 1)}…` : one;
-}
 
 export function agoText(iso: IsoDate, now: Date = new Date()): string {
   const min = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000));

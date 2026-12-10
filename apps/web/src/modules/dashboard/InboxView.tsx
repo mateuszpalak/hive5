@@ -21,7 +21,7 @@ import {
   Signpost,
   Hourglass,
 } from 'lucide-react';
-import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
+import { riskFromRef, type ConversationResponse, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, isTypingEvent, matchesMedia, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
@@ -42,7 +42,6 @@ import {
   tabLabel,
 } from './inbox-logic';
 import { invalidateInbox } from './inbox-count';
-import type { ConversationResponse } from './types';
 import { dashboardMessages } from './messages';
 import { DASHBOARD_CONTENT } from './layout';
 

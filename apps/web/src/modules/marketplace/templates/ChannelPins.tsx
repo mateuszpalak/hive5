@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router';
 import { Pin, Workflow, X, Zap } from 'lucide-react';
-import type { Id } from '@hive/contracts';
+import type { ChannelPinView, Id } from '@hive/contracts';
 import { cn, toast } from '@/ui';
-import { useChannelPins, useUnpin, type ChannelPinView } from './api';
+import { useChannelPins, useUnpin } from './api';
 import { marketplaceMessages } from '../messages';
 
 const { t } = marketplaceMessages;
