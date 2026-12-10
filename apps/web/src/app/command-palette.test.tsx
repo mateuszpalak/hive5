@@ -184,7 +184,7 @@ describe('⌘K palette', () => {
     expect(await screen.findByLabelText('Usuń filtr Autor: Ala Kowalska')).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText('Szukaj w wiadomościach…'), { target: { value: 'has:link ' } });
     expect(await screen.findByLabelText('Usuń filtr Zawiera: link')).toBeTruthy();
-    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/search', { query: { q: '', from: 'user:u2', has: 'link', limit: 12 } }));
+    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/search', expect.anything(), { query: { q: '', from: 'user:u2', has: 'link', limit: 12 } }));
     expect(await screen.findByText(/Brak wiadomości z tymi filtrami/)).toBeTruthy();
     const field = screen.getByPlaceholderText('Szukaj w wiadomościach…');
     fireEvent.keyDown(field, { key: 'Backspace' });
@@ -199,7 +199,7 @@ describe('⌘K palette', () => {
     fireEvent.change(input, { target: { value: 'ala' } });
     fireEvent.click(await screen.findByText('Ala Kowalska'));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith(`/chat/${CH_NEW}`));
-    expect(http.post).toHaveBeenCalledWith('/api/chat/dms', { members: [{ kind: 'user', id: 'u2' }] });
+    expect(http.post).toHaveBeenCalledWith('/api/chat/dms', { members: [{ kind: 'user', id: 'u2' }] }, expect.anything());
     expect(screen.queryByText('Ja')).toBeNull();
   });
 
