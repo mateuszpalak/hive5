@@ -114,7 +114,7 @@ export async function recover(core: EngineCore): Promise<number> {
     if (parked) {
       const flow = await core.ctx.services
         .optional('agents')
-        ?.getFlowBudget?.(flowIdOf((await store.getRunRow(core.ctx.db, runId)) ?? { id: runId, flowId: null }))
+        ?.getFlowBudget(flowIdOf((await store.getRunRow(core.ctx.db, runId)) ?? { id: runId, flowId: null }))
         .catch(() => null);
       if (flow?.status === 'active') await onFlowBudgetDecided(core, { workflowRunId: runId, action: 'continue', decidedBy: null });
       else if (flow?.status === 'ended') await onFlowBudgetDecided(core, { workflowRunId: runId, action: 'end', decidedBy: null });

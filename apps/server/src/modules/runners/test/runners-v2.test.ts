@@ -295,6 +295,12 @@ describe('/ws/runner protocol v2', () => {
     expect(r2.run.error).toMatch(/did not come back online/);
   });
 
+  it('offers runs the server does not know to the agents module through the runOrphans port (D95)', async () => {
+    const { device } = await deviceAgent('full');
+    const port = t.services.get('runOrphans');
+    expect(await port.adopt({ deviceId: device.device.id, runId: crypto.randomUUID(), lastSeq: 0, finished: false })).toBeNull();
+  });
+
   it('reports rejected jobs with a helpful message and abandons unknown runs', async () => {
     const { device, agent } = await deviceAgent('full');
     const dev = new V2Device();

@@ -56,7 +56,7 @@ export function createSourceResolver(ctx: ModuleContext) {
       }
       case 'workflow_step': {
         const workflows = ctx.services.optional('workflows');
-        if (!src.id || !src.nodeId || !workflows?.handoffStep) throw badRequest(sm('noWorkflowStepHandOff'));
+        if (!src.id || !src.nodeId || !workflows) throw badRequest(sm('noWorkflowStepHandOff'));
         const run = await workflows.getRun(src.id);
         if (!run || run.orgId !== orgId) throw notFound(sm('workflowRunNotFound'));
         return {

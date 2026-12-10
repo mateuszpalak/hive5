@@ -107,7 +107,7 @@ export class DecisionChanges {
     const replay = await this.#replay(id, actor, orgId, body.requestId);
     if (replay) return replay;
 
-    if (decision.source === 'workflow_node' && (!decision.workflowRunId || !decision.workflowNodeId || !this.#ctx.services.optional('workflows')?.startRevision)) {
+    if (decision.source === 'workflow_node' && (!decision.workflowRunId || !decision.workflowNodeId || !this.#ctx.services.has('agentWorkflows'))) {
       throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
     }
     if (!decision.options.some((o) => o.key === body.key)) throw badRequest(sm('decisionChangeUnknownOption', { key: body.key }));
@@ -328,8 +328,8 @@ export class DecisionChanges {
     requestId: string,
     stopRunning: boolean,
   ): Promise<{ delivery: AgentDecisionChangeDelivery; revisionRunId: null; revisionWorkflowRunId: Id }> {
-    const workflows = this.#ctx.services.optional('workflows');
-    if (!workflows?.startRevision || !d.workflowRunId || !d.workflowNodeId || !d.change) throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
+    const workflows = this.#ctx.services.optional('agentWorkflows');
+    if (!workflows || !d.workflowRunId || !d.workflowNodeId || !d.change) throw new HttpError(409, 'decision_change_unsupported', sm('decisionChangeWorkflowLater'));
     const { run } = await workflows.startRevision({
       runId: d.workflowRunId,
       nodeId: d.workflowNodeId,
@@ -450,7 +450,7 @@ export class DecisionChanges {
       SELECT DISTINCT r.id AS run_id, r.status, r.error FROM agent_run_decisions d JOIN agent_runs r ON r.id = d.revision_run_id
       WHERE d.status = 'applying' AND r.status IN ('succeeded', 'failed', 'cancelled')`;
     for (const a of applying) await this.#settle(a.runId, a.status, a.error);
-    const workflows = this.#ctx.services.optional('workflows');
+    const workflows = this.#ctx.services.optional('agentWorkflows');
     const wf = await db<{ revisionWorkflowRunId: Id }[]>`
       SELECT DISTINCT revision_workflow_run_id FROM agent_run_decisions WHERE status = 'applying' AND revision_workflow_run_id IS NOT NULL`;
     for (const w of wf) {

@@ -1,6 +1,18 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Actor, CanvasDocument, CanvasRevision, CanvasRevisionSummary, Id } from '@hive/contracts';
+import {
+  canvasDocumentResponseSchema,
+  canvasPublishResponseSchema,
+  canvasResponseSchema,
+  canvasRevisionResponseSchema,
+  canvasRevisionsResponseSchema,
+  chatDirectoryResponseSchema,
+  type Actor,
+  type CanvasDocument,
+  type CanvasResponse,
+  type CanvasRevision,
+  type Id,
+} from '@hive/contracts';
 import { api, ApiError, useSession } from '@/shell';
 import { canvasMessages } from './messages';
 
@@ -13,25 +25,16 @@ export const canvasKeys = {
   revision: (orgId: Id, channelId: Id, revision: number) => ['canvas', orgId, 'revision', channelId, revision] as const,
 };
 
-export interface CanvasResponse {
-  canvas: CanvasDocument;
-  canWrite: boolean;
-}
-
-export interface PublishResult {
-  canvas: CanvasDocument;
-  doc: { id: Id; title: string; version: number; scope: 'org' | 'project' | 'user' | 'agent'; url: string; created: boolean };
-}
+export type { CanvasResponse, CanvasPublishResponse as PublishResult } from '@hive/contracts';
 
 export const canvasApi = {
-  get: (channelId: Id) => api.get<CanvasResponse>(`${B}/${channelId}`),
-  save: (channelId: Id, body: { body: string; title?: string; expectedRevision: number }) => api.put<{ canvas: CanvasDocument }>(`${B}/${channelId}`, body).then((r) => r.canvas),
-  append: (channelId: Id, body: { text: string; section?: string | null }) => api.post<{ canvas: CanvasDocument }>(`${B}/${channelId}/append`, body).then((r) => r.canvas),
-  revisions: (channelId: Id, opts: { before?: number; limit?: number } = {}) =>
-    api.get<{ revisions: CanvasRevisionSummary[] }>(`${B}/${channelId}/revisions`, { query: opts }).then((r) => r.revisions),
-  revision: (channelId: Id, revision: number) => api.get<{ revision: CanvasRevision }>(`${B}/${channelId}/revisions/${revision}`).then((r) => r.revision),
-  restore: (channelId: Id, body: { revision: number; expectedRevision: number }) => api.post<{ canvas: CanvasDocument }>(`${B}/${channelId}/restore`, body).then((r) => r.canvas),
-  publish: (channelId: Id, body: { scope?: 'org' | 'project'; title?: string }) => api.post<PublishResult>(`${B}/${channelId}/publish`, body),
+  get: (channelId: Id) => api.get(`${B}/${channelId}`, canvasResponseSchema),
+  save: (channelId: Id, body: { body: string; title?: string; expectedRevision: number }) => api.put(`${B}/${channelId}`, body, canvasDocumentResponseSchema).then((r) => r.canvas),
+  append: (channelId: Id, body: { text: string; section?: string | null }) => api.post(`${B}/${channelId}/append`, body, canvasDocumentResponseSchema).then((r) => r.canvas),
+  revisions: (channelId: Id, opts: { before?: number; limit?: number } = {}) => api.get(`${B}/${channelId}/revisions`, canvasRevisionsResponseSchema, { query: opts }).then((r) => r.revisions),
+  revision: (channelId: Id, revision: number) => api.get(`${B}/${channelId}/revisions/${revision}`, canvasRevisionResponseSchema).then((r) => r.revision),
+  restore: (channelId: Id, body: { revision: number; expectedRevision: number }) => api.post(`${B}/${channelId}/restore`, body, canvasDocumentResponseSchema).then((r) => r.canvas),
+  publish: (channelId: Id, body: { scope?: 'org' | 'project'; title?: string }) => api.post(`${B}/${channelId}/publish`, body, canvasPublishResponseSchema),
 };
 
 export function useCanvas(channelId: Id, enabled = true) {
@@ -89,11 +92,6 @@ export function usePublish(channelId: Id) {
   });
 }
 
-interface DirectoryLite {
-  users: { id: Id; name: string; avatarUrl: string | null }[];
-  agents: { id: Id; slug?: string; name: string; avatar: string | null }[];
-}
-
 export interface ActorInfo {
   name: string;
   avatarName: string;
@@ -104,7 +102,7 @@ export interface ActorInfo {
 
 export function useActor(): (actor: Actor | null | undefined) => ActorInfo {
   const { org, user } = useSession();
-  const { data } = useQuery({ queryKey: ['chat', 'directory', org.id], queryFn: () => api.get<DirectoryLite>('/api/chat/directory'), staleTime: 60_000 });
+  const { data } = useQuery({ queryKey: ['chat', 'directory', org.id], queryFn: () => api.get('/api/chat/directory', chatDirectoryResponseSchema), staleTime: 60_000 });
   return useMemo(
     () => (actor) => {
       if (!actor) return { name: '–', avatarName: '–', kind: 'system', src: null, slug: null };

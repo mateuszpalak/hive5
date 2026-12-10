@@ -652,13 +652,15 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
   const runId = crypto.randomUUID();
 
   beforeAll(() => {
-    t.services.provide('workflows', {
+    const workflows = {
       getRun: async (id: string) => (id === runId ? { id, orgId } : null),
       decideGateAsAgent: async (input: Record<string, unknown>) => {
         decisions.push(input);
         return { id: runId, orgId, status: 'blocked' };
       },
-    } as never);
+    } as never;
+    t.services.provide('workflows', workflows);
+    t.services.provide('agentWorkflows', workflows);
     t.services.provide('canvas', {
       agentTools: (input: Record<string, unknown>) => {
         canvasInputs.push(input);
