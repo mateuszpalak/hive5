@@ -180,11 +180,6 @@
   "apps/web/src/modules/automations/AutomationEditor.tsx": {
     "lines": 712
   },
-  "apps/web/src/modules/automations/IntegrationsPanel.tsx": {
-    "functions": {
-      "IntegrationSection": 204
-    }
-  },
   "apps/web/src/modules/automations/logic.ts": {
     "lines": 632
   },
