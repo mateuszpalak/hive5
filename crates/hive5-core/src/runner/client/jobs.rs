@@ -407,6 +407,7 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         max_turns: job.max_turns,
         recovery_prompt: job.recovery_prompt.clone().filter(|p| !p.trim().is_empty()),
         guards: job.guards.clone(),
+        allowed_tools: job_allowed_tools(job),
         ..Default::default()
     };
     let params = SessionStartParams {
@@ -426,6 +427,14 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
     }
 }
 
+const JOB_ALLOWED_TOOL_PREFIX: &str = "mcp__hive__";
+
+fn job_allowed_tools(job: &Job) -> Option<Vec<String>> {
+    let tools: Vec<String> =
+        job.allowed_tools.iter().flatten().filter(|t| t.starts_with(JOB_ALLOWED_TOOL_PREFIX) && t.len() > JOB_ALLOWED_TOOL_PREFIX.len()).cloned().collect();
+    (!tools.is_empty()).then_some(tools)
+}
+
 fn job_isolation(job: &Job) -> Option<crate::types::IsolationOptions> {
     job.network.clone().map(|n| crate::types::IsolationOptions { network: Some(crate::types::NetworkOption::Policy(n)), ..Default::default() })
 }
@@ -436,7 +445,7 @@ fn rpc_message(e: &RpcError) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{github_slug, job_isolation, mapped_path, session_idempotency_key};
+    use super::{github_slug, job_allowed_tools, job_isolation, mapped_path, session_idempotency_key};
     use crate::runner::client::{Job, JobRepo};
     use serde_json::json;
     use std::collections::BTreeMap;
@@ -513,6 +522,28 @@ mod tests {
         let job: Job = serde_json::from_value(pinned).unwrap();
         let Some(NetworkOption::Policy(p)) = job_isolation(&job).unwrap().network else { panic!("a policy object") };
         assert_eq!(p.mcp_origins.as_deref(), Some(&["https://hive.tail1.ts.net".to_string()][..]));
+    }
+
+    #[test]
+    fn job_allowed_tools_let_read_only_hive_tools_through_in_read_only_mode() {
+        use crate::agent::policy::{decide, Decision};
+        use crate::types::PermissionMode;
+        let base = json!({"runId": "r", "agentId": "a", "orgId": "o", "actingUserId": "u", "prompt": "p", "permissionMode": "read_only"});
+        let older: Job = serde_json::from_value(base.clone()).unwrap();
+        assert_eq!(job_allowed_tools(&older), None, "a job without allowedTools: as before");
+        assert_eq!(decide(PermissionMode::ReadOnly, "mcp__hive__search_code", &[]), Decision::Deny);
+        let mut with = base;
+        with["allowedTools"] = json!(["mcp__hive__search_code", "mcp__hive__read_code", "Bash", "mcp__other__x", "mcp__hive__"]);
+        let job: Job = serde_json::from_value(with).unwrap();
+        assert_eq!(job.permission_mode, PermissionMode::ReadOnly);
+        let allowed = job_allowed_tools(&job).unwrap();
+        assert_eq!(allowed, vec!["mcp__hive__search_code".to_string(), "mcp__hive__read_code".to_string()], "only Hive tools");
+        assert_eq!(decide(job.permission_mode, "mcp__hive__search_code", &allowed), Decision::Allow);
+        assert_eq!(decide(job.permission_mode, "mcp__hive__read_code", &allowed), Decision::Allow);
+        assert_eq!(decide(job.permission_mode, "mcp__hive__create_task", &allowed), Decision::Deny);
+        assert_eq!(decide(job.permission_mode, "Bash", &allowed), Decision::Deny);
+        assert_eq!(decide(job.permission_mode, "Write", &allowed), Decision::Deny);
+        assert_eq!(decide(job.permission_mode, "mcp__other__x", &allowed), Decision::Deny);
     }
 
     #[test]
