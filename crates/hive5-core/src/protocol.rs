@@ -31,6 +31,7 @@ pub const CAPABILITIES: &[&str] = &[
     "provider-login",
     "resume-window",
     "private-retention",
+    "runner-allowed-tools",
 ];
 
 pub const SERVER_CONTRACT_REVISION: u32 = 1;

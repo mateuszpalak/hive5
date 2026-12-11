@@ -22,7 +22,8 @@
     "review-git",
     "provider-login",
     "resume-window",
-    "private-retention"
+    "private-retention",
+    "runner-allowed-tools"
   ],
   "x-results": {
     "server.hello": {

@@ -36,6 +36,7 @@ export const RUNNER_FEATURES = [
   'provider_login',
   'resume_window',
   'private_retention',
+  'allowed_tools',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 

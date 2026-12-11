@@ -204,7 +204,8 @@ impl Runner {
                 "provider_status",
                 "provider_login",
                 "resume_window",
-                "private_retention"
+                "private_retention",
+                "allowed_tools"
             ]);
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
             mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});
