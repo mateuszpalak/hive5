@@ -112,6 +112,9 @@ as described in the rest of this section; overview in `docs/ARCHITECTURE.md` "Wh
   "Hand off..."; an offline device: `waiting_for_runner` until `runner_wait_until` (chat 30 min,
   workflows / automations 24 h, migration 279), then the same `no_runner` failure
   (`expireRunnerWaits`, on the limit-pause sweeper). New agents default to `my-device`.
+  A run started by a workflow, an automation or for a task waits in the same state with
+  `runner_wait_reason = 'busy'` when its device has no free slot (`maxConcurrentRuns`), first in,
+  first out per device, and starts when a run there ends (`run/queue.ts`, migration 294, D99).
 - PLQ-574: unattended workflow and automation starts stop forcing `server`.
 - PLQ-571: `quickJudge` (`quick-judge.ts`) becomes a tool-less job on the payer's device.
 - PLQ-572: `reviews.beginRun` and the result snapshots work for device runs (today only the

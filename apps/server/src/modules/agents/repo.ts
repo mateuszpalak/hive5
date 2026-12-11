@@ -20,6 +20,7 @@ import {
   type ReviewerSpec,
   type RunProvenance,
   type AuthorModel,
+  type RunRunnerWaitReason,
   type RunStatus,
   type StopRuleRef,
   type TokenUsage,
@@ -281,6 +282,7 @@ interface RunRow {
   provenance: RunProvenance | null;
   planPhase: RunPlanPhase | null;
   runnerWaitUntil: IsoDate | null;
+  runnerWaitReason: RunRunnerWaitReason | null;
   projectId: Id | null;
 }
 
@@ -373,11 +375,19 @@ export async function updateRun(
 }
 
 const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, network, cwd, branch, provider_session_id,
-  result, error, usage, event_count, started_at, finished_at, provenance, plan_phase, runner_wait_until, project_id`;
+  result, error, usage, event_count, started_at, finished_at, provenance, plan_phase, runner_wait_until, runner_wait_reason, project_id`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
   const [row] = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE id = ${runId}`;
-  return row ? toRun(row) : null;
+  if (!row) return null;
+  return row.status === 'waiting_for_runner' && row.runnerWaitReason === 'busy' ? { ...toRun(row), queuePosition: 1 + (await queuedAhead(db, row.id)) } : toRun(row);
+}
+
+export async function queuedAhead(db: Queryable, runId: Id): Promise<number> {
+  const [row] = await db<{ ahead: number }[]>`
+    SELECT count(q.id)::int AS ahead FROM agent_runs me JOIN agent_runs q ON q.runner = me.runner
+    WHERE me.id = ${runId} AND q.status = 'waiting_for_runner' AND q.runner_wait_reason = 'busy' AND (q.started_at, q.id) < (me.started_at, me.id)`;
+  return row?.ahead ?? 0;
 }
 
 export async function getRunnerJob(db: Queryable, runId: Id): Promise<RunnerJob | null> {

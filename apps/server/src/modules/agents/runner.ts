@@ -153,6 +153,7 @@ export class RunManager {
       promptInput: (agent, options, workspace, skills, tools, runId) => promptInput(this.#d, agent, options, workspace, skills, tools, runId),
       resumeSession: (agent, options, runner) => this.#routing.resumeSession(agent, options, runner),
       guards: (agent, options) => this.#guards(agent, options),
+      drainQueue: (deviceId) => void this.#routing.drainQueues(deviceId),
     };
     this.#core = createCoreBackend(backendDeps);
     this.#device = createDeviceBackend(backendDeps);
@@ -164,6 +165,7 @@ export class RunManager {
       rehydrate: (runId) => this.#rehydrate(runId),
       finalize: (live, agent, io, out, options) => this.#finish.finalize(live, agent, io, out, options),
       executeOnServer: (live, agent, options, io) => this.#executeOnServer(live, agent, options, io),
+      payerExhausted: (live, agent) => this.#parking.payerExhausted(live, agent),
     });
   }
 
@@ -550,7 +552,9 @@ export class RunManager {
   }
 
   async expireRunnerWaits(now: Date = new Date()): Promise<number> {
-    return this.#routing.expireRunnerWaits(now);
+    const blocked = await this.#routing.expireRunnerWaits(now);
+    await this.#routing.drainQueues();
+    return blocked;
   }
 
   async moveToServer(runId: Id): Promise<void> {

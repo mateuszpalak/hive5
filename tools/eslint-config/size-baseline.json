@@ -116,7 +116,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 922
+    "lines": 914
   },
   "apps/server/src/modules/workflows/dashboard.ts": {
     "functions": {

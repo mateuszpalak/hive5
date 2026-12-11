@@ -39,7 +39,8 @@ function RunRow({ run, active }: { run: AgentRunDetails; active: boolean }) {
   const name = agent?.name ?? '…';
   const w = runWorktree(run);
   const where = worktreeText(w, t('temporary'));
-  const status = run.status === 'running' ? null : RUN_STATUS[run.status].label;
+  const label = RUN_STATUS[run.runnerWaitReason === 'busy' && run.status === 'waiting_for_runner' ? 'queued' : run.status].label;
+  const status = run.status === 'running' ? null : label;
   const detail = [status, where].filter(Boolean).join(' · ');
   return (
     <SidebarDetailLink
@@ -48,7 +49,7 @@ function RunRow({ run, active }: { run: AgentRunDetails; active: boolean }) {
       icon={<AgentAvatar agent={{ name, avatar: agent?.avatar ?? null, status: DOT[run.status], ...(agent?.slug ? { slug: agent.slug } : {}) }} size="xs" withStatus />}
       label={name}
       detail={detail || undefined}
-      title={[name, RUN_STATUS[run.status].label, w.path, w.branch].filter(Boolean).join('\n')}
+      title={[name, label, w.path, w.branch].filter(Boolean).join('\n')}
     />
   );
 }

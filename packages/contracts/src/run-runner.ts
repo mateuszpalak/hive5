@@ -10,6 +10,10 @@ export const RUN_RUNNER_WAIT_MS = {
 
 export type RunRunnerQueue = keyof typeof RUN_RUNNER_WAIT_MS;
 
+export const RUN_SLOT_WAIT_MS = RUN_RUNNER_WAIT_MS.workflow;
+
+export type RunRunnerWaitReason = 'offline' | 'busy';
+
 export type RunStartMode = 'attended' | 'unattended';
 
 export interface RunRunnerDevice {
