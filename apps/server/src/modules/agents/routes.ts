@@ -28,6 +28,7 @@ import { pickerOptions } from './catalog.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import type { DiffComments } from './diff-comments.ts';
+import { runHasNoRepository } from './no-repository.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
 import { agentCreateExtrasSchema, agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
@@ -351,7 +352,6 @@ export function registerRoutes(
       repo.getAgent(db, run.agentId, auth.user(req).id),
       repo.listApprovals(db, { orgId: run.orgId, runId: run.id, status: 'pending' }),
     ]);
-    const restrictions = describeRestrictions(capabilitiesFor(run.provenance, run.actingUserId));
     const [withPayer] = await repo.withPayers(db, [run]);
     const [shown] = agent ? await withVisibleStatusLines([agent], auth.user(req).id, role) : [null];
     return {
@@ -360,8 +360,9 @@ export function registerRoutes(
       events,
       approvals: pending,
       live: runs.get(run.id)?.finished === false,
-      restrictions,
+      restrictions: describeRestrictions(capabilitiesFor(run.provenance, run.actingUserId)),
       worktree: comments.hasWorktree(run),
+      noRepository: await runHasNoRepository(db, run),
     } satisfies AgentRunDetailResponse;
   });
 
