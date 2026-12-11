@@ -73,7 +73,7 @@ export function RunPage() {
         }
         actions={<RunActions run={run} status={status} active={active} canCancel={canCancel} />}
       >
-        <RunFacts run={run} status={status} />
+        <RunFacts run={run} status={status} noRepository={data.noRepository} />
       </RunHeader>
 
       <RunBanners run={run} approvals={data.approvals} status={status} column={column} isStarter={run.actingUserId === user.id} canAct={run.actingUserId === user.id || hasRole('admin')} />
