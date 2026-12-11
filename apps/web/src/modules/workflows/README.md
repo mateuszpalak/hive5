@@ -9,7 +9,9 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
   WS topic `workflow.run:<id>`; `useWorkflowsRealtime` (Background) refreshes lists.
 - `graph-utils.ts`: graph ↔ React Flow conversion, run statuses/edge visuals (unit tested).
 - `WorkflowEditor.tsx` + `ConfigPanel.tsx`: palette, connect handles, per-kind side panel (bottom
-  sheet on phones), live server validation, versions restore, Ctrl+S.
+  sheet on phones), live server validation, versions restore, Ctrl+S. "Unsaved" compares the editor
+  graph with the stored one passed through the same round trip (`savedGraphSignature`), so opening
+  and leaving without edits is clean (PLQ-675).
 - `RunPage.tsx`: coloured node states (pending/running/blocked/succeeded/failed/skipped), animated
   edges into running steps, step log/output/input, attempts, Approve/Reject with comment, human task
   completion, artifacts, cancel/retry.

@@ -120,7 +120,7 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
 `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
-`PUT /:id` (graph change ⇒ new version) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
+`PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
 
 ## Draft from a description (PLQ-528)
 
