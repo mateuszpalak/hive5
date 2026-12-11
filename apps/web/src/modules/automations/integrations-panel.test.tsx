@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import type { IntegrationSummary } from './types';
 
@@ -13,6 +13,7 @@ const projects = [
   { id: P2, name: 'Admin', createdAt: '2026-02-01T00:00:00.000Z', settings: {} },
 ];
 const mutation = { mutate: vi.fn(), isPending: false, data: undefined };
+let testResult: { ok: boolean; message: string } | undefined;
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
   Link: ({ to, search, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; search?: Record<string, string> }) => (
@@ -30,7 +31,7 @@ vi.mock('@/shell', async () => ({
 vi.mock('./api', () => ({
   useIntegrations: () => ({ isLoading: false, isError: false, data }),
   useSaveIntegration: () => mutation,
-  useTestIntegration: () => mutation,
+  useTestIntegration: () => ({ ...mutation, data: testResult }),
   useRemoveIntegration: () => mutation,
   useOrgRepos: () => ({ isLoading: false, data: repos }),
   useSetPolling: () => mutation,
@@ -43,6 +44,7 @@ afterEach(() => {
   navigate.mockClear();
   mutation.mutate.mockClear();
   repos = [];
+  testResult = undefined;
 });
 
 const summary = (over: Partial<IntegrationSummary>): IntegrationSummary => ({
@@ -108,5 +110,47 @@ describe('Settings → Integrations', () => {
     expect(screen.getByRole('link', { name: /Ustawienia projektów/ }).getAttribute('href')).toBe('/settings?tab=projects');
     fireEvent.click(screen.getByRole('button', { name: 'Usuń starsze powiązanie shop' }));
     expect(mutation.mutate).toHaveBeenCalledWith({ slug: 'sentry', settings: { projects: [] } }, expect.anything());
+  });
+
+  it('PLQ-668: a passing test with unsaved changes says it is not saved and the webhook needs Save; the hint goes after Save', () => {
+    const github = (updatedAt: string | null, configured: boolean) =>
+      summary({
+        configured,
+        enabled: configured,
+        updatedAt,
+        fields: [{ key: 'webhookSecret', label: 'Webhook secret', type: 'secret', required: true }],
+        webhookUrl: 'https://hive.example/api/webhooks/github/org1',
+        webhookEvents: ['issues'],
+      });
+    data = [github(null, false)];
+    testResult = { ok: true, message: 'Token OK' };
+    const { rerender } = render(<IntegrationsPanel />);
+    screen.getByText(/Dostarczenia na ten adres są przyjmowane dopiero po zapisaniu/);
+    expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Webhook secret/), { target: { value: 's3cret' } });
+    const status = screen.getByRole('status');
+    within(status).getByText('Jeszcze nie zapisano: kliknij Zapisz.');
+    within(status).getByText(/zacznie działać dopiero po zapisaniu/);
+    within(status).getByText('https://hive.example/api/webhooks/github/org1');
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
+    expect(mutation.mutate).toHaveBeenCalledWith({ slug: 'github', enabled: true, settings: { webhookSecret: 's3cret' } }, expect.anything());
+    data = [github('2026-12-11T10:00:00.000Z', true)];
+    rerender(<IntegrationsPanel />);
+    within(screen.getByRole('status')).getByText('Token OK');
+    expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
+    expect(screen.queryByText(/zacznie działać dopiero po zapisaniu/)).toBeNull();
+    expect(screen.queryByText(/Dostarczenia na ten adres są przyjmowane dopiero po zapisaniu/)).toBeNull();
+  });
+
+  it('PLQ-668: a failed test or a test without changes shows no save hint', () => {
+    data = [summary({ fields: [{ key: 'token', label: 'Token', type: 'secret', required: true }] })];
+    testResult = { ok: true, message: 'Token OK' };
+    const { rerender } = render(<IntegrationsPanel />);
+    expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
+    testResult = { ok: false, message: 'Bad credentials' };
+    rerender(<IntegrationsPanel />);
+    fireEvent.change(screen.getByLabelText(/Token/), { target: { value: 'x' } });
+    screen.getByText('Test nieudany');
+    expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
   });
 });

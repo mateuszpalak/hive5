@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowUpRight, Check, Copy, Plug, Store, Trash2, TriangleAlert, Wrench, X } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Info, Plug, Store, Trash2, TriangleAlert, Wrench, X } from 'lucide-react';
 import type { Json, JsonObject } from '@hive/contracts';
 import { compareText, slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
@@ -9,6 +9,7 @@ import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration,
 import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
 import { automationsMessages } from './messages';
+import { integrationsMessages } from './integrations.messages';
 
 const { t: tr, rich } = automationsMessages;
 
@@ -93,8 +94,6 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
   const [values, setValues] = useState<Record<string, Json>>({});
   const [cleared, setCleared] = useState<Set<string>>(new Set());
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [copied, setCopied] = useState(false);
-
   useEffect(() => {
     setValues({});
     setCleared(new Set());
@@ -228,37 +227,7 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
 
           {i.slug === 'github' && <GithubReposList />}
 
-          {i.webhookUrl && i.webhookEvents.length > 0 && (
-            <div className="space-y-2 rounded-lg border border-border-faint bg-surface p-3">
-              <p className="text-sm font-medium">Webhook</p>
-              <div className="flex gap-2">
-                <Input readOnly value={i.webhookUrl} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" aria-label={tr('webhookAddress')} />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={tr('copyTheAddress')}
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(i.webhookUrl).then(() => {
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 1500);
-                    })
-                  }
-                >
-                  {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
-                </Button>
-              </div>
-              {SETUP[i.slug] && (
-                <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">
-                  {SETUP[i.slug]!().map((s) => (
-                    <li key={s}>{s}</li>
-                  ))}
-                </ol>
-              )}
-              <p className="text-xs text-subtle">
-                {tr('events')} {i.webhookEvents.join(', ')}
-              </p>
-            </div>
-          )}
+          {i.webhookUrl && i.webhookEvents.length > 0 && <WebhookBox integration={i} pendingSave={dirty || !i.configured} />}
 
           <DeliveryPanel integration={i} canEdit={canEdit} />
 
@@ -273,12 +242,7 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
             </p>
           )}
 
-          {test.data && (
-            <p className="flex flex-wrap items-center gap-2 text-sm" role="status">
-              <Badge tone={test.data.ok ? 'success' : 'danger'}>{test.data.ok ? tr('connected') : tr('testFailed')}</Badge>
-              <span className="min-w-0 text-pretty text-muted">{test.data.message}</span>
-            </p>
-          )}
+          {test.data && <TestResult result={test.data} unsaved={dirty} webhookUrl={i.webhookEvents.length > 0 ? i.webhookUrl : ''} />}
         </SettingsWell>
       )}
       <ConfirmDialog
@@ -300,6 +264,61 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
         }
       />
     </section>
+  );
+}
+
+function WebhookBox({ integration: i, pendingSave }: { integration: IntegrationSummary; pendingSave: boolean }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-2 rounded-lg border border-border-faint bg-surface p-3">
+      <p className="text-sm font-medium">Webhook</p>
+      <div className="flex gap-2">
+        <Input readOnly value={i.webhookUrl} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" aria-label={tr('webhookAddress')} />
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label={tr('copyTheAddress')}
+          onClick={() =>
+            void navigator.clipboard?.writeText(i.webhookUrl).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            })
+          }
+        >
+          {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+        </Button>
+      </div>
+      {SETUP[i.slug] && (
+        <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">
+          {SETUP[i.slug]!().map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+      )}
+      <p className="text-xs text-subtle">
+        {tr('events')} {i.webhookEvents.join(', ')}
+      </p>
+      {pendingSave && (
+        <p className="flex gap-1.5 text-xs text-muted">
+          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          {integrationsMessages.t('webhookNeedsSave')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TestResult({ result, unsaved, webhookUrl }: { result: { ok: boolean; message: string }; unsaved: boolean; webhookUrl: string }) {
+  const hint = result.ok && unsaved;
+  return (
+    <div className="space-y-1.5 text-sm" role="status">
+      <p className="flex flex-wrap items-center gap-2">
+        <Badge tone={result.ok ? 'success' : 'danger'}>{result.ok ? tr('connected') : tr('testFailed')}</Badge>
+        <span className="min-w-0 text-pretty text-muted">{result.message}</span>
+        {hint && <Badge tone="warning">{integrationsMessages.t('notSavedYet')}</Badge>}
+      </p>
+      {hint && webhookUrl && <p className="text-xs text-pretty break-all text-muted">{integrationsMessages.rich('webhookAfterSave', { url: <code className="font-mono">{webhookUrl}</code> })}</p>}
+    </div>
   );
 }
 
