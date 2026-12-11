@@ -10,7 +10,7 @@ import {
   workflowListResponseSchema,
   workflowPendingApprovalsResponseSchema,
   workflowProjectTasksResponseSchema,
-  workflowProvidersResponseSchema,
+  providersResponseSchema,
   workflowResponseSchema,
   workflowRunDetailSchema,
   workflowRunResponseSchema,
@@ -94,7 +94,7 @@ describe('workflows responses match the web contracts (PLQ-643 plan row 3.6)', (
     expectContract(workflowIssuesResponseSchema, await call('POST', '/api/workflows/validate', { graph: { nodes: [], edges: [] } }));
     expectContract(workflowTemplatesResponseSchema, await call('GET', '/api/workflows/templates'));
     expectContract(workflowCatalogSchema, await call('GET', '/api/workflows/catalog'));
-    expectContract(workflowProvidersResponseSchema, await call('GET', '/api/agents/providers'));
+    expectContract(providersResponseSchema, await call('GET', '/api/agents/providers'));
   });
 
   it('runs, approvals, gates and tasks', async () => {
