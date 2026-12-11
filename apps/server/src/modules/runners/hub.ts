@@ -41,6 +41,7 @@ import {
   type TokenUsage,
 } from '@hive/contracts';
 import type { Logger } from '../../sdk.ts';
+import { rejectionMessage } from './rejections.ts';
 
 export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, shutdown: 1001 } as const;
 
@@ -144,6 +145,7 @@ interface Connection {
   features: Set<string>;
   helloReceived: boolean;
   sandbox: DeviceSandboxStatus | null;
+  maxRuns: number | null;
   onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void;
 }
 
@@ -588,6 +590,11 @@ export class RunnerHub {
     else pending.resolve(answer);
   }
 
+  freeSlots(deviceId: Id): number | null {
+    const max = this.#connections.get(deviceId)?.maxRuns;
+    return max ? Math.max(0, max - this.activeRunIds(deviceId).length) : null;
+  }
+
   activeRunIds(deviceId?: Id): Id[] {
     return [...this.#runs.values()].filter((r) => !deviceId || r.deviceId === deviceId).map((r) => r.runId);
   }
@@ -600,7 +607,7 @@ export class RunnerHub {
       const login = this.#logins.get(deviceId);
       if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device reconnected; start the login again' });
     }
-    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null, onHello };
+    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null, maxRuns: null, onHello };
     this.#connections.set(deviceId, conn);
     socket.on('pong', () => (conn.alive = true));
     socket.on('message', (raw) => {
@@ -635,6 +642,7 @@ export class RunnerHub {
       conn.protocol = Math.max(1, Math.min(RUNNER_PROTOCOL_VERSION, msg.protocol ?? 1));
       conn.features = new Set((msg.features ?? []).filter((f) => (RUNNER_FEATURES as readonly string[]).includes(f)));
       conn.sandbox = msg.sandbox ? { kind: msg.sandbox.kind, reason: msg.sandbox.reason ?? null } : null;
+      conn.maxRuns = msg.maxConcurrentRuns ?? null;
       conn.onHello(msg);
       if (conn.protocol >= 2) await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
     },
@@ -687,7 +695,8 @@ export class RunnerHub {
       const run = this.#own(conn, msg.runId);
       if (!run) return;
       this.#end(run);
-      run.sink.done({ status: 'failed', result: null, error: rejectionMessage(msg.code, msg.message) });
+      if (msg.code === 'busy' && run.sink.busy) run.sink.busy(rejectionMessage(msg.code, msg.message));
+      else run.sink.done({ status: 'failed', result: null, error: rejectionMessage(msg.code, msg.message) });
     },
     'run.event': (conn, msg) => this.#onRunEvent(conn, msg),
     'run.approval.request': (conn, msg) => {
@@ -983,21 +992,4 @@ export class RunnerHub {
 
 function judgeCode(code: string | undefined): Extract<RunnerJudgeAnswer, { ok: false }>['code'] {
   return (RUNNER_JUDGE_ERROR_CODES as readonly string[]).includes(code ?? '') ? (code as RunnerJudgeErrorCode) : 'failed';
-}
-
-export function rejectionMessage(code: Extract<RunnerClientMessage, { t: 'run.rejected' }>['code'], message: string): string {
-  switch (code) {
-    case 'no_project_mapping':
-      return message || 'The device has no local path for this project; set it in the Hive5 app (Settings → Devices → Projects).';
-    case 'busy':
-      return `The device is busy with other runs${message ? `: ${message}` : ''}; try later or move the run to the server.`;
-    case 'unsupported':
-      return message || 'The device does not support this run (e.g. a provider other than Claude).';
-    case 'duplicate':
-      return message || 'The device already ran this run.';
-    case 'invalid_job':
-      return message || 'The device refused the job as invalid.';
-    default:
-      return message || 'The device could not start the run.';
-  }
 }

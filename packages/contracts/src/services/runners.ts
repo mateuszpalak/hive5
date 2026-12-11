@@ -19,6 +19,7 @@ export interface RunnersService {
   visibleDevices(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; ownerId: Id }[]>;
   reviewGit<T extends DeviceReviewOp>(deviceId: Id, request: T & { cwd: string }, timeoutMs?: number): Promise<DeviceReviewResult<T['op']>>;
   releaseRun(deviceId: Id, runId: Id): boolean;
+  freeSlots(deviceId: Id): number | null;
 }
 
 export interface RunOrphansPort {

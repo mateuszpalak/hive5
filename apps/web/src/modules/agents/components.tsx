@@ -28,8 +28,8 @@ export function AgentStatusBadge({ status }: { status: AgentStatus }) {
   );
 }
 
-export function RunStatusBadge({ status }: { status: RunStatus }) {
-  const s = RUN_STATUS[status];
+export function RunStatusBadge({ status, queued = false }: { status: RunStatus; queued?: boolean }) {
+  const s = RUN_STATUS[queued && status === 'waiting_for_runner' ? 'queued' : status];
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 

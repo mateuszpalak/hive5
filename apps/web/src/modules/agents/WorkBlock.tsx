@@ -523,6 +523,7 @@ function WaitingForDevice({ runId }: { runId: string }) {
       state="waiting"
       compact
       deadline={run?.runnerWaitUntil ?? null}
+      {...(run?.runnerWaitReason === 'busy' ? { label: tr('runner.queuedChip') } : {})}
       className="mt-1 max-w-2xl"
       data-testid="chat-waiting-for-device"
       actions={
@@ -539,7 +540,7 @@ function WaitingForDevice({ runId }: { runId: string }) {
         </>
       }
     >
-      {mine ? tr('chatWait.mine') : tr('chatWait.other')}
+      {run?.runnerWaitReason === 'busy' ? tr('chatWait.queued') : mine ? tr('chatWait.mine') : tr('chatWait.other')}
     </DeviceWaitNotice>
   );
 }

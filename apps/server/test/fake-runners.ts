@@ -57,6 +57,7 @@ export class FakeRunners {
         throw new Error('Devices are not available in this test');
       },
       releaseRun: () => false,
+      freeSlots: () => null,
     };
   }
 }

@@ -8,6 +8,7 @@ import type { Task } from './tasks.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
 import type { RunPlanPhase } from './plan-first.ts';
+import type { RunRunnerWaitReason } from './run-runner.ts';
 import type { AgentRunNetwork } from './agent-network.ts';
 import type { StopRuleRef } from './stop-rules.ts';
 
@@ -53,6 +54,8 @@ export interface AgentRunDetails extends AgentRun {
   network?: AgentRunNetwork | null;
   planPhase?: RunPlanPhase | null;
   runnerWaitUntil?: IsoDate | null;
+  runnerWaitReason?: RunRunnerWaitReason | null;
+  queuePosition?: number | null;
 }
 
 export interface ProviderLimitSnapshot {

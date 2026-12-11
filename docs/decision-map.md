@@ -757,3 +757,15 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/`: `stored-json.ts`, `stored-json.test.ts`
 - `apps/server/src/modules/tasks/`: `stored-json.ts`, `stored-json.test.ts`
 - `apps/server/src/modules/automations/`: `service.ts`, `integrations/mapping.ts`
+
+## D99: A run started by a workflow, an automation or a task waits in a queue at the device limit
+
+- `apps/server/src/modules/agents/`: `repo.ts`, `runner.ts`, `index.ts`, `migrations/294_agents_run_queue.sql`
+- `apps/server/src/modules/agents/run/`: `queue.ts`, `routing.ts`, `backends/device.ts`, `backends/backend.ts`
+- `apps/server/src/modules/agents/test/`: `run-queue.test.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `service.ts`, `rejections.ts`
+- `apps/web/src/app/`: `DeviceWait.tsx`
+- `apps/web/src/modules/agents/`: `components.tsx`, `WorkBlock.tsx`, `run.messages.ts`
+- `apps/web/src/modules/agents/run/`: `RunBanners.tsx`, `RunHeader.tsx`, `RunHeaderParts.tsx`, `WaitingForRunner.tsx`
+- `packages/contracts/src/`: `api-responses.ts`, `modules.ts`, `run-runner.ts`, `runner-jobs.ts`
+- `packages/contracts/src/services/`: `runners.ts`

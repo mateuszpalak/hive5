@@ -26,6 +26,7 @@ import type { LiveRun, RunIO } from '../../runner.ts';
 import { pendingExternalApprovals, setCoreLastSeq } from '../../runtime-repo.ts';
 import { readOnlyToolNames } from '../../sandbox-policy.ts';
 import { buildHiveTools } from '../../tools.ts';
+import { enterSlotQueue, mustQueue, queuesAtLimit } from '../queue.ts';
 import type { AgentDetails } from '../../types.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
 import { decisionTools, modulesOffIn, statusAndQuestionTools } from '../tools.ts';
@@ -211,6 +212,10 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
   const runner = deviceId ? (ctx.services.optional('runners')?.deviceRunner(deviceId) ?? null) : null;
   if (!runner || !runner.isAvailable()) return waitForDevice(d, live, agent, io, options);
+  if (await mustQueue(ctx, live.runId, deviceId!, options.context)) {
+    await enterSlotQueue(ctx.db, live, io);
+    return false;
+  }
   if (deviceCannotRunRepo(job, ctx.services.optional('runners')?.supportsFeature(deviceId!, 'repo_paths') ?? false)) {
     const error = `The device has an older Hive5 Core version that does not know repository paths, and this run works in the repository ${job.repo!.name}. Update the Hive5 app on the device or move the run to the server.`;
     io.emit({ type: 'error', message: error });
@@ -236,7 +241,7 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
     job = older;
   }
   await io.setStatus('running');
-  const sink = deviceSink(d, live, agent, io, options);
+  const sink = deviceSink(d, live, agent, io, options, deviceId!);
   const relays = (ctx.services.optional('runners')?.protocolOf(deviceId!) ?? 1) >= 2;
   const sent: RunnerJob = job.permissionMode === 'full' && relays ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
   live.execution = await runner.start(sent, sink);
@@ -244,13 +249,13 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   return true;
 }
 
-function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, options: FinishOptions): DeviceSink {
+function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, options: FinishOptions, deviceId: Id): DeviceSink {
   const { ctx } = d;
   let usage: TokenUsage | null = null;
   let seqTimer: NodeJS.Timeout | null = null;
   let lastSeq = 0;
   const requestApproval = d.gates.approvalRequester(live, agent, io, live.executorUserId);
-  return {
+  const sink: DeviceSink = {
     event: (event) => {
       if (event.type === 'status' || event.type === 'done') return;
       if (event.type === 'usage') usage = event.usage;
@@ -304,9 +309,17 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
           },
           options,
         );
+        d.drainQueue(deviceId);
       })().catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'finishing device run failed'));
     },
+    busy: (error) => {
+      if (live.abort.signal.aborted || !queuesAtLimit(options.context)) return sink.done({ status: 'failed', result: null, error });
+      live.execution = null;
+      d.deviceRuns.delete(live.runId);
+      void enterSlotQueue(ctx.db, live, io).catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'queueing a device run failed'));
+    },
   };
+  return sink;
 }
 
 async function keepDeviceRuns(d: RunBackendDeps, orphans: Set<Id>, graceMs: number): Promise<Id[]> {
@@ -353,7 +366,7 @@ async function adoptDeviceRun(d: RunBackendDeps, orphans: Set<Id>, input: { devi
   await cancelPendingApprovals(d.ctx, input.runId);
   h.io.emit({ type: 'thinking', text: 'The Hive5 server was restarted; the device resumed the run.' });
   return {
-    sink: deviceSink(d, h.live, h.agent, h.io, options),
+    sink: deviceSink(d, h.live, h.agent, h.io, options, input.deviceId),
     lastSeq: Number(row?.coreLastSeq ?? 0),
     attach: (execution) => {
       h.live.execution = execution;

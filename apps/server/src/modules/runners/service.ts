@@ -8,6 +8,7 @@ export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): Runner
     protocolOf: (deviceId) => hub.protocolOf(deviceId),
     supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
     releaseRun: (deviceId, runId) => hub.releaseRun(deviceId, runId),
+    freeSlots: (deviceId) => hub.freeSlots(deviceId),
     async resolveDevice(userId, orgId, target) {
       const parsed = parseRunnerTarget(target);
       if (!parsed || parsed.kind === 'server') return null;

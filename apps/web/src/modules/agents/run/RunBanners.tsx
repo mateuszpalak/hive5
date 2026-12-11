@@ -29,6 +29,7 @@ export function RunBanners({ run, approvals, status, column, isStarter, canAct }
           runId={run.id}
           runner={run.runner}
           waitUntil={run.runnerWaitUntil ?? null}
+          queuePosition={run.runnerWaitReason === 'busy' ? (run.queuePosition ?? 1) : null}
           canAct={canAct}
           canHandOff={isStarter && !run.executorUserId}
           handoffTitle={runTitle(run, 80)}
