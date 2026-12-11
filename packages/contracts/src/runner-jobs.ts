@@ -108,6 +108,7 @@ export interface RunnerSink {
   event(event: AgentRunEvent): void;
   isolation?(info: { sandbox: AgentRunSandbox }): void;
   done(result: Omit<AgentRunResult, 'runId'> & { providerSessionId?: string | null; interrupted?: 'restart' }): void;
+  busy?(error: string): void;
   approval?(request: RunnerApprovalRequest): Promise<RunnerApprovalDecision>;
   progress?(seq: number): void;
   snapshot?(info: Omit<RunSnapshot, 't' | 'runId'>): void;

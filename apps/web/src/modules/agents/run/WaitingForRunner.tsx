@@ -10,6 +10,7 @@ export function WaitingForRunner({
   runId,
   runner,
   waitUntil,
+  queuePosition,
   canAct,
   canHandOff,
   handoffTitle,
@@ -20,6 +21,7 @@ export function WaitingForRunner({
   runId: string;
   runner: string;
   waitUntil: string | null;
+  queuePosition: number | null;
   canAct: boolean;
   canHandOff: boolean;
   handoffTitle: string;
@@ -42,7 +44,8 @@ export function WaitingForRunner({
       <DeviceWaitNotice
         state="waiting"
         deadline={waitUntil}
-        data-testid="run-waiting-for-device"
+        {...(queuePosition !== null ? { label: t('runner.queuedChip') } : {})}
+        data-testid={queuePosition === null ? 'run-waiting-for-device' : 'run-queued-for-slot'}
         actions={
           canAct || canHandOff ? (
             <>
@@ -57,7 +60,7 @@ export function WaitingForRunner({
                   {t('runner.moveToServer')}
                 </Button>
               )}
-              {canAct && (
+              {canAct && queuePosition === null && (
                 <Button size="sm" variant="outline" loading={action.isPending && action.variables?.action === 'resume'} onClick={() => run('resume')}>
                   {t('runner.resume')}
                 </Button>
@@ -67,7 +70,9 @@ export function WaitingForRunner({
           ) : null
         }
       >
-        {device ? t('runner.deviceOffline', { name: device.name }) : t('runner.someDeviceOffline')} {t('runner.hint')}
+        {queuePosition !== null
+          ? `${device ? t('runner.slotBusy', { name: device.name }) : t('runner.someSlotBusy')} ${t('runner.slotHint', { position: queuePosition })}`
+          : `${device ? t('runner.deviceOffline', { name: device.name }) : t('runner.someDeviceOffline')} ${t('runner.hint')}`}
       </DeviceWaitNotice>
     </div>
   );

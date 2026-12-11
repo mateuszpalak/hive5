@@ -292,6 +292,8 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     network: droppable(runNetworkWireSchema.nullable()),
     planPhase: tolerantEnum(['planning', 'approved'], 'planning').nullable().optional(),
     runnerWaitUntil: nullableDate.optional(),
+    runnerWaitReason: tolerantEnum(['offline', 'busy'], 'offline').nullable().optional(),
+    queuePosition: z.number().int().positive().nullable().optional(),
     projectId: nullableId.optional(),
     privateView: tolerantEnum(['usage', 'status'], 'status').optional(),
   }),

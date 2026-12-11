@@ -49,10 +49,12 @@ export function DeviceWaitNotice({
   noDevice,
   handOff = true,
   compact,
+  label,
   className,
   'data-testid': testId,
 }: {
   state: 'waiting' | 'blocked';
+  label?: string;
   deadline?: string | null;
   children: ReactNode;
   actions?: ReactNode;
@@ -67,7 +69,7 @@ export function DeviceWaitNotice({
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5">
         <Badge tone={state === 'waiting' ? 'info' : 'warning'}>
           {state === 'waiting' && <Laptop aria-hidden />}
-          {state === 'waiting' ? t('wait.chipWaiting') : t('wait.chipBlocked')}
+          {label ?? (state === 'waiting' ? t('wait.chipWaiting') : t('wait.chipBlocked'))}
         </Badge>
         <div className="min-w-48 flex-1 space-y-0.5">
           <p className="[overflow-wrap:anywhere]">{children}</p>

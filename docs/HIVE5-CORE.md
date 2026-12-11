@@ -1299,7 +1299,9 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 `disabled|connecting|online|offline|unauthorized|revoked`, lastError, activeRuns, projects, repos,
 maxConcurrentRuns: the limit in force, default 2, clamped to 1…64; absent from daemons before it was
 added). `runner.configure {maxConcurrentRuns}` stores a new limit and reconnects (like a changed
-mapping); runs still going keep running, and a `run.start` past the limit is `run.rejected {busy}`.
+mapping); runs still going keep running, and a `run.start` past the limit is `run.rejected {busy}`. The server
+queues a workflow, automation or task run instead of sending it past the limit, and puts it back in
+its queue on `busy` (D99); the protocol is unchanged.
 
 **Repository paths (PLQ-455, D36).** A project has 0..N repositories (`project_repos`), so the
 device maps a local path per **repository**: `repos { <repoId>: path }`, set with
