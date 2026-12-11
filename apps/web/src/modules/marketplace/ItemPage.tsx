@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, ArrowUpCircle, ArrowUpRight, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
 import { ApiError, useSession } from '@/shell';
 import { Badge, Button, Collapse, ConfirmDialog, EmptyState, FullPageSpinner, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Switch, Tabs, toast, type TabItem } from '@/ui';
 import { useItem, usePatchInstallation, useUninstall } from './api';
+import { AppSettingsNote } from './AppSettingsNote';
 import { ItemBadges, ItemIcon, KindBadge } from './components';
 import { ContentView } from './ContentView';
 import { InstallDialog } from './InstallDialog';
@@ -41,8 +42,6 @@ export function ItemPage() {
   }
   return <ItemDetail item={q.data} onVersion={setVersion} />;
 }
-
-const SETTINGS_TAB_OF_APP: Readonly<Record<string, string>> = { tailscale: 'tailscale' };
 
 export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (v: string | undefined) => void }) {
   const { hasRole } = useSession();
@@ -200,18 +199,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
                       />
                     </div>
                   )}
-                  {isAdmin && appSettingsElsewhere && (
-                    <Link
-                      to="/settings"
-                      search={{ tab: SETTINGS_TAB_OF_APP[item.slug] ?? 'automations-integrations' } as never}
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-link hover:text-link-hover hover:underline"
-                    >
-                      <Settings2 className="size-3.5" aria-hidden />
-                      {tr('appSettingsInIntegrations')}
-                      <ArrowUpRight className="size-3.5" aria-hidden />
-                    </Link>
-                  )}
-                  {!isAdmin && appSettingsElsewhere && <p className="text-xs text-muted">{tr('appCredentialsByAdmin')}</p>}
+                  {appSettingsElsewhere && <AppSettingsNote slug={item.slug} name={item.name} isAdmin={isAdmin} />}
                   {!canManage && <p className="text-xs text-muted">{adminOnly ? tr('itemManagedByAdmins') : tr('managedByInstallerOrAdmin')}</p>}
                 </>
               ) : (
