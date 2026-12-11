@@ -63,6 +63,14 @@ const DECIDE_AND_REPORT_TEXT = [
   'This mode does not approve anything: tool approvals, workflow gates, plan approval, accepting results and commits / pull requests still need people.',
 ].join(' ');
 
+const NO_REPOSITORY_TEXT =
+  "No repository: this run is not part of a project task, so your workspace is the agent's scratch folder, not a checkout of any repository. When asked about the code of a project, say so instead of searching the disk: a task in a project gives the run that project's repository.";
+
+function runWithoutRepository(input: Pick<PromptInput, 'workspace' | 'context' | 'task'>): boolean {
+  const { context } = input;
+  return input.workspace.kind === 'scratch' && !input.task && !context.taskId && !context.repoId && context.workspace !== 'none';
+}
+
 const MAX_MEMORIES = 20;
 const MAX_TRANSCRIPT = 30_000;
 
@@ -117,6 +125,7 @@ export function buildSystemPrompt(input: PromptInput): string {
       ? `Workspace: git worktree of the ${workRepo ? `**${workRepo.name}** (\`${workRepo.slug}\`) repository` : 'project repository'} in \`${ws.cwd}\`${ws.branch ? ` on the branch \`${ws.branch}\`` : ''}. Commit on this branch; do not push changes unless told to.`
       : `Workspace: \`${ws.cwd}\`.`,
   );
+  if (runWithoutRepository(input)) ctxLines.push(NO_REPOSITORY_TEXT);
   const decide = input.decisionMode === 'decide_and_report';
   if (input.context.channelId) {
     ctxLines.push('Started from a chat conversation; your reply goes to that conversation.');

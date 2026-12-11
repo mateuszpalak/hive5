@@ -190,8 +190,9 @@ describe('live worktree changes', () => {
     const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${run1}`)[0]!.cwd;
     await writeFile(join(cwd, 'src', 'extra.ts'), 'export const extra = true;\n');
 
-    const detail = await api<{ worktree?: boolean }>('GET', `/api/agents/runs/${run1}`, owner.token);
+    const detail = await api<{ worktree?: boolean; noRepository?: boolean }>('GET', `/api/agents/runs/${run1}`, owner.token);
     expect(detail.body.worktree).toBe(true);
+    expect(detail.body.noRepository).toBe(false);
     const live = await api<{ worktree: RunWorktree }>('GET', `/api/agents/runs/${run1}/worktree`, owner.token);
     expect(live.status).toBe(200);
     expect(runWorktreeResponseSchema.safeParse(live.body).success).toBe(true);
@@ -228,6 +229,7 @@ describe('live worktree changes', () => {
     const agent = await createAgent();
     const handle = await t.services.agents.runAgent(agent.id, { prompt: 'hi', actingUserId: owner.user.id, context: {} });
     await finish(handle.runId);
+    expect((await api<{ noRepository?: boolean }>('GET', `/api/agents/runs/${handle.runId}`, owner.token)).body.noRepository).toBe(true);
     const live = await api<{ worktree: RunWorktree }>('GET', `/api/agents/runs/${handle.runId}/worktree`, owner.token);
     expect(live.body.worktree).toMatchObject({ available: false, files: [] });
     expect(live.body.worktree.reason).toContain('git');

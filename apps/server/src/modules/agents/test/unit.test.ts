@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KnowledgeDoc } from '@hive/contracts';
 import type { ServiceRegistry } from '../../../sdk.ts';
+import { noRepositoryFrom } from '../no-repository.ts';
 import { buildSystemPrompt, replyLanguageOf, type PromptInput } from '../prompt.ts';
 import { transcriptInPrompt } from '../runner.ts';
 import { scanCatalog } from '../catalog.ts';
@@ -71,6 +72,39 @@ describe('system prompt', () => {
     ])
       expect(p).toContain(part);
     expect(p).not.toContain('## Your memory');
+  });
+
+  it('says when a run has no repository because it is not part of a project task (PLQ-671)', () => {
+    const scratch = { cwd: '/data/workspaces/agents/a1', kind: 'scratch' as const, branch: null };
+    const chat = buildSystemPrompt(basePrompt({ task: null, project: null, workspace: scratch }));
+    expect(chat).toContain('No repository: this run is not part of a project task');
+    expect(chat).toContain("a task in a project gives the run that project's repository");
+    for (const over of [
+      {},
+      { workspace: scratch },
+      { task: null, workspace: scratch, context: { taskId: 't1' } },
+      { task: null, workspace: scratch, context: { repoId: 'r1' } },
+      { task: null, workspace: scratch, context: { workspace: 'none' as const } },
+      { task: null, workspace: { cwd: '/x', kind: 'custom' as const, branch: null } },
+    ])
+      expect(buildSystemPrompt(basePrompt(over))).not.toContain('No repository:');
+  });
+
+  it('tells the run page when a run has no repository (PLQ-671)', () => {
+    const run = (over: Partial<Parameters<typeof noRepositoryFrom>[0]> = {}) => ({ id: 'r', context: {}, branch: null, cwd: '/data/workspaces/agents/a1', runtime: 'sdk' as const, ...over });
+    const none = { repoId: null, jobWorkspace: null };
+    expect(noRepositoryFrom(run(), none)).toBe(true);
+    expect(noRepositoryFrom(run({ context: { channelId: 'c1', projectId: 'p1' } }), none)).toBe(true);
+    expect(noRepositoryFrom(run({ runtime: 'device', cwd: null }), { repoId: null, jobWorkspace: 'none' })).toBe(true);
+    expect(noRepositoryFrom(run({ cwd: null }), none)).toBe(false);
+    expect(noRepositoryFrom(run({ branch: 'hive/task-7' }), none)).toBe(false);
+    expect(noRepositoryFrom(run(), { repoId: 'repo1', jobWorkspace: null })).toBe(false);
+    expect(noRepositoryFrom(run({ context: { taskId: 't1' } }), none)).toBe(false);
+    expect(noRepositoryFrom(run({ context: { repoId: 'repo1' } }), none)).toBe(false);
+    expect(noRepositoryFrom(run({ context: { workspace: 'none' } }), none)).toBe(false);
+    expect(noRepositoryFrom(run({ context: { claudeImport: { deviceId: 'd', sessionId: 's' } } }), none)).toBe(false);
+    expect(noRepositoryFrom(run({ runtime: 'device', cwd: null }), { repoId: null, jobWorkspace: 'task_worktree' })).toBe(false);
+    expect(noRepositoryFrom(run({ runtime: 'device', cwd: null }), none)).toBe(false);
   });
 
   it('omits empty sections', () => {
