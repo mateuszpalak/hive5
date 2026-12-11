@@ -22,6 +22,7 @@ export const CORE_CAPABILITIES = [
   'provider-login',
   'resume-window',
   'private-retention',
+  'runner-allowed-tools',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

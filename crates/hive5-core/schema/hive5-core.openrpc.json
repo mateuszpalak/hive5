@@ -1163,7 +1163,7 @@
     },
     {
       "name": "runner.status",
-      "summary": "Runner mode state. The /ws/runner protocol itself (jobs, run.release and the resume window, capability resume-window; the retention of private conversations' runs, job.privateConversation, capability private-retention; §10.3) is described in docs/HIVE5-CORE.md §10.",
+      "summary": "Runner mode state. The /ws/runner protocol itself (jobs, run.release and the resume window, capability resume-window; the retention of private conversations' runs, job.privateConversation, capability private-retention; the read-only Hive tools of a job, job.allowedTools, capability runner-allowed-tools; §10.3) is described in docs/HIVE5-CORE.md §10.",
       "paramStructure": "by-name",
       "params": [],
       "result": {
