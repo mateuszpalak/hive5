@@ -9,7 +9,7 @@ import {
   automationIntegrationTestSchema,
   automationOptionsSchema,
   automationPollOutcomeSchema,
-  automationReposResponseSchema,
+  projectReposResponseSchema,
   automationResponseSchema,
   automationRunsResponseSchema,
   automationRunStartedSchema,
@@ -104,7 +104,7 @@ describe('automations responses match the web contracts (PLQ-643 plan row 3.6)',
     expectContract(automationOptionsSchema, await call('GET', '/api/automations/options'));
     expectContract(automationSchedulePreviewSchema, await call('POST', '/api/automations/schedule-preview', { preset: { type: 'daily', time: '09:00' } }));
     expectContract(automationSchedulePreviewSchema, await call('POST', '/api/automations/schedule-preview', { preset: { type: 'cron' }, cron: 'nope' }));
-    expectContract(automationReposResponseSchema, await call('GET', '/api/repos'));
+    expectContract(projectReposResponseSchema, await call('GET', '/api/repos'));
   });
 
   it('integrations, polling and poll triggers', async () => {
