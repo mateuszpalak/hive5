@@ -80,7 +80,7 @@ export function PrivateRun({
         }
         actions={stop}
       >
-        <RunStatusBadge status={status} />
+        <RunStatusBadge status={status} queued={run.runnerWaitReason === 'busy'} />
         {run.provenance && <span className="truncate">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</span>}
       </RunHeader>
       <div className="flex-1 overflow-y-auto">

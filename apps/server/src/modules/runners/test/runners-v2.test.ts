@@ -19,7 +19,7 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { generateUserCode, tokenBox } from '../pairing.ts';
-import { rejectionMessage } from '../hub.ts';
+import { rejectionMessage } from '../rejections.ts';
 
 let t: TestApp;
 let base: string;

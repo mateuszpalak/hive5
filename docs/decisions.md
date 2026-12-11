@@ -3028,3 +3028,40 @@ follows in code and product), **links**.
   `workspaceGate` port (D95); without the module a device gets every tool off after its hello.
   `HIVE_RUNNER_LIVE_LEASE_MS` and `HIVE_ORCA_HANDOFF_POLL_MS` keep their names and move with it.
 - **Links:** PLQ-643, PLQ-637, D12, D46, D51, D54, D60, D86, D95, D97.
+
+<a id="d99"></a>
+## D99 (2026-12-11) A run started by a workflow, an automation or a task waits in a queue at the device limit
+
+- **Context:** PLQ-676. The owner on the demo: with a device limit of 2 runs at once (D81), a third
+  run started by a workflow or an automation failed with "The device is busy with other runs". The
+  owner wants such work to wait in a queue and start when a slot frees up. The proposal with the
+  options (a queue on the server in the database, a queue in Hive5 Core on the device, retries in
+  workflows and automations) is on the issue; the owner had already asked for a queue instead of
+  an error, and the recommended option was implemented.
+- **Decision:**
+  - The queue lives on the server, in `agent_runs`: the run stays `waiting_for_runner` (D60) and
+    `runner_wait_reason` says why (`offline`, or `busy` for "no free slot on the device"). No new
+    table and no Hive5 Core protocol change: older runners keep working.
+  - The limit is the device limit `maxConcurrentRuns` (D81), the only one there is. The server
+    knows it from the runner's `hello` and counts the runs it tracks on that device; when no slot
+    is free it does not send the job. A `run.rejected {busy}` from the device (a race, or a folder
+    already in use) puts the run back in the queue instead of failing it.
+  - It applies to runs started by a workflow, an automation (schedule, webhook, event) or for a
+    task (`context.taskId`). A run a person starts by hand in chat keeps the old behaviour (it fails
+    at once as busy and offers "Hand off..." / "Move to the server").
+  - Order: first in, first out per device by the time the run was started. A new run does not
+    overtake waiting ones, even when a slot is free. Fairness between workflows is plain FIFO.
+  - A slot frees when a run on the device ends; the server then starts the oldest queued runs while
+    slots are free. The device coming online and the periodic sweep start queued runs too.
+  - The payer's limit is checked again when a queued run actually starts (D9); a used up limit
+    fails the run with "Hand off..." and never moves it to someone else.
+  - A queued run waits at most 24 hours, then fails with its own message (not "no device").
+  - It can be cancelled like any waiting run; "Move to the server" and "Hand off..." stay.
+  - It survives a server restart (state in the database); runs that had already started are
+    adopted from the device, not started again.
+  - The run page shows the chip "Queued", the device and the place in the queue; the transcript
+    gets a "Queued..." line; the chat notice says the reply waits for a free slot.
+- **Consequences:** migration `294_agents_run_queue.sql`; `RunnersService.freeSlots`,
+  `RunnerSink.busy`, `AgentRunDetails.runnerWaitReason` and `queuePosition` in `@hive/contracts`;
+  `agents/run/queue.ts`. D81 left queueing open; this decides it.
+- **Links:** PLQ-676, D9, D60, D81.

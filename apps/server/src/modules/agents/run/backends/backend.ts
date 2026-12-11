@@ -64,6 +64,7 @@ export interface RunBackendDeps extends Pick<RunManagerDeps, 'ctx' | 'providers'
   promptInput(agent: AgentDetails, options: RunOptions, workspace: WorkspaceInfo, skills: { name: string; description: string }[], tools: ToolDefinition[], runId: Id): Promise<PromptInput>;
   resumeSession(agent: AgentDetails, options: RunOptions, runner: string): Promise<string | null>;
   guards(agent: AgentDetails, options: { prompt: string; context: AgentRunContext }): Promise<RunGuardSpec>;
+  drainQueue(deviceId: Id): void;
 }
 
 export class RunError extends Error {

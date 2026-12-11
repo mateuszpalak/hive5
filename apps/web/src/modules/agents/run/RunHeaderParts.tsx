@@ -51,7 +51,7 @@ export function RunFacts({ run, status }: { run: AgentRunDetails; status: RunSta
   const { user } = useSession();
   return (
     <>
-      <RunStatusBadge status={status} />
+      <RunStatusBadge status={status} queued={run.runnerWaitReason === 'busy'} />
       <DecidesAloneChip runId={run.id} />
       <RunWhereBadge run={run} />
       {run.provenance && <span className="truncate">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</span>}
