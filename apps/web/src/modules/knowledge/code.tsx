@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Check, ExternalLink, FileCode2, FolderGit2, FolderKanban, Minus, X } from 'lucide-react';
+import { Check, ExternalLink, FileCode2, FolderGit2, FolderKanban, Info, Minus, X } from 'lucide-react';
 import { Badge, cn, type BadgeTone } from '@/ui';
 import { formatNumber, lazyRecord } from '@/shell';
 import { knowledgeMessages } from './messages';
@@ -65,20 +65,21 @@ export function CodeStatusBadge({ status, quiet = false }: { status: CodeRepoSta
   return <Badge tone={quiet ? 'neutral' : CODE_STATUS_TONE[status]}>{CODE_STATUS_LABEL[status]}</Badge>;
 }
 
-function CoverageRow({ state, title, detail }: { state: 'yes' | 'partial' | 'no'; title: ReactNode; detail: ReactNode }) {
-  const icon =
-    state === 'yes' ? (
-      <Check className="size-4 text-success" aria-hidden />
-    ) : state === 'partial' ? (
-      <Minus className="size-4 text-warning" aria-hidden />
-    ) : (
-      <X className="size-4 text-subtle" aria-hidden />
-    );
-  const label = state === 'yes' ? t('coverage.yes') : state === 'partial' ? t('coverage.partial') : t('coverage.no');
+type CoverageState = 'yes' | 'partial' | 'no' | 'info';
+
+const COVERAGE_ICON: Record<CoverageState, ReactNode> = {
+  yes: <Check className="size-4 text-success" aria-hidden />,
+  partial: <Minus className="size-4 text-warning" aria-hidden />,
+  no: <X className="size-4 text-subtle" aria-hidden />,
+  info: <Info className="size-4 text-subtle" aria-hidden />,
+};
+
+function CoverageRow({ state, title, detail }: { state: CoverageState; title: ReactNode; detail: ReactNode }) {
+  const label = t(`coverage.${state}`);
   return (
     <li className="flex gap-3 py-2.5">
       <span className="mt-0.5 shrink-0" title={label}>
-        {icon}
+        {COVERAGE_ICON[state]}
         <span className="sr-only">{label}: </span>
       </span>
       <div className="min-w-0">
@@ -110,7 +111,7 @@ export function CoverageList({ overview, className }: { overview: CodeIndexOverv
       <CoverageRow state="yes" title={t('coverage.docs')} detail={t('coverage.docsDetail')} />
       <CoverageRow state={codeState} title={t('coverage.code')} detail={codeDetail} />
       <CoverageRow state="no" title={t('coverage.chat')} detail={t('coverage.chatDetail')} />
-      <CoverageRow state="no" title={t('coverage.local')} detail={t('coverage.localDetail')} />
+      <CoverageRow state="info" title={t('coverage.local')} detail={t('coverage.localDetail')} />
     </ul>
   );
 }

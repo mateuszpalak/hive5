@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ProviderInfo, ProviderModel, WorkflowArtifact } from '../modules.ts';
+import type { WorkflowArtifact } from '../modules.ts';
 import type { Id, IsoDate, JsonObject } from '../primitives.ts';
 import type { RunProvenance } from '../runs.ts';
 import type { WorkflowLongFlowDefault, WorkflowRunLongFlow } from '../agent-decisions.ts';
@@ -219,28 +219,6 @@ export const workflowCatalogSchema = conforms<WorkflowCatalog>()(
     remoteAgents: z.array(z.looseObject({ id: idSchema, slug: text, name: text, description: text })).optional(),
   }),
 );
-
-const providerSchema = conforms<ProviderInfo>()(
-  z.looseObject({
-    id: text,
-    name: text,
-    description: text,
-    version: text,
-    latestVersion: text,
-    versions: z.array(text),
-    updateAvailable: z.boolean(),
-    available: z.boolean(),
-    status: tolerantEnum(['stable', 'experimental', 'coming_soon'], 'experimental'),
-    login: tolerantEnum(['cli_code', 'device_code', 'api_key', 'oauth', 'none'], 'none'),
-    models: z.array(conforms<ProviderModel>()(z.looseObject({ id: text, label: text }))),
-    changelog: z.array(z.looseObject({ version: text, date: text.optional(), notes: text })),
-    installed: z.boolean().optional(),
-    icon: z.string().nullable().optional(),
-    planMode: z.boolean().optional(),
-  }),
-);
-
-export const workflowProvidersResponseSchema = conforms<{ providers: ProviderInfo[] }>()(z.looseObject({ providers: z.array(providerSchema) }));
 
 const stepSchema = conforms<WorkflowRunStep>()(
   z.looseObject({

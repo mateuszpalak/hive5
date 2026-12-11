@@ -180,11 +180,6 @@
   "apps/web/src/modules/automations/AutomationEditor.tsx": {
     "lines": 712
   },
-  "apps/web/src/modules/automations/IntegrationsPanel.tsx": {
-    "functions": {
-      "IntegrationSection": 204
-    }
-  },
   "apps/web/src/modules/automations/logic.ts": {
     "lines": 632
   },
@@ -225,13 +220,8 @@
   "apps/web/src/modules/knowledge/messages.ts": {
     "lines": 764
   },
-  "apps/web/src/modules/marketplace/ItemPage.tsx": {
-    "functions": {
-      "ItemDetail": 209
-    }
-  },
   "apps/web/src/modules/marketplace/messages.ts": {
-    "lines": 639
+    "lines": 635
   },
   "apps/web/src/modules/marketplace/OrgItemEditor.tsx": {
     "functions": {

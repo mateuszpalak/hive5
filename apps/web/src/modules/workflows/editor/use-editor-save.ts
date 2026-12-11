@@ -5,7 +5,7 @@ import { toast } from '@/ui';
 import { useCreateWorkflow, useSaveWorkflow } from '../api';
 import { draftStore } from '../draft';
 import type { DraftView } from '../DraftPanel';
-import { graphSignature } from '../graph-utils';
+import { savedGraphSignature } from '../graph-utils';
 import { workflowsMessages } from '../messages';
 import type { GraphIssue, WorkflowDetail } from '../types';
 
@@ -23,7 +23,7 @@ interface EditorSaveInput {
 }
 
 export function useSavedState(detail: WorkflowDetail, isDraft: boolean) {
-  const [savedSig, setSavedSig] = useState(() => (isDraft ? '' : graphSignature(detail.workflow.graph)));
+  const [savedSig, setSavedSig] = useState(() => (isDraft ? '' : savedGraphSignature(detail.workflow.graph)));
   const [savedName, setSavedName] = useState(detail.workflow.name);
   return { savedSig, setSavedSig, savedName, setSavedName };
 }
@@ -55,7 +55,7 @@ export function useEditorSave({ detail, isDraft, name, graph, view, draftDef, le
     }
     try {
       const res = await save.mutateAsync({ name, graph });
-      setSavedSig(graphSignature(res.workflow.graph));
+      setSavedSig(savedGraphSignature(res.workflow.graph));
       setSavedName(res.workflow.name);
       setIssues(res.issues);
       toast.success(res.workflow.version > detail.workflow.version ? tr('versionSaved', { version: res.workflow.version }) : tr('saved'));

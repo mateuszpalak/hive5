@@ -161,7 +161,9 @@ fails runs whose session vanished; `RunManager.close()` only detaches core runs 
 A daemon restart ends a turn `interrupted`; with the recovery prompt the daemon resumes it (`--resume`).
 
 **Device runs** (`runtime = device`): the job carries `project`, `workspace`, `mcp` (public
-`/mcp/run` URL + run token), `idempotencyKey`. Ask-first approvals on the device are relayed through
+`/mcp/run` URL + run token), `idempotencyKey`, and (runner feature `allowed_tools`, PLQ-667) the
+read-only Hive tools as `allowedTools`, so a read-only agent on a device can use them as on the
+server; a device without the feature gets the job without it. Ask-first approvals on the device are relayed through
 the runners hub (`ApprovalRelaySink.approval`) to the run's requester. On boot `keepDeviceRuns()`
 keeps device runs for `RUNNER_RESUME_GRACE_MS`; the device's hello lists them and
 `adoptDeviceRun()` re-binds them (pending approvals are asked again), the rest fail.

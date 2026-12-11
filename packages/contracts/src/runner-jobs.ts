@@ -48,6 +48,7 @@ export interface RunnerJob {
   resumeWindowMs?: number | null;
   continuesRunId?: Id | null;
   privateConversation?: { channelId: Id } | null;
+  allowedTools?: string[];
 }
 
 export interface RunnerJobSandbox {

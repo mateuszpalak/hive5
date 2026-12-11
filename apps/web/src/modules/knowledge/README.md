@@ -21,5 +21,5 @@ UI for PLAN §10 (server: `apps/server/src/modules/knowledge/README.md`). Nav: K
   `knowledge.embeddings.status` to the semantic status query.
 - Pure helpers with tests: `diff.ts` (LCS line diff, collapse, snippet highlight, tags), `labels.ts`.
 - Internal markdown links (`/knowledge/doc/<id>`) are routed in-app (`useInternalLinkHandler`).
-- `code.tsx`: code index labels, `CoverageList` (what Knowledge search covers: docs, code per project, not chat, not local device copies; also shown in Settings → Knowledge), `CodeLines`, `CodeHitRow` (tested in `code-ui.test.tsx`). Document search shows the top code hits under "In code" (or a note that connected code is not searched).
+- `code.tsx`: code index labels, `CoverageList` (what Knowledge search covers: docs, code per project, not chat, plus an info row that local device changes are not indexed; also shown in Settings → Knowledge), `CodeLines`, `CodeHitRow` (tested in `code-ui.test.tsx`). Document search shows the top code hits under "In code" (or a note that connected code is not searched).
 - `KnowledgeRealtime` applies `knowledge.code.status` to the code overview query.
