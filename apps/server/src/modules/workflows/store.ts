@@ -16,7 +16,7 @@ import type {
   WorkflowStep,
   WorkflowStepStatus,
 } from '@hive/contracts';
-import { runDeviceHold } from '@hive/contracts';
+import { canonicalJson, runDeviceHold } from '@hive/contracts';
 import { parseRunLongFlow, parseStoredSettings } from './long-flow.ts';
 import { revisionOfRow } from './stored-json.ts';
 import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
@@ -176,7 +176,7 @@ export async function createDefinition(
 }
 
 function sameGraph(a: WorkflowGraph, b: WorkflowGraph): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return canonicalJson(a) === canonicalJson(b);
 }
 
 export async function updateDefinition(

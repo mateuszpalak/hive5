@@ -1,5 +1,5 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react';
-import { parseRunnerHold, type JsonObject, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeKind, type WorkflowStepStatus } from '@hive/contracts';
+import { canonicalJson, parseRunnerHold, type JsonObject, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeKind, type WorkflowStepStatus } from '@hive/contracts';
 import { EDGE_COLORS, NODE_KIND_META } from './meta';
 import { workflowsMessages } from './messages';
 import type { EdgeStateMap, GraphIssue, RunStep } from './types';
@@ -294,7 +294,12 @@ export function nextPosition(nodes: { position: { x: number; y: number } }[], an
 }
 
 export function graphSignature(graph: WorkflowGraph): string {
-  return JSON.stringify(graph);
+  return canonicalJson(graph);
+}
+
+export function savedGraphSignature(graph: WorkflowGraph): string {
+  const flow = graphToFlow(graph);
+  return graphSignature(flowToGraph(flow.nodes, flow.edges));
 }
 
 export function graphToWorkflowFile(graph: WorkflowGraph, agentSlugById: ReadonlyMap<string, string>): { schemaVersion: 1; nodes: unknown[]; edges: unknown[] } {
