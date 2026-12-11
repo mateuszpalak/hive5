@@ -121,6 +121,7 @@ export const runMessages = defineMessages(
     'page.automationOwner': ' (automation owner)',
     'page.workflow': ' (workflow)',
     'page.handedOff': 'Handed off: run by {who}',
+    'page.noRepository': 'No repository: this run is not part of a project task, so the agent works in its own scratch folder. Assign a task in a project to work in its repository.',
     'page.handedOffYou': 'you (on your account)',
     'page.handedOffOther': 'another team member',
     'page.back': 'Back to the agent',
@@ -298,6 +299,8 @@ export const runMessages = defineMessages(
     'page.automationOwner': ' (właściciel automatyzacji)',
     'page.workflow': ' (workflow)',
     'page.handedOff': 'Zlecone: wykonuje {who}',
+    'page.noRepository':
+      'Bez repozytorium: ten przebieg nie należy do zadania w projekcie, więc agent pracuje we własnym folderze roboczym. Przypisz zadanie w projekcie, żeby pracował w jego repozytorium.',
     'page.handedOffYou': 'Ty (na Twoim koncie)',
     'page.handedOffOther': 'inna osoba z zespołu',
     'page.back': 'Wróć do agenta',

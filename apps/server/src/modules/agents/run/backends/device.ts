@@ -24,6 +24,7 @@ import { runQueue } from '../../runner-choice.ts';
 import { runMcpUrls } from '../../run-mcp.ts';
 import type { LiveRun, RunIO } from '../../runner.ts';
 import { pendingExternalApprovals, setCoreLastSeq } from '../../runtime-repo.ts';
+import { readOnlyToolNames } from '../../sandbox-policy.ts';
 import { buildHiveTools } from '../../tools.ts';
 import { enterSlotQueue, mustQueue, queuesAtLimit } from '../queue.ts';
 import type { AgentDetails } from '../../types.ts';
@@ -141,6 +142,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
     resumeWindowMs: await resumeWindowMs(d, live.executorUserId),
     ...(options.context.continuation?.session === 'same' ? { continuesRunId: options.context.continuation.runId } : {}),
     ...(await privateConversation(d, options.context)),
+    allowedTools: readOnlyToolNames(tools),
   };
   return { job, repoId: route.repo?.id ?? null };
 }
@@ -232,6 +234,10 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   }
   if (job.privateConversation && !ctx.services.optional('runners')?.supportsFeature(deviceId!, 'private_retention')) {
     const { privateConversation: _private, ...older } = job;
+    job = older;
+  }
+  if (job.allowedTools && !ctx.services.optional('runners')?.supportsFeature(deviceId!, 'allowed_tools')) {
+    const { allowedTools: _allowed, ...older } = job;
     job = older;
   }
   await io.setStatus('running');

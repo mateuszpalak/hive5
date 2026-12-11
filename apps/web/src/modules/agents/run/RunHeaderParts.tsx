@@ -11,6 +11,7 @@ import { PAYER_RULE_LABEL, RUN_TRIGGER_LABEL, runTitle } from '../format';
 import { RunShareButton } from '../run-share';
 import { RunWhereBadge } from '../RunWhere';
 import { runMessages } from '../run.messages';
+import { NoRepositoryNote } from './NoRepositoryNote';
 
 const { t } = runMessages;
 
@@ -47,7 +48,7 @@ export function RunActions({ run, status, active, canCancel }: { run: AgentRunDe
   );
 }
 
-export function RunFacts({ run, status }: { run: AgentRunDetails; status: RunStatus }) {
+export function RunFacts({ run, status, noRepository }: { run: AgentRunDetails; status: RunStatus; noRepository?: boolean }) {
   const { user } = useSession();
   return (
     <>
@@ -63,6 +64,7 @@ export function RunFacts({ run, status }: { run: AgentRunDetails; status: RunSta
       )}
       {!run.payer && run.executorUserId && <span className="truncate">{t('page.handedOff', { who: run.executorUserId === user.id ? t('page.handedOffYou') : t('page.handedOffOther') })}</span>}
       <ContinuationNote run={run} />
+      <NoRepositoryNote show={noRepository} />
     </>
   );
 }

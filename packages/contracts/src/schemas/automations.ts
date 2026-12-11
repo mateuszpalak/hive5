@@ -2,8 +2,6 @@ import { z } from 'zod';
 import type { Automation, AutomationRun } from '../automations.ts';
 import type { Id, IsoDate, JsonObject } from '../primitives.ts';
 import type { RunProvenance } from '../runs.ts';
-import type { ProjectReposResponse } from '../api.ts';
-import { PROJECT_REPO_ROLES, PROJECT_REPO_SOURCE_KINDS } from '../projects.ts';
 import { runnerHoldSchema } from '../run-where.ts';
 import { conforms, droppable, idSchema, isoDateSchema, knownKindArray, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
 
@@ -396,29 +394,4 @@ export const automationIntegrationTestSchema = conforms<{ ok: boolean; message: 
 
 export const automationIntegrationPollSchema = conforms<{ results: AutomationPollOutcome[]; integration: AutomationIntegrationSummary }>()(
   z.looseObject({ results: z.array(z.looseObject(pollOutcomeShape)), integration: integrationSummarySchema }),
-);
-
-export const automationReposResponseSchema = conforms<ProjectReposResponse>()(
-  z.looseObject({
-    repos: z.array(
-      z.looseObject({
-        id: idSchema,
-        orgId: idSchema,
-        projectId: idSchema,
-        slug: text,
-        name: text,
-        role: tolerantEnum(PROJECT_REPO_ROLES, 'other'),
-        description: text.default(''),
-        sourceKind: tolerantEnum(PROJECT_REPO_SOURCE_KINDS, 'path'),
-        source: text,
-        githubRepo: nullableText,
-        defaultBranch: nullableText,
-        sentryProject: nullableText.optional(),
-        primary: z.boolean(),
-        position: z.number(),
-        createdAt: isoDateSchema,
-        updatedAt: isoDateSchema,
-      }),
-    ),
-  }),
 );

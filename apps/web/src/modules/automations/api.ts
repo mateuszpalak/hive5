@@ -7,7 +7,7 @@ import {
   automationIntegrationTestSchema,
   automationOptionsSchema,
   automationPollOutcomeSchema,
-  automationReposResponseSchema,
+  projectReposResponseSchema,
   automationResponseSchema,
   automationRunsResponseSchema,
   automationRunStartedSchema,
@@ -108,7 +108,7 @@ export function useOrgRepos(enabled = true) {
   useWsEvent('project.repos.updated', () => void qc.invalidateQueries({ queryKey: automationKeys.repos(org.id) }), enabled);
   return useQuery({
     queryKey: automationKeys.repos(org.id),
-    queryFn: async () => (await api.get('/api/repos', automationReposResponseSchema)).repos,
+    queryFn: async () => (await api.get('/api/repos', projectReposResponseSchema)).repos,
     enabled,
   });
 }

@@ -381,6 +381,7 @@ export interface AgentRunDetailResponse {
   live: boolean;
   restrictions?: string[];
   worktree?: boolean;
+  noRepository?: boolean;
 }
 export const agentRunDetailResponseSchema = conforms<AgentRunDetailResponse>()(
   z.looseObject({
@@ -391,6 +392,7 @@ export const agentRunDetailResponseSchema = conforms<AgentRunDetailResponse>()(
     live: z.boolean(),
     restrictions: z.array(z.string().max(1000)).optional(),
     worktree: z.boolean().optional(),
+    noRepository: z.boolean().optional(),
   }),
 );
 

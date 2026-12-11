@@ -100,6 +100,7 @@ struct Job {
     resume_window_ms: Option<u64>,
     continues_run_id: Option<String>,
     private_conversation: Option<JobPrivateConversation>,
+    allowed_tools: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
