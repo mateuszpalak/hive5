@@ -65,7 +65,9 @@ describe('CoverageList', () => {
     expect(screen.getByText(/Indeksowane w 0 z 1 projektu/)).toBeTruthy();
     expect(screen.getByText(/samo podłączenie repozytorium niczego nie indeksuje/)).toBeTruthy();
     expect(screen.getByText('Wiadomości i załączniki z czatu')).toBeTruthy();
-    expect(screen.getAllByText('Nie:')).toHaveLength(3);
+    expect(screen.getAllByText('Nie:')).toHaveLength(2);
+    expect(screen.getByText('Informacja:')).toBeTruthy();
+    expect(screen.getByText(/Lokalne zmiany nie są indeksowane/)).toBeTruthy();
   });
 
   it('partially indexed and server-disabled states', () => {
