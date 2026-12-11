@@ -225,13 +225,8 @@
   "apps/web/src/modules/knowledge/messages.ts": {
     "lines": 764
   },
-  "apps/web/src/modules/marketplace/ItemPage.tsx": {
-    "functions": {
-      "ItemDetail": 209
-    }
-  },
   "apps/web/src/modules/marketplace/messages.ts": {
-    "lines": 639
+    "lines": 635
   },
   "apps/web/src/modules/marketplace/OrgItemEditor.tsx": {
     "functions": {
