@@ -1,19 +1,22 @@
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { OrgRole } from '@hive/contracts';
 import type { CatalogItemDetail, InstallationView } from './types';
 
 let role: OrgRole = 'member';
+let modulesOff = new Set<string>();
 const ME = 'u-me';
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useParams: () => ({}),
-  Link: ({ children }: { children: unknown }) => children,
+  Link: ({ children, search }: { children: ReactNode; search?: { tab?: string } }) => <a data-tab={search?.tab}>{children}</a>,
 }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
   ApiError: class ApiError extends Error {},
+  useModuleEnabled: (id: string) => !modulesOff.has(id),
   useSession: () => ({
     org: { id: 'o1' },
     user: { id: ME },
@@ -88,6 +91,7 @@ const show = (detail: CatalogItemDetail) => render(<ItemDetail item={detail} onV
 describe('Marketplace item page permissions (D74)', () => {
   beforeEach(() => {
     role = 'member';
+    modulesOff = new Set();
   });
   afterEach(cleanup);
 
@@ -136,6 +140,31 @@ describe('Marketplace item page permissions (D74)', () => {
     show(item({ kind: 'app', installed: installation({ kind: 'app' }) }));
     expect(screen.getByText(/Skonfiguruj w Ustawienia/)).toBeTruthy();
     expect(screen.queryByText(/Dane dostępowe tej aplikacji/)).toBeNull();
+  });
+
+  it('an admin of an org with the tailscale module on gets a link to the Tailscale settings tab (D98)', () => {
+    role = 'admin';
+    show(item({ kind: 'app', slug: 'tailscale', name: 'Tailscale', installed: installation({ kind: 'app', slug: 'tailscale' }) }));
+    const link = screen.getByText('Skonfiguruj w Ustawienia → Tailscale').closest('a');
+    expect(link?.dataset.tab).toBe('tailscale');
+    expect(screen.queryByText(/Włącz moduł/)).toBeNull();
+  });
+
+  it('an admin of an org with the tailscale module off is sent to Settings → Modules, not to the Tailscale tab (D98)', () => {
+    role = 'admin';
+    modulesOff = new Set(['tailscale']);
+    show(item({ kind: 'app', slug: 'tailscale', name: 'Tailscale', installed: installation({ kind: 'app', slug: 'tailscale' }) }));
+    const link = screen.getByText('Włącz moduł Tailscale w Ustawienia → Moduły').closest('a');
+    expect(link?.dataset.tab).toBe('modules');
+    expect(screen.queryByText(/Skonfiguruj w Ustawienia/)).toBeNull();
+    expect(document.querySelector('a[data-tab="tailscale"]')).toBeNull();
+  });
+
+  it('another app keeps its link to Settings → Integrations whatever modules are off', () => {
+    role = 'admin';
+    modulesOff = new Set(['tailscale']);
+    show(item({ kind: 'app', installed: installation({ kind: 'app' }) }));
+    expect(screen.getByText('Skonfiguruj w Ustawienia → Integracje').closest('a')?.dataset.tab).toBe('automations-integrations');
   });
 
   it('a member does not install an AI provider; an admin does', () => {
