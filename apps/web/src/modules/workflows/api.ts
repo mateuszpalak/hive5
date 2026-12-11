@@ -10,7 +10,7 @@ import {
   workflowListResponseSchema,
   workflowPendingApprovalsResponseSchema,
   workflowProjectTasksResponseSchema,
-  workflowProvidersResponseSchema,
+  providersResponseSchema,
   workflowResponseSchema,
   workflowRunDetailSchema,
   workflowRunResponseSchema,
@@ -88,7 +88,7 @@ export function useProviders() {
   const { org } = useSession();
   return useQuery({
     queryKey: wfKeys.providers(org.id),
-    queryFn: () => api.get('/api/agents/providers', workflowProvidersResponseSchema).then((r) => r.providers),
+    queryFn: () => api.get('/api/agents/providers', providersResponseSchema).then((r) => r.providers),
     staleTime: 60_000,
   });
 }
