@@ -72,7 +72,7 @@ export interface AutomationEventOption {
 
 export interface AutomationOptions {
   agents: { id: Id; name: string; slug: string; avatar: string | null; role: string }[] | null;
-  workflows: { id: Id; name: string; slug: string | null; projectId: Id | null }[] | null;
+  workflows: { id: Id; name: string; slug: string | null; projectId: Id | null; needsTask: boolean }[] | null;
   channels: { id: Id; name: string }[] | null;
   members: { id: Id; name: string; email: string; avatarUrl: string | null; role: string }[];
   apps: { slug: string; name: string; icon: string | null; events: AutomationEventOption[] }[];
@@ -311,7 +311,7 @@ const eventOptionSchema = conforms<AutomationEventOption>()(z.looseObject({ even
 export const automationOptionsSchema = conforms<AutomationOptions>()(
   z.looseObject({
     agents: z.array(z.looseObject({ id: idSchema, name: text, slug: text, avatar: nullableText, role: text })).nullable(),
-    workflows: z.array(z.looseObject({ id: idSchema, name: text, slug: nullableText, projectId: nullableId })).nullable(),
+    workflows: z.array(z.looseObject({ id: idSchema, name: text, slug: nullableText, projectId: nullableId, needsTask: z.boolean() })).nullable(),
     channels: z.array(z.looseObject({ id: idSchema, name: text })).nullable(),
     members: z.array(z.looseObject({ id: idSchema, name: text, email: text, avatarUrl: nullableText, role: text })),
     apps: z.array(z.looseObject({ slug: text, name: text, icon: nullableText, events: z.array(eventOptionSchema) })),

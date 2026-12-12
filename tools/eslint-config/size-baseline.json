@@ -145,7 +145,7 @@
     }
   },
   "apps/server/src/modules/workflows/store.ts": {
-    "lines": 659
+    "lines": 625
   },
   "apps/web/src/app/CommandPalette.tsx": {
     "functions": {
@@ -178,7 +178,7 @@
     }
   },
   "apps/web/src/modules/automations/AutomationEditor.tsx": {
-    "lines": 712
+    "lines": 698
   },
   "apps/web/src/modules/automations/logic.ts": {
     "lines": 632

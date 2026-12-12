@@ -63,7 +63,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
     getDefinitionBySlug: (orgId, slug) => store.getDefinitionBySlug(ctx.db, orgId, slug),
     async listDefinitions(orgId, projectId) {
       const defs = await store.listDefinitions(ctx.db, orgId, { projectId: projectId ?? null });
-      return defs.map((d) => ({ id: d.id, slug: d.slug, name: d.name, description: d.description, projectId: d.projectId }));
+      return defs.map((d) => ({ id: d.id, slug: d.slug, name: d.name, description: d.description, projectId: d.projectId, needsTask: d.needsTask }));
     },
     async listRuns(input): Promise<WorkflowRun[]> {
       const rows = await store.listRunRows(ctx.db, {

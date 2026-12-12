@@ -11,6 +11,7 @@ export * from './schemas/marketplace-installs.ts';
 export * from './tasks.ts';
 export * from './schemas/tasks.ts';
 export * from './workflows.ts';
+export * from './workflow-needs-task.ts';
 export * from './schemas/workflows.ts';
 export * from './automations.ts';
 export * from './schemas/automations.ts';
