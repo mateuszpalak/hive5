@@ -784,3 +784,12 @@ a decision, add or move the path here.
 - `apps/server/src/modules/integrations-sentry/`: `index.ts`, `mapping.ts`
 - `packages/contracts/src/services/`: `apps.ts`, `automations.ts`, `ports.ts`, `registry.ts`
 - `tools/eslint-config/`: `index.mjs`
+
+## D102: A project channel run gets the project's only repository on the server too (refines D36)
+
+- `apps/server/src/modules/agents/`: `repo-routing.ts`, `prompt.ts`, `README.md`
+- `apps/server/src/modules/agents/run/`: `routing.ts`
+- `apps/server/src/modules/agents/test/`: `repo-routing.test.ts`, `unit.test.ts`
+- `apps/web/src/modules/agents/`: `run.messages.ts`
+- `apps/web/src/modules/agents/run/`: `no-repository-note.test.tsx`
+- `packages/contracts/src/`: `repo-routing.test.ts`
