@@ -222,7 +222,7 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
   `review-git`, `judge`, `provider-login`, `resume-window`, `private-retention`,
-  `runner-allowed-tools`, `repo-clone`);
+  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -1307,6 +1307,20 @@ mapping); runs still going keep running, and a `run.start` past the limit is `ru
 queues a workflow, automation or task run instead of sending it past the limit, and puts it back in
 its queue on `busy` (D99); the protocol is unchanged.
 
+**The owner sets the limit from Hive5 (PLQ-679, D103).** Both sides announce runner feature
+`max_runs_config` (daemon capability `runner-max-runs`). The device owner changes "Agents at once"
+of a remote device in Settings → Devices (`PUT /api/runners/devices/:id/max-runs
+{maxConcurrentRuns: 1…64}`, owner only, admins see it read-only); the server forwards it as
+`config.max_runs {requestId, maxConcurrentRuns}` and stores nothing itself: `runner.json` on the
+device stays the only source of the value. The runner clamps the value to 1…64, writes
+`maxConcurrentRuns` into `runner.json` (re-read from disk, so other fields stay as they are),
+applies it at once without reconnecting (the next `run.start` is admitted against the new limit;
+runs already going keep running) and answers `config.max_runs.result {requestId,
+maxConcurrentRuns}` with the value in force, or `{requestId, error}` when it could not save it
+(then nothing changes). The server takes the answer as the device's new limit (for D99, and in
+`Device.maxConcurrentRuns`). An offline device or a runner without the feature shows the last value
+it reported, read-only, with a hint (start the device / update the runner).
+
 **Repository paths (PLQ-455, D36).** A project has 0..N repositories (`project_repos`), so the
 device maps a local path per **repository**: `repos { <repoId>: path }`, set with
 `runner.configure {repos}` (merged like `projects`; `null` removes one; paths must be existing
@@ -1402,6 +1416,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `local.input {attachId, data}` / `local.resize {attachId, cols, rows}` / `local.detach {attachId}` (feature `local_sessions_live`) | `herdr.input` (refused: `local.input.rejected {attachId, error, reason}`; an unknown view: `local.detached {reason: removed}`) / `herdr.resize` / `herdr.detach` |
 | `claude.list {requestId, limit?}` (feature `claude_sessions`) | `claude.list.result {requestId, sessions \| error}`: the device's Claude Code CLI conversations (§18) |
 | `claude.read {requestId, sessionId}` (feature `claude_sessions`) | `claude.read.result {requestId, transcript \| error}`: one conversation's bounded transcript (§18) |
+| `config.max_runs {requestId, maxConcurrentRuns}` (feature `max_runs_config`, PLQ-679, D103) | clamp to 1…64, store in `runner.json` → `maxConcurrentRuns`, apply to the next `run.start` without reconnecting, `config.max_runs.result {requestId, maxConcurrentRuns}` (the value in force) or `config.max_runs.result {requestId, error}` when it could not be saved (nothing changes) (§10.1) |
 | `judge.start {requestId, provider, model?, system, prompt, timeoutMs}` (feature `judge`, PLQ-571) | `judge.result {requestId, text, model, truncated, durationMs}` or `judge.result {requestId, code, error}`: one tool-less model turn on the device user's login (§10.7) |
 | `review.git {requestId, cwd, op, …}` (feature `result_snapshots`, PLQ-572) | `review.git.result {requestId, result \| error}`: a result review git operation in a mapped repository (§10.8) |
 | `provider.login.start {loginId, provider}` / `provider.login.complete {loginId, code}` / `provider.login.cancel {loginId}` (feature `provider_login`, PLQ-589) | `provider.login.url {loginId, url, expiresAt}`, then one `provider.login.done {loginId, ok, code?, error?}`: the owner signs the device in to Claude from Hive5 (§10.10) |

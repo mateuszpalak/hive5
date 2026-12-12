@@ -208,6 +208,14 @@ export function useSetMyDevice() {
   });
 }
 
+export function useSetDeviceMaxRuns() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { id: string; maxConcurrentRuns: number }) => api.put(`/api/runners/devices/${input.id}/max-runs`, { maxConcurrentRuns: input.maxConcurrentRuns }, deviceResponseSchema),
+    onSuccess: () => invalidate(),
+  });
+}
+
 export function useSetDeviceSandbox() {
   const invalidate = useInvalidate();
   return useMutation({

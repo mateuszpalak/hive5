@@ -19,6 +19,11 @@ use crate::util::now_iso;
 
 pub const RUNNER_PROTOCOL: u32 = 2;
 pub const DEFAULT_MAX_RUNS: u32 = 2;
+pub const MAX_RUNS_LIMIT: u32 = 64;
+
+pub fn clamp_max_runs(n: u64) -> u32 {
+    u32::try_from(n).unwrap_or(MAX_RUNS_LIMIT).clamp(1, MAX_RUNS_LIMIT)
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -46,7 +51,7 @@ impl RunnerConfig {
     }
 
     pub fn max_runs(&self) -> u32 {
-        self.max_concurrent_runs.unwrap_or(DEFAULT_MAX_RUNS).clamp(1, 64)
+        self.max_concurrent_runs.unwrap_or(DEFAULT_MAX_RUNS).clamp(1, MAX_RUNS_LIMIT)
     }
 }
 
@@ -98,6 +103,10 @@ impl RunnerShared {
 
     pub fn set_active(&self, n: u32) {
         self.info.lock().unwrap_or_else(|e| e.into_inner()).active_runs = n;
+    }
+
+    pub fn set_max_runs(&self, n: u32) {
+        self.info.lock().unwrap_or_else(|e| e.into_inner()).max_concurrent_runs = n;
     }
 
     pub fn set_device(&self, id: &str) {
@@ -223,7 +232,7 @@ pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRun
     merge_paths(&mut cfg.projects, p.projects.unwrap_or_default(), "project")?;
     merge_paths(&mut cfg.repos, p.repos.unwrap_or_default(), "repository")?;
     if let Some(n) = p.max_concurrent_runs {
-        cfg.max_concurrent_runs = Some(n.clamp(1, 64));
+        cfg.max_concurrent_runs = Some(clamp_max_runs(u64::from(n)));
     }
     if p.device_id.is_some() {
         cfg.device_id = p.device_id;
@@ -285,5 +294,14 @@ mod tests {
         write_token(&paths, "hive_dev_x").unwrap();
         assert_eq!(read_token(&paths).as_deref(), Some("hive_dev_x"));
         assert_eq!(c.max_runs(), 2);
+    }
+
+    #[test]
+    fn max_runs_are_clamped() {
+        assert_eq!(clamp_max_runs(0), 1);
+        assert_eq!(clamp_max_runs(5), 5);
+        assert_eq!(clamp_max_runs(64), 64);
+        assert_eq!(clamp_max_runs(65), 64);
+        assert_eq!(clamp_max_runs(u64::MAX), 64);
     }
 }
