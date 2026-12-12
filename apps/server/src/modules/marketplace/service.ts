@@ -15,7 +15,7 @@ export { asInstallation, matchesQuery, type InstallationRow } from './service/vi
 
 export type MarketplaceServiceImpl = Omit<MarketplaceService, 'list' | 'install' | 'uninstall' | 'getInstalled' | 'getInstalledItem' | 'update' | 'updateSettings'> & {
   list(input: { orgId: Id; kind?: CatalogKind; query?: string }): Promise<CatalogItem[]>;
-  install(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id }): Promise<Installation>;
+  install(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id; actor?: MarketplaceActor }): Promise<Installation>;
   uninstall(input: { orgId: Id; kind: CatalogKind; slug: string; actingUserId: Id }): Promise<void>;
   getInstalled(input: { orgId: Id; kind?: CatalogKind }): Promise<Installation[]>;
   getInstalledItem(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<(Omit<InstalledItem, 'installation'> & { installation: InstallationView }) | null>;

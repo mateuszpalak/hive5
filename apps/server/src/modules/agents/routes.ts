@@ -31,8 +31,9 @@ import type { DiffComments } from './diff-comments.ts';
 import { runHasNoRepository } from './no-repository.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
-import { agentCreateExtrasSchema, agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
+import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
 import { guardSettingsOf } from './guards.ts';
+import { createAgentFromBody } from './template-agent.ts';
 import { saveRejectionLesson, type LessonScope } from './lessons.ts';
 import { lessonNotifier } from './learning.ts';
 import type { PermissionRules } from './permission-rules.ts';
@@ -141,8 +142,7 @@ export function registerRoutes(
 
   app.post('/', member, async (req, reply) => {
     const org = auth.org(req);
-    const { template, copy } = agentCreateExtrasSchema.parse(req.body ?? {});
-    const agent = await service.createAgent(org.id, req.body as never, auth.user(req).id, template ? { source: 'custom', sourceSlug: template, copy: copy === true } : undefined);
+    const agent = await createAgentFromBody(ctx, service, { orgId: org.id, userId: auth.user(req).id, role: org.role }, req.body);
     return reply.status(201).send({ agent } satisfies AgentResponse);
   });
 

@@ -14,7 +14,7 @@ import {
 } from '@hive/contracts';
 import { api, coreKeys, lazyRecord, useLeaveGuard, useSession } from '@/shell';
 import { Avatar, Badge, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, FormHeader, Input, ListSection, Select, SettingsWell, Spinner, Switch, Textarea, toast } from '@/ui';
-import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
+import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent, type AgentTemplateSource } from './api';
 import { AgentAvatar, ChipsInput } from './components';
 import { NetworkAccessField } from './network';
 import { PlanFirstSwitch, providerPlanSupport } from './plan-first';
@@ -333,18 +333,20 @@ export function AgentForm({
   id,
   agent,
   initial,
+  template,
   onSaved,
   onStatus,
 }: {
   id: string;
   agent?: AgentDetails | null;
   initial?: AgentFormValues;
+  template?: AgentTemplateSource;
   onSaved: (a: AgentDetails) => void;
   onStatus: (status: AgentFormStatus) => void;
 }) {
   const { user } = useSession();
   const options = useAgentOptions();
-  const save = useSaveAgent(agent?.id);
+  const save = useSaveAgent(agent?.id, template);
   const [baseline, setBaseline] = useState<AgentFormValues>(() => (agent ? defaultValues(agent) : (initial ?? defaultValues())));
   const [v, setV] = useState<AgentFormValues>(baseline);
   const [nameError, setNameError] = useState<string | null>(null);
