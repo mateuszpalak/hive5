@@ -6,7 +6,7 @@ export const manifest = { id: MODULE_ID, optional: true, requires: [] } satisfie
 export async function register(ctx: ModuleContext): Promise<void> {
   let unregister: (() => void) | undefined;
   ctx.onReady(() => {
-    unregister = ctx.services.optional('automations')?.registerAppMapping(createSentryMapping(ctx));
+    unregister = ctx.services.optional('apps')?.registerAppMapping(createSentryMapping(ctx));
   });
   ctx.onClose(() => {
     unregister?.();

@@ -28,8 +28,8 @@ export async function checkAppAction(ctx: ModuleContext, orgId: Id, action: stri
     }
   }
   if (!handle) {
-    const automations = ctx.services.optional('automations');
-    if (automations) return automations.checkAppAction(orgId, action, params, key);
+    const apps = ctx.services.optional('apps');
+    if (apps) return apps.checkAction(orgId, action, params, key);
     return { status: 'unknown', reason: `App "${slug}" is unavailable; cannot check whether the action ${action} was done` };
   }
   const checker = (handle.plugin as CheckablePlugin).actionChecks?.[action];

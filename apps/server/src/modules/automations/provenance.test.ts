@@ -49,7 +49,7 @@ describe('provenance of automation runs (integration)', () => {
   let ownerDevice: string;
 
   beforeAll(async () => {
-    t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
+    t = await createTestApp({ modules: ['apps', 'automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
     const agent = (): Agent => ({
       id: agentId,
       orgId,

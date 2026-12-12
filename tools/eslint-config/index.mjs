@@ -186,7 +186,7 @@ export default tseslint.config(
         'error',
         {
           modulesRoot: path.join(SERVER_SRC, 'modules'),
-          layers: { chat: 1, agents: 2, tasks: 3, workflows: 4, 'integrations-linear': 5, 'integrations-github': 5, 'integrations-sentry': 5, 'workspace-tools': 5 },
+          layers: { apps: 0, chat: 1, agents: 2, tasks: 3, workflows: 4, automations: 5, 'integrations-linear': 6, 'integrations-github': 6, 'integrations-sentry': 6, 'workspace-tools': 6 },
           hint: 'Call a higher layer through its port in packages/contracts/src/services/ports.ts (D95).',
         },
       ],
