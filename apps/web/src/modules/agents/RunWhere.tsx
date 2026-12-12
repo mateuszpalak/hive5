@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Laptop, Send, Server, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Laptop, Server, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { payerBlockReason, type AgentRunSandbox, type Device } from '@hive/contracts';
 import { api } from '@/shell';
 import { NoSandboxBadge, SandboxBadge, useServerSandbox } from './ServerSandbox';
-import { Badge, Button, Input, toast } from '@/ui';
+import { Badge, cn, ComposerField, toast } from '@/ui';
 import { useRunnerDevices } from './api';
 import type { AgentRunDetails } from './types';
 import { runMessages } from './run.messages';
@@ -98,7 +98,7 @@ export function RunWhereBadge({ run }: { run: AgentRunDetails }) {
   );
 }
 
-export function SteerBox({ runId }: { runId: string }) {
+export function SteerBox({ runId, className }: { runId: string; className?: string }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const send = async () => {
@@ -116,17 +116,18 @@ export function SteerBox({ runId }: { runId: string }) {
     }
   };
   return (
-    <form
-      className="flex items-center gap-2 border-t border-border bg-surface px-3 py-2 sm:px-6"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send();
-      }}
-    >
-      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('steer.placeholder')} aria-label={tr('steer.label')} className="flex-1" maxLength={20_000} />
-      <Button type="submit" size="sm" variant="primary" icon={<Send className="size-3.5" />} loading={sending} disabled={!text.trim()}>
-        {tr('send')}
-      </Button>
-    </form>
+    <section className={cn('shrink-0 pt-2 pb-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]', className)} aria-label={tr('steer.label')} data-testid="run-steer">
+      <ComposerField
+        value={text}
+        onChange={setText}
+        onSubmit={() => void send()}
+        placeholder={tr('steer.placeholder')}
+        aria-label={tr('steer.label')}
+        maxLength={20_000}
+        sendLabel={tr('send')}
+        sending={sending}
+        sendTestId="run-steer-send"
+      />
+    </section>
   );
 }
