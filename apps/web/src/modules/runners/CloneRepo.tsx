@@ -122,11 +122,14 @@ export function CloneControls({ target, label, state, onStart, onCancel, onDismi
           <Badge tone="danger">{t('failed')}</Badge>
           <span className="min-w-0 text-fg">{t(CLONE_ERROR_KEYS[state.code])}</span>
         </div>
+        {state.code === 'save_failed' && state.dir && <p className="break-all font-mono text-muted">{state.dir}</p>}
         {state.message && <p className="break-words font-mono text-muted">{t('details', { message: state.message })}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={() => onStart(target, null)}>
-            {t('retry')}
-          </Button>
+          {state.code !== 'save_failed' && (
+            <Button size="sm" variant="secondary" onClick={() => onStart(target, null)}>
+              {t('retry')}
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => onDismiss(target.repoId)}>
             {t('dismiss')}
           </Button>
