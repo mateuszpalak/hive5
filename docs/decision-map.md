@@ -844,3 +844,10 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
 - `apps/web/src/modules/marketplace/`: `ItemPage.tsx`, `permissions.ts`, `builtin.messages.ts`
 - `apps/web/src/app/`: `module-provided.tsx`
+
+## D107: Built-in items update themselves; `get_setup_status` shows the caller's setup
+
+- `catalog/agents/hive5-guide/0.2.0/`
+- `packages/contracts/src/`: `org-setup.ts`
+- `apps/server/src/modules/marketplace/`: `guide.ts`, `guide.test.ts`
+- `apps/server/src/modules/agents/`: `setup-status.ts`, `context-routes.ts`, `tools/setup.ts`, `tools/shared.ts`, `tools.ts`, `run/tools.ts`, `index.ts`, `test/setup-status.test.ts`, `test/run-backends.test.ts`, `README.md`

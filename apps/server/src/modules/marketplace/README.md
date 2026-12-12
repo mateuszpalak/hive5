@@ -43,7 +43,7 @@ Permissions (D74, rules in `@hive/contracts` `marketplace-permissions.ts`):
 - read, install, update (also of someone else's installation, also a template installed on the fly): **member**;
   providers (directly or as a dependency): **admin**;
 - turn on / off, uninstall: **the installer (`installed_by`) or an admin**; `force` past dependents: **admin**;
-- built-in items (`PERMANENT_ITEMS`: the Guide agent `hive5-guide` and its skill, D106): nobody turns them off or uninstalls them (409); `guide.ts` installs the Guide in every organization at start and when a person joins, as the org owner;
+- built-in items (`PERMANENT_ITEMS`: the Guide agent `hive5-guide` and its skill, D106): nobody turns them off or uninstalls them (409); `guide.ts` installs the Guide in every organization at start and when a person joins, as the org owner, and updates built-in items to the newest catalog version (D107);
 - settings of apps and providers (org credentials), `GET .../settings` for them and the connection test: **admin**;
   settings of other kinds (an automation's pickers): the installer or an admin, and a non-admin picks only channels they can read;
 - catalog status / reload: **admin**;

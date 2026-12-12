@@ -12,7 +12,7 @@ import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
 import { registerPlanRoutes } from './plan-routes.ts';
-import { registerRunShareRoutes } from './run-shares.ts';
+import { registerContextOnlyRoutes } from './context-routes.ts';
 import { planDecisions, planWaitingRunIds } from './plans.ts';
 import { createAutonomy } from './autonomy.ts';
 import { registerAutonomyRoutes } from './autonomy-routes.ts';
@@ -140,7 +140,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains, flows: flowBudgets });
   registerPlanRoutes(ctx, { runs });
-  registerRunShareRoutes(ctx);
+  registerContextOnlyRoutes(ctx);
   registerToolRefusalRoutes(ctx, {
     start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }),
   });

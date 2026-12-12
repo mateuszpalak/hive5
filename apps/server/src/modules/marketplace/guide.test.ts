@@ -29,10 +29,12 @@ beforeAll(async () => {
   ] as const) {
     await cp(join(REPO_ROOT, 'catalog', dir, slug), join(fx.catalogDir, dir, slug), { recursive: true });
   }
-  const manifestPath = join(fx.catalogDir, 'agents', GUIDE_AGENT_SLUG, '0.1.0', 'manifest.json');
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { agent: { model: string } };
-  manifest.agent.model = 'sonnet';
-  await writeFile(manifestPath, JSON.stringify(manifest));
+  for (const version of ['0.1.0', '0.2.0']) {
+    const manifestPath = join(fx.catalogDir, 'agents', GUIDE_AGENT_SLUG, version, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { agent: { model: string } };
+    manifest.agent.model = 'sonnet';
+    await writeFile(manifestPath, JSON.stringify(manifest));
+  }
   t = await createTestApp({ modules: ['marketplace', 'agents'], env: { HIVE_CATALOG_DIR: fx.catalogDir, HIVE_PLUGINS_DIR: pluginsDir } });
   owner = await t.login('owner684@example.com', 'Ola Owner');
   member = await t.login('member684@example.com', 'Max Member');
@@ -96,6 +98,15 @@ describe('D106: the built-in Guide', () => {
     await t.bus.idle();
 
     expect(await t.services.marketplace.getInstalledItem({ orgId, kind: 'agent', slug: GUIDE_AGENT_SLUG })).not.toBeNull();
+    expect(await guides()).toHaveLength(1);
+  });
+
+  it('is brought to the newest catalog version by itself', async () => {
+    await t.db`UPDATE installations SET version = '0.1.0' WHERE org_id = ${orgId} AND kind = 'agent' AND slug = ${GUIDE_AGENT_SLUG}`;
+    await t.login('later684@example.com', 'Lu Later');
+    await t.bus.idle();
+
+    expect((await t.services.marketplace.getInstalledItem({ orgId, kind: 'agent', slug: GUIDE_AGENT_SLUG }))?.installation.version).toBe('0.2.0');
     expect(await guides()).toHaveLength(1);
   });
 });
