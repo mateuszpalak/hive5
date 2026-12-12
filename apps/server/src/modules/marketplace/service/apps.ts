@@ -30,7 +30,7 @@ export function createAppRuntime(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bus
       fetch: globalThis.fetch.bind(globalThis),
       emit: async (event, payload) => {
         await bus.emit('integration.event', { orgId, app: slug, event, payload });
-        const automations = ctx.services.optional('automations');
+        const automations = ctx.services.optional('appAutomations');
         if (automations) await automations.emitTrigger({ orgId, kind: 'webhook', source: slug, event, payload });
       },
     };

@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, vi, beforeAll, describe, expect, it } from 'vitest';
 import type { ChatService, Id, Message, PostMessageInput } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { automationsInternals } from './index.ts';
@@ -69,7 +69,7 @@ async function docEvent(title: string): Promise<void> {
 const makeDue = () => t.db`UPDATE automation_pollers SET next_poll_at = now() - interval '1 second' WHERE org_id = ${orgId}`;
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['apps', 'automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
   const a = await t.login('owner@example.com', 'Ola');
   owner = { token: a.token, id: a.user.id };
   orgId = (await t.identity.listOrgs(owner.id))[0]!.id;
@@ -106,13 +106,16 @@ beforeAll(async () => {
     settings: { token: 'ghp_test', webhookSecret: 'whsec', repos: [{ projectId, repo: 'acme/web' }] },
   });
   expect(gh.status, JSON.stringify(gh.body)).toBe(200);
-  internals().integrations.fetchImpl = (async () => {
+  vi.stubGlobal('fetch', async () => {
     fetches++;
     return new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } });
-  }) as typeof fetch;
+  });
 });
 
-afterAll(() => t?.close());
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await t?.close();
+});
 
 describe('automations turned off in an org (PLQ-641, D86)', () => {
   let onEvent: AutomationDef;

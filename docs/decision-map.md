@@ -198,7 +198,8 @@ a decision, add or move the path here.
 - `apps/server/src/core/`: `identity.ts`, `project-repos.ts`
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `prompt.ts`, `repo-routing.ts`, `runner.ts`, `tools.ts`, `types.ts`, `workspace.ts`, `worktree-cleanup.ts`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `repo-routing.test.ts`
-- `apps/server/src/modules/automations/`: `engine.ts`, `integrations.ts`, `service.ts`
+- `apps/server/src/modules/apps/`: `mapping.ts`
+- `apps/server/src/modules/automations/`: `engine.ts`, `service.ts`
 - `apps/server/src/modules/chat/`: `actions.ts`, `routes.ts`
 - `apps/server/src/modules/knowledge/`: `index.ts`, `routes.ts`
 - `apps/server/src/modules/knowledge/code/`: `code.test.ts`, `git.ts`, `index.ts`
@@ -697,7 +698,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/a2a/`: `chat-bridge.ts`, `index.ts`, `server.ts`, `service.ts`, `tools.ts`
 - `apps/server/src/modules/agents/`: `index.ts`, `prompt.ts`, `runner.ts`, `tools.ts`
 - `apps/server/src/modules/agents/test/`: `modules-off-tools.test.ts`
-- `apps/server/src/modules/automations/`: `engine.ts`, `index.ts`, `modules-off.test.ts`, `polling.ts`, `routes.ts`, `webhooks.ts`
+- `apps/server/src/modules/apps/`: `webhooks.ts`
+- `apps/server/src/modules/automations/`: `engine.ts`, `index.ts`, `modules-off.test.ts`, `polling.ts`, `routes.ts`
 - `apps/server/src/modules/canvas/`: `index.ts`, `routes.ts`, `service.ts`
 - `apps/server/src/modules/chat/`: `actions.ts`, `index.ts`
 - `apps/server/src/modules/dashboard/`: `index.ts`
@@ -756,7 +758,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/team/service/`: `start.ts`, `start.test.ts`
 - `apps/server/src/modules/workflows/`: `stored-json.ts`, `stored-json.test.ts`
 - `apps/server/src/modules/tasks/`: `stored-json.ts`, `stored-json.test.ts`
-- `apps/server/src/modules/automations/`: `service.ts`, `integrations/mapping.ts`
+- `apps/server/src/modules/automations/`: `service.ts`
+- `apps/server/src/modules/apps/`: `mapping.ts`
 
 ## D99: A run started by a workflow, an automation or a task waits in a queue at the device limit
 
@@ -769,3 +772,15 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/run/`: `RunBanners.tsx`, `RunHeader.tsx`, `RunHeaderParts.tsx`, `WaitingForRunner.tsx`
 - `packages/contracts/src/`: `api-responses.ts`, `modules.ts`, `run-runner.ts`, `runner-jobs.ts`
 - `packages/contracts/src/services/`: `runners.ts`
+
+## D100: The apps runtime is its own required module `apps`; automations becomes a service layer
+
+- `apps/server/src/modules/apps/`: `index.ts`, `service.ts`, `types.ts`, `store.ts`, `runtime.ts`, `mapping.ts`, `editor.ts`, `summary.ts`, `crypto.ts`, `webhooks.ts`
+- `apps/server/src/modules/automations/`: `index.ts`, `integrations.ts`, `polling.ts`, `routes.ts`, `service.ts`
+- `apps/server/src/modules/agents/`: `apps.ts`
+- `apps/server/src/modules/workflows/executors/`: `action.ts`
+- `apps/server/src/modules/marketplace/service/`: `apps.ts`
+- `apps/server/src/modules/integrations-github/`: `index.ts`, `service.ts`
+- `apps/server/src/modules/integrations-sentry/`: `index.ts`, `mapping.ts`
+- `packages/contracts/src/services/`: `apps.ts`, `automations.ts`, `ports.ts`, `registry.ts`
+- `tools/eslint-config/`: `index.mjs`

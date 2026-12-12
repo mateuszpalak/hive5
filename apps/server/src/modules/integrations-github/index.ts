@@ -8,7 +8,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.services.provide('github', createGithubService(ctx));
   let unregister: (() => void) | undefined;
   ctx.onReady(() => {
-    unregister = ctx.services.optional('automations')?.registerAppMapping(createGithubMapping(ctx));
+    unregister = ctx.services.optional('apps')?.registerAppMapping(createGithubMapping(ctx));
   });
   ctx.onClose(() => {
     unregister?.();

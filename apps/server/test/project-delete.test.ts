@@ -12,7 +12,7 @@ describe('archive and delete a project', () => {
   let orgId: string;
 
   beforeAll(async () => {
-    t = await createTestApp({ modules: ['tasks', 'knowledge', 'agents', 'chat', 'workflows', 'automations'] });
+    t = await createTestApp({ modules: ['tasks', 'knowledge', 'agents', 'chat', 'workflows', 'apps', 'automations'] });
     const a = await t.login('ola@example.com', 'Ola');
     const b = await t.login('marek@example.com', 'Marek');
     owner = { token: a.token, id: a.user.id };

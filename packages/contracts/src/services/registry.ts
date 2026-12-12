@@ -10,6 +10,7 @@ import type { MarketplaceService } from './marketplace.ts';
 import type { TasksService } from './tasks.ts';
 import type { WorkflowsService } from './workflows.ts';
 import type { AutomationsService } from './automations.ts';
+import type { AppsService } from './apps.ts';
 import type { KnowledgeService } from './knowledge.ts';
 import type { RunOrphansPort, RunnersService } from './runners.ts';
 import type { A2AService } from './a2a.ts';
@@ -27,6 +28,7 @@ export interface HiveServices extends HivePorts {
   tasks: TasksService;
   workflows: WorkflowsService;
   automations: AutomationsService;
+  apps: AppsService;
   knowledge: KnowledgeService;
   runners: RunnersService;
   a2a: A2AService;
