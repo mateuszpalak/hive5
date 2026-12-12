@@ -1,4 +1,4 @@
-import { canInstallMarketplaceItem, canManageInstallation, roleAtLeast, type Id, type Installation, type MarketplaceActor } from '@hive/contracts';
+import { canInstallMarketplaceItem, canManageInstallation, isPermanentItem, roleAtLeast, type Id, type Installation, type MarketplaceActor } from '@hive/contracts';
 import type { Queryable } from '../../../sdk.ts';
 import { conflict, forbidden, notFound, sm } from '../../../sdk.ts';
 import type { CatalogIndex } from '../catalog.ts';
@@ -177,6 +177,7 @@ export function createUninstaller(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bu
         const rows = await installedRows(orgId, tx);
         const target = rows.find((r) => r.kind === kind && r.slug === slug);
         if (!target) throw notFound(sm('catalogItemNotInstalled', { itemKind: kind, slug }));
+        if (isPermanentItem(target)) throw conflict(sm('permanentItemStays'));
         if (actor && !canManageInstallation(actor, target)) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));
         const dependents = dependentsOf(index, rows, target);
         if (dependents.length && force && actor && !roleAtLeast(actor.role, 'admin')) throw forbidden(sm('onlyAdminForceUninstall'));

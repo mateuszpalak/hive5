@@ -3270,3 +3270,38 @@ follows in code and product), **links**.
 - **Consequences:** a new settings panel without a group or scope fails the typecheck. Docs that
   said "Settings → Agents → Chain brake" now say "Settings → Safety → Autonomy and brake".
 - **Links:** PLQ-682, D59, D69, D94.
+
+<a id="d106"></a>
+## D106 (2026-12-12) Every organization has a built-in Guide agent that cannot be removed
+
+- **Context:** PLQ-684. The owner, 2026-12-12: "at the start there should be one agent right away, a
+  main helper that helps me set up the app, answers questions and oversees the whole app". The
+  proposal on PLQ-684 recommended a catalog agent installed by default, read only, with a product
+  skill, removable like any agent. The owner accepted the recommendation with one change: "I don't
+  want the helper to be removable".
+- **Decision:**
+  - The **Guide** is the built-in catalog agent `hive5-guide` (`catalog/agents/hive5-guide`), with
+    the skill `hive5-product-guide` (how Hive5 works, where things are). Permissions `read_only`,
+    model haiku, provider claude.
+  - The marketplace module installs it in every organization that does not have it: at server start
+    (existing organizations too) and when a person joins an organization. The installer, and so the
+    agent's owner, is the organization owner (else the oldest admin, else the oldest member).
+  - It **cannot be removed**: the agent and its skill cannot be uninstalled or turned off in the
+    Marketplace (`PERMANENT_ITEMS`, `isPermanentItem`), and the agent cannot be deleted or turned off
+    (`isGuideAgent`; 409). It can be edited and updated like any agent; a new catalog version comes as
+    "Update available".
+  - It obeys every rule an agent has: the caller pays (D9) and the run goes to the payer's device
+    (D60); it never approves anything (D5, D7, D17); it answers in a channel only when @mentioned
+    (D79); a DM with it is private (D11); its memory and lessons follow D10 and D16. It counts toward
+    limits and "Agents at once" like any run.
+  - The onboarding "First agents" step and the Dashboard's "First steps" do not count the Guide as
+    an agent the team added (refines D76).
+  - Later steps, each its own pull request: read-only tools that show the caller the state of the
+    setup (devices, AI account, installations, what waits for them) in the caller's permissions
+    (D66); a setup card in the Guide's DM that works without a model until the person has a device
+    and an AI account; the Guide pinned for every person, "Ask the Guide" in onboarding Done, "First
+    steps" and the command palette; a periodic health check as an opt-in automation, off by default.
+    Actions with a confirmation card (D17) need a separate owner decision.
+- **Consequences:** an organization always has at least one agent. Removing the Guide answers 409
+  with "built into Hive5". Uninstalling the skill it uses is refused too.
+- **Links:** PLQ-684, D5, D9, D10, D11, D16, D60, D74, D76, D79.

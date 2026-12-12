@@ -1,7 +1,7 @@
 import type { MarketplaceActor } from '@hive/contracts';
 import { useSession } from '@/shell';
 
-export { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem } from '@hive/contracts';
+export { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem, isPermanentItem } from '@hive/contracts';
 
 export function useMarketplaceActor(): MarketplaceActor {
   const { user, hasRole } = useSession();

@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { canConfigureInstallation, canManageInstallation, CREDENTIAL_SETTINGS_KINDS, roleAtLeast, type Json, type MarketplaceActor } from '@hive/contracts';
+import { canConfigureInstallation, canManageInstallation, CREDENTIAL_SETTINGS_KINDS, isPermanentItem, roleAtLeast, type Json, type MarketplaceActor } from '@hive/contracts';
 import { semverSchema, slugSchema } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
 import { CATALOG_KINDS, ORG_ITEM_KINDS, type CatalogKind } from './kinds.ts';
 import type { OrgItems } from './org-items.ts';
 import type { TemplateChannels } from './template-channels.ts';
@@ -12,6 +12,24 @@ import type { InstallationView } from './types.ts';
 const kindSchema = z.enum(CATALOG_KINDS);
 const itemParams = z.object({ kind: kindSchema, slug: slugSchema });
 const orgKindSchema = z.enum(ORG_ITEM_KINDS);
+
+function installationGuards(service: MarketplaceServiceImpl) {
+  async function installerOf(orgId: string, kind: CatalogKind, slug: string): Promise<{ kind: CatalogKind; slug: string; installedBy: string | null }> {
+    const found = await service.installer({ orgId, kind, slug });
+    if (!found) throw notFound(sm('itemNotInstalled', { slug }));
+    return { kind, slug, installedBy: found.installedBy };
+  }
+  async function assertCanManage(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
+    if (isPermanentItem({ kind, slug })) throw conflict(sm('permanentItemStays'));
+    if (!canManageInstallation(who, await installerOf(orgId, kind, slug))) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));
+  }
+  async function assertCanConfigure(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
+    const installation = await installerOf(orgId, kind, slug);
+    if (canConfigureInstallation(who, installation)) return;
+    throw forbidden(CREDENTIAL_SETTINGS_KINDS.includes(kind) ? sm('onlyAdminAppSettings') : sm('onlyInstallerOrAdminSettings'));
+  }
+  return { assertCanManage, assertCanConfigure };
+}
 
 export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceImpl, orgItems: OrgItems, templates: TemplateChannels): void {
   const { app, auth } = ctx;
@@ -23,19 +41,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     return { id: user.id, name: user.name, role: org.role };
   };
 
-  async function installerOf(orgId: string, kind: CatalogKind, slug: string): Promise<{ kind: CatalogKind; slug: string; installedBy: string | null }> {
-    const found = await service.installer({ orgId, kind, slug });
-    if (!found) throw notFound(sm('itemNotInstalled', { slug }));
-    return { kind, slug, installedBy: found.installedBy };
-  }
-  async function assertCanManage(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
-    if (!canManageInstallation(who, await installerOf(orgId, kind, slug))) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));
-  }
-  async function assertCanConfigure(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
-    const installation = await installerOf(orgId, kind, slug);
-    if (canConfigureInstallation(who, installation)) return;
-    throw forbidden(CREDENTIAL_SETTINGS_KINDS.includes(kind) ? sm('onlyAdminAppSettings') : sm('onlyInstallerOrAdminSettings'));
-  }
+  const { assertCanManage, assertCanConfigure } = installationGuards(service);
 
   app.get('/items', member, async (req) => {
     const q = z.object({ kind: kindSchema.optional(), q: z.string().max(200).optional() }).parse(req.query);
