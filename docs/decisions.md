@@ -3206,3 +3206,36 @@ follows in code and product), **links**.
   `maxConcurrentRuns` (last reported, kept in the server's memory only) and `maxRunsSettable`.
   The local "This computer" setting keeps using `runner.configure`.
 - **Links:** PLQ-679, D48, D60, D81, D99.
+
+<a id="d104"></a>
+## D104 (2026-12-12) A workflow that reads the task needs one; "Run workflow" never creates a task by itself
+
+- **Context:** PLQ-680. On the demo an automation with a Linear `issue.created` trigger had only a
+  "Run workflow" action with "Feature delivery". The workflow's steps use `{{task.title}}` and
+  `{{task.description}}`, so with no task the PRD agent got empty input, answered "No PRD: this
+  run has no task" and the run stopped at the requirements gate. The editor accepted the setup
+  without a word. The catalog templates avoid it with "Create task" first and "Run workflow" for
+  that task. The owner chose to make the gap visible and refuse the start, not to create a task
+  implicitly.
+- **Decision:**
+  - A workflow definition **needs a task** when the templated text of any step references `task`
+    (`{{task.title}}`, `{{ task['x'] }}`, ...). One helper computes it from the graph
+    (`workflowNeedsTask` in `@hive/contracts`); the definition API, `WorkflowsService.listDefinitions`
+    and the automation editor options expose it as `needsTask`.
+  - Starting such a workflow without a task fails at once with a clear error, before any step
+    runs, for every starter (automation, schedule, event, API, app). From an automation the
+    message says `This workflow needs a task. Add "Create task" before "Run workflow" in the
+    automation.`, otherwise `This workflow needs a task. Start it from a task.` The automation run
+    records the failure on the "Run workflow" action.
+  - "Run workflow" never creates a task by itself.
+  - The automation editor warns on a "Run workflow" action whose workflow needs a task when no
+    task reaches it (no task id, no earlier "Create task", and the trigger is not a task event).
+    The warning has an `Add "Create task"` button, which inserts a "Create task" action before it and links
+    it with `taskId: {{actions.<id>.task.id}}`. For Linear, GitHub and Sentry triggers the new
+    action gets title, description and dedupe key from the trigger payload; its project is the
+    automation's project, otherwise the person picks one and the warning stays until then. The
+    warning does not block saving.
+- **Consequences:** a start that used to run agents on empty input now fails with a 400. Starts
+  from a task (task page, task events, `create_task` with `startWorkflowId`) always pass a task and
+  are unchanged.
+- **Links:** PLQ-680.

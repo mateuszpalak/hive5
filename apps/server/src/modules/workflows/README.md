@@ -67,6 +67,9 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
 
 ## Engine semantics
 
+- **Needs a task (D104):** a definition whose step templates reference `task` has `needsTask: true`
+  (`workflowNeedsTask` in contracts). `engine/start.ts` refuses to start it without a task (400) for every
+  starter, before any step runs.
 - Every node gets a `pending` step at start; one `workflow_steps` row per attempt; edge states in
   `workflow_runs.state.edges`. All transitions run under a per-run lock + `SELECT … FOR UPDATE`.
 - Run status: `running` (something running), `blocked` (only gates/human tasks waiting), terminal
