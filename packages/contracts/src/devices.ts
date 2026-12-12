@@ -22,6 +22,8 @@ export interface Device {
   sandbox?: DeviceSandboxSettings;
   sandboxStatus?: DeviceSandboxStatus | null;
   providerLogin?: boolean | null;
+  maxConcurrentRuns?: number | null;
+  maxRunsSettable?: boolean | null;
 }
 
 export const registerDeviceBodySchema = z.object({
@@ -43,6 +45,9 @@ export const updateDeviceBodySchema = z.object({
   herdr: deviceHerdrSettingsSchema.optional(),
   sandbox: deviceSandboxSettingsSchema.optional(),
 });
+
+export const DEVICE_MAX_RUNS = { min: 1, max: 64 } as const;
+export const setDeviceMaxRunsBodySchema = z.object({ maxConcurrentRuns: z.number().int().min(DEVICE_MAX_RUNS.min).max(DEVICE_MAX_RUNS.max) });
 
 export interface RegisterDeviceResponse {
   device: Device;

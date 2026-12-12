@@ -806,3 +806,13 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `run.messages.ts`
 - `apps/web/src/modules/agents/run/`: `no-repository-note.test.tsx`
 - `packages/contracts/src/`: `repo-routing.test.ts`
+
+## D103: The owner sets "Agents at once" of a remote device from Settings → Devices (extends D81)
+
+- `crates/hive5-core/src/runner/`: `mod.rs`, `client/server.rs`, `client/session.rs`
+- `crates/hive5-core/src/`: `protocol.rs`, `openrpc/runner.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `apps/server/src/modules/runners/`: `hub.ts`, `runtime.ts`, `routes/devices.ts`, `README.md`
+- `apps/server/src/modules/runners/test/`: `runners-max-runs.test.ts`
+- `apps/web/src/modules/runners/`: `MaxRuns.tsx`, `ThisDevice.tsx`, `DevicesPanel.tsx`, `api.ts`, `messages.ts`, `max-runs.test.tsx`
+- `packages/contracts/src/`: `devices.ts`, `runner-protocol.ts`, `core-contract.ts`, `schemas/runner-devices.ts`, `server-messages.en.ts`, `server-messages.pl.ts`

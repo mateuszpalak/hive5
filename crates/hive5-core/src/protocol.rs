@@ -33,6 +33,7 @@ pub const CAPABILITIES: &[&str] = &[
     "private-retention",
     "runner-allowed-tools",
     "repo-clone",
+    "runner-max-runs",
 ];
 
 pub const SERVER_CONTRACT_REVISION: u32 = 1;

@@ -42,7 +42,8 @@
             "resume-window",
             "private-retention",
             "runner-allowed-tools",
-            "repo-clone"
+            "repo-clone",
+            "runner-max-runs"
           ]
         }
       }

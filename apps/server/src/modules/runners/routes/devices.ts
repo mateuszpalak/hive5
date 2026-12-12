@@ -5,6 +5,7 @@ import {
   preferredDeviceBodySchema,
   registerDeviceBodySchema,
   roleAtLeast,
+  setDeviceMaxRunsBodySchema,
   shareDeviceBodySchema,
   updateDeviceBodySchema,
   type Device,
@@ -13,7 +14,7 @@ import {
   type PreferredDeviceResponse,
   type RegisterDeviceResponse,
 } from '@hive/contracts';
-import { badRequest, forbidden, randomToken, sm } from '../../../sdk.ts';
+import { badRequest, conflict, forbidden, randomToken, sm } from '../../../sdk.ts';
 import type { RunnersRuntime } from '../runtime.ts';
 
 export const idParams = z.object({ id: z.string().uuid() });
@@ -47,6 +48,24 @@ export function registerDeviceRoutes(rt: RunnersRuntime): void {
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('deviceSettingsChangedOwner'));
     return { device: await updateDevice(rt, org.id, user.id, id, updateDeviceBodySchema.parse(req.body)) };
+  });
+
+  ctx.app.put('/devices/:id/max-runs', member, async (req) => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const { id } = idParams.parse(req.params);
+    const d = await loadDevice(org.id, id);
+    if (d.ownerId !== user.id) throw forbidden(sm('deviceSettingsChangedOwner'));
+    const { maxConcurrentRuns } = setDeviceMaxRunsBodySchema.parse(req.body);
+    if (!hub.isOnline(id)) throw conflict(sm('deviceOfflineStartHive5App'));
+    if (!hub.supportsFeature(id, 'max_runs_config')) throw conflict(sm('deviceCoreOutdatedMaxRuns'));
+    const applied = await hub.setMaxRuns(id, maxConcurrentRuns).catch((err: unknown) => {
+      ctx.log.warn({ err, deviceId: id }, 'the device did not apply the runs at once limit');
+      throw conflict(sm('deviceMaxRunsNotConfirmed'));
+    });
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.max_runs', target: id, data: { maxConcurrentRuns: applied } });
+    await announce(id);
+    return { device: view((await repo.get(id))!) };
   });
 
   ctx.app.post('/devices/:id/shares', member, async (req) => {

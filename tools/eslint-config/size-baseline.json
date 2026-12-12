@@ -116,7 +116,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 914
+    "lines": 898
   },
   "apps/server/src/modules/workflows/dashboard.ts": {
     "functions": {
@@ -270,10 +270,10 @@
     "lines": 603
   },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 882
+    "lines": 881
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 909
+    "lines": 908
   },
   "packages/contracts/src/shell-analysis.ts": {
     "lines": 909,

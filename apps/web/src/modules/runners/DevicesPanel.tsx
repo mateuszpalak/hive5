@@ -11,6 +11,7 @@ import { DeviceSandboxSummary } from './SandboxSettings';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { DeviceLoginRow, useDeviceProviderLogins } from './ProviderLogin';
 import { ThisDeviceCard } from './ThisDevice';
+import { DeviceMaxRuns } from './MaxRuns';
 import { HostClaimCard } from './HostRunner';
 import { runnersMessages } from './messages';
 
@@ -98,6 +99,7 @@ export function DevicesPanel() {
                       {[d.os || null, d.runnerVersion ? t('devices.runner', { version: d.runnerVersion }) : null, t('devices.lastOnline', { when: ago(d.lastSeenAt) })].filter(Boolean).join(' · ')}
                     </p>
                     <DeviceSandboxSummary device={d} mine={mine} />
+                    {!here && <DeviceMaxRuns device={d} mine={mine} />}
                     {mine && !here && <DeviceLoginRow device={d} login={providerLogins.data?.find((l) => l.deviceId === d.id)} />}
                     {mine && <ModuleSlot name="devices.device.tools" props={{ device: d, here }} />}
                   </div>
