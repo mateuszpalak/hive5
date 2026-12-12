@@ -60,6 +60,7 @@ export type {
   LocalDeviceInfo,
   LocalHerdrProbe,
   LocalHerdrStatus,
+  RepoCloneSignal,
   RunnerConfigureInput,
   TerminalOutput,
 } from './core';

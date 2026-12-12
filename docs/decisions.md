@@ -3065,3 +3065,37 @@ follows in code and product), **links**.
   `RunnerSink.busy`, `AgentRunDetails.runnerWaitReason` and `queuePosition` in `@hive/contracts`;
   `agents/run/queue.ts`. D81 left queueing open; this decides it.
 - **Links:** PLQ-676, D9, D60, D81.
+
+<a id="d101"></a>
+## D101 (2026-12-12) "Clone to this device": the desktop clones a project repository with the person's own git login
+
+- **Context:** PLQ-669. On the demo (2026-12-11) the owner did not know where the code of a project
+  should come from on a device: a device runs an agent in a project only after someone clones the
+  repository by hand and maps the path in Device → Projects, and the Knowledge → Code index lives
+  only on the server. The proposal on the issue had three options: A, a local clone on the desktop
+  with the person's git credentials; B, A plus a clone command over `/ws/runner` for headless
+  runners; C, a clone with the org GitHub token. The owner chose A now, B as a separate issue
+  later, C not.
+- **Decision:**
+  - Device → Projects in the desktop app shows "Clone to this device" next to a project
+    repository without a local path. Only a click starts a clone; nothing clones on its own.
+  - `hive5-core` clones (local RPC `repo.clone {repoId, url, branch?, dir}` with progress
+    notifications and `repo.clone.cancel`, capability `repo-clone`; the button is hidden for a
+    daemon without it). The webview reaches it only through the Tauri commands `core_repo_clone` /
+    `core_repo_clone_cancel` (no generic shell or file system channel).
+  - It uses the person's local git credentials only (credential helper, `gh auth login`, SSH key).
+    The org GitHub token never goes to the device (HIVE5-CORE §10.5, D48); without access the UI
+    says to configure git on the device (`gh auth login` or an SSH key).
+  - Default folder `~/Hive5/<project-slug>/<repo-slug>`; the root is `cloneRoot` in `runner.json`,
+    and the person can pick another folder per clone. `git clone --filter=blob:none` (history is
+    fetched on demand).
+  - Safety: only `sourceKind` `github` / `url` with https or ssh addresses without credentials,
+    `GIT_ALLOW_PROTOCOL=https:ssh`, `GIT_TERMINAL_PROMPT=0`, hooks and fsmonitor off, no
+    submodules; the clone goes to `<dir>.partial` and is renamed after success; the target must
+    be absent or empty; then the origin is checked and the desktop saves the path like a chosen
+    folder (`check_repo_path`, `runner.configure {repos}`). Errors map to i18n messages (en, pl);
+    no URL or credentials in logs.
+- **Consequences:** protocol change in `docs/HIVE5-CORE.md` §19, `protocol.ts` and the OpenRPC
+  schema; additive, `contractRevision` stays 1. Headless runners keep mapping by hand
+  (`hive5-core runner --repo`) until option B.
+- **Links:** PLQ-669, D36, D48, D60.

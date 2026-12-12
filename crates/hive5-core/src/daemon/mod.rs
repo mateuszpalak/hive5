@@ -59,6 +59,7 @@ pub struct Daemon {
     pub herdr_live: Arc<crate::herdr_live::LiveHub>,
     pub orca: crate::workspace::ImportHub,
     pub rex: crate::workspace::ImportHub,
+    pub clones: crate::repo_clone::CloneHub,
 }
 
 impl Daemon {
@@ -111,6 +112,7 @@ impl Daemon {
             herdr_live: Arc::default(),
             orca: crate::workspace::ImportHub::new(crate::workspace::orca::ID),
             rex: crate::workspace::ImportHub::new(crate::workspace::rex::ID),
+            clones: crate::repo_clone::CloneHub::default(),
             self_exe: opts.self_exe,
             paths,
             cfg,
@@ -648,6 +650,7 @@ impl Daemon {
             return;
         }
         self.emit_server("server.stopping", json!({"reason": reason}));
+        self.clones.cancel_all();
         if drain {
             let deadline = tokio::time::Instant::now() + timeout;
             loop {

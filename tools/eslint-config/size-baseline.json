@@ -238,9 +238,6 @@
       "HostRunnerInstall": 214
     }
   },
-  "apps/web/src/modules/runners/ThisDevice.tsx": {
-    "lines": 642
-  },
   "apps/web/src/modules/tasks/boards.tsx": {
     "functions": {
       "BoardsDialog": 239

@@ -25,6 +25,7 @@ pub mod process;
 pub mod protocol;
 pub mod provider_login;
 pub mod provider_status;
+pub mod repo_clone;
 pub mod review_git;
 pub mod rpc;
 pub mod runner;

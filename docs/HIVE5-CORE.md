@@ -177,7 +177,8 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   Anything else first → `-32003 {reason: hello_required}`. Unsupported protocol →
   `-32003 {reason: protocol_mismatch}` with `data.supported: [1]`.
 - **Notifications** (daemon → client, no `id`): `event`, `events.overflow`, `terminal.output`,
-  `session.detached` (shapes in `protocol.ts` `CoreNotificationMap`). Clients never send
+  `session.detached`, `repo.clone.progress`, `repo.clone.done` (shapes in `protocol.ts`
+  `CoreNotificationMap`; the last two go only to the connection that started the clone, §19). Clients never send
   notifications (they are ignored).
 - **Errors**: standard JSON-RPC codes plus the application range; `error.data.reason` is a stable
   machine string, `error.message` is human readable (it can reach the UI). Reasons are a
@@ -221,7 +222,7 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
   `review-git`, `judge`, `provider-login`, `resume-window`, `private-retention`,
-  `runner-allowed-tools`);
+  `runner-allowed-tools`, `repo-clone`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -336,6 +337,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `claude.sessions {limit?}` / `claude.read {sessionId}` | Claude Code CLI conversations on this device, read-only (§18) |
 | `judge.run {provider?, model?, system, prompt, timeoutMs?}` | one short, tool-less model turn on this device's own Claude login, no session (§10.7, capability `judge`); returns `{text, model, truncated, durationMs}` |
 | `review.git {cwd, op, …}` | a git operation of a result review in a repository inside the workspace roots (§10.8, capability `review-git`) |
+| `repo.clone {repoId, url, branch?, dir}` → `{cloneId, dir}` / `repo.clone.cancel {cloneId}` → `{cancelled}` | clone a project repository onto this device with the person's own git credentials; progress as `repo.clone.progress`, the end as one `repo.clone.done` (§19, capability `repo-clone`, D101) |
 
 Method calls are cheap and idempotent where possible (`ack`, `detach`, `kill` of an exited
 session return the current state).
@@ -1294,7 +1296,8 @@ and the core runner then uses only v1 messages (no seq/ack, no resume, approvals
 ### 10.1 Configuration
 
 `<state>/runner.json`: `{ server, deviceId, name, projects: { <projectId>: "/abs/repo/path" },
-repos: { <repoId>: "/abs/repo/path" }, maxConcurrentRuns (default 2), enabled }`; the device token lives in `runner.token` (0600);
+repos: { <repoId>: "/abs/repo/path" }, maxConcurrentRuns (default 2), cloneRoot (absolute folder
+for `repo.clone`, default `~/Hive5`, §19), enabled }`; the device token lives in `runner.token` (0600);
 desktop: written through `runner.configure` (the Tauri side may additionally keep it in the OS
 keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 `disabled|connecting|online|offline|unauthorized|revoked`, lastError, activeRuns, projects, repos,
@@ -2379,3 +2382,53 @@ history out (it is already in the resumed session).
 `claude --resume` in the terminal does not show Hive5's turns and vice versa, as with two
 resumes of one session). Devices without the runner connection (desktop app not paired) cannot
 import. Windows paths are read like any other but are not tested.
+
+## 19. Clone a project repository onto the device (PLQ-669, D101)
+
+A device runs agents in a project repository only after it has a local path for it (§10.1). The
+desktop app can make that working copy itself: Device → Projects shows "Clone to this device" next to
+a repository without a path. Nothing clones on its own: the person clicks.
+
+**Credentials.** The clone uses the person's own git setup on the device (credential helper,
+`gh auth login`, ssh-agent / SSH key). The org GitHub token never goes to the device (§10.5, D48);
+the same local credentials are needed later anyway for the agent's `fetch` / `push` and for
+reviews (§10.8). Hive5 stores nothing.
+
+**RPC** (local socket, capability `repo-clone`; the desktop hides the button for a daemon without
+it). `repo.clone {repoId, url, branch?, dir}` checks the input and returns `{cloneId, dir}` at
+once; the clone runs in the background:
+
+- `url`: `https://host/path` (no credentials in it), `ssh://…` or `user@host:path`. Anything else
+  (`file://`, `ext::`, a local path, an option) is `-32602`. The desktop sends only repositories
+  with `sourceKind` `github` (`https://github.com/<owner>/<name>.git`) or `url`.
+- `dir`: absolute, or relative to `runner.json` `cloneRoot` (default `~/Hive5`); the desktop sends
+  `<project-slug>/<repo-slug>`, or `<chosen folder>/<repo-slug>` when the person picks a folder.
+  No `..`, not inside the state directory. One clone per repository and per folder, at most 4 at
+  once (`-32004 queue_full`).
+- `git clone --progress --filter=blob:none --no-recurse-submodules [--branch <branch>] -- <url>
+  <dir>.partial` (history is fetched on demand) with `GIT_ALLOW_PROTOCOL=https:ssh`,
+  `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, `-c core.hooksPath=/dev/null
+  -c core.fsmonitor=false -c submodule.recurse=false`, a low-speed abort (120 s under 1 KB/s) and a
+  30-minute limit, in its own process group (cancel kills the group).
+- The target must be absent or an empty folder; a leftover `<dir>.partial` is refused. Only after
+  git succeeded is `<dir>.partial` renamed to `<dir>`, and `origin` must be the requested `url`.
+  Any failure, cancel or timeout removes `<dir>.partial`.
+- `repo.clone.progress {cloneId, repoId, phase, percent}` (`starting`, `counting`, `compressing`,
+  `receiving`, `resolving`, `checkout`; at most every 250 ms per phase) and one
+  `repo.clone.done {cloneId, repoId, ok, path? | code?, message?}` go to the connection that
+  started it. `code`: `no_access` (private repository or missing credentials), `branch_not_found`,
+  `target_not_empty`, `disk_full`, `git_missing`, `network`, `timeout`, `cancelled`,
+  `origin_mismatch`, `failed`. `message` is git's last error line with credentials stripped from
+  any URL; the daemon log names the clone and repository id, never the URL.
+- `repo.clone.cancel {cloneId}` → `{cancelled}`; `server.stop` cancels running clones.
+
+**Mapping.** `repo.clone` does not change `runner.json`. The desktop checks the new folder
+(`check_repo_path`) and saves it with `runner.configure {repos: {<repoId>: path}}` like a folder
+the person picked (§10.1). The Tauri commands `core_repo_clone` / `core_repo_clone_cancel` take
+only these fields (no generic shell or file system channel) and forward the two notifications to
+the webview as `core://repo-clone`.
+
+**Not covered.** Headless runners (VPS) get no clone command from the server (a later step); clone
+there by hand as the runner user and map it with `hive5-core runner --repo <repoId>=<path>`. If
+the app closes during a clone, the clone still finishes but the mapping is not saved: choose the
+folder in Device → Projects.

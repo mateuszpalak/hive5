@@ -158,6 +158,9 @@ fn forward_notification(app: &AppHandle, msg: &Value) {
         Some("session.detached") => {
             let _ = app.emit("core://detached", params);
         }
+        Some(kind @ ("repo.clone.progress" | "repo.clone.done")) => {
+            let _ = app.emit("core://repo-clone", json!({"kind": kind.trim_start_matches("repo.clone."), "data": params}));
+        }
         _ => {}
     }
 }

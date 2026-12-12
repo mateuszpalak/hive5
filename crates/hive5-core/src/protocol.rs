@@ -32,6 +32,7 @@ pub const CAPABILITIES: &[&str] = &[
     "resume-window",
     "private-retention",
     "runner-allowed-tools",
+    "repo-clone",
 ];
 
 pub const SERVER_CONTRACT_REVISION: u32 = 1;
@@ -300,6 +301,10 @@ pub enum Notification {
     TerminalOutput(TerminalOutputNotification),
     #[serde(rename = "session.detached")]
     SessionDetached(SessionDetachedNotification),
+    #[serde(rename = "repo.clone.progress")]
+    RepoCloneProgress(crate::repo_clone::RepoCloneProgressNotification),
+    #[serde(rename = "repo.clone.done")]
+    RepoCloneDone(crate::repo_clone::RepoCloneDoneNotification),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -550,6 +555,8 @@ fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     put("claude.read", g.subschema_for::<ClaudeReadResult>().to_value());
     put("judge.run", g.subschema_for::<crate::judge::JudgeResult>().to_value());
     put("review.git", g.subschema_for::<crate::review_git::ReviewGitResult>().to_value());
+    put("repo.clone", g.subschema_for::<crate::repo_clone::RepoCloneResult>().to_value());
+    put("repo.clone.cancel", g.subschema_for::<crate::repo_clone::RepoCloneCancelResult>().to_value());
     m
 }
 
@@ -559,6 +566,8 @@ fn notifications(g: &mut SchemaGenerator) -> Map<String, Value> {
     m.insert("events.overflow".into(), g.subschema_for::<EventsOverflowNotification>().to_value());
     m.insert("terminal.output".into(), g.subschema_for::<TerminalOutputNotification>().to_value());
     m.insert("session.detached".into(), g.subschema_for::<SessionDetachedNotification>().to_value());
+    m.insert("repo.clone.progress".into(), g.subschema_for::<crate::repo_clone::RepoCloneProgressNotification>().to_value());
+    m.insert("repo.clone.done".into(), g.subschema_for::<crate::repo_clone::RepoCloneDoneNotification>().to_value());
     m
 }
 
@@ -598,6 +607,7 @@ fn requests() -> Value {
     m.insert("events.subscribe".into(), g.subschema_for::<EventFilter>().to_value());
     m.insert("runner.configure".into(), g.subschema_for::<crate::runner::ConfigureParams>().to_value());
     m.insert("judge.run".into(), g.subschema_for::<crate::judge::JudgeParams>().to_value());
+    m.insert("repo.clone".into(), g.subschema_for::<crate::repo_clone::RepoCloneParams>().to_value());
     let defs = g.take_definitions(true);
     json!({"methods": m, "$defs": defs})
 }
@@ -679,6 +689,8 @@ pub fn conform_result(method: &str, result: &Value) -> Result<(), String> {
         "herdr.sessions" => round_trip::<ImportSnapshot>(method, result),
         "herdr.read" => round_trip::<TextResult>(method, result),
         "herdr.attach" => round_trip::<crate::herdr_live::LiveAttach>(method, result),
+        "repo.clone" => round_trip::<crate::repo_clone::RepoCloneResult>(method, result),
+        "repo.clone.cancel" => round_trip::<crate::repo_clone::RepoCloneCancelResult>(method, result),
         other => Err(format!("no result schema for {other}")),
     }
 }
@@ -959,7 +971,37 @@ pub fn sample_frames() -> Vec<Value> {
     out.push(json!({"name": "notification terminal.output", "frame": notification("terminal.output", to(&TerminalOutputNotification { attachment_id: "a_1".into(), session_id: "s_term".into(), output_seq: 4, data_base64: "aGl2ZS00Mg0K".into() }))}));
     out.push(json!({"name": "notification session.detached", "frame": notification("session.detached", to(&SessionDetachedNotification { attachment_id: "a_1".into(), session_id: "s_term".into(), reason: DetachReason::TakenOver }))}));
     out.push(json!({"name": "notification session.detached (herdr)", "frame": notification("session.detached", to(&SessionDetachedNotification { attachment_id: "ha_1".into(), session_id: "herdr:hc:t7".into(), reason: DetachReason::Lost }))}));
-    out
+    out.into_iter().chain(repo_clone_samples()).collect()
+}
+
+fn repo_clone_samples() -> Vec<Value> {
+    use crate::repo_clone::{CloneErrorCode, ClonePhase, RepoCloneCancelResult, RepoCloneDoneNotification, RepoCloneProgressNotification, RepoCloneResult};
+    let (clone_id, repo_id) = ("clone_1".to_string(), "r_1".to_string());
+    let started = RepoCloneResult { clone_id: clone_id.clone(), dir: "/home/ala/Hive5/shop/api".into() };
+    let progress = RepoCloneProgressNotification { clone_id: clone_id.clone(), repo_id: repo_id.clone(), phase: ClonePhase::Receiving, percent: Some(42) };
+    let done = RepoCloneDoneNotification {
+        clone_id: clone_id.clone(),
+        repo_id: repo_id.clone(),
+        ok: true,
+        path: Some(started.dir.clone()),
+        code: None,
+        message: None,
+    };
+    let failed = RepoCloneDoneNotification {
+        clone_id,
+        repo_id,
+        ok: false,
+        path: None,
+        code: Some(CloneErrorCode::NoAccess),
+        message: Some("fatal: could not read Username for 'https://github.com': terminal prompts disabled".into()),
+    };
+    vec![
+        json!({"name": "result repo.clone", "method": "repo.clone", "frame": result_frame(200, to(&started))}),
+        json!({"name": "result repo.clone.cancel", "method": "repo.clone.cancel", "frame": result_frame(201, to(&RepoCloneCancelResult { cancelled: true }))}),
+        json!({"name": "notification repo.clone.progress", "frame": notification("repo.clone.progress", to(&progress))}),
+        json!({"name": "notification repo.clone.done", "frame": notification("repo.clone.done", to(&done))}),
+        json!({"name": "notification repo.clone.done (failed)", "frame": notification("repo.clone.done", to(&failed))}),
+    ]
 }
 
 fn to<T: Serialize>(v: &T) -> Value {
