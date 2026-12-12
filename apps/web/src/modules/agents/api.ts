@@ -24,7 +24,7 @@ import {
 } from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApprovalLessonScope, AutonomyLevel, Device, Id, LongFlowSettings, ProviderLimits } from '@hive/contracts';
-import { api, useSession } from '@/shell';
+import { api, catalogKeys, useSession } from '@/shell';
 import type { AgentDetails, AgentFormValues, AgentRunWorkSummary } from './types';
 
 export type { ServerLoginsCount } from '@hive/contracts';
@@ -213,14 +213,22 @@ export function useSetAgentDisabled() {
   });
 }
 
-export function useSaveAgent(agentId?: Id) {
+export interface AgentTemplateSource {
+  slug: string;
+  copy: boolean;
+}
+
+export function useSaveAgent(agentId?: Id, template?: AgentTemplateSource) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (values: AgentFormValues) =>
-      agentId ? (await api.patch(`/api/agents/${agentId}`, toAgentBody(values), agentResponseSchema)).agent : (await api.post('/api/agents', toAgentBody(values), agentResponseSchema)).agent,
+      agentId
+        ? (await api.patch(`/api/agents/${agentId}`, toAgentBody(values), agentResponseSchema)).agent
+        : (await api.post('/api/agents', { ...toAgentBody(values), ...(template ? { template: template.slug, ...(template.copy ? { copy: true } : {}) } : {}) }, agentResponseSchema)).agent,
     onSuccess: (agent) => {
       void qc.invalidateQueries({ queryKey: agentKeys.list(agent.orgId) });
       void qc.invalidateQueries({ queryKey: agentKeys.detail(agent.id) });
+      if (!agentId && template) void qc.invalidateQueries({ queryKey: catalogKeys.all(agent.orgId) });
     },
   });
 }
