@@ -29,6 +29,7 @@ pub struct RunnerConfig {
     pub projects: BTreeMap<String, String>,
     pub repos: BTreeMap<String, String>,
     pub max_concurrent_runs: Option<u32>,
+    pub clone_root: Option<String>,
     pub enabled: bool,
     pub herdr: crate::herdr::HerdrSettings,
     pub orca: crate::workspace::IntegrationSettings,

@@ -1,4 +1,5 @@
 mod claude;
+mod clone;
 mod conn;
 mod manager;
 mod method;
@@ -9,6 +10,7 @@ mod settings;
 mod tests;
 
 pub use claude::*;
+pub use clone::*;
 pub use conn::*;
 pub use manager::*;
 pub use method::*;

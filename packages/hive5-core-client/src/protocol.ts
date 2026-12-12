@@ -5,6 +5,8 @@ import type {
   ClaudeCliTranscript,
   CoreCgroupKind,
   CoreDaemonInfo,
+  CoreRepoCloneDone,
+  CoreRepoCloneProgress,
   CoreRunnerInfo,
   CoreSessionKind,
   CoreSessionLifecycle,
@@ -331,6 +333,15 @@ export interface CoreNotificationMap {
   'events.overflow': { subscriptionId: string; lastSeq: number };
   'terminal.output': { attachmentId: string; sessionId: CoreSessionId; outputSeq: number; dataBase64: string };
   'session.detached': { attachmentId: string; sessionId: CoreSessionId; reason: CoreDetachReason };
+  'repo.clone.progress': CoreRepoCloneProgress;
+  'repo.clone.done': CoreRepoCloneDone;
+}
+
+export interface CoreRepoCloneParams {
+  repoId: string;
+  url: string;
+  branch?: string;
+  dir: string;
 }
 
 export type CoreDetachReason = 'exited' | 'taken_over' | 'removed' | 'shutdown' | 'slow' | 'lost';
@@ -457,6 +468,9 @@ export interface CoreMethods {
   'judge.run': { params: CoreJudgeParams; result: CoreJudgeResult };
 
   'review.git': { params: DeviceReviewRequest; result: CoreReviewGitResult };
+
+  'repo.clone': { params: CoreRepoCloneParams; result: { cloneId: string; dir: string } };
+  'repo.clone.cancel': { params: { cloneId: string }; result: { cancelled: boolean } };
 }
 
 export interface CoreJudgeParams {

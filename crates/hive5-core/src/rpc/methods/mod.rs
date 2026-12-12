@@ -1,6 +1,7 @@
 mod claude;
 mod events;
 mod herdr;
+mod repo;
 mod runner;
 mod server;
 mod session;
@@ -42,6 +43,7 @@ enum Domain {
     Herdr,
     Claude,
     Tools,
+    Repo,
 }
 
 const TABLE: &[(Domain, &[&str])] = &[
@@ -53,6 +55,7 @@ const TABLE: &[(Domain, &[&str])] = &[
     (Domain::Herdr, herdr::METHODS),
     (Domain::Claude, claude::METHODS),
     (Domain::Tools, tools::METHODS),
+    (Domain::Repo, repo::METHODS),
 ];
 
 const METHOD_COUNT: usize = {
@@ -98,6 +101,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
         Domain::Herdr => herdr::handle(d, conn, method, params).await.map(Some),
         Domain::Claude => claude::handle(d, method, params).await.map(Some),
         Domain::Tools => tools::handle(d, method, params).await.map(Some),
+        Domain::Repo => repo::handle(d, conn, method, params).map(Some),
     }
 }
 

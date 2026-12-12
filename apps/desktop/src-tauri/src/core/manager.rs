@@ -37,6 +37,11 @@ impl CoreManager {
             sidecar: sidecar_path().map(|p| p.to_string_lossy().into_owned()),
             version: conn.as_ref().and_then(|c| c.hello.get("version").and_then(Value::as_str).map(String::from)),
             daemon_id: conn.as_ref().and_then(|c| c.hello.get("daemonId").and_then(Value::as_str).map(String::from)),
+            capabilities: conn
+                .as_ref()
+                .and_then(|c| c.hello.get("capabilities").and_then(Value::as_array))
+                .map(|caps| caps.iter().filter_map(Value::as_str).map(String::from).collect())
+                .unwrap_or_default(),
             error: self.last_error.lock().await.clone(),
             settings: load_settings(app),
         }

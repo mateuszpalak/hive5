@@ -40,6 +40,8 @@ export const commands = {
 	claudeLoginCancel: (options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("claude_login_cancel", undefined, options)),
 	pickFolder: (title: string | null, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("pick_folder", { title }, options)),
 	checkRepoPath: (path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("check_repo_path", { path }, options)),
+	coreRepoClone: (input: RepoCloneInput_Deserialize, options?: InvokeOptions) => typedError<RepoCloneStarted, CommandError_Serialize>(__TAURI_INVOKE("core_repo_clone", { input }, options)),
+	coreRepoCloneCancel: (cloneId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("core_repo_clone_cancel", { cloneId }, options)),
 	hostMetrics: (options?: InvokeOptions) => typedError<HostMetrics_Serialize, CommandError_Serialize>(__TAURI_INVOKE("host_metrics", undefined, options)),
 	deviceInfo: (options?: InvokeOptions) => typedError<LocalDeviceInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("device_info", undefined, options)),
 	localServerStatus: (options?: InvokeOptions) => typedError<LocalServerStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("local_server_status", undefined, options)),
@@ -99,6 +101,7 @@ export type CoreInfo_Deserialize = {
 	sidecar?: string | null,
 	version?: string | null,
 	daemonId?: string | null,
+	capabilities: string[],
 	error?: string | null,
 	settings: CoreSettings_Deserialize,
 };
@@ -111,6 +114,7 @@ export type CoreInfo_Serialize = {
 	sidecar: string | null,
 	version: string | null,
 	daemonId: string | null,
+	capabilities: string[],
 	error: string | null,
 	settings: CoreSettings_Serialize,
 };
@@ -373,6 +377,27 @@ export type LocalServerStatus = LocalServerStatus_Serialize | LocalServerStatus_
 export type LocalServerStatus_Deserialize = { state: "dockerMissing" } | { state: "composeMissing" } | { state: "dockerNotRunning"; detail?: string | null } | { state: "notSetUp" } | { state: "stopped"; port: number } | { state: "starting"; url: string; port: number } | { state: "running"; url: string; port: number } | { state: "unhealthy"; url: string; port: number; detail?: string | null } | { state: "error"; message: string };
 
 export type LocalServerStatus_Serialize = { state: "dockerMissing" } | { state: "composeMissing" } | { state: "dockerNotRunning"; detail: string | null } | { state: "notSetUp" } | { state: "stopped"; port: number } | { state: "starting"; url: string; port: number } | { state: "running"; url: string; port: number } | { state: "unhealthy"; url: string; port: number; detail: string | null } | { state: "error"; message: string };
+
+export type RepoCloneInput = RepoCloneInput_Serialize | RepoCloneInput_Deserialize;
+
+export type RepoCloneInput_Deserialize = {
+	repoId: string,
+	url: string,
+	branch?: string | null,
+	dir: string,
+};
+
+export type RepoCloneInput_Serialize = {
+	repoId: string,
+	url: string,
+	branch?: string | null,
+	dir: string,
+};
+
+export type RepoCloneStarted = {
+	cloneId: string,
+	dir: string,
+};
 
 export type RevealSource = "splash" | "app";
 

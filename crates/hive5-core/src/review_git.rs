@@ -168,7 +168,7 @@ fn check_path(p: &str) -> Result<(), String> {
     }
 }
 
-fn clean_error(s: &str) -> String {
+pub fn clean_error(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s.trim();
     while let Some(i) = rest.find("://") {
