@@ -782,3 +782,12 @@ a decision, add or move the path here.
 - `apps/web/src/modules/runners/`: `CloneRepo.tsx`, `ProjectPaths.tsx`, `repo-clone.ts`, `repo-paths.ts`, `clone.messages.ts`, `repo-clone.test.tsx`
 - `packages/contracts/src/`: `core.ts`, `core-contract.ts`
 - `packages/hive5-core-client/src/`: `protocol.ts`, `schema.ts`
+
+## D102: A project channel run gets the project's only repository on the server too (refines D36)
+
+- `apps/server/src/modules/agents/`: `repo-routing.ts`, `prompt.ts`, `README.md`
+- `apps/server/src/modules/agents/run/`: `routing.ts`
+- `apps/server/src/modules/agents/test/`: `repo-routing.test.ts`, `unit.test.ts`
+- `apps/web/src/modules/agents/`: `run.messages.ts`
+- `apps/web/src/modules/agents/run/`: `no-repository-note.test.tsx`
+- `packages/contracts/src/`: `repo-routing.test.ts`

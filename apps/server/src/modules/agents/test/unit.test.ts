@@ -79,6 +79,7 @@ describe('system prompt', () => {
     const chat = buildSystemPrompt(basePrompt({ task: null, project: null, workspace: scratch }));
     expect(chat).toContain('No repository: this run is not part of a project task');
     expect(chat).toContain("a task in a project gives the run that project's repository");
+    expect(chat).toContain('the repository chip in the message composer');
     for (const over of [
       {},
       { workspace: scratch },
