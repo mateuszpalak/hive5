@@ -1,5 +1,5 @@
-import type { Id, Json, JsonObject } from '@hive/contracts';
-import { badRequest, notFound, sm } from '../../../sdk.ts';
+import { isPermanentItem, type Id, type Json, type JsonObject } from '@hive/contracts';
+import { badRequest, conflict, notFound, sm } from '../../../sdk.ts';
 import { itemKey, type CatalogKind } from '../kinds.ts';
 import { revealSettings } from '../secrets.ts';
 import type { InstallationView } from '../types.ts';
@@ -13,6 +13,7 @@ export function createInstallationSettings(deps: Pick<MarketplaceDeps, 'ctx' | '
 
   return {
     async setEnabled({ orgId, kind, slug, enabled, actingUserId }: { orgId: Id; kind: CatalogKind; slug: string; enabled: boolean; actingUserId: Id }): Promise<InstallationView> {
+      if (!enabled && isPermanentItem({ kind, slug })) throw conflict(sm('permanentItemStays'));
       const [row] = await db<InstallationRow[]>`
         UPDATE installations SET enabled = ${enabled} WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug} RETURNING *`;
       if (!row) throw notFound(sm('itemNotInstalled', { slug }));

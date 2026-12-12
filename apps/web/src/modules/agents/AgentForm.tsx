@@ -11,6 +11,7 @@ import {
   type AgentGuardSettings,
   type AgentInvocationMode,
   type AgentInvocationPolicy,
+  isGuideAgent,
 } from '@hive/contracts';
 import { api, coreKeys, lazyRecord, useLeaveGuard, useSession } from '@/shell';
 import { Avatar, Badge, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, FormHeader, Input, ListSection, Select, SettingsWell, Spinner, Switch, Textarea, toast } from '@/ui';
@@ -532,7 +533,7 @@ export function AgentEditorPage() {
           loading: status.pending,
           disabled: !!agent && !status.dirty,
         }}
-        more={agent ? [{ label: tr('delete'), icon: <Trash2 className="size-4" />, danger: true, onSelect: () => setConfirm(true) }] : undefined}
+        more={agent && !isGuideAgent(agent) ? [{ label: tr('delete'), icon: <Trash2 className="size-4" />, danger: true, onSelect: () => setConfirm(true) }] : undefined}
       />
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 pt-4 sm:px-6 sm:pt-6">

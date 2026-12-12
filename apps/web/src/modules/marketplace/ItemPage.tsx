@@ -11,7 +11,8 @@ import { InstallDialog } from './InstallDialog';
 import { formatBytes, formatDate, isEditableKind, isCatalogKind, KIND_META } from './lib';
 import { SettingsForm } from './SettingsForm';
 import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
-import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem, useMarketplaceActor } from './permissions';
+import { builtinMessages } from './builtin.messages';
+import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem, isPermanentItem, useMarketplaceActor } from './permissions';
 import type { CatalogItemDetail } from './types';
 import { marketplaceMessages } from './messages';
 
@@ -200,7 +201,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
                     </div>
                   )}
                   {appSettingsElsewhere && <AppSettingsNote slug={item.slug} name={item.name} isAdmin={isAdmin} />}
-                  {!canManage && <p className="text-xs text-muted">{adminOnly ? tr('itemManagedByAdmins') : tr('managedByInstallerOrAdmin')}</p>}
+                  {!canManage && <p className="text-xs text-muted">{isPermanentItem(item) ? builtinMessages.t('note') : adminOnly ? tr('itemManagedByAdmins') : tr('managedByInstallerOrAdmin')}</p>}
                 </>
               ) : (
                 !canInstall && <p className="text-xs text-muted">{item.kind === 'provider' ? tr('providersAreInstalledByAdmins') : tr('itemManagedByAdmins')}</p>

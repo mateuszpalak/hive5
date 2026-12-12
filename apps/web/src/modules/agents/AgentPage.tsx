@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, Hourglass, Laptop, ListChecks, Pencil, Pin, PinOff, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
-import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
+import { DEFAULT_AGENT_INVOCATION_POLICY, isGuideAgent, runEndOf } from '@hive/contracts';
 import {
   checkDecideAndReport,
   decideAndReportDraft,
@@ -469,7 +469,7 @@ export function AgentPage() {
             )}
           </div>
           {agent.disabledAt ? <Badge tone="danger">{tr('disabled')}</Badge> : <AgentStatusBadge status={agent.status} />}
-          {canManage && !agent.disabledAt && (
+          {canManage && !agent.disabledAt && !isGuideAgent(agent) && (
             <Button variant="ghost" icon={<PowerOff className="size-4" />} loading={toggle.isPending} onClick={() => setDisabled(true)} title={tr('page.disableTitle')}>
               <span className="hidden sm:inline">{tr('page.disable')}</span>
             </Button>

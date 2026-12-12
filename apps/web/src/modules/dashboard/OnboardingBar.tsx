@@ -26,7 +26,7 @@ function useOnboardingFacts() {
     agents: list,
     steps: onboardingSteps({
       claudeConnected: claude.connected === true,
-      agents: list.length,
+      agents: list.filter((a) => !a.builtIn).length,
       wroteToAgent: wroteToAgent(channels.data ?? [], list),
       members: members.data?.members.length ?? 1,
       repoProjects: repoProjects(projects),

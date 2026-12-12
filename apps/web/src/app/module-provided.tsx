@@ -88,7 +88,7 @@ function useNoAgents(): { data: { id: Id; name: string }[] | undefined; isLoadin
   return noAgents;
 }
 
-export function useAgentList(): { data: { id: Id; name: string }[] | undefined; isLoading: boolean } {
+export function useAgentList(): { data: { id: Id; name: string; builtIn?: boolean }[] | undefined; isLoading: boolean } {
   const useImpl = provided('useAgentList') ?? useNoAgents;
   const value = useImpl();
   return useProviderOff('useAgentList') ? noAgents : value;

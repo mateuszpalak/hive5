@@ -1,6 +1,7 @@
 import { roleAtLeast, type OrgRole } from './identity.ts';
 import type { Id } from './primitives.ts';
 import type { MarketplaceKindV3 } from './channel-templates.ts';
+import { isPermanentItem } from './guide.ts';
 import { TAILSCALE_APP_SLUG } from './tailscale.ts';
 
 export interface MarketplaceActor {
@@ -27,6 +28,7 @@ export function canInstallMarketplaceItem(role: OrgRole, item: { kind: Marketpla
 }
 
 export function canManageInstallation(actor: MarketplaceActor, installation: { installedBy: Id | null | ''; kind?: MarketplaceKindV3; slug?: string }): boolean {
+  if (installation.kind && installation.slug && isPermanentItem({ kind: installation.kind, slug: installation.slug })) return false;
   if (roleAtLeast(actor.role, 'admin')) return true;
   if (installation.kind && installation.slug && ADMIN_ONLY_ITEMS.some((i) => i.kind === installation.kind && i.slug === installation.slug)) return false;
   return !!installation.installedBy && installation.installedBy === actor.id;
