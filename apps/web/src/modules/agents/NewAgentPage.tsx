@@ -302,7 +302,7 @@ function TemplateReview({ slug, onSaved, onStatus }: { slug: string; onSaved: (a
         )}
       </section>
 
-      <AgentForm id={AGENT_FORM_ID} initial={draft ?? valuesFromTemplate(detail)} onSaved={onSaved} onStatus={onStatus} />
+      <AgentForm id={AGENT_FORM_ID} initial={draft ?? valuesFromTemplate(detail)} template={{ slug, copy: existing !== null }} onSaved={onSaved} onStatus={onStatus} />
 
       {installing && (
         <InstallDialog

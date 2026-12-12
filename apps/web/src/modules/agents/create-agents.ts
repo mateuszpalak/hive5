@@ -2,7 +2,7 @@ import { agentResponseSchema, openDmResponseSchema } from '@hive/contracts';
 import { useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, useSession } from '@/shell';
+import { api, catalogKeys, useSession } from '@/shell';
 import { agentKeys, toAgentBody } from './api';
 import { startSetups } from './agent-setup';
 import type { AgentDetails, AgentFormValues } from './types';
@@ -41,6 +41,7 @@ export function useCreateAgents() {
     }
     if (created.length > 0) {
       void qc.invalidateQueries({ queryKey: agentKeys.list(org.id) });
+      if (list.some((e) => e.template)) void qc.invalidateQueries({ queryKey: catalogKeys.all(org.id) });
       await updateSettings(
         startSetups(
           settings,
