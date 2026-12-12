@@ -1,4 +1,5 @@
 import type { Project, ProjectRepo } from '@hive/contracts';
+import { cloneTarget, type CloneTarget } from './repo-clone';
 
 export interface DeviceMapping {
   projects: Record<string, string>;
@@ -14,6 +15,7 @@ export interface DevicePathRow {
   primary: boolean;
   path: string;
   fallback: string | null;
+  clone: CloneTarget | null;
 }
 
 export interface DevicePathGroup {
@@ -29,7 +31,19 @@ export function devicePathGroups(projects: readonly Project[], repos: readonly P
     if (!own.length) {
       return {
         project,
-        rows: [{ key: `project:${project.id}`, kind: 'project', id: project.id, label: project.name, detail: project.settings.githubRepo ?? null, primary: false, path: projectPath, fallback: null }],
+        rows: [
+          {
+            key: `project:${project.id}`,
+            kind: 'project',
+            id: project.id,
+            label: project.name,
+            detail: project.settings.githubRepo ?? null,
+            primary: false,
+            path: projectPath,
+            fallback: null,
+            clone: null,
+          },
+        ],
       };
     }
     return {
@@ -45,6 +59,7 @@ export function devicePathGroups(projects: readonly Project[], repos: readonly P
           primary: r.primary,
           path,
           fallback: r.primary && !path && projectPath ? projectPath : null,
+          clone: cloneTarget(project.slug, r),
         };
       }),
     };

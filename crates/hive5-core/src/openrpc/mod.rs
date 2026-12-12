@@ -3,6 +3,7 @@ use serde_json::{json, Map, Value};
 mod claude;
 mod events;
 mod herdr;
+mod repo;
 mod runner;
 mod server;
 mod session;
@@ -74,6 +75,7 @@ fn schemas() -> Value {
         claude::schemas(),
         server::schemas(),
         tools::schemas(),
+        repo::schemas(),
     ];
     let mut out: Map<String, Value> = groups.into_iter().flatten().map(|(name, schema)| (name.to_string(), schema)).collect();
     out.insert("ErrorReason".to_string(), error_reason());
@@ -115,16 +117,17 @@ pub fn document() -> Value {
         herdr::methods(),
         claude::methods(),
         tools::methods(),
+        repo::methods(),
     ]
     .into_iter()
     .flatten()
     .collect();
-    json!({
+    let mut doc = json!({
         "openrpc": "1.3.2",
         "info": {
             "title": "hive5-core",
             "version": VERSION,
-            "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE5-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
+            "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE5-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached, repo.clone.progress, repo.clone.done.",
             "x-protocol": PROTOCOL_VERSION,
             "x-contractRevision": crate::protocol::CONTRACT_REVISION,
             "x-jsonSchema": "schema/hive5-core.schema.json",
@@ -137,7 +140,11 @@ pub fn document() -> Value {
             "terminal.output": obj(&[("attachmentId", s("string")), ("sessionId", s("string")), ("outputSeq", s("integer")), ("dataBase64", s("string"))], &["attachmentId", "sessionId", "outputSeq", "dataBase64"]),
             "session.detached": obj(&[("attachmentId", s("string")), ("sessionId", s("string")), ("reason", enum_of(&["exited", "taken_over", "removed", "shutdown", "slow", "lost"]))], &["attachmentId", "sessionId", "reason"]),
         },
-    })
+    });
+    if let Some(n) = doc["x-notifications"].as_object_mut() {
+        n.extend(repo::notifications().into_iter().map(|(k, v)| (k.to_string(), v)));
+    }
+    doc
 }
 
 #[expect(clippy::expect_used, reason = "a serde_json::Value always serializes")]

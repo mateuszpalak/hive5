@@ -7,7 +7,7 @@ use crate::error::CommandError;
 use crate::error::CommandResult;
 use crate::ipc::{
     ApprovalDecision, AttachMode, CoreAttachment, CoreInfo, CoreRunnerInfo, DeviceHerdrSettings, LocalClaudeStatus, LocalCoreSession, LocalHerdrStatus,
-    RunnerConfigureInput, TerminalStartInput,
+    RepoCloneInput, RepoCloneStarted, RunnerConfigureInput, TerminalStartInput,
 };
 
 #[cfg(mobile)]
@@ -31,6 +31,7 @@ pub async fn core_info(app: AppHandle) -> CommandResult<CoreInfo> {
             sidecar: None,
             version: None,
             daemon_id: None,
+            capabilities: Vec::new(),
             error: Some(NO_CORE.into()),
             settings: crate::ipc::CoreSettings::default(),
         })
@@ -284,6 +285,30 @@ pub fn check_repo_path(path: String) -> CommandResult<()> {
     #[cfg(mobile)]
     {
         let _ = path;
+        no_core()
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn core_repo_clone(app: AppHandle, input: RepoCloneInput) -> CommandResult<RepoCloneStarted> {
+    #[cfg(desktop)]
+    return hive5_core::clone_repo(&app, &app.state::<CoreManager>(), input).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, input);
+        no_core()
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn core_repo_clone_cancel(app: AppHandle, clone_id: String) -> CommandResult<bool> {
+    #[cfg(desktop)]
+    return hive5_core::cancel_clone(&app, &app.state::<CoreManager>(), &clone_id).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, clone_id);
         no_core()
     }
 }

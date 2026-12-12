@@ -192,6 +192,7 @@ pub struct CoreInfo {
     pub sidecar: Option<String>,
     pub version: Option<String>,
     pub daemon_id: Option<String>,
+    pub capabilities: Vec<String>,
     pub error: Option<String>,
     pub settings: CoreSettings,
 }
@@ -229,6 +230,24 @@ pub struct RunnerConfigureInput {
     #[serde(default)]
     #[specta(optional)]
     pub max_concurrent_runs: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RepoCloneInput {
+    pub repo_id: String,
+    pub url: String,
+    #[serde(default)]
+    #[specta(optional)]
+    pub branch: Option<String>,
+    pub dir: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoCloneStarted {
+    pub clone_id: String,
+    pub dir: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
