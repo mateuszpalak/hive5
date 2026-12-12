@@ -1,4 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
+import { settingsPanelMessages } from './settings-panel.messages';
 import { Plug, Zap } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { automationsMessages } from './messages';
@@ -33,8 +34,14 @@ export default defineWebModule({
       get label() {
         return automationsMessages.t('settingsPanel');
       },
+      get hint() {
+        return settingsPanelMessages.t('hint');
+      },
       icon: Plug,
       order: 30,
+      group: 'connections',
+      scope: 'org',
+      keywords: ['github', 'sentry', 'webhook', 'integracja', 'integration'],
       minRole: 'admin',
       component: IntegrationsPanel,
     },

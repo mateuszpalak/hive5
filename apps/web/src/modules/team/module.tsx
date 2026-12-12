@@ -27,8 +27,14 @@ export default defineWebModule({
       get label() {
         return teamMessages.t('teamLimits');
       },
+      get hint() {
+        return teamMessages.t('teamLimitsHint');
+      },
       icon: Users,
       order: 12,
+      group: 'team',
+      scope: 'personal',
+      keywords: ['limit', 'udostępnij', 'share', 'przekaż pracę', 'handoff', 'zlecenie', 'request'],
       component: TeamSettingsPanel,
     },
   ],

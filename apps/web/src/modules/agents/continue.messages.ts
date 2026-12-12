@@ -9,6 +9,7 @@ export const continueMessages = defineMessages(
     'mode.same_session_until': 'Same session (until {time}): the agent picks up where it stopped, in the same folder.',
     'chip.waiting': 'Waiting for you',
     'settings.panel': 'When a run ends',
+    'settings.panelHint': 'What happens after an agent answers a run you started',
     'settings.title': 'When a run ends',
     'settings.description': 'What happens after the agent answers a run you start from an agent page or a task. Workflows and automatic starts always end by themselves; in a DM you simply write on.',
     'settings.unsupported': 'The server does not support this yet: update the Hive5 server.',
@@ -52,6 +53,7 @@ export const continueMessages = defineMessages(
     'mode.same_session_until': 'Ta sama sesja (do {time}): agent zaczyna tam, gdzie skończył, w tym samym folderze.',
     'chip.waiting': 'Czeka na Ciebie',
     'settings.panel': 'Po zakończeniu przebiegu',
+    'settings.panelHint': 'Co się dzieje, gdy agent odpowie w przebiegu uruchomionym przez Ciebie',
     'settings.title': 'Po zakończeniu przebiegu',
     'settings.description':
       'Co się dzieje, gdy agent odpowie w przebiegu uruchomionym ze strony agenta albo z zadania. Workflow i automatyczne starty zawsze kończą się same; w rozmowie prywatnej po prostu piszesz dalej.',

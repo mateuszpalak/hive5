@@ -157,11 +157,6 @@
       "VpsSshInstall": 266
     }
   },
-  "apps/web/src/app/palette-data.ts": {
-    "functions": {
-      "usePaletteItems": 128
-    }
-  },
   "apps/web/src/app/profile/OwnProfileCard.tsx": {
     "functions": {
       "OwnProfileCard": 261

@@ -956,7 +956,7 @@ export default defineWebModule({
   ],
   navItems: [{ to: '/tasks', label: 'Tasks', icon: KanbanSquare, order: 20 }],
   sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? }: entity lists in the sidebar (Chat, Tasks; D59)
-  settingsPanels: [],       // { id, label, icon, order, minRole?, component }: tabs in /settings
+  settingsPanels: [],       // { id, label, hint, icon, group, scope, keywords?, order, minRole?, component }: tabs in /settings (D105)
   Provider: undefined,      // context provider around the authenticated app
   Background: undefined,    // mounted once (global listeners, badge sync …)
 });

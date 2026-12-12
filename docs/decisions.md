@@ -3239,3 +3239,34 @@ follows in code and product), **links**.
   from a task (task page, task events, `create_task` with `startWorkflowId`) always pass a task and
   are unchanged.
 - **Links:** PLQ-680.
+
+<a id="d105"></a>
+## D105 (2026-12-12) Settings are grouped by topic, every panel says whom it changes, and the command palette finds every panel
+
+- **Context:** PLQ-682. The owner: some settings are hard to find. Of the 24 tabs (admin view),
+  Approval rules, Stop rules and Agent worktrees fell into the "Integrations" group because a
+  central map in `SettingsPage.tsx` had no entry for them; the "Agents" group held 8 tabs mixing
+  personal ones (AI accounts) with org-wide ones (autonomy, network, gate rules); "Autonomy" only
+  pointed to the next tab; the overview listed 8 sections; the command palette listed 6 tabs and
+  its ranking dropped every result whose path differed only in `?tab=`, so at most one settings
+  tab showed. Of two proposals (A: keep the two-level tabs of D59 / D69 and regroup; B: a vertical
+  section list in Settings) the owner chose A.
+- **Decision:**
+  - Six groups, in this order: **Your account** (Overview and profile, Appearance, Notifications,
+    AI accounts, API tokens), **Agent work** (When a run ends, Approval rules, Stop rules, Agent
+    worktrees), **Safety** (Autonomy and brake, Agent network, Gate rules), **Team** (Members, Team
+    limits, Projects, Modules), **Connections** (Devices, Integrations, A2A agents, Knowledge
+    search, Tailscale), **App** (App, Experimental). Within a group panels follow their `order`.
+  - A module declares a panel's `group`, `scope` (`personal` | `org` | `mixed`), `hint` and
+    optional `keywords` in `settingsPanels`; the shell keeps no map of module panel ids.
+  - Under the panel tabs a neutral chip says whom the panel changes: "Only you", "Whole
+    organization" or "You and the organization", with one sentence.
+  - "Autonomy" and "Chain brake" are one tab, "Autonomy and brake" (`agents-autonomy`); the old
+    `?tab=agents-chain-brake` opens it.
+  - "Overview and profile" lists every panel the person can open, grouped, with its hint.
+  - The command palette has one "Settings: …" entry per panel the person can open (role and
+    modules respected), found by name, hint, group and keywords. The palette dedupes results by
+    path and query string, not by path alone.
+- **Consequences:** a new settings panel without a group or scope fails the typecheck. Docs that
+  said "Settings → Agents → Chain brake" now say "Settings → Safety → Autonomy and brake".
+- **Links:** PLQ-682, D59, D69, D94.
