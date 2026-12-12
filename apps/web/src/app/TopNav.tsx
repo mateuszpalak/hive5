@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
+import { ModuleSlot } from '@/lib/slots';
 import { ChevronRight, Ellipsis, LifeBuoy, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
@@ -75,6 +76,7 @@ export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         <MenuIcon className="size-5" />
       </Button>
       <div className="flex-1" />
+      <ModuleSlot name="shell.topbar.end" props={{ variant: 'mobile' }} />
       <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.search')} onClick={() => openCommandPalette('search')}>
         <Search className="size-5" />
       </Button>

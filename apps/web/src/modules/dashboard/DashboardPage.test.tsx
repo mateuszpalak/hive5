@@ -41,7 +41,7 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('./OnboardingBar', () => ({ OnboardingBar: () => null }));
 vi.mock('./DashboardGrid', () => ({ DashboardGrid: ({ after }: { after?: ReactNode }) => <div data-testid="grid">{after}</div> }));
 
-import { DashboardPage } from './DashboardPage';
+import { ACTIVITY_STEP, ActivityWidget, DashboardPage } from './DashboardPage';
 import { WIDGETS } from './logic';
 import { dashboardDataSchema, inboxCountResponseSchema } from '@hive/contracts';
 
@@ -139,5 +139,25 @@ describe('DashboardPage Inbox tab counter', () => {
     await screen.findByTestId('grid');
     expect(screen.queryByRole('tab')).toBeNull();
     expect(get).not.toHaveBeenCalledWith('/api/dashboard/inbox/count', inboxCountResponseSchema, expect.anything());
+  });
+});
+
+describe('Recent activity is bounded (D108)', () => {
+  const items = Array.from({ length: 20 }, (_, i) => ({
+    key: `a${i}`,
+    kind: 'task_done' as const,
+    title: `Done ${i}`,
+    at: new Date(Date.UTC(2026, 11, 12, 12) - i * 60_000).toISOString(),
+    link: `/tasks/${i}`,
+  }));
+
+  it(`shows ${ACTIVITY_STEP} items and "show more" adds ${ACTIVITY_STEP} at a time`, () => {
+    render(<ActivityWidget items={items as never} />);
+    expect(screen.getAllByRole('link')).toHaveLength(ACTIVITY_STEP);
+    fireEvent.click(screen.getByRole('button', { name: `Pokaż ${ACTIVITY_STEP} więcej` }));
+    expect(screen.getAllByRole('link')).toHaveLength(2 * ACTIVITY_STEP);
+    fireEvent.click(screen.getByRole('button', { name: 'Pokaż 4 więcej' }));
+    expect(screen.getAllByRole('link')).toHaveLength(20);
+    expect(screen.queryByRole('button', { name: /więcej/ })).toBeNull();
   });
 });

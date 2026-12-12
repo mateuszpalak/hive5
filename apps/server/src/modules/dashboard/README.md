@@ -21,8 +21,8 @@ summary of "Team limits" are added here. Widget settings live in
 
 ## v3: Inbox and new widgets (PLAN §15.1 p.9, p.2, p.8)
 
-**Inbox** (preview feature `inbox`, routes return 404 when it is off for the person) is a tab
-of the dashboard. `GET /api/dashboard/inbox?filter=&projectId=&before=&limit=` merges:
+**Inbox** (preview feature `inbox`, on by default since D108; routes return 404 when it is off for the person) is a tab
+of the dashboard and the panel of the notification bell in the top bar (web `InboxBell`: the 20 newest items, "Load more" with `before`). `GET /api/dashboard/inbox?filter=&projectId=&before=&limit=` merges:
 
 | source id | what | how |
 |---|---|---|
