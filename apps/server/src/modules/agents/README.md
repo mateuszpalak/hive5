@@ -425,8 +425,8 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   (`agent.chain_brake.changed`, `chain_brake` decision on Dashboard). `POST /chain-brakes/:id/decide {continue|stop}`
   (payer or admin): continue grants `maxRuns` more runs (and the same share of each provider's window again) and emits
   `agent.chain.continued`: the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
-  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Agents →
-  "Chain brake" (PLQ-601; the channel's options show its brake read-only with a link there).
+  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Safety →
+  "Autonomy and brake" (PLQ-601; the channel's options show its brake read-only with a link there).
 ## Status lines and open questions (F11, U5)
 
 - **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line
@@ -670,7 +670,7 @@ Migration `287_agents_resume_window.sql` (`agent_runs.resume_window_ms`, `resume
 NULL for every older row, so they keep the old rule). Capability `run-resume-window`.
 
 - **Window.** Every device run sent to a device with runner feature `resume_window` gets
-  `job.resumeWindowMs` = the payer's `runEnd.window` (`runEndOf`, Settings → Agents → "When a run
+  `job.resumeWindowMs` = the payer's `runEnd.window` (`runEndOf`, Settings → Agent work → "When a run
   ends": 1 h / 24 h / 7 days, default 24 h) and records it in `resume_window_ms` (`dispatch` in `run/backends/device.ts`); an
   older device gets neither field nor a recorded window. The window ends at `finished_at + window`
   (`resumeWindowEndsAt`) or when `resume_released_at` is set. For the payer, `same_session` needs

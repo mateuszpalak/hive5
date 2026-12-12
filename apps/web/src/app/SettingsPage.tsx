@@ -1,37 +1,20 @@
 import { apiTokenCreatedSchema, apiTokensResponseSchema, orgMembersResponseSchema } from '@hive/contracts';
 import { createContext, useContext, useId, useState, type ComponentType } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Blocks,
-  Bell,
-  Building2,
-  ChevronRight,
-  FlaskConical,
-  FolderKanban,
-  KeyRound,
-  MonitorSmartphone,
-  Palette,
-  Plus,
-  RotateCcw,
-  Trash2,
-  User as UserIcon,
-  UserPlus,
-  type LucideIcon,
-} from 'lucide-react';
-import { reopenOnboardingFlowPatch, type ApiTokenInfo, type OrgRole } from '@hive/contracts';
+import { ChevronRight, Globe, KeyRound, Plus, RotateCcw, Trash2, User as UserIcon, Users, UserPlus } from 'lucide-react';
+import { reopenOnboardingFlowPatch, type ApiTokenInfo } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { useServerCapability } from '@/lib/server-contract';
-import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, PageHeader, toast, type NavTabItem } from '@/ui';
-import { useModulesOff } from '@/lib/org-modules';
-import { moduleOf, settingsPanels } from './modules';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, PageHeader, toast, type NavTabItem } from '@/ui';
+import type { SettingsGroup, SettingsScope } from '@/module-api';
 import { ModulesPanel } from './ModulesPanel';
 import { useSession } from './session';
 import { InviteDialog, PendingInvites } from './OrgInvites';
 import { ExperimentalPanel } from './ExperimentalPanel';
 import { OwnProfileCard } from './profile/OwnProfileCard';
-import { formatDate, formatDateTime, lazyRecord, parseLocalePreference } from '@/lib/i18n';
+import { formatDate, formatDateTime, parseLocalePreference } from '@/lib/i18n';
 import { settingsMessages } from './settings.messages';
 import { AppearancePanel, LANGUAGES } from './settings/AppearancePanel';
 import { AppPanel } from './settings/AppPanel';
@@ -39,19 +22,16 @@ import { MemberRow } from './settings/MemberRow';
 import { ProjectsPanel } from './settings/ProjectsPanel';
 import { NotificationsPanel, withSlot } from './settings/SlotCards';
 import { useSettingsTab } from './settings/use-settings-tab';
+import { GROUP_LABEL, GROUP_ORDER, useSettingsPanelInfos, type CorePanelId, type SettingsPanelInfo } from './settings/panels';
 
 const OpenSection = createContext<(id: string) => void>(() => {});
-
-const SECTION_IDS = ['appearance', 'notifications', 'ai-accounts', 'devices', 'projects', 'org', 'team', 'tokens'] as const;
-const SECTION_HINT: Readonly<Record<(typeof SECTION_IDS)[number], string>> = lazyRecord(SECTION_IDS, (id) => settingsMessages.t(`hint.${id}`));
 
 function ProfilePanel() {
   const { projects, settings, updateSettings } = useSession();
   const [theme] = useTheme();
   const { t } = settingsMessages.useT();
   const openSection = useContext(OpenSection);
-  const panels = useSettingsPanelDefs();
-  const sections = SECTION_IDS.flatMap((id) => panels.filter((p) => p.id === id));
+  const panels = useSettingsPanelInfos().filter((p) => p.id !== 'profile');
   const language = LANGUAGES.find((l) => l.id === (parseLocalePreference(settings.locale) ?? 'en'));
   const meta: Record<string, string | undefined> = {
     appearance: [t('meta.theme', { theme: t(`theme.${theme}`).toLowerCase() }), language && t('meta.language', { language: language.label() })].filter(Boolean).join(' · '),
@@ -60,27 +40,32 @@ function ProfilePanel() {
   return (
     <div className="space-y-8">
       <OwnProfileCard />
-      {sections.length > 0 && (
-        <ListSection title={t('overview.title')}>
-          <ListGroup>
-            {sections.map((p) => (
-              <ListRow
-                key={p.id}
-                onClick={() => openSection(p.id)}
-                leading={<p.icon className="text-muted" aria-hidden />}
-                title={p.label}
-                description={SECTION_HINT[p.id as (typeof SECTION_IDS)[number]]}
-                meta={
-                  <>
-                    {meta[p.id] && <span className="text-subtle tabular-nums">{meta[p.id]}</span>}
-                    <ChevronRight className="size-4 text-subtle" aria-hidden />
-                  </>
-                }
-              />
-            ))}
-          </ListGroup>
-        </ListSection>
-      )}
+      {GROUP_ORDER.map((group) => {
+        const list = panels.filter((p) => p.group === group);
+        return (
+          list.length > 0 && (
+            <ListSection key={group} title={GROUP_LABEL[group]}>
+              <ListGroup>
+                {list.map((p) => (
+                  <ListRow
+                    key={p.id}
+                    onClick={() => openSection(p.id)}
+                    leading={<p.icon className="text-muted" aria-hidden />}
+                    title={p.label}
+                    description={p.hint}
+                    meta={
+                      <>
+                        {meta[p.id] && <span className="text-subtle tabular-nums">{meta[p.id]}</span>}
+                        <ChevronRight className="size-4 text-subtle" aria-hidden />
+                      </>
+                    }
+                  />
+                ))}
+              </ListGroup>
+            </ListSection>
+          )
+        );
+      })}
       <ListSection title={t('setup.title')}>
         <ListGroup>
           <ListRow
@@ -236,87 +221,57 @@ function TokensPanel() {
   );
 }
 
-type PanelGroup = 'account' | 'team' | 'agents' | 'integrations' | 'app';
-
-const GROUP_ORDER: PanelGroup[] = ['account', 'team', 'agents', 'integrations', 'app'];
-const GROUP_LABEL: Readonly<Record<PanelGroup, string>> = lazyRecord(GROUP_ORDER, (g) => settingsMessages.t(`group.${g}`));
-const MODULE_GROUP: Record<string, PanelGroup> = {
-  team: 'team',
-  'ai-accounts': 'agents',
-  'agents-run-end': 'agents',
-  'agents-autonomy': 'agents',
-  'agents-chain-brake': 'agents',
-  'agents-network': 'agents',
-  devices: 'agents',
-  a2a: 'agents',
-  'workflows-gate-rules': 'agents',
+const CORE_COMPONENTS: Readonly<Record<CorePanelId, ComponentType>> = {
+  profile: withSlot('profile', ProfilePanel),
+  appearance: withSlot('appearance', AppearancePanel),
+  notifications: NotificationsPanel,
+  tokens: withSlot('tokens', TokensPanel),
+  org: OrgPanel,
+  projects: ProjectsPanel,
+  modules: ModulesPanel,
+  app: withSlot('app', AppPanel),
+  experimental: withSlot('experimental', ExperimentalPanel),
 };
 
-interface PanelDef {
-  id: string;
-  label: string;
-  icon: LucideIcon;
-  group: PanelGroup;
-  component: ComponentType;
-}
+const panelComponent = (p: SettingsPanelInfo): ComponentType => p.component ?? CORE_COMPONENTS[p.id as CorePanelId];
 
-type CorePanelId = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'org' | 'projects' | 'modules' | 'app' | 'experimental';
-const core = (id: CorePanelId, icon: LucideIcon, group: PanelGroup, component: ComponentType): PanelDef => ({
-  id,
-  get label() {
-    return settingsMessages.t(`panel.${id}`);
-  },
-  icon,
-  group,
-  component,
-});
+const SCOPE_ICON: Readonly<Record<SettingsScope, typeof UserIcon>> = { personal: UserIcon, org: Users, mixed: Globe };
 
-const CORE_PANELS: PanelDef[] = [
-  core('profile', UserIcon, 'account', withSlot('profile', ProfilePanel)),
-  core('appearance', Palette, 'account', withSlot('appearance', AppearancePanel)),
-  core('notifications', Bell, 'account', NotificationsPanel),
-  core('tokens', KeyRound, 'account', withSlot('tokens', TokensPanel)),
-  core('org', Building2, 'team', OrgPanel),
-  core('projects', FolderKanban, 'team', ProjectsPanel),
-  core('modules', Blocks, 'team', ModulesPanel),
-  core('app', MonitorSmartphone, 'app', withSlot('app', AppPanel)),
-  core('experimental', FlaskConical, 'app', withSlot('experimental', ExperimentalPanel)),
-];
-
-export function settingsPanelDefs(isAllowed: (role: OrgRole) => boolean, opts: { modules?: boolean; off?: ReadonlySet<string> } = {}): PanelDef[] {
-  const corePanels = CORE_PANELS.filter((p) => p.id !== 'modules' || (opts.modules && isAllowed('admin')));
-  const modulePanels: PanelDef[] = settingsPanels
-    .filter((p) => (!p.minRole || isAllowed(p.minRole)) && !opts.off?.has(moduleOf(p) ?? ''))
-    .map((p) => ({ id: p.id, label: p.label, icon: p.icon ?? Palette, group: MODULE_GROUP[p.id] ?? 'integrations', component: p.component }));
-  return [...corePanels, ...modulePanels].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
-}
-
-function useSettingsPanelDefs(): PanelDef[] {
-  const { hasRole } = useSession();
-  const off = useModulesOff();
-  const modules = useServerCapability('org-modules') === true;
-  return settingsPanelDefs(hasRole, { modules, off });
+function ScopeChip({ scope }: { scope: SettingsScope }) {
+  const Icon = SCOPE_ICON[scope];
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+      <Badge tone="neutral">
+        <Icon aria-hidden />
+        {settingsMessages.t(`scope.${scope}`)}
+      </Badge>
+      <span className="text-pretty">{settingsMessages.t(`scopeHint.${scope}`)}</span>
+    </p>
+  );
 }
 
 export function SettingsPage() {
-  const panels = useSettingsPanelDefs();
+  const panels = useSettingsPanelInfos();
   const { current, setTab } = useSettingsTab(panels);
-  const Panel = current.component;
+  const Panel = panelComponent(current);
   const groups = GROUP_ORDER.map((group) => ({ group, list: panels.filter((p) => p.group === group) })).filter((g) => g.list.length > 0);
   const inGroup = groups.find((g) => g.group === current.group)?.list ?? [];
-  const groupTabs: NavTabItem<PanelGroup>[] = groups.map(({ group, list }) => ({ id: group, label: GROUP_LABEL[group], to: '/settings', search: { tab: list[0]!.id } }));
+  const groupTabs: NavTabItem<SettingsGroup>[] = groups.map(({ group, list }) => ({ id: group, label: GROUP_LABEL[group], to: '/settings', search: { tab: list[0]!.id } }));
   const panelTabs: NavTabItem[] = inGroup.map((p) => ({ id: p.id, label: p.label, icon: <p.icon />, to: '/settings', search: { tab: p.id } }));
   return (
     <div className="flex h-full flex-col">
       <PageHeader width="narrow" title={settingsMessages.t('title')} />
-      <NavTabs<PanelGroup> width="narrow" label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
+      <NavTabs<SettingsGroup> width="narrow" label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
           {panelTabs.length > 1 ? (
-            <NavTabs variant="pill" className="mb-5" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />
+            <NavTabs variant="pill" className="mb-3" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />
           ) : (
-            <h2 className="mb-4 text-base font-semibold">{current.label}</h2>
+            <h2 className="mb-2 text-base font-semibold">{current.label}</h2>
           )}
+          <div className="mb-5" data-settings-scope={current.scope}>
+            <ScopeChip scope={current.scope} />
+          </div>
           <OpenSection.Provider value={setTab}>
             <Panel key={current.id} />
           </OpenSection.Provider>

@@ -61,13 +61,17 @@ vi.mock('./modules', () => {
     navItems: [],
     sectionRoutes: [],
     sidebarSections: [],
-    settingsPanels: [{ id: 'integrations', label: 'Integracje', icon: Bell, order: 10, component: () => <p>Panel integracji</p> }],
+    settingsPanels: [
+      { id: 'integrations', label: 'Integracje', hint: 'GitHub i webhooki', group: 'connections', scope: 'org', icon: Bell, order: 10, component: () => <p>Panel integracji</p> },
+      { id: 'agents-autonomy', label: 'Autonomia i hamulec', hint: 'Co agenty mogą robić same', group: 'safety', scope: 'org', icon: Bell, order: 15, component: () => <p>Panel autonomii</p> },
+    ],
     moduleProviders: [],
     moduleBackgrounds: [],
   };
 });
 
-import { SettingsPage, settingsPanelDefs } from './SettingsPage';
+import { SettingsPage } from './SettingsPage';
+import { settingsPanelInfos } from './settings/panels';
 import { collectSettingsCards } from './settings-cards';
 import { setLocalePreference } from '@/lib/i18n';
 import { api } from '@/lib/api';
@@ -118,7 +122,7 @@ describe('settings page', () => {
 
   it('switches sections through the tabs (D59): a group tab opens its first panel through ?tab=', () => {
     const { rerender } = renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Integracje' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Połączenia' }));
     expect(nav.search).toEqual({ tab: 'integrations' });
     rerender(
       <QueryClientProvider client={new QueryClient()}>
@@ -133,7 +137,7 @@ describe('settings page', () => {
     renderPage();
     const [groups, panels] = screen.getAllByRole('tablist');
     expect(within(groups!).getByRole('tab', { name: 'Twoje konto' }).getAttribute('aria-selected')).toBe('true');
-    expect(within(groups!).getByRole('tab', { name: 'Integracje' }).getAttribute('aria-selected')).toBe('false');
+    expect(within(groups!).getByRole('tab', { name: 'Połączenia' }).getAttribute('aria-selected')).toBe('false');
     expect(within(panels!).getByRole('tab', { name: 'Powiadomienia' }).getAttribute('aria-selected')).toBe('true');
     expect(within(panels!).getByRole('tab', { name: 'Wygląd' }).getAttribute('aria-selected')).toBe('false');
     expect(within(panels!).queryByRole('tab', { name: 'Integracje' })).toBeNull();
@@ -239,8 +243,39 @@ describe('language picker (PLQ-478)', () => {
   });
 });
 
+describe('settings groups and scope (PLQ-682)', () => {
+  it('lists every section on the overview, grouped, with its hint', () => {
+    renderPage();
+    for (const title of ['Twoje konto', 'Bezpieczeństwo', 'Zespół', 'Połączenia', 'Aplikacja']) expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+    const row = screen.getAllByRole('button').find((el) => !el.closest('nav') && el.textContent?.includes('Autonomia i hamulec'))!;
+    expect(row.closest('li')!.textContent).toContain('Co agenty mogą robić same');
+    expect(screen.getAllByRole('button').some((el) => !el.closest('nav') && el.textContent?.includes('Tokeny API'))).toBe(true);
+  });
+
+  it('shows whom a panel changes as a chip', () => {
+    nav.search = { tab: 'appearance' };
+    renderPage();
+    expect(screen.getByText('Tylko Ty').closest('[data-settings-scope]')?.getAttribute('data-settings-scope')).toBe('personal');
+    cleanup();
+    nav.search = { tab: 'integrations' };
+    renderPage();
+    expect(screen.getByText('Cała organizacja')).toBeTruthy();
+  });
+
+  it('opens the merged autonomy tab from the old chain brake link', () => {
+    nav.search = { tab: 'agents-chain-brake' };
+    renderPage();
+    expect(screen.getByText('Panel autonomii')).toBeTruthy();
+  });
+
+  it('sorts the panels by group, then by order', () => {
+    const ids = settingsPanelInfos(() => true, { modules: true }).map((p) => p.id);
+    expect(ids).toEqual(['profile', 'appearance', 'notifications', 'tokens', 'agents-autonomy', 'org', 'projects', 'modules', 'integrations', 'app', 'experimental']);
+  });
+});
+
 describe('Settings → Modules tab (PLQ-639, D86)', () => {
-  const ids = (role: 'admin' | 'member', opts: Parameters<typeof settingsPanelDefs>[1]) => settingsPanelDefs((r) => r === 'member' || role === 'admin', opts).map((p) => p.id);
+  const ids = (role: 'admin' | 'member', opts: Parameters<typeof settingsPanelInfos>[1]) => settingsPanelInfos((r) => r === 'member' || role === 'admin', opts).map((p) => p.id);
 
   it('is shown only to admins and owners on a server with the capability org-modules', () => {
     expect(ids('admin', { modules: true })).toContain('modules');

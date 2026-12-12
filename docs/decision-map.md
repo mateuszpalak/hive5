@@ -824,3 +824,12 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/engine/`: `start.ts`
 - `apps/server/src/modules/automations/`: `routes.ts`, `needs-task.test.ts`, `README.md`
 - `apps/web/src/modules/automations/`: `needs-task.ts`, `needs-task.messages.ts`, `NeedsTaskWarning.tsx`, `AutomationEditor.tsx`, `needs-task.test.tsx`
+
+## D105: Settings are grouped by topic, every panel says whom it changes, and the command palette finds every panel
+
+- `apps/web/src/`: `module-api.ts`, `shell.ts`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `settings.messages.ts`, `palette-data.ts`, `messages.ts`, `settings-page.test.tsx`, `command-palette.test.tsx`
+- `apps/web/src/app/settings/`: `panels.ts`, `use-settings-tab.ts`
+- `apps/web/src/lib/`: `palette.ts`, `palette.test.ts`
+- `apps/web/src/modules/*/module.tsx` (every module with `settingsPanels`) and their message catalogs
+- `apps/web/src/modules/agents/`: `chain-brake-settings.tsx`

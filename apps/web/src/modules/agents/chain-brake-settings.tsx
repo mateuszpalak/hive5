@@ -1,7 +1,6 @@
 import { useId, useState } from 'react';
 import { Hash, Plus, X } from 'lucide-react';
 import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type Id } from '@hive/contracts';
-import { Link } from '@tanstack/react-router';
 import { useServerCapability } from '@/shell';
 import { Button, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner } from '@/ui';
 import { OrgAutonomyCard } from './autonomy';
@@ -38,19 +37,11 @@ const fromForm = (f: LimitsForm): AgentChainLimits | null => {
   return maxRuns !== null && maxFiveHourPercent !== null ? { maxRuns, maxFiveHourPercent } : null;
 };
 
-export const CHAIN_BRAKE_TAB = 'agents-chain-brake';
-const CHAIN_BRAKE_SETTINGS = { to: '/settings', search: { tab: CHAIN_BRAKE_TAB } as never };
-
 export function AgentAutonomyPanel() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <OrgAutonomyCard />
-      <p className="max-w-prose text-sm text-muted">
-        {t('settings.brakeMoved')}{' '}
-        <Link {...CHAIN_BRAKE_SETTINGS} className="font-medium text-link hover:text-link-hover hover:underline">
-          {t('settings.openBrake')}
-        </Link>
-      </p>
+      <ChainBrakePanel />
     </div>
   );
 }

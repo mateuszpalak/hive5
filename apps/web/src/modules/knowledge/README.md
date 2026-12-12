@@ -13,7 +13,7 @@ UI for PLAN §10 (server: `apps/server/src/modules/knowledge/README.md`). Nav: K
 | `/knowledge/rules` | `RulesPage`: project rules, org guidelines on/off per project, preview of what agents get. Both sections have "Marketplace" and "New" (PLQ-634): for the project, "Marketplace" (`MarketplaceRulesDialog`) adds a project-scope copy of a catalog guideline (tags `marketplace`, `marketplace:<slug>`; editable, not updated by the marketplace); for the org it opens the marketplace guideline tab |
 | `/knowledge/mcp` | `McpPage`: personal tokens (core `/api/me/tokens`) + Claude Code config snippets, tool list |
 
-- Settings panel **Settings → Knowledge** (`SemanticSettingsPanel`): model status, index progress,
+- Settings panel **Settings → Connections → Knowledge search** (`SemanticSettingsPanel`): model status, index progress,
   last error; admins switch semantic search for the org and rebuild the index.
 - `semantic.tsx`: mode labels, `SearchModeSelect`, `MatchBadges`, `SearchModeNote` (tested in `semantic-ui.test.tsx`).
 - `KnowledgeRealtime` (module `Background`) invalidates `['knowledge', …]` queries on

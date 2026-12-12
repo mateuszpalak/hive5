@@ -29,6 +29,8 @@ export {
   type SidebarSection,
   type SidebarFilter,
   type SettingsPanel,
+  type SettingsGroup,
+  type SettingsScope,
   type SettingsCard,
   type SettingsCardSlot,
   type PaletteCommand,

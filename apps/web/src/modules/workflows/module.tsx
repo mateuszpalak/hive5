@@ -1,4 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
+import { settingsPanelMessages } from './settings-panel.messages';
 import { ShieldCheck, Workflow } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { usePendingApprovals, useWorkflowsRealtime } from './api';
@@ -65,8 +66,14 @@ export default defineWebModule({
       get label() {
         return workflowsMessages.t('settingsPanel');
       },
+      get hint() {
+        return settingsPanelMessages.t('hint');
+      },
       icon: ShieldCheck,
       order: 35,
+      group: 'safety',
+      scope: 'org',
+      keywords: ['bramka', 'gate', 'zatwierdzenie', 'approval', 'workflow'],
       minRole: 'admin',
       component: GateRulesSettings,
     },
