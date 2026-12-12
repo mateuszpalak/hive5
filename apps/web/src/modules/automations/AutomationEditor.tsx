@@ -29,6 +29,8 @@ import {
 } from './logic';
 import type { ActionKind, AutomationActionDef, AutomationOptions, SchedulePreset, TriggerKind } from './types';
 import { automationsMessages } from './messages';
+import { LabelsInput } from './LabelsInput';
+import { NeedsTaskWarning } from './NeedsTaskWarning';
 
 const { t: tr, rich } = automationsMessages;
 
@@ -167,6 +169,7 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
                   error={shown[`action.${i}`]}
                   options={options.data}
                   draft={draft}
+                  warning={<NeedsTaskWarning draft={draft} index={i} workflows={options.data?.workflows} onFix={setDraft} />}
                   onChange={(a) => update({ actions: draft.actions.map((x, j) => (j === i ? a : x)) })}
                   onRemove={() => update({ actions: draft.actions.filter((_, j) => j !== i) })}
                   onMove={(dir) => {
@@ -547,6 +550,7 @@ function ActionCard({
   error,
   options,
   draft,
+  warning,
   onChange,
   onRemove,
   onMove,
@@ -557,6 +561,7 @@ function ActionCard({
   error: string | undefined;
   options: AutomationOptions | undefined;
   draft: Draft;
+  warning: ReactNode;
   onChange: (a: AutomationActionDef) => void;
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
@@ -581,6 +586,7 @@ function ActionCard({
       <div className="space-y-3 p-3">
         <ActionFields action={action} onChange={onChange} options={options} draft={draft} />
         {error && <FieldErrorText text={error} />}
+        {warning}
       </div>
     </li>
   );
@@ -698,28 +704,6 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
         </>
       );
   }
-}
-
-function LabelsInput({ value, onChange, ...rest }: { value: string[]; onChange: (v: string[]) => void; id?: string }) {
-  const [text, setText] = useState(value.join(', '));
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sync only when the labels change, not on every new array
-  useEffect(() => setText(value.join(', ')), [value.join(',')]);
-  return (
-    <Input
-      {...rest}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() =>
-        onChange(
-          text
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
-        )
-      }
-      placeholder="bug, sentry"
-    />
-  );
 }
 
 function useDebounced<T>(value: T, ms: number): T {

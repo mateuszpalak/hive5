@@ -266,6 +266,7 @@ export interface WorkflowSummary {
   name: string;
   description: string;
   projectId: Id | null;
+  needsTask: boolean;
 }
 
 export interface ChannelSummary {

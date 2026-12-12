@@ -90,7 +90,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
     const members = await ctx.identity.listMembers(org.id);
     return {
       agents: agents?.map((a) => ({ id: a.id, name: a.name, slug: a.slug, avatar: a.avatar, role: a.role })) ?? null,
-      workflows: workflows?.map((w) => ({ id: w.id, name: w.name, slug: w.slug ?? null, projectId: w.projectId ?? null })) ?? null,
+      workflows: workflows?.map((w) => ({ id: w.id, name: w.name, slug: w.slug ?? null, projectId: w.projectId ?? null, needsTask: w.needsTask })) ?? null,
       channels: channels?.filter((c) => c.kind !== 'dm' && c.kind !== 'group_dm').map((c) => ({ id: c.id, name: c.name })) ?? null,
       members: members.map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email, avatarUrl: m.user.avatarUrl, role: m.role })),
       apps: appOptions(apps()),
