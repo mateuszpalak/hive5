@@ -13,7 +13,7 @@ async function isOn(ctx: ModuleContext, orgId: Id): Promise<boolean> {
 }
 
 async function legacyRows(ctx: ModuleContext, orgId: Id): Promise<LegacyRow[]> {
-  const raw = (await ctx.services.optional('automations')?.appSettings(orgId, 'sentry'))?.settings['projects'];
+  const raw = (await ctx.services.optional('apps')?.appSettings(orgId, 'sentry'))?.settings['projects'];
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((e) => {
     if (!e || typeof e !== 'object' || Array.isArray(e)) return [];

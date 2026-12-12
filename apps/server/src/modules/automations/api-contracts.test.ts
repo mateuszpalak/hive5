@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, vi, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
   automationDetailResponseSchema,
@@ -69,17 +69,18 @@ function expectContract(schema: z.ZodType, body: unknown): void {
 }
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['apps', 'automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
   const login = await t.login('ala@contracts.test', 'Ala');
   token = login.token;
   orgId = (await t.identity.listOrgs(login.user.id))[0]!.id;
   t.services.provide('chat', chat as unknown as ChatService);
   const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: { ...t.bearer(token), 'x-hive-org': orgId }, payload: { name: 'Contracts' } });
   projectId = p.json().project.id;
-  automationsInternals(t.services.automations)!.integrations.fetchImpl = (async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+  vi.stubGlobal('fetch', async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }));
 });
 
 afterAll(async () => {
+  vi.unstubAllGlobals();
   await t?.close();
 });
 

@@ -2922,6 +2922,7 @@ follows in code and product), **links**.
   modules). Adding a module to the layers is an edit of the rule's options in
   `tools/eslint-config/index.mjs` and of this list.
 - **Links:** PLQ-643, D92, D86.
+- Superseded in part by D100 (the consequences about `automations`: it is layer 5 now, the apps runtime moved to the `apps` module).
 
 ## D96 (2026-12-10) Stored JSON is decoded by a schema; a bad row falls back safely and is logged without content
 
@@ -3065,6 +3066,49 @@ follows in code and product), **links**.
   `RunnerSink.busy`, `AgentRunDetails.runnerWaitReason` and `queuePosition` in `@hive/contracts`;
   `agents/run/queue.ts`. D81 left queueing open; this decides it.
 - **Links:** PLQ-676, D9, D60, D81.
+
+<a id="d100"></a>
+## D100 (2026-12-12) The apps runtime is its own required module `apps`; automations becomes a service layer
+
+- **Context:** PLQ-673 (follow-up of PLQ-643 wave 3). After D95 and D97 two service cycles were
+  left, `agents` with `automations` and `workflows` with `automations`, plus one with
+  `marketplace`. All of them went through the apps runtime (installed app plugins with their
+  settings, tools, actions, project mapping and webhooks), which lived in the optional
+  `automations` module although agents, workflows and the integration modules need it too. The
+  proposal on the issue gave three options (A: a new module with the runtime, B: only ports,
+  C: only the read side in a new module); the owner chose **A without renaming the table**.
+- **Decision:**
+  - A new **required** server module `apps` (`optional: false`, no switch in Settings → Modules)
+    owns the apps runtime: the store (marketplace settings, else the sealed row), the runtime and
+    actions, the per-app project mapping (D97), the settings editor, the secret encryption and the
+    webhook route `POST /api/plugins/:slug/webhook`. Its service is `AppsService`
+    (`packages/contracts/src/services/apps.ts`) without optional methods (D95); the two methods
+    typed by the plugin SDK (`tools`, `load`) are added by declaration merging in
+    `apps/types.ts`.
+  - `automations` keeps the engine, the schedules, polling and the delivery part of the integration
+    summary. Its `/api/automations/integrations*` routes keep their paths and answers and call
+    `apps` downward.
+  - Upward calls from `apps` (an app's `AppContext.emit`, and the webhook's `emitTrigger` with the
+    run ids of the 202 answer and its `module_off` check) go through the port `appAutomations`
+    (`emitTrigger`, `isOn`) in `ports.ts`, provided by `automations`. The marketplace's
+    `AppContext.emit` and the fallback app context in `agents` use the same port. Without the port
+    (automations not loaded) the webhook answers 404 `module_off`.
+  - Layers in `hive/service-layers`: `apps` 0, `chat` 1, `agents` 2, `tasks` 3, `workflows` 4,
+    `automations` 5, `integrations-*` and `workspace-tools` 6. `integrations-github` and
+    `integrations-sentry` use `apps` for `registerAppMapping` and `appSettings`.
+  - **Data stays (f1):** the table `automation_integrations` keeps its name and rows, no migration;
+    the secrets keep the same key derivation, so existing rows read as before. The layer of `apps`
+    does not follow its migration range (it has no migrations and no foreign keys).
+  - API paths, the webhook answers (202 body, 401 `invalid_signature`, 404 `module_off`, rate
+    limit 300 a minute) and the web app stay the same.
+- **Consequences:** `AutomationsService` loses `appSettings`, `registerAppMapping`, `appTools`,
+  `runAppAction`, `listAppActions` and `checkAppAction`; `AppProjectMapping` and
+  `AppSettingsSnapshot` move to `services/apps.ts`. Tests that load `automations` also load `apps`.
+  The marketplace still lists automations of a channel template through `automations` (marketplace
+  is outside the layers). Building an `AppContext` in three places (marketplace, the agents
+  fallback, the apps runtime) is left for a separate issue. Supersedes the consequences part of
+  D95 about `automations`.
+- **Links:** PLQ-673, PLQ-643, D86, D95, D97.
 
 <a id="d102"></a>
 ## D102 (2026-12-12) A project channel run gets the project's only repository on the server too (refines D36)

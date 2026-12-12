@@ -92,7 +92,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   (`source: marketplace`). PLQ-629: an install never adds a second copy of a catalog agent the team already
   has (an active agent whose `source_slug` or `slug` is the item's slug): the existing agent stays as it is.
   `POST /api/agents` takes `template` (catalog slug, kept as `sourceSlug`) from the "New agent" dialog and
-  answers 409 (`details.agentId`) when the team already has an agent from it, unless `copy: true`. App tools via `automations.appTools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
+  answers 409 (`details.agentId`) when the team already has an agent from it, unless `copy: true`. App tools via `apps.tools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
 - Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/active` (D80: the viewer's active runs as payer, with `cwd`, `branch`, `repoName`; the Agents sidebar), `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).
 
 ## Runtimes (PLAN §4a/§4b, docs/HIVE5-CORE.md §11)

@@ -12,7 +12,8 @@ typed, catalog formats pinned by tests):
 | marketplace | `…/modules/marketplace` | `…/modules/marketplace` | 300–399 | `marketplace` (+ `plugins/github|linear|sentry`, `catalog/`) |
 | tasks | `…/modules/tasks` | `…/modules/tasks` | 400–499 | `tasks` |
 | workflows | `…/modules/workflows` | `…/modules/workflows` | 500–599 | `workflows` |
-| automations | `…/modules/automations` | `…/modules/automations` | 600–699 | `automations` |
+| automations | `…/modules/automations` | `…/modules/automations` | 600–699 | `automations`, `appAutomations` port (D100) |
+| apps | `…/modules/apps` | - (settings UI is Settings → Integrations of automations) | - (table `automation_integrations` from automations 600) | `apps` (app plugin runtime: settings, tools, actions, project mapping, webhook route, D100) |
 | knowledge | `…/modules/knowledge` | `…/modules/knowledge` | 700–799 | `knowledge` |
 | runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`), `deviceWorkspace` (devices and the hub for `workspace-tools`) |
 | desktop | `…/modules/desktop` | - | - | Tauri updater endpoint `/api/desktop/updates/…` |
@@ -22,15 +23,15 @@ typed, catalog formats pinned by tests):
 | dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Dashboard) | 880–889 | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`), `inbox` (v3 Inbox) |
 | canvas | `…/modules/canvas` | `…/modules/canvas` | 890–899 | `canvas` (v3: channel document, agent tools) |
 | integrations-linear | `…/modules/integrations-linear` | inside `…/modules/tasks` (Linear indicator) | - | none; uses the `tasks` service and the `taskSync` port (D97) |
-| integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, CI checks); registers the GitHub project mapping with automations (D97) |
-| integrations-sentry | `…/modules/integrations-sentry` | - | - | none; registers the Sentry project mapping with automations (D97) |
+| integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, CI checks); registers the GitHub project mapping with apps (D97, D100) |
+| integrations-sentry | `…/modules/integrations-sentry` | - | - | none; registers the Sentry project mapping with apps (D97, D100) |
 | tailscale | `…/modules/tailscale` | `…/modules/tailscale` (Integrations → Tailscale) | - (table from runners 807) | `tailscale` (one-time auth keys for the runner install command, D98) |
 | workspace-tools | `…/modules/workspace-tools` | `…/modules/workspace-tools` (herdr, Orca, Rex) | - (tables from runners 803, 811, 815) | `workspaceGate` port; uses the `deviceWorkspace` service of runners (D98) |
 
 Core owns 000–099; 880–889 dashboard (v3 Inbox), 890–899 canvas, 900–999 are for future modules.
 
 Core modules (always on, D86): chat, agents, runners, marketplace, files, dashboard, desktop,
-tasks. Optional modules (an org admin or owner switches them off per org): canvas, a2a, knowledge,
+tasks, apps (D100). Optional modules (an org admin or owner switches them off per org): canvas, a2a, knowledge,
 workflows, automations, team, integrations-linear, integrations-github, integrations-sentry (D97), tailscale, workspace-tools (D98). See "Module manifest and the per-org switch" below.
 
 ### Dashboard (PLAN §14)
@@ -588,9 +589,9 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   header `x-hive-org` (the web client always sends it), query `orgId`, else the user's first org.
   For entities that carry `org_id`, load the row and call `ctx.auth.assertOrgRole(user.id, row.orgId)`.
 - Webhooks for external systems: one public URL per app,
-  **`POST /api/plugins/<app>/webhook?org=<orgId>`** (automations module; `linear` is served by the
+  **`POST /api/plugins/<app>/webhook?org=<orgId>`** (apps module, D100; `linear` is served by the
   integrations-linear module, which also syncs the board, D97). The raw body is kept for the plugin's signature check
-  (JSON and GitHub form deliveries), verified events go to `automations.emitTrigger` *and* the bus
+  (JSON and GitHub form deliveries), verified events go to `emitTrigger` of the `appAutomations` port *and* the bus
   event `integration.event`. `POST /webhooks/<app>/<orgId>` (marketplace) is a JSON-only alias with
   the same effects. No session auth.
 
@@ -681,7 +682,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
 - **Webhooks and CI checks per repository (PLQ-457, D36):** a repository may name its Sentry
   project (`project_repos.sentry_project`, core migration `023_core_repo_sentry.sql`, which moves a
   project's `settings.sentryProject` to its primary repository; the settings key stays as the
-  project-level fallback). `Integrations.withProject` (automations) hands a webhook / poll payload to the
+  project-level fallback). `apps.withProject` hands a webhook / poll payload to the
   app's registered mapping (D97: modules `integrations-github` and `integrations-sentry` map a
   GitHub `repo` or a Sentry `sentryProject` to the project repository) and sets `projectId` and `repoId`; a
   plugin's own `projectId` is kept and only a repository of that project fills `repoId`, a
@@ -758,14 +759,15 @@ What each service offers beyond the basics (all typed in contracts):
 | `marketplace` | `install`/`uninstall`/`getInstalled(Item)`, `getAppSettings` (decrypted), `getAppTools`, `runAppAction`, `getWorkflowGraph`, `updateSettings`, `setEnabled` |
 | `tasks` | `createTask`/`updateTask`/`getTask`, `listTasks`, `moveTask`, `createFromConversation`, `assignToAgent`, `runWorkflow`, comments, activity |
 | `workflows` | `startRun`, `approveGate`, `getRun`, `cancelRun`, `getDefinition(BySlug)`, `listDefinitions`, `listRuns` |
-| `automations` | `emitTrigger`, `createAutomation`, `runNow`, `appTools` (app tools with project ↔ repo mapping), `runAppAction` |
+| `automations` | `emitTrigger`, `createAutomation`, `runNow` |
+| `apps` | `tools` (app tools with project ↔ repo mapping), `runAction`, `checkAction`, `appSettings`, `registerAppMapping`, `withProject` |
 | `knowledge` | `search` / `recall` (hybrid by default when semantic search is on), `write`, `get`, `remember`, `guidelinesFor` |
 | `runners` | `resolveDevice`, `deviceRunner`, `onlineDeviceOf`, `protocolOf`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
 | `files` | `prepareRunInput`, `toRunAttachments`, `signUrl`/`verifyUrl` (+ server-only blob storage by declaration merging) |
 | `a2a` | `listRemoteAgents`, `getRemoteAgent(BySlug)`, `send`, `cancel`, `mentionables` (+ server-only `agentTools`) |
 
-The marketplace and automations extensions reference `@hive/plugin-sdk` types, so they are declared
-with declaration merging in `apps/server/src/modules/{marketplace,automations}/types.ts` (server
+The marketplace, automations and apps extensions reference `@hive/plugin-sdk` types, so they are declared
+with declaration merging in `apps/server/src/modules/{marketplace,automations,apps}/types.ts` (server
 only; contracts must not depend on the plugin SDK). Test fakes implement only what a test needs and
 are cast (`fake as unknown as TasksService`).
 

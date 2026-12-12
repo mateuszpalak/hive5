@@ -1,7 +1,6 @@
-import type { Id, Json, JsonObject } from '@hive/contracts';
-import { badRequest, notFound, type ModuleContext, sm } from '../../../sdk.ts';
-import type { JsonSecretBox } from '../crypto.ts';
-import type { IntegrationSummary } from '../types.ts';
+import type { AppSummary, Id, Json, JsonObject } from '@hive/contracts';
+import { badRequest, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import type { JsonSecretBox } from './crypto.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { zodIssues, type IntegrationStore } from './store.ts';
 
@@ -10,9 +9,9 @@ export function createIntegrationEditor(
   box: JsonSecretBox,
   store: IntegrationStore,
   mapping: Pick<ProjectMapping, 'withMapping' | 'checkSettingsPatch'>,
-  summary: (orgId: Id, slug: string) => Promise<IntegrationSummary>,
+  summary: (orgId: Id, slug: string) => Promise<AppSummary>,
 ) {
-  async function save(orgId: Id, slug: string, input: { enabled?: boolean | undefined; settings?: Record<string, unknown> | undefined }, userId: Id): Promise<IntegrationSummary> {
+  async function save(orgId: Id, slug: string, input: { enabled?: boolean | undefined; settings?: Record<string, unknown> | undefined }, userId: Id): Promise<AppSummary> {
     const plugin = await store.plugin(slug);
     if (!plugin) throw notFound(sm('integrationNotAvailable', { slug }));
     const fields = plugin.settingsFields;

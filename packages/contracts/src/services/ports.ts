@@ -4,6 +4,7 @@ import type { Id, JsonObject } from '../primitives.ts';
 import type { TaskActivity, TaskActivityKind } from '../modules.ts';
 import type { ExternalWorkspaceSource } from '../local-sessions.ts';
 import type { AgentsService } from './agents.ts';
+import type { AutomationsService } from './automations.ts';
 import type { TasksService } from './tasks.ts';
 import type { WorkflowsService } from './workflows.ts';
 
@@ -14,6 +15,10 @@ export type AgentTasksPort = Pick<TasksService, 'getTask' | 'createTask' | 'upda
 export type AgentWorkflowsPort = Pick<WorkflowsService, 'getRun' | 'startRevision' | 'decideGateAsAgent'>;
 export type TaskWorkflowsPort = Pick<WorkflowsService, 'listDefinitions' | 'startRun'>;
 
+export interface AppAutomationsPort extends Pick<AutomationsService, 'emitTrigger'> {
+  isOn(orgId: Id): Promise<boolean>;
+}
+
 export interface HivePorts {
   taskSync: TaskSyncPort;
   chatAgents: ChatAgentsPort;
@@ -23,6 +28,7 @@ export interface HivePorts {
   agentWorkflows: AgentWorkflowsPort;
   taskWorkflows: TaskWorkflowsPort;
   workspaceGate: WorkspaceGatePort;
+  appAutomations: AppAutomationsPort;
 }
 
 export interface TaskSyncPort {
