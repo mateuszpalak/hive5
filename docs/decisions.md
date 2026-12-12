@@ -3305,3 +3305,25 @@ follows in code and product), **links**.
 - **Consequences:** an organization always has at least one agent. Removing the Guide answers 409
   with "built into Hive5". Uninstalling the skill it uses is refused too.
 - **Links:** PLQ-684, D5, D9, D10, D11, D16, D60, D74, D76, D79.
+
+<a id="d107"></a>
+## D107 (2026-12-12) Built-in items update themselves; `get_setup_status` shows the caller's setup
+
+- **Context:** PLQ-685, D106 step 2. The Guide needs to see what is set up for the person it helps,
+  and its instructions change with the app. A built-in item cannot be uninstalled (D106), so an
+  organization that never clicks "Update" would keep an old Guide forever.
+- **Decision:**
+  - **Self-update:** at server start and when a person joins an organization, every built-in item
+    (`PERMANENT_ITEMS`) with a newer catalog version is updated to it, as its installer (else the
+    org owner). The update replaces edits made to the Guide's catalog fields, like any agent update.
+  - **`get_setup_status`** (agent tool, read only, every agent) and `GET /api/agents/setup-status`
+    return the setup of **the person the run acts for** (the caller, D9): their devices and which is
+    online and preferred, their AI account connection per installed provider and the last known
+    5-hour window use, the organization's installations with updates, modules that are off, project
+    names, the number of people, the agents (the Guide marked built in) and the missing setup steps
+    (`project`, `device`, `device_online`, `ai_provider`, `ai_account`, `agents`, `team`), each with
+    where to do it. Nothing of other people's devices, accounts, DMs or runs (D11, D66). The tool
+    tells the agent not to post device or account details in a channel unless asked.
+  - The Guide 0.2.0 calls it first when someone sets up or asks why something does not work.
+- **Consequences:** the owner's organization gets Guide 0.2.0 at the next start without a click.
+- **Links:** PLQ-685, PLQ-684, D9, D11, D66, D106.
