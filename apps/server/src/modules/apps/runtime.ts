@@ -1,7 +1,6 @@
-import type { Id, JsonObject } from '@hive/contracts';
+import type { AppActionCheckResult, Id, JsonObject } from '@hive/contracts';
 import type { AppContext, AppPlugin, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
-import { badRequest, createPluginKv, notFound, type ModuleContext, sm } from '../../../sdk.ts';
-import type { ActionCheckResult } from '../types.ts';
+import { badRequest, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { fieldsOf, isSet, zodIssues, type IntegrationEmit, type IntegrationStore, type LoadedIntegration } from './store.ts';
 
@@ -121,11 +120,12 @@ export function createIntegrationActions(runtime: Pick<IntegrationRuntime, 'load
     return out;
   }
 
-  async function checkAction(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<ActionCheckResult> {
+  async function checkAction(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<AppActionCheckResult> {
     const slug = action.split('.')[0] ?? '';
     const loaded = await load(orgId, slug);
     if (!loaded) return { status: 'unknown', reason: `Integration "${slug}" is not configured` };
-    const checks = (loaded.plugin as AppPlugin & { actionChecks?: Record<string, { check(ctx: AppContext, input: Record<string, unknown>, key: string): Promise<ActionCheckResult> }> }).actionChecks;
+    const checks = (loaded.plugin as AppPlugin & { actionChecks?: Record<string, { check(ctx: AppContext, input: Record<string, unknown>, key: string): Promise<AppActionCheckResult> }> })
+      .actionChecks;
     const check = checks?.[action];
     if (!check) return { status: 'unknown', reason: `The installed version of the app "${slug}" cannot check whether the action ${action} was done (update it in the Marketplace)` };
     try {

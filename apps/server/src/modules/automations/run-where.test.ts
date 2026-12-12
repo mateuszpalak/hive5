@@ -19,7 +19,7 @@ describe('where automatic automation starts run (PLQ-574, D60)', () => {
   const internals = () => automationsInternals(t.services.automations)!;
 
   beforeAll(async () => {
-    t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
+    t = await createTestApp({ modules: ['apps', 'automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
     const agent = (): Agent => ({
       id: agentId,
       orgId,

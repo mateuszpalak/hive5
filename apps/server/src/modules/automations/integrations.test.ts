@@ -54,7 +54,7 @@ const mp = fakeMarketplace();
 const createdTasks: string[] = [];
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['automations', 'integrations-github', 'integrations-sentry'] });
+  t = await createTestApp({ modules: ['apps', 'automations', 'integrations-github', 'integrations-sentry'] });
   t.services.provide('marketplace', mp.service as unknown as MarketplaceService);
   const login = await t.login('admin@example.com', 'Ada');
   token = login.token;
@@ -100,7 +100,7 @@ describe('integrations through the marketplace', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     try {
-      const tools = await t.services.automations.appTools(orgId, ['github']);
+      const tools = await t.services.apps.tools(orgId, ['github']);
       const getPr = tools.find((x) => x.name === 'github_get_pr')!;
       const res = await getPr.handler({ number: 3 }, { orgId, actingUserId: 'u', projectId });
       expect(res.content).toMatchObject({ repo: 'acme/web', number: 3 });
@@ -187,7 +187,7 @@ describe('integrations through the marketplace', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     try {
-      const getPr = (await t.services.automations.appTools(orgId, ['github'])).find((x) => x.name === 'github_get_pr')!;
+      const getPr = (await t.services.apps.tools(orgId, ['github'])).find((x) => x.name === 'github_get_pr')!;
       expect((await getPr.handler({ number: 5 }, { orgId, actingUserId: 'u', projectId: orders })).content).toMatchObject({ repo: 'acme/orders-api' });
     } finally {
       vi.unstubAllGlobals();
@@ -243,7 +243,7 @@ describe('integrations through the marketplace', () => {
     const res = await t.app.inject({ method: 'DELETE', url: '/api/automations/integrations/github', headers: headers() });
     expect(res.statusCode).toBe(204);
     expect(mp.installs.get(`${orgId}:github`)!.enabled).toBe(false);
-    expect(await t.services.automations.appTools(orgId, ['github'])).toEqual([]);
+    expect(await t.services.apps.tools(orgId, ['github'])).toEqual([]);
   });
 
   it('lists only installed apps; disconnected and unavailable ones stay listed', async () => {

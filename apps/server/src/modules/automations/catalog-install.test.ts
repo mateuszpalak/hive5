@@ -24,7 +24,7 @@ async function automation(): Promise<AutomationDef> {
 }
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['agents', 'automations', 'chat', 'knowledge', 'marketplace', 'tasks', 'workflows'] });
+  t = await createTestApp({ modules: ['agents', 'apps', 'automations', 'chat', 'knowledge', 'marketplace', 'tasks', 'workflows'] });
   const owner = await t.login('wlasciciel@example.com', 'Ola');
   token = owner.token;
   orgId = (await t.identity.listOrgs(owner.user.id))[0]!.id;
