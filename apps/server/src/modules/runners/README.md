@@ -11,6 +11,13 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
 - **Devices**: `POST/GET/PATCH/DELETE /api/runners/devices`. Tokens `hive_dev_…` (HMAC stored).
   Online status = live `/ws/runner` connection (`runner.device.changed`). `GET /devices` lists the
   caller's own devices (admins: every device of the org).
+- **Agents at once from Settings → Devices (PLQ-679, D103):** `PUT /devices/:id/max-runs
+  {maxConcurrentRuns: 1…64}` (owner only, admins 403; offline or a runner without feature
+  `max_runs_config` 409). `RunnerHub.setMaxRuns` sends `config.max_runs` and waits up to 10 s for
+  `config.max_runs.result`; nothing is stored on the server, `runner.json` on the device is the
+  source. `Device.maxConcurrentRuns` is the last value the runner reported (hello or answer, kept
+  in memory), `maxRunsSettable` whether the online runner has the feature. Audited
+  `runner.device.max_runs`.
 - **D60 (PLQ-568, PLQ-573): a device runs only its owner's runs (c1).** `resolveDevice`,
   `onlineDeviceOf`, `devicesOf` and `runCandidates` (the inputs of `resolveRunRunner`: online
   state, sandbox switch and reported sandbox, `egress_proxy`, preferred device) see only the

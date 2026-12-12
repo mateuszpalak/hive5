@@ -37,6 +37,7 @@ export const RUNNER_FEATURES = [
   'resume_window',
   'private_retention',
   'allowed_tools',
+  'max_runs_config',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -95,6 +96,7 @@ export type RunnerServerMessage =
   | { t: 'orca.handoff'; requestId: string; op: 'options' }
   | { t: 'orca.handoff'; requestId: string; op: 'create'; repoId: string; name: string; agent: string; prompt: string; linearIssue?: string }
   | { t: 'orca.handoff'; requestId: string; op: 'status'; worktreeId: string; paneKey?: string }
+  | { t: 'config.max_runs'; requestId: string; maxConcurrentRuns: number }
   | { t: 'judge.start'; requestId: string; provider: 'claude'; model?: string; system: string; prompt: string; timeoutMs: number }
   | { t: 'provider.login.start'; loginId: string; provider: DeviceProviderLoginProvider }
   | { t: 'provider.login.complete'; loginId: string; code: string }
@@ -230,6 +232,12 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     truncated: z.boolean().optional(),
     durationMs: z.number().int().nonnegative().optional(),
     code: z.string().max(40).optional(),
+    error: z.string().max(2000).optional(),
+  }),
+  z.object({
+    t: z.literal('config.max_runs.result'),
+    requestId: z.string().min(1).max(100),
+    maxConcurrentRuns: z.number().int().min(1).max(64).optional(),
     error: z.string().max(2000).optional(),
   }),
   z.object({

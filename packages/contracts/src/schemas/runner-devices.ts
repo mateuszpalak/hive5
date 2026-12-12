@@ -31,6 +31,8 @@ export const deviceSchema = conforms<Device>()(
     ),
     sandboxStatus: droppable(z.looseObject({ kind: tolerantEnum(['bwrap', 'seatbelt', 'none'], 'none'), reason: z.string().nullable().default(null) }).nullable()),
     providerLogin: z.boolean().nullable().optional(),
+    maxConcurrentRuns: z.number().int().positive().nullable().optional(),
+    maxRunsSettable: z.boolean().nullable().optional(),
   }),
 );
 

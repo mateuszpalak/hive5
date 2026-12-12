@@ -74,11 +74,13 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'provider_login',
   'resume_window',
   'private_retention',
+  'max_runs_config',
 ];
 
 const LOCAL_READ_TIMEOUT_MS = 8000;
 const CLAUDE_READ_TIMEOUT_MS = 20_000;
 const LIVE_ATTACH_TIMEOUT_MS = 10_000;
+const MAX_RUNS_TIMEOUT_MS = 10_000;
 
 type LiveEvent = DeviceLiveEvent;
 type LiveOpened = DeviceLiveOpened;
@@ -97,6 +99,8 @@ interface PendingAnswer<T> {
 }
 
 type PendingRead = PendingAnswer<string>;
+
+type PendingRequest = Pick<PendingAnswer<unknown>, 'deviceId' | 'reject' | 'timer'>;
 
 type PendingHandoff = PendingAnswer<unknown>;
 
@@ -145,7 +149,6 @@ interface Connection {
   features: Set<string>;
   helloReceived: boolean;
   sandbox: DeviceSandboxStatus | null;
-  maxRuns: number | null;
   onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void;
 }
 
@@ -176,6 +179,8 @@ export class RunnerHub {
   readonly #judges = new Map<string, PendingJudge>();
   readonly #logins = new Map<Id, DeviceLogin>();
   readonly #reviews = new Map<string, PendingHandoff>();
+  readonly #maxRunsAsks = new Map<string, PendingAnswer<number>>();
+  readonly #maxRuns = new Map<Id, number>();
   readonly #live = new Map<string, LiveLink>();
   #readSeq = 0;
   readonly #log: Logger;
@@ -250,16 +255,34 @@ export class RunnerHub {
     if (!conn) return Promise.reject(new Error('The device is offline'));
     if (!conn.features.has('local_sessions')) return Promise.reject(new Error('The device has an older hive5-core version; update the app'));
     const requestId = `lr_${++this.#readSeq}`;
-    return new Promise<string>((resolve, reject) => {
+    return this.#ask(this.#reads, conn, requestId, LOCAL_READ_TIMEOUT_MS, { t: 'local.read', requestId, sessionId, ...(lines ? { lines } : {}) });
+  }
+
+  maxRunsOf(deviceId: Id): number | null {
+    return this.#maxRuns.get(deviceId) ?? null;
+  }
+
+  async setMaxRuns(deviceId: Id, maxConcurrentRuns: number): Promise<number> {
+    const conn = this.#connections.get(deviceId);
+    if (!conn) throw new Error('The device is offline');
+    if (!conn.features.has('max_runs_config')) throw new Error('The device has an older hive5-core version; update it');
+    const requestId = `mr_${++this.#readSeq}`;
+    const applied = await this.#ask(this.#maxRunsAsks, conn, requestId, MAX_RUNS_TIMEOUT_MS, { t: 'config.max_runs', requestId, maxConcurrentRuns });
+    this.#maxRuns.set(deviceId, applied);
+    return applied;
+  }
+
+  #ask<T>(map: Map<string, PendingAnswer<T>>, conn: Connection, requestId: string, timeoutMs: number, message: RunnerServerMessage): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.#reads.delete(requestId);
+        map.delete(requestId);
         reject(new Error('The device did not answer'));
-      }, LOCAL_READ_TIMEOUT_MS);
+      }, timeoutMs);
       timer.unref?.();
-      this.#reads.set(requestId, { deviceId, resolve, reject, timer });
-      if (!this.#send(conn, { t: 'local.read', requestId, sessionId, ...(lines ? { lines } : {}) })) {
+      map.set(requestId, { deviceId: conn.deviceId, resolve, reject, timer });
+      if (!this.#send(conn, message)) {
         clearTimeout(timer);
-        this.#reads.delete(requestId);
+        map.delete(requestId);
         reject(new Error('Could not send the request to the device'));
       }
     });
@@ -279,19 +302,7 @@ export class RunnerHub {
     if (!conn) return Promise.reject(new Error('The device is offline'));
     if (!conn.features.has('orca_handoff')) return Promise.reject(new Error('The device has an older hive5-core version; update the Hive5 app'));
     const requestId = `oh_${++this.#readSeq}`;
-    return new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.#handoffs.delete(requestId);
-        reject(new Error('The device did not answer'));
-      }, timeoutMs);
-      timer.unref?.();
-      this.#handoffs.set(requestId, { deviceId, resolve, reject, timer });
-      if (!this.#send(conn, { t: 'orca.handoff', requestId, ...ask } as RunnerServerMessage)) {
-        clearTimeout(timer);
-        this.#handoffs.delete(requestId);
-        reject(new Error('Could not send the request to the device'));
-      }
-    });
+    return this.#ask(this.#handoffs, conn, requestId, timeoutMs, { t: 'orca.handoff', requestId, ...ask } as RunnerServerMessage);
   }
 
   reviewGit(deviceId: Id, request: DeviceReviewRequest, timeoutMs: number): Promise<unknown> {
@@ -299,19 +310,7 @@ export class RunnerHub {
     if (!conn) return Promise.reject(new Error('The device is offline; the changes are on it. Start the Hive5 app on the device and try again.'));
     if (!conn.features.has('result_snapshots')) return Promise.reject(new Error('The device has an older Hive5 Core version without result reviews; update the Hive5 app.'));
     const requestId = `rg_${++this.#readSeq}`;
-    return new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.#reviews.delete(requestId);
-        reject(new Error('The device did not answer'));
-      }, timeoutMs);
-      timer.unref?.();
-      this.#reviews.set(requestId, { deviceId, resolve, reject, timer });
-      if (!this.#send(conn, { t: 'review.git', requestId, ...request } as RunnerServerMessage)) {
-        clearTimeout(timer);
-        this.#reviews.delete(requestId);
-        reject(new Error('Could not send the request to the device'));
-      }
-    });
+    return this.#ask(this.#reviews, conn, requestId, timeoutMs, { t: 'review.git', requestId, ...request } as RunnerServerMessage);
   }
 
   supportsRex(deviceId: Id): boolean {
@@ -591,7 +590,7 @@ export class RunnerHub {
   }
 
   freeSlots(deviceId: Id): number | null {
-    const max = this.#connections.get(deviceId)?.maxRuns;
+    const max = this.isOnline(deviceId) ? this.#maxRuns.get(deviceId) : undefined;
     return max ? Math.max(0, max - this.activeRunIds(deviceId).length) : null;
   }
 
@@ -607,7 +606,7 @@ export class RunnerHub {
       const login = this.#logins.get(deviceId);
       if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device reconnected; start the login again' });
     }
-    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null, maxRuns: null, onHello };
+    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null, onHello };
     this.#connections.set(deviceId, conn);
     socket.on('pong', () => (conn.alive = true));
     socket.on('message', (raw) => {
@@ -642,7 +641,8 @@ export class RunnerHub {
       conn.protocol = Math.max(1, Math.min(RUNNER_PROTOCOL_VERSION, msg.protocol ?? 1));
       conn.features = new Set((msg.features ?? []).filter((f) => (RUNNER_FEATURES as readonly string[]).includes(f)));
       conn.sandbox = msg.sandbox ? { kind: msg.sandbox.kind, reason: msg.sandbox.reason ?? null } : null;
-      conn.maxRuns = msg.maxConcurrentRuns ?? null;
+      if (msg.maxConcurrentRuns) this.#maxRuns.set(conn.deviceId, msg.maxConcurrentRuns);
+      else this.#maxRuns.delete(conn.deviceId);
       conn.onHello(msg);
       if (conn.protocol >= 2) await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
     },
@@ -668,6 +668,9 @@ export class RunnerHub {
     },
     'review.git.result': (conn, msg) => {
       this.#settlePending(this.#reviews, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer');
+    },
+    'config.max_runs.result': (conn, msg) => {
+      this.#settlePending(this.#maxRunsAsks, conn, msg.requestId, msg.error, msg.maxConcurrentRuns, 'The device did not report the new limit');
     },
     'device.providers': (conn, msg) => {
       if (conn.features.has('provider_status')) this.#onProviders(conn.deviceId, msg.providers);
@@ -878,35 +881,20 @@ export class RunnerHub {
       }, this.#graceMs);
       run.graceTimer.unref?.();
     }
-    for (const [id, pending] of [...this.#reads]) {
-      if (pending.deviceId !== conn.deviceId) continue;
-      this.#reads.delete(id);
-      clearTimeout(pending.timer);
-      pending.reject(new Error('The device disconnected'));
-    }
-    for (const [id, pending] of [...this.#handoffs]) {
-      if (pending.deviceId !== conn.deviceId) continue;
-      this.#handoffs.delete(id);
-      clearTimeout(pending.timer);
-      pending.reject(new Error('The device disconnected'));
+    const asks: Map<string, PendingRequest>[] = [this.#reads, this.#handoffs, this.#reviews, this.#maxRunsAsks, this.#claude];
+    for (const map of asks) {
+      for (const [id, pending] of [...map]) {
+        if (pending.deviceId !== conn.deviceId) continue;
+        map.delete(id);
+        clearTimeout(pending.timer);
+        pending.reject(new Error('The device disconnected'));
+      }
     }
     for (const pending of [...this.#judges.values()]) {
       if (pending.deviceId === conn.deviceId) pending.resolve({ ok: false, code: 'offline', error: 'The device disconnected' });
     }
     const login = this.#logins.get(conn.deviceId);
     if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device disconnected' });
-    for (const [id, pending] of [...this.#reviews]) {
-      if (pending.deviceId !== conn.deviceId) continue;
-      this.#reviews.delete(id);
-      clearTimeout(pending.timer);
-      pending.reject(new Error('The device disconnected'));
-    }
-    for (const [id, pending] of [...this.#claude]) {
-      if (pending.deviceId !== conn.deviceId) continue;
-      this.#claude.delete(id);
-      clearTimeout(pending.timer);
-      pending.reject(new Error('The device disconnected'));
-    }
     this.#dropLive(conn.deviceId);
     const tools = this.#local.get(conn.deviceId);
     this.#local.delete(conn.deviceId);
