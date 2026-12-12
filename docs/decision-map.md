@@ -833,3 +833,14 @@ a decision, add or move the path here.
 - `apps/web/src/lib/`: `palette.ts`, `palette.test.ts`
 - `apps/web/src/modules/*/module.tsx` (every module with `settingsPanels`) and their message catalogs
 - `apps/web/src/modules/agents/`: `chain-brake-settings.tsx`
+
+## D106: Every organization has a built-in Guide agent that cannot be removed
+
+- `catalog/agents/hive5-guide/0.1.0/`, `catalog/skills/hive5-product-guide/0.1.0/`
+- `packages/contracts/src/`: `guide.ts`, `marketplace-permissions.ts`, `server-messages.marketplace.en.ts`, `server-messages.marketplace.pl.ts`
+- `apps/server/src/modules/marketplace/`: `guide.ts`, `index.ts`, `routes.ts`, `service/install.ts`, `service/settings.ts`, `guide.test.ts`, `README.md`
+- `apps/server/src/modules/agents/`: `live-agent.ts`, `service.ts`, `README.md`
+- `apps/web/src/modules/agents/`: `provides.ts`, `AgentPage.tsx`, `AgentForm.tsx`
+- `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
+- `apps/web/src/modules/marketplace/`: `ItemPage.tsx`, `permissions.ts`, `builtin.messages.ts`
+- `apps/web/src/app/`: `module-provided.tsx`

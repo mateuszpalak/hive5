@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "hive5-product-guide",
+  "name": "Hive5 product guide",
+  "version": "0.1.0",
+  "description": "How Hive5 works and where things are: first setup, devices, AI accounts, agents, chat, tasks, workflows, automations, knowledge, the Marketplace and settings.",
+  "author": "Hive5",
+  "icon": "🧭",
+  "category": "team",
+  "tags": [
+    "help",
+    "setup",
+    "onboarding"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-12",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

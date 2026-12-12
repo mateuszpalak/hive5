@@ -94,7 +94,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   `POST /api/agents` takes `template` (catalog slug, kept as `sourceSlug`) from the "New agent" dialog and
   answers 409 (`details.agentId`) when the team already has an agent from it, unless `copy: true`. PLQ-683: an agent made from a template also records the catalog item as installed in the Marketplace
   (`template-agent.ts`, with the creator as the actor, so D74's role rules hold and a member never pulls in an AI
-  provider); its dependencies are installed with it and the customized agent stays `source: custom`. App tools via `apps.tools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
+  provider); its dependencies are installed with it and the customized agent stays `source: custom`. D106: the Guide (`isGuideAgent`, catalog `hive5-guide`) cannot be deleted or turned off (409 `guideAgentStays`). App tools via `apps.tools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
 - Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/active` (D80: the viewer's active runs as payer, with `cwd`, `branch`, `repoName`; the Agents sidebar), `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).
 
 ## Runtimes (PLAN §4a/§4b, docs/HIVE5-CORE.md §11)

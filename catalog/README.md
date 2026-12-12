@@ -38,8 +38,8 @@ catalog/
 
 | Kind | Items |
 |---|---|
-| Agents | Code Reviewer, Product Discovery, Tech Planner, Implementer, QA Tester, Bug Triager, the team digest agent (`team-digest`) |
-| Skills | review-checklist, security-review, product-discovery, prd-writing, technical-planning, incremental-implementation, test-strategy, bug-triage, root-cause-analysis, daily-digest |
+| Agents | Guide (`hive5-guide`, built in: installed in every organization, cannot be removed, D106), Code Reviewer, Product Discovery, Tech Planner, Implementer, QA Tester, Bug Triager, the team digest agent (`team-digest`) |
+| Skills | hive5-product-guide (the Guide's, built in), review-checklist, security-review, product-discovery, prd-writing, technical-planning, incremental-implementation, test-strategy, bug-triage, root-cause-analysis, daily-digest |
 | Rules | TypeScript, Python, Go, Ruby, Rust, Git and pull requests |
 | Workflows | Feature delivery, Bugfix from Sentry, Code review PR |
 | Automations | New Sentry error → task + bugfix, New PR → Code Reviewer, Daily digest at 9:00 |
