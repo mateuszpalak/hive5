@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { jsonObjectSchema, roleAtLeast, type Id, type JsonObject, type OrgRole } from '@hive/contracts';
+import { jsonObjectSchema, roleAtLeast, type AppsService, type Id, type JsonObject, type OrgRole } from '@hive/contracts';
 import { forbidden, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
-import type { Integrations } from './integrations.ts';
+import { isAvailableApp, type IntegrationCatalog } from './integrations.ts';
 import { toPollState, type PollersRepo, type PollManager } from './polling.ts';
 import type { RunsRepo } from './repo.ts';
 import { nextRuns, scheduleFromPreset, validateSchedule } from './schedule.ts';
@@ -22,9 +22,31 @@ async function optionalList<T>(fn: (() => Promise<T[]>) | undefined): Promise<T[
   }
 }
 
-export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsCore; runs: RunsRepo; integrations: Integrations; polls?: PollManager; pollers?: PollersRepo }): void {
+function appOptions(apps: AppsService) {
+  return apps.availableApps().map((a) => ({
+    slug: a.slug,
+    name: a.name,
+    icon: a.icon,
+    events: [...new Set([...a.webhooks, ...Object.keys(WEBHOOK_EVENT_LABELS[a.slug] ?? {})])].map((event) => ({
+      event,
+      label: WEBHOOK_EVENT_LABELS[a.slug]?.[event]?.label ?? event,
+      variables: WEBHOOK_EVENT_LABELS[a.slug]?.[event]?.variables ?? [],
+    })),
+  }));
+}
+
+interface RouteDeps {
+  service: AutomationsCore;
+  runs: RunsRepo;
+  apps: () => AppsService;
+  integrations: IntegrationCatalog;
+  polls?: PollManager;
+  pollers?: PollersRepo;
+}
+
+export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   const { app, auth } = ctx;
-  const { service, runs, integrations, polls, pollers } = deps;
+  const { service, runs, apps, integrations, polls, pollers } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const admin = { preHandler: auth.requireOrgRole('admin') };
 
@@ -66,22 +88,12 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const workflows = workflowsOff ? [] : await optionalList(workflowsSvc ? () => workflowsSvc.listDefinitions(org.id) : undefined);
     const channels = await optionalList(chatSvc ? () => chatSvc.listChannels(org.id) : undefined);
     const members = await ctx.identity.listMembers(org.id);
-    const apps = integrations.availableApps().map((a) => ({
-      slug: a.slug,
-      name: a.manifest.name,
-      icon: a.manifest.icon,
-      events: [...new Set([...a.manifest.app.webhooks, ...Object.keys(WEBHOOK_EVENT_LABELS[a.slug] ?? {})])].map((event) => ({
-        event,
-        label: WEBHOOK_EVENT_LABELS[a.slug]?.[event]?.label ?? event,
-        variables: WEBHOOK_EVENT_LABELS[a.slug]?.[event]?.variables ?? [],
-      })),
-    }));
     return {
       agents: agents?.map((a) => ({ id: a.id, name: a.name, slug: a.slug, avatar: a.avatar, role: a.role })) ?? null,
       workflows: workflows?.map((w) => ({ id: w.id, name: w.name, slug: w.slug ?? null, projectId: w.projectId ?? null })) ?? null,
       channels: channels?.filter((c) => c.kind !== 'dm' && c.kind !== 'group_dm').map((c) => ({ id: c.id, name: c.name })) ?? null,
       members: members.map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email, avatarUrl: m.user.avatarUrl, role: m.role })),
-      apps,
+      apps: appOptions(apps()),
       events: INTERNAL_EVENTS,
       variables: COMMON_VARIABLES,
     };
@@ -175,7 +187,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
   app.get('/integrations/:slug', admin, async (req) => {
     const org = auth.org(req);
     const { slug } = slugParams.parse(req.params);
-    if (!integrations.availableApps().some((a) => a.slug === slug)) throw notFound(sm('unknownIntegration'));
+    if (!isAvailableApp(apps(), slug)) throw notFound(sm('unknownIntegration'));
     return { integration: await integrations.summary(org.id, slug) };
   });
 
@@ -184,14 +196,14 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const user = auth.user(req);
     const { slug } = slugParams.parse(req.params);
     const body = z.object({ enabled: z.boolean().optional(), settings: z.record(z.string(), z.unknown()).optional() }).parse(req.body);
-    return { integration: await integrations.save(org.id, slug, body, user.id) };
+    return { integration: await integrations.withDelivery(org.id, await apps().save(org.id, slug, body, user.id)) };
   });
 
   app.delete('/integrations/:slug', admin, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
     const { slug } = slugParams.parse(req.params);
-    await integrations.remove(org.id, slug, user.id);
+    await apps().remove(org.id, slug, user.id);
     return reply.status(204).send();
   });
 
@@ -229,6 +241,6 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const { slug } = slugParams.parse(req.params);
     const body = z.object({ settings: z.record(z.string(), z.unknown()).optional() }).parse(req.body ?? {});
     if (org.role === 'member') throw forbidden();
-    return integrations.test(org.id, slug, body.settings);
+    return apps().test(org.id, slug, body.settings);
   });
 }

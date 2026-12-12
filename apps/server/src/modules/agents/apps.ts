@@ -35,8 +35,8 @@ export async function loadAppTools(ctx: ModuleContext, input: { orgId: Id; apps:
           unavailable.push({ slug, reason: 'the app is not installed or is turned off' });
           continue;
         }
-        const automations = ctx.services.optional('automations');
-        const mapped = automations ? await automations.appTools(input.orgId, [slug]).catch(() => []) : [];
+        const apps = ctx.services.optional('apps');
+        const mapped = apps ? await apps.tools(input.orgId, [slug]).catch(() => []) : [];
         const list = mapped.length > 0 ? mapped : await marketplace.getAppTools({ orgId: input.orgId, slug });
         if (list.length === 0) unavailable.push({ slug, reason: 'no tools; check the app settings' });
         add(slug, list);
@@ -51,7 +51,7 @@ export async function loadAppTools(ctx: ModuleContext, input: { orgId: Id; apps:
         kv: createPluginKv(ctx.db, slug, input.orgId),
         fetch: globalThis.fetch.bind(globalThis),
         emit: async (event, payload) => {
-          await ctx.services.optional('automations')?.emitTrigger({ orgId: input.orgId, kind: 'webhook', source: slug, event, payload });
+          await ctx.services.optional('appAutomations')?.emitTrigger({ orgId: input.orgId, kind: 'webhook', source: slug, event, payload });
         },
       };
       add(slug, app.tools(appCtx));

@@ -1,10 +1,9 @@
-import type { AutomationPollState, Id, IsoDate, JsonObject } from '@hive/contracts';
+import type { AppsService, AutomationPollState, Id, IsoDate, JsonObject } from '@hive/contracts';
 import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS } from '@hive/contracts';
 import type { AppPlugin, AppPoller, WebhookEvent } from '@hive/plugin-sdk';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import { matchesEventName } from './filter.ts';
-import type { Integrations } from './integrations.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 import type { AutomationDef, PollerStatus, PollTrigger } from './types.ts';
@@ -258,7 +257,7 @@ export class PollManager {
   readonly #ctx: ModuleContext;
   readonly #repo: PollersRepo;
   readonly #seen: SeenEvents;
-  readonly #integrations: Integrations;
+  readonly #apps: () => AppsService;
   readonly #engine: AutomationEngine;
   readonly #automations: AutomationsRepo;
   readonly #abort = new AbortController();
@@ -267,11 +266,11 @@ export class PollManager {
   #timer: ReturnType<typeof setInterval> | null = null;
   #lastPrune = 0;
 
-  constructor(deps: { ctx: ModuleContext; repo: PollersRepo; seen: SeenEvents; integrations: Integrations; engine: AutomationEngine; automations: AutomationsRepo }) {
+  constructor(deps: { ctx: ModuleContext; repo: PollersRepo; seen: SeenEvents; apps: () => AppsService; engine: AutomationEngine; automations: AutomationsRepo }) {
     this.#ctx = deps.ctx;
     this.#repo = deps.repo;
     this.#seen = deps.seen;
-    this.#integrations = deps.integrations;
+    this.#apps = deps.apps;
     this.#engine = deps.engine;
     this.#automations = deps.automations;
   }
@@ -351,7 +350,7 @@ export class PollManager {
       automation = row.automationId ? await this.#automations.get(row.automationId) : null;
       if (!automation || automation.trigger.kind !== 'poll' || !automation.enabled) return fail('The automation is turned off or no longer polls the integration');
     }
-    const loaded = await this.#integrations.load(row.orgId, row.source);
+    const loaded = await this.#apps().load(row.orgId, row.source);
     if (!loaded) return fail(`Integration "${row.source}" is not configured or is turned off`);
     const found = row.scope === 'integration' ? (pollersOf(loaded.plugin)[row.poller] ? { id: row.poller, def: pollersOf(loaded.plugin)[row.poller]! } : null) : pollerFor(loaded.plugin, row.poller);
     if (!found) return fail(`The installed version of the app "${row.source}" does not support polling (${row.poller}); update it in the Marketplace`);
@@ -373,7 +372,7 @@ export class PollManager {
     let skipped = 0;
     for (const ev of result.events) {
       try {
-        const payload = await this.#integrations.withProject(row.orgId, row.source, ev.payload);
+        const payload = await this.#apps().withProject(row.orgId, row.source, ev.payload);
         const itemKey = typeof payload['dedupeKey'] === 'string' && payload['dedupeKey'] ? payload['dedupeKey'] : null;
         if (row.scope === 'integration') {
           if (itemKey && (await this.#seen.claim(row.orgId, row.source, itemKey, 'poll'))) {

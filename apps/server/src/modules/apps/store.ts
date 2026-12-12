@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { Id, JsonObject, MarketplaceService } from '@hive/contracts';
 import type { AppContext, AppPlugin, AppManifest, SettingsField } from '@hive/plugin-sdk';
-import type { ModuleContext } from '../../../sdk.ts';
-import type { JsonSecretBox } from '../crypto.ts';
+import type { ModuleContext } from '../../sdk.ts';
+import type { JsonSecretBox } from './crypto.ts';
 
 export interface IntegrationRow {
   orgId: Id;

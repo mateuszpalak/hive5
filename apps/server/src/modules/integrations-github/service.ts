@@ -19,7 +19,7 @@ export function createGithubService(ctx: ModuleContext): GithubService {
   async function settingsOf(orgId: Id) {
     if (!(await isGithubOn(ctx, orgId))) return null;
     const raw = await ctx.services
-      .optional('automations')
+      .optional('apps')
       ?.appSettings(orgId, 'github')
       .catch(() => null);
     return raw?.enabled ? raw.settings : null;

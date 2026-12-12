@@ -5,7 +5,7 @@
 read-only for module agents. See `docs/ARCHITECTURE.md`.
 
 ## Scope
-Marketplace (PLAN §6): the catalog from `catalog/` + organization items, install/uninstall/update per org (`installations` table), immutable semver versions + SHA-256, dependencies, changelog, publishing your own items; activation of code plugins through `ctx.plugins.activate(slug, version)`. App webhooks (`/webhooks/<app>` on `ctx.rootApp`) → `services.automations.emitTrigger`.
+Marketplace (PLAN §6): the catalog from `catalog/` + organization items, install/uninstall/update per org (`installations` table), immutable semver versions + SHA-256, dependencies, changelog, publishing your own items; activation of code plugins through `ctx.plugins.activate(slug, version)`. App webhooks (`/webhooks/<app>` on `ctx.rootApp`) → the `appAutomations` port (`emitTrigger`, D100).
 
 ## Contract
 - Entry: `index.ts` exporting `register(ctx: ModuleContext)` (types from `../../sdk.ts`).
@@ -95,7 +95,7 @@ Event `marketplace.channel.pins.changed` (channel recipients).
 ## Service extensions (`types.ts`)
 
 `getItem`, `planInstall`, `update`, `listUpdates`, `getAppSettings` (decrypted), `getAppContext`
-(plugin + `AppContext`, `emit` → `integration.event` + `automations.emitTrigger`), `getAppTools`,
+(plugin + `AppContext`, `emit` → `integration.event` + the `appAutomations` port, D100), `getAppTools`,
 `runAppAction("github.comment", input)`, `getWorkflowGraph`. Events: `marketplace.installed|updated|uninstalled`
 (org audience), `marketplace.settings.updated`, `marketplace.item.published`, `integration.event` (internal).
 

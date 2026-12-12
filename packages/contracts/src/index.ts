@@ -25,6 +25,7 @@ export * from './services/marketplace.ts';
 export * from './services/tasks.ts';
 export * from './services/workflows.ts';
 export * from './services/automations.ts';
+export * from './services/apps.ts';
 export * from './services/knowledge.ts';
 export * from './services/runners.ts';
 export * from './services/a2a.ts';

@@ -216,7 +216,7 @@ async function runsOf(id: string): Promise<AutomationRunRecord[]> {
 }
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['automations', 'integrations-github', 'integrations-sentry'] });
+  t = await createTestApp({ modules: ['apps', 'automations', 'integrations-github', 'integrations-sentry'] });
   const a = await t.login('owner@example.com', 'Ola');
   const b = await t.login('member@example.com', 'Marek');
   owner = { token: a.token, id: a.user.id };
@@ -428,9 +428,9 @@ describe('integrations + webhooks', () => {
     expect(s.configured).toBe(true);
     expect(s.webhookUrl).toBe('');
 
-    const tools = await t.services.automations.appTools(orgId);
+    const tools = await t.services.apps.tools(orgId);
     expect(tools.map((x) => x.name)).toEqual(expect.arrayContaining(['sentry_get_issue', 'sentry_get_latest_event']));
-    const actions = await t.services.automations.listAppActions(orgId);
+    const actions = await t.services.apps.listActions(orgId);
     expect(actions.map((x) => x.action)).toEqual(expect.arrayContaining(['sentry.resolve', 'sentry.comment']));
 
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ slug: 'acme', name: 'Acme' }), { headers: { 'content-type': 'application/json' } }));
@@ -546,7 +546,7 @@ describe('integrations + webhooks', () => {
     const primary = (await t.identity.listProjectRepos(projectId)).find((r) => r.primary)!;
     expect(primary.githubRepo).toBe('acme/backend');
 
-    const integrations = automationsInternals(t.services.automations)!.integrations;
+    const integrations = t.services.apps;
     expect(await integrations.withProject(orgId, 'github', { repo: 'acme/payments' })).toEqual({ repo: 'acme/payments', projectId, repoId: paymentsId });
     expect(await integrations.withProject(orgId, 'github', { repo: 'ACME/Backend' })).toMatchObject({ projectId, repoId: primary.id });
     expect(await integrations.withProject(orgId, 'github', { repo: 'acme/other', repoId: paymentsId })).toEqual({ repo: 'acme/other' });
@@ -609,7 +609,7 @@ describe('integrations + webhooks', () => {
   });
 
   it('D97: while integrations-github and integrations-sentry are off, events get no project and GitHub gives no access', async () => {
-    const integrations = automationsInternals(t.services.automations)!.integrations;
+    const integrations = t.services.apps;
     const repo = await api<{ repo: { id: string } }>('POST', `/api/projects/${projectId}/repos`, owner.token, { name: 'shop', sourceKind: 'github', source: 'acme/shop', sentryProject: 'shop-web' });
     expect(repo.status).toBe(201);
     const toggle = async (enabled: boolean) => {
@@ -629,7 +629,7 @@ describe('integrations + webhooks', () => {
   });
 
   it('PLQ-599: one Sentry order (older row, repository, project); older rows are read-only and can only be removed', async () => {
-    const integrations = automationsInternals(t.services.automations)!.integrations;
+    const integrations = t.services.apps;
     const other = await t.app.inject({
       method: 'POST',
       url: '/api/projects',

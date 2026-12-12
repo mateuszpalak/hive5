@@ -175,7 +175,7 @@ describe('module manifests', () => {
       for (const dep of manifest.requires) expect(names).toContain(dep);
       if (manifest.optional) optional.push(name);
     }
-    expect(names).toEqual(expect.arrayContaining(['chat', 'agents', 'runners', 'marketplace', 'files', 'dashboard', 'desktop', 'tasks']));
+    expect(names).toEqual(expect.arrayContaining(['apps', 'chat', 'agents', 'runners', 'marketplace', 'files', 'dashboard', 'desktop', 'tasks']));
     expect(optional.sort()).toEqual([
       'a2a',
       'automations',
