@@ -12,20 +12,26 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   The module is skipped until `index.ts` exists.
 - Routes: `ctx.app` is mounted at **`/api/automations`**.
 - Migrations: `migrations/NNN_automations_<opis>.sql`, numbers **600-699**.
-- Services: provides `automations` (AutomationsService): interfaces in `packages/contracts/src/services/automations.ts`.
+- Services: provides `automations` (AutomationsService): interfaces in `packages/contracts/src/services/automations.ts`,
+  and the `appAutomations` port (`emitTrigger`, `isOn`) the `apps` module calls upward (D100).
+- Layer 5 in `hive/service-layers` (D95, D100): calls `apps`, `chat`, `agents`, `tasks` and `workflows` down.
 - Events: `automation.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
 - Web: /automations; nav Automations (40).
-- Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['automations'] })` from
+- Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['apps', 'automations'] })` from
   `apps/server/test/helpers.ts`.
 
 ## Implementation notes
 - Files: `engine.ts` (matching, dedupe, action pipeline; action handlers in `engine/actions.ts`, "no changes" in `engine/shared.ts`), `schedule.ts` (croner, presets, slot claim),
-  `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (app runtime; settings via the marketplace
-  when loaded, else sealed in `automation_integrations`; a facade over the factories in `integrations/`), `webhooks.ts` (`POST /api/plugins/:slug/webhook?org=`),
+  `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (the Settings → Integrations summaries: the
+  `apps` summary plus the delivery part, webhook activity and pollers; `setPolling`),
   `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
 - Extra service methods (declaration merging in `types.ts`): `createAutomation`, `getAutomation`, `listAutomations`,
-  `runNow`, `appTools(orgId, slugs?)`, `runAppAction(orgId, 'github.comment', input)`, `listAppActions`.
+  `runNow`.
+- **Apps runtime (D100):** app plugins (settings, secrets, tools, actions, project mapping, the webhook route
+  `POST /api/plugins/:slug/webhook`) belong to the required `apps` module. The `/api/automations/integrations*`
+  routes stay here with the same paths and answers and call `services.apps`; polling loads the app through
+  `apps.load` and maps payloads through `apps.withProject`.
 - Events: `automation.updated`, `automation.run.started`, `automation.run.finished`, `automation.deleted` (audience org);
   failures send a `notification` to the owner.
 - "No changes": agent answer `[[brak-zmian]]` (or action `noChangesMarker`), duplicate dedupe key, empty message →
@@ -66,7 +72,6 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   again…" is added, the step and run end as `no_changes` (later actions are skipped, so no second
   workflow); once the task is done, the next event creates a new task.
 - `run_workflow` starts runs idempotently (`idempotencyKey: automation:<runId>:<action>:<workflowId>`).
-- `checkAppAction(orgId, action, input, key)`: plugin `actionChecks` for workflow crash recovery.
 
 Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
 
@@ -96,7 +101,7 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   (every minute) turns passed deadlines into `blocked` (`timeout`, `expireWaiting`). A new owner does
   not move the device (`device_unavailable` until someone picks again; `runWhere` is checked against
   the owner only when it is sent).
-- **App settings and project mapping ports (D97):** `appSettings(orgId, app)` gives another module
+- **App settings and project mapping ports (D97, moved to `apps` by D100):** `appSettings(orgId, app)` gives another module
   an app's effective settings (marketplace, else the sealed row); `registerAppMapping(mapping)` lets
   an integration module add, per app, the derived project mapping to the settings the plugin sees
   (`withMapping`), the project and repository of a webhook / poll payload (`withProject`) and a check
@@ -115,5 +120,7 @@ poller's cursor is cleared, so turning the module on again replays nothing: sche
 now and the first poll only sets a new baseline. Runs that already run finish. The marketplace
 alias `/webhooks/<app>/<orgId>` still accepts deliveries for core listeners of `integration.event`
 (tasks' Linear bridge, worktree cleanup, code index); only its automation triggers are dropped.
-Integration settings stay readable by other modules (`appSettings`, used by `integrations-github` for
-GitHub access and CI checks; app tools).
+Integration settings stay readable by other modules (`apps.appSettings`, used by `integrations-github` for
+GitHub access and CI checks; app tools), because they belong to the required `apps` module (D100). The webhook
+route of `apps` asks this module through the `appAutomations` port (`isOn`); without the port it answers
+404 `module_off` too.

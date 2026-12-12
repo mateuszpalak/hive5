@@ -2,7 +2,7 @@
 
 The Hive5 side of the `github` app plugin (D36, D97): which project and repository a GitHub event
 belongs to, CI checks for workflow gates and the repository access agents and the code index use.
-The plugin itself (webhooks, polls, tools, actions) stays a generic app of the automations module.
+The plugin itself (webhooks, polls, tools, actions) stays a generic app of the apps module (D100).
 
 An optional module (D86): an org admin or owner switches it off in Settings → Modules; no row in
 `org_modules` means on, so every org keeps what it had. While it is off in an org, GitHub events
@@ -15,7 +15,7 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
 
 | file | what |
 |---|---|
-| `index.ts` | manifest (`optional: true`), provides the `github` service, registers the project mapping with automations in `onReady` |
+| `index.ts` | manifest (`optional: true`), provides the `github` service, registers the project mapping with apps in `onReady` |
 | `service.ts` | `github.access(orgId, projectId)` (repository and token for clones, pushes and the code index) and `github.ciChecks(orgId, query)` |
 | `ci-checks.ts` | GitHub check runs and commit statuses of a commit or a PR head, merged by name (PLQ-457) |
 | `mapping.ts` | the `github` project mapping: derived `repos` (project repositories with a GitHub name, primary first) and the project and repository of a payload's `repo` |

@@ -1,5 +1,4 @@
-import type { Automation, AutomationRun, Id, IsoDate, JsonObject } from '@hive/contracts';
-import type { ToolDefinition } from '@hive/plugin-sdk';
+import type { AppSummary, Automation, AutomationRun, Id, IsoDate, JsonObject } from '@hive/contracts';
 
 export type SchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays'; time: string } | { type: 'interval'; minutes: number } | { type: 'cron' };
 
@@ -130,25 +129,7 @@ export interface AutomationInput {
   runWhere?: string | null;
 }
 
-export interface IntegrationSummary {
-  slug: string;
-  name: string;
-  description: string;
-  version: string | null;
-  icon: string | null;
-  available: boolean;
-  configured: boolean;
-  enabled: boolean;
-  settings: JsonObject;
-  secrets: Record<string, boolean>;
-  fields: { key: string; label: string; type: string; required: boolean; help?: string; placeholder?: string; options?: { value: string; label: string }[] }[];
-  webhookUrl: string;
-  webhookEvents: string[];
-  tools: string[];
-  actions: string[];
-  updatedAt: IsoDate | null;
-  delivery: IntegrationDelivery;
-}
+export type IntegrationSummary = AppSummary & { delivery: IntegrationDelivery };
 
 export type DeliveryMode = 'webhook' | 'polling' | 'webhook+polling' | 'none';
 
@@ -184,11 +165,5 @@ declare module '@hive/contracts' {
     getAutomation(id: Id): Promise<AutomationDef | null>;
     listAutomations(orgId: Id): Promise<AutomationDef[]>;
     runNow(id: Id, input: { actingUserId: Id; payload?: JsonObject }): Promise<{ runId: Id }>;
-    appTools(orgId: Id, slugs?: string[]): Promise<ToolDefinition[]>;
-    runAppAction(orgId: Id, action: string, input: JsonObject): Promise<JsonObject>;
-    listAppActions(orgId: Id): Promise<{ action: string; app: string; description: string }[]>;
-    checkAppAction(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<ActionCheckResult>;
   }
 }
-
-export type ActionCheckResult = { status: 'found'; output: JsonObject } | { status: 'not_found' } | { status: 'unknown'; reason: string };

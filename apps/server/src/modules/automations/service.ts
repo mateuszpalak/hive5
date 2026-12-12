@@ -1,8 +1,8 @@
-import type { AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
+import type { AppsService, AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
 import { badRequest, forbidden, notFound, projectArchived, type ModuleContext, sm } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
-import type { Integrations } from './integrations.ts';
+import { isAvailableApp } from './integrations.ts';
 import type { PollManager } from './polling.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { scheduleFromPreset, nextRuns, type Scheduler } from './schedule.ts';
@@ -23,10 +23,10 @@ export function createAutomationsService(deps: {
   repo: AutomationsRepo;
   engine: AutomationEngine;
   scheduler: Scheduler;
-  integrations: Integrations;
+  apps: () => AppsService;
   polls?: PollManager;
 }): AutomationsCore {
-  const { ctx, repo, engine, scheduler, integrations, polls } = deps;
+  const { ctx, repo, engine, scheduler, apps, polls } = deps;
 
   function normalizeTrigger(trigger: AutomationTriggerDef): AutomationTriggerDef {
     if (trigger.kind !== 'schedule') return trigger;
@@ -50,8 +50,7 @@ export function createAutomationsService(deps: {
     if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest(sm('ownerMustMemberOrganization'));
     const trigger = input.trigger;
     if (trigger?.kind === 'webhook' || trigger?.kind === 'poll') {
-      const available = integrations.availableApps().some((a) => a.slug === trigger.source);
-      if (!available && !KNOWN_SOURCES.has(trigger.source))
+      if (!isAvailableApp(apps(), trigger.source) && !KNOWN_SOURCES.has(trigger.source))
         throw badRequest(trigger.kind === 'poll' ? sm('unknownPollingSource', { source: trigger.source }) : sm('unknownWebhookSource', { source: trigger.source }));
     }
     for (const action of input.actions ?? []) {
@@ -200,18 +199,6 @@ export function createAutomationsService(deps: {
       if (!runId) throw badRequest(sm('couldNotRunAutomation'));
       return { runId };
     },
-
-    async appSettings(orgId, app) {
-      const raw = await integrations.rawSettings(orgId, app);
-      return raw ? { enabled: raw.enabled, settings: raw.settings } : null;
-    },
-
-    registerAppMapping: (mapping) => integrations.registerMapping(mapping),
-
-    appTools: (orgId, slugs) => integrations.tools(orgId, slugs),
-    runAppAction: (orgId, action, input) => integrations.runAction(orgId, action, input),
-    listAppActions: (orgId) => integrations.listActions(orgId),
-    checkAppAction: (orgId, action, input, key) => integrations.checkAction(orgId, action, input, key),
 
     withNextRun(automation) {
       if (automation.trigger.kind !== 'schedule' || !automation.enabled) return { ...automation, nextRunAt: null };

@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, vi, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ChatService, CreateTaskInput, Id, Message, PostMessageInput, StartWorkflowRunInput, Task, TasksService, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { CATCH_UP_GRACE_MS, missedTicks, ticksToRun } from './catchup.ts';
@@ -148,7 +148,7 @@ async function runsOf(id: Id): Promise<AutomationRunRecord[]> {
 }
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['apps', 'automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
   const a = await t.login('owner@example.com', 'Ola');
   const b = await t.login('member@example.com', 'Marek');
   owner = { token: a.token, id: a.user.id };
@@ -159,7 +159,10 @@ beforeAll(async () => {
   projectId = res.json<{ project: { id: string } }>().project.id;
 });
 
-afterAll(() => t?.close());
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await t?.close();
+});
 
 beforeEach(() => {
   posted.length = 0;
@@ -343,7 +346,7 @@ describe('polling without a public webhook URL', () => {
       settings: { token: 'ghp_test', webhookSecret: 'whsec', repos: [{ projectId, repo: 'acme/web' }] },
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    internals().integrations.fetchImpl = (async () => new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } }));
     reviewer = await createAutomation({
       name: 'New PR → message',
       trigger: { kind: 'webhook', source: 'github', event: 'pull_request.opened' },
@@ -412,14 +415,14 @@ describe('polling without a public webhook URL', () => {
   });
 
   it('records poll errors with backoff and shows them', async () => {
-    internals().integrations.fetchImpl = (async () => new Response('{"message":"Bad credentials"}', { status: 401, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    vi.stubGlobal('fetch', async () => new Response('{"message":"Bad credentials"}', { status: 401, headers: { 'content-type': 'application/json' } }));
     const res = await api<{ results: { ok: boolean; error: string }[]; integration: IntegrationSummary }>('POST', '/api/automations/integrations/github/poll');
     expect(res.body.results[0]).toMatchObject({ ok: false });
     expect(res.body.results[0]!.error).toContain('Bad credentials');
     const p = res.body.integration.delivery.polling.pollers[0]!;
     expect(p.failures).toBe(1);
     expect(Date.parse(p.nextPollAt!) - Date.now()).toBeGreaterThan(200_000);
-    internals().integrations.fetchImpl = (async () => new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } }));
   });
 
   it('a poll trigger fires its own automation (cursor per automation)', async () => {

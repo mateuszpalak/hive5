@@ -2,13 +2,12 @@ import type { ModuleManifestInput } from '../../sdk.ts';
 import { automationsDashboard } from './dashboard.ts';
 import { CatalogBridge } from './catalog-bridge.ts';
 import { AutomationEngine } from './engine.ts';
-import { Integrations } from './integrations.ts';
+import { createIntegrationCatalog, type IntegrationCatalog } from './integrations.ts';
 import { PollersRepo, PollManager, SeenEvents } from './polling.ts';
 import { AutomationsRepo, RunsRepo } from './repo.ts';
 import { registerRoutes } from './routes.ts';
 import { Scheduler } from './schedule.ts';
 import { createAutomationsService, type AutomationsCore } from './service.ts';
-import { registerWebhookRoutes } from './webhooks.ts';
 import './types.ts';
 import { automationsSettings, type AutomationsContext } from './settings.ts';
 
@@ -19,7 +18,7 @@ export type { AutomationsCore } from './service.ts';
 export interface AutomationsInternals {
   engine: AutomationEngine;
   scheduler: Scheduler;
-  integrations: Integrations;
+  integrations: IntegrationCatalog;
   service: AutomationsCore;
   polls: PollManager;
 }
@@ -36,23 +35,24 @@ export async function register(ctx: AutomationsContext): Promise<void> {
   const seen = new SeenEvents(ctx.db);
   const pollers = new PollersRepo(ctx.db);
   const engine = new AutomationEngine(ctx, repo, runs, seen);
-  const integrations = new Integrations(ctx, async (orgId, source, event, payload) => {
-    await engine.emitTrigger({ orgId, kind: 'webhook', source, event, payload });
-  });
-  integrations.attachDelivery(pollers, seen);
-  const polls = new PollManager({ ctx, repo: pollers, seen, integrations, engine, automations: repo });
+  const apps = () => ctx.services.get('apps');
+  const integrations = createIntegrationCatalog(ctx, apps, pollers, seen);
+  const polls = new PollManager({ ctx, repo: pollers, seen, apps, engine, automations: repo });
   const scheduler = new Scheduler(
     async (automationId, slot) => {
       await engine.fireSchedule(automationId, slot);
     },
     (automationId, err) => ctx.log.error({ err, automationId }, 'scheduled automation failed'),
   );
-  const service = createAutomationsService({ ctx, repo, engine, scheduler, integrations, polls });
+  const service = createAutomationsService({ ctx, repo, engine, scheduler, apps, polls });
   ctx.services.provide('automations', service);
+  ctx.services.provide('appAutomations', {
+    emitTrigger: (input) => engine.emitTrigger(input),
+    isOn: async (orgId) => (await ctx.services.optional('modules')?.isEnabled(orgId, 'automations')) !== false,
+  });
   internals.set(service, { engine, scheduler, integrations, service, polls });
 
-  registerRoutes(ctx, { service, runs, integrations, polls, pollers });
-  registerWebhookRoutes(ctx, { integrations, engine });
+  registerRoutes(ctx, { service, runs, apps, integrations, polls, pollers });
 
   const bridge = new CatalogBridge(ctx, repo, service);
   const offBus = ctx.bus.onAny(async (type, payload) => {
@@ -66,12 +66,6 @@ export async function register(ctx: AutomationsContext): Promise<void> {
 
   ctx.onProjectDelete(async (tx, project) => {
     await tx`UPDATE automations SET project_id = NULL WHERE project_id = ${project.id}`;
-    await tx`
-      UPDATE automation_integrations
-      SET settings = jsonb_set(settings, '{projects}', (
-        SELECT coalesce(jsonb_agg(e ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(settings -> 'projects') WITH ORDINALITY AS x(e, n)
-        WHERE e ->> 'projectId' IS DISTINCT FROM ${project.id}::text))
-      WHERE org_id = ${project.orgId} AND jsonb_typeof(settings -> 'projects') = 'array'`;
   });
 
   ctx.onReady(async () => {

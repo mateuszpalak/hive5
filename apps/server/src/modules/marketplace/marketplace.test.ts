@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AutomationsService, EmitTriggerInput } from '@hive/contracts';
+import type { AppAutomationsPort, EmitTriggerInput } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { createFixture, type Fixture } from './test-fixtures.ts';
 import type { CatalogItemDetail, CatalogItemView, InstallationView, InstallResult, OrgItemEditable, OrgItemSummary } from './types.ts';
@@ -88,13 +88,14 @@ beforeAll(async () => {
   );
 
   t = await createTestApp({ modules: ['marketplace'], env: { HIVE_CATALOG_DIR: fx.catalogDir, HIVE_PLUGINS_DIR: fx.pluginsDir } });
-  const automations: Pick<AutomationsService, 'emitTrigger'> = {
+  const automations: AppAutomationsPort = {
     async emitTrigger(input) {
       triggers.push(input);
       return { runIds: [] };
     },
+    isOn: async () => true,
   };
-  t.services.provide('automations', automations as AutomationsService);
+  t.services.provide('appAutomations', automations);
   owner = await t.login('ala@example.com', 'Ala');
   member = await t.login('ola@example.com', 'Ola');
   const orgs = await t.app.inject({ method: 'GET', url: '/api/orgs', headers: h(owner.token) });
