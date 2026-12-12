@@ -78,10 +78,16 @@ export function rankPalette(query: string, items: readonly PaletteItem[], recent
     .map(({ heading, items: list }) => ({ heading, items: list }));
 }
 
+function destination(to: string): string {
+  const [rest = ''] = to.split('#');
+  const [path = '', search] = rest.split('?');
+  return search ? `${normalizePath(path)}?${search}` : normalizePath(path);
+}
+
 function dedupe(list: Scored[]): Scored[] {
   const seen = new Set<string>();
   return list.filter((s) => {
-    const k = s.item.to ? `to:${normalizePath(s.item.to)}` : `key:${s.item.key}`;
+    const k = s.item.to ? `to:${destination(s.item.to)}` : `key:${s.item.key}`;
     if (seen.has(k)) return false;
     seen.add(k);
     return true;

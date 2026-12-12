@@ -1,4 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
+import { settingsPanelMessages } from './settings-panel.messages';
 import { BookOpen, Sparkles } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { knowledgeMessages } from './messages';
@@ -33,10 +34,16 @@ export default defineWebModule({
     {
       id: 'knowledge-search',
       get label() {
-        return knowledgeMessages.t('nav');
+        return settingsPanelMessages.t('label');
+      },
+      get hint() {
+        return settingsPanelMessages.t('hint');
       },
       icon: Sparkles,
       order: 40,
+      group: 'connections',
+      scope: 'org',
+      keywords: ['semantyczne', 'semantic', 'indeks', 'index', 'embedding', 'wyszukiwanie', 'search'],
       component: SemanticSettingsPanel,
     },
   ],

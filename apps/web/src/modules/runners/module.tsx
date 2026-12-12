@@ -25,8 +25,14 @@ export default defineWebModule({
       get label() {
         return t('settings.devices');
       },
+      get hint() {
+        return t('settings.devicesHint');
+      },
       icon: Laptop,
       order: 15,
+      group: 'connections',
+      scope: 'personal',
+      keywords: ['urządzenie', 'komputer', 'device', 'computer', 'runner', 'herdr', 'rex', 'orca', 'agenty naraz', 'agents at once'],
       component: DevicesPanel,
     },
   ],

@@ -4,6 +4,7 @@ export const teamMessages = defineMessages(
   'team',
   {
     teamLimits: 'Team limits',
+    teamLimitsHint: 'Who sees your limits and whether you accept work from others',
     'link.pending': { one: '{count} request waits for your decision', other: '{count} requests wait for your decision' },
     'status.pending': 'Waiting for a decision',
     'status.accepted': 'Accepted',
@@ -97,6 +98,7 @@ export const teamMessages = defineMessages(
   },
   {
     teamLimits: 'Limity zespołu',
+    teamLimitsHint: 'Kto widzi Twoje limity i czy przyjmujesz pracę od innych',
     'link.pending': {
       one: '{count} prośba czeka na Twoją decyzję',
       few: '{count} prośby czekają na Twoją decyzję',

@@ -5,6 +5,7 @@ export const tailscaleMessages = defineMessages(
   {
     cancel: 'Cancel',
     panel: 'Tailscale',
+    panelHint: 'Connect the server and devices through Tailscale',
     title: 'Tailscale',
     description: 'Pick servers from your tailnet in "Add server (VPS)" and put new servers into the tailnet with one-time auth keys. Off until an admin connects it.',
     unsupported: 'This server does not support the Tailscale integration yet. Update the Hive5 server.',
@@ -52,6 +53,7 @@ export const tailscaleMessages = defineMessages(
   {
     cancel: 'Anuluj',
     panel: 'Tailscale',
+    panelHint: 'Łączenie serwera i urządzeń przez Tailscale',
     title: 'Tailscale',
     description: 'Wybieraj serwery z Twojego tailnetu w „Dodaj serwer (VPS)” i dodawaj nowe serwery do tailnetu jednorazowymi kluczami. Wyłączone, dopóki administrator go nie połączy.',
     unsupported: 'Ten serwer nie obsługuje jeszcze integracji z Tailscale. Zaktualizuj serwer Hive5.',

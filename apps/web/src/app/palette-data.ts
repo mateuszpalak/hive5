@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { Bell, CircleUser, FlaskConical, FolderKanban, Keyboard, Languages, LifeBuoy, Monitor, Moon, Palette, Sparkles, Sun, User as UserIcon, Users } from 'lucide-react';
+import { CircleUser, FolderKanban, Keyboard, Languages, LifeBuoy, Monitor, Moon, Sparkles, Sun, Users } from 'lucide-react';
 import { freeText, parseChatSearch } from '@hive/contracts';
 import type { PaletteCommand, PaletteSourceInput } from '@/module-api';
 import { useRegisteredPaletteCommands, openShortcutsHelp } from '@/lib/commands';
@@ -13,6 +13,7 @@ import { hasSearchInput, type ChatSearchQuery } from '@/lib/search-chips';
 import { webModules } from './modules';
 import { useSession } from './session';
 import { useNavItems } from './TopNav';
+import { GROUP_LABEL, useSettingsPanelInfos } from './settings/panels';
 import { type LocalePreference } from '@/lib/i18n';
 import { shellMessages } from './messages';
 import { whatsNewMessages } from './whats-new/messages';
@@ -35,16 +36,24 @@ const THEMES: { id: ThemePreference; icon: typeof Sun }[] = [
 
 const LANGUAGES: LocalePreference[] = ['en', 'pl', 'system'];
 
-export const SETTINGS_PAGES: { tab: 'profile' | 'appearance' | 'notifications' | 'projects' | 'org' | 'experimental'; keywords: string[]; icon: typeof Sun }[] = [
-  { tab: 'profile', keywords: ['konto', 'motyw', 'wygląd', 'account', 'profile'], icon: UserIcon },
-  { tab: 'appearance', keywords: ['motyw', 'dymki', 'tapeta', 'rozmiar tekstu', 'gęstość', 'czat', 'język', 'theme', 'language', 'appearance'], icon: Palette },
-  { tab: 'notifications', keywords: ['dźwięk', 'wyciszenie', 'alerty', 'notifications', 'sound'], icon: Bell },
-  { tab: 'projects', keywords: ['repozytorium', 'github', 'repository', 'projects'], icon: FolderKanban },
-  { tab: 'org', keywords: ['członkowie', 'role', 'zespół', 'members', 'team'], icon: Users },
-  { tab: 'experimental', keywords: ['podgląd', 'preview', 'beta'], icon: FlaskConical },
-];
-
 const NO_ITEMS: PaletteItem[] = [];
+
+function useSettingsPaletteItems(): PaletteItem[] {
+  const panels = useSettingsPanelInfos();
+  return useMemo(
+    () =>
+      panels.map((p) => ({
+        key: `page:settings:${p.id}`,
+        kind: 'page',
+        label: shellMessages.t('palette.settingsPanel', { name: p.label }),
+        keywords: [...p.keywords, p.hint, GROUP_LABEL[p.group]],
+        group: GROUP.pages,
+        to: `/settings?tab=${p.id}`,
+        icon: p.icon,
+      })),
+    [panels],
+  );
+}
 
 function useSourceResults(mode: 'search' | 'new-message', input: PaletteSourceInput, off: ReadonlySet<string>) {
   return paletteSources(mode).map((source) => {
@@ -66,6 +75,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
   const registered = useRegisteredPaletteCommands();
   const off = useModulesOff();
   const navItems = useNavItems();
+  const settingsItems = useSettingsPaletteItems();
 
   const words = useMemo(() => freeText(parseChatSearch(query)), [query]);
   const q = useDebounced(words.trim(), 160);
@@ -99,17 +109,6 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
       to: `/people/${user.id}`,
       icon: CircleUser,
     });
-    for (const s of SETTINGS_PAGES)
-      out.push({
-        key: `page:settings:${s.tab}`,
-        kind: 'page',
-        label: shellMessages.t(`palette.settings.${s.tab}`),
-        keywords: s.keywords,
-        group: GROUP.pages,
-        to: `/settings?tab=${s.tab}`,
-        icon: s.icon,
-      });
-
     const cmd = (c: PaletteCommand): PaletteItem => ({
       key: `cmd:${c.id}`,
       kind: 'command',
@@ -190,9 +189,10 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
     for (const c of [...moduleCommands, ...registered]) if (!c.minRole || hasRole(c.minRole)) out.push(cmd(c));
     return out;
   }, [sourceItems, navItems, user.id, user.name, user.email, projects, project, orgs, org.id, moduleCommands, registered, extraCommands, hasRole, setOrg, setProject, setTheme, updateSettings]);
+  const items = useMemo(() => [...local, ...settingsItems], [local, settingsItems]);
 
   const searching = (remoteOn && q !== words.trim()) || (messagesOn && messageKey !== JSON.stringify(messageFilters ?? { q })) || results.some((r) => r.searching);
-  return { items: local, searching };
+  return { items, searching };
 }
 
 export function useNewMessageItems(open: boolean): PaletteItem[] {
