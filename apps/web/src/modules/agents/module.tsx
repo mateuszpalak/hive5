@@ -1,5 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Bot, FolderGit2, Gauge, Globe, Hourglass, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
+import { Bot, Compass, FolderGit2, Gauge, Globe, Hourglass, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
@@ -34,6 +34,8 @@ import { continueMessages } from './continue.messages';
 import { RunEndPanel } from './RunEndPanel';
 import { AgentSessionsSection } from './SessionsSidebar';
 import { ServerModeBanner } from './ServerSandbox';
+import { guideMessages, GuideSetupSlot } from './GuideSetupCard';
+import { openGuideDm } from './guide-dm';
 import { agentsOnboardingFacts, agentsProvides } from './provides';
 
 const { t } = agentsMessages;
@@ -186,6 +188,23 @@ export default defineWebModule({
       run: () => openNewAgent(),
     },
     {
+      id: 'agents.ask-guide',
+      get label() {
+        return guideMessages.t('palette.ask');
+      },
+      get group() {
+        return t('palette.group');
+      },
+      icon: Compass,
+      get keywords() {
+        return ['guide', 'help', 'setup', guideMessages.t('palette.askKeywords')];
+      },
+      run: async (c) => {
+        const channelId = await openGuideDm().catch(() => null);
+        c.navigate(channelId ? `/chat/${channelId}` : '/agents');
+      },
+    },
+    {
       id: 'agents.new-from-template',
       get label() {
         return t('palette.newFromTemplate');
@@ -243,7 +262,10 @@ export default defineWebModule({
       { id: 'agents.limit-guard', order: 20, component: ChatLimitCards },
       { id: 'agents.plan', order: 15, component: ChatPlanCards },
     ],
-    'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
+    'chat.dm.top': [
+      { id: 'agents.guide-setup', order: 5, component: GuideSetupSlot },
+      { id: 'agents.setup', order: 10, component: AgentSetupDmSlot },
+    ],
     'profile.agent': [{ id: 'agents.profile', order: 10, component: AgentProfileSlot }],
     'chat.composer.tools': [{ id: 'agents.composer', order: 10, component: ComposerAgentTools }],
     'channel.options': [{ id: 'agents.plan-first', order: 10, component: ChannelPlanFirstOption }],

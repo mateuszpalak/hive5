@@ -122,6 +122,7 @@ export {
   useProviderNames,
   useRunnerDeviceList,
   useServerAgents,
+  startDm,
 } from './app/module-provided';
 export { clearHostRunnerOffer, hostRunnerOffer } from './app/offer-host-runner';
 export { DeviceWaitNotice, formatTimeLeft, useTimeLeft, WaitCountdown } from './app/DeviceWait';

@@ -840,7 +840,9 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `guide.ts`, `marketplace-permissions.ts`, `server-messages.marketplace.en.ts`, `server-messages.marketplace.pl.ts`
 - `apps/server/src/modules/marketplace/`: `guide.ts`, `index.ts`, `routes.ts`, `service/install.ts`, `service/settings.ts`, `guide.test.ts`, `README.md`
 - `apps/server/src/modules/agents/`: `live-agent.ts`, `service.ts`, `README.md`
-- `apps/web/src/modules/agents/`: `provides.ts`, `AgentPage.tsx`, `AgentForm.tsx`
+- `apps/web/src/modules/agents/`: `provides.ts`, `AgentPage.tsx`, `AgentForm.tsx`, `GuideSetupCard.tsx`, `guide-dm.ts`, `module.tsx`, `guide-setup-card.test.tsx` (PLQ-686: setup card in the Guide's DM, "Ask the Guide" in the palette)
+- `apps/web/src/modules/chat/`: `PinnedAgents.tsx`, `pinned-agents-guide.test.ts` (the Guide first among the sidebar agents)
+- `apps/web/src/app/onboarding/`: `OnboardingSteps.tsx` (Done offers the Guide when the team has no other agent)
 - `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
 - `apps/web/src/modules/marketplace/`: `ItemPage.tsx`, `permissions.ts`, `builtin.messages.ts`
 - `apps/web/src/app/`: `module-provided.tsx`

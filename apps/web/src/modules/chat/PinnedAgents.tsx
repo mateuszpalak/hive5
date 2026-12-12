@@ -2,7 +2,7 @@ import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Ellipsis, MessageSquare } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { pinAgentMenuItem, SidebarHeading, usePinnedAgents, useSession, type PinnedAgentsApi } from '@/shell';
+import { pinAgentMenuItem, SidebarHeading, useAgentList, usePinnedAgents, useSession, type PinnedAgentsApi } from '@/shell';
 import { Avatar, CountBadge, Menu, STATUS_LABEL, StatusDot, cn } from '@/ui';
 import { dmPeer } from './format';
 import { useDirectory } from './hooks';
@@ -19,7 +19,18 @@ export interface AgentTile {
   dm: ChannelSummary | null;
 }
 
-export function agentTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id): { tiles: AgentTile[]; recent: boolean } {
+export function agentTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id, firstId: Id | null = null): { tiles: AgentTile[]; recent: boolean } {
+  const base = listedTiles(pinned, agents, dms, me);
+  const first = firstId ? agents.find((a) => a.id === firstId) : undefined;
+  if (!first) return base;
+  const dm = dms.find((c) => {
+    const peer = dmPeer(c, me);
+    return peer?.kind === 'agent' && peer.id === first.id;
+  });
+  return { tiles: [{ agent: first, dm: dm ?? null }, ...base.tiles.filter((x) => x.agent.id !== first.id)], recent: base.recent };
+}
+
+function listedTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id): { tiles: AgentTile[]; recent: boolean } {
   const byId = new Map(agents.map((a) => [a.id, a]));
   const dmOf = new Map<Id, ChannelSummary>();
   for (const c of dms) {
@@ -141,7 +152,8 @@ export function PinnedAgentsSection({ dms, activeId }: { dms: readonly ChannelSu
   const pins = usePinnedAgents();
   const navigate = useNavigate();
   const openDm = useOpenDm();
-  const { tiles, recent } = useMemo(() => agentTiles(pins.pinned, data?.agents ?? [], dms, user.id), [pins.pinned, data?.agents, dms, user.id]);
+  const guideId = useAgentList().data?.find((a) => a.builtIn)?.id ?? null;
+  const { tiles, recent } = useMemo(() => agentTiles(pins.pinned, data?.agents ?? [], dms, user.id, guideId), [pins.pinned, data?.agents, dms, user.id, guideId]);
   if (!tiles.length) return null;
   const label = recent ? t('recent.label') : t('pinned.label');
   return (
