@@ -3,7 +3,6 @@ import {
   chooseReviewer as pickReviewer,
   limitPauseWindow,
   parseRunnerTarget,
-  resolveRepoRoute,
   resolveRunPayer,
   resolveRunRunner,
   type AgentRunContext,
@@ -112,6 +111,8 @@ async function resumeSession(d: RunRoutingDeps, agent: AgentDetails, options: Ru
   return typeof from === 'string' ? repo.findRunSession(db, from, { agentId: agent.id, executorId: options.executorUserId ?? options.actingUserId, provider: agent.provider, runner }) : null;
 }
 
+const PROJECT_REPO_AMBIGUOUS = 'the project has several repositories, and the run points to none (choose one with the repository chip in the message composer). Using the agent working directory.';
+
 async function routeRepo(
   d: RunRoutingDeps,
   agent: AgentDetails,
@@ -122,6 +123,7 @@ async function routeRepo(
 ): Promise<{ kind: 'repo'; repo: ProjectRepo | null } | { kind: 'unanswered'; reason: string }> {
   const { ctx } = d;
   if (plan.route.kind !== 'ambiguous') return { kind: 'repo', repo: plan.route.kind === 'resolved' ? plan.route.repo : null };
+  if (plan.source === 'project') return { kind: 'unanswered', reason: PROJECT_REPO_AMBIGUOUS };
   if (!live) return { kind: 'unanswered', reason: 'the project has several repositories and none was chosen. Using the agent working directory.' };
   const outcome = await askForRepo(ctx, {
     agent,
@@ -166,17 +168,10 @@ async function deviceRoute(
     ctx.log.warn({ err }, 'agents: repository routing unavailable');
     return null;
   });
-  if (plan) {
-    const routed = await routeRepo(d, agent, options, plan, live, io);
-    if (routed.kind === 'unanswered') return { project: null, repo: null, note: routed.reason };
-    return { project: plan.project, repo: routed.repo, note: null };
-  }
-  if (!project) return { project: null, repo: null, note: null };
-  const repos = await ctx.identity.listProjectRepos(project.id).catch(() => [] as ProjectRepo[]);
-  const route = resolveRepoRoute({ repos });
-  if (route.kind === 'resolved') return { project, repo: route.repo, note: null };
-  if (route.kind === 'ambiguous') return { project: null, repo: null, note: 'the project has several repositories, and the run points to none. Using the agent working directory on the device.' };
-  return { project, repo: null, note: null };
+  if (!plan) return { project, repo: null, note: null };
+  const routed = await routeRepo(d, agent, options, plan, live, io);
+  if (routed.kind === 'unanswered') return { project: null, repo: null, note: routed.reason };
+  return { project: plan.project, repo: routed.repo, note: null };
 }
 
 async function workspace(

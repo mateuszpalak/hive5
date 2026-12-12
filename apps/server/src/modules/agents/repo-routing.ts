@@ -14,11 +14,14 @@ import {
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
+export type RunRepoSource = 'task' | 'run' | 'project';
+
 export interface RunRepoPlan {
   project: Project;
   task: Task | null;
   repos: ProjectRepo[];
   route: RepoRoute;
+  source: RunRepoSource;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,14 +30,28 @@ export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value);
 }
 
+async function fromDirectConversation(ctx: ModuleContext, context: AgentRunContext): Promise<boolean> {
+  if (typeof context.channelId !== 'string') return false;
+  const channel = await ctx.services
+    .optional('chat')
+    ?.getChannel(context.channelId)
+    .catch(() => null);
+  return !channel || channel.kind === 'dm' || channel.kind === 'group_dm';
+}
+
+async function projectOnlyId(ctx: ModuleContext, context: AgentRunContext): Promise<Id | null> {
+  if (!isUuid(context.projectId)) return null;
+  return (await fromDirectConversation(ctx, context)) ? null : context.projectId;
+}
+
 export async function planRunRepo(ctx: ModuleContext, orgId: Id, context: AgentRunContext): Promise<RunRepoPlan | null> {
   if (context.workspace === 'none') return null;
   const tasks = ctx.services.optional('agentTasks');
   const task = context.taskId ? await tasks?.getTask(context.taskId).catch(() => null) : null;
   if (task && task.orgId !== orgId) return null;
   const runRepoId = isUuid(context.repoId) ? context.repoId : null;
-  if (!task && !runRepoId) return null;
-  const projectId = task?.projectId ?? (runRepoId ? (await ctx.identity.getProjectRepo(runRepoId))?.projectId : null);
+  const source: RunRepoSource = task ? 'task' : runRepoId ? 'run' : 'project';
+  const projectId = source === 'task' ? task?.projectId : source === 'run' && runRepoId ? (await ctx.identity.getProjectRepo(runRepoId))?.projectId : await projectOnlyId(ctx, context);
   if (!projectId) return null;
   const project = await ctx.identity.getProject(projectId);
   if (!project || project.orgId !== orgId) return null;
@@ -46,7 +63,7 @@ export async function planRunRepo(ctx: ModuleContext, orgId: Id, context: AgentR
       .catch(() => []);
     boardDefaultRepoIds = boards.find((b) => b.id === task.boardId)?.defaultRepoIds ?? [];
   }
-  return { project, task: task ?? null, repos, route: resolveRepoRoute({ repos, runRepoId, taskRepoId: task?.repoId ?? null, boardDefaultRepoIds }) };
+  return { project, task: task ?? null, repos, source, route: resolveRepoRoute({ repos, runRepoId, taskRepoId: task?.repoId ?? null, boardDefaultRepoIds }) };
 }
 
 export function repoChoiceOptions(candidates: readonly ProjectRepo[]): { options: { label: string; description?: string }[]; allowFreeText: boolean } {
