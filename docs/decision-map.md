@@ -769,3 +769,12 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/run/`: `RunBanners.tsx`, `RunHeader.tsx`, `RunHeaderParts.tsx`, `WaitingForRunner.tsx`
 - `packages/contracts/src/`: `api-responses.ts`, `modules.ts`, `run-runner.ts`, `runner-jobs.ts`
 - `packages/contracts/src/services/`: `runners.ts`
+
+## D102: A project channel run gets the project's only repository on the server too (refines D36)
+
+- `apps/server/src/modules/agents/`: `repo-routing.ts`, `prompt.ts`, `README.md`
+- `apps/server/src/modules/agents/run/`: `routing.ts`
+- `apps/server/src/modules/agents/test/`: `repo-routing.test.ts`, `unit.test.ts`
+- `apps/web/src/modules/agents/`: `run.messages.ts`
+- `apps/web/src/modules/agents/run/`: `no-repository-note.test.tsx`
+- `packages/contracts/src/`: `repo-routing.test.ts`

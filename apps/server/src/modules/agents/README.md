@@ -27,7 +27,10 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   `hive/task-<n>`), `repoId` (PLQ-453, D36: the run's repository; without a task →
   `workspaces/runs/<runId>` on `hive/run-<id>`). The repository comes from `repo-routing.ts`: run → task → the board's
   single default → the project's only repository; ambiguous → a decision card in the agent's name before the worktree
-  exists, the answer is saved on the task, no answer = the agent's directory. Base clones: `repos/<repoId>` (the
+  exists, the answer is saved on the task, no answer = the agent's directory. D102: a run with only `projectId` (no task,
+  no `repoId`) gets the project's only repository on the server and on a device alike (`planRunRepo`, source
+  `project`); several repositories → the agent's directory and a note pointing at the composer repository chip, no
+  question; a run from a DM or group DM (`channelId` of a direct channel, or an unknown channel) never gets one this way. Base clones: `repos/<repoId>` (the
   pre-D36 `repos/<projectId>` is reused for its own origin); projects without `project_repos` rows still use
   `project.settings.repoPath | repoUrl | githubRepo`. `channelId/threadId` (default target of
   `post_message`), `transcript` (added to the system prompt unless already in the prompt), `conversationKey`

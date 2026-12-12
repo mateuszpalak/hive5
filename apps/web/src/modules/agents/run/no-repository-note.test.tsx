@@ -25,7 +25,7 @@ describe('no repository note (PLQ-671)', () => {
     setLocalePreference('en');
     render(<NoRepositoryNote show />);
     expect(screen.getByTestId('run-no-repository').textContent).toBe(
-      'No repository: this run is not part of a project task, so the agent works in its own scratch folder. Assign a task in a project to work in its repository.',
+      'No repository: this run is not part of a project task, so the agent works in its own scratch folder. Assign a task in a project, or choose the repository in the message composer, to work in a repository.',
     );
     cleanup();
     setLocalePreference('pl');

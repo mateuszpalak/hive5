@@ -179,6 +179,7 @@ describe('repository routing of server runs', () => {
   const updates: { taskId: string; patch: UpdateTaskInput; actor: Actor }[] = [];
   const tasks = new Map<string, Task>();
   let boardDefaults: string[] = [];
+  const channels = new Map<string, { id: string; orgId: string; kind: 'public' | 'dm' | 'group_dm'; projectId: string | null }>();
 
   const pending = (input: RequestDecisionInput): Decision => ({
     id: crypto.randomUUID(),
@@ -246,17 +247,33 @@ describe('repository routing of server runs', () => {
     return (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${started.body.run.id}`)).body.run;
   };
   const originOf = (cwd: string) => git(['remote', 'get-url', 'origin'], cwd);
+  const runFromChannel = async (kind: 'public' | 'dm' | 'group_dm', pid: string) => {
+    const channel = { id: crypto.randomUUID(), orgId: agent.orgId, kind, projectId: pid };
+    channels.set(channel.id, channel);
+    const handle = await t.services.agents.runAgent(agent.id, { prompt: 'What is in the repo?', actingUserId: owner.user.id, context: { channelId: channel.id, projectId: pid } });
+    await handle.done;
+    const detail = (await api<{ run: AgentRunDetails; noRepository?: boolean }>('GET', `/api/agents/runs/${handle.runId}`)).body;
+    return { ...detail.run, noRepository: detail.noRepository };
+  };
+  const singleRepoProject = async (): Promise<{ id: string; repo: ProjectRepo }> => {
+    const p = await api<{ project: { id: string } }>('POST', '/api/projects', { name: `Shop ${crypto.randomUUID().slice(0, 6)}` });
+    const r = await api<{ repos: ProjectRepo[] }>('POST', `/api/projects/${p.body.project.id}/repos`, { name: 'shop', slug: 'shop', role: 'service', sourceKind: 'url', source: `file://${shopDir}` });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    return { id: p.body.project.id, repo: r.body.repos[0]! };
+  };
+  let shopDir: string;
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'hive-repo-route-'));
     const gateway = await gitRepo(join(root, 'gateway'), 'gateway.txt');
     const payments = await gitRepo(join(root, 'payments'), 'payments.txt');
+    shopDir = await gitRepo(join(root, 'shop'), 'shop.txt');
     pluginsDir = await writeFakePlugins();
     t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
     t.services.provide('tasks', fakeTasks);
     t.services.provide('chatTasks', fakeTasks);
     t.services.provide('agentTasks', fakeTasks);
-    t.services.provide('chat', { decisions } as never);
+    t.services.provide('chat', { decisions, getChannel: async (id: string) => channels.get(id) ?? null } as never);
     owner = await t.login('owner@example.com', 'Ola');
     const p = await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Platform' });
     projectId = p.body.project.id;
@@ -337,5 +354,40 @@ describe('repository routing of server runs', () => {
     const other = await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Other' });
     expect((await api('POST', `/api/agents/${agent.id}/runs`, { prompt: 'x', repoId: repo('gateway').id, projectId: other.body.project.id })).status).toBe(400);
     expect((await api('POST', `/api/agents/${agent.id}/runs`, { prompt: 'x', repoId: crypto.randomUUID() })).status).toBe(400);
+  });
+
+  it('gives a project channel run the project only repository in its own worktree (D102)', async () => {
+    const shop = await singleRepoProject();
+    const done = await runFromChannel('public', shop.id);
+    expect(done.status).toBe('succeeded');
+    expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', 'runs', done.id));
+    expect(done.branch).toBe(`hive/run-${done.id.slice(0, 8)}`);
+    expect(existsSync(join(done.cwd!, 'shop.txt'))).toBe(true);
+    expect(done.noRepository).toBe(false);
+    expect(requests).toHaveLength(0);
+    const session = fakeState().sessions.at(-1) as { systemPrompt?: string };
+    expect(session.systemPrompt).toContain('git worktree of the **shop** (`shop`) repository');
+    expect(session.systemPrompt).not.toContain('No repository:');
+  });
+
+  it('does not guess or ask for a project channel run in a project with several repositories (D102)', async () => {
+    const done = await runFromChannel('public', projectId);
+    expect(done.status).toBe('succeeded');
+    expect(requests).toHaveLength(0);
+    expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', 'agents', agent.id));
+    expect(done.branch).toBeNull();
+    expect(done.noRepository).toBe(true);
+    const session = fakeState().sessions.at(-1) as { systemPrompt?: string };
+    expect(session.systemPrompt).toContain('the repository chip in the message composer');
+  });
+
+  it('never gives a DM or a group DM run a repository by the project (D102)', async () => {
+    const shop = await singleRepoProject();
+    for (const kind of ['dm', 'group_dm'] as const) {
+      const done = await runFromChannel(kind, shop.id);
+      expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', 'agents', agent.id));
+      expect(done.branch).toBeNull();
+    }
+    expect(requests).toHaveLength(0);
   });
 });

@@ -3065,3 +3065,32 @@ follows in code and product), **links**.
   `RunnerSink.busy`, `AgentRunDetails.runnerWaitReason` and `queuePosition` in `@hive/contracts`;
   `agents/run/queue.ts`. D81 left queueing open; this decides it.
 - **Links:** PLQ-676, D9, D60, D81.
+
+<a id="d102"></a>
+## D102 (2026-12-12) A project channel run gets the project's only repository on the server too (refines D36)
+
+- **Context:** PLQ-677 (PLQ-671 part 2). A run started from a message in a project channel got the
+  project's only repository on a device (`deviceRoute` + `resolveRepoRoute`), but on the server it
+  worked in a scratch folder, because `planRunRepo` ignored `context.projectId`. The same message
+  behaved differently depending on where it ran. The proposal with options A to E is on PLQ-671;
+  the owner chose option B on 2026-12-12.
+- **Decision:**
+  - A run from a channel with `projectId`, without a task and without `context.repoId`, gets the
+    project's only repository on the server as well: its own worktree through `workspaces.forRun`
+    (branch `hive/run-xxxx`), with write access, the same as on a device.
+  - A project with several repositories: no guessing (D36) and no repository question for such a
+    run. It works in the agent's scratch folder, and the "No repository" note (PLQ-671 part 1)
+    points at the repository chip in the message composer.
+  - DMs and group DMs never get a repository this way, only through the composer chip
+    (`context.repoId`).
+  - Server and device use one rule: `planRunRepo` (`agents/repo-routing.ts`) resolves the
+    project step for both, `deviceRoute` no longer has its own fallback. The rule follows
+    `context.projectId`, so a run started with only a project by another caller (the runs API, a
+    workflow or an automation) gets the only repository on the server too, as it already did on a
+    device. A run whose `channelId` is a DM, a group DM or an unknown channel does not.
+  - `resolveRepoRoute` still never picks the primary repository by itself.
+- **Consequences:** refines D36 ("for starts without a UI ... channels ... the agent asks with
+  `request_decision`"): a run that names only a project does not ask, it works without a
+  repository. A worktree per run in a single-repository project channel; `worktree-cleanup`
+  removes them as for other run worktrees.
+- **Links:** PLQ-677, PLQ-671, D36.
