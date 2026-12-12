@@ -1,5 +1,6 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
+import { ModuleSlot } from '@/lib/slots';
 import { OrgProjectSwitcher, SearchButton, SECTION_SIDEBAR_ID } from './Sidebar';
 import { registerTopBarSlot, TopBarButton } from './top-bar-slots';
 import { shellMessages } from './messages';
@@ -29,6 +30,7 @@ export function TopBar({ collapsed, onToggleSidebar }: { collapsed: boolean; onT
       <div ref={centerRef} data-top-bar-slot="center" className="flex h-full min-w-0 flex-1 items-center gap-1" />
       <div className="flex shrink-0 items-center gap-1">
         <SearchButton variant="bar" />
+        <ModuleSlot name="shell.topbar.end" props={{ variant: 'bar' }} />
         <div ref={actionsRef} data-top-bar-slot="actions" className="flex items-center gap-1 empty:hidden" />
       </div>
     </header>
