@@ -3,6 +3,7 @@ import { LayoutDashboard } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { dashboardMessages } from './messages';
 import { fetchDashboard } from './fetch';
+import { InboxBell } from './InboxBell';
 
 export default defineWebModule({
   id: 'dashboard',
@@ -18,4 +19,7 @@ export default defineWebModule({
       order: 1,
     },
   ],
+  slots: {
+    'shell.topbar.end': [{ id: 'dashboard.inbox-bell', order: 10, component: InboxBell }],
+  },
 });

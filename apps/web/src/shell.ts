@@ -46,6 +46,7 @@ export {
   type DeviceToolsSlotProps,
   type OnboardingStepSlotProps,
   type ShellBannerSlotProps,
+  type ShellTopBarSlotProps,
   type PaletteSource,
   type PaletteSourceInput,
   type PaletteSourceResult,

@@ -9,6 +9,7 @@ import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
 import { useInboxCount } from './inbox-count';
+import { activityMessages } from './activity.messages';
 import { dashboardMessages } from './messages';
 import { useSpaLinks } from './spa-links';
 
@@ -188,16 +189,19 @@ const ACTIVITY_ICON: Record<DashboardActivityItem['kind'], ReactNode> = {
   handoff: <Users />,
 };
 
-function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
+export const ACTIVITY_STEP = 8;
+
+export function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
   const { t } = dashboardMessages.useT();
   const spa = useSpaLinks();
+  const [shown, setShown] = useState(ACTIVITY_STEP);
   return (
     <ListSection title={t('widget.activity')}>
       {items.length === 0 ? (
         <ListEmpty icon={<Activity />}>{t('activity.empty')}</ListEmpty>
       ) : (
         <ListGroup onClick={spa}>
-          {items.map((a) => (
+          {items.slice(0, shown).map((a) => (
             <ListRow
               key={a.key}
               href={a.link}
@@ -208,6 +212,11 @@ function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
             />
           ))}
         </ListGroup>
+      )}
+      {items.length > shown && (
+        <Button size="sm" variant="ghost" className="mt-2" onClick={() => setShown((n) => n + ACTIVITY_STEP)}>
+          {activityMessages.t('more', { count: Math.min(ACTIVITY_STEP, items.length - shown) })}
+        </Button>
       )}
     </ListSection>
   );

@@ -56,11 +56,12 @@ beforeAll(async () => {
 afterAll(() => t?.close());
 
 describe('feature flag', () => {
-  it('is off by default and on after the own toggle', async () => {
+  it('is on by default (D108) and off after the own toggle', async () => {
+    expect((await api('GET', '/api/dashboard/inbox/count', ala.token)).status).toBe(200);
+    expect((await api('PUT', '/api/me/features/inbox', ala.token, { enabled: false })).status).toBe(200);
     expect((await inbox(ala.token)).status).toBe(404);
     expect((await api('GET', '/api/dashboard/inbox/count', ala.token)).status).toBe(404);
-    expect((await api('PUT', '/api/me/features/inbox', ala.token, { enabled: true })).status).toBe(200);
-    expect((await api('PUT', '/api/me/features/inbox', bob.token, { enabled: true })).status).toBe(200);
+    expect((await api('PUT', '/api/me/features/inbox', ala.token, { enabled: null })).status).toBe(200);
     const res = await inbox(ala.token);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({

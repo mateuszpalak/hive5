@@ -189,8 +189,13 @@ export interface DeviceToolsSlotProps {
 
 export type ShellBannerSlotProps = Record<string, never>;
 
+export interface ShellTopBarSlotProps {
+  variant: 'bar' | 'mobile';
+}
+
 export interface ModuleSlotProps {
   'shell.banner': ShellBannerSlotProps;
+  'shell.topbar.end': ShellTopBarSlotProps;
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
   'channel.header': ChannelSlotProps;

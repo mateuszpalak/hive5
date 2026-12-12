@@ -3327,3 +3327,26 @@ follows in code and product), **links**.
   - The Guide 0.2.0 calls it first when someone sets up or asks why something does not work.
 - **Consequences:** the owner's organization gets Guide 0.2.0 at the next start without a click.
 - **Links:** PLQ-685, PLQ-684, D9, D11, D66, D106.
+
+<a id="d108"></a>
+## D108 (2026-12-12) A notification bell opens the Inbox; lists show a bounded page, never everything
+
+- **Context:** PLQ-687. The owner: "a bell with notifications and recent activity, but the list can
+  be very long and we do not want that: maybe pagination or only the last X items". The owner
+  accepted the recommendation (last 20 and "Load more"). The Inbox (Dashboard tab, preview feature
+  `inbox`, off by default) already has per-person read state, a counter and cursor paging; a second
+  notification store would duplicate it.
+- **Decision:**
+  - A **bell** in the top bar (desktop) and the mobile header (module slot `shell.topbar.end`, the
+    dashboard module's `InboxBell`) shows the Inbox counter (unread or needing the person, D62) and
+    opens a panel with the **20 newest** Inbox items, "**Load more**" for the next 20
+    (`before` cursor), "Mark all as read" and "Open Inbox". Opening an item marks it read and goes
+    to its page. Decisions still open on their own page (D5, D17); urgent things still go to the
+    Notice Island (D15).
+  - The **Inbox preview feature is on by default**; a person or an org can still turn it off, and
+    then the bell is gone too.
+  - The Dashboard's **Recent activity** shows 8 items and "Show N more" (8 at a time, up to the
+    server's 60), not the whole list at once.
+- **Consequences:** every person sees the bell and the Inbox tab after the update unless they turn
+  the preview off.
+- **Links:** PLQ-687, D5, D15, D17, D62.
