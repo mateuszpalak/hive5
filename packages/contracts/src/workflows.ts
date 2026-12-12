@@ -42,6 +42,7 @@ export interface WorkflowDefinition {
   updatedAt: IsoDate;
   longFlow?: WorkflowLongFlowDefault | null;
   runWhere?: string | null;
+  needsTask?: boolean;
 }
 
 export type WorkflowRunStatus = 'pending' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'cancelled';

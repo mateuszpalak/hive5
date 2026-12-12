@@ -1,5 +1,5 @@
 import type { Actor, Id, JsonObject, LongFlowRefusal, RunProvenance, StartWorkflowRunInput, Task, WorkflowGraph } from '@hive/contracts';
-import { toJsonObject } from '@hive/contracts';
+import { toJsonObject, workflowNeedsTask } from '@hive/contracts';
 import { badRequest, conflict, forbidden, notFound, sm } from '../../../sdk.ts';
 import { TRUSTED_CI_KEY, ciTargetOfTask, resolveCiTarget, runProvenance } from '../gates.ts';
 import { hasErrors, validateGraph } from '../graph.ts';
@@ -87,6 +87,7 @@ async function runContext(core: EngineCore, input: StartRunInput, def: { project
       linkedTask = task;
     }
   }
+  if (!taskId && workflowNeedsTask(graph)) throw badRequest(input.provenance?.sourceId?.startsWith('automation:') ? sm('workflowNeedsTaskAutomation') : sm('workflowNeedsTask'));
   const fromWebhook = input.provenance?.kind === 'webhook' ? resolveCiTarget({}, (input.context ?? {}) as JsonObject, { triggerOnly: true }) : null;
   const trustedCi = fromWebhook ?? (linkedTask ? ciTargetOfTask(linkedTask) : null);
   if (trustedCi) context[TRUSTED_CI_KEY] = toJsonObject(trustedCi);

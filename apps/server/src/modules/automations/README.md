@@ -22,6 +22,8 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   `apps/server/test/helpers.ts`.
 
 ## Implementation notes
+- **Run workflow without a task (D104):** the action never creates a task. A workflow that needs one fails the
+  action with the workflows start error; the editor options carry `needsTask` and the web editor offers "Add Create task".
 - Files: `engine.ts` (matching, dedupe, action pipeline; action handlers in `engine/actions.ts`, "no changes" in `engine/shared.ts`), `schedule.ts` (croner, presets, slot claim),
   `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (the Settings → Integrations summaries: the
   `apps` summary plus the delivery part, webhook activity and pollers; `setPolling`),

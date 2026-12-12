@@ -6,9 +6,7 @@ import type {
   Id,
   JsonObject,
   RunProvenance,
-  WorkflowDefinition,
   WorkflowGraph,
-  WorkflowLongFlowDefault,
   WorkflowRun,
   WorkflowRunLongFlow,
   WorkflowRunRevision,
@@ -17,7 +15,8 @@ import type {
   WorkflowStepStatus,
 } from '@hive/contracts';
 import { canonicalJson, runDeviceHold } from '@hive/contracts';
-import { parseRunLongFlow, parseStoredSettings } from './long-flow.ts';
+import { toDefinition, type DefinitionRow, type DefinitionView } from './definition-row.ts';
+import { parseRunLongFlow } from './long-flow.ts';
 import { revisionOfRow } from './stored-json.ts';
 import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
 import type { JsonColumnLog, Queryable } from '../../sdk.ts';
@@ -36,45 +35,9 @@ import type {
   WorkflowVersionSnapshot,
 } from './types.ts';
 
+export type { DefinitionView } from './definition-row.ts';
+
 const j = (db: Queryable, v: unknown) => db.json(v as never);
-
-interface DefinitionRow extends Omit<WorkflowDefinition, 'longFlow' | 'runWhere'> {
-  runWhere: string | null;
-  sourceRef: string | null;
-  archivedAt: string | null;
-  longFlow: unknown;
-  longFlowSetBy: Id | null;
-  longFlowSetAt: string | null;
-}
-
-export type DefinitionView = WorkflowDefinition & { sourceRef: string | null; archivedAt: string | null };
-
-function toDefinition(row: DefinitionRow): DefinitionView {
-  return {
-    id: row.id,
-    orgId: row.orgId,
-    projectId: row.projectId,
-    slug: row.slug,
-    name: row.name,
-    description: row.description,
-    version: row.version,
-    graph: row.graph,
-    source: row.source,
-    createdBy: row.createdBy,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    sourceRef: row.sourceRef,
-    archivedAt: row.archivedAt,
-    longFlow: longFlowDefaultOf(row),
-    runWhere: row.runWhere ?? null,
-  };
-}
-
-function longFlowDefaultOf(row: DefinitionRow): WorkflowLongFlowDefault | null {
-  const settings = parseStoredSettings(row.longFlow);
-  if (!settings) return null;
-  return { settings, setBy: row.longFlowSetBy, setAt: row.longFlowSetAt ? new Date(row.longFlowSetAt).toISOString() : new Date(0).toISOString() };
-}
 
 export async function setDefinitionLongFlow(db: Queryable, id: Id, settings: DecideAndReportSettings | null, userId: Id): Promise<DefinitionView | null> {
   const [row] = settings

@@ -806,3 +806,11 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `run.messages.ts`
 - `apps/web/src/modules/agents/run/`: `no-repository-note.test.tsx`
 - `packages/contracts/src/`: `repo-routing.test.ts`
+
+## D104: A workflow that reads the task needs one; "Run workflow" never creates a task by itself
+
+- `packages/contracts/src/`: `workflow-needs-task.ts`, `workflow-needs-task.test.ts`, `workflows.ts`, `modules.ts`, `schemas/automations.ts`, `server-messages.en.ts`, `server-messages.pl.ts`
+- `apps/server/src/modules/workflows/`: `definition-row.ts`, `service.ts`, `needs-task.test.ts`, `README.md`
+- `apps/server/src/modules/workflows/engine/`: `start.ts`
+- `apps/server/src/modules/automations/`: `routes.ts`, `needs-task.test.ts`, `README.md`
+- `apps/web/src/modules/automations/`: `needs-task.ts`, `needs-task.messages.ts`, `NeedsTaskWarning.tsx`, `AutomationEditor.tsx`, `needs-task.test.tsx`
