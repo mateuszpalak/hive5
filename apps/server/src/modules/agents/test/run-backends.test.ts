@@ -73,6 +73,7 @@ const HIVE_TOOLS = [
   'workflow_gate_decide',
   'set_status',
   'list_open_questions',
+  'get_setup_status',
 ];
 
 describe('sdk backend (built-in runtime on the server)', () => {
@@ -282,6 +283,7 @@ describe('core backend (Hive5 Core on the server, FakeCore)', () => {
       'mcp__hive__request_decision',
       'mcp__hive__set_status',
       'mcp__hive__list_open_questions',
+      'mcp__hive__get_setup_status',
     ]);
     const hive = params.agent.mcpServers?.['hive'] as { type: string; url: string; headers: Record<string, string> };
     expect(hive).toMatchObject({ type: 'http', url: `http://127.0.0.1:${t.config.port}/mcp/run` });

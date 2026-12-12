@@ -7,6 +7,7 @@ import { getRunLongFlow, recordDecision } from '../decide-and-report.ts';
 import { replyStylePerson } from '../learning.ts';
 import { listOpenQuestions } from '../open-questions.ts';
 import { capabilitiesFor, type RunCapabilities } from '../policy.ts';
+import { setupStatus } from '../setup-status.ts';
 import * as repo from '../repo.ts';
 import type { RunToolSet } from '../run-mcp.ts';
 import type { LiveRun, RunIO } from '../runner.ts';
@@ -28,9 +29,10 @@ export async function decisionTools(ctx: ModuleContext, runId: Id): Promise<Pick
   return { decisionMode: longFlow ? 'decide_and_report' : 'ask', recordDecision: (decision) => recordDecision(ctx, { runId, decision }) };
 }
 
-export function statusAndQuestionTools(ctx: ModuleContext, agent: AgentDetails, options: RunOptions, runId: Id): Pick<HiveToolsContext, 'setStatusLine' | 'listOpenQuestions'> {
+export function statusAndQuestionTools(ctx: ModuleContext, agent: AgentDetails, options: RunOptions, runId: Id): Pick<HiveToolsContext, 'setStatusLine' | 'listOpenQuestions' | 'setupStatus'> {
   const runChannelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
   return {
+    setupStatus: () => setupStatus(ctx, { orgId: agent.orgId, userId: options.actingUserId }),
     setStatusLine: async (input) => {
       const line = await repo.setStatusLine(ctx.db, agent.id, { ...input, runId });
       const run = await repo.getRun(ctx.db, runId);
