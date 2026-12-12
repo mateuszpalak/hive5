@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { agentDetailResponseSchema, agentsResponseSchema, providersResponseSchema, providerStatusResponseSchema, type Id } from '@hive/contracts';
+import { agentDetailResponseSchema, agentsResponseSchema, isGuideAgent, providersResponseSchema, providerStatusResponseSchema, type Id } from '@hive/contracts';
 import { api, useSession, type ModuleProvides, type OnboardingFactContext, type OnboardingFactSources } from '@/shell';
 import { agentKeys, useAgents, useProviderStatus } from './api';
 import { ServerSandboxWarning, useServerAgents } from './ServerSandbox';
@@ -8,7 +8,8 @@ import { openNewAgent, teamTemplate } from './team-templates';
 
 function useAgentList() {
   const q = useAgents();
-  return { data: q.data, isLoading: q.isLoading };
+  const data = useMemo(() => q.data?.map((a) => ({ ...a, builtIn: isGuideAgent(a) })), [q.data]);
+  return { data, isLoading: q.isLoading };
 }
 
 function useProviderConnected(provider: string) {
@@ -73,7 +74,7 @@ async function claudeConnected({ admin }: OnboardingFactContext): Promise<boolea
 
 async function agents(): Promise<{ id: string; name: string }[] | null> {
   const res = await orNull(() => api.get('/api/agents', agentsResponseSchema));
-  return res ? res.agents.map((a) => ({ id: a.id, name: a.name })) : null;
+  return res ? res.agents.filter((a) => !isGuideAgent(a)).map((a) => ({ id: a.id, name: a.name })) : null;
 }
 
 export const agentsOnboardingFacts: Partial<OnboardingFactSources> = { claudeConnected, agents };

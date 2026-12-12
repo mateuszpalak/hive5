@@ -1,6 +1,7 @@
 import semver from 'semver';
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
+import { createGuideInstaller } from './guide.ts';
 import { createOrgItems } from './org-items.ts';
 import { registerRoutes } from './routes.ts';
 import { createMarketplaceService } from './service.ts';
@@ -17,6 +18,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerRoutes(ctx, service, orgItems, createTemplateChannels(ctx, service));
   registerWebhooks(ctx, service);
 
+  const guide = createGuideInstaller(ctx, service);
+  ctx.bus.on('org.member.added', async ({ member }) => guide.ensure(member.orgId));
+
   ctx.onReady(async () => {
     const { index, errors } = await service.catalog();
     ctx.log.info({ items: index.latestAll().length, errors: errors.length }, 'marketplace catalog loaded');
@@ -32,5 +36,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
       if (!index.get(kind, slug, version)?.codeDir) continue;
       await ctx.plugins.activate(slug, version).catch((err: unknown) => ctx.log.warn({ err, slug, version }, 'plugin activation failed'));
     }
+    await guide.ensureAll();
   });
 }

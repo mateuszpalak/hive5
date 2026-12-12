@@ -10,6 +10,7 @@ import type { ChainBrakes } from './chain-brake.ts';
 import type { FlowBudgets } from './flow-budget.ts';
 import type { Egress } from './egress.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
+import { liveAgent } from './live-agent.ts';
 import * as repo from './repo.ts';
 import { assertProviderModel } from './run-model.ts';
 import type { RunManager } from './runner.ts';
@@ -149,8 +150,7 @@ export function createAgentsService(
 
     async updateAgent(agentId: Id, rawPatch: AgentPatch, actingUserId: Id | null = null) {
       const patch = agentPatchSchema.parse(rawPatch);
-      const existing = await repo.getAgent(ctx.db, agentId);
-      if (!existing || existing.archivedAt) throw notFound(sm('agentNotFound'));
+      const existing = await liveAgent(ctx.db, agentId, patch.disabled === true ? 'disable' : 'edit');
       await validate(existing.orgId, { ...patch, provider: patch.provider ?? existing.provider, model: patch.model ?? (patch.provider ? undefined : existing.model) });
       if (patch.runnerTarget !== undefined && patch.runnerTarget !== existing.runnerTarget) await validateRunner(existing.orgId, patch.runnerTarget, actingUserId);
       if (patch.planFirst !== undefined || patch.provider !== undefined) await validatePlanFirst(patch.provider ?? existing.provider, patch.planFirst ?? existing.planFirst);
@@ -179,8 +179,7 @@ export function createAgentsService(
     },
 
     async archiveAgent(agentId: Id) {
-      const existing = await repo.getAgent(ctx.db, agentId);
-      if (!existing || existing.archivedAt) throw notFound(sm('agentNotFound'));
+      const existing = await liveAgent(ctx.db, agentId, 'remove');
       for (const run of await repo.listRuns(ctx.db, { agentId, limit: 200, includeOwnerCommands: true })) if (run.finishedAt === null) await runs.cancel(run.id, 'The agent was deleted');
       await ctx.db`UPDATE agents SET archived_at = now(), slug = left(slug, 40) || '-deleted-' || substr(id::text, 1, 8) WHERE id = ${agentId}`;
       await ctx.bus.emit('agent.deleted', { agentId, orgId: existing.orgId }, { audience: { org: existing.orgId } });

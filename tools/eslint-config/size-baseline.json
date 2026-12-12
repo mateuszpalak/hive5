@@ -66,7 +66,7 @@
   },
   "apps/server/src/modules/agents/service.ts": {
     "functions": {
-      "createAgentsService": 182
+      "createAgentsService": 180
     }
   },
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
@@ -106,7 +106,7 @@
   },
   "apps/server/src/modules/marketplace/routes.ts": {
     "functions": {
-      "registerRoutes": 154
+      "registerRoutes": 142
     }
   },
   "apps/server/src/modules/marketplace/template-channels.ts": {
@@ -265,10 +265,10 @@
     "lines": 603
   },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 881
+    "lines": 842
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 908
+    "lines": 869
   },
   "packages/contracts/src/shell-analysis.ts": {
     "lines": 909,
