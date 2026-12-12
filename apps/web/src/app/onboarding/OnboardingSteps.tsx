@@ -8,7 +8,7 @@ import { parseLocalePreference, type LocalePreference } from '@/lib/i18n';
 import { coreKeys } from '@/lib/query';
 import type { OnboardingStepSlotProps } from '@/module-api';
 import { Avatar, Button, cn, DEFAULT_MASCOT, Field, Input, ListGroup, ListRow, PlushArt, Select, toast } from '@/ui';
-import { startDm } from '../module-provided';
+import { startDm, useAgentList } from '../module-provided';
 import { inviteMessage } from '../OrgInvites';
 import { useSession } from '../session';
 import { onboardingMessages } from './messages';
@@ -352,7 +352,8 @@ export function DoneActions({ finishing, onFinish }: { finishing: boolean; onFin
   useOnboardingT();
   const facts = useOnboardingFacts();
   const [opening, setOpening] = useState(false);
-  const first = facts.data?.agents?.[0] ?? null;
+  const guide = useAgentList().data?.find((a) => a.builtIn) ?? null;
+  const first = facts.data?.agents?.[0] ?? guide;
 
   const chat = async () => {
     if (!first) return;
