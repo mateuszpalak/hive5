@@ -96,7 +96,7 @@ export function RunPage() {
         scroller={scroller}
         onScroll={onScroll}
       />
-      {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} />}
+      {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} className={column} />}
       <RunContinueBox run={run} status={status} className={column} />
     </div>
   );

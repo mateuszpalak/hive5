@@ -35,7 +35,14 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
 
   const view = (d: DeviceRecord): Device => {
     const online = hub.isOnline(d.id);
-    return { ...d, online, sandboxStatus: hub.sandboxStatusOf(d.id), providerLogin: online ? hub.supportsFeature(d.id, 'provider_login') : null };
+    return {
+      ...d,
+      online,
+      sandboxStatus: hub.sandboxStatusOf(d.id),
+      providerLogin: online ? hub.supportsFeature(d.id, 'provider_login') : null,
+      maxConcurrentRuns: hub.maxRunsOf(d.id),
+      maxRunsSettable: online ? hub.supportsFeature(d.id, 'max_runs_config') : null,
+    };
   };
 
   async function audienceOf(d: DeviceRecord): Promise<Id[]> {

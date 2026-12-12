@@ -24,6 +24,7 @@ export const CORE_CAPABILITIES = [
   'private-retention',
   'runner-allowed-tools',
   'repo-clone',
+  'runner-max-runs',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 
