@@ -64,7 +64,7 @@ const DECIDE_AND_REPORT_TEXT = [
 ].join(' ');
 
 const NO_REPOSITORY_TEXT =
-  "No repository: this run is not part of a project task, so your workspace is the agent's scratch folder, not a checkout of any repository. When asked about the code of a project, say so instead of searching the disk: a task in a project gives the run that project's repository.";
+  "No repository: this run is not part of a project task, so your workspace is the agent's scratch folder, not a checkout of any repository. When asked about the code of a project, say so instead of searching the disk: a task in a project gives the run that project's repository, so does a channel of a project with one repository, and in a chat a person can choose the repository with the repository chip in the message composer.";
 
 function runWithoutRepository(input: Pick<PromptInput, 'workspace' | 'context' | 'task'>): boolean {
   const { context } = input;
