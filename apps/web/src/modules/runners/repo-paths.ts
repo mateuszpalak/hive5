@@ -31,7 +31,19 @@ export function devicePathGroups(projects: readonly Project[], repos: readonly P
     if (!own.length) {
       return {
         project,
-        rows: [{ key: `project:${project.id}`, kind: 'project', id: project.id, label: project.name, detail: project.settings.githubRepo ?? null, primary: false, path: projectPath, fallback: null, clone: null }],
+        rows: [
+          {
+            key: `project:${project.id}`,
+            kind: 'project',
+            id: project.id,
+            label: project.name,
+            detail: project.settings.githubRepo ?? null,
+            primary: false,
+            path: projectPath,
+            fallback: null,
+            clone: null,
+          },
+        ],
       };
     }
     return {

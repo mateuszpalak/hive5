@@ -85,14 +85,7 @@ export function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; ena
         ) : null}
         {row.fallback && !dirty && <p className="w-full text-xs text-muted">{t('paths.fallback', { path: row.fallback })}</p>}
         {cloning && row.clone && (!row.path || clones.states[row.clone.repoId]) && (
-          <CloneControls
-            target={row.clone}
-            label={row.label}
-            state={clones.states[row.clone.repoId]}
-            onStart={clones.start}
-            onCancel={clones.cancel}
-            onDismiss={clones.dismiss}
-          />
+          <CloneControls target={row.clone} label={row.label} state={clones.states[row.clone.repoId]} onStart={clones.start} onCancel={clones.cancel} onDismiss={clones.dismiss} />
         )}
       </div>
     );

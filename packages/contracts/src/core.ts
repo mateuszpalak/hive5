@@ -68,18 +68,7 @@ export const CORE_LABELS = {
 export const CORE_CLONE_PHASES = ['starting', 'counting', 'compressing', 'receiving', 'resolving', 'checkout'] as const;
 export type CoreClonePhase = (typeof CORE_CLONE_PHASES)[number];
 
-export const CORE_CLONE_ERROR_CODES = [
-  'no_access',
-  'branch_not_found',
-  'target_not_empty',
-  'disk_full',
-  'git_missing',
-  'network',
-  'timeout',
-  'cancelled',
-  'origin_mismatch',
-  'failed',
-] as const;
+export const CORE_CLONE_ERROR_CODES = ['no_access', 'branch_not_found', 'target_not_empty', 'disk_full', 'git_missing', 'network', 'timeout', 'cancelled', 'origin_mismatch', 'failed'] as const;
 export type CoreCloneErrorCode = (typeof CORE_CLONE_ERROR_CODES)[number];
 
 export interface CoreRepoCloneProgress {
