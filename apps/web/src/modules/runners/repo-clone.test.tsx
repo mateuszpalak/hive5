@@ -30,8 +30,7 @@ vi.mock('@/ui', async () => ({ ...(await vi.importActual<object>('@/ui')), toast
 const { canClone, CloneControls, nextCloneState, useRepoClones } = await import('./CloneRepo');
 const { cloneTarget, cloneUrl, joinFolder } = await import('./repo-clone');
 
-const repo = (over: Partial<ProjectRepo>): ProjectRepo =>
-  ({ id: 'r1', slug: 'api', sourceKind: 'github', source: 'acme/api', githubRepo: 'acme/api', defaultBranch: 'main', ...over }) as ProjectRepo;
+const repo = (over: Partial<ProjectRepo>): ProjectRepo => ({ id: 'r1', slug: 'api', sourceKind: 'github', source: 'acme/api', githubRepo: 'acme/api', defaultBranch: 'main', ...over }) as ProjectRepo;
 
 function Harness({ save }: { save: (repoId: string, path: string) => Promise<void> }) {
   const clones = useRepoClones(save);
@@ -108,9 +107,7 @@ describe('Clone to this device', () => {
     expect(screen.getByRole('button', { name: 'Clone to this device' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clone to this device' }));
-    act(() =>
-      emit({ kind: 'done', data: { cloneId: 'clone_1', repoId: 'r1', ok: false, code: 'no_access', message: "fatal: could not read Username for 'https://github.com'" } }),
-    );
+    act(() => emit({ kind: 'done', data: { cloneId: 'clone_1', repoId: 'r1', ok: false, code: 'no_access', message: "fatal: could not read Username for 'https://github.com'" } }));
     expect(screen.getByText(/gh auth login or an SSH key/)).toBeTruthy();
     expect(screen.getByText("git: fatal: could not read Username for 'https://github.com'")).toBeTruthy();
   });
