@@ -853,3 +853,10 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `org-setup.ts`
 - `apps/server/src/modules/marketplace/`: `guide.ts`, `guide.test.ts`
 - `apps/server/src/modules/agents/`: `setup-status.ts`, `context-routes.ts`, `tools/setup.ts`, `tools/shared.ts`, `tools.ts`, `run/tools.ts`, `index.ts`, `test/setup-status.test.ts`, `test/run-backends.test.ts`, `README.md`
+
+## D108: A notification bell opens the Inbox; lists show a bounded page, never everything
+
+- `preview-features.json` (`inbox` default on)
+- `apps/web/src/`: `module-api.ts`, `shell.ts`, `lib/slots.ts`, `app/TopBar.tsx`, `app/TopNav.tsx` (slot `shell.topbar.end`)
+- `apps/web/src/modules/dashboard/`: `InboxBell.tsx`, `inbox-bell.test.tsx`, `module.tsx`, `DashboardPage.tsx`, `activity.messages.ts`
+- `apps/server/src/modules/dashboard/`: `inbox-api.test.ts`, `README.md`

@@ -4,9 +4,9 @@
     {
       "id": "inbox",
       "name": "Inbox",
-      "description": "A dashboard tab that collects mentions, threads, decisions, agent activity, reminders and drafts. You answer every item in place, without going to the channel.",
+      "description": "The notification bell in the top bar and a dashboard tab that collect mentions, threads, decisions, agent activity, reminders and drafts. You answer every item in place, without going to the channel.",
       "platforms": ["web", "desktop", "mobile"],
-      "default": false
+      "default": true
     },
     {
       "id": "channel-canvas",
