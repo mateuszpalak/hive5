@@ -4,6 +4,7 @@ export const runnersMessages = defineMessages(
   'runners',
   {
     'settings.devices': 'Devices',
+    'settings.devicesHint': 'Computers agents can work on, and their tools',
     'import.command': 'Import from Claude Code',
     'import.commandHint': 'A Claude Code CLI conversation from your device',
     cancel: 'Cancel',
@@ -28,7 +29,7 @@ export const runnersMessages = defineMessages(
     'devices.empty': 'No devices. In the Hive5 desktop app use "Pair this device"; on a server without a window run {command} and enter the code here.',
     'devices.thisDevice': 'This device',
     'devices.privateRetention':
-      'Direct messages: when the session of a run from a DM or group DM ends (after the time in Settings → Agents, "When a run ends", or at once with "End"), your device removes its session, transcript and working folder. The answer stays in the conversation.',
+      'Direct messages: when the session of a run from a DM or group DM ends (after the time in Settings → Agent work, "When a run ends", or at once with "End"), your device removes its session, transcript and working folder. The answer stays in the conversation.',
     'devices.ownedBy': 'Device of {name}',
     'devices.otherPerson': 'Another person',
     'devices.preferred': 'Preferred',
@@ -217,6 +218,7 @@ export const runnersMessages = defineMessages(
   },
   {
     'settings.devices': 'Urządzenia',
+    'settings.devicesHint': 'Komputery, na których mogą pracować agenty, i ich narzędzia',
     'import.command': 'Importuj z Claude Code',
     'import.commandHint': 'Rozmowa z Claude Code CLI z Twojego urządzenia',
     cancel: 'Anuluj',
@@ -240,7 +242,7 @@ export const runnersMessages = defineMessages(
     'devices.manualToken': 'Token ręcznie',
     'devices.empty': 'Brak urządzeń. W aplikacji desktop Hive5 użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom {command} i wpisz kod tutaj.',
     'devices.privateRetention':
-      'Rozmowy prywatne: gdy kończy się sesja przebiegu z rozmowy prywatnej lub grupowej (po czasie z Ustawienia → Agenty, „Po zakończeniu przebiegu”, albo od razu po „Zakończ”), Twoje urządzenie usuwa jego sesję, transkrypt i folder roboczy. Odpowiedź zostaje w rozmowie.',
+      'Rozmowy prywatne: gdy kończy się sesja przebiegu z rozmowy prywatnej lub grupowej (po czasie z Ustawienia → Praca agentów, „Po zakończeniu przebiegu”, albo od razu po „Zakończ”), Twoje urządzenie usuwa jego sesję, transkrypt i folder roboczy. Odpowiedź zostaje w rozmowie.',
     'devices.thisDevice': 'To urządzenie',
     'devices.ownedBy': 'Urządzenie: {name}',
     'devices.otherPerson': 'Inna osoba',

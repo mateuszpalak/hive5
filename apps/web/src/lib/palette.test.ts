@@ -37,6 +37,15 @@ describe('rankPalette', () => {
     expect(groups[0]!.items).toHaveLength(1);
   });
 
+  it('keeps pages that differ only in the query string, such as settings tabs (PLQ-682)', () => {
+    const pages = [
+      item('s1', 'Ustawienia: Urządzenia', { kind: 'page', group: GROUP.pages, to: '/settings?tab=devices' }),
+      item('s2', 'Ustawienia: Tokeny API', { kind: 'page', group: GROUP.pages, to: '/settings?tab=tokens' }),
+      item('s3', 'Ustawienia: Tokeny API (kopia)', { kind: 'page', group: GROUP.pages, to: '/settings/?tab=tokens#top' }),
+    ];
+    expect(rankPalette('ustawienia', pages, [])[0]!.items.map((i) => i.key)).toEqual(['s2', 's1']);
+  });
+
   it('empty query: recent first (live labels, stored labels for unknown items), then unread, commands, pages', () => {
     const groups = rankPalette('', items, [
       { to: '/chat/c3', at: 3 },

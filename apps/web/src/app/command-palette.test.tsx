@@ -17,7 +17,19 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: nav.pathname, search: {} } }),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
-vi.mock('./modules', () => ({ webModules: [], navItems: [], sectionRoutes: [], sidebarSections: [], settingsPanels: [], moduleProviders: [], moduleBackgrounds: [] }));
+vi.mock('./modules', () => ({
+  webModules: [],
+  navItems: [],
+  sectionRoutes: [],
+  sidebarSections: [],
+  settingsPanels: [
+    { id: 'devices', label: 'Urządzenia', hint: 'Komputery, na których mogą pracować agenty', group: 'connections', scope: 'personal', keywords: ['herdr'], order: 15, component: () => null },
+    { id: 'tailscale', label: 'Tailscale', hint: 'Łączenie serwera', group: 'connections', scope: 'org', order: 60, minRole: 'admin', component: () => null },
+  ],
+  moduleOf: () => undefined,
+  moduleProviders: [],
+  moduleBackgrounds: [],
+}));
 vi.mock('./session', () => ({
   useSession: () => ({
     user: { id: 'me', name: 'Ja', email: 'ja@acme.example' },
@@ -161,6 +173,25 @@ describe('⌘K palette', () => {
     fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'mój profil' } });
     fireEvent.click(await screen.findByText('Mój profil'));
     expect(nav.push).toHaveBeenCalledWith('/people/me');
+  });
+
+  it('finds every settings panel the person may open, by name or keyword (PLQ-682)', async () => {
+    renderShell();
+    press('k', { ctrlKey: true });
+    const input = await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…');
+    fireEvent.change(input, { target: { value: 'herdr' } });
+    fireEvent.click(await screen.findByRole('option', { name: /Ustawienia: Urządzenia/ }));
+    expect(nav.push).toHaveBeenCalledWith('/settings?tab=devices');
+
+    press('k', { ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'tokeny' } });
+    fireEvent.click(await screen.findByRole('option', { name: /Ustawienia: Tokeny API/ }));
+    expect(nav.push).toHaveBeenLastCalledWith('/settings?tab=tokens');
+
+    press('k', { ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'połączenia' } });
+    expect(await screen.findByRole('option', { name: /Ustawienia: Urządzenia/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Ustawienia: Tailscale/ })).toBeNull();
   });
 
   it('searches tasks and knowledge on the server', async () => {

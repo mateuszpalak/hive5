@@ -4,6 +4,7 @@ export const a2aMessages = defineMessages(
   'a2a',
   {
     'settings.label': 'A2A agents',
+    'settings.hint': 'Remote agents you call and your agents published to others',
     'error.cardUrlScheme': 'The address must start with http:// or https://',
     'error.cardUrl': "Enter the URL of the agent card or the agent's base address",
     'error.slug': 'Allowed: lowercase letters, digits and hyphens',
@@ -122,6 +123,7 @@ export const a2aMessages = defineMessages(
   },
   {
     'settings.label': 'Agenty A2A',
+    'settings.hint': 'Zdalne agenty, które wywołujesz, i Twoje agenty udostępnione innym',
     'error.cardUrlScheme': 'Adres musi zaczynać się od http:// lub https://',
     'error.cardUrl': 'Podaj adres URL karty agenta lub jego bazowy adres',
     'error.slug': 'Dozwolone: małe litery, cyfry i myślniki',

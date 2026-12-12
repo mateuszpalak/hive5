@@ -131,8 +131,6 @@ export const guardMessages = defineMessages(
     'settings.brake': 'Agent chain brake',
     'settings.unsupported': 'This Hive5 server does not support the chain brake or the limit pause yet. Ask an admin to update the server to set them.',
     'settings.saved': 'Chain brake saved',
-    'settings.brakeMoved': 'The limits for agents calling each other without a person are in the Chain brake tab.',
-    'settings.openBrake': 'Open Chain brake',
     saveFailed: 'Could not save',
     'settings.loadFailed': 'Could not load the settings.',
     'settings.brakeHelp':
@@ -300,8 +298,6 @@ export const guardMessages = defineMessages(
     'settings.brake': 'Hamulec łańcucha agentów',
     'settings.unsupported': 'Ten serwer Hive5 nie obsługuje jeszcze hamulca łańcucha ani pauzy przy limicie. Poproś administratora o aktualizację serwera, aby je ustawić.',
     'settings.saved': 'Zapisano hamulec łańcucha agentów',
-    'settings.brakeMoved': 'Limity dla agentów, które wywołują się nawzajem bez człowieka, są w zakładce Hamulec łańcucha agentów.',
-    'settings.openBrake': 'Otwórz hamulec łańcucha agentów',
     saveFailed: 'Nie udało się zapisać',
     'settings.loadFailed': 'Nie udało się wczytać ustawień.',
     'settings.brakeHelp':

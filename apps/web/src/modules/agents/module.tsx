@@ -9,7 +9,7 @@ import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from '
 import { ChatApprovals } from './ChatApprovals';
 import { LimitGuardRealtime } from './limit-guard';
 import { ChatLimitCards, LimitNoticeActions } from './limit-cards';
-import { AgentAutonomyPanel, CHAIN_BRAKE_TAB, ChainBrakePanel } from './chain-brake-settings';
+import { AgentAutonomyPanel } from './chain-brake-settings';
 import { AgentWorkBlock } from './WorkBlock';
 import { ChatReviewCard, ReviewRealtime } from './review/ReviewCards';
 import { ChatCodeReviewCard } from './review/CodeReview';
@@ -66,8 +66,14 @@ export default defineWebModule({
       get label() {
         return t('settings.aiAccounts');
       },
+      get hint() {
+        return t('settings.aiAccountsHint');
+      },
       icon: Sparkles,
       order: 10,
+      group: 'account',
+      scope: 'personal',
+      keywords: ['claude', 'codex', 'konto', 'account', 'login', 'limit'],
       component: AiAccountsPanel,
     },
     {
@@ -75,8 +81,14 @@ export default defineWebModule({
       get label() {
         return continueMessages.t('settings.panel');
       },
+      get hint() {
+        return continueMessages.t('settings.panelHint');
+      },
       icon: Hourglass,
       order: 12,
+      group: 'agents',
+      scope: 'personal',
+      keywords: ['kontynuuj', 'continue', 'koniec przebiegu', 'run end'],
       component: RunEndPanel,
     },
     {
@@ -84,28 +96,30 @@ export default defineWebModule({
       get label() {
         return t('settings.autonomy');
       },
+      get hint() {
+        return t('settings.autonomyHint');
+      },
       icon: SlidersHorizontal,
       order: 15,
+      group: 'safety',
+      scope: 'org',
+      keywords: ['autonomia', 'autonomy', 'hamulec', 'brake', 'łańcuch', 'chain'],
       minRole: 'admin',
       component: AgentAutonomyPanel,
-    },
-    {
-      id: CHAIN_BRAKE_TAB,
-      get label() {
-        return t('settings.chainBrake');
-      },
-      icon: Gauge,
-      order: 15,
-      minRole: 'admin',
-      component: ChainBrakePanel,
     },
     {
       id: 'agents-network',
       get label() {
         return egressMessages.t('panel');
       },
+      get hint() {
+        return egressMessages.t('panelHint');
+      },
       icon: Globe,
       order: 15.5,
+      group: 'safety',
+      scope: 'org',
+      keywords: ['sieć', 'network', 'egress', 'internet', 'host', 'domena', 'domain'],
       minRole: 'admin',
       component: AgentNetworkPanel,
     },
@@ -114,8 +128,14 @@ export default defineWebModule({
       get label() {
         return t('settings.permissionRules');
       },
+      get hint() {
+        return t('settings.permissionRulesHint');
+      },
       icon: ShieldCheck,
       order: 16,
+      group: 'agents',
+      scope: 'mixed',
+      keywords: ['zgoda', 'approval', 'zawsze pozwalaj', 'always allow', 'uprawnienia', 'permission'],
       component: PermissionRulesPanel,
     },
     {
@@ -123,8 +143,14 @@ export default defineWebModule({
       get label() {
         return t('settings.stopRules');
       },
+      get hint() {
+        return t('settings.stopRulesHint');
+      },
       icon: OctagonPause,
       order: 17,
+      group: 'agents',
+      scope: 'org',
+      keywords: ['zatrzymaj', 'stop', 'polecenie', 'command', 'niebezpieczne', 'dangerous'],
       component: StopRulesPanel,
     },
     {
@@ -132,8 +158,14 @@ export default defineWebModule({
       get label() {
         return t('settings.worktrees');
       },
+      get hint() {
+        return t('settings.worktreesHint');
+      },
       icon: FolderGit2,
       order: 18,
+      group: 'agents',
+      scope: 'org',
+      keywords: ['worktree', 'git', 'sprzątanie', 'cleanup', 'merge', 'scalenie'],
       component: WorktreeCleanupPanel,
     },
   ],

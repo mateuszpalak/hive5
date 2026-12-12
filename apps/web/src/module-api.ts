@@ -46,10 +46,18 @@ export interface SidebarSection {
   filters?: readonly SidebarFilter[];
 }
 
+export type SettingsGroup = 'account' | 'agents' | 'safety' | 'team' | 'connections' | 'app';
+
+export type SettingsScope = 'personal' | 'org' | 'mixed';
+
 export interface SettingsPanel {
   id: string;
   label: string;
+  hint: string;
   icon?: LucideIcon;
+  group: SettingsGroup;
+  scope: SettingsScope;
+  keywords?: string[];
   order: number;
   minRole?: OrgRole;
   component: ComponentType;

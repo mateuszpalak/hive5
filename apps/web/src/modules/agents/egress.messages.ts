@@ -4,6 +4,7 @@ export const egressMessages = defineMessages(
   'agents.egress',
   {
     panel: 'Agent network',
+    panelHint: 'Which hosts agents may reach from their sessions',
     title: 'Network access of agents',
     description:
       'Agents reach the internet only through Hive5 Core’s network proxy, and only the domains on this list. Private, local and cloud metadata addresses are always blocked. The one exception is the address of this Hive5 server that a run uses for Hive5’s own tools.',
@@ -66,6 +67,7 @@ export const egressMessages = defineMessages(
   },
   {
     panel: 'Sieć agentów',
+    panelHint: 'Z którymi hostami agenty mogą się łączyć w swoich sesjach',
     title: 'Dostęp agentów do sieci',
     description:
       'Agenty łączą się z internetem tylko przez proxy sieciowe Hive5 Core i tylko z domenami z tej listy. Adresy prywatne, lokalne i adresy metadanych chmury są zawsze zablokowane. Jedynym wyjątkiem jest adres tego serwera Hive5, którego przebieg używa do narzędzi Hive5.',

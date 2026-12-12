@@ -11,8 +11,14 @@ export default defineWebModule({
       get label() {
         return tailscaleMessages.t('panel');
       },
+      get hint() {
+        return tailscaleMessages.t('panelHint');
+      },
       icon: Network,
       order: 60,
+      group: 'connections',
+      scope: 'org',
+      keywords: ['vpn', 'tailnet', 'sieć', 'network'],
       minRole: 'admin',
       component: TailscalePanel,
     },
