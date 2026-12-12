@@ -3,7 +3,7 @@
   "info": {
     "title": "hive5-core",
     "version": "0.1.0",
-    "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE5-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
+    "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE5-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached, repo.clone.progress, repo.clone.done.",
     "x-protocol": 1,
     "x-contractRevision": 1,
     "x-jsonSchema": "schema/hive5-core.schema.json"
@@ -1961,6 +1961,96 @@
           "$ref": "#/components/errors/Internal"
         }
       ]
+    },
+    {
+      "name": "repo.clone",
+      "summary": "Clone a project repository onto this device with the person's own git credentials (§19, capability repo-clone). Only https:// and ssh addresses, no credentials in the address; `dir` is absolute or relative to runner.json `cloneRoot` (default ~/Hive5) and must be absent or empty. Returns at once; progress and the end arrive on this connection as `repo.clone.progress` and one `repo.clone.done`. The mapping is not changed: the caller sets it with runner.configure {repos}.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repoId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "url",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "branch",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "dir",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cloneId": {
+              "type": "string"
+            },
+            "dir": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cloneId",
+            "dir"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidParams"
+        },
+        {
+          "$ref": "#/components/errors/Limit"
+        }
+      ]
+    },
+    {
+      "name": "repo.clone.cancel",
+      "summary": "Stop a running clone; its partial folder is removed and `repo.clone.done {code: cancelled}` follows.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "cloneId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "cancelled"
+          ]
+        }
+      },
+      "errors": []
     }
   ],
   "components": {
@@ -3482,6 +3572,32 @@
         },
         "required": []
       },
+      "ClonePhase": {
+        "type": "string",
+        "enum": [
+          "starting",
+          "counting",
+          "compressing",
+          "receiving",
+          "resolving",
+          "checkout"
+        ]
+      },
+      "CloneErrorCode": {
+        "type": "string",
+        "enum": [
+          "no_access",
+          "branch_not_found",
+          "target_not_empty",
+          "disk_full",
+          "git_missing",
+          "network",
+          "timeout",
+          "cancelled",
+          "origin_mismatch",
+          "failed"
+        ]
+      },
       "ErrorReason": {
         "type": "string",
         "enum": [
@@ -3667,6 +3783,64 @@
         "attachmentId",
         "sessionId",
         "reason"
+      ]
+    },
+    "repo.clone.progress": {
+      "type": "object",
+      "properties": {
+        "cloneId": {
+          "type": "string"
+        },
+        "repoId": {
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/components/schemas/ClonePhase"
+        },
+        "percent": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cloneId",
+        "repoId",
+        "phase",
+        "percent"
+      ]
+    },
+    "repo.clone.done": {
+      "type": "object",
+      "properties": {
+        "cloneId": {
+          "type": "string"
+        },
+        "repoId": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "code": {
+          "$ref": "#/components/schemas/CloneErrorCode"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cloneId",
+        "repoId",
+        "ok"
       ]
     }
   }

@@ -1,5 +1,5 @@
 import type { UnlistenFn } from '@tauri-apps/api/event';
-import type { CoreRunnerInfo, DeviceHerdrSettings } from '@hive/contracts';
+import type { CoreRepoCloneDone, CoreRepoCloneProgress, CoreRunnerInfo, DeviceHerdrSettings } from '@hive/contracts';
 import type * as B from './bindings';
 import { CoreUnavailableError, desktopCommands, run, type DesktopCommands } from './commands';
 import { platformMessages } from './messages';
@@ -17,6 +17,9 @@ export type LocalHerdrStatus = B.LocalHerdrStatus_Serialize;
 export type AttachMode = B.AttachMode;
 export type ApprovalDecision = B.ApprovalDecision;
 export type CoreAttachment = B.CoreAttachment_Serialize;
+export type RepoCloneInput = B.RepoCloneInput_Deserialize;
+export type RepoCloneStarted = B.RepoCloneStarted;
+export type RepoCloneSignal = { kind: 'progress'; data: CoreRepoCloneProgress } | { kind: 'done'; data: CoreRepoCloneDone };
 
 export interface TerminalOutput {
   attachmentId: string;
@@ -116,6 +119,19 @@ export class PlatformCore {
 
   async checkRepoPath(path: string): Promise<void> {
     await this.#cmd('checkRepoPath', path);
+  }
+
+  cloneRepo(input: RepoCloneInput): Promise<RepoCloneStarted> {
+    return this.#cmd('coreRepoClone', input);
+  }
+
+  cancelClone(cloneId: string): Promise<boolean> {
+    return this.#cmd('coreRepoCloneCancel', cloneId);
+  }
+
+  onRepoClone(handler: (signal: RepoCloneSignal) => void): Promise<UnlistenFn> {
+    if (!this.available) return Promise.resolve(() => {});
+    return this.#listen('core://repo-clone', handler);
   }
 
   deviceInfo(): Promise<LocalDeviceInfo> {

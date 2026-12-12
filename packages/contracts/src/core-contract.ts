@@ -23,6 +23,7 @@ export const CORE_CAPABILITIES = [
   'resume-window',
   'private-retention',
   'runner-allowed-tools',
+  'repo-clone',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

@@ -123,7 +123,7 @@ export {
 } from './app/module-provided';
 export { clearHostRunnerOffer, hostRunnerOffer } from './app/offer-host-runner';
 export { DeviceWaitNotice, formatTimeLeft, useTimeLeft, WaitCountdown } from './app/DeviceWait';
-export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
+export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus, RepoCloneSignal } from './platform';
 export type { LocalServerState, LocalServerStatus } from './platform';
 export { VPS_INSTALL_STEPS, commandErrorMessage, vpsErrorCode, vpsHostSchema } from './platform';
 export type { TailscalePeer, TailscaleStatus as LocalTailscaleStatus, VpsErrorCode, VpsHostKey, VpsInstallEvent, VpsInstallStep, VpsProbe } from './platform';

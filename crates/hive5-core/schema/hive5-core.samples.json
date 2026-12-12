@@ -41,7 +41,8 @@
             "provider-login",
             "resume-window",
             "private-retention",
-            "runner-allowed-tools"
+            "runner-allowed-tools",
+            "repo-clone"
           ]
         }
       }
@@ -1430,6 +1431,69 @@
           "attachmentId": "ha_1",
           "sessionId": "herdr:hc:t7",
           "reason": "lost"
+        }
+      }
+    },
+    {
+      "name": "result repo.clone",
+      "method": "repo.clone",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 200,
+        "result": {
+          "cloneId": "clone_1",
+          "dir": "/home/ala/Hive5/shop/api"
+        }
+      }
+    },
+    {
+      "name": "result repo.clone.cancel",
+      "method": "repo.clone.cancel",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 201,
+        "result": {
+          "cancelled": true
+        }
+      }
+    },
+    {
+      "name": "notification repo.clone.progress",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "repo.clone.progress",
+        "params": {
+          "cloneId": "clone_1",
+          "repoId": "r_1",
+          "phase": "receiving",
+          "percent": 42
+        }
+      }
+    },
+    {
+      "name": "notification repo.clone.done",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "repo.clone.done",
+        "params": {
+          "cloneId": "clone_1",
+          "repoId": "r_1",
+          "ok": true,
+          "path": "/home/ala/Hive5/shop/api"
+        }
+      }
+    },
+    {
+      "name": "notification repo.clone.done (failed)",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "repo.clone.done",
+        "params": {
+          "cloneId": "clone_1",
+          "repoId": "r_1",
+          "ok": false,
+          "code": "no_access",
+          "message": "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
         }
       }
     }

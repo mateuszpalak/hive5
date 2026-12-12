@@ -23,7 +23,8 @@
     "provider-login",
     "resume-window",
     "private-retention",
-    "runner-allowed-tools"
+    "runner-allowed-tools",
+    "repo-clone"
   ],
   "x-results": {
     "server.hello": {
@@ -133,6 +134,12 @@
     },
     "review.git": {
       "$ref": "#/$defs/ReviewGitResult"
+    },
+    "repo.clone": {
+      "$ref": "#/$defs/RepoCloneResult"
+    },
+    "repo.clone.cancel": {
+      "$ref": "#/$defs/RepoCloneCancelResult"
     }
   },
   "x-notifications": {
@@ -147,6 +154,12 @@
     },
     "session.detached": {
       "$ref": "#/$defs/SessionDetachedNotification"
+    },
+    "repo.clone.progress": {
+      "$ref": "#/$defs/RepoCloneProgressNotification"
+    },
+    "repo.clone.done": {
+      "$ref": "#/$defs/RepoCloneDoneNotification"
     }
   },
   "x-events": {
@@ -218,6 +231,9 @@
       },
       "judge.run": {
         "$ref": "#/x-requests/$defs/JudgeParams"
+      },
+      "repo.clone": {
+        "$ref": "#/x-requests/$defs/RepoCloneParams"
       }
     },
     "$defs": {
@@ -1090,6 +1106,33 @@
           "prompt"
         ],
         "description": "`judge.run` params; the `/ws/runner` `judge.start` message carries the same fields."
+      },
+      "RepoCloneParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repoId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "dir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repoId",
+          "url",
+          "dir"
+        ]
       }
     }
   },
@@ -1176,6 +1219,38 @@
             },
             "params": {
               "$ref": "#/$defs/SessionDetachedNotification"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "repo.clone.progress"
+            },
+            "params": {
+              "$ref": "#/$defs/RepoCloneProgressNotification"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "repo.clone.done"
+            },
+            "params": {
+              "$ref": "#/$defs/RepoCloneDoneNotification"
             }
           },
           "required": [
@@ -2435,6 +2510,102 @@
         "lost"
       ],
       "description": "Why an attachment ended (`session.detached {reason}`)."
+    },
+    "RepoCloneProgressNotification": {
+      "type": "object",
+      "properties": {
+        "cloneId": {
+          "type": "string"
+        },
+        "repoId": {
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/ClonePhase"
+        },
+        "percent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "required": [
+        "cloneId",
+        "repoId",
+        "phase",
+        "percent"
+      ]
+    },
+    "ClonePhase": {
+      "type": "string",
+      "enum": [
+        "starting",
+        "counting",
+        "compressing",
+        "receiving",
+        "resolving",
+        "checkout"
+      ]
+    },
+    "RepoCloneDoneNotification": {
+      "type": "object",
+      "properties": {
+        "cloneId": {
+          "type": "string"
+        },
+        "repoId": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CloneErrorCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cloneId",
+        "repoId",
+        "ok"
+      ]
+    },
+    "CloneErrorCode": {
+      "type": "string",
+      "enum": [
+        "no_access",
+        "branch_not_found",
+        "target_not_empty",
+        "disk_full",
+        "git_missing",
+        "network",
+        "timeout",
+        "cancelled",
+        "origin_mismatch",
+        "failed"
+      ]
     },
     "ErrorFrame": {
       "type": "object",
@@ -3769,6 +3940,32 @@
       "required": [
         "path",
         "patch"
+      ]
+    },
+    "RepoCloneResult": {
+      "type": "object",
+      "properties": {
+        "cloneId": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cloneId",
+        "dir"
+      ]
+    },
+    "RepoCloneCancelResult": {
+      "type": "object",
+      "properties": {
+        "cancelled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cancelled"
       ]
     }
   },

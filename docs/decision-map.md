@@ -785,6 +785,19 @@ a decision, add or move the path here.
 - `packages/contracts/src/services/`: `apps.ts`, `automations.ts`, `ports.ts`, `registry.ts`
 - `tools/eslint-config/`: `index.mjs`
 
+## D101: "Clone to this device": the desktop clones a project repository with the person's own git login
+
+- `crates/hive5-core/src/`: `repo_clone.rs`, `repo_clone/tests.rs`, `protocol.rs`, `review_git.rs`, `daemon/mod.rs`, `runner/mod.rs`
+- `crates/hive5-core/src/rpc/methods/`: `repo.rs`
+- `crates/hive5-core/src/openrpc/`: `repo.rs`
+- `crates/hive5-core/tests/`: `repo_clone.rs`
+- `apps/desktop/src-tauri/src/core/`: `clone.rs`, `conn.rs`, `manager.rs`, `method.rs`
+- `apps/desktop/src-tauri/src/commands/`: `hive5_core.rs`
+- `apps/web/src/platform/`: `core.ts`
+- `apps/web/src/modules/runners/`: `CloneRepo.tsx`, `ProjectPaths.tsx`, `repo-clone.ts`, `repo-paths.ts`, `clone.messages.ts`, `repo-clone.test.tsx`
+- `packages/contracts/src/`: `core.ts`, `core-contract.ts`
+- `packages/hive5-core-client/src/`: `protocol.ts`, `schema.ts`
+
 ## D102: A project channel run gets the project's only repository on the server too (refines D36)
 
 - `apps/server/src/modules/agents/`: `repo-routing.ts`, `prompt.ts`, `README.md`

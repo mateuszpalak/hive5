@@ -19,11 +19,13 @@ pub enum Method {
     HerdrStatus,
     HerdrConfigure,
     ProvidersReport,
+    RepoClone,
+    RepoCloneCancel,
 }
 
 impl Method {
     #[cfg(test)]
-    pub const ALL: [Method; 17] = [
+    pub const ALL: [Method; 19] = [
         Method::ServerHello,
         Method::ServerStop,
         Method::EventsSubscribe,
@@ -41,6 +43,8 @@ impl Method {
         Method::HerdrStatus,
         Method::HerdrConfigure,
         Method::ProvidersReport,
+        Method::RepoClone,
+        Method::RepoCloneCancel,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -62,6 +66,8 @@ impl Method {
             Method::HerdrStatus => "herdr.status",
             Method::HerdrConfigure => "herdr.configure",
             Method::ProvidersReport => "providers.report",
+            Method::RepoClone => "repo.clone",
+            Method::RepoCloneCancel => "repo.clone.cancel",
         }
     }
 

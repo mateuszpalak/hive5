@@ -56,6 +56,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             hive5_core::claude_login_cancel,
             shell::pick_folder,
             hive5_core::check_repo_path,
+            hive5_core::core_repo_clone,
+            hive5_core::core_repo_clone_cancel,
             shell::host_metrics,
             shell::device_info,
             local_server::local_server_status,

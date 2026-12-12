@@ -131,6 +131,8 @@ export const FAKE_METHODS = {
   'claude.read': unsupported('claude.read'),
   'judge.run': unsupported('judge.run'),
   'review.git': unsupported('review.git'),
+  'repo.clone': unsupported('repo.clone'),
+  'repo.clone.cancel': unsupported('repo.clone.cancel'),
 } satisfies FakeMethodTable;
 
 export function fakeHandler(method: string): FakeMethodTable[CoreMethod] {

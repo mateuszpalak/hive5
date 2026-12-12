@@ -136,6 +136,8 @@ fn allow_lists_methods() {
             "herdr.status",
             "herdr.configure",
             "providers.report",
+            "repo.clone",
+            "repo.clone.cancel",
         ]
     );
     for forbidden in ["herdr.read", "session.send", "session.kill", "session.update", "rpc.discover"] {
@@ -178,4 +180,24 @@ fn socket_path_honours_overrides() {
     std::env::set_var("HIVE5_CORE_STATE_DIR", "/tmp/hcstate");
     assert_eq!(default_socket_path(), PathBuf::from("/tmp/hcstate/run/hive5-core.sock"));
     std::env::remove_var("HIVE5_CORE_STATE_DIR");
+}
+
+#[test]
+fn clone_input_is_checked_before_the_daemon_sees_it() {
+    for ok in ["https://github.com/o/r.git", "ssh://git@host/o/r", "git@github.com:o/r.git"] {
+        assert!(checked_clone_url(ok).is_ok(), "{ok}");
+    }
+    for bad in ["file:///tmp/r", "ext::sh -c id", "https://u:t@github.com/o/r", "-oProxyCommand=x", "/tmp/r", "github.com:o/r", "https://x/a b"] {
+        assert!(checked_clone_url(bad).is_err(), "{bad}");
+    }
+    for ok in ["shop/api", "/home/u/Hive5/shop/api"] {
+        assert!(checked_clone_dir(ok).is_ok(), "{ok}");
+    }
+    for bad in ["", "../x", "shop/../x", "./x", "/", "a\nb"] {
+        assert!(checked_clone_dir(bad).is_err(), "{bad}");
+    }
+    assert!(checked_branch("release/1.2").is_ok());
+    for bad in ["-x", "a..b", "a b", ""] {
+        assert!(checked_branch(bad).is_err(), "{bad}");
+    }
 }

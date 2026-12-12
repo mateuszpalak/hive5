@@ -382,6 +382,9 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
         }
         break;
       }
+      case 'repo.clone.progress':
+      case 'repo.clone.done':
+        break;
     }
     this.emit('notification', n.method, n.params);
   }

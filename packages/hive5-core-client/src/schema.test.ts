@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { CORE_CAPABILITIES, CORE_CONTRACT_REVISION } from '@hive/contracts';
+import { CORE_CAPABILITIES, CORE_CLONE_ERROR_CODES, CORE_CLONE_PHASES, CORE_CONTRACT_REVISION } from '@hive/contracts';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { CORE_ERROR_REASONS } from './error-reasons.ts';
@@ -108,6 +108,11 @@ describe('hive5-core JSON Schema ↔ zod', () => {
   it('uses the one ErrorReason list (PLQ-425) and the same detach reasons', () => {
     expect((defs['ErrorReason'] as { enum: string[] }).enum).toEqual([...CORE_ERROR_REASONS]);
     expect((defs['DetachReason'] as { enum: string[] }).enum).toEqual(CORE_NOTIFICATION_SCHEMAS['session.detached'].shape.reason.options);
+  });
+
+  it('uses the same clone phases and error codes (PLQ-669)', () => {
+    expect((defs['ClonePhase'] as { enum: string[] }).enum).toEqual([...CORE_CLONE_PHASES]);
+    expect((defs['CloneErrorCode'] as { enum: string[] }).enum).toEqual([...CORE_CLONE_ERROR_CODES]);
   });
 
   it('knows every agent event type the daemon sends', () => {

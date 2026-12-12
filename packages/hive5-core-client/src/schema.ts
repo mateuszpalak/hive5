@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   claudeCliSessionSchema,
   claudeCliTranscriptSchema,
+  CORE_CLONE_ERROR_CODES,
+  CORE_CLONE_PHASES,
   EXTERNAL_WORKSPACE_SOURCES,
   type AgentRunEvent,
   type CoreDaemonInfo,
@@ -220,6 +222,8 @@ export const CORE_NOTIFICATION_SCHEMAS = {
   'events.overflow': z.looseObject({ subscriptionId: str, lastSeq: count }),
   'terminal.output': z.looseObject({ attachmentId: str, sessionId: str, outputSeq: count, dataBase64: str }),
   'session.detached': z.looseObject({ attachmentId: str, sessionId: str, reason: z.enum(['exited', 'taken_over', 'removed', 'shutdown', 'slow', 'lost']) }),
+  'repo.clone.progress': z.looseObject({ cloneId: str, repoId: str, phase: z.enum(CORE_CLONE_PHASES), percent: count.max(100).nullable() }),
+  'repo.clone.done': z.looseObject({ cloneId: str, repoId: str, ok: z.boolean(), path: str.optional(), code: z.enum(CORE_CLONE_ERROR_CODES).optional(), message: z.string().optional() }),
 } as const satisfies { [K in CoreNotificationMethod]: z.ZodType<Omit<CoreNotificationMap[K], 'event'>> };
 
 export type ParsedNotification = { [K in CoreNotificationMethod]: { method: K; params: CoreNotificationMap[K] } }[CoreNotificationMethod] | { method: 'unknown'; name: string };
@@ -382,6 +386,8 @@ export const CORE_RESULT_SCHEMAS = {
     patches: z.array(z.looseObject({ path: str, patch: str.nullable() })).optional(),
     url: str.optional(),
   }),
+  'repo.clone': z.looseObject({ cloneId: str, dir: str }),
+  'repo.clone.cancel': z.looseObject({ cancelled: z.boolean() }),
 } as const satisfies { [M in Exclude<CoreMethod, 'session.read'>]: z.ZodType<CoreResult<M>> } & { 'session.read': z.ZodType };
 
 const isCoreMethod = (m: string): m is CoreMethod => Object.hasOwn(CORE_RESULT_SCHEMAS, m);
