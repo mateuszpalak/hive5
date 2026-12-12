@@ -98,6 +98,7 @@ impl Runner {
             "device.settings" => self.on_device_settings(&v),
             "local.read" => self.on_local_read(&v),
             "claude.list" | "claude.read" => self.on_claude_request(t, &v),
+            "config.max_runs" => self.on_max_runs(&v),
             "judge.start" => self.on_judge(&v),
             "provider.login.start" | "provider.login.complete" | "provider.login.cancel" => self.on_provider_login(t, &v),
             "orca.handoff" => self.on_orca_handoff(&v),
@@ -107,6 +108,26 @@ impl Runner {
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
             _ => {}
         }
+    }
+
+    fn on_max_runs(&mut self, v: &Value) {
+        let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
+        let Some(wanted) = v.get("maxConcurrentRuns").and_then(Value::as_u64) else {
+            self.send(json!({"t": "config.max_runs.result", "requestId": request_id, "error": "maxConcurrentRuns must be a whole number"}));
+            return;
+        };
+        let n = crate::runner::clamp_max_runs(wanted);
+        let mut cfg = RunnerConfig::load(&self.d.paths);
+        cfg.max_concurrent_runs = Some(n);
+        if let Err(e) = cfg.save(&self.d.paths) {
+            tracing::warn!(error = %e, "runner: saving the runs at once limit failed");
+            self.send(json!({"t": "config.max_runs.result", "requestId": request_id, "error": format!("Could not save runner.json: {e}")}));
+            return;
+        }
+        self.cfg.max_concurrent_runs = Some(n);
+        self.shared.set_max_runs(n);
+        tracing::info!(max_concurrent_runs = n, "runner: the device owner changed the runs at once limit from Hive5");
+        self.send(json!({"t": "config.max_runs.result", "requestId": request_id, "maxConcurrentRuns": n}));
     }
 
     fn on_device_settings(&mut self, v: &Value) {

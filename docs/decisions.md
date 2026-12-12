@@ -3173,6 +3173,40 @@ follows in code and product), **links**.
   removes them as for other run worktrees.
 - **Links:** PLQ-677, PLQ-671, D36.
 
+<a id="d103"></a>
+## D103 (2026-12-12) The owner sets "Agents at once" of a remote device from Settings → Devices (extends D81)
+
+- **Context:** PLQ-679. "Agents at once" (`maxConcurrentRuns`, D81) could be changed in the app
+  only for the computer the app runs on, through Hive5 Core's local `runner.configure`. A headless
+  runner on a mini PC or a VPS kept its limit in its own `runner.json`, changed by hand on the
+  device and a restart (D81: "changing it from another device's app is not part of this"). The
+  owner wants to set it for every own device from Settings → Devices, effective without a restart
+  or a shell, and chose the transport below on the issue.
+- **Decision:**
+  - A new server → runner message over `/ws/runner`, `config.max_runs {requestId,
+    maxConcurrentRuns}`, answered by `config.max_runs.result {requestId, maxConcurrentRuns |
+    error}`. It is gated by runner feature `max_runs_config` (daemon capability
+    `runner-max-runs`) that both sides announce in their hello. It is a narrow typed message for
+    this one setting, not a generic config channel (a later change may generalize it).
+  - The server stores nothing: `runner.json` on the device stays the only source of the value. The
+    server forwards the change to the connected runner; the runner clamps it to 1…64, writes it
+    into `runner.json`, applies it at once (the next run admission uses the new limit, runs already
+    going keep going, no reconnect) and answers with the value in force. The server takes that
+    answer as the device's limit (the D99 queue uses it) and the UI shows what the runner reported.
+  - Only the device owner changes it (`PUT /api/runners/devices/:id/max-runs`, D48, D60); admins
+    see the value read-only.
+  - An offline device or a runner without the feature: the last reported value, read-only, with a
+    hint ("start the device" / "update the runner"). A runner that cannot save `runner.json`
+    answers with an error and keeps its old limit; the UI says the device did not confirm it.
+  - The hint under the setting says what D99 decided: runs started by a workflow, an automation or
+    a task wait in a queue at the limit; only a chat message past it is refused as busy.
+- **Consequences:** protocol change in `docs/HIVE5-CORE.md` §3 and §10, `RunnerServerMessage` /
+  `runnerClientMessageSchema` and `CORE_CAPABILITIES` in `@hive/contracts`, the OpenRPC and JSON
+  schemas; additive, `RUNNER_PROTOCOL_VERSION` and `contractRevision` stay. `Device` gains
+  `maxConcurrentRuns` (last reported, kept in the server's memory only) and `maxRunsSettable`.
+  The local "This computer" setting keeps using `runner.configure`.
+- **Links:** PLQ-679, D48, D60, D81, D99.
+
 <a id="d104"></a>
 ## D104 (2026-12-12) A workflow that reads the task needs one; "Run workflow" never creates a task by itself
 

@@ -265,6 +265,52 @@ async fn status_reports_the_concurrent_run_limit() {
 }
 
 #[tokio::test]
+async fn the_owner_changes_the_run_limit_from_hive5_without_a_restart() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({"maxConcurrentRuns": 1})).await;
+    let (mut ws, hello) = handshake(&server, 2).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("max_runs_config")), "{hello}");
+    assert_eq!(hello["maxConcurrentRuns"], 1);
+
+    let first = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&first, "slow:30", None, "full", server.port)})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.accepted" && m["runId"] == first.as_str()).await;
+    send(&mut ws, json!({"t": "run.start", "job": job(&uuid(), "x", None, "full", server.port)})).await;
+    assert_eq!(recv_until(&mut ws, |m| m["t"] == "run.rejected").await.last().unwrap()["code"], "busy");
+
+    send(&mut ws, json!({"t": "config.max_runs", "requestId": "m1", "maxConcurrentRuns": 3})).await;
+    let set = recv_until(&mut ws, |m| m["t"] == "config.max_runs.result").await.pop().unwrap();
+    assert_eq!(set, json!({"t": "config.max_runs.result", "requestId": "m1", "maxConcurrentRuns": 3}));
+    let stored: Value = serde_json::from_str(&std::fs::read_to_string(d.state.join("runner.json")).unwrap()).unwrap();
+    assert_eq!(stored["maxConcurrentRuns"], 3);
+    assert_eq!(stored["server"], server.url());
+    let r = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(r["runner"]["maxConcurrentRuns"], 3);
+    assert_eq!(r["runner"]["state"], "online");
+
+    let second = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&second, "slow:30", None, "full", server.port)})).await;
+    let started = recv_until(&mut ws, |m| (m["t"] == "run.accepted" || m["t"] == "run.rejected") && m["runId"] == second.as_str()).await;
+    assert_eq!(started.last().unwrap()["t"], "run.accepted");
+
+    send(&mut ws, json!({"t": "config.max_runs", "requestId": "m2", "maxConcurrentRuns": 500})).await;
+    assert_eq!(recv_until(&mut ws, |m| m["t"] == "config.max_runs.result").await.pop().unwrap()["maxConcurrentRuns"], 64);
+    send(&mut ws, json!({"t": "config.max_runs", "requestId": "m3", "maxConcurrentRuns": 0})).await;
+    assert_eq!(recv_until(&mut ws, |m| m["t"] == "config.max_runs.result").await.pop().unwrap()["maxConcurrentRuns"], 1);
+    send(&mut ws, json!({"t": "config.max_runs", "requestId": "m4", "maxConcurrentRuns": "many"})).await;
+    let bad = recv_until(&mut ws, |m| m["t"] == "config.max_runs.result").await.pop().unwrap();
+    assert_eq!(bad["requestId"], "m4");
+    assert!(bad["error"].as_str().is_some(), "{bad}");
+    assert_eq!(c.call("runner.status", json!({})).await.unwrap()["runner"]["maxConcurrentRuns"], 1);
+
+    for run in [&first, &second] {
+        send(&mut ws, json!({"t": "run.interrupt", "runId": run, "reason": "test"})).await;
+        recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == run.as_str()).await;
+    }
+}
+
+#[tokio::test]
 async fn rejections_steer_and_interrupt() {
     let d = TestDaemon::start().await;
     let server = Server::new().await;

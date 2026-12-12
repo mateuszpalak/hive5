@@ -22,7 +22,7 @@ pub(super) fn schemas() -> Vec<(&'static str, Value)> {
 
 pub(super) fn methods() -> Vec<Value> {
     vec![
-        method("runner.status", "Runner mode state. The /ws/runner protocol itself (jobs, run.release and the resume window, capability resume-window; the retention of private conversations' runs, job.privateConversation, capability private-retention; the read-only Hive tools of a job, job.allowedTools, capability runner-allowed-tools; §10.3) is described in docs/HIVE5-CORE.md §10.", vec![], obj(&[("runner", r("RunnerInfo"))], &["runner"]), &[]),
+        method("runner.status", "Runner mode state. The /ws/runner protocol itself (jobs, run.release and the resume window, capability resume-window; the retention of private conversations' runs, job.privateConversation, capability private-retention; the read-only Hive tools of a job, job.allowedTools, capability runner-allowed-tools; the owner's runs at once limit set from Hive5, config.max_runs, capability runner-max-runs; §10.3) is described in docs/HIVE5-CORE.md §10.", vec![], obj(&[("runner", r("RunnerInfo"))], &["runner"]), &[]),
         method(
             "runner.configure",
             "Store the server + device token (+ project and repository mapping) and start the runner.",
