@@ -153,6 +153,8 @@ export const agentsMessages = defineMessages(
     'sidebar.allAgents': 'All agents',
     'sidebar.workingCount': { one: '{count} working', other: '{count} working' },
     loading: 'Loading…',
+    'guideChat.missing': 'The Guide was not found',
+    'guideChat.missingBody': 'Every organization has a Guide. Open Hive5 to check that it is installed.',
   },
   {
     nav: 'Agenty',
@@ -305,5 +307,7 @@ export const agentsMessages = defineMessages(
     'sidebar.allAgents': 'Wszystkie agenty',
     'sidebar.workingCount': { one: '{count} w pracy', few: '{count} w pracy', many: '{count} w pracy', other: '{count} w pracy' },
     loading: 'Wczytywanie…',
+    'guideChat.missing': 'Nie znaleziono Przewodnika',
+    'guideChat.missingBody': 'Każda organizacja ma Przewodnika. Otwórz Hive5, żeby sprawdzić, czy jest zainstalowany.',
   },
 );

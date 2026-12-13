@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { X } from 'lucide-react';
 import { companionWindow, type CompanionLook, type CompanionWindow } from '@/platform';
 import { Avatar } from '@/ui';
 import { companionMessages } from './messages';
@@ -78,7 +77,7 @@ export function CompanionApp({ win = companionWindow }: { win?: CompanionWindow 
   };
 
   return (
-    <div className="group relative grid size-full place-items-center select-none">
+    <div className="relative grid size-full place-items-center select-none">
       <button
         type="button"
         aria-label={look.attention ? `${t('open', { name })}. ${t('news', { name })}` : t('open', { name })}
@@ -99,15 +98,6 @@ export function CompanionApp({ win = companionWindow }: { win?: CompanionWindow 
       <span id="companion-hint" className="sr-only">
         {t('moveHint')}
       </span>
-      <button
-        type="button"
-        aria-label={t('hide')}
-        title={t('hide')}
-        onClick={() => void win.hide()}
-        className="absolute top-0 left-0 grid size-6 place-items-center rounded-full bg-surface text-muted opacity-0 shadow-sm ring-1 ring-border transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none"
-      >
-        <X className="size-3.5" aria-hidden />
-      </button>
     </div>
   );
 }

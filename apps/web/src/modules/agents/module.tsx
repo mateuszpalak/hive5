@@ -46,6 +46,7 @@ export default defineWebModule({
   id: 'agents',
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/agents', component: lazyRouteComponent(() => import('./AgentsPage'), 'AgentsPage') }),
+    createRoute({ getParentRoute: () => parent, path: '/guide-chat', component: lazyRouteComponent(() => import('./GuideChatEntry'), 'GuideChatEntry') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/new', component: lazyRouteComponent(() => import('./NewAgentPage'), 'NewAgentRoute'), validateSearch: validateNewAgentSearch }),
     createRoute({ getParentRoute: () => parent, path: '/agents/runs/$runId', component: lazyRouteComponent(() => import('./RunPage'), 'RunPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/decided', component: lazyRouteComponent(() => import('./autonomy'), 'AutoDecisionsPage') }),

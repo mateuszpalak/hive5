@@ -69,6 +69,8 @@ export type {
 } from './core';
 
 export type PlatformKind = 'web' | 'desktop' | 'mobile';
+export type WindowRole = 'main' | 'guide-chat';
+export const GUIDE_CHAT_WINDOW = 'guide-chat';
 
 export const DEFAULT_SERVER_URL = ((import.meta.env['VITE_HIVE_DEFAULT_SERVER_URL'] as string | undefined) ?? '').trim();
 
@@ -80,6 +82,17 @@ declare global {
 
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && window.__TAURI_INTERNALS__ !== undefined;
+}
+
+type TauriWindowMeta = { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } };
+
+export function windowRoleOf(label: string | undefined): WindowRole {
+  return label === GUIDE_CHAT_WINDOW ? 'guide-chat' : 'main';
+}
+
+function detectWindowRole(): WindowRole {
+  if (typeof window === 'undefined') return 'main';
+  return windowRoleOf((window as TauriWindowMeta).__TAURI_INTERNALS__?.metadata?.currentWindow?.label);
 }
 
 function detectKind(): PlatformKind {
@@ -203,6 +216,7 @@ export function normalizeHostMetrics(m: HostMetrics_Serialize): HostMetrics {
 
 class Platform {
   readonly kind: PlatformKind = detectKind();
+  readonly windowRole: WindowRole = detectWindowRole();
   readonly core = new PlatformCore(this.kind === 'desktop');
   readonly localServer = new PlatformLocalServer(this.kind === 'desktop');
   readonly vps = new PlatformVps(this.kind === 'desktop');
@@ -228,12 +242,13 @@ class Platform {
   init(): Promise<void> {
     this.#ready ??= (async () => {
       if (!this.isNative) return;
-      if (this.kind === 'desktop' && isMacUserAgent()) installMacWindowChrome();
-      if (this.kind === 'desktop') followAppLocale(async (locale) => run((await native()).setLocale(locale)));
+      const main = this.windowRole === 'main';
+      if (main && this.kind === 'desktop' && isMacUserAgent()) installMacWindowChrome();
+      if (main && this.kind === 'desktop') followAppLocale(async (locale) => run((await native()).setLocale(locale)));
       const store = await nativeStore();
       this.#serverUrl = (await store.get<string>('serverUrl')) ?? null;
       this.#token = await this.#secureGet();
-      await this.#watchDeepLinks();
+      if (main) await this.#watchDeepLinks();
     })();
     return this.#ready;
   }
@@ -467,7 +482,7 @@ class Platform {
   }
 
   async revealWindow(): Promise<void> {
-    if (this.kind !== 'desktop') return;
+    if (this.kind !== 'desktop' || this.windowRole !== 'main') return;
     await run((await native()).appWindowReveal('app')).catch(() => {});
   }
 
@@ -483,6 +498,7 @@ class Platform {
 
   async setBadge(count: number): Promise<void> {
     const n = Math.max(0, Math.floor(count));
+    if (this.windowRole !== 'main') return;
     if (!this.isNative) {
       document.title = n > 0 ? `(${n}) Hive5` : 'Hive5';
       return;

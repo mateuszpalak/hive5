@@ -12,7 +12,6 @@ function fakeWindow(look: CompanionLook) {
       return () => {};
     }),
     openGuide: vi.fn(async () => {}),
-    hide: vi.fn(async () => {}),
     startDragging: vi.fn(async () => {}),
     moveBy: vi.fn(async () => {}),
   } satisfies CompanionWindow;
@@ -22,22 +21,22 @@ function fakeWindow(look: CompanionLook) {
 afterEach(cleanup);
 
 describe('Guide companion window (PLQ-692)', () => {
-  it('opens the Guide on a click and shows a dot only when the Guide has news', async () => {
+  it('opens the chat with the Guide on a click and shows a dot only when the Guide has news', async () => {
     const { win, push } = fakeWindow({ name: 'Guide', avatar: '🧭', attention: false });
     render(<CompanionApp win={win} />);
-    const body = await screen.findByRole('button', { name: 'Otwórz: Guide' });
+    const body = await screen.findByRole('button', { name: 'Czat: Guide' });
     expect(screen.queryByTestId('companion-dot')).toBeNull();
     fireEvent.click(body);
     expect(win.openGuide).toHaveBeenCalledOnce();
     await push({ name: 'Guide', avatar: '🧭', attention: true });
     expect(screen.getByTestId('companion-dot')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Otwórz: Guide. Guide ma coś dla Ciebie' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Czat: Guide. Guide ma coś dla Ciebie' })).toBeTruthy();
   });
 
   it('a drag moves the window and does not open the Guide', async () => {
     const { win } = fakeWindow({ name: 'Guide', avatar: null, attention: false });
     render(<CompanionApp win={win} />);
-    const body = await screen.findByRole('button', { name: 'Otwórz: Guide' });
+    const body = await screen.findByRole('button', { name: 'Czat: Guide' });
     fireEvent.pointerDown(body, { button: 0, screenX: 10, screenY: 10 });
     fireEvent.pointerMove(body, { screenX: 11, screenY: 11 });
     expect(win.startDragging).not.toHaveBeenCalled();
@@ -47,10 +46,10 @@ describe('Guide companion window (PLQ-692)', () => {
     expect(win.openGuide).not.toHaveBeenCalled();
   });
 
-  it('moves with the arrow keys and hides on request', async () => {
+  it('moves with the arrow keys and has no hide button (only Settings hides it)', async () => {
     const { win } = fakeWindow({ name: '', avatar: null, attention: false });
     render(<CompanionApp win={win} />);
-    const body = await screen.findByRole('button', { name: 'Otwórz: Przewodnik' });
+    const body = await screen.findByRole('button', { name: 'Czat: Przewodnik' });
     const dpr = window.devicePixelRatio;
     fireEvent.keyDown(body, { key: 'ArrowLeft' });
     fireEvent.keyDown(body, { key: 'ArrowDown', shiftKey: true });
@@ -58,7 +57,6 @@ describe('Guide companion window (PLQ-692)', () => {
       [-16 * dpr, 0],
       [0, 64 * dpr],
     ]);
-    fireEvent.click(screen.getByRole('button', { name: 'Schowaj' }));
-    expect(win.hide).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 });

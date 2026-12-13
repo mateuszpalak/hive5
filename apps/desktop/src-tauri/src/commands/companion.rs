@@ -73,19 +73,7 @@ pub fn companion_look(app: AppHandle) -> CommandResult<CompanionLook> {
 #[specta::specta]
 pub fn companion_open_guide(app: AppHandle) -> CommandResult<()> {
     #[cfg(desktop)]
-    return crate::companion::open_guide(&app);
-    #[cfg(mobile)]
-    {
-        let _ = app;
-        unsupported(COMPANION)
-    }
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn companion_hide(app: AppHandle) -> CommandResult<()> {
-    #[cfg(desktop)]
-    return crate::companion::hide(&app);
+    return crate::companion::toggle_guide_chat(&app);
     #[cfg(mobile)]
     {
         let _ = app;
