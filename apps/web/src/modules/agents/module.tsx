@@ -37,6 +37,7 @@ import { AgentSessionsSection } from './SessionsSidebar';
 import { ServerModeBanner } from './ServerSandbox';
 import { guideMessages, GuideSetupSlot } from './GuideSetupCard';
 import { openGuideDm } from './guide-dm';
+import { GuideCompanionBridge } from './GuideCompanionBridge';
 import { agentsOnboardingFacts, agentsProvides } from './provides';
 
 const { t } = agentsMessages;
@@ -299,6 +300,7 @@ export default defineWebModule({
         <PlanRealtime />
         <DecisionsRealtime />
         <NewAgentDialogHost />
+        <GuideCompanionBridge />
       </>
     );
   },

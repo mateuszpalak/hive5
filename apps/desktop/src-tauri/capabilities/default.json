@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions of the main window on every platform. No opener permissions: links leave the app only through the `open_external` command (https:, mailto:, loopback / configured-server http:; see src/webview_guard.rs).",
+  "description": "Permissions of the main window on every platform, including every app command except the companion-only ones (permissions/main-window.toml). No opener permissions: links leave the app only through the `open_external` command (https:, mailto:, loopback / configured-server http:; see src/webview_guard.rs).",
   "windows": ["main"],
   "permissions": [
+    "main-window-commands",
     "core:default",
     "core:window:allow-set-badge-count",
     "core:window:allow-show",

@@ -1,3 +1,4 @@
+mod companion;
 mod hive5_core;
 mod local_server;
 mod shell;
@@ -73,6 +74,13 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             vps::vps_install_server,
             shell::app_update_check,
             shell::app_update_install,
+            companion::companion_status,
+            companion::companion_configure,
+            companion::companion_reset_position,
+            companion::companion_set_look,
+            companion::companion_look,
+            companion::companion_open_guide,
+            companion::companion_hide,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

@@ -499,3 +499,35 @@ mod tests {
         assert!(s.probes.is_none() && s.settings.export);
     }
 }
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum CompanionSize {
+    #[default]
+    Small,
+    Medium,
+}
+
+impl CompanionSize {
+    pub const fn logical_px(self) -> f64 {
+        match self {
+            Self::Small => 88.0,
+            Self::Medium => 120.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CompanionSettings {
+    pub enabled: bool,
+    pub size: CompanionSize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanionLook {
+    pub name: String,
+    pub avatar: Option<String>,
+    pub attention: bool,
+}

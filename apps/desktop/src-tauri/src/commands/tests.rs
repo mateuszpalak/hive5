@@ -19,3 +19,39 @@ fn bindings_are_up_to_date() {
     let current = std::fs::read_to_string(&committed).unwrap_or_default();
     assert!(generated == current, "apps/web/src/platform/bindings.ts is stale: run `npm run desktop:bindings` and commit the result");
 }
+
+fn crate_file(path: &str) -> String {
+    std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
+}
+
+fn registered_commands() -> Vec<String> {
+    let source = crate_file("src/commands/mod.rs");
+    let list = source.split_once("collect_commands![").unwrap().1.split_once(']').unwrap().0;
+    list.split(',').filter_map(|e| e.trim().rsplit("::").next()).filter(|n| !n.is_empty()).map(|n| format!("allow-{}", n.replace('_', "-"))).collect()
+}
+
+fn permission_set(file: &str) -> Vec<String> {
+    crate_file(file).lines().filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\",").map(str::to_owned)).collect()
+}
+
+#[test]
+fn every_command_is_granted_to_exactly_one_window() {
+    let main = permission_set("permissions/main-window.toml");
+    let companion = permission_set("permissions/companion-window.toml");
+    assert_eq!(companion, ["allow-companion-look", "allow-companion-open-guide", "allow-companion-hide"]);
+    for command in registered_commands() {
+        let granted = usize::from(main.contains(&command)) + usize::from(companion.contains(&command));
+        assert_eq!(granted, 1, "{command} must be in permissions/main-window.toml or permissions/companion-window.toml, not both");
+    }
+    assert_eq!(main.len() + companion.len(), registered_commands().len());
+}
+
+#[test]
+fn the_companion_window_gets_no_secret_core_store_or_opener_access() {
+    let capability: serde_json::Value = serde_json::from_str(&crate_file("capabilities/companion.json")).unwrap();
+    assert_eq!(capability["windows"], serde_json::json!(["companion"]));
+    let permissions: Vec<&str> = capability["permissions"].as_array().unwrap().iter().filter_map(|p| p.as_str()).collect();
+    assert!(permissions.contains(&"companion-window-commands"));
+    assert!(!permissions.contains(&"main-window-commands"));
+    assert!(permissions.iter().all(|p| !p.starts_with("store:") && !p.starts_with("opener:") && !p.starts_with("core:default")));
+}

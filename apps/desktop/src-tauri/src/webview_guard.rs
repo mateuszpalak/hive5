@@ -109,7 +109,7 @@ pub fn configured_server<R: Runtime>(app: &AppHandle<R>) -> Option<ServerOrigin>
     ServerOrigin::parse(value.get(SERVER_URL_KEY)?.as_str()?)
 }
 
-fn dev_url<R: Runtime>(app: &AppHandle<R>) -> Option<Url> {
+pub(crate) fn dev_url<R: Runtime>(app: &AppHandle<R>) -> Option<Url> {
     if tauri::is_dev() {
         app.config().build.dev_url.clone()
     } else {

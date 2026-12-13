@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "companion",
+  "description": "The Guide companion window (PLQ-692): moving itself by mouse or keyboard, listening to its look, and its three commands. No secrets, Hive5 Core, store or opener access.",
+  "platforms": ["linux", "macOS", "windows"],
+  "windows": ["companion"],
+  "permissions": [
+    "companion-window-commands",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-outer-position",
+    "core:window:allow-set-position"
+  ]
+}

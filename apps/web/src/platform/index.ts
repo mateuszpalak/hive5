@@ -3,6 +3,7 @@ import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { HostMetrics_Serialize, SecureKey } from './bindings';
 import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
 import { desktopCommands, run } from './commands';
+import { PlatformCompanion } from './companion';
 import { PlatformCore } from './core';
 import { PlatformLocalServer } from './local-server';
 import { PlatformVps } from './vps';
@@ -10,6 +11,8 @@ import { installMacWindowChrome, isMacUserAgent } from './macos';
 import { platformMessages } from './messages';
 
 export { PlatformCore, runnerStateLabel } from './core';
+export { COMPANION_SIZES, PlatformCompanion, companionWindow } from './companion';
+export type { CompanionLook, CompanionSettings, CompanionSize, CompanionWindow } from './companion';
 export { LOCAL_SERVER_UNAVAILABLE, PlatformLocalServer, localServerSetupTokenSchema, nativeLocalServerStatusSchema } from './local-server';
 export type { LocalServerState, LocalServerStatus, NativeLocalServerStatus } from './local-server';
 export {
@@ -203,6 +206,7 @@ class Platform {
   readonly core = new PlatformCore(this.kind === 'desktop');
   readonly localServer = new PlatformLocalServer(this.kind === 'desktop');
   readonly vps = new PlatformVps(this.kind === 'desktop');
+  readonly companion = new PlatformCompanion(this.kind === 'desktop');
   #serverUrl: string | null = null;
   #token: string | null = null;
   #ready: Promise<void> | null = null;

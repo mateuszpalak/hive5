@@ -7,6 +7,7 @@ import { FirstRunPage } from '../FirstRunPage';
 import { StatusBarSettingsCard } from '../status-bar/StatusBarSettingsCard';
 import { settingsMessages } from '../settings.messages';
 import { useUpdateCheck } from './use-update-check';
+import { GuideCompanionCard } from './GuideCompanionCard';
 
 export function AppPanel() {
   const [changing, setChanging] = useState(false);
@@ -59,6 +60,7 @@ export function AppPanel() {
           <p className="rounded-xl bg-fill px-4 py-3 text-sm text-pretty text-muted">{t('app.installDesktop')}</p>
         )}
       </ListSection>
+      {platform.companion.available && <GuideCompanionCard />}
       <StatusBarSettingsCard />
     </div>
   );
