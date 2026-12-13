@@ -80,7 +80,6 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             companion::companion_set_look,
             companion::companion_look,
             companion::companion_open_guide,
-            companion::companion_hide,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "companion",
-  "description": "The Guide companion window (PLQ-692): moving itself by mouse or keyboard, listening to its look, and its three commands. No secrets, Hive5 Core, store or opener access.",
+  "description": "The Guide companion window (PLQ-692, PLQ-693): moving itself by mouse or keyboard, listening to its look, and its two commands (read the look, open or close the small Guide chat). No secrets, Hive5 Core, store or opener access.",
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["companion"],
   "permissions": [

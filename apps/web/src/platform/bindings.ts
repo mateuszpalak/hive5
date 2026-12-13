@@ -63,7 +63,6 @@ export const commands = {
 	companionSetLook: (look: CompanionLook_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_set_look", { look }, options)),
 	companionLook: (options?: InvokeOptions) => typedError<CompanionLook_Serialize, CommandError_Serialize>(__TAURI_INVOKE("companion_look", undefined, options)),
 	companionOpenGuide: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_open_guide", undefined, options)),
-	companionHide: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_hide", undefined, options)),
 };
 
 /* Types */

@@ -20,6 +20,7 @@
       (function () {
         var seen = false;
         try { seen = sessionStorage.getItem('hive.splash') === '1'; sessionStorage.setItem('hive.splash', '1'); } catch (e) {}
+        if (location.pathname === '/guide-chat') return;
         if (!/[?&]splash=1(&|$)/.test(location.search) && (!window.__TAURI_INTERNALS__ || seen)) return;
         document.documentElement.setAttribute('data-splash', '');
         var l = document.createElement('link');
