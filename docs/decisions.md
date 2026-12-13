@@ -3439,7 +3439,8 @@ follows in code and product), **links**.
     second click closes it. The main window does not open.
   - The small window is the same web app (`/guide-chat`, which opens the Guide DM) in a reduced
     shell: no sidebar, navigation, status bar, command palette, notifications, sounds, deep links
-    or unread badge; the main window keeps those, so nothing is shown or counted twice. It has the
+    or unread badge; the main window keeps those, so nothing is shown or counted twice. The
+    onboarding gate is skipped there too: the Guide is the one who helps with setup (D106). It has the
     main window's command rights (same app, same session) and the same webview guard (CSP with the
     server origin, navigation and new-window rules).
   - Switching the companion off also closes the small chat window.
