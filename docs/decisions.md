@@ -3399,3 +3399,29 @@ follows in code and product), **links**.
     item installs next to the newest built-in items.
 - **Consequences:** an agent still cannot change anything by itself; a person's click does.
 - **Links:** PLQ-691, PLQ-684, D5, D7, D17, D74, D106, D107.
+
+## D111 (2026-12-13) The Guide can sit on the computer desktop as a movable companion, off by default
+
+- **Context:** PLQ-692. The owner: "czy mozemy zrobic zeby ten agent pomocnik byl takim pet ktory
+  mozna przenosic w rozne miejsca na pulpicie? dodaj do ustawien", then chose option **a2** (on the
+  operating-system desktop, desktop app only) over a companion inside the Hive5 window.
+- **Decision:**
+  - The desktop app can show the Guide (D106) in its own small window: transparent, no frame,
+    always on top, not in the taskbar, on every workspace. It shows the Guide's mascot and a dot
+    (honey, not amber: it is news, not a wait) when the Guide's DM has something unread. No
+    message text is shown in it.
+  - Click: the main window opens on the conversation with the Guide. Drag (mouse) or arrow keys
+    (Shift: bigger steps): move it. A hover button hides it.
+  - **Off by default** (AGENTS.md §5, device features are opt-in). Settings → App, desktop only:
+    on/off, size (small/medium), reset position. All of it is stored on this computer only,
+    together with the last position; a position that is on no screen any more falls back to the
+    bottom-right corner of the main screen. Closing or hiding the window switches the setting off.
+  - The companion window is a separate Tauri capability with only its three commands
+    (`companion_look`, `companion_open_guide`, `companion_hide`) and moving itself: no keychain,
+    Hive5 Core, store or opener. To make that possible every app command now needs an explicit
+    grant (app ACL manifest); the main window gets every other command.
+- **Consequences:** macOS builds enable `macOSPrivateApi` for the transparent window (this rules out
+  the Mac App Store, not direct distribution). On Linux under Wayland the compositor may ignore the
+  saved position and "always on top"; without a compositing window manager the window corners are
+  not transparent.
+- **Links:** PLQ-692, D106.

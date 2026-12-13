@@ -91,6 +91,7 @@ export { CAPABILITY_LABEL, serverSupports, useServerCapability, useServerContrac
 export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTyping } from './lib/hooks';
 export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';
+export type { CompanionLook } from './platform';
 export { useFeature, useFeatures, useFeatureState, FeatureGate, isFeatureOn, featureKeys } from './lib/features';
 export { useModuleEnabled, useModulesOff, isModuleOn } from './lib/org-modules';
 export { noticeIsland } from './app/notice-island/store';
