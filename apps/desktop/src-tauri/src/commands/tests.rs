@@ -38,7 +38,7 @@ fn permission_set(file: &str) -> Vec<String> {
 fn every_command_is_granted_to_exactly_one_window() {
     let main = permission_set("permissions/main-window.toml");
     let companion = permission_set("permissions/companion-window.toml");
-    assert_eq!(companion, ["allow-companion-look", "allow-companion-open-guide", "allow-companion-hide"]);
+    assert_eq!(companion, ["allow-companion-look", "allow-companion-open-guide"]);
     for command in registered_commands() {
         let granted = usize::from(main.contains(&command)) + usize::from(companion.contains(&command));
         assert_eq!(granted, 1, "{command} must be in permissions/main-window.toml or permissions/companion-window.toml, not both");
@@ -54,4 +54,10 @@ fn the_companion_window_gets_no_secret_core_store_or_opener_access() {
     assert!(permissions.contains(&"companion-window-commands"));
     assert!(!permissions.contains(&"main-window-commands"));
     assert!(permissions.iter().all(|p| !p.starts_with("store:") && !p.starts_with("opener:") && !p.starts_with("core:default")));
+}
+
+#[test]
+fn the_guide_chat_window_is_the_app_with_the_main_window_rights() {
+    let capability: serde_json::Value = serde_json::from_str(&crate_file("capabilities/default.json")).unwrap();
+    assert_eq!(capability["windows"], serde_json::json!(["main", "guide-chat"]));
 }

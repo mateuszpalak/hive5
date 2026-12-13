@@ -67,7 +67,41 @@ function NotificationBridge() {
   return null;
 }
 
+function ModuleBackgrounds() {
+  const off = useModulesOff();
+  return (
+    <>
+      {moduleBackgrounds
+        .filter(({ id }) => !off.has(id))
+        .map(({ id, Component }) => (
+          <Component key={id} />
+        ))}
+    </>
+  );
+}
+
+function GuideChatShell() {
+  const { settings } = useSession();
+  useSyncedTheme(settings.theme);
+  useSyncedLocale(settings.locale);
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-bg">
+      <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto bg-bg outline-none">
+        <ModuleRouteGate>
+          <Outlet />
+        </ModuleRouteGate>
+      </main>
+      <ProfileCardHost />
+      <ModuleBackgrounds />
+    </div>
+  );
+}
+
 export function Shell() {
+  return platform.windowRole === 'guide-chat' ? <GuideChatShell /> : <FullShell />;
+}
+
+function FullShell() {
   const { settings } = useSession();
   useSyncedTheme(settings.theme);
   useSyncedLocale(settings.locale);
@@ -75,7 +109,6 @@ export function Shell() {
   const drawerPresence = usePresence(drawer);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
-  const off = useModulesOff();
   const navItems = useNavItems();
   const active = activeNavItem(pathname, navItems);
   const chatItem = navItems.find((i) => i.to === '/chat') ?? null;
@@ -127,11 +160,7 @@ export function Shell() {
       <WhatsNewHost />
       <ProfileCardHost />
       <RecentsTracker />
-      {moduleBackgrounds
-        .filter(({ id }) => !off.has(id))
-        .map(({ id, Component }) => (
-          <Component key={id} />
-        ))}
+      <ModuleBackgrounds />
     </div>
   );
 }

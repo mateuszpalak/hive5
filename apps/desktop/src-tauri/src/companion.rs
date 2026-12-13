@@ -9,7 +9,11 @@ use crate::ipc::{CompanionLook, CompanionSettings};
 
 pub const COMPANION_WINDOW: &str = "companion";
 pub const LOOK_EVENT: &str = "companion-look";
-pub const OPEN_GUIDE_EVENT: &str = "companion-open-guide";
+pub const GUIDE_CHAT_WINDOW: &str = "guide-chat";
+const GUIDE_CHAT_PATH: &str = "guide-chat";
+const GUIDE_CHAT_SIZE: (f64, f64) = (400.0, 600.0);
+const GUIDE_CHAT_MIN: (f64, f64) = (320.0, 420.0);
+const GUIDE_CHAT_GAP: i32 = 12;
 const PAGE: &str = "companion.html";
 const STORE_FILE: &str = "companion.json";
 const SETTINGS_KEY: &str = "settings";
@@ -39,6 +43,16 @@ impl Area {
     fn holds(&self, x: i32, y: i32, side: i32) -> bool {
         x >= self.x && y >= self.y && x + side <= self.x + self.width && y + side <= self.y + self.height
     }
+}
+
+pub fn beside(pet: Area, size: (i32, i32), areas: &[Area]) -> Option<SavedPosition> {
+    let area = areas.iter().find(|a| a.holds(pet.x, pet.y, 1)).or_else(|| areas.first())?;
+    let (width, height) = size;
+    let left = pet.x - GUIDE_CHAT_GAP - width;
+    let x = if left >= area.x { left } else { pet.x + pet.width + GUIDE_CHAT_GAP };
+    let x = x.clamp(area.x, (area.x + area.width - width).max(area.x));
+    let y = (pet.y + pet.height - height).clamp(area.y, (area.y + area.height - height).max(area.y));
+    Some(SavedPosition { x, y })
 }
 
 pub fn place(saved: Option<SavedPosition>, areas: &[Area], side: i32) -> Option<SavedPosition> {
@@ -131,7 +145,12 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>) -> CommandResult<()> {
             Ok(())
         }
         (true, None) => open(app, s).map_err(io),
-        (false, Some(window)) => window.destroy().map_err(io),
+        (false, Some(window)) => {
+            if let Some(chat) = app.get_webview_window(GUIDE_CHAT_WINDOW) {
+                chat.destroy().map_err(io)?;
+            }
+            window.destroy().map_err(io)
+        }
         (false, None) => Ok(()),
     }
 }
@@ -146,10 +165,6 @@ pub fn configure<R: Runtime>(app: &AppHandle<R>, s: CompanionSettings) -> Comman
     save_settings(app, s)?;
     apply(app)?;
     Ok(s)
-}
-
-pub fn hide<R: Runtime>(app: &AppHandle<R>) -> CommandResult<()> {
-    configure(app, CompanionSettings { enabled: false, ..settings(app) }).map(|_| ())
 }
 
 pub fn forget_enabled<R: Runtime>(app: &AppHandle<R>) {
@@ -197,9 +212,34 @@ pub fn set_look<R: Runtime>(app: &AppHandle<R>, next: CompanionLook) -> CommandR
     Ok(())
 }
 
-pub fn open_guide(app: &AppHandle) -> CommandResult<()> {
-    crate::show_main_window(app);
-    app.emit_to(crate::MAIN_WINDOW, OPEN_GUIDE_EVENT, ()).map_err(io)
+fn window_area<R: Runtime>(window: &tauri::WebviewWindow<R>) -> Option<Area> {
+    let at = window.outer_position().ok()?;
+    let size = window.outer_size().ok()?;
+    Some(Area { x: at.x, y: at.y, width: i32::try_from(size.width).ok()?, height: i32::try_from(size.height).ok()? })
+}
+
+pub fn toggle_guide_chat(app: &AppHandle) -> CommandResult<()> {
+    if let Some(chat) = app.get_webview_window(GUIDE_CHAT_WINDOW) {
+        return chat.destroy().map_err(io);
+    }
+    let name = look(app).name;
+    let title = if name.is_empty() { "Hive5".to_owned() } else { name };
+    let builder = WebviewWindowBuilder::new(app, GUIDE_CHAT_WINDOW, WebviewUrl::App(GUIDE_CHAT_PATH.into()))
+        .title(title)
+        .inner_size(GUIDE_CHAT_SIZE.0, GUIDE_CHAT_SIZE.1)
+        .min_inner_size(GUIDE_CHAT_MIN.0, GUIDE_CHAT_MIN.1)
+        .always_on_top(true)
+        .visible(false);
+    let chat = crate::webview_guard::guarded(app, builder).build().map_err(io)?;
+    chat.show().map_err(io)?;
+    let pet = app.get_webview_window(COMPANION_WINDOW).as_ref().and_then(window_area);
+    let scale = chat.scale_factor().unwrap_or(1.0);
+    let wanted = ((GUIDE_CHAT_SIZE.0 * scale).round() as i32, (GUIDE_CHAT_SIZE.1 * scale).round() as i32);
+    let size = Some(window_area(&chat).map_or(wanted, |a| (a.width.max(wanted.0), a.height.max(wanted.1))));
+    if let Some(p) = pet.zip(size).and_then(|(pet, size)| beside(pet, size, &areas(app))) {
+        let _ = chat.set_position(PhysicalPosition::new(p.x, p.y));
+    }
+    chat.set_focus().map_err(io)
 }
 
 #[cfg(test)]
@@ -222,6 +262,17 @@ mod tests {
         assert_eq!(place(None, &[SECOND], 88), Some(SavedPosition { x: 1920 + 1280 - 88 - 32, y: 1024 - 88 - 32 }));
         let half_out = SavedPosition { x: 1900, y: 300 };
         assert_eq!(place(Some(half_out), &[SCREEN], 88), Some(SavedPosition { x: 1800, y: 920 }));
+    }
+
+    #[test]
+    fn the_chat_opens_beside_the_pet_and_stays_on_its_screen() {
+        let pet = Area { x: 1800, y: 900, width: 88, height: 88 };
+        assert_eq!(beside(pet, (400, 600), &[SCREEN]), Some(SavedPosition { x: 1800 - 12 - 400, y: 900 + 88 - 600 }));
+        let left_edge = Area { x: 10, y: 20, width: 88, height: 88 };
+        assert_eq!(beside(left_edge, (400, 600), &[SCREEN]), Some(SavedPosition { x: 10 + 88 + 12, y: 0 }));
+        let on_second = Area { x: 1950, y: 500, width: 88, height: 88 };
+        assert_eq!(beside(on_second, (400, 600), &[SCREEN, SECOND]), Some(SavedPosition { x: 1950 + 88 + 12, y: 0 }));
+        assert_eq!(beside(pet, (400, 600), &[]), None);
     }
 
     #[test]

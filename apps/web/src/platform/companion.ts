@@ -8,30 +8,20 @@ export type CompanionLook = CompanionLook_Serialize;
 
 export const COMPANION_SIZES: readonly CompanionSize[] = ['small', 'medium'];
 export const COMPANION_LOOK_EVENT = 'companion-look';
-export const COMPANION_OPEN_GUIDE_EVENT = 'companion-open-guide';
 
 function need<F>(fn: F | undefined, name: string): F {
   if (!fn) throw new Error(platformMessages.t('error.noCommand', { name }));
   return fn;
 }
 
-type Listen = (event: string, handler: () => void) => Promise<() => void>;
-
-async function tauriListen(event: string, handler: () => void): Promise<() => void> {
-  const { listen } = await import('@tauri-apps/api/event');
-  return listen(event, handler);
-}
-
 export class PlatformCompanion {
   readonly available: boolean;
   readonly #commands: () => Promise<Partial<DesktopCommands>>;
-  readonly #listen: Listen;
   #lastLook: string | null = null;
 
-  constructor(available: boolean, deps: { commands?: () => Promise<Partial<DesktopCommands>>; listen?: Listen } = {}) {
+  constructor(available: boolean, deps: { commands?: () => Promise<Partial<DesktopCommands>> } = {}) {
     this.available = available;
     this.#commands = deps.commands ?? desktopCommands;
-    this.#listen = deps.listen ?? tauriListen;
   }
 
   async #native(): Promise<Partial<DesktopCommands>> {
@@ -63,27 +53,12 @@ export class PlatformCompanion {
       this.#lastLook = null;
     });
   }
-
-  onOpenGuide(listener: () => void): () => void {
-    if (!this.available) return () => {};
-    let stop: (() => void) | null = null;
-    let stopped = false;
-    void this.#listen(COMPANION_OPEN_GUIDE_EVENT, listener).then((un) => {
-      if (stopped) un();
-      else stop = un;
-    });
-    return () => {
-      stopped = true;
-      stop?.();
-    };
-  }
 }
 
 export interface CompanionWindow {
   look(): Promise<CompanionLook>;
   onLook(handler: (look: CompanionLook) => void): Promise<() => void>;
   openGuide(): Promise<void>;
-  hide(): Promise<void>;
   startDragging(): Promise<void>;
   moveBy(dx: number, dy: number): Promise<void>;
 }
@@ -100,10 +75,6 @@ export const companionWindow: CompanionWindow = {
   async openGuide() {
     const c = await desktopCommands();
     await run(c.companionOpenGuide());
-  },
-  async hide() {
-    const c = await desktopCommands();
-    await run(c.companionHide());
   },
   async startDragging() {
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
