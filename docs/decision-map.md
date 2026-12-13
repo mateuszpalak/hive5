@@ -890,5 +890,5 @@ a decision, add or move the path here.
 
 - `apps/desktop/src-tauri/`: `src/companion.rs`, `src/webview_guard.rs`, `src/commands/companion.rs`, `src/commands/mod.rs`, `src/commands/tests.rs`, `permissions/companion-window.toml`, `capabilities/default.json`, `capabilities/companion.json`
 - `apps/web/src/platform/index.ts`, `apps/web/src/platform/companion.ts`, `apps/web/index.html`
-- `apps/web/src/app/Shell.tsx`, `apps/web/src/app/companion/`, `apps/web/src/app/settings/companion.messages.ts`
+- `apps/web/src/app/Shell.tsx`, `apps/web/src/app/onboarding/OnboardingGate.tsx`, `apps/web/src/app/companion/`, `apps/web/src/app/settings/companion.messages.ts`
 - `apps/web/src/modules/agents/`: `GuideChatEntry.tsx`, `guide-chat-entry.test.tsx`, `GuideCompanionBridge.tsx`, `module.tsx`, `messages.ts`
