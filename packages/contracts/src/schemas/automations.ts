@@ -16,7 +16,18 @@ export type AutomationTriggerDef =
   | { kind: 'poll'; source: string; event: string; intervalSeconds: number; params?: JsonObject; dedupeKey?: string; filter?: JsonObject };
 
 export type AutomationActionDef =
-  | { id?: string; kind: 'run_agent'; agentId: Id; agentSlug?: string; instruction: string; postToChannelId?: string; wait?: boolean; noChangesMarker?: string; runner?: string }
+  | {
+      id?: string;
+      kind: 'run_agent';
+      agentId: Id;
+      agentSlug?: string;
+      instruction: string;
+      postToChannelId?: string;
+      replyToOwnerDm?: boolean;
+      wait?: boolean;
+      noChangesMarker?: string;
+      runner?: string;
+    }
   | { id?: string; kind: 'run_workflow'; workflowId: Id; workflowSlug?: string; context?: JsonObject; taskId?: string }
   | {
       id?: string;
@@ -198,6 +209,7 @@ const actionSchema = conforms<AutomationActionDef>()(
       agentSlug: text.optional(),
       instruction: text,
       postToChannelId: text.optional(),
+      replyToOwnerDm: z.boolean().optional(),
       wait: z.boolean().optional(),
       noChangesMarker: text.optional(),
       runner: text.optional(),

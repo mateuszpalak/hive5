@@ -44,6 +44,7 @@ describe('catalog automations → automations', () => {
         },
         { kind: 'run_workflow', workflowSlug: 'bugfix-sentry', context: { taskId: '{{actions.task.task.id}}' } },
         { kind: 'run_agent', agentSlug: 'digest', instruction: 'x', replyTo: { channelId: '{{settings.channel}}' }, noChangesMarker: 'BRAK_ZMIAN' },
+        { kind: 'run_agent', agentSlug: 'hive5-guide', instruction: 'y', replyTo: { dm: 'owner' } },
         { kind: 'unknown_kind' },
       ],
     };
@@ -64,6 +65,7 @@ describe('catalog automations → automations', () => {
       },
       { kind: 'run_workflow', workflowId: '', workflowSlug: 'bugfix-sentry', context: { taskId: '{{actions.task.task.id}}' }, taskId: '{{actions.task.task.id}}' },
       { kind: 'run_agent', agentId: '', agentSlug: 'digest', instruction: 'x', noChangesMarker: 'BRAK_ZMIAN' },
+      { kind: 'run_agent', agentId: '', agentSlug: 'hive5-guide', instruction: 'y', replyToOwnerDm: true },
     ]);
     expect(automationInputSchema.safeParse(input).success).toBe(true);
   });

@@ -173,10 +173,10 @@
     }
   },
   "apps/web/src/modules/automations/AutomationEditor.tsx": {
-    "lines": 698
+    "lines": 694
   },
   "apps/web/src/modules/automations/logic.ts": {
-    "lines": 632
+    "lines": 630
   },
   "apps/web/src/modules/automations/messages.ts": {
     "lines": 773
