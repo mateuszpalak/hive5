@@ -3372,3 +3372,30 @@ follows in code and product), **links**.
 - **Consequences:** one health check per organization (one catalog installation), owned by whoever
   installed it; others can create their own automation with the Guide and "My DM with the agent".
 - **Links:** PLQ-689, PLQ-684, D5, D9, D11, D18, D19, D60, D79, D106, D107.
+
+<a id="d110"></a>
+## D110 (2026-12-13) Agents propose an action; the person runs it with "Do it" under their own rights
+
+- **Context:** PLQ-691, step (c2) of PLQ-684. The owner: "rób akcje z potwierdzeniem jak rekomendujesz".
+  The Guide is `read_only` (D106) and may never approve for a person (D5, D17). Switching it to
+  `ask_first` would let it ask for every write tool, which is wider than setup needs.
+- **Decision:**
+  - New agent tool **`propose_action`** (read only, every agent): posts a card in the conversation
+    with one concrete step and "Do it" / "Dismiss". Allowed steps: **install a Marketplace item**
+    (agent, skill, guideline, workflow, automation), **create a task** in a project, **create a
+    public channel**. Never: AI providers, apps and integrations (secrets, D74), roles and
+    invitations, modules, deleting or uninstalling, approvals and gates (D5, D7, D17), anything for
+    another person.
+  - The server keeps the proposal (`agent_action_proposals`, migration 296): the browser sends only
+    "accept" or "dismiss" for its id. Only **the person the run acted for** decides; others who can
+    read the conversation see the card without buttons. The step runs **as that person, with their
+    role checks** (a member cannot install what only an admin may). A card works once (pending, then
+    done, failed or dismissed) and expires after 7 days.
+  - The tool checks the step before posting (the item exists and is not installed, the project is
+    in the organization) and works only in a chat conversation.
+  - Guide 0.4.0 proposes these steps instead of only saying where to click.
+  - `hive5-health-check` 0.2.0 depends on `hive5-guide@>=0.3.0`: built-in items update themselves
+    (D107), so a pinned 0.x range would block the install. A starter-catalog test checks that every
+    item installs next to the newest built-in items.
+- **Consequences:** an agent still cannot change anything by itself; a person's click does.
+- **Links:** PLQ-691, PLQ-684, D5, D7, D17, D74, D106, D107.

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "trigger": { "kind": "schedule", "cron": "0 9 * * 1-5", "timezone": "Europe/Warsaw" },
+  "settings": [],
+  "actions": [
+    {
+      "id": "check",
+      "kind": "run_agent",
+      "agentSlug": "hive5-guide",
+      "instruction": "Run the scheduled health check for the person who turned this automation on, as your instructions describe. If nothing is new since your last report, answer exactly NO_CHANGES.",
+      "replyTo": { "dm": "owner" },
+      "noChangesMarker": "NO_CHANGES"
+    }
+  ]
+}

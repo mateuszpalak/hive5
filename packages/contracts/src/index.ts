@@ -86,6 +86,7 @@ export * from './marketplace-catalog.ts';
 export * from './marketplace-permissions.ts';
 export * from './guide.ts';
 export * from './org-setup.ts';
+export * from './action-proposals.ts';
 export * from './server-contract.ts';
 export * from './core-contract.ts';
 export * from './wire-schema.ts';
