@@ -8,6 +8,7 @@ import { replyStylePerson } from '../learning.ts';
 import { listOpenQuestions } from '../open-questions.ts';
 import { capabilitiesFor, type RunCapabilities } from '../policy.ts';
 import { setupStatus } from '../setup-status.ts';
+import { proposeAction } from '../action-proposals.ts';
 import * as repo from '../repo.ts';
 import type { RunToolSet } from '../run-mcp.ts';
 import type { LiveRun, RunIO } from '../runner.ts';
@@ -29,10 +30,30 @@ export async function decisionTools(ctx: ModuleContext, runId: Id): Promise<Pick
   return { decisionMode: longFlow ? 'decide_and_report' : 'ask', recordDecision: (decision) => recordDecision(ctx, { runId, decision }) };
 }
 
-export function statusAndQuestionTools(ctx: ModuleContext, agent: AgentDetails, options: RunOptions, runId: Id): Pick<HiveToolsContext, 'setStatusLine' | 'listOpenQuestions' | 'setupStatus'> {
+export function statusAndQuestionTools(
+  ctx: ModuleContext,
+  agent: AgentDetails,
+  options: RunOptions,
+  runId: Id,
+): Pick<HiveToolsContext, 'setStatusLine' | 'listOpenQuestions' | 'setupStatus' | 'proposeAction'> {
   const runChannelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
   return {
     setupStatus: () => setupStatus(ctx, { orgId: agent.orgId, userId: options.actingUserId }),
+    proposeAction: async ({ action, reason }) => {
+      if (!runChannelId) return { error: 'An action card works only in a chat conversation; this run does not come from one. Describe the step in your reply instead.' };
+      const { threadId, conversationId } = options.context as { threadId?: unknown; conversationId?: unknown };
+      return proposeAction(ctx, {
+        orgId: agent.orgId,
+        agentId: agent.id,
+        runId,
+        actingUserId: options.actingUserId,
+        channelId: runChannelId,
+        ...(typeof threadId === 'string' ? { threadId } : {}),
+        ...(typeof conversationId === 'string' ? { conversationId } : {}),
+        action,
+        reason,
+      });
+    },
     setStatusLine: async (input) => {
       const line = await repo.setStatusLine(ctx.db, agent.id, { ...input, runId });
       const run = await repo.getRun(ctx.db, runId);

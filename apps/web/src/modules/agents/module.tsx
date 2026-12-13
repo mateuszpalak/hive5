@@ -1,4 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
+import { ChatActionProposal } from './ActionProposalCard';
 import { Bot, Compass, FolderGit2, Gauge, Globe, Hourglass, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { useAgentsWaiting } from './tabs';
@@ -261,6 +262,7 @@ export default defineWebModule({
       { id: 'agents.approvals', order: 10, component: ChatApprovals },
       { id: 'agents.limit-guard', order: 20, component: ChatLimitCards },
       { id: 'agents.plan', order: 15, component: ChatPlanCards },
+      { id: 'agents.action-proposal', order: 25, component: ChatActionProposal },
     ],
     'chat.dm.top': [
       { id: 'agents.guide-setup', order: 5, component: GuideSetupSlot },

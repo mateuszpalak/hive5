@@ -5,6 +5,7 @@ import { loadCatalog } from './catalog.ts';
 import { automationFileSchema, automationRefs, workflowAgentSlugs, workflowAppSlugs, workflowFileSchema } from './formats.ts';
 import { dependenciesOf } from './catalog.ts';
 import { isInstallable, planInstall } from './resolver.ts';
+import { PERMANENT_ITEMS } from '@hive/contracts';
 import { REPO_ROOT } from './test-fixtures.ts';
 
 describe('starter catalog', async () => {
@@ -115,6 +116,15 @@ describe('starter catalog', async () => {
       const needsMissingPlugin = deps.some((d) => d.kind === 'app' && !index.has('app', d.slug) && !index.has('provider', d.slug));
       if (needsMissingPlugin) continue;
       expect(() => planInstall(index, new Map(), { kind: item.kind, slug: item.slug }), `${item.kind}:${item.slug}`).not.toThrow();
+    }
+  });
+
+  it('every item installs next to the newest built-in items, which update themselves (D107)', () => {
+    const builtIn = new Map(PERMANENT_ITEMS.map((p) => [`${p.kind}:${p.slug}`, { version: index.latest(p.kind, p.slug)!.version, explicit: true }]));
+    for (const item of items) {
+      if (!isInstallable(item) || builtIn.has(`${item.kind}:${item.slug}`)) continue;
+      if (!dependenciesOf(item).some((d) => builtIn.has(`${d.kind}:${d.slug}`))) continue;
+      expect(() => planInstall(index, builtIn, { kind: item.kind, slug: item.slug }), `${item.kind}:${item.slug}`).not.toThrow();
     }
   });
 });
