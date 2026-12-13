@@ -4,9 +4,9 @@ export const companionSettingsMessages = defineMessages(
   'settings.companion',
   {
     title: 'Guide on the desktop',
-    description: 'The Guide sits on your computer desktop, on top of other windows. Drag it anywhere; click it to open your conversation with the Guide.',
+    description: 'The Guide sits on your computer desktop, on top of other windows. Drag it anywhere; click it to open a small chat with the Guide, click again to close it.',
     show: 'Show the Guide on the desktop',
-    showBody: 'Only on this computer. A dot appears when the Guide has something for you.',
+    showBody: 'Only on this computer, and only this switch hides it. A dot appears when the Guide has something for you.',
     size: 'Size',
     'size.small': 'Small',
     'size.medium': 'Medium',
@@ -18,9 +18,9 @@ export const companionSettingsMessages = defineMessages(
   },
   {
     title: 'Przewodnik na pulpicie',
-    description: 'Przewodnik siedzi na pulpicie komputera, nad innymi oknami. Przeciągnij go w dowolne miejsce, a kliknięcie otworzy rozmowę z Przewodnikiem.',
+    description: 'Przewodnik siedzi na pulpicie komputera, nad innymi oknami. Przeciągnij go w dowolne miejsce. Kliknięcie otwiera mały czat z Przewodnikiem, a ponowne kliknięcie go zamyka.',
     show: 'Pokazuj Przewodnika na pulpicie',
-    showBody: 'Tylko na tym komputerze. Kropka pojawia się, gdy Przewodnik ma coś dla Ciebie.',
+    showBody: 'Tylko na tym komputerze i tylko ten przełącznik go chowa. Kropka pojawia się, gdy Przewodnik ma coś dla Ciebie.',
     size: 'Rozmiar',
     'size.small': 'Mały',
     'size.medium': 'Średni',

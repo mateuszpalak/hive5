@@ -16,36 +16,23 @@ describe('PlatformCompanion (PLQ-692)', () => {
 
   it('does nothing outside the desktop app', async () => {
     const commands = vi.fn();
-    const listen = vi.fn();
-    const c = new PlatformCompanion(false, { commands, listen });
+    const c = new PlatformCompanion(false, { commands });
     await c.setLook({ name: 'Guide', avatar: null, attention: true });
-    c.onOpenGuide(() => {})();
     expect(commands).not.toHaveBeenCalled();
-    expect(listen).not.toHaveBeenCalled();
-  });
-
-  it('stops listening even when the listener was not registered yet', async () => {
-    const un = vi.fn();
-    let registered: () => void = () => {};
-    const c = new PlatformCompanion(true, {
-      listen: (_event, handler) => {
-        registered = handler;
-        return Promise.resolve(un);
-      },
-    });
-    const seen = vi.fn();
-    const stop = c.onOpenGuide(seen);
-    stop();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(un).toHaveBeenCalledOnce();
-    registered();
-    expect(seen).toHaveBeenCalledOnce();
   });
 
   it('passes the settings to the desktop shell', async () => {
     const companionConfigure = vi.fn((s: unknown) => ok(s));
     const c = new PlatformCompanion(true, { commands: async () => ({ companionConfigure }) as never });
     await expect(c.configure({ enabled: true, size: 'medium' })).resolves.toEqual({ enabled: true, size: 'medium' });
+  });
+});
+
+describe('window role (PLQ-693)', () => {
+  it('only the guide-chat window is the small Guide chat', async () => {
+    const { windowRoleOf } = await import('./index');
+    expect(windowRoleOf('guide-chat')).toBe('guide-chat');
+    expect(windowRoleOf('main')).toBe('main');
+    expect(windowRoleOf(undefined)).toBe('main');
   });
 });

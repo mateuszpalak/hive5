@@ -141,14 +141,17 @@ pub fn initially_hidden(mut config: tauri::utils::config::WindowConfig) -> tauri
 pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<tauri::WebviewWindow<R>> {
     let config = app.config().app.windows.iter().find(|w| w.label == label).cloned().ok_or(tauri::Error::WindowNotFound)?;
     let config = initially_hidden(config);
+    guarded(app, tauri::WebviewWindowBuilder::from_config(app, &config)?).build()
+}
 
+pub fn guarded<'a, R: Runtime, M: Manager<R>>(app: &AppHandle<R>, builder: tauri::WebviewWindowBuilder<'a, R, M>) -> tauri::WebviewWindowBuilder<'a, R, M> {
     let csp_app = app.clone();
     let nav_app = app.clone();
     let nav_dev = dev_url(app);
     #[cfg(desktop)]
     let popup_app = app.clone();
 
-    let builder = tauri::WebviewWindowBuilder::from_config(app, &config)?
+    let builder = builder
         .on_web_resource_request(move |_request, response| {
             let Some(base) = response.headers().get(CSP_HEADER).and_then(|v| v.to_str().ok()) else { return };
             let csp = csp_with_server(base, configured_server(&csp_app).as_ref());
@@ -178,7 +181,7 @@ pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Resul
         tauri::webview::NewWindowResponse::Deny
     });
 
-    builder.build()
+    builder
 }
 
 #[cfg(desktop)]

@@ -1,9 +1,7 @@
 import { useEffect } from 'react';
-import { useNavigate } from '@tanstack/react-router';
 import { isGuideAgent, type AgentDetails, type ChatChannelView } from '@hive/contracts';
 import { platform, useChatChannels, type CompanionLook } from '@/shell';
 import { useAgents } from './api';
-import { openGuideDm } from './guide-dm';
 
 type GuideLike = Pick<AgentDetails, 'id' | 'name' | 'avatar'> & { source: string; sourceSlug: string | null };
 type ChannelLike = Pick<ChatChannelView, 'kind' | 'members' | 'unread' | 'mentions'>;
@@ -16,7 +14,6 @@ export function guideCompanionLook(agents: readonly GuideLike[] | undefined, cha
 }
 
 function Bridge() {
-  const navigate = useNavigate();
   const agents = useAgents();
   const channels = useChatChannels();
   const look = guideCompanionLook(agents.data, channels.data);
@@ -25,18 +22,9 @@ function Bridge() {
     if (look) void platform.companion.setLook(look);
   });
 
-  useEffect(
-    () =>
-      platform.companion.onOpenGuide(() => {
-        void openGuideDm()
-          .catch(() => null)
-          .then((id) => navigate({ to: id ? `/chat/${id}` : '/agents' }));
-      }),
-    [navigate],
-  );
   return null;
 }
 
 export function GuideCompanionBridge() {
-  return platform.companion.available ? <Bridge /> : null;
+  return platform.companion.available && platform.windowRole === 'main' ? <Bridge /> : null;
 }

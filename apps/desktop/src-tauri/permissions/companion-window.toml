@@ -1,8 +1,7 @@
 [[set]]
 identifier = "companion-window-commands"
-description = "The only app commands the Guide companion window may call: read its look, open the Guide in the main window, hide itself."
+description = "The only app commands the Guide companion window may call: read its look, open or close the small chat with the Guide."
 permissions = [
   "allow-companion-look",
   "allow-companion-open-guide",
-  "allow-companion-hide",
 ]

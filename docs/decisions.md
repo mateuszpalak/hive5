@@ -3425,3 +3425,24 @@ follows in code and product), **links**.
   saved position and "always on top"; without a compositing window manager the window corners are
   not transparent.
 - **Links:** PLQ-692, D106.
+- Superseded in part by D112 (no hide button; a click opens a small Guide chat window).
+
+## D112 (2026-12-13) The Guide companion opens a small chat window; only Settings hides it
+
+- **Context:** PLQ-693. The owner, after trying D111: no hide button on hover, "tylko w ustawieniach
+  mozna ukryc"; a click "otwiera cala aplikacje, a chce otworzyc czat tylko z tym agentem w osobnym
+  malym oknie na pulpicie". Supersedes D111 in part (hiding and the click).
+- **Decision:**
+  - The companion has no hide button. Only Settings → App switches it off.
+  - A click opens a separate small window (400 × 600, resizable down to 320 × 420, always on top)
+    with only the conversation with the Guide, placed beside the companion on the same screen. A
+    second click closes it. The main window does not open.
+  - The small window is the same web app (`/guide-chat`, which opens the Guide DM) in a reduced
+    shell: no sidebar, navigation, status bar, command palette, notifications, sounds, deep links
+    or unread badge; the main window keeps those, so nothing is shown or counted twice. It has the
+    main window's command rights (same app, same session) and the same webview guard (CSP with the
+    server origin, navigation and new-window rules).
+  - Switching the companion off also closes the small chat window.
+- **Consequences:** the companion window's own grants shrink to `companion_look` and
+  `companion_open_guide` (which now opens or closes the chat window).
+- **Links:** PLQ-693, D111, D106.
