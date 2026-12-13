@@ -46,7 +46,7 @@
   },
   "apps/server/src/modules/agents/permission-rules.ts": {
     "functions": {
-      "createPermissionRules": 198
+      "createPermissionRules": 171
     }
   },
   "apps/server/src/modules/agents/providers.ts": {
