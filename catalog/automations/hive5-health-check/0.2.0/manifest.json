@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "kind": "automation",
+  "slug": "hive5-health-check",
+  "name": "Guide health check",
+  "version": "0.2.0",
+  "description": "On weekdays at 9:00 (Europe/Warsaw) the Guide checks your setup and what waits for you, and writes to your DM with it. When nothing changed, it sends nothing. You pay for the run and it runs on your device.",
+  "author": "Hive5",
+  "icon": "🧭",
+  "category": "automation",
+  "tags": [
+    "guide",
+    "health",
+    "schedule"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-13",
+      "notes": "Works with every newer Guide; the built-in Guide updates itself, so a pinned range would block the install."
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-13",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [
+      "hive5-guide@>=0.3.0"
+    ],
+    "guidelines": [],
+    "workflows": []
+  },
+  "automation": {
+    "entry": "automation.json"
+  }
+}
