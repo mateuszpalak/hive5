@@ -51,7 +51,7 @@ const CORE_PANELS: readonly SettingsPanelInfo[] = [
   core('org', Building2, 'team', 'org', 0, ['członkowie', 'role', 'zaproszenie', 'members', 'invite', 'organizacja', 'organization']),
   core('projects', FolderKanban, 'team', 'org', 20, ['repozytorium', 'github', 'linear', 'sentry', 'repository', 'projects']),
   core('modules', Blocks, 'team', 'org', 30, ['moduł', 'module', 'wyłącz', 'turn off']),
-  core('app', MonitorSmartphone, 'app', 'personal', 0, ['aktualizacja', 'serwer', 'pasek stanu', 'update', 'server', 'status bar', 'desktop']),
+  core('app', MonitorSmartphone, 'app', 'personal', 0, ['aktualizacja', 'serwer', 'pasek stanu', 'update', 'server', 'status bar', 'desktop', 'przewodnik', 'pulpit', 'guide', 'companion']),
   core('experimental', FlaskConical, 'app', 'mixed', 10, ['podgląd', 'preview', 'beta', 'herdr']),
 ];
 

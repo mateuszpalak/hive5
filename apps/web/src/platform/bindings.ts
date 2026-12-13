@@ -57,6 +57,13 @@ export const commands = {
 	vpsInstallServer: (host: string, installId: string, args: VpsServerInstallArgs_Deserialize, options?: InvokeOptions) => typedError<VpsServerInstallResult, CommandError_Serialize>(__TAURI_INVOKE("vps_install_server", { host, installId, args }, options)),
 	appUpdateCheck: (serverUrl: string, channel: UpdateChannel | null, options?: InvokeOptions) => typedError<AppUpdateInfo | null, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", { serverUrl, channel }, options)),
 	appUpdateInstall: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_update_install", undefined, options)),
+	companionStatus: (options?: InvokeOptions) => typedError<CompanionSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("companion_status", undefined, options)),
+	companionConfigure: (settings: CompanionSettings_Deserialize, options?: InvokeOptions) => typedError<CompanionSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("companion_configure", { settings }, options)),
+	companionResetPosition: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_reset_position", undefined, options)),
+	companionSetLook: (look: CompanionLook_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_set_look", { look }, options)),
+	companionLook: (options?: InvokeOptions) => typedError<CompanionLook_Serialize, CommandError_Serialize>(__TAURI_INVOKE("companion_look", undefined, options)),
+	companionOpenGuide: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_open_guide", undefined, options)),
+	companionHide: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_hide", undefined, options)),
 };
 
 /* Types */
@@ -76,6 +83,34 @@ export type CommandError = CommandError_Serialize | CommandError_Deserialize;
 export type CommandError_Deserialize = { kind: "CoreUnavailable"; message: string } | { kind: "Core"; code: number; reason?: string | null; message: string } | { kind: "Protocol"; message: string } | { kind: "InvalidArgument"; message: string } | { kind: "NotAllowed"; message: string } | { kind: "Timeout"; message: string } | { kind: "Io"; message: string } | { kind: "Network"; message: string } | { kind: "Update"; message: string } | { kind: "Unsupported"; message: string } | { kind: "Vps"; code: VpsErrorCode; message: string };
 
 export type CommandError_Serialize = { kind: "CoreUnavailable"; message: string } | { kind: "Core"; code: number; reason: string | null; message: string } | { kind: "Protocol"; message: string } | { kind: "InvalidArgument"; message: string } | { kind: "NotAllowed"; message: string } | { kind: "Timeout"; message: string } | { kind: "Io"; message: string } | { kind: "Network"; message: string } | { kind: "Update"; message: string } | { kind: "Unsupported"; message: string } | { kind: "Vps"; code: VpsErrorCode; message: string };
+
+export type CompanionLook = CompanionLook_Serialize | CompanionLook_Deserialize;
+
+export type CompanionLook_Deserialize = {
+	name: string,
+	avatar?: string | null,
+	attention: boolean,
+};
+
+export type CompanionLook_Serialize = {
+	name: string,
+	avatar: string | null,
+	attention: boolean,
+};
+
+export type CompanionSettings = CompanionSettings_Serialize | CompanionSettings_Deserialize;
+
+export type CompanionSettings_Deserialize = {
+	enabled?: boolean,
+	size?: CompanionSize,
+};
+
+export type CompanionSettings_Serialize = {
+	enabled: boolean,
+	size: CompanionSize,
+};
+
+export type CompanionSize = "small" | "medium";
 
 export type CoreAttachment = CoreAttachment_Serialize | CoreAttachment_Deserialize;
 

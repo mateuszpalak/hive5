@@ -4,6 +4,8 @@ use tauri::{AppHandle, Manager};
 mod auth_listener;
 mod commands;
 #[cfg(desktop)]
+mod companion;
+#[cfg(desktop)]
 mod core;
 mod error;
 #[cfg(desktop)]
@@ -29,7 +31,7 @@ mod updates;
 mod vps;
 mod webview_guard;
 
-const MAIN_WINDOW: &str = "main";
+pub(crate) const MAIN_WINDOW: &str = "main";
 
 pub fn show_main_window(app: &AppHandle) {
     startup::reveal(app, "native");
@@ -63,7 +65,8 @@ pub fn run() {
             .manage(core::CoreManager::default())
             .manage(local_server::LocalServerManager::default())
             .manage(vps::VpsManager::default())
-            .manage(updates::PendingUpdate::default());
+            .manage(updates::PendingUpdate::default())
+            .manage(companion::CompanionState::default());
     }
 
     builder
@@ -86,6 +89,9 @@ pub fn run() {
                     }
                 }
                 tray::create(app.handle())?;
+                if let Err(err) = companion::apply(app.handle()) {
+                    log::warn!("could not show the Guide companion: {err:?}");
+                }
                 startup::spawn_safety_net(app.handle());
                 tauri::async_runtime::spawn(core::on_app_start(app.handle().clone()));
             }
@@ -94,11 +100,14 @@ pub fn run() {
         .on_window_event(|window, event| {
             #[cfg(desktop)]
             {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    if window.label() == MAIN_WINDOW {
+                match (window.label(), event) {
+                    (MAIN_WINDOW, tauri::WindowEvent::CloseRequested { api, .. }) => {
                         api.prevent_close();
                         let _ = window.hide();
                     }
+                    (companion::COMPANION_WINDOW, tauri::WindowEvent::Moved(position)) => companion::remember_position(window.app_handle(), *position),
+                    (companion::COMPANION_WINDOW, tauri::WindowEvent::CloseRequested { .. }) => companion::forget_enabled(window.app_handle()),
+                    _ => {}
                 }
             }
             #[cfg(mobile)]

@@ -876,3 +876,12 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `ActionProposalCard.tsx`, `action-proposal.test.tsx`, `module.tsx`
 - `catalog/agents/hive5-guide/0.4.0/`, `catalog/automations/hive5-health-check/0.2.0/`
 - `apps/server/src/modules/marketplace/starter-catalog.test.ts`
+
+## D111: The Guide can sit on the computer desktop as a movable companion, off by default
+
+- `apps/desktop/src-tauri/`: `src/companion.rs`, `src/commands/companion.rs`, `src/commands/mod.rs`, `src/commands/tests.rs`, `src/ipc.rs`, `src/lib.rs`, `build.rs`, `permissions/main-window.toml`, `permissions/companion-window.toml`, `capabilities/companion.json`, `capabilities/default.json`, `tauri.conf.json`, `Cargo.toml`
+- `apps/web/companion.html`, `apps/web/src/companion.tsx`, `apps/web/src/app/companion/`, `apps/web/vite.config.ts`
+- `apps/web/src/platform/companion.ts`, `apps/web/src/platform/bindings.ts`
+- `apps/web/src/app/settings/`: `GuideCompanionCard.tsx`, `companion.messages.ts`, `AppPanel.tsx`, `panels.ts`
+- `apps/web/src/modules/agents/`: `GuideCompanionBridge.tsx`, `guide-companion.test.ts`, `module.tsx`
+- `apps/desktop/README.md`
