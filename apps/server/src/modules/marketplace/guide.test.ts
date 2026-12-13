@@ -1,4 +1,4 @@
-import { cp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GUIDE_AGENT_SLUG, GUIDE_SKILL_SLUG, type AgentDetails, type AuthTokenResponse } from '@hive/contracts';
@@ -12,6 +12,8 @@ let pluginsDir: string;
 let owner: AuthTokenResponse;
 let member: AuthTokenResponse;
 let orgId: string;
+
+const GUIDE_VERSIONS = (await readdir(join(REPO_ROOT, 'catalog', 'agents', GUIDE_AGENT_SLUG))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 
 async function call<T>(token: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object): Promise<{ status: number; body: T }> {
   const res = await t.app.inject({ method, url, headers: t.bearer(token), ...(payload ? { payload } : {}) });
@@ -29,7 +31,7 @@ beforeAll(async () => {
   ] as const) {
     await cp(join(REPO_ROOT, 'catalog', dir, slug), join(fx.catalogDir, dir, slug), { recursive: true });
   }
-  for (const version of ['0.1.0', '0.2.0']) {
+  for (const version of GUIDE_VERSIONS) {
     const manifestPath = join(fx.catalogDir, 'agents', GUIDE_AGENT_SLUG, version, 'manifest.json');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { agent: { model: string } };
     manifest.agent.model = 'sonnet';
@@ -106,7 +108,7 @@ describe('D106: the built-in Guide', () => {
     await t.login('later684@example.com', 'Lu Later');
     await t.bus.idle();
 
-    expect((await t.services.marketplace.getInstalledItem({ orgId, kind: 'agent', slug: GUIDE_AGENT_SLUG }))?.installation.version).toBe('0.2.0');
+    expect((await t.services.marketplace.getInstalledItem({ orgId, kind: 'agent', slug: GUIDE_AGENT_SLUG }))?.installation.version).toBe(GUIDE_VERSIONS.at(-1));
     expect(await guides()).toHaveLength(1);
   });
 });

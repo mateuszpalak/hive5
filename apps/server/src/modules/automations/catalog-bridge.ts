@@ -81,7 +81,8 @@ function convertAction(a: CatalogAction): AutomationActionDef | null {
   const id = a.id ? { id: a.id } : {};
   switch (a.kind) {
     case 'run_agent': {
-      const replyTo = (a['replyTo'] as { channelId?: string } | undefined)?.channelId;
+      const replyTarget = a['replyTo'] as { channelId?: string; dm?: string } | undefined;
+      const replyTo = replyTarget?.channelId;
       return {
         ...id,
         kind: 'run_agent',
@@ -89,6 +90,7 @@ function convertAction(a: CatalogAction): AutomationActionDef | null {
         ...(str(a['agentSlug']) ? { agentSlug: str(a['agentSlug'])! } : {}),
         instruction: str(a['instruction']) ?? '',
         ...(replyTo || str(a['postToChannelId']) ? { postToChannelId: replyTo || str(a['postToChannelId'])! } : {}),
+        ...(replyTarget?.dm === 'owner' || a['replyToOwnerDm'] === true ? { replyToOwnerDm: true } : {}),
         ...(str(a['noChangesMarker']) ? { noChangesMarker: str(a['noChangesMarker'])! } : {}),
       };
     }
