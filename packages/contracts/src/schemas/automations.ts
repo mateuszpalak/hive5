@@ -188,13 +188,14 @@ const triggerSchema = conforms<AutomationTriggerDef>()(
 );
 
 const actionId = { id: text.optional() };
+const idBySlug = z.union([idSchema, z.literal('')]);
 
 const actionSchema = conforms<AutomationActionDef>()(
   z.discriminatedUnion('kind', [
     z.looseObject({
       ...actionId,
       kind: z.literal('run_agent'),
-      agentId: idSchema,
+      agentId: idBySlug,
       agentSlug: text.optional(),
       instruction: text,
       postToChannelId: text.optional(),
@@ -202,7 +203,7 @@ const actionSchema = conforms<AutomationActionDef>()(
       noChangesMarker: text.optional(),
       runner: text.optional(),
     }),
-    z.looseObject({ ...actionId, kind: z.literal('run_workflow'), workflowId: idSchema, workflowSlug: text.optional(), context: jsonObject.optional(), taskId: text.optional() }),
+    z.looseObject({ ...actionId, kind: z.literal('run_workflow'), workflowId: idBySlug, workflowSlug: text.optional(), context: jsonObject.optional(), taskId: text.optional() }),
     z.looseObject({
       ...actionId,
       kind: z.literal('create_task'),
