@@ -1,6 +1,7 @@
 import { jsonObjectSchema, type Json, type JsonObject } from '@hive/contracts';
 import { formatDate, formatDateParts, formatNumber, formatRelative, lazyRecord } from '@/shell';
 import { automationsMessages } from './messages';
+import { replySuffix } from './reply-target';
 import type {
   ActionKind,
   AutomationActionDef,
@@ -148,10 +149,7 @@ export function describeAction(
 ): string {
   switch (action.kind) {
     case 'run_agent':
-      return (
-        t('describe.agent', { name: lookup.agent?.(action.agentId) ?? action.agentSlug ?? t('describe.unknown') }) +
-        (action.postToChannelId ? ` → #${lookup.channel?.(action.postToChannelId) ?? t('describe.channel')}` : '')
-      );
+      return t('describe.agent', { name: lookup.agent?.(action.agentId) ?? action.agentSlug ?? t('describe.unknown') }) + replySuffix(action, lookup.channel, t('describe.channel'));
     case 'run_workflow':
       return t('describe.workflow', { name: lookup.workflow?.(action.workflowId) ?? action.workflowSlug ?? t('describe.unknown') });
     case 'create_task':
@@ -410,7 +408,7 @@ export function cleanAction(a: AutomationActionDef): AutomationActionDef {
         agentId: a.agentId,
         ...(a.agentSlug ? { agentSlug: a.agentSlug } : {}),
         instruction: a.instruction.trim(),
-        ...(a.postToChannelId ? { postToChannelId: a.postToChannelId } : {}),
+        ...(a.replyToOwnerDm ? { replyToOwnerDm: true } : a.postToChannelId ? { postToChannelId: a.postToChannelId } : {}),
         ...(a.wait === false ? { wait: false } : {}),
         ...(a.noChangesMarker ? { noChangesMarker: a.noChangesMarker } : {}),
       };
@@ -623,7 +621,7 @@ export function automationToCatalogFile(
           kind: 'run_agent',
           agentSlug: agentSlug(act.agentId, act.agentSlug),
           instruction: act.instruction,
-          ...(act.postToChannelId ? { replyTo: { channelId: channel(act.postToChannelId) } } : {}),
+          ...(act.replyToOwnerDm ? { replyTo: { dm: 'owner' } } : act.postToChannelId ? { replyTo: { channelId: channel(act.postToChannelId) } } : {}),
           ...(act.noChangesMarker ? { noChangesMarker: act.noChangesMarker } : {}),
         };
       case 'run_workflow':

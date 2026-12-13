@@ -3350,3 +3350,25 @@ follows in code and product), **links**.
 - **Consequences:** every person sees the bell and the Inbox tab after the update unless they turn
   the preview off.
 - **Links:** PLQ-687, D5, D15, D17, D62.
+
+<a id="d109"></a>
+## D109 (2026-12-13) The Guide's scheduled health check is an opt-in automation that writes to the author's DM
+
+- **Context:** PLQ-689, step (f2) of the PLQ-684 proposal ("supervises the whole app"), which the
+  owner accepted as recommended: a periodic review, off until someone turns it on. D18, D19 and D79
+  rule out an agent that watches and acts by itself; D9 and D60 rule out a run nobody pays for.
+- **Decision:**
+  - Catalog automation **`hive5-health-check`** (Marketplace, kind automation): weekdays at 9:00
+    Europe/Warsaw the Guide runs `get_setup_status`, recalls its last report and writes only what is
+    new or still open (missing steps, an offline device, an AI account near its limit, updates,
+    open questions). **Nothing new = `NO_CHANGES` = no message.**
+  - **Opt-in:** it is not installed by default and is not a built-in item (D106); any member may
+    install it. The person who installs it owns the automation: their account pays and their device
+    runs it (D9, D60), and the Guide sees only their setup (D107).
+  - The answer goes to the **DM between the automation's owner and the agent** (D11: only they read
+    it). For that the automation format gets `replyTo: { dm: "owner" }` (engine field
+    `replyToOwnerDm`; the editor offers "My DM with the agent" next to the channels).
+  - Guide **0.3.0** describes the check; it never approves or changes anything (D5, D106).
+- **Consequences:** one health check per organization (one catalog installation), owned by whoever
+  installed it; others can create their own automation with the Guide and "My DM with the agent".
+- **Links:** PLQ-689, PLQ-684, D5, D9, D11, D18, D19, D60, D79, D106, D107.

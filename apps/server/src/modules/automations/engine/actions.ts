@@ -1,4 +1,4 @@
-import type { Actor, CreateTaskInput, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
+import type { Actor, ChatService, CreateTaskInput, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { actionProvenance } from '../provenance.ts';
 import { getPath, renderDeep, renderTemplate } from '../template.ts';
@@ -46,6 +46,18 @@ async function resolveAssignee(ctx: ModuleContext, orgId: Id, assignee: { kind: 
   return agent && agent.orgId === orgId ? { kind: 'agent', id: agent.id } : null;
 }
 
+async function ownerDmChannel(chat: ChatService, automation: AutomationDef, agentId: Id): Promise<Id> {
+  const { channelId } = await chat.ensureDirectChannel({
+    orgId: automation.orgId,
+    members: [
+      { kind: 'user', id: automation.ownerId },
+      { kind: 'agent', id: agentId },
+    ],
+    createdBy: automation.ownerId,
+  });
+  return channelId;
+}
+
 const runAgent: ActionHandler<'run_agent'> = async ({ ctx, signal }, automation, run, action, vars, unattendedRunner) => {
   const services = ctx.services;
   const agents = services.agents;
@@ -65,6 +77,8 @@ const runAgent: ActionHandler<'run_agent'> = async ({ ctx, signal }, automation,
   const provenance = actionProvenance(automation.id, run);
   const runnerTarget = unattendedRunner;
   const repoId = await repoOf(ctx, automation.orgId, projectId, vars);
+  const ownerDm = action.replyToOwnerDm ? await ownerDmChannel(services.chat, automation, agentId) : null;
+  const contextChannel = ownerDm ?? (action.postToChannelId && isUuid(action.postToChannelId) ? action.postToChannelId : null);
   const handle = await agents.runAgent(agentId, {
     prompt,
     actingUserId: automation.ownerId,
@@ -76,7 +90,7 @@ const runAgent: ActionHandler<'run_agent'> = async ({ ctx, signal }, automation,
       ...(projectId ? { projectId } : {}),
       ...(repoId ? { repoId } : {}),
       ...(taskId ? { taskId } : {}),
-      ...(action.postToChannelId && isUuid(action.postToChannelId) ? { channelId: action.postToChannelId } : {}),
+      ...(contextChannel ? { channelId: contextChannel } : {}),
     },
     signal,
   });
@@ -86,7 +100,7 @@ const runAgent: ActionHandler<'run_agent'> = async ({ ctx, signal }, automation,
   const result = done.result ?? '';
   const base: JsonObject = { agentRunId: done.runId, agentId, agentName: agent.name, status: done.status, result: truncate(result) };
   if (isNoChangesResult(result, action.noChangesMarker)) throw new StepNoChanges({ ...base, noChanges: true });
-  const replyChannel = action.postToChannelId ? renderTemplate(action.postToChannelId, vars).trim() : '';
+  const replyChannel = ownerDm ?? (action.postToChannelId ? renderTemplate(action.postToChannelId, vars).trim() : '');
   if (isUuid(replyChannel)) {
     const message = await services.chat.postMessage({
       channelId: replyChannel,

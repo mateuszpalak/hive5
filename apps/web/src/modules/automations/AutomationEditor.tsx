@@ -31,6 +31,8 @@ import type { ActionKind, AutomationActionDef, AutomationOptions, SchedulePreset
 import { automationsMessages } from './messages';
 import { LabelsInput } from './LabelsInput';
 import { NeedsTaskWarning } from './NeedsTaskWarning';
+import { ReplyTargetPicker } from './ReplyTargetPicker';
+import { withAgent } from './reply-target';
 
 const { t: tr, rich } = automationsMessages;
 
@@ -627,9 +629,7 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={tr('postTheReplyInA')} help={tr('optional')}>
-              {(p) => (
-                <EntityPicker {...p} value={action.postToChannelId ?? ''} onChange={(postToChannelId) => onChange({ ...action, postToChannelId })} items={channels} placeholder={tr('doNotPost')} />
-              )}
+              {(p) => <ReplyTargetPicker {...p} action={action} onChange={onChange} channels={channels} />}
             </Field>
             <label className="flex items-center gap-3 self-end pb-2 text-sm">
               <Switch checked={action.wait !== false} onChange={(wait) => onChange({ ...action, wait })} label={tr('waitForTheResult')} />
@@ -715,9 +715,4 @@ function useDebounced<T>(value: T, ms: number): T {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the serialized value, so an equal new object does not restart the timer
   }, [key, ms]);
   return v;
-}
-
-function withAgent(action: Extract<AutomationActionDef, { kind: 'run_agent' }>, agentId: string): AutomationActionDef {
-  const { agentSlug, ...rest } = action;
-  return agentId ? { ...rest, agentId } : { ...rest, agentId, ...(agentSlug ? { agentSlug } : {}) };
 }

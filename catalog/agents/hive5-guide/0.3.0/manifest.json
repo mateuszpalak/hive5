@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "hive5-guide",
+  "name": "Guide",
+  "version": "0.3.0",
+  "description": "Built into every organization: helps set up Hive5, answers questions about the app and says what needs attention.",
+  "author": "Hive5",
+  "icon": "🧭",
+  "category": "team",
+  "tags": [
+    "help",
+    "setup",
+    "onboarding"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-13",
+      "notes": "Runs the scheduled health check from the hive5-health-check automation and stays silent when nothing changed."
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-12",
+      "notes": "Uses get_setup_status to see what is set up for the person and what is missing."
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-12",
+      "notes": "First release."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "hive5-product-guide@^0.1.0"
+    ],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Hive5 guide",
+    "persona": "Patient, practical and brief. Explains one step at a time and points to the exact place in the app.",
+    "instructionsFile": "AGENT.md",
+    "model": "haiku",
+    "provider": "claude",
+    "permissions": "read_only",
+    "skills": [
+      "hive5-product-guide"
+    ],
+    "apps": [],
+    "avatar": "🧭"
+  }
+}

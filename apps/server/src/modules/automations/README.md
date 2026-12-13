@@ -38,6 +38,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   failures send a `notification` to the owner.
 - "No changes": agent answer `[[brak-zmian]]` (or action `noChangesMarker`), duplicate dedupe key, empty message →
   run status `no_changes`, nothing posted; consecutive scheduled no-change runs collapse (`repeatCount`).
+- `run_agent` with `replyToOwnerDm` posts the answer in the DM between the automation's owner and the agent (`chat.ensureDirectChannel`) and runs in that DM's context (D109, D11).
 
 ## Reliability (v2)
 
