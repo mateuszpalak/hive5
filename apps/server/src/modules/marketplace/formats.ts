@@ -163,7 +163,7 @@ export const automationActionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('run_agent'),
     agentSlug: z.string().regex(SLUG_RE),
     instruction: z.string().min(1),
-    replyTo: z.object({ channelId: z.string() }).optional(),
+    replyTo: z.union([z.object({ channelId: z.string() }), z.object({ dm: z.literal('owner') })]).optional(),
     noChangesMarker: z.string().optional(),
   }),
   z.object({ id: actionId, kind: z.literal('run_workflow'), workflowSlug: z.string().regex(SLUG_RE), context: z.record(z.string(), z.unknown()).default({}) }),

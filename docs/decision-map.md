@@ -860,3 +860,11 @@ a decision, add or move the path here.
 - `apps/web/src/`: `module-api.ts`, `shell.ts`, `lib/slots.ts`, `app/TopBar.tsx`, `app/TopNav.tsx` (slot `shell.topbar.end`)
 - `apps/web/src/modules/dashboard/`: `InboxBell.tsx`, `inbox-bell.test.tsx`, `module.tsx`, `DashboardPage.tsx`, `activity.messages.ts`
 - `apps/server/src/modules/dashboard/`: `inbox-api.test.ts`, `README.md`
+
+## D109: The Guide's scheduled health check is an opt-in automation that writes to the author's DM
+
+- `catalog/automations/hive5-health-check/0.1.0/`, `catalog/agents/hive5-guide/0.3.0/`, `catalog/automations/README.md`
+- `packages/contracts/src/schemas/automations.ts` (`replyToOwnerDm`)
+- `apps/server/src/modules/marketplace/`: `formats.ts` (`replyTo: { dm: "owner" }`), `guide.test.ts`, `starter-catalog.test.ts`
+- `apps/server/src/modules/automations/`: `engine/actions.ts`, `catalog-bridge.ts`, `schemas.ts`, `types.ts`, `automations.test.ts`, `catalog-bridge.test.ts`, `README.md`
+- `apps/web/src/modules/automations/`: `reply-target.ts`, `ReplyTargetPicker.tsx`, `AutomationEditor.tsx`, `logic.ts`, `reply-target.test.ts`

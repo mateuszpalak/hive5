@@ -29,6 +29,8 @@ let projectId: string;
 const agentId = randomUUID();
 const workflowId = randomUUID();
 const channelId = randomUUID();
+const dmChannelId = randomUUID();
+const directChannels: { orgId: string; members: { kind: string; id: string }[]; createdBy?: string }[] = [];
 
 const createdTasks: CreateTaskInput[] = [];
 const startedWorkflows: StartWorkflowRunInput[] = [];
@@ -128,8 +130,9 @@ function installFakes(app: TestApp): void {
     async getChannelUserIds() {
       return [];
     },
-    async ensureDirectChannel() {
-      return { channelId };
+    async ensureDirectChannel(input: (typeof directChannels)[number]) {
+      directChannels.push(input);
+      return { channelId: dmChannelId };
     },
     async getChannel(id: string) {
       return id === channelId ? { id, orgId } : null;
@@ -241,6 +244,7 @@ beforeEach(() => {
   createdTasks.length = 0;
   startedWorkflows.length = 0;
   posted.length = 0;
+  directChannels.length = 0;
   agentPrompts.length = 0;
   agentContexts.length = 0;
   agentAnswer = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'Report: 2 new PRs', error: null });
@@ -321,6 +325,35 @@ describe('runs', () => {
     expect(agentPrompts[0]).toMatch(/Digest z dnia \d{4}-\d{2}-\d{2}/);
     expect(agentPrompts[0]).toContain('[[brak-zmian]]');
     expect(posted).toEqual([{ channelId, body: 'Report: 2 new PRs', author: { kind: 'agent', id: agentId } }]);
+  });
+
+  it('an agent run can answer in the DM between the automation owner and the agent', async () => {
+    const a = await createAutomation({
+      name: 'Health check',
+      trigger: { kind: 'schedule', preset: { type: 'weekdays', time: '09:00' } },
+      actions: [{ kind: 'run_agent', agentSlug: 'digest', agentId: '', instruction: 'Check', replyToOwnerDm: true, noChangesMarker: 'NO_CHANGES' }],
+    });
+    expect(a.actions[0]).toMatchObject({ replyToOwnerDm: true });
+    await engine().fireSchedule(a.id, new Date('2026-11-26T08:00:00Z'));
+    await runsOf(a.id);
+    expect(directChannels).toEqual([
+      {
+        orgId,
+        members: [
+          { kind: 'user', id: owner.id },
+          { kind: 'agent', id: agentId },
+        ],
+        createdBy: owner.id,
+      },
+    ]);
+    expect(agentContexts[0]).toMatchObject({ channelId: dmChannelId });
+    expect(posted).toEqual([{ channelId: dmChannelId, body: 'Report: 2 new PRs', author: { kind: 'agent', id: agentId } }]);
+
+    agentAnswer = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'NO_CHANGES', error: null });
+    posted.length = 0;
+    await engine().fireSchedule(a.id, new Date('2026-11-27T08:00:00Z'));
+    expect((await runsOf(a.id))[0]).toMatchObject({ status: 'no_changes' });
+    expect(posted).toEqual([]);
   });
 
   it('"no changes" answers do not post and consecutive scheduled ones collapse', async () => {

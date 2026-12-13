@@ -113,6 +113,7 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
       agentSlug: z.string().max(64).optional(),
       instruction: text(20_000).trim().min(1, 'Give an instruction for the agent'),
       postToChannelId: idOrTemplate.optional(),
+      replyToOwnerDm: z.boolean().optional(),
       wait: z.boolean().optional(),
       noChangesMarker: z.string().max(100).optional(),
       runner: z

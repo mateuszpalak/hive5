@@ -47,6 +47,7 @@ export interface RunAgentAction extends ActionBase {
   agentSlug?: string;
   instruction: string;
   postToChannelId?: Id;
+  replyToOwnerDm?: boolean;
   wait?: boolean;
   noChangesMarker?: string;
   runner?: string;
