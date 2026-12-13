@@ -5,6 +5,7 @@ import { decisionTools } from './tools/decisions.ts';
 import { knowledgeTools } from './tools/knowledge.ts';
 import { memoryTools } from './tools/memory.ts';
 import { setupTools } from './tools/setup.ts';
+import { actionTools } from './tools/actions.ts';
 import { statusTools } from './tools/status.ts';
 import { taskTools } from './tools/tasks.ts';
 import { toolScope, type HiveToolsContext, type ToolDomain } from './tools/shared.ts';
@@ -13,7 +14,7 @@ import { workflowTools } from './tools/workflows.ts';
 export { canAgentRead } from './tools/knowledge.ts';
 export type { HiveToolsContext } from './tools/shared.ts';
 
-const TOOL_DOMAINS: readonly ToolDomain[] = [knowledgeTools, memoryTools, taskTools, chatTools, approvalTools, decisionTools, workflowTools, statusTools, setupTools];
+const TOOL_DOMAINS: readonly ToolDomain[] = [knowledgeTools, memoryTools, taskTools, chatTools, approvalTools, decisionTools, workflowTools, statusTools, setupTools, actionTools];
 
 export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const scope = toolScope(c);

@@ -60,4 +60,4 @@ the form shown when turning the automation on.
 - **sentry-bugfix**: Sentry `issue.created` → task "Verify the cause and fix: …" (dedupe by issue id) → workflow `bugfix-sentry`.
 - **pr-code-review**: GitHub `pull_request.opened` (no drafts) → the agent `code-reviewer` posts a review on the PR (+ a summary in the channel, if set).
 - **daily-digest**: every day at 9:00 Europe/Warsaw → the agent `team-digest` posts the digest in the channel; `BRAK_ZMIAN` (the "no changes" marker) = sends nothing.
-- **hive5-health-check**: weekdays at 9:00 Europe/Warsaw → the Guide (`hive5-guide`) checks the setup of the person who turned it on and writes to their DM with it; `NO_CHANGES` = sends nothing (D109).
+- **hive5-health-check**: weekdays at 9:00 Europe/Warsaw → the Guide (`hive5-guide`) checks the setup of the person who turned it on and writes to their DM with it; `NO_CHANGES` = sends nothing (D109). From 0.2.0 it needs `hive5-guide@>=0.3.0`, since the built-in Guide updates itself (D110).

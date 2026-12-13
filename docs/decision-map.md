@@ -868,3 +868,11 @@ a decision, add or move the path here.
 - `apps/server/src/modules/marketplace/`: `formats.ts` (`replyTo: { dm: "owner" }`), `guide.test.ts`, `starter-catalog.test.ts`
 - `apps/server/src/modules/automations/`: `engine/actions.ts`, `catalog-bridge.ts`, `schemas.ts`, `types.ts`, `automations.test.ts`, `catalog-bridge.test.ts`, `README.md`
 - `apps/web/src/modules/automations/`: `reply-target.ts`, `ReplyTargetPicker.tsx`, `AutomationEditor.tsx`, `logic.ts`, `reply-target.test.ts`
+
+## D110: Agents propose an action; the person runs it with "Do it" under their own rights
+
+- `packages/contracts/src/action-proposals.ts`
+- `apps/server/src/modules/agents/`: `action-proposals.ts`, `migrations/296_agents_action_proposals.sql`, `tools/actions.ts`, `tools/shared.ts`, `tools.ts`, `run/tools.ts`, `context-routes.ts`, `test/action-proposals.test.ts`, `test/run-backends.test.ts`, `README.md`
+- `apps/web/src/modules/agents/`: `ActionProposalCard.tsx`, `action-proposal.test.tsx`, `module.tsx`
+- `catalog/agents/hive5-guide/0.4.0/`, `catalog/automations/hive5-health-check/0.2.0/`
+- `apps/server/src/modules/marketplace/starter-catalog.test.ts`

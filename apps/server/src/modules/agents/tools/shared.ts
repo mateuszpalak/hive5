@@ -1,4 +1,4 @@
-import type { Actor, OrgSetup, AgentDecision, AgentDecisionInput, AgentRunContext, AgentStatusLine, DecisionMode, Id, OpenQuestion } from '@hive/contracts';
+import type { ActionProposal, Actor, OrgSetup, ProposedAction, AgentDecision, AgentDecisionInput, AgentRunContext, AgentStatusLine, DecisionMode, Id, OpenQuestion } from '@hive/contracts';
 import type { ToolDefinition, ToolResult } from '@hive/plugin-sdk';
 import type { ServiceRegistry } from '../../../sdk.ts';
 import type { ApprovalOutcome } from '../approvals.ts';
@@ -17,6 +17,7 @@ export interface HiveToolsContext {
   capabilities?: RunCapabilities;
   setStatusLine?(input: { emoji: string | null; text: string; expiresAt: string | null }): Promise<AgentStatusLine | null>;
   setupStatus?(): Promise<OrgSetup>;
+  proposeAction?(input: { action: ProposedAction; reason: string }): Promise<{ proposal: ActionProposal } | { error: string }>;
   listOpenQuestions?(person: string | null): Promise<{ person: { id: Id; name: string } | null; questions: OpenQuestion[] }>;
   decisionMode?: DecisionMode;
   recordDecision?(decision: AgentDecisionInput): Promise<AgentDecision>;
