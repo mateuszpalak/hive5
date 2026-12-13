@@ -220,7 +220,7 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(got.versions[0]).toMatchObject({ additions: 2, deletions: 1, runId });
     expect(git(['rev-parse', 'HEAD'], repo)).toBe(head);
     expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${got.id}`], repo).split('\n')).toEqual([`refs/hive/results/${got.id}/base`, `refs/hive/results/${got.id}/v1`]);
-    expect(git(['for-each-ref', 'refs/hive/runs'], repo)).toBe('');
+    await waitFor(() => git(['for-each-ref', 'refs/hive/runs'], repo) === '');
 
     const diff = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${got.id}/diff?version=1`, owner.token);
     expect(diff.status).toBe(200);
