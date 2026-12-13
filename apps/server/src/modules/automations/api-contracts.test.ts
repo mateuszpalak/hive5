@@ -108,6 +108,21 @@ describe('automations responses match the web contracts (PLQ-643 plan row 3.6)',
     expectContract(projectReposResponseSchema, await call('GET', '/api/repos'));
   });
 
+  it('an automation that names its agent and workflow by slug, as catalog automations do (PLQ-690)', async () => {
+    const created = await call('POST', '/api/automations', {
+      name: 'By slug',
+      trigger: { kind: 'schedule', cron: '0 9 * * *', timezone: 'Europe/Warsaw' },
+      actions: [
+        { kind: 'run_agent', agentId: '', agentSlug: 'team-digest', instruction: 'Digest' },
+        { kind: 'run_workflow', workflowId: '', workflowSlug: 'bugfix-sentry' },
+      ],
+    });
+    expectContract(automationResponseSchema, created);
+    const id = automationResponseSchema.parse(created).automation.id;
+    expectContract(automationDetailResponseSchema, await call('GET', `/api/automations/${id}`));
+    expectContract(automationsResponseSchema, await call('GET', '/api/automations'));
+  });
+
   it('integrations, polling and poll triggers', async () => {
     expectContract(automationIntegrationsResponseSchema, await call('GET', '/api/automations/integrations'));
     const saved = await call('PUT', '/api/automations/integrations/github', { enabled: true, settings: { token: 'ghp_test', webhookSecret: 'whsec', repos: [{ projectId, repo: 'acme/web' }] } });
