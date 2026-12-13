@@ -127,6 +127,45 @@ export type PermissionRules = ReturnType<typeof createPermissionRules>;
 export type AutoAllowed =
   { approval: AgentApproval; via: 'rule'; rule: AgentPermissionRule } | { approval: AgentApproval; via: 'autonomy'; level: 'auto' | 'full'; reason: string; source: string | null };
 
+type AutoAllowInput = {
+  runId: Id;
+  agentId: Id;
+  orgId: Id;
+  actingUserId: Id;
+  title: string;
+  detail: string;
+  tool: string;
+  toolInput: unknown;
+  externalId?: string | null;
+};
+type AllowDecision = Extract<ReturnType<typeof decideToolPermission<RuleRow>>, { action: 'allow' }>;
+
+async function recordAutoAllowed(db: ModuleContext['db'], input: AutoAllowInput, decision: AllowDecision, source: string | null): Promise<AgentApproval> {
+  return db.begin(async (tx) => {
+    const asked = await insertApproval(tx, {
+      runId: input.runId,
+      agentId: input.agentId,
+      orgId: input.orgId,
+      actingUserId: input.actingUserId,
+      kind: 'tool',
+      title: input.title,
+      detail: input.detail,
+      tool: input.tool,
+      input: input.toolInput ?? null,
+      ...(input.externalId ? { externalId: input.externalId } : {}),
+    });
+    await decideApprovalRow(tx, asked.id, { status: 'approved', decidedBy: null, comment: null });
+    if (decision.via === 'autonomy') {
+      const [row] = await tx<AgentApproval[]>`
+        UPDATE agent_approvals SET autonomy_level = ${decision.level}, autonomy_source = ${source} WHERE id = ${asked.id} RETURNING *`;
+      return row!;
+    }
+    const [row] = await tx<AgentApproval[]>`UPDATE agent_approvals SET rule_id = ${decision.rule.id} WHERE id = ${asked.id} RETURNING *`;
+    await tx`UPDATE agent_permission_rules SET use_count = use_count + 1, last_used_at = now() WHERE id = ${decision.rule.id}`;
+    return row!;
+  });
+}
+
 export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules | null = null, autonomy: Autonomy | null = null) {
   const { db } = ctx;
 
@@ -168,17 +207,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
   }
 
   return {
-    async autoAllow(input: {
-      runId: Id;
-      agentId: Id;
-      orgId: Id;
-      actingUserId: Id;
-      title: string;
-      detail: string;
-      tool: string;
-      toolInput: unknown;
-      externalId?: string | null;
-    }): Promise<AutoAllowed | null> {
+    async autoAllow(input: AutoAllowInput): Promise<AutoAllowed | null> {
       const run = await loadRun(input.runId);
       if (!run) return null;
       const trusted = capabilitiesFor(run.context?.provenance, run.actingUserId).autoApproveTools;
@@ -192,29 +221,12 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
         planning: run.planPhase === 'planning',
       });
       if (decision.action !== 'allow') return null;
-      const asked = await insertApproval(db, {
-        runId: input.runId,
-        agentId: input.agentId,
-        orgId: input.orgId,
-        actingUserId: input.actingUserId,
-        kind: 'tool',
-        title: input.title,
-        detail: input.detail,
-        tool: input.tool,
-        input: input.toolInput ?? null,
-        ...(input.externalId ? { externalId: input.externalId } : {}),
-      });
-      await decideApprovalRow(db, asked.id, { status: 'approved', decidedBy: null, comment: null });
+      const source = level ? autonomySourceText(level.effective) : null;
+      const approval = await recordAutoAllowed(db, input, decision, source);
       if (decision.via === 'autonomy') {
-        const source = level ? autonomySourceText(level.effective) : null;
-        const [approval] = await db<AgentApproval[]>`
-          UPDATE agent_approvals SET autonomy_level = ${decision.level}, autonomy_source = ${source} WHERE id = ${asked.id} RETURNING *`;
-        return { approval: approval!, via: 'autonomy', level: decision.level, reason: autonomyReason(decision.level), source };
+        return { approval, via: 'autonomy', level: decision.level, reason: autonomyReason(decision.level), source };
       }
-      const rule = decision.rule;
-      const [approval] = await db<AgentApproval[]>`UPDATE agent_approvals SET rule_id = ${rule.id} WHERE id = ${asked.id} RETURNING *`;
-      await db`UPDATE agent_permission_rules SET use_count = use_count + 1, last_used_at = now() WHERE id = ${rule.id}`;
-      return { approval: approval!, via: 'rule', rule: toRule(rule) };
+      return { approval, via: 'rule', rule: toRule(decision.rule) };
     },
 
     async options(approval: AgentApproval, viewer: Viewer): Promise<PermissionRuleOptions> {
