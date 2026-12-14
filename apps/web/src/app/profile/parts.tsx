@@ -82,7 +82,7 @@ export function SlugBadges({ slugs, max = 6 }: { slugs: string[]; max?: number }
 export interface ActionOptions {
   onAction?: () => void;
   onProfilePage?: boolean;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
   stretch?: boolean;
   profileLabel?: string;
 }

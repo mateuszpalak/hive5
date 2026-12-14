@@ -90,7 +90,7 @@ describe('section sub-items', () => {
 
   it('entity lists sit in the section panel of Home, Chat, Tasks and Agents, Automations adds its templates; other sections list their views (D80, D113)', () => {
     expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['chat.home.agents', 'chat.home.channels']);
-    expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.people', 'chat.unread', 'chat.channels', 'chat.dms']);
+    expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
     expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.sessions']);
     expect(sectionBlocks('/automations').map((b) => b.id)).toEqual(['automations.templates']);
