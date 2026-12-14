@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Code2, Library, ListFilter, Plus, Search, Store } from 'lucide-react';
 import { formatDateTime, useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, ListEmpty, ListGroup, SectionToolbar, Spinner } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, ListEmpty, ListGroup, SectionToolbar, Spinner } from '@/ui';
 import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api';
 import { CodeHitRow } from './code';
 import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
@@ -148,7 +148,6 @@ function DocList({ docs, loading, filtered, onClear, onTag }: { docs: DocSummary
     return (
       <EmptyState
         icon={<Library />}
-        illustration={ILLUSTRATIONS.hive}
         title={t('noDocuments')}
         description={t('keepNotesPrdsTechnicalDecisions')}
         action={

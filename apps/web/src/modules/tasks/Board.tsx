@@ -18,7 +18,7 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { ChevronRight, Plus } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
-import { Button, cn, ILLUSTRATIONS } from '@/ui';
+import { Button, cn } from '@/ui';
 import { groupByColumn, serverIndex } from './logic';
 import { TaskCard } from './TaskCard';
 import type { TaskColumn } from './types';
@@ -276,14 +276,6 @@ function BoardColumn(props: {
             onClick={props.onAdd}
             className="group/empty flex flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-line px-3 py-4 text-xs text-subtle transition-colors duration-(--motion-normal) hover:border-line-strong hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
           >
-            {!props.activeId && props.mascot && (
-              <img
-                src={ILLUSTRATIONS.bee}
-                alt=""
-                draggable={false}
-                className="h-8 w-auto opacity-75 saturate-[0.6] transition duration-300 select-none group-hover/empty:-translate-y-0.5 group-hover/empty:opacity-100 group-hover/empty:saturate-100 motion-reduce:transition-none motion-reduce:group-hover/empty:translate-y-0 dark:opacity-60"
-              />
-            )}
             {props.activeId ? (
               tr('dropHere')
             ) : column.isDone ? (

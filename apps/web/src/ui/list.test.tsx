@@ -82,11 +82,11 @@ describe('<ListGroup> / <ListRow> (D69)', () => {
 });
 
 describe('<ListEmpty> (D69)', () => {
-  it('is one sentence and one button in the same faint well', () => {
+  it('is one sentence and one button in a hairline box (v2 empty pattern)', () => {
     const { container } = render(<ListEmpty action={<button type="button">New automation</button>}>No automations yet.</ListEmpty>);
     const box = container.querySelector('[data-list-empty]')!;
     expect(box.className).toContain('rounded-xl');
-    expect(box.className).toContain('bg-fill');
+    expect(box.className).toContain('border-line');
     expect(screen.getByText('No automations yet.')).toBeTruthy();
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });

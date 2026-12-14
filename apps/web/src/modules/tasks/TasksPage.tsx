@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { FolderKanban } from 'lucide-react';
 import type { Id, Task, TaskSourceKind } from '@hive/contracts';
 import { ApiError, PickProjectState, useSession } from '@/shell';
-import { Button, EmptyState, HiveScene, Spinner, celebrate, toast, usePresence } from '@/ui';
+import { EmptyState, EmptyStateIcon, ErrorState, Spinner, celebrate, toast, usePresence } from '@/ui';
 import { useBoard, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
 import { BoardsDialog, BoardSwitcher } from './boards';
@@ -100,7 +100,7 @@ export function TasksPage() {
   const drawer = usePresence(!!taskId);
 
   if (projects.length === 0) {
-    return <EmptyState className="h-full" icon={<FolderKanban />} illustration={<HiveScene />} title={tr('startWithAProject')} description={tr('aTaskBoardBelongsTo')} />;
+    return <EmptyState className="h-full" icon={<FolderKanban />} title={tr('startWithAProject')} description={tr('aTaskBoardBelongsTo')} />;
   }
   if (!projectId) {
     if (taskId && detail.isLoading) {
@@ -139,12 +139,14 @@ export function TasksPage() {
                 <Spinner />
               </div>
             ) : board.error ? (
-              <EmptyState className="h-full" title={tr('couldNotLoadTheBoard')} description={board.error.message} action={<Button onClick={() => void board.refetch()}>{tr('tryAgain')}</Button>} />
+              <ErrorState className="h-full" title={tr('couldNotLoadTheBoard')} error={board.error} retrying={board.isRefetching} onRetry={() => void board.refetch()} />
             ) : board.data ? (
               <div className="flex h-full min-h-0 flex-col">
                 {allTasks.length === 0 && (
                   <div className="mx-4 mt-1 mb-2 flex items-center gap-5 rounded-xl border border-line px-5 py-4 sm:mx-6">
-                    <HiveScene size="sm" className="ml-6 hidden shrink-0 sm:block" />
+                    <EmptyStateIcon>
+                      <FolderKanban />
+                    </EmptyStateIcon>
                     <div className="min-w-0 flex-1">
                       <h3 className="font-semibold">{tr('theBoardIsWaitingFor')}</h3>
                       <p className="text-sm text-muted">{tr('createOneWithTheNew')}</p>
