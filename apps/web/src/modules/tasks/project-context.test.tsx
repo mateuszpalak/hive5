@@ -39,6 +39,7 @@ const useBoard = vi.fn((projectId: string | null, view: string | null) => ({
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
   useParams: () => ({}),
+  useSearch: () => ({}),
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) => select({ location: { pathname } }),
 }));
 vi.mock('@/shell', async () => {
@@ -111,7 +112,8 @@ describe('TasksPage project context (PLQ-460)', () => {
   it('shows the top bar project without a project select of its own', () => {
     project = { id: 'p1', name: 'Platforma' };
     render(<TasksPage />);
-    expect(screen.getByRole('heading', { name: 'Platforma' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Główna' })).toBeTruthy();
+    expect(screen.getByText('Platforma')).toBeTruthy();
     expect(screen.queryByLabelText('Projekt')).toBeNull();
     expect(screen.getByTestId('board')).toBeTruthy();
     expect(useBoard).toHaveBeenCalledWith('p1', null);
