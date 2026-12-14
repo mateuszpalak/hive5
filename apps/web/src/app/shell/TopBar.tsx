@@ -11,6 +11,7 @@ import { openNewAgent } from '../module-provided';
 import { registerTopBarSlot, TopBarButton } from '../top-bar-slots';
 import { shellMessages } from '../messages';
 import { useNoViews } from './nav';
+import { useBreadcrumbTailLabel } from './breadcrumb';
 import { useActiveView } from './SectionPanel';
 import { PANEL_TOGGLE_SHORTCUT, SECTION_PANEL_ID } from './layout';
 
@@ -21,7 +22,9 @@ const actionsRef = registerTopBarSlot('actions');
 
 function Breadcrumb({ item }: { item: NavItem }) {
   const useViews = item.useViews ?? useNoViews;
-  const view = useActiveView(useViews());
+  const active = useActiveView(useViews());
+  const tail = useBreadcrumbTailLabel();
+  const view = tail ? { group: undefined, label: tail } : active;
   return (
     <nav aria-label={shellMessages.t('topbar.breadcrumb')} className="flex min-w-0 shrink items-center gap-2 text-sm">
       <span className={cn('truncate', view ? 'text-muted' : 'text-ink')}>{item.label}</span>

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, Sparkles, Store } from 'lucide-react';
 import { InstallDialog, lazyRecord, useCatalogItem, useCatalogItems, useLeaveGuard, useSession } from '@/shell';
-import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, FormHeader, PageHeader, Spinner } from '@/ui';
+import { Avatar, Badge, Button, cn, EmptyState, FormHeader, PageHeader, Spinner } from '@/ui';
 import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '@hive/contracts';
 import { AGENT_FORM_ID, AgentForm, type AgentFormStatus } from './AgentForm';
 import { FormWithIndex } from './FormSections';
@@ -126,7 +126,7 @@ function StartChooser({ onPick }: { onPick: (step: 'gallery' | 'blank') => void 
         onClick={() => onPick('blank')}
         art={
           <span className="relative flex items-end" aria-hidden>
-            <img src={DEFAULT_MASCOT} alt="" draggable={false} className="size-14 object-contain opacity-90 drop-shadow-[0_2px_3px_rgb(120_53_15/0.25)] select-none" />
+            <Avatar kind="agent" name="" size="xl" />
             <PencilLine className="mb-1 -ml-1 size-5 text-muted" />
           </span>
         }

@@ -2,7 +2,7 @@ import { RunnerField, useServerCapability, useSession } from '@/shell';
 import { DueDateField } from './DueDateField';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Bot, Check, Plus, Trash2, Workflow } from 'lucide-react';
-import { runEndOf, type Actor, type Id, type Task, type TaskPriority } from '@hive/contracts';
+import { DEFAULT_TASK_COLUMN_COLORS, runEndOf, type Actor, type Id, type Task, type TaskPriority } from '@hive/contracts';
 import { Button, Dialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, cn } from '@/ui';
 import { useAssignAgent, useAssignees, useCreateTask, useRunWorkflow, useSetColumns, useWorkflowOptions } from './api';
 import { dateFromInput } from './format';
@@ -183,7 +183,7 @@ interface DraftColumn {
   isDone: boolean;
 }
 
-const COLORS = ['#9ca3af', '#2563eb', '#f59e0b', '#8b5cf6', '#16a34a', '#dc2626', '#0d9488', '#db2777'];
+const COLORS = [...Object.values(DEFAULT_TASK_COLUMN_COLORS), '#dc2626', '#0d9488', '#db2777'];
 
 export function ColumnsDialog({
   open,

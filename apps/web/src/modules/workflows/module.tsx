@@ -26,7 +26,7 @@ function useWorkflowsViews(): NavView[] {
   const active = workflows?.reduce((sum, w) => sum + w.stats.active, 0) ?? 0;
   return [
     { id: 'workflows', label: t('definitions'), to: '/workflows', ...(workflows ? { count: workflows.length } : {}) },
-    { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' }, ...(active ? { note: t('activeCount', { count: active }) } : {}) },
+    { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' }, match: ['/workflows/runs'], ...(active ? { note: t('activeCount', { count: active }) } : {}) },
     { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, waiting: true },
   ];
 }

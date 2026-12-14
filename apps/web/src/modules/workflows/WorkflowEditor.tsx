@@ -4,7 +4,7 @@ import { Link, useBlocker, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider, useEdgesState, useNodesState, useReactFlow } from '@xyflow/react';
 import { Sparkles } from 'lucide-react';
 import { workflowVersionResponseSchema, type WorkflowDraftResponse } from '@hive/contracts';
-import { api, useLeaveGuard, useServerCapability, useSession } from '@/shell';
+import { api, useLeaveGuard, useServerCapability, useSession, useBreadcrumbTail } from '@/shell';
 import { EmptyState, FullPageSpinner, toast } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCatalog, useWorkflow, wfKeys } from './api';
@@ -33,6 +33,7 @@ export function WorkflowEditorPage() {
   const { workflowId } = useParams({ strict: false }) as { workflowId: string };
   const q = useWorkflow(workflowId);
   const catalog = useCatalog();
+  useBreadcrumbTail(q.data?.workflow.name);
   if (q.isLoading) return <FullPageSpinner />;
   if (q.error || !q.data) {
     return (

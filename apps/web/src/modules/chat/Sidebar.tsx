@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { BellRing, Hash, Lock, Plus, Search } from 'lucide-react';
+import { BellRing, Hash, Lock, MessagesSquare, Plus, Search } from 'lucide-react';
 import {
   arrangeGroups,
   collapseList,
@@ -29,7 +29,6 @@ import {
   type TreeContainer,
 } from '@/shell';
 import { Button, CountBadge, Menu, cn, type MenuItem } from '@/ui';
-import { DEFAULT_MASCOT } from '@/ui/mascots';
 import { channelTitle, dmPeer, isDirect, sortChannels, sortDirect } from './format';
 import { useChannels, useLookup } from './hooks';
 import { ConversationList, ConversationRow } from './sidebar-rows';
@@ -100,7 +99,9 @@ function EmptyFilter({ filter }: { filter: SidebarFilter }) {
   const [, setFilter] = useSidebarFilter();
   return (
     <div className="flex flex-col items-center gap-2 px-3 pt-4 pb-2 text-center">
-      <img src={DEFAULT_MASCOT} alt="" draggable={false} className="h-10 w-auto select-none" />
+      <span aria-hidden className="grid size-10 place-items-center rounded-lg bg-raised text-muted">
+        <MessagesSquare className="size-5" strokeWidth={1.7} />
+      </span>
       <p className="text-sm text-balance text-sidebar-fg">{EMPTY[filter]?.()}</p>
       <button type="button" onClick={() => setFilter('all')} className="rounded-md px-2 py-0.5 text-sm text-sidebar-muted underline underline-offset-2 hover:text-sidebar-ink">
         {t('showAll')}
