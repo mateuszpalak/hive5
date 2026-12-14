@@ -102,7 +102,8 @@ describe('profile card', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(dialog);
     expect(dialog.textContent).toContain('Frontend developer');
-    expect(dialog.textContent).toContain('🌴 Na urlopie');
+    expect(dialog.textContent).toContain('Na urlopie');
+    expect(dialog.textContent).not.toContain('🌴');
     expect(dialog.textContent).toContain('ala@acme.pl');
     expect(dialog.textContent).toContain('Administrator');
     expect(screen.getByRole('button', { name: /Napisz wiadomość/ })).toBeTruthy();
@@ -183,14 +184,15 @@ describe('profile format', () => {
   });
 
   it('builds the status line', () => {
-    expect(statusLine({ statusEmoji: '🌴', statusText: 'Na urlopie' })).toBe('🌴 Na urlopie');
+    expect(statusLine({ statusEmoji: '🌴', statusText: 'Na urlopie' })).toBe('Na urlopie');
+    expect(statusLine({ statusEmoji: '🌴', statusText: '' })).toBeNull();
     expect(statusLine({ statusEmoji: null, statusText: '' })).toBeNull();
   });
 
   it('sends only the changed profile fields', () => {
-    const base = { name: 'Ala', title: '', timezone: '', statusEmoji: '', statusText: '', avatarEmoji: '' };
+    const base = { name: 'Ala', title: '', timezone: '', statusText: '', avatarEmoji: '' };
     expect(profilePatch(base, { ...base })).toEqual({});
-    expect(profilePatch(base, { ...base, name: ' Ala K ', timezone: 'Europe/Warsaw', statusEmoji: '🌴' })).toEqual({ name: 'Ala K', timezone: 'Europe/Warsaw', statusEmoji: '🌴' });
+    expect(profilePatch(base, { ...base, name: ' Ala K ', timezone: 'Europe/Warsaw' })).toEqual({ name: 'Ala K', timezone: 'Europe/Warsaw' });
     expect(profilePatch({ ...base, avatarEmoji: '🦊', timezone: 'UTC' }, base)).toEqual({ avatarEmoji: null, timezone: null });
   });
 });
@@ -200,7 +202,7 @@ describe('F11: statuses with an expiry', () => {
 
   it('hides an expired status and says when it ends', () => {
     const at = (h: number, m = 0, day = 27) => new Date(2025, 10, day, h, m).toISOString();
-    expect(statusLine({ statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiresAt: at(14) }, now)).toBe('📅 Na spotkaniu · do 14:00');
+    expect(statusLine({ statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiresAt: at(14) }, now)).toBe('Na spotkaniu · do 14:00');
     expect(statusLine({ statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiresAt: at(12) }, now)).toBeNull();
     expect(statusUntil(at(23, 59), now)).toBe('do końca dnia');
     expect(statusUntil(at(9, 30, 28), now)).toBe('do jutra, 09:30');
@@ -221,17 +223,21 @@ describe('F11: statuses with an expiry', () => {
   });
 
   it('sends the expiry only when it matters', () => {
-    const base = { name: 'Ala', title: '', timezone: '', statusEmoji: '', statusText: '', avatarEmoji: '', statusExpiry: 'never' as const, statusCustom: '', statusKeepAt: null };
-    expect(profilePatch(base, { ...base, statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiry: '1h' }, now)).toEqual({
-      statusEmoji: '📅',
+    const base = { name: 'Ala', title: '', timezone: '', statusText: '', avatarEmoji: '', statusExpiry: 'never' as const, statusCustom: '', statusKeepAt: null };
+    expect(profilePatch(base, { ...base, statusText: 'Na spotkaniu', statusExpiry: '1h' }, now)).toEqual({
       statusText: 'Na spotkaniu',
+      statusEmoji: null,
       statusExpiresAt: new Date(now.getTime() + 3_600_000).toISOString(),
     });
-    expect(profilePatch(base, { ...base, statusText: 'W biurze' }, now)).toEqual({ statusText: 'W biurze' });
+    expect(profilePatch(base, { ...base, statusText: 'W biurze' }, now)).toEqual({ statusText: 'W biurze', statusEmoji: null });
     const saved = { ...base, statusText: 'Na spotkaniu', statusExpiry: 'keep' as const, statusKeepAt: '2025-11-27T15:00:00.000Z' };
-    expect(profilePatch(saved, { ...saved, statusText: 'Na spotkaniu z klientem' }, now)).toEqual({ statusText: 'Na spotkaniu z klientem', statusExpiresAt: '2025-11-27T15:00:00.000Z' });
+    expect(profilePatch(saved, { ...saved, statusText: 'Na spotkaniu z klientem' }, now)).toEqual({
+      statusText: 'Na spotkaniu z klientem',
+      statusEmoji: null,
+      statusExpiresAt: '2025-11-27T15:00:00.000Z',
+    });
     expect(profilePatch(saved, { ...saved, statusExpiry: 'never' }, now)).toEqual({ statusExpiresAt: null });
-    expect(profilePatch(saved, { ...saved, statusText: '' }, now)).toEqual({ statusText: '' });
+    expect(profilePatch(saved, { ...saved, statusText: '' }, now)).toEqual({ statusText: '', statusEmoji: null });
   });
 
   it('shows an agent status line as a mark and as text', () => {

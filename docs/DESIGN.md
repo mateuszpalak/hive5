@@ -138,7 +138,8 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   a grid of the other sections, Marketplace, Help's pages and Settings, and the limit meters.
 - **Settings** list their groups and panels in the section panel (D113, replacing the two rows of
   tabs of D105, which stay only on phones); the grouping, the scope chip ("Only you", "Whole
-  organization") and the command palette entry per panel stay.
+  organization") and the command palette entry per panel stay. A panel that only an admin can open shows a
+  quiet "admin" after its name (`NavView.note`), and the breadcrumb reads Settings / group / panel.
 - **Help** is an item at the bottom of the rail; its panel lists Support and What's new.
 - Where a section's views are in the panel, the page's own `NavTabs` show only on phones
   (`className="md:hidden"`).
@@ -378,8 +379,15 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   `ListEmpty`), never a dashed box. On a phone the lanes scroll sideways with snap. The task panel
   is flat sections (`ListSection`), its properties one grouped well, its comments chat bubbles (D70).
 
-- **Settings sections** (D69): a Settings panel is flat sections on the content plane, never a
-  `Card`: `<ListSection title description actions>` for the heading (a section switch or a state chip
+- **The Settings panel layout** (D113, PLQ-704): the content column is left-aligned, at most 780 px
+  wide, 48 px from the section panel on wide screens. It starts with the panel's name as the page
+  title (22 px), its hint as one muted line and the scope chip with its sentence (D105). Inside
+  Settings (`BoxedListSections`) every `ListSection` is a box: a `line-strong` stroke, radius 12, the
+  heading row (title, description, actions) on `panel` over a hairline, then its content flush in the
+  box; a `ListGroup`, `SettingsWell` or `ListEmpty` placed directly in it loses its own fill and
+  radius, anything else gets 16 px padding, and the parts are separated by hairlines. Outside
+  Settings `ListSection` keeps the flat look below.
+- **Settings sections** (D69): a Settings panel is built from `<ListSection title description actions>` for the heading (a section switch or a state chip
   goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
   the right; it wraps under the text on a phone) for switches and choices, or `<SettingsWell>` from
   `@/ui` (`ui/List.tsx`) for a form: the faint well (`rounded-xl bg-fill`, the fields padded 16 px)

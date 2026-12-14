@@ -10,14 +10,7 @@ import { openProfileCard } from './store';
 import { profileMessages } from './messages';
 
 const AVATAR_EMOJIS = ['🐝', '🦊', '🐼', '🦉', '🐙', '🐢', '🦄', '🐧', '🌻', '🌵', '🍀', '🍄', '🚀', '🎧', '☕', '🎨', '🧠', '🛠️', '⚡', '🌈'];
-const STATUS_EMOJIS = ['💬', '📅', '🎧', '🏠', '🚆', '🌴', '🤒', '🍽️', '🎯', '🔕', '✈️', '🏖️', '🧑‍💻', '☕', '🌙', '🙏'];
-const STATUS_PRESETS = [
-  { emoji: '📅', id: 'meeting' },
-  { emoji: '🎧', id: 'focus' },
-  { emoji: '🏠', id: 'remote' },
-  { emoji: '🌴', id: 'vacation' },
-  { emoji: '🤒', id: 'sick' },
-] as const;
+const STATUS_PRESETS = ['meeting', 'focus', 'remote', 'vacation', 'sick'] as const;
 
 const ROLE_ICON: Record<OrgRole, LucideIcon> = { owner: Crown, admin: ShieldCheck, member: UserIcon };
 
@@ -25,7 +18,6 @@ interface Draft {
   name: string;
   title: string;
   timezone: string;
-  statusEmoji: string;
   statusText: string;
   statusExpiry?: StatusExpiryChoice;
   statusCustom?: string;
@@ -39,7 +31,6 @@ function draftOf(u: User): Draft {
     name: u.name,
     title: u.title ?? '',
     timezone: u.timezone ?? '',
-    statusEmoji: live?.emoji ?? '',
     statusText: live?.text ?? '',
     statusExpiry: live?.expiresAt ? 'keep' : 'never',
     statusCustom: '',
@@ -53,11 +44,13 @@ export function profilePatch(before: Draft, after: Draft, now: Date = new Date()
   if (after.name.trim() !== before.name.trim()) out.name = after.name.trim();
   if (after.title.trim() !== before.title.trim()) out.title = after.title.trim();
   if (after.timezone !== before.timezone) out.timezone = after.timezone || null;
-  if (after.statusEmoji !== before.statusEmoji) out.statusEmoji = after.statusEmoji || null;
-  if (after.statusText.trim() !== before.statusText.trim()) out.statusText = after.statusText.trim();
+  if (after.statusText.trim() !== before.statusText.trim()) {
+    out.statusText = after.statusText.trim();
+    out.statusEmoji = null;
+  }
   if (after.avatarEmoji !== before.avatarEmoji) out.avatarEmoji = after.avatarEmoji || null;
-  const hasStatus = Boolean(after.statusEmoji || after.statusText.trim());
-  const contentChanged = 'statusEmoji' in out || 'statusText' in out;
+  const hasStatus = Boolean(after.statusText.trim());
+  const contentChanged = 'statusText' in out;
   const choice = after.statusExpiry;
   if (hasStatus && choice) {
     const choiceChanged = choice !== before.statusExpiry || (choice === 'custom' && after.statusCustom !== before.statusCustom);
@@ -102,7 +95,6 @@ export function OwnProfileCard() {
   const [draft, setDraft] = useState<Draft>(saved);
   const [baseline, setBaseline] = useState<Draft>(saved);
   const [avatarPicker, setAvatarPicker] = useState(false);
-  const [statusPicker, setStatusPicker] = useState(false);
   const [error, setError] = useState<{ field: string | null; message: string } | null>(null);
   if (saved !== baseline && JSON.stringify(saved) !== JSON.stringify(baseline)) {
     const untouched = JSON.stringify(draft) === JSON.stringify(baseline);
@@ -117,7 +109,7 @@ export function OwnProfileCard() {
   const now = useMemo(() => new Date(), []);
   const detected = browserTimeZone();
   const patch = profilePatch(baseline, draft);
-  const customInvalid = Boolean(draft.statusEmoji || draft.statusText.trim()) && draft.statusExpiry === 'custom' && statusExpiry('custom', draft.statusCustom ?? '') === undefined;
+  const customInvalid = Boolean(draft.statusText.trim()) && draft.statusExpiry === 'custom' && statusExpiry('custom', draft.statusCustom ?? '') === undefined;
   const dirty = Object.keys(patch).length > 0;
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     setError(null);
@@ -135,7 +127,6 @@ export function OwnProfileCard() {
         setBaseline(next);
         setDraft(next);
         setAvatarPicker(false);
-        setStatusPicker(false);
         toast.success(t('own.saved'));
       },
       onError: (err) => {
@@ -148,7 +139,7 @@ export function OwnProfileCard() {
 
   const previewAvatar = draft.avatarEmoji || (user.avatarCustom ? null : user.avatarUrl);
   const fieldError = (f: string) => (error?.field === f ? error.message : undefined);
-  const hasStatus = Boolean(draft.statusEmoji || draft.statusText.trim());
+  const hasStatus = Boolean(draft.statusText.trim());
 
   return (
     <ListSection
@@ -220,67 +211,30 @@ export function OwnProfileCard() {
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{t('own.status')}</legend>
           <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={draft.statusEmoji ? t('own.statusEmojiChange', { emoji: draft.statusEmoji }) : t('own.statusEmojiPick')}
-              aria-expanded={statusPicker}
-              aria-controls="status-emoji-grid"
-              onClick={() => setStatusPicker((v) => !v)}
-              className="text-lg"
-            >
-              {draft.statusEmoji || <SmilePlus className="size-4 text-muted" />}
-            </Button>
             <Input
               value={draft.statusText}
               maxLength={100}
               aria-label={t('own.statusText')}
-              aria-invalid={Boolean(fieldError('statusText') || fieldError('statusEmoji')) || undefined}
+              aria-invalid={Boolean(fieldError('statusText')) || undefined}
               placeholder={t('own.statusPlaceholder')}
               onChange={(e) => set('statusText', e.target.value)}
               className="flex-1"
             />
-            {(draft.statusEmoji || draft.statusText) && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('own.clearStatus')}
-                title={t('own.clearStatus')}
-                onClick={() => {
-                  set('statusEmoji', '');
-                  set('statusText', '');
-                }}
-              >
+            {draft.statusText && (
+              <Button variant="ghost" size="icon" aria-label={t('own.clearStatus')} title={t('own.clearStatus')} onClick={() => set('statusText', '')}>
                 <X className="size-4" />
               </Button>
             )}
           </div>
-          {statusPicker && (
-            <div id="status-emoji-grid" className="rounded-lg border border-border-faint bg-surface p-2">
-              <EmojiGrid
-                label={t('own.statusEmojiGrid')}
-                options={STATUS_EMOJIS}
-                value={draft.statusEmoji}
-                onPick={(e) => {
-                  set('statusEmoji', e);
-                  setStatusPicker(false);
-                }}
-              />
-            </div>
-          )}
           <div className="flex flex-wrap gap-1.5" aria-label={t('own.presets')} role="group">
-            {STATUS_PRESETS.map((s) => (
+            {STATUS_PRESETS.map((id) => (
               <button
-                key={s.id}
+                key={id}
                 type="button"
-                onClick={() => {
-                  set('statusEmoji', s.emoji);
-                  set('statusText', t(`preset.${s.id}`));
-                }}
+                onClick={() => set('statusText', t(`preset.${id}`))}
                 className="inline-flex h-control-sm items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg"
               >
-                <span aria-hidden>{s.emoji}</span>
-                {t(`preset.${s.id}`)}
+                {t(`preset.${id}`)}
               </button>
             ))}
           </div>
@@ -328,9 +282,7 @@ export function OwnProfileCard() {
               )}
             </div>
           )}
-          {(fieldError('statusText') || fieldError('statusEmoji') || fieldError('statusExpiresAt')) && (
-            <p className="text-xs text-danger">{fieldError('statusText') ?? fieldError('statusEmoji') ?? fieldError('statusExpiresAt')}</p>
-          )}
+          {(fieldError('statusText') || fieldError('statusExpiresAt')) && <p className="text-xs text-danger">{fieldError('statusText') ?? fieldError('statusExpiresAt')}</p>}
         </fieldset>
 
         <Field label={t('timezone')} help={t('own.timezoneHelp')} error={fieldError('timezone')}>

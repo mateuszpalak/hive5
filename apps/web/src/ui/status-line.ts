@@ -9,7 +9,8 @@ export interface ShownStatus {
 }
 
 export function personStatus(user: StatusParts | null | undefined, now: Date = new Date()): ShownStatus | null {
-  return activeStatus(user, now);
+  const status = activeStatus(user, now);
+  return status?.text.trim() ? { ...status, emoji: null } : null;
 }
 
 export function agentStatus(agent: { statusLine?: AgentStatusLine | null } | null | undefined, now: Date = new Date()): ShownStatus | null {

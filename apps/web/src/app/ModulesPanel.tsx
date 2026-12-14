@@ -6,7 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { useWsEvent } from '@/lib/hooks';
 import { orgModules } from '@/lib/org-modules';
 import { useServerCapability } from '@/lib/server-contract';
-import { Badge, ListEmpty, ListGroup, ListSection, SettingRow, Spinner, Switch, toast } from '@/ui';
+import { ListEmpty, ListGroup, ListSection, SettingRow, Spinner, Switch, toast } from '@/ui';
 import { useSession } from './session';
 import { moduleDescription, moduleName, modulesMessages } from './modules.messages';
 
@@ -87,7 +87,7 @@ export function ModulesPanel() {
   const neededBy = (id: string) => modules.filter((m) => m.enabled && m.requires.includes(id)).map((m) => m.id);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <ListSection title={t('optional')} description={t('description')}>
         <ListGroup aria-label={t('optional')}>
           {optional.map((m) => (
@@ -95,13 +95,19 @@ export function ModulesPanel() {
           ))}
         </ListGroup>
       </ListSection>
-      <ListSection title={t('core')} description={t('coreDescription')}>
-        <ListGroup aria-label={t('core')}>
+      <section aria-labelledby="modules-always-on" className="space-y-2">
+        <h2 id="modules-always-on" className="text-xs font-medium text-subtle">
+          {t('core')}
+        </h2>
+        <ul role="list" className="flex flex-wrap gap-1.5">
           {core.map((m) => (
-            <ModuleRow key={m.id} module={m} neededBy={[]} busy={false} />
+            <li key={m.id} title={moduleDescription(m.id) || undefined} className="flex h-control-sm items-center rounded-sm border border-line px-2 text-small text-muted">
+              {moduleName(m.id)}
+            </li>
           ))}
-        </ListGroup>
-      </ListSection>
+        </ul>
+        <p className="text-xs text-subtle">{t('coreDescription')}</p>
+      </section>
     </div>
   );
 }
@@ -110,28 +116,27 @@ function byName(a: ModuleState, b: ModuleState): number {
   return moduleName(a.id).localeCompare(moduleName(b.id));
 }
 
-function ModuleRow({ module: m, neededBy, busy, onToggle }: { module: ModuleState; neededBy: string[]; busy: boolean; onToggle?: (enabled: boolean) => void }) {
+function ModuleRow({ module: m, neededBy, busy, onToggle }: { module: ModuleState; neededBy: string[]; busy: boolean; onToggle: (enabled: boolean) => void }) {
   const { t } = modulesMessages;
   const name = moduleName(m.id);
   const description = moduleDescription(m.id);
+  const deps = [m.requires.length > 0 && t('needs', { list: names(m.requires) }), neededBy.length > 0 && t('neededBy', { list: names(neededBy) })].filter(Boolean);
   return (
     <SettingRow
-      title={
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {name}
-          {!m.optional ? <Badge>{t('alwaysOn')}</Badge> : !m.enabled && <Badge>{t('off')}</Badge>}
-        </span>
-      }
+      title={name}
       description={
-        description || m.requires.length || neededBy.length ? (
+        description || deps.length ? (
           <>
             {description && <span className="block">{description}</span>}
-            {m.requires.length > 0 && <span className="mt-0.5 block text-subtle">{t('needs', { list: names(m.requires) })}</span>}
-            {neededBy.length > 0 && <span className="mt-0.5 block text-subtle">{t('neededBy', { list: names(neededBy) })}</span>}
+            {deps.map((d) => (
+              <span key={String(d)} className="mt-0.5 block font-mono text-xs text-subtle">
+                {d}
+              </span>
+            ))}
           </>
         ) : undefined
       }
-      control={onToggle ? <Switch checked={m.enabled} disabled={busy} label={t('toggle', { name, action: m.enabled ? t('turnOff') : t('turnOn') })} onChange={onToggle} /> : undefined}
+      control={<Switch checked={m.enabled} disabled={busy} label={t('toggle', { name, action: m.enabled ? t('turnOff') : t('turnOn') })} onChange={onToggle} />}
     />
   );
 }

@@ -1,4 +1,4 @@
-import type { FormHTMLAttributes, HTMLAttributes, MouseEvent, ReactNode } from 'react';
+import { createContext, useContext, type FormHTMLAttributes, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { cn } from './cn';
 
@@ -29,7 +29,38 @@ export function ListGroup({
   );
 }
 
+const BoxedSections = createContext(false);
+
+export function BoxedListSections({ children }: { children: ReactNode }) {
+  return <BoxedSections.Provider value>{children}</BoxedSections.Provider>;
+}
+
+const BOXED_BODY = cn(
+  'divide-y divide-line',
+  '[&>[data-list-group]]:rounded-none [&>[data-list-group]]:bg-transparent',
+  '[&>[data-settings-well]]:rounded-none [&>[data-settings-well]]:bg-transparent',
+  '[&>[data-list-empty]]:rounded-none [&>[data-list-empty]]:bg-transparent',
+  '[&>:not([data-list-group]):not([data-settings-well]):not([data-list-empty])]:p-4',
+);
+
 export function ListSection({ title, description, actions, children, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  const boxed = useContext(BoxedSections);
+  if (boxed) {
+    return (
+      <section data-list-section="boxed" className={cn('overflow-hidden rounded-xl border border-line-strong', className)}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-3">
+          <div className="min-w-0 flex-1 basis-96">
+            <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>
+            {description && <p className="mt-0.5 text-xs text-pretty text-muted">{description}</p>}
+          </div>
+          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        <div data-list-section-body className={BOXED_BODY}>
+          {children}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={cn('space-y-3', className)}>
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
