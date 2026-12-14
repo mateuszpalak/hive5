@@ -1,23 +1,20 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, KeyRound, Laptop, Plus, Star, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, Plus } from 'lucide-react';
 import type { Device } from '@hive/contracts';
-import { formatDateParts, ModuleSlot, platform, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, Select, Spinner, StatusDot, toast } from '@/ui';
-import { detectOs, useDevices, usePreferredDevice, useRegisterDevice, useRevokeDevice, useSetMyDevice, useSetPreferredDevice } from './api';
+import { platform, useSession } from '@/shell';
+import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Select, Spinner, toast } from '@/ui';
+import { detectOs, useDevices, useRegisterDevice, useRevokeDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
 import { ApprovePairingDialog } from './ApprovePairing';
-import { DeviceSandboxSummary } from './SandboxSettings';
+import { DeviceColumns, DeviceRow } from './DeviceRow';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
-import { DeviceLoginRow, useDeviceProviderLogins } from './ProviderLogin';
+import { useDeviceProviderLogins } from './ProviderLogin';
 import { ThisDeviceCard } from './ThisDevice';
-import { DeviceMaxRuns } from './MaxRuns';
 import { HostClaimCard } from './HostRunner';
 import { runnersMessages } from './messages';
 
 const { t, rich } = runnersMessages;
-
-const ago = (iso: string | null) => (iso ? formatDateParts(iso, { dateStyle: 'short', timeStyle: 'short' }) : t('never'));
 
 export function DevicesPanel() {
   const { user } = useSession();
@@ -28,9 +25,6 @@ export function DevicesPanel() {
   const [codeFromLink, setCodeFromLink] = useState(() => pairCodeFromUrl(window.location.search) !== null);
   const [enteringCode, setEnteringCode] = useState(false);
   const [addVpsFromLink] = useState(() => new URLSearchParams(window.location.search).has('addVps'));
-  const setMyDevice = useSetMyDevice();
-  const preferred = usePreferredDevice();
-  const setPreferred = useSetPreferredDevice();
   const revoke = useRevokeDevice();
   const remoteLogin = (devices.data ?? []).some((d) => d.ownerId === user.id && d.online && d.providerLogin !== undefined);
   const providerLogins = useDeviceProviderLogins(remoteLogin);
@@ -49,90 +43,39 @@ export function DevicesPanel() {
     <div className="space-y-8">
       <ThisDeviceCard devices={devices.data ?? []} />
       <HostClaimCard />
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h3 className="min-w-0 flex-1 text-sm font-semibold">{t('devices.title')}</h3>
-          <p className="order-last basis-full text-sm text-muted">{t('devices.description')}</p>
-          <div className="flex flex-wrap gap-2">
+      <ListSection
+        title={t('devices.yours')}
+        description={t('devices.description')}
+        actions={
+          <>
             <AddVpsButton initialOpen={addVpsFromLink} />
-            <Button size="sm" variant="outline" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
+            <Button size="sm" variant="secondary" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
               {t('devices.pairCode')}
             </Button>
             <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRegistering(true)}>
               {t('devices.manualToken')}
             </Button>
-          </div>
-        </div>
+          </>
+        }
+      >
         {devices.isLoading ? (
-          <div className="flex justify-center rounded-xl bg-fill p-6">
+          <div className="flex justify-center p-6">
             <Spinner />
           </div>
         ) : (devices.data ?? []).length === 0 ? (
           <ListEmpty>{rich('devices.empty', { command: <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> })}</ListEmpty>
         ) : (
-          <ul role="list" aria-label={t('devices.title')} className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
-            {(devices.data ?? []).map((d) => {
-              const mine = d.ownerId === user.id;
-              const here = localDevice.data?.deviceId === d.id;
-              const isPreferred = mine && preferred.data === d.id;
-              return (
-                <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-                  <span className="relative grid size-8 shrink-0 place-items-center">
-                    <Laptop className="size-4 text-muted" />
-                    <StatusDot status={d.online ? 'online' : 'offline'} className="absolute -right-1 -bottom-1" />
-                  </span>
-                  <div className="min-w-48 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                      {d.name}
-                      <Badge tone={d.online ? 'success' : 'neutral'}>{d.online ? 'Online' : 'Offline'}</Badge>
-                      {here && <Badge tone="accent">{t('devices.thisDevice')}</Badge>}
-                      {isPreferred && (
-                        <Badge tone="accent">
-                          <Star aria-hidden />
-                          {t('devices.preferred')}
-                        </Badge>
-                      )}
-                      {!mine && <Badge>{d.ownerName ? t('devices.ownedBy', { name: d.ownerName }) : t('devices.otherPerson')}</Badge>}
-                      {mine && d.myDevice === false && <Badge tone="warning">{t('devices.notMyDevice')}</Badge>}
-                    </p>
-                    <p className="truncate text-xs text-muted">
-                      {[d.os || null, d.runnerVersion ? t('devices.runner', { version: d.runnerVersion }) : null, t('devices.lastOnline', { when: ago(d.lastSeenAt) })].filter(Boolean).join(' · ')}
-                    </p>
-                    <DeviceSandboxSummary device={d} mine={mine} />
-                    {!here && <DeviceMaxRuns device={d} mine={mine} />}
-                    {mine && !here && <DeviceLoginRow device={d} login={providerLogins.data?.find((l) => l.deviceId === d.id)} />}
-                    {mine && <ModuleSlot name="devices.device.tools" props={{ device: d, here }} />}
-                  </div>
-                  {mine && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      loading={setMyDevice.isPending && setMyDevice.variables?.id === d.id}
-                      onClick={() => setMyDevice.mutate({ id: d.id, myDevice: d.myDevice === false }, { onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }) })}
-                    >
-                      {d.myDevice === false ? t('devices.useAsMine') : t('devices.dontUseAsMine')}
-                    </Button>
-                  )}
-                  {mine && d.myDevice !== false && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      loading={setPreferred.isPending && setPreferred.variables === (isPreferred ? null : d.id)}
-                      onClick={() => setPreferred.mutate(isPreferred ? null : d.id, { onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }) })}
-                    >
-                      {isPreferred ? t('devices.unsetPreferred') : t('devices.setPreferred')}
-                    </Button>
-                  )}
-                  <Button size="icon-sm" variant="ghost" aria-label={t('devices.remove')} onClick={() => setRevoking(d)}>
-                    <Trash2 className="size-4" />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+          <div data-list-group>
+            <DeviceColumns />
+            <ul role="list" aria-label={t('devices.title')} className="divide-y divide-line sm:border-t sm:border-line">
+              {(devices.data ?? []).map((d) => (
+                <DeviceRow key={d.id} device={d} here={localDevice.data?.deviceId === d.id} login={providerLogins.data?.find((l) => l.deviceId === d.id)} onRemove={() => setRevoking(d)} />
+              ))}
+            </ul>
+          </div>
         )}
         <p className="text-xs text-muted">{t('devices.privateRetention')}</p>
-      </section>
+      </ListSection>
       {registering && <RegisterDialog onClose={() => setRegistering(false)} />}
       {enteringCode && (
         <EnterCodeDialog

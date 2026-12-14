@@ -239,7 +239,7 @@ describe('language picker (PLQ-478)', () => {
     expect(en.querySelector('[aria-checked="true"]')?.textContent).toBe('English');
     expect(within(en).getByRole('radio', { name: 'System' })).toBeTruthy();
     expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeTruthy();
-    expect(screen.getByText('Settings')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Appearance' })).toBeTruthy();
   });
 });
 
@@ -260,6 +260,15 @@ describe('settings groups and scope (PLQ-682)', () => {
     nav.search = { tab: 'integrations' };
     renderPage();
     expect(screen.getByText('Cała organizacja')).toBeTruthy();
+  });
+
+  it('titles the page with the panel, its hint and scope, and boxes its sections (D113)', () => {
+    nav.search = { tab: 'tokens' };
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1, name: 'Tokeny API' })).toBeTruthy();
+    expect(screen.getByText('Dostęp dla Claude Code i własnych skryptów')).toBeTruthy();
+    const section = screen.getByRole('heading', { level: 2, name: 'Tokeny API' }).closest('section');
+    expect(section?.getAttribute('data-list-section')).toBe('boxed');
   });
 
   it('opens the merged autonomy tab from the old chain brake link', () => {

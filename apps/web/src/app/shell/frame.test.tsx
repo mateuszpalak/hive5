@@ -33,7 +33,7 @@ vi.mock('../session', () => ({
 vi.mock('../modules', () => ({
   navItems: [],
   sectionRoutes: [],
-  settingsPanels: [],
+  settingsPanels: [{ id: 'gate-rules', label: 'Gate rules', hint: 'Who approves gates', group: 'safety', scope: 'org', order: 1, minRole: 'admin', component: () => null }],
   sidebarSections: [
     { id: 'chat.channels', nav: '/chat', order: 10, component: () => <a href="/chat/c1">general</a> },
     { id: 'chat.agents.home', nav: '/dashboard', order: 10, component: () => <a href="/chat/d1">Code Reviewer</a> },
@@ -168,5 +168,13 @@ describe('section panel (D113)', () => {
     expect(screen.getByText('Your account')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Appearance' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Overview and profile' }).getAttribute('href')).toBe('/settings');
+  });
+
+  it('marks the Settings panels only an admin can open', () => {
+    h.pathname = '/settings';
+    h.search = { tab: 'gate-rules' };
+    wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
+    expect(screen.getByRole('link', { name: 'Gate rules admin' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Appearance' }).textContent).toBe('Appearance');
   });
 });
