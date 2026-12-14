@@ -141,7 +141,7 @@ export function UsageWidget() {
             ))}
           </div>
           <p className="text-xs text-muted">
-            {d.scope === 'org' ? t('usage.org') : t('usage.mine')}
+            <span>{d.scope === 'org' ? t('usage.org') : t('usage.mine')}</span>
             {' · '}
             <span
               className="font-mono"
