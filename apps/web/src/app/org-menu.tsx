@@ -1,4 +1,4 @@
-import { Building2, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { OrgWithRole } from '@hive/contracts';
 import type { MenuItem } from '@/ui';
 import { shellMessages } from './messages';
@@ -24,7 +24,7 @@ export function orgMenuItems(orgs: readonly OrgWithRole[], current: OrgWithRole,
     { type: 'label', label: t('sidebar.orgs') },
     ...orgs.map<MenuItem>((o) => ({
       label: <span className="block max-w-56 truncate">{o.name}</span>,
-      icon: o.id === current.id ? <Check /> : <Building2 />,
+      ...(o.id === current.id ? { hint: <Check aria-hidden /> } : {}),
       onSelect: () => {
         if (o.id !== current.id) setOrg(o.id);
       },

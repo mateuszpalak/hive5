@@ -2,39 +2,40 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { ChevronRight } from 'lucide-react';
 import { lastSeenReleaseOf } from '@hive/contracts';
-import { Badge, Button, Dialog, Disclosure, PlushArt, cn } from '@/ui';
+import { BEE_HUES, BeeMark, Button, Dialog, Disclosure, cn } from '@/ui';
 import { useSession } from '../session';
 import { whatsNewMessages } from './messages';
-import { WHATS_NEW_MASCOT, releaseMeta } from './release-meta';
+import { releaseMeta } from './release-meta';
 import type { Release, ReleaseHighlight } from './releases';
 import { RELEASES } from './releases';
 import { releaseMessages } from './releases.messages';
 import { whatsNewFor } from './show';
 import { APP_VERSION } from './version';
 
+const STRETCH = 'outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring';
+
+function HighlightTitle({ highlight, onNavigate }: { highlight: ReleaseHighlight; onNavigate?: () => void }) {
+  const title = releaseMessages.tKey(highlight.title);
+  if (!highlight.link) return <p className="text-sm font-semibold text-ink">{title}</p>;
+  return (
+    <Link to={highlight.link} onClick={onNavigate} className={cn('flex items-center gap-1 text-sm font-semibold text-ink', STRETCH)}>
+      {title}
+      <ChevronRight className="size-3.5 text-subtle transition-transform duration-(--motion-exit) group-hover/hl:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+    </Link>
+  );
+}
+
 function HighlightRow({ highlight, onNavigate }: { highlight: ReleaseHighlight; onNavigate?: () => void }) {
   const Icon = highlight.icon;
-  const title = releaseMessages.tKey(highlight.title);
   return (
-    <li className="group/hl relative flex gap-3 rounded-lg px-2 py-2 transition-colors duration-(--motion-exit) has-[a]:hover:bg-hover motion-reduce:transition-none">
-      <span className="card-quiet-icon [&>svg]:size-4" aria-hidden>
+    <li className="group/hl relative flex gap-3 rounded-md px-2 py-2 transition-colors duration-(--motion-exit) has-[a]:hover:bg-selected motion-reduce:transition-none">
+      <span className="grid size-6 shrink-0 place-items-center rounded-sm bg-raised text-muted [&>svg]:size-3.5" aria-hidden>
         <Icon />
       </span>
-      <div className="min-w-0 flex-1 pt-px">
-        {highlight.link ? (
-          <Link
-            to={highlight.link}
-            onClick={onNavigate}
-            className='flex items-center gap-1 text-sm font-medium text-fg outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring'
-          >
-            {title}
-            <ChevronRight className="size-3.5 text-subtle transition-transform duration-(--motion-exit) group-hover/hl:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
-          </Link>
-        ) : (
-          <p className="text-sm font-medium text-fg">{title}</p>
-        )}
-        <p className="mt-0.5 text-sm text-pretty text-muted">{releaseMessages.tKey(highlight.body)}</p>
-        {highlight.image && <img src={highlight.image} alt="" loading="lazy" className="mt-2 w-full rounded-lg border border-border-faint" />}
+      <div className="min-w-0 flex-1">
+        <HighlightTitle highlight={highlight} {...(onNavigate ? { onNavigate } : {})} />
+        <p className="mt-0.5 text-xs leading-normal text-pretty text-muted">{releaseMessages.tKey(highlight.body)}</p>
+        {highlight.image && <img src={highlight.image} alt="" loading="lazy" className="mt-2 w-full rounded-md border border-line" />}
       </div>
     </li>
   );
@@ -50,27 +51,45 @@ export function ReleaseHighlights({ release, onNavigate, className }: { release:
   );
 }
 
+export function ReleaseHighlightCards({ release }: { release: Release }) {
+  return (
+    <ul role="list" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {release.highlights.map((h) => {
+        const Icon = h.icon;
+        return (
+          <li
+            key={h.id}
+            className="group/hl relative flex flex-col gap-1.5 rounded-lg border border-line bg-panel p-3.5 transition-colors duration-(--motion-exit) has-[a]:hover:border-line-strong has-[a]:hover:bg-selected motion-reduce:transition-none"
+          >
+            <Icon className="size-4 text-muted" aria-hidden />
+            <HighlightTitle highlight={h} />
+            <p className="text-xs leading-normal text-pretty text-muted">{releaseMessages.tKey(h.body)}</p>
+            {h.image && <img src={h.image} alt="" loading="lazy" className="mt-1 w-full rounded-md border border-line" />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function ReleaseMark() {
+  return (
+    <span aria-hidden className="grid size-18 shrink-0 place-items-center rounded-[18px] bg-honey-tint">
+      <BeeMark hue={BEE_HUES[0]} className="size-13" />
+    </span>
+  );
+}
+
 export function ReleaseDetails({ release }: { release: Release }) {
   if (!release.details?.length) return null;
   return (
     <ul role="list" className="space-y-1.5 pl-6 text-sm text-muted">
       {release.details.map((key) => (
-        <li key={key} className="relative text-pretty before:absolute before:top-[0.55em] before:-left-3.5 before:size-1 before:rounded-full before:bg-border-strong before:content-['']">
+        <li key={key} className="relative text-pretty before:absolute before:top-[0.55em] before:-left-3.5 before:size-1 before:rounded-full before:bg-line-strong before:content-['']">
           {releaseMessages.tKey(key)}
         </li>
       ))}
     </ul>
-  );
-}
-
-function WhatsNewHero({ release }: { release: Release }) {
-  return (
-    <div className="flex flex-col items-center gap-3 bg-fill px-5 pt-6 pb-4">
-      <PlushArt src={WHATS_NEW_MASCOT} size="md" className="[&_img]:h-24 sm:[&_img]:h-28" />
-      <Badge tone="neutral" className="tabular-nums">
-        {releaseMeta(release)}
-      </Badge>
-    </div>
   );
 }
 
@@ -83,15 +102,14 @@ export function WhatsNewDialog({ releases, open, onClose }: { releases: Release[
       open={open}
       onClose={onClose}
       size="md"
-      media={<WhatsNewHero release={newest} />}
-      title={<span className="font-display text-xl font-bold">{releaseMessages.tKey(newest.title)}</span>}
-      description={releaseMessages.tKey(newest.summary)}
+      title={releaseMessages.tKey(newest.title)}
+      description={<span className="font-mono text-xs">{releaseMeta(newest)}</span>}
       footer={
         <>
           <Link
             to="/whats-new"
             onClick={onClose}
-            className="mr-auto inline-flex h-control-md items-center rounded-lg px-2 text-sm font-medium text-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring"
+            className="mr-auto inline-flex h-control-md items-center rounded-sm px-2 text-xs font-medium text-muted outline-none hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t('allUpdates')}
           </Link>
@@ -101,14 +119,15 @@ export function WhatsNewDialog({ releases, open, onClose }: { releases: Release[
         </>
       }
     >
+      <p className="mb-3 text-sm text-pretty text-muted">{releaseMessages.tKey(newest.summary)}</p>
       <ReleaseHighlights release={newest} onNavigate={onClose} />
       {(newest.details?.length ?? 0) > 0 && (
-        <Disclosure title={t('seeAll')} className="mt-3 border-t border-border-faint pt-2">
+        <Disclosure title={t('seeAll')} className="mt-3 border-t border-line pt-2">
           <ReleaseDetails release={newest} />
         </Disclosure>
       )}
       {older.length > 0 && (
-        <Disclosure title={t('earlier', { count: older.length })} className="mt-1 border-t border-border-faint pt-2">
+        <Disclosure title={t('earlier', { count: older.length })} className="mt-1 border-t border-line pt-2">
           <div className="space-y-5">
             {older.map((r) => (
               <section key={r.version} className="space-y-2">

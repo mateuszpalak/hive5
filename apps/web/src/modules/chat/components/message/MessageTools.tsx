@@ -32,7 +32,7 @@ export function MessageTools({ toolsRef, toolsAt, picker, setPicker, highlighted
       data-placement={toolsAt.placement}
       style={{ '--chat-tools-offset': `${toolsAt.offset}px` } as CSSProperties}
       className={cn(
-        'absolute -top-[1.375rem] -right-2 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-surface p-0.5 shadow-lifted transition-opacity duration-150',
+        'absolute -top-[1.375rem] -right-2 z-10 flex items-center gap-0.5 rounded-lg border border-line-strong bg-island p-0.5 shadow-float transition-opacity duration-150',
         'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden',
         (picker || highlighted || rating.improve) && 'opacity-100',
       )}

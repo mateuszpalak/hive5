@@ -1,17 +1,21 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ListChecks, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, ListChecks, LogOut } from 'lucide-react';
 import { logout } from '@/lib/auth';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import type { ThemePreference } from '@hive/contracts';
 import { useTheme } from '@/lib/theme';
 import { ws } from '@/lib/ws';
-import { Avatar, Menu } from '@/ui';
+import { Avatar, Menu, type MenuItem } from '@/ui';
 import { useSession } from './session';
 import { NavTip } from './NavTip';
 import { shellMessages } from './messages';
 import { orgMenuItems } from './org-menu';
+
+const THEMES: readonly ThemePreference[] = ['light', 'dark', 'system'];
+
+const THEME_LABEL = { light: 'account.themeLight', dark: 'account.themeDark', system: 'account.themeSystem' } as const;
 
 export function UserMenu() {
   const { user, org, orgs, setOrg, settings, updateSettings } = useSession();
@@ -26,15 +30,16 @@ export function UserMenu() {
   const { t } = shellMessages;
   return (
     <Menu
+      className="w-70 max-w-[calc(100vw-1rem)]"
       items={[
         {
           label: (
-            <span className="block min-w-0">
-              <span className="block max-w-56 truncate font-medium">{user.name}</span>
-              <span className="block max-w-56 truncate text-xs text-muted">{user.email}</span>
+            <span className="block min-w-0 py-1 leading-tight">
+              <span className="block truncate font-semibold">{user.name}</span>
+              <span className="block truncate text-xs text-muted">{user.email}</span>
             </span>
           ),
-          icon: <Avatar name={user.name} src={user.avatarUrl} size="sm" />,
+          icon: <Avatar name={user.name} src={user.avatarUrl} size="md" />,
           hint: t('nav.myProfile'),
           onSelect: () => void navigate({ to: '/people/$userId', params: { userId: user.id } } as never),
         },
@@ -50,9 +55,7 @@ export function UserMenu() {
           },
         },
         { type: 'separator' },
-        { label: t('account.themeLight'), icon: theme === 'light' ? <Check /> : <Sun />, onSelect: () => chooseTheme('light') },
-        { label: t('account.themeDark'), icon: theme === 'dark' ? <Check /> : <Moon />, onSelect: () => chooseTheme('dark') },
-        { label: t('account.themeSystem'), icon: theme === 'system' ? <Check /> : <Monitor />, onSelect: () => chooseTheme('system') },
+        ...THEMES.map<MenuItem>((id) => ({ label: t(THEME_LABEL[id]), ...(theme === id ? { hint: <Check aria-hidden /> } : {}), onSelect: () => chooseTheme(id) })),
         { type: 'separator' },
         {
           label: t('account.logout'),
