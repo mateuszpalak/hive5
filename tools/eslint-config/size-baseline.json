@@ -213,11 +213,6 @@
   "apps/web/src/modules/marketplace/messages.ts": {
     "lines": 635
   },
-  "apps/web/src/modules/marketplace/OrgItemEditor.tsx": {
-    "functions": {
-      "Editor": 277
-    }
-  },
   "apps/web/src/modules/runners/AddVpsDialog.tsx": {
     "functions": {
       "AddVpsDialog": 218

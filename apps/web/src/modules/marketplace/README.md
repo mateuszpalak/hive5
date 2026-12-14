@@ -40,3 +40,5 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 - `templates/ChannelPins.tsx`: pinned workflows and automations in the channel header (live through
   `marketplace.channel.pins.changed`).
 - `index.ts` exports the components for the chat module.
+- Item icons (D113 point 6): an org item stores a stroke-icon key from `item-icons.ts` (picked in
+  `IconPicker.tsx`); a stored emoji is ignored and the kind's icon is drawn instead, with no data migration.

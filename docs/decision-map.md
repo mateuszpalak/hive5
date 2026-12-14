@@ -912,6 +912,7 @@ a decision, add or move the path here.
 - `apps/web/src/app/` (PLQ-706, states): `ConnectionBanner.tsx`, `ServerContractBanner.tsx`, `ModuleOffPage.tsx`, `DeviceWait.tsx`, `notice-island/NoticeIslandBody.tsx`, `connection-banner.test.tsx`
 - `apps/web/src/modules/agents/` (PLQ-706, agent can't run): `limit-pause-card.tsx`, `chain-brake-card.tsx`, `AgentsPage.tsx`
 - `apps/web/src/modules/agents/` (PLQ-699, agent and run pages): `AgentPage.tsx`, `RunPage.tsx`, `ActivityView.tsx`, `agent/AgentHeader.tsx`, `agent/WorkHistory.tsx`, `run/RunHeader.tsx`, `run/RunHeaderParts.tsx`, `run/FactChip.tsx`, `review/ResultDiffView.tsx`, `ProseDiff.tsx`
+- `apps/web/src/modules/marketplace/` (point 6, PLQ-712, item icon picker, no emoji): `item-icons.ts`, `IconPicker.tsx`, `components.tsx` (`ItemIcon`), `EditorParts.tsx`, `item-icons.test.tsx`
 
 ## D114: Empty states use the v2 icon pattern; plush bees only on sign-in, first run, onboarding, the desktop pet and the splash
 

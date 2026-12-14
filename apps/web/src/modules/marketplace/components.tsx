@@ -1,19 +1,20 @@
-import { ArrowUpCircle, CheckCircle2, Clock, Users } from 'lucide-react';
+import { Clock, Users } from 'lucide-react';
 import { Avatar, Badge, cn } from '@/ui';
 import { BrandTile, findItemBrand } from './brands';
 import { isEmojiIcon, KIND_META } from './lib';
+import { isItemIconKey, itemIconGlyph } from './item-icons';
 import type { CatalogItemView, CatalogKind } from './types';
 import { marketplaceMessages } from './messages';
 
 const { t } = marketplaceMessages;
 
 export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: CatalogKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
-  const Icon = KIND_META[kind].icon;
-  const src = isEmojiIcon(icon) ? null : icon;
+  const Icon = itemIconGlyph(icon) ?? KIND_META[kind].icon;
+  const src = isEmojiIcon(icon) || isItemIconKey(icon) ? null : icon;
   if (kind === 'agent') return <Avatar kind="agent" name="" src={src} slug={slug ?? null} size={({ sm: 'md', md: 'lg', lg: 'xl' } as const)[size]} {...(className ? { className } : {})} />;
-  const brand = findItemBrand(kind, slug, src);
+  const brand = isItemIconKey(icon) ? null : findItemBrand(kind, slug, src);
   if (brand) return <BrandTile brand={brand} size={size} {...(className ? { className } : {})} />;
-  const box = { sm: 'size-8 rounded-md [&>svg]:size-4', md: 'size-10 rounded-lg [&>svg]:size-5', lg: 'size-14 rounded-xl [&>svg]:size-7' }[size];
+  const box = { sm: 'size-8 rounded-md [&>svg]:size-4', md: 'size-10 rounded-lg [&>svg]:size-5', lg: 'size-14 rounded-2xl border border-line-strong bg-panel text-ink [&>svg]:size-6' }[size];
   return (
     <span aria-hidden className={cn('grid shrink-0 place-items-center bg-raised text-muted', box, className)}>
       <Icon strokeWidth={1.7} />
@@ -35,17 +36,11 @@ export function ItemBadges({ item }: { item: Pick<CatalogItemView, 'installed' |
   return (
     <>
       {item.updateAvailable && (
-        <Badge tone="warning">
-          <ArrowUpCircle className="size-3" />
+        <Badge tone="working">
           {t('update')} {item.latestVersion}
         </Badge>
       )}
-      {item.installed && !item.updateAvailable && (
-        <Badge tone="success">
-          <CheckCircle2 className="size-3" />
-          {t('installed2')}
-        </Badge>
-      )}
+      {item.installed && <Badge tone="success">{t('installed2')}</Badge>}
       {item.installed && !item.installed.enabled && <Badge>{t('off')}</Badge>}
       {item.source === 'org' && (
         <Badge>
