@@ -199,11 +199,6 @@
   "apps/web/src/modules/dashboard/messages.ts": {
     "lines": 701
   },
-  "apps/web/src/modules/knowledge/DocEditorPage.tsx": {
-    "functions": {
-      "Editor": 220
-    }
-  },
   "apps/web/src/modules/knowledge/messages.ts": {
     "lines": 756
   },
