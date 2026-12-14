@@ -16,6 +16,7 @@ export type FlowNodeData = {
   subtitle?: string;
   issues?: { level: 'error' | 'warning'; message: string }[];
   gateChanged?: boolean;
+  waitingForYou?: boolean;
 };
 
 export type HiveFlowNode = Node<FlowNodeData, 'hive'>;

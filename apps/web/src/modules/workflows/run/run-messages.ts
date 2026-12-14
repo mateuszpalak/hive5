@@ -1,0 +1,37 @@
+import { defineMessages } from '@/shell';
+
+export const runMessages = defineMessages(
+  'workflows.runV2',
+  {
+    runNumber: 'Run #{id}',
+    graph: 'Workflow graph',
+    facts: 'About this run',
+    startedBy: 'Started by',
+    started: 'Started',
+    elapsed: 'Elapsed',
+    task: 'Task',
+    gateLabel: 'Approval gate',
+    gateExplainer: 'Only people can pass this gate. Agent opinions are advice.',
+    holdToApprove: 'Hold to approve',
+    waitingForYou: 'waiting for you',
+    artifacts: 'Artifacts',
+    votes: 'Votes',
+    stepLabel: 'Step settings · {kind}',
+  },
+  {
+    runNumber: 'Przebieg #{id}',
+    graph: 'Graf workflow',
+    facts: 'O tym przebiegu',
+    startedBy: 'Uruchomione przez',
+    started: 'Start',
+    elapsed: 'Trwa',
+    task: 'Zadanie',
+    gateLabel: 'Bramka akceptacji',
+    gateExplainer: 'Tę bramkę przepuszczają tylko ludzie. Opinie agentów są tylko radą.',
+    holdToApprove: 'Przytrzymaj, aby zatwierdzić',
+    waitingForYou: 'czeka na ciebie',
+    artifacts: 'Artefakty',
+    votes: 'Głosy',
+    stepLabel: 'Ustawienia kroku · {kind}',
+  },
+);

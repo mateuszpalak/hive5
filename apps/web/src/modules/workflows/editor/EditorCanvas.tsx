@@ -22,7 +22,7 @@ interface CanvasProps {
 export function EditorCanvas({ nodes, edges, onNodesChange, onEdgesChange, onConnect, selection, onSelect, fit, minimapPref, minimapFits, onMinimapPref }: CanvasProps) {
   const minimapShown = minimapPref && minimapFits;
   return (
-    <div className="relative min-h-[420px] flex-1">
+    <div className="relative min-h-[420px] min-w-0 flex-1">
       <ReactFlow<HiveFlowNode, HiveFlowEdge>
         nodes={nodes}
         edges={edges}
@@ -43,7 +43,7 @@ export function EditorCanvas({ nodes, edges, onNodesChange, onEdgesChange, onCon
         proOptions={{ hideAttribution: true }}
         className="bg-bg"
       >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--color-line-strong)" />
         <GraphControls fit={() => void fit({ duration: 300 })} minimap={minimapFits ? { shown: minimapPref, onToggle: () => onMinimapPref(!minimapPref) } : undefined} />
         {minimapShown && <GraphMinimap />}
         <InitialFit fit={fit} />

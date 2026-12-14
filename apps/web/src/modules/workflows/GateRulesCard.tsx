@@ -1,6 +1,6 @@
 import { Bot, CheckCircle2, CircleDashed, RefreshCw, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
 import type { GateRequirementState } from '@hive/contracts';
-import { Badge, Button, cn } from '@/ui';
+import { Avatar, Badge, Button, cn } from '@/ui';
 import { cardHeadline, orderedRequirements, SOURCE_LABEL, STATE_LABEL, STATE_TONE } from './gate-logic';
 import type { AgentOpinion, Approval, ChecklistItem, GateCard, GateRequirement } from './types';
 import { workflowsMessages } from './messages';
@@ -31,15 +31,15 @@ export function GateRulesCard({
   const green = card.satisfied || status === 'approved';
   const requirements = orderedRequirements(card);
   return (
-    <section aria-label={t('gateRulesCard')} className="rounded-lg bg-fill">
-      <header className="flex items-center gap-2 border-b border-border-faint px-3 py-2">
-        {green ? <ShieldCheck className="size-4 shrink-0 text-success" /> : <ShieldAlert className="size-4 shrink-0 text-waiting-ink" />}
+    <section aria-label={t('gateRulesCard')}>
+      <header className="flex min-h-control-md items-center gap-2 pb-1">
+        {green ? <ShieldCheck className="size-4 shrink-0 text-done" aria-hidden /> : <ShieldAlert className="size-4 shrink-0 text-muted" aria-hidden />}
         <span className="min-w-0 flex-1 text-sm font-medium">{cardHeadline(card, status)}</span>
         {onRefresh && status === 'pending' && (
           <Button size="icon-sm" variant="ghost" aria-label={t('checkAgain')} title={t('checkAgainEGCi')} loading={refreshing} onClick={onRefresh} icon={<RefreshCw className="size-3.5" />} />
         )}
       </header>
-      <ul className="divide-y divide-border-faint">
+      <ul>
         {requirements.map((r) => (
           <RequirementRow key={r.id} req={r} compact={compact} {...(r.kind === 'criteria' ? criteriaProps(r, checklist, canTick && status === 'pending', ticking, onTick) : {})} />
         ))}
@@ -56,12 +56,12 @@ function criteriaProps(r: GateRequirement, checklist: ChecklistItem[], canTick: 
 }
 
 const ICON: Record<GateRequirementState, typeof CheckCircle2> = { met: CheckCircle2, pending: CircleDashed, failed: XCircle };
-const ICON_CLASS: Record<GateRequirementState, string> = { met: 'text-success', pending: 'text-warning', failed: 'text-danger' };
+const ICON_CLASS: Record<GateRequirementState, string> = { met: 'text-done', pending: 'text-muted', failed: 'text-danger' };
 
 function RequirementRow({ req, compact, checkbox }: { req: GateRequirement; compact: boolean; checkbox?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void } }) {
   const Icon = req.kind === 'no_agent_substitute' ? Bot : ICON[req.state];
   return (
-    <li className="flex items-start gap-2 px-3 py-2" data-state={req.state} data-requirement={req.id}>
+    <li className="flex items-start gap-2.5 border-t border-line py-2" data-state={req.state} data-requirement={req.id}>
       {checkbox ? (
         <input
           type="checkbox"
@@ -72,7 +72,7 @@ function RequirementRow({ req, compact, checkbox }: { req: GateRequirement; comp
           aria-label={t('confirmCriterion', { label: req.label })}
         />
       ) : (
-        <Icon className={cn('mt-0.5 size-4 shrink-0', ICON_CLASS[req.state])} aria-hidden />
+        <Icon className={cn('mt-0.5 size-3.5 shrink-0', ICON_CLASS[req.state])} aria-hidden />
       )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -81,7 +81,7 @@ function RequirementRow({ req, compact, checkbox }: { req: GateRequirement; comp
         </div>
         {!compact && req.detail && <p className="mt-0.5 text-xs break-words text-muted">{req.detail}</p>}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
         <Badge tone="neutral" title={t('ruleSource')}>
           {SOURCE_LABEL[req.source]}
         </Badge>
@@ -94,18 +94,18 @@ function RequirementRow({ req, compact, checkbox }: { req: GateRequirement; comp
 export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion[]; memberName: (id: string) => string }) {
   if (!opinions.length) return null;
   return (
-    <div className="rounded-lg bg-fill p-2.5">
-      <div className="flex items-center gap-1.5 text-xs font-semibold text-subtle">
-        <Bot className="size-3.5" />
-        {t('agentOpinionsTheyDoNot')}
-      </div>
-      <ul className="mt-1.5 space-y-1.5">
+    <div>
+      <h3 className="text-sm font-medium text-ink">{t('agentOpinionsTheyDoNot')}</h3>
+      <ul className="mt-2 space-y-1.5">
         {opinions.map((o) => (
-          <li key={o.agentId} className="text-sm">
-            <span className="font-medium">{o.agentName}</span>{' '}
-            <span className={o.decision === 'approve' ? 'text-success' : 'text-danger'}>{o.decision === 'approve' ? t('approved3') : t('rejected3')}</span>
-            {o.ownerId && <span className="text-xs text-muted"> {t('onBehalfOfTheOwner', { memberName: memberName(o.ownerId) })}</span>}
-            {o.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">{t('text', { comment: o.comment })}</p>}
+          <li key={o.agentId} className="rounded-md border border-line bg-bg px-2.5 py-2 text-sm">
+            <div className="flex items-center gap-2">
+              <Avatar kind="agent" name={o.agentName} size="xs" />
+              <span className="min-w-0 flex-1 truncate font-medium">{o.agentName}</span>
+              <span className={cn('shrink-0 text-xs', o.decision === 'approve' ? 'text-muted' : 'text-danger')}>{o.decision === 'approve' ? t('approved3') : t('rejected3')}</span>
+            </div>
+            {o.ownerId && <div className="mt-0.5 text-xs text-muted">{t('onBehalfOfTheOwner', { memberName: memberName(o.ownerId) })}</div>}
+            {o.comment && <p className="mt-1 text-small whitespace-pre-wrap text-muted">{t('text', { comment: o.comment })}</p>}
           </li>
         ))}
       </ul>
