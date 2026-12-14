@@ -1,5 +1,5 @@
 import { ChevronRight, History, Lock } from 'lucide-react';
-import { Badge, ListEmpty, ListGroup, ListRow, Spinner } from '@/ui';
+import { Badge, ListEmpty, ListRow, Spinner } from '@/ui';
 import { useRuns, type RunsFilter } from './api';
 import { provenanceView } from './gate-logic';
 import { formatDateTime, formatDuration, relativeTime, RUN_STATUS_META, STEP_DEVICE_HOLD_META } from './meta';
@@ -22,7 +22,6 @@ export function RunStatusBadge({ status, deviceHold }: { status: RunView['status
   const meta = RUN_STATUS_META[status];
   return (
     <Badge tone={meta.tone} className="whitespace-nowrap">
-      {(status === 'running' || status === 'blocked') && <span className={`size-1.5 rounded-full ${status === 'running' ? 'bg-status-working' : 'bg-status-blocked'} animate-pulse`} />}
       {meta.label}
     </Badge>
   );
@@ -58,7 +57,7 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
     return <ListEmpty icon={<History />}>{emptyText ?? t('runAWorkflowToSee')}</ListEmpty>;
   }
   return (
-    <ListGroup aria-label={t('runs')}>
+    <ul role="list" aria-label={t('runs')} className="divide-y divide-line border-y border-line">
       {runs.data.map((run) => {
         const progress = stepProgress(run);
         const task = typeof run.context['task'] === 'object' && run.context['task'] ? String((run.context['task'] as Record<string, unknown>)['title'] ?? '') : '';
@@ -101,6 +100,6 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
           />
         );
       })}
-    </ListGroup>
+    </ul>
   );
 }

@@ -172,9 +172,6 @@
       "AgentGroups": 217
     }
   },
-  "apps/web/src/modules/automations/AutomationEditor.tsx": {
-    "lines": 694
-  },
   "apps/web/src/modules/automations/logic.ts": {
     "lines": 630
   },
@@ -229,7 +226,7 @@
     }
   },
   "apps/web/src/modules/workflows/messages.ts": {
-    "lines": 1298
+    "lines": 1296
   },
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {

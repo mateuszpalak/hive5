@@ -2,7 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { settingsPanelMessages } from './settings-panel.messages';
 import { ShieldCheck, Workflow } from 'lucide-react';
 import { defineWebModule, type NavView } from '@/shell';
-import { usePendingApprovals, useWorkflowsRealtime } from './api';
+import { usePendingApprovals, useWorkflows, useWorkflowsRealtime } from './api';
 import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings';
 import { workflowsMessages } from './messages';
@@ -21,10 +21,12 @@ function usePendingApprovalsBadge(): number {
 
 function useWorkflowsViews(): NavView[] {
   const pending = usePendingApprovalsBadge();
+  const workflows = useWorkflows().data;
   const { t } = workflowsMessages;
+  const active = workflows?.reduce((sum, w) => sum + w.stats.active, 0) ?? 0;
   return [
-    { id: 'workflows', label: t('definitions'), to: '/workflows' },
-    { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' } },
+    { id: 'workflows', label: t('definitions'), to: '/workflows', ...(workflows ? { count: workflows.length } : {}) },
+    { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' }, ...(active ? { note: t('activeCount', { count: active }) } : {}) },
     { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, waiting: true },
   ];
 }
