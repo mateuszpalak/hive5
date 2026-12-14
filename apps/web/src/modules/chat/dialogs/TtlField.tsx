@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { DEFAULT_CHANNEL_TTL_DAYS } from '@hive/contracts';
 import { Select, Switch } from '@/ui';
-import { afterDaysLabel, daysLabel, TTL_CHOICES } from '../ttl';
+import { daysLabel, TTL_CHOICES } from '../ttl';
 import { chatDialogMessages } from './messages';
 
 const { t: tr } = chatDialogMessages;
@@ -13,29 +13,29 @@ export function TtlField({ value, onChange, disabled }: { value: number | null; 
   if (value !== null && !choices.includes(value)) choices.push(value);
   choices.sort((a, b) => a - b);
   return (
-    <div className="space-y-2 rounded-xl border border-border p-3">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <label htmlFor={id} className="block text-sm font-medium">
-            {tr('ttl.label')}
-          </label>
-          <p className="text-xs text-muted">{on ? tr('ttl.on', { after: afterDaysLabel(value) }) : tr('ttl.off')}</p>
-        </div>
-        <Switch checked={on} disabled={disabled} label={tr('ttl.label')} onChange={(v) => onChange(v ? DEFAULT_CHANNEL_TTL_DAYS : null)} />
+    <div className="flex items-start gap-3 rounded-lg border border-line-strong px-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-ink">{tr('ttl.label')}</span>
+        {on ? (
+          <>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-small text-muted">
+              <label htmlFor={id}>{tr('ttl.archiveAfter')}</label>
+              <Select id={id} controlSize="sm" className="w-28" value={String(value)} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
+                {choices.map((d) => (
+                  <option key={d} value={d}>
+                    {daysLabel(d)}
+                  </option>
+                ))}
+              </Select>
+              <span>{tr('ttl.withoutActivity')}</span>
+            </div>
+            <p className="mt-1.5 text-xs text-subtle">{tr('ttl.onHint')}</p>
+          </>
+        ) : (
+          <p className="mt-0.5 text-small text-muted">{tr('ttl.off')}</p>
+        )}
       </div>
-      {on && (
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-muted">{tr('ttl.archiveAfter')}</span>
-          <Select id={id} className="w-32" value={String(value)} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
-            {choices.map((d) => (
-              <option key={d} value={d}>
-                {daysLabel(d)}
-              </option>
-            ))}
-          </Select>
-          <span className="text-muted">{tr('ttl.withoutActivity')}</span>
-        </div>
-      )}
+      <Switch checked={on} disabled={disabled} label={tr('ttl.label')} onChange={(v) => onChange(v ? DEFAULT_CHANNEL_TTL_DAYS : null)} />
     </div>
   );
 }
