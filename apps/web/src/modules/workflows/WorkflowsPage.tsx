@@ -3,28 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CircleDashed, History, ListChecks, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
 import { ProjectScopeSelect, useProjectScope, useSession } from '@/shell';
-import {
-  Badge,
-  Button,
-  cn,
-  ConfirmDialog,
-  Dialog,
-  EmptyState,
-  HiveScene,
-  Field,
-  Input,
-  ListEmpty,
-  ListGroup,
-  ListRow,
-  Menu,
-  NavTabs,
-  PageHeader,
-  SectionToolbar,
-  Select,
-  Spinner,
-  Textarea,
-  toast,
-} from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, Dialog, EmptyState, Field, Input, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Select, Spinner, Textarea, toast } from '@/ui';
 import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
 import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
 import { gateSummary } from './gate-decision';
@@ -389,7 +368,6 @@ export function WorkflowsPage() {
           ) : (
             <EmptyState
               icon={<Workflow />}
-              illustration={<HiveScene />}
               title={tr('noWorkflows')}
               description={tr('createAProcessWithAgents')}
               action={

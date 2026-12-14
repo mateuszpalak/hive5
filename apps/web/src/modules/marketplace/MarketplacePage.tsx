@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
-import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, Tabs, toast, type NavTabItem } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, Tabs, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemIcon, SectionTitle } from './components';
 import { ItemCard } from './ItemCard';
@@ -194,7 +194,6 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
     return (
       <EmptyState
         icon={<PackageCheck />}
-        illustration={<HiveScene />}
         title={tr('nothingInstalledYet')}
         description={tr('startWithAnAgentIts')}
         action={

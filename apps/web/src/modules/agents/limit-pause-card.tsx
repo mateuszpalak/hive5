@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { CircleCheck, CircleSlash, Forward, PauseCircle, Play, RotateCcw, Timer, X } from 'lucide-react';
+import { CircleCheck, CircleSlash, Forward, Play, Timer, X } from 'lucide-react';
 import { LIMIT_PAUSE_PERCENT, type Id, type LimitPause, type LimitPauseAction } from '@hive/contracts';
 import { HandoffDialog, lazyRecord, useSession } from '@/shell';
-import { Badge, Button, cn, formatRenewsAt, formatRenewsIn, toast } from '@/ui';
+import { AgentStateCard, Badge, Button, formatRenewsAt, formatRenewsIn, toast } from '@/ui';
 import { relativeTime } from './format';
 import { guardMessages } from './guard.messages';
 import { FlowBudgetPauseCard } from './flow-budget';
@@ -110,38 +110,30 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
   if (restart) return <RestartPause pause={pause} inChat={inChat} canDecide={canDecide} busy={busy} pending={pending} onDecide={run} />;
 
   return (
-    <section aria-label={t('pause.label', { agent: pause.agentName, percent: LIMIT_PAUSE_PERCENT })} className={cn('card-quiet', inChat ? 'p-3' : 'p-4')}>
-      <div className="flex items-start gap-3">
-        <span className="card-quiet-icon" aria-hidden>
-          <PauseCircle />
-        </span>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div>
-            <p className="text-xs text-muted">{t('pause.stopped', { agent: pause.agentName, when: relativeTime(pause.createdAt) })}</p>
-            <p className="font-medium text-fg">{t('pause.title', { percent: LIMIT_PAUSE_PERCENT })}</p>
-            <p className="text-sm text-muted">
-              {whose} · <span className="tabular-nums">{pauseLimitLine(pause, now)}</span>
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {scheduled ? (
-                <Badge tone="info">
-                  <Timer aria-hidden /> {t('pause.resumes', { when: formatRenewsAt(pause.resumeAt, now) || t('pause.afterRenewal') })}
-                </Badge>
-              ) : (
-                <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
-              )}
-            </div>
-          </div>
-          <p className="text-sm text-fg/85">{scheduled ? t('pause.scheduled') : t('pause.nothingLost')}</p>
-          {canDecide ? (
-            <WindowPauseActions pause={pause} scheduled={scheduled} busy={busy} pending={pending} onDecide={run} onHandoff={() => setHandoff(true)} />
+    <>
+      <AgentStateCard
+        role="region"
+        compact={inChat}
+        label={t('pause.label', { agent: pause.agentName, percent: LIMIT_PAUSE_PERCENT })}
+        context={t('pause.stopped', { agent: pause.agentName, when: relativeTime(pause.createdAt) })}
+        chip={
+          scheduled ? (
+            <Badge tone="info">
+              <Timer aria-hidden /> {t('pause.resumes', { when: formatRenewsAt(pause.resumeAt, now) || t('pause.afterRenewal') })}
+            </Badge>
           ) : (
-            <p className="text-xs text-muted">{t('pause.decides', { payer: pause.payerName ?? t('pause.payerFallback') })}</p>
-          )}
-        </div>
-      </div>
+            <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
+          )
+        }
+        title={t('pause.title', { percent: LIMIT_PAUSE_PERCENT })}
+        meter={{ label: whose, detail: pauseLimitLine(pause, now), percent: pause.usedPercent, tone: 'honey' }}
+        actions={canDecide && <WindowPauseActions pause={pause} scheduled={scheduled} busy={busy} pending={pending} onDecide={run} onHandoff={() => setHandoff(true)} />}
+        footer={!canDecide && <p className="text-xs text-muted">{t('pause.decides', { payer: pause.payerName ?? t('pause.payerFallback') })}</p>}
+      >
+        {scheduled ? t('pause.scheduled') : t('pause.nothingLost')}
+      </AgentStateCard>
       {handoff && <HandoffDialog target={{ kind: 'run', id: pause.runId, title: pause.title }} onSent={(h) => run('handed_off', h.id)} onClose={() => setHandoff(false)} />}
-    </section>
+    </>
   );
 }
 
@@ -202,36 +194,28 @@ function RestartPause({
   onDecide: (action: LimitPauseAction) => void;
 }) {
   return (
-    <section aria-label={t('restart.label', { agent: pause.agentName })} className={cn('card-quiet', inChat ? 'p-3' : 'p-4')}>
-      <div className="flex items-start gap-3">
-        <span className="card-quiet-icon" aria-hidden>
-          <RotateCcw />
-        </span>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div>
-            <p className="text-xs text-muted">
-              {pause.agentName} · {relativeTime(pause.createdAt)}
-            </p>
-            <p className="font-medium text-fg">{t('restart.title')}</p>
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
-            </div>
-          </div>
-          <p className="text-sm text-fg/85">{t('restart.description')}</p>
-          {canDecide ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={busy && pending === 'continue'} disabled={busy} onClick={() => onDecide('continue')}>
-                {t('continue')}
-              </Button>
-              <Button size="sm" variant="ghost" icon={<X className="size-4" />} loading={busy && pending === 'cancel'} disabled={busy} onClick={() => onDecide('cancel')}>
-                {t('cancel')}
-              </Button>
-            </div>
-          ) : (
-            <p className="text-xs text-muted">{t('restart.decides')}</p>
-          )}
-        </div>
-      </div>
-    </section>
+    <AgentStateCard
+      role="region"
+      compact={inChat}
+      label={t('restart.label', { agent: pause.agentName })}
+      context={`${pause.agentName} · ${relativeTime(pause.createdAt)}`}
+      chip={<Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>}
+      title={t('restart.title')}
+      actions={
+        canDecide && (
+          <>
+            <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={busy && pending === 'continue'} disabled={busy} onClick={() => onDecide('continue')}>
+              {t('continue')}
+            </Button>
+            <Button size="sm" variant="ghost" icon={<X className="size-4" />} loading={busy && pending === 'cancel'} disabled={busy} onClick={() => onDecide('cancel')}>
+              {t('cancel')}
+            </Button>
+          </>
+        )
+      }
+      footer={!canDecide && <p className="text-xs text-muted">{t('restart.decides')}</p>}
+    >
+      {t('restart.description')}
+    </AgentStateCard>
   );
 }

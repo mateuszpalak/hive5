@@ -89,6 +89,7 @@ follows in code and product), **links**.
 | [D76](#d76) | 2026-12-05 | First-run onboarding; every user ends it with a project |
 | [D77](#d77) | 2026-12-05 | "What's new" after an update: release notes in the repo, one app version, shown once per person per version |
 | [D113](#d113) | 2026-12-14 | Design v2: the Hive5 design system, Inter and JetBrains Mono, cool neutrals, the geometric agent bee and a rail plus section panel shell |
+| [D114](#d114) | 2026-12-14 | Empty states use the v2 icon pattern; plush bees only on sign-in, first run, onboarding, the desktop pet and the splash |
 
 ---
 
@@ -3500,3 +3501,22 @@ follows in code and product), **links**.
   issues); until then the current shell, Settings tabs, emoji avatars and status emoji keep working.
   The landing page (D47, D73) is not changed.
 - **Links:** PLQ-694, PLQ-695, D15, D44, D59, D61, D68, D69, D71, D105, D111.
+- Refined by D114 (point 2: empty states use the icon pattern, not plush art).
+
+<a id="d114"></a>
+## D114 (2026-12-14) Empty states use the v2 icon pattern; plush bees only on sign-in, first run, onboarding, the desktop pet and the splash
+
+- **Context:** PLQ-706. D113 point 2 listed "empty states" among the moments for plush bees, while the
+  StatesEmpty board of the v2 design shows every empty state as a quiet icon tile with "No
+  illustrations of people". The owner chose on 2026-12-14.
+- **Decision:** Refines D113 point 2.
+  1. Ordinary empty states (an empty list, board, column, page, search without results) use the v2
+     empty pattern: a quiet icon tile, one sentence of what goes here, one main action and at most
+     one secondary (`ui/EmptyState`, `ListEmpty`).
+  2. Plush bees appear only on sign-in, first run, onboarding, the desktop pet (D111) and the splash.
+- **Consequences:** `EmptyState` keeps an `illustration` prop only for those brand moments; the
+  Agents, Tasks (no project, empty board, empty column), Workflows, Knowledge, Marketplace and What's
+  new empty states draw the icon. Other plush art outside that list (the What's new dialog and page
+  header) moves to the v2 look in a follow-up. `docs/DESIGN.md` lists the plush moments.
+- **Links:** PLQ-706, D113, D111.
+
