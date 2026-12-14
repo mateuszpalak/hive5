@@ -74,6 +74,7 @@ function PanelViews({ views }: { views: readonly NavView[] }) {
               >
                 {Icon && <Icon className="size-3.5 shrink-0 text-subtle" aria-hidden />}
                 <span className="min-w-0 flex-1 truncate">{view.label}</span>
+                {view.note && <span className="shrink-0 text-xs text-subtle">{view.note}</span>}
                 <ViewCount view={view} />
               </Link>
             );

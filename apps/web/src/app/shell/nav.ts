@@ -5,12 +5,25 @@ import { enabledOnly, isModuleOn, useModulesOff } from '@/lib/org-modules';
 import { moduleOf, navItems, sectionRoutes, sidebarSections } from '../modules';
 import { GROUP_LABEL, useSettingsPanelInfos } from '../settings/panels';
 import { shellMessages } from '../messages';
+import { settingsMessages } from '../settings.messages';
 
 export const HOME_PATH = '/dashboard';
 
 function useSettingsViews(): NavView[] {
   const panels = useSettingsPanelInfos();
-  return useMemo(() => panels.map((p, i) => ({ id: p.id, label: p.label, to: '/settings', ...(i === 0 ? {} : { search: { tab: p.id } }), group: GROUP_LABEL[p.group], icon: p.icon })), [panels]);
+  return useMemo(
+    () =>
+      panels.map((p, i) => ({
+        id: p.id,
+        label: p.label,
+        to: '/settings',
+        ...(i === 0 ? {} : { search: { tab: p.id } }),
+        group: GROUP_LABEL[p.group],
+        ...(p.adminOnly ? { note: settingsMessages.t('adminOnly') } : {}),
+        icon: p.icon,
+      })),
+    [panels],
+  );
 }
 
 export const HELP_VIEWS: readonly NavView[] = [

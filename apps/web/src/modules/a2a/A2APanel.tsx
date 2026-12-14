@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, FileJson, Globe, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
 import type { RemoteAgent, RemoteAgentTask } from '@hive/contracts';
 import { formatDateParts, useSession } from '@/shell';
-import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, Markdown, Select, Spinner, Switch, Textarea, toast } from '@/ui';
+import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Markdown, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import {
   useCancelRemoteTask,
   useCardPreview,
@@ -76,16 +76,15 @@ function PublishedAgents() {
     );
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold">{t('published.title')}</h3>
-          <p className="mt-0.5 text-sm text-muted">
-            {t('published.description')}
-            {isAdmin && t('published.publicHint')}
-          </p>
-        </div>
-      </div>
+    <ListSection
+      title={t('published.title')}
+      description={
+        <>
+          {t('published.description')}
+          {isAdmin && t('published.publicHint')}
+        </>
+      }
+    >
       {exposures.isLoading ? (
         <div className="flex justify-center rounded-xl bg-fill p-6">
           <Spinner />
@@ -93,7 +92,7 @@ function PublishedAgents() {
       ) : agents.length === 0 ? (
         <ListEmpty icon={<Waypoints />}>{t('published.emptyHint')}</ListEmpty>
       ) : (
-        <ul role="list" className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+        <ul role="list" data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
           {agents.map((a) => (
             <li key={a.agentId} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start">
               <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -136,7 +135,7 @@ function PublishedAgents() {
       )}
       {!isAdmin && agents.length > 0 && <p className="text-xs text-muted">{t('published.adminsOnly')}</p>}
       {cardOf && <CardDialog agent={cardOf} onClose={() => setCardOf(null)} />}
-    </section>
+    </ListSection>
   );
 }
 
@@ -221,20 +220,21 @@ function RemoteAgents() {
   const agents = remote.data ?? [];
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold">{t('remote.title')}</h3>
-          <p className="mt-0.5 text-sm text-muted">
-            {t('remote.descriptionBefore')} <code className="font-mono text-xs">@slug</code> {t('remote.descriptionAfter')}
-          </p>
-        </div>
-        {isAdmin && (
+    <ListSection
+      title={t('remote.title')}
+      description={
+        <>
+          {t('remote.descriptionBefore')} <code className="font-mono text-xs">@slug</code> {t('remote.descriptionAfter')}
+        </>
+      }
+      actions={
+        isAdmin && (
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
             {t('remote.add')}
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {remote.isLoading ? (
         <div className="flex justify-center rounded-xl bg-fill p-6">
           <Spinner />
@@ -242,7 +242,7 @@ function RemoteAgents() {
       ) : agents.length === 0 ? (
         <ListEmpty icon={<Globe />}>{isAdmin ? t('remote.emptyAdmin') : t('remote.emptyMember')}</ListEmpty>
       ) : (
-        <ul role="list" className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+        <ul role="list" data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
           {agents.map((a) => (
             <li key={a.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start">
               <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -340,7 +340,7 @@ function RemoteAgents() {
           })
         }
       />
-    </section>
+    </ListSection>
   );
 }
 
