@@ -1,17 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, Columns2, Eye, PenLine, Plus, Save, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { ArrowLeft, Plus, Save, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { useLeaveGuard, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Dialog, EmptyState, Field, FormHeader, FullPageSpinner, Input, Markdown, PageHeader, Select, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, FormHeader, FullPageSpinner, PageHeader, toast } from '@/ui';
 import { useDeleteOrgItem, useNewOrgItemVersion, useOrgItem, usePublishOrgItem, useSaveOrgItem } from './api';
-import { CHANNEL_TEMPLATE_TYPES } from '@hive/contracts';
-import { channelTemplateCanvas, guidelineTemplate, isEditableKind, KIND_META, skillTemplate, slugify, TEMPLATE_TYPE_LABEL, type EditableKind } from './lib';
+import { ContentPane, MetaFields, PublishDialog, type EditorMode } from './EditorParts';
+import { channelTemplateCanvas, guidelineTemplate, isEditableKind, KIND_META, skillTemplate, slugify, type EditableKind } from './lib';
 import type { OrgItemEditable, OrgItemInput } from './types';
 import { marketplaceMessages } from './messages';
 
 const { t: tr } = marketplaceMessages;
-
-type Mode = 'write' | 'preview' | 'split';
 
 export interface EditorState {
   name: string;
@@ -205,7 +203,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
   const navigate = useNavigate();
   const { user, hasRole } = useSession();
   const [state, setState] = useState<EditorState>(() => initialEditorState(kind, item));
-  const [mode, setMode] = useState<Mode>('split');
+  const [mode, setMode] = useState<EditorMode>('split');
   const [showErrors, setShowErrors] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -265,43 +263,16 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
     }
   };
 
-  const preview = (
-    <div className="min-h-64 rounded-lg border border-border bg-surface p-4">
-      {kind === 'skill' && state.description && (
-        <div className="mb-4 rounded-xl bg-fill px-4 py-3 text-sm">
-          <p className="text-xs text-muted">{tr('whenTheAgentUsesThis')}</p>
-          <p className="mt-1">{state.description}</p>
-        </div>
-      )}
-      {state.content.trim() ? <Markdown>{state.content}</Markdown> : <p className="text-sm text-subtle">{tr('thePreviewShowsUpHere')}</p>}
-    </div>
-  );
-
-  const editor = (
-    <Textarea
-      aria-label={tr('contentMarkdown')}
-      className="min-h-[50vh] font-mono text-[13px]"
-      value={state.content}
-      readOnly={readOnly || !canEdit}
-      onChange={(e) => set('content', e.target.value)}
-      spellCheck
-    />
-  );
-
   const title = item ? state.name || item.name : kind === 'skill' ? tr('newSkill') : kind === 'channel-template' ? tr('newChannelTemplate') : tr('newRules');
   const subtitle = (
-    <>
-      {meta.label} · <span className="font-mono">{slug || '…'}</span>
-      {item && (
-        <>
-          {' '}
-          · {tr('versionWord')} <span className="font-mono">{item.version}</span>
-        </>
-      )}
-    </>
+    <span className="font-mono text-small">
+      {meta.label} · {slug || '…'}
+      {item && ` · ${tr('versionWord')} ${item.version}`}
+    </span>
   );
-  const statusChip = item && <Badge tone={item.status === 'draft' ? 'info' : 'success'}>{item.status === 'draft' ? tr('draft') : tr('published')}</Badge>;
+  const statusChip = item && <Badge tone={item.status === 'draft' ? 'tag' : 'success'}>{item.status === 'draft' ? tr('draft') : tr('published')}</Badge>;
   const editable = !readOnly && canEdit;
+  const shown: EditorErrors = showErrors ? errors : {};
 
   return (
     <div className="flex h-full flex-col">
@@ -313,7 +284,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
           backLabel={tr('myItems')}
           onCancel={leave}
           secondary={
-            <Button variant="outline" icon={<Save className="size-4" />} onClick={() => void onSave()} loading={save.isPending && !publishOpen} disabled={!!item && !dirty}>
+            <Button variant="secondary" icon={<Save className="size-4" />} onClick={() => void onSave()} loading={save.isPending && !publishOpen} disabled={!!item && !dirty}>
               <span className="max-sm:sr-only">{tr('saveDraft')}</span>
             </Button>
           }
@@ -366,102 +337,32 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
         />
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
-          {readOnly && <p className="mb-4 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted">{tr('aPublishedVersionIsImmutable')}</p>}
-
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-            <fieldset disabled={readOnly || !canEdit} className="space-y-4">
-              <Field label={tr('name')} error={showErrors ? errors.name : undefined}>
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={state.name}
-                    onChange={(e) => set('name', e.target.value)}
-                    placeholder={kind === 'skill' ? tr('namePlaceholder.skill') : kind === 'channel-template' ? tr('namePlaceholder.template') : tr('namePlaceholder.guideline')}
-                  />
-                )}
-              </Field>
-              <Field label={tr('slug')} help={item ? tr('theSlugDoesNotChange') : tr('theIdentifierUsedByAgents')} error={showErrors ? errors.slug : undefined}>
-                {(p) => <Input {...p} className="font-mono" value={slug} disabled={!!item} onChange={(e) => setState((s) => ({ ...s, slug: e.target.value.toLowerCase(), slugTouched: true }))} />}
-              </Field>
-              <Field
-                label={kind === 'skill' ? tr('descriptionWhenToUse') : tr('description')}
-                help={kind === 'skill' ? tr('goesIntoTheSkillMd') : undefined}
-                error={showErrors ? errors.description : undefined}
-              >
-                {(p) => <Textarea {...p} rows={4} value={state.description} onChange={(e) => set('description', e.target.value)} />}
-              </Field>
-              <div className="grid grid-cols-[1fr_5rem] gap-3">
-                <Field label={tr('category')}>
-                  {(p) => (
-                    <Select {...p} value={state.category} onChange={(e) => set('category', e.target.value)}>
-                      {['engineering', 'product', 'quality', 'security', 'team', 'guidelines', 'general'].map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
-                </Field>
-                <Field label={tr('icon')}>{(p) => <Input {...p} value={state.icon} maxLength={8} placeholder="🧩" onChange={(e) => set('icon', e.target.value)} />}</Field>
-              </div>
-              <Field label={tr('tags')} help={tr('commaSeparated')}>
-                {(p) => <Input {...p} value={state.tags} onChange={(e) => set('tags', e.target.value)} placeholder="review, sql" />}
-              </Field>
-              {kind === 'guideline' && (
-                <Field label={tr('appliesTo')} help={tr('languagesOrAreasEG')}>
-                  {(p) => <Input {...p} value={state.appliesTo} onChange={(e) => set('appliesTo', e.target.value)} />}
-                </Field>
-              )}
-              {kind === 'channel-template' && <TemplateFieldsForm tpl={state.tpl} errors={showErrors ? errors : {}} onChange={(tpl) => set('tpl', tpl)} />}
-            </fieldset>
-
-            <div className="min-w-0 space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">{kind === 'skill' ? 'SKILL.md' : kind === 'channel-template' ? tr('canvasMdTheStartingDocument') : 'GUIDELINE.md'}</span>
-                <Tabs
-                  className="ml-auto"
-                  variant="pill"
-                  value={mode}
-                  onChange={setMode}
-                  items={[
-                    { id: 'write', label: tr('edit2'), icon: <PenLine /> },
-                    { id: 'preview', label: tr('preview'), icon: <Eye /> },
-                    { id: 'split', label: tr('sideBySide'), icon: <Columns2 /> },
-                  ]}
-                />
-              </div>
-              {showErrors && errors.content && <p className="text-xs text-danger">{errors.content}</p>}
-              <div className={cn('grid gap-3', mode === 'split' && 'xl:grid-cols-2')}>
-                {mode !== 'preview' && editor}
-                {mode !== 'write' && <div className={cn(mode === 'split' && 'hidden xl:block')}>{preview}</div>}
-              </div>
-              {kind === 'skill' && <p className="text-xs text-muted">{tr('theFrontmatterNameDescriptionIs')}</p>}
-            </div>
-          </div>
+        <div className="grid gap-7 px-4 py-5 sm:px-8 sm:py-6 lg:grid-cols-[400px_minmax(0,1fr)]">
+          {readOnly && <p className="rounded-md border border-line bg-panel px-3 py-2 text-sm text-muted lg:col-span-2">{tr('aPublishedVersionIsImmutable')}</p>}
+          <MetaFields
+            kind={kind}
+            state={state}
+            slug={slug}
+            errors={shown}
+            locked={!editable}
+            slugLocked={!!item}
+            set={set}
+            onSlug={(value) => setState((s) => ({ ...s, slug: value, slugTouched: true }))}
+          />
+          <ContentPane kind={kind} state={state} mode={mode} onMode={setMode} error={shown.content} readOnly={!editable} onContent={(content) => set('content', content)} />
         </div>
       </div>
 
-      <Dialog
+      <PublishDialog
         open={publishOpen}
         onClose={() => setPublishOpen(false)}
-        title={tr('publishToTheOrganizationS')}
-        description={tr('versionBecomesImmutableAndVisible', { value: item?.version ?? '0.1.0' })}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setPublishOpen(false)}>
-              {tr('cancel')}
-            </Button>
-            <Button variant="primary" icon={<Upload className="size-4" />} loading={publish.isPending || save.isPending} onClick={() => void onPublish()} data-autofocus>
-              {tr('publish')}
-            </Button>
-          </>
-        }
-      >
-        <Field label={tr('whatChangedChangelog')} help={tr('shownOnTheChangesTab')}>
-          {(p) => <Textarea {...p} rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={item && item.version !== '0.1.0' ? tr('eGAddedASection') : tr('firstVersion')} />}
-        </Field>
-      </Dialog>
+        version={item?.version ?? '0.1.0'}
+        firstVersion={!item || item.version === '0.1.0'}
+        notes={notes}
+        onNotes={setNotes}
+        loading={publish.isPending || save.isPending}
+        onPublish={() => void onPublish()}
+      />
 
       <ConfirmDialog
         open={deleteOpen}
@@ -487,56 +388,6 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
         }
       />
       {guard.dialog}
-    </div>
-  );
-}
-
-function TemplateFieldsForm({ tpl, errors, onChange }: { tpl: TemplateFields; errors: EditorErrors; onChange: (tpl: TemplateFields) => void }) {
-  const set = <K extends keyof TemplateFields>(key: K, value: TemplateFields[K]) => onChange({ ...tpl, [key]: value });
-  return (
-    <div className="space-y-4 rounded-xl border border-border p-3">
-      <p className="text-sm font-medium">{tr('channelFromATemplate')}</p>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={tr('type')}>
-          {(p) => (
-            <Select {...p} value={tpl.type} onChange={(e) => set('type', e.target.value as TemplateFields['type'])}>
-              {CHANNEL_TEMPLATE_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {TEMPLATE_TYPE_LABEL[t]}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label={tr('visibility')}>
-          {(p) => (
-            <Select {...p} value={tpl.visibility} onChange={(e) => set('visibility', e.target.value as TemplateFields['visibility'])}>
-              <option value="public">{tr('public')}</option>
-              <option value="private">{tr('private')}</option>
-            </Select>
-          )}
-        </Field>
-      </div>
-      <Field label={tr('channelNamePattern')} help={tr('namePatternHelp', { variables: '{{name}}, {{date}}, {{owner}}, {{project}}' })} error={errors['tpl.namePattern']}>
-        {(p) => <Input {...p} className="font-mono" value={tpl.namePattern} onChange={(e) => set('namePattern', e.target.value)} placeholder="retro-{{date}}" />}
-      </Field>
-      <Field label={tr('channelTopic')}>{(p) => <Input {...p} value={tpl.topic} onChange={(e) => set('topic', e.target.value)} placeholder={tr('topicPlaceholder', { name: '{{name}}' })} />}</Field>
-      <Field label={tr('formFields')} help={tr('onePerLineKeyLabel')} error={errors['tpl.variables']}>
-        {(p) => <Textarea {...p} rows={3} className="font-mono text-xs" value={tpl.variables} onChange={(e) => set('variables', e.target.value)} placeholder={tr('variablesPlaceholder')} />}
-      </Field>
-      <Field label={tr('startingDocumentTitle')}>{(p) => <Input {...p} value={tpl.canvasTitle} onChange={(e) => set('canvasTitle', e.target.value)} />}</Field>
-      <Field label={tr('agentsInTheChannel')} help={tr('agentSlugsCommaSeparated')}>
-        {(p) => <Input {...p} className="font-mono" value={tpl.agents} onChange={(e) => set('agents', e.target.value)} placeholder="tech-planner" />}
-      </Field>
-      <Field label={tr('pinnedWorkflows')} help={tr('slugsCommaSeparated')}>
-        {(p) => <Input {...p} className="font-mono" value={tpl.workflows} onChange={(e) => set('workflows', e.target.value)} />}
-      </Field>
-      <Field label={tr('pinnedAutomations')} help={tr('slugsCommaSeparated')}>
-        {(p) => <Input {...p} className="font-mono" value={tpl.automations} onChange={(e) => set('automations', e.target.value)} />}
-      </Field>
-      <Field label={tr('lifetimeDaysWithoutActivity')} help={tr('emptyAPermanentChannel')} error={errors['tpl.ttlDays']}>
-        {(p) => <Input {...p} inputMode="numeric" value={tpl.ttlDays} onChange={(e) => set('ttlDays', e.target.value)} placeholder="7" />}
-      </Field>
     </div>
   );
 }
