@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'rea
 import { createPortal } from 'react-dom';
 import { Command } from 'cmdk';
 import { useRouter } from '@tanstack/react-router';
-import { CalendarDays, CornerDownLeft, Hash, MessageSquarePlus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { CalendarDays, Hash, MessageSquarePlus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { freeText, parseChatSearch } from '@hive/contracts';
 import { onOpenCommandPalette, openShortcutsHelp, type PaletteMode } from '@/lib/commands';
 import { GROUP, groupItems, kindLabel, rankPalette, type PaletteItem } from '@/lib/palette';
@@ -10,7 +10,7 @@ import { loadRecents, recordRecent, type RecentEntry, type RecentKind } from '@/
 import { detectMac, shortcutKeys } from '@/lib/shortcuts';
 import { chipAriaLabel, chipKey, type ChipContext, type ChipSuggestion } from '@/lib/search-chips';
 import { HAS_ICON, IS_ICON, SearchChipPill, useSearchChips } from '@/lib/search-chips-ui';
-import { Avatar, CountBadge, Spinner, cn, toast, usePresence, type PresenceState } from '@/ui';
+import { Avatar, Spinner, cn, toast, usePresence, type PresenceState } from '@/ui';
 import { useChatChannels, useChatDirectory } from './module-provided';
 import { useNewMessageItems, usePaletteItems } from './palette-data';
 import { useSession } from './session';
@@ -22,7 +22,7 @@ export function ShortcutKeys({ keys, className }: { keys: string; className?: st
   return (
     <span className={cn('inline-flex items-center gap-0.5', className)}>
       {shortcutKeys(keys, IS_MAC).map((k, i) => (
-        <kbd key={i} className="min-w-5 rounded border border-border bg-surface-2 px-1 py-px text-center font-sans text-[11px] leading-4 text-muted">
+        <kbd key={i} className="min-w-5 rounded-xs border border-line-strong px-1 py-px text-center font-mono text-[10.5px] leading-4 font-medium text-muted">
           {k}
         </kbd>
       ))}
@@ -170,14 +170,14 @@ export function CommandPalette({
 
   return createPortal(
     <div ref={presenceRef} className="fixed inset-0 z-[60] flex items-start justify-center p-0 sm:px-4 sm:pt-[12vh]">
-      <div data-state={state} className="absolute inset-0 motion-fade bg-black/50 backdrop-blur-[2px]" onClick={open ? onClose : undefined} aria-hidden />
+      <div data-state={state} className="absolute inset-0 motion-fade bg-scrim" onClick={open ? onClose : undefined} aria-hidden />
       <div
         role="dialog"
         data-state={state}
         inert={!open}
         aria-modal="true"
         aria-label={mode === 'search' ? t('palette.quickSwitcher') : t('palette.newMessage')}
-        className="relative flex h-dvh w-full motion-sheet flex-col overflow-hidden border-border bg-surface shadow-pop sm:h-auto sm:max-h-[70vh] sm:max-w-xl sm:rounded-2xl sm:border sm:motion-pop"
+        className="relative flex h-dvh w-full motion-sheet flex-col overflow-hidden border-line-strong bg-bg text-ink shadow-dialog sm:h-auto sm:max-h-[70vh] sm:max-w-[600px] sm:rounded-2xl sm:border sm:motion-pop"
       >
         <Command
           label={t('palette.quickSwitcher')}
@@ -199,9 +199,9 @@ export function CommandPalette({
             }
           }}
         >
-          <div className="flex items-center gap-2 border-b border-border px-3 safe-area-pad">
+          <div className="flex min-h-14 items-center gap-2.5 border-b border-line pr-3 pl-4 safe-area-pad sm:min-h-[52px] sm:px-4">
             {searching || busy ? <Spinner className="size-4 shrink-0" /> : <Search className="size-4 shrink-0 text-muted" />}
-            {mode === 'new-message' && <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">{t('palette.newMessage')}</span>}
+            {mode === 'new-message' && <span className="shrink-0 rounded-xs border border-line-strong px-1.5 py-0.5 text-xs font-medium text-muted">{t('palette.newMessage')}</span>}
             {filtered && (
               <span className="flex max-w-[60%] shrink-0 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none]" aria-label={t('palette.activeFilters')}>
                 {chips.chips.map((c) => (
@@ -222,13 +222,13 @@ export function CommandPalette({
               onValueChange={setQuery}
               placeholder={placeholder}
               autoFocus
-              className="h-control-field min-w-0 flex-1 bg-transparent text-[15px] text-fg placeholder:text-subtle focus:outline-none"
+              className="h-control-field min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-subtle focus:outline-none sm:text-[15px]"
             />
-            <button type="button" onClick={onClose} aria-label={t('close')} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 sm:hidden">
-              <X className="size-4" />
+            <button type="button" onClick={onClose} aria-label={t('close')} className="grid size-touch shrink-0 place-items-center rounded-sm text-muted hover:bg-selected sm:hidden">
+              <X className="size-5" />
             </button>
           </div>
-          <Command.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 scrollbar-thin sm:max-h-[calc(70vh-6.5rem)]">
+          <Command.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-1.5 scrollbar-thin sm:max-h-[calc(70vh-6.5rem)] sm:px-1.5 sm:py-1">
             <Command.Empty className="px-3 py-8 text-center text-sm text-muted">
               {searching
                 ? t('palette.searching')
@@ -244,26 +244,26 @@ export function CommandPalette({
               <Command.Group
                 key={g.heading}
                 heading={g.heading}
-                className="mb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle"
+                className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle"
               >
                 {g.items.map((item) => (
-                  <PaletteRow key={`${g.heading}:${item.key}`} item={item} value={`${g.heading}:${item.key}`} showKind={g.heading === GROUP.recent} onSelect={() => void select(item)} />
+                  <PaletteRow key={`${g.heading}:${item.key}`} item={item} value={`${g.heading}:${item.key}`} onSelect={() => void select(item)} />
                 ))}
               </Command.Group>
             ))}
           </Command.List>
-          <footer className="hidden items-center gap-4 border-t border-border px-3 py-2 text-xs text-subtle sm:flex">
+          <footer className="hidden h-[34px] shrink-0 items-center gap-3.5 border-t border-line bg-panel px-3.5 text-[11px] text-subtle sm:flex">
             <span className="inline-flex items-center gap-1">
               <ShortcutKeys keys="arrowup" />
               <ShortcutKeys keys="arrowdown" /> {t('palette.pick')}
             </span>
             <span className="inline-flex items-center gap-1">
-              <CornerDownLeft className="size-3.5" /> {t('palette.open')}
+              <ShortcutKeys keys="enter" /> {t('palette.open')}
             </span>
             <span className="inline-flex items-center gap-1">
               <ShortcutKeys keys="escape" /> {mode === 'new-message' ? t('palette.back') : t('palette.close')}
             </span>
-            <button type="button" className="ml-auto inline-flex items-center gap-1 hover:text-fg" onClick={() => (onClose(), openShortcutsHelp())}>
+            <button type="button" className="ml-auto inline-flex items-center gap-1 hover:text-ink" onClick={() => (onClose(), openShortcutsHelp())}>
               <ShortcutKeys keys="mod+/" /> {t('palette.shortcuts')}
             </button>
           </footer>
@@ -274,19 +274,31 @@ export function CommandPalette({
   );
 }
 
-function PaletteRow({ item, value, showKind, onSelect }: { item: PaletteItem; value: string; showKind: boolean; onSelect: () => void }) {
+function PaletteRow({ item, value, onSelect }: { item: PaletteItem; value: string; onSelect: () => void }) {
   const Icon = item.icon;
+  const unread = item.unread ?? 0;
   return (
-    <Command.Item value={value} onSelect={onSelect} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm text-fg select-none data-[selected=true]:bg-surface-2 sm:py-1.5">
-      <span className="grid size-6 shrink-0 place-items-center text-muted [&>svg]:size-4">
-        {item.avatar ? <Avatar name={item.avatar.name} src={item.avatar.src} kind={item.avatar.kind} size="xs" /> : Icon ? <Icon /> : null}
+    <Command.Item
+      value={value}
+      onSelect={onSelect}
+      className={cn(
+        'flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-sm text-ink select-none data-[selected=true]:bg-selected',
+        item.hint ? 'min-h-14 py-1.5 sm:min-h-11' : 'min-h-12 sm:min-h-[34px]',
+      )}
+    >
+      {item.avatar ? (
+        <Avatar name={item.avatar.name} src={item.avatar.src} kind={item.avatar.kind} size="xs" className="size-6" />
+      ) : (
+        <span className="grid size-6 shrink-0 place-items-center rounded-sm bg-raised text-muted [&>svg]:size-3.5" aria-hidden>
+          {Icon ? <Icon /> : null}
+        </span>
+      )}
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className={cn('block truncate', unread > 0 && 'font-semibold')}>{item.label}</span>
+        {item.hint && <span className="mt-0.5 block truncate text-xs text-muted">{item.hint}</span>}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className={cn('block truncate', (item.unread ?? 0) > 0 && 'font-semibold')}>{item.label}</span>
-        {item.hint && <span className="block truncate text-xs text-muted">{item.hint}</span>}
-      </span>
-      {showKind && <span className="shrink-0 text-xs text-subtle">{kindLabel(item.kind)}</span>}
-      {(item.unread ?? 0) > 0 && <CountBadge count={item.unread ?? 0} />}
+      {unread > 0 && <span className="shrink-0 font-mono text-[11px] text-on-waiting tabular-nums">{unread > 99 ? '99+' : unread}</span>}
+      <span className="hidden shrink-0 text-[11px] text-subtle sm:inline">{kindLabel(item.kind)}</span>
       {item.shortcut && <ShortcutKeys keys={item.shortcut} className="hidden sm:inline-flex" />}
     </Command.Item>
   );

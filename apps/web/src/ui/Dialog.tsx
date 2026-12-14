@@ -13,14 +13,14 @@ export interface DialogProps {
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
-  media?: ReactNode;
+  closeButton?: boolean;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   persistent?: boolean;
 }
 
-const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
+const widths = { sm: 'sm:max-w-[360px]', md: 'sm:max-w-[440px]', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' };
 
-export function Dialog({ open, onClose, title, description, children, footer, media, size = 'md', persistent }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, closeButton = true, size = 'md', persistent }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -75,7 +75,7 @@ export function Dialog({ open, onClose, title, description, children, footer, me
   if (!presence.mounted) return null;
   return createPortal(
     <div ref={presence.ref} className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div data-state={presence.state} className="absolute inset-0 motion-fade bg-overlay backdrop-blur-[3px]" onClick={persistent || !open ? undefined : onClose} aria-hidden />
+      <div data-state={presence.state} className="absolute inset-0 motion-fade bg-scrim" onClick={persistent || !open ? undefined : onClose} aria-hidden />
       <div
         ref={panel}
         data-state={presence.state}
@@ -85,26 +85,31 @@ export function Dialog({ open, onClose, title, description, children, footer, me
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
-        className={cn('relative flex max-h-[92dvh] w-full motion-sheet flex-col rounded-t-2xl border border-border bg-surface shadow-pop sm:rounded-2xl sm:motion-pop', widths[size])}
+        className={cn(
+          'relative flex max-h-[92dvh] w-full motion-sheet flex-col rounded-t-2xl border border-b-0 border-line-strong bg-bg pb-[env(safe-area-inset-bottom)] shadow-dialog outline-none sm:rounded-2xl sm:border-b sm:pb-0 sm:motion-pop',
+          widths[size],
+        )}
       >
-        {media && <div className="shrink-0 overflow-hidden rounded-t-2xl">{media}</div>}
-        <header className="flex items-start gap-3 px-5 pt-5 pb-3">
+        <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong sm:hidden" />
+        <header className={cn('flex items-start gap-2.5 px-5 pt-3 sm:pt-[18px]', !children && 'pb-4')}>
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-base leading-snug font-semibold">
+            <h2 id={titleId} className="text-lg font-semibold text-ink">
               {title}
             </h2>
             {description && (
-              <p id={descId} className="mt-1 text-sm text-muted">
+              <p id={descId} className="mt-0.5 text-sm text-muted">
                 {description}
               </p>
             )}
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={uiMessages.t('close')}>
-            <X className="size-4" />
-          </Button>
+          {closeButton && (
+            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={uiMessages.t('close')} className="-mr-1">
+              <X className="size-4" />
+            </Button>
+          )}
         </header>
-        {children && <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 scrollbar-thin">{children}</div>}
-        {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">{footer}</footer>}
+        {children && <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 scrollbar-thin">{children}</div>}
+        {footer && <footer className="flex flex-wrap items-center justify-end gap-2 rounded-b-[inherit] border-t border-line bg-panel px-5 py-3">{footer}</footer>}
       </div>
     </div>,
     document.body,
@@ -128,6 +133,7 @@ export function ConfirmDialog(props: {
       title={props.title}
       description={props.description}
       size="sm"
+      closeButton={false}
       footer={
         <>
           <Button variant="ghost" onClick={props.onClose}>

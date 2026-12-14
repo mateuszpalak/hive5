@@ -1,7 +1,7 @@
-import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { Bug, ChevronRight, Copy, ExternalLink, Globe, Keyboard, Mail, RotateCcw, Sparkles } from 'lucide-react';
+import { Bug, ChevronRight, Copy, ExternalLink, Gift, Keyboard, Mail, RotateCcw } from 'lucide-react';
 import type { SupportContact } from '@hive/contracts';
 import { openShortcutsHelp } from '@/lib/commands';
 import { useWsStatus } from '@/lib/hooks';
@@ -10,7 +10,7 @@ import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { prefersReducedMotion } from '@/lib/use-media-query';
 import type { WsStatus } from '@/lib/ws';
 import { platform } from '@/platform';
-import { Button, ListGroup, ListRow, ListSection, NavTabs, PageHeader, SettingsWell, Textarea, toast } from '@/ui';
+import { BoxedListSections, Button, ListGroup, ListRow, ListSection, NavTabs, PageHeader, SettingsWell, Textarea, toast } from '@/ui';
 import { ShortcutKeys } from '../CommandPalette';
 import { buildReport } from './report';
 import { supportMessages } from './messages';
@@ -52,33 +52,14 @@ function shortUrl(url: string): string {
 const STRETCH =
   'outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset';
 
-function LinkRow({
-  icon,
-  term,
-  href,
-  onClick,
-  children,
-  external,
-}: {
-  icon: ReactNode;
-  term: string;
-  href: string;
-  onClick: (e: MouseEvent<HTMLAnchorElement>) => void;
-  children: string;
-  external?: boolean;
-}) {
+function LinkRow({ term, href, onClick, children, external }: { term: string; href: string; onClick: (e: MouseEvent<HTMLAnchorElement>) => void; children: string; external?: boolean }) {
   return (
-    <li data-list-row className="relative flex min-h-12 items-center gap-3 px-4 py-2 transition-colors duration-(--motion-exit) hover:bg-hover motion-reduce:transition-none">
-      <div className="grid size-8 shrink-0 place-items-center text-muted [&>svg]:size-4" aria-hidden>
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <a href={href} onClick={onClick} className={`flex min-w-0 items-center text-sm font-medium text-fg ${STRETCH}`}>
-          <span className="truncate">{children}</span>
-        </a>
-        <div className="truncate text-xs text-muted">{term}</div>
-      </div>
-      {external && <ExternalLink className="size-3.5 shrink-0 text-muted" aria-hidden />}
+    <li data-list-row className="relative flex min-h-12 items-center gap-4 px-4 py-2 transition-colors duration-(--motion-exit) hover:bg-selected motion-reduce:transition-none">
+      <span className="shrink-0 text-sm text-ink">{term}</span>
+      <a href={href} onClick={onClick} className={`ml-auto flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-ink ${STRETCH}`}>
+        <span className="truncate">{children}</span>
+        {external && <ExternalLink className="size-3 shrink-0 text-subtle" aria-hidden />}
+      </a>
     </li>
   );
 }
@@ -88,13 +69,12 @@ function ContactSection({ support }: { support: SupportContact }) {
     <ListSection title={supportMessages.t('contact.title')} description={supportMessages.t('contact.description')}>
       <ListGroup aria-label={supportMessages.t('contact.title')}>
         {support.url && (
-          <LinkRow icon={<Globe />} term={supportMessages.t('contact.site')} href={support.url} onClick={openOutside(support.url)} external>
+          <LinkRow term={supportMessages.t('contact.site')} href={support.url} onClick={openOutside(support.url)} external>
             {shortUrl(support.url)}
           </LinkRow>
         )}
         {support.email && (
           <LinkRow
-            icon={<Mail />}
             term={supportMessages.t('contact.email')}
             href={`mailto:${support.email}`}
             onClick={(e) => {
@@ -118,8 +98,8 @@ function WhatsNewSection() {
         <ListRow
           to="/whats-new"
           leading={
-            <span className="card-quiet-icon" aria-hidden>
-              <Sparkles />
+            <span className="grid size-6 place-items-center rounded-sm bg-raised text-muted [&>svg]:size-3.5" aria-hidden>
+              <Gift />
             </span>
           }
           title={latest ? releaseMessages.tKey(latest.title) : whatsNewMessages.t('title')}
@@ -137,14 +117,17 @@ function ShortcutsSection() {
       title={supportMessages.t('shortcuts.title')}
       description={supportMessages.t('shortcuts.description')}
       actions={
-        <Button size="sm" variant="outline" icon={<Keyboard className="size-4" />} onClick={() => openShortcutsHelp()}>
+        <Button size="sm" variant="ghost" onClick={() => openShortcutsHelp()}>
           {supportMessages.t('shortcuts.all')}
         </Button>
       }
     >
       <ListGroup aria-label={supportMessages.t('shortcuts.title')}>
         {KEY_SHORTCUTS.map((s) => (
-          <ListRow key={s.keys} title={supportMessages.t(`key.${s.label}`)} meta={<ShortcutKeys keys={s.keys} />} />
+          <li key={s.keys} className="flex min-h-9 items-center gap-3 px-4 py-1.5 text-sm">
+            <span className="min-w-0 flex-1">{supportMessages.t(`key.${s.label}`)}</span>
+            <ShortcutKeys keys={s.keys} />
+          </li>
         ))}
       </ListGroup>
     </ListSection>
@@ -208,7 +191,7 @@ function ReportSection({ serverVersion, email }: { serverVersion: string | null;
           <label htmlFor={fieldId} className="sr-only">
             {supportMessages.t('report.field')}
           </label>
-          <Textarea id={fieldId} value={value} onChange={(e) => setText(e.target.value)} rows={17} spellCheck={false} className="font-mono text-xs leading-5" />
+          <Textarea id={fieldId} value={value} onChange={(e) => setText(e.target.value)} rows={16} spellCheck={false} className="font-mono text-xs leading-[1.55]" />
         </SettingsWell>
       </ListSection>
     </div>
@@ -221,11 +204,12 @@ export function SupportPage() {
   const health = useQuery({ queryKey: SERVER_HEALTH_KEY, queryFn: fetchServerHealth, retry: false, staleTime: 30_000 });
   const support = health.data?.support ?? null;
   const tab: SupportTab = useRouterState({ select: (s) => ((s.location.search as Record<string, unknown>)['tab'] === 'report' || s.location.hash === REPORT_ID ? 'report' : 'help') });
+  const contact = support && <ContactSection support={support} />;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader width="narrow" title={supportMessages.t('page.title')} description={supportMessages.t('page.description')} />
+      <PageHeader width="medium" title={supportMessages.t('page.title')} description={supportMessages.t('page.description')} />
       <NavTabs<SupportTab>
-        width="narrow"
+        width="medium"
         label={supportMessages.t('page.title')}
         value={tab}
         items={[
@@ -234,17 +218,27 @@ export function SupportPage() {
         ]}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-8 p-4 sm:p-6">
-          {tab === 'report' ? (
-            <ReportSection serverVersion={health.data?.version ?? null} email={support?.email ?? null} />
-          ) : (
-            <>
-              {support && <ContactSection support={support} />}
-              <WhatsNewSection />
-              <ShortcutsSection />
-            </>
-          )}
-        </div>
+        <BoxedListSections>
+          <div className="mx-auto grid max-w-5xl items-start gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            {tab === 'report' ? (
+              <>
+                <ReportSection serverVersion={health.data?.version ?? null} email={support?.email ?? null} />
+                <div className="flex flex-col gap-4">
+                  {contact}
+                  <ShortcutsSection />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col gap-4">
+                  {contact}
+                  <WhatsNewSection />
+                </div>
+                <ShortcutsSection />
+              </>
+            )}
+          </div>
+        </BoxedListSections>
       </div>
     </div>
   );
