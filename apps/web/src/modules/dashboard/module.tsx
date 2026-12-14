@@ -1,9 +1,10 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { LayoutDashboard } from 'lucide-react';
+import { House } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { dashboardMessages } from './messages';
 import { fetchDashboard } from './fetch';
 import { InboxBell } from './InboxBell';
+import { useDashboardViews } from './views';
 
 export default defineWebModule({
   id: 'dashboard',
@@ -15,8 +16,9 @@ export default defineWebModule({
       get label() {
         return dashboardMessages.t('nav');
       },
-      icon: LayoutDashboard,
+      icon: House,
       order: 1,
+      useViews: useDashboardViews,
     },
   ],
   slots: {

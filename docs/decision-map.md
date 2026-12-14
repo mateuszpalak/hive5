@@ -266,7 +266,7 @@ a decision, add or move the path here.
 ## D44: One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons
 
 - `apps/web/src/`: `module-api.ts`
-- `apps/web/src/app/`: `Shell.tsx`, `Sidebar.tsx`
+- `apps/web/src/app/`: `Shell.tsx`, `shell/SectionPanel.tsx`
 
 ## D45: Polish: an agent is not a person, the plural is "agenty"
 
@@ -389,7 +389,7 @@ a decision, add or move the path here.
 ## D59: The sidebar lists only sections; a section's sub-pages and views are tabs on its screen (Chat and Tasks keep their entity lists)
 
 - `apps/web/src/`: `module-api.ts`
-- `apps/web/src/app/`: `SettingsPage.tsx`, `Shell.tsx`, `Sidebar.tsx`, `shell-fixes.test.ts`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `Shell.tsx`, `shell/SectionPanel.tsx`, `shell-fixes.test.ts`
 - `apps/web/src/app/support/`: `SupportPage.tsx`
 - `apps/web/src/modules/agents/`: `AgentGroups.tsx`, `tabs.tsx`
 - `apps/web/src/modules/automations/`: `AutomationsPage.tsx`, `views.ts`
@@ -612,7 +612,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/tasks/`: `index.ts`
 - `apps/server/test/`: `onboarding-flow.test.ts`
 - `apps/web/src/`: `module-api.ts`
-- `apps/web/src/app/`: `SettingsPage.tsx`, `Sidebar.tsx`, `session.tsx`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `shell/SectionPanel.tsx`, `session.tsx`
 - `apps/web/src/app/onboarding/`: `OnboardingGate.tsx`, `OnboardingPage.tsx`, `OnboardingSteps.tsx`, `messages.ts`, `steps.ts`, `use-onboarding-facts.ts`
 - `apps/web/src/modules/agents/`: `OnboardingAiStep.tsx`, `module.tsx`, `provides.ts`
 - `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
@@ -650,7 +650,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `access.ts`, `repo.ts`, `routes.ts`
 - `apps/server/src/modules/agents/test/`: `active-runs.test.ts`, `device-reviews.test.ts`
 - `apps/web/src/`: `module-api.ts`
-- `apps/web/src/app/`: `Sidebar.tsx`, `shell-fixes.test.ts`, `sidebar-parts.tsx`
+- `apps/web/src/app/`: `shell/SectionPanel.tsx`, `shell-fixes.test.ts`, `sidebar-parts.tsx`
 - `apps/web/src/modules/agents/`: `Realtime.tsx`, `SessionsSidebar.tsx`, `api.ts`, `module.tsx`, `sessions.messages.ts`, `sessions.ts`
 - `apps/web/src/modules/runners/`: `module.tsx`
 - `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`
@@ -716,7 +716,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/`: `engine.ts`, `index.ts`, `modules-off.test.ts`
 - `apps/server/test/`: `canvas-module-migration.test.ts`, `org-modules.test.ts`
 - `apps/web/src/`: `shell.ts`
-- `apps/web/src/app/`: `ModuleOffPage.tsx`, `ModulesPanel.tsx`, `SettingsPage.tsx`, `Shell.tsx`, `Sidebar.tsx`, `SidebarFilters.tsx`, `TopNav.tsx`, `module-provided.tsx`, `modules.messages.ts`, `modules.ts`, `palette-data.ts`, `router.tsx`
+- `apps/web/src/app/`: `ModuleOffPage.tsx`, `ModulesPanel.tsx`, `SettingsPage.tsx`, `Shell.tsx`, `shell/SectionPanel.tsx`, `SidebarFilters.tsx`, `shell/nav.ts`, `module-provided.tsx`, `modules.messages.ts`, `modules.ts`, `palette-data.ts`, `router.tsx`
 - `apps/web/src/app/onboarding/`: `use-onboarding-facts.ts`
 - `apps/web/src/lib/`: `api.ts`, `org-modules.ts`, `provides.ts`, `slots.ts`, `ws.ts`
 - `apps/web/src/modules/runners/`: `TailscaleSettings.tsx`
@@ -746,7 +746,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/tasks/`: `index.ts`, `routes.ts`
 - `apps/server/src/modules/workflows/`: `index.ts`, `routes.ts`
 - `apps/server/test/`: `project-delete.test.ts`
-- `apps/web/src/app/`: `ProjectLifecycle.tsx`, `Sidebar.tsx`, `session.tsx`
+- `apps/web/src/app/`: `ProjectLifecycle.tsx`, `shell/SectionPanel.tsx`, `session.tsx`
 - `packages/contracts/src/`: `api-errors.ts`, `events.ts`, `server-contract.ts`
 
 ## D96: Stored JSON is decoded by a schema; a bad row falls back safely and is logged without content
@@ -857,7 +857,7 @@ a decision, add or move the path here.
 ## D108: A notification bell opens the Inbox; lists show a bounded page, never everything
 
 - `preview-features.json` (`inbox` default on)
-- `apps/web/src/`: `module-api.ts`, `shell.ts`, `lib/slots.ts`, `app/TopBar.tsx`, `app/TopNav.tsx` (slot `shell.topbar.end`)
+- `apps/web/src/`: `module-api.ts`, `shell.ts`, `lib/slots.ts`, `app/shell/TopBar.tsx` (slot `shell.topbar.end`)
 - `apps/web/src/modules/dashboard/`: `InboxBell.tsx`, `inbox-bell.test.tsx`, `module.tsx`, `DashboardPage.tsx`, `activity.messages.ts`
 - `apps/server/src/modules/dashboard/`: `inbox-api.test.ts`, `README.md`
 
@@ -899,5 +899,9 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `Avatar.tsx`, `AvatarStack.tsx`, `Badge.tsx`, `Button.tsx`, `Card.tsx`, `Choice.tsx`, `EmptyState.tsx`, `Input.tsx`, `LimitMeter.tsx`, `Tabs.tsx`, `index.ts`, `mascot-mood.css`, `avatar-stack.test.tsx`, `choice.test.tsx`, `mascots.test.tsx`
 - `apps/web/src/lib/`: `agent-mood.test.tsx`
 - `apps/web/src/app/companion/`: `CompanionApp.tsx`
+- `apps/web/src/app/shell/` (point 1, 5, 7, PLQ-695): `Rail.tsx`, `SectionPanel.tsx`, `TopBar.tsx`, `BottomNav.tsx`, `OrgSwitcher.tsx`, `LimitMeters.tsx`, `nav.ts`, `layout.ts`, `frame.test.tsx`, `more-sheet.test.tsx`
+- `apps/web/src/app/` (PLQ-695): `Shell.tsx`, `SettingsPage.tsx`, `UserMenu.tsx`, `notice-island/NoticeIsland.tsx`, `notice-island/NoticeIslandHeader.tsx`, `status-bar/StatusBar.tsx`, `shell-fixes.test.ts`
+- `apps/web/src/` (PLQ-695): `module-api.ts` (`NavItem.useViews`, the views a section lists in its panel)
+- `apps/web/src/modules/` (PLQ-695, section views): `dashboard/views.ts`, `agents/tabs.tsx`, `workflows/module.tsx`, `automations/views.ts`, `knowledge/views.ts`, `files/tabs.tsx`, `marketplace/tabs.tsx`, `chat/PinnedAgents.tsx` (agent rows replace the D71 tiles), `chat/module.tsx` (Home panel blocks)
 - `apps/web/public/fonts/`: `OFL-inter.txt`, `OFL-jetbrains-mono.txt`
 - `apps/web/package.json`, `NOTICE`, `AGENTS.md`, `docs/DESIGN.md`

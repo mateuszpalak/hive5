@@ -26,6 +26,7 @@ export {
   defineWebModule,
   type WebModule,
   type NavItem,
+  type NavView,
   type SidebarSection,
   type SidebarFilter,
   type SettingsPanel,

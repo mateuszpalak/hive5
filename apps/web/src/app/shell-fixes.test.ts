@@ -5,10 +5,8 @@ import type { NavItem, SidebarSection } from '@/module-api';
 import { matchesShortcut, SHELL_SHORTCUTS } from '@/lib/shortcuts';
 import { draftOf, projectPatch } from './EditProjectDialog';
 import { sidebarSections } from './modules';
-import { activeNavItem, resetSidebarCollapsedCache, toggleSidebarCollapsed } from './shell-layout';
-import { sectionBlocks } from './Sidebar';
-import { allNavItems, footerNavItems, mainNavItems, splitBottomNav, withSectionRoutes } from './TopNav';
-import { FALLBACK_NAV_ITEM } from './core-sections';
+import { resetPanelCollapsedCache, togglePanelCollapsed } from './shell/layout';
+import { activeNavItem, activeView, allNavItems, footerNavItems, HELP_NAV_ITEM, mainNavItems, moreEntries, sectionBlocks, splitBottomNav, withSectionRoutes } from './shell/nav';
 
 const item = (to: string): NavItem => ({ to, label: to, icon: MessageSquare, order: 0 });
 
@@ -22,7 +20,7 @@ describe('bottom navigation', () => {
   });
 });
 
-describe('sidebar sections (PLQ-493)', () => {
+describe('rail sections (PLQ-493, D113)', () => {
   it("puts placement: 'footer' items in the footer list, not among the main sections", () => {
     const items = [item('/dashboard'), { ...item('/marketplace'), placement: 'footer' as const }];
     expect(mainNavItems(items).map((i) => i.to)).toEqual(['/dashboard']);
@@ -37,7 +35,7 @@ describe('sidebar sections (PLQ-493)', () => {
     expect(footerNavItems(items).map((i) => i.to)).toEqual(['/marketplace', '/support']);
   });
 
-  it('stacks every section incl. Chat and Agents; Marketplace, Support and Settings go to the footer', () => {
+  it('stacks every section incl. Chat and Agents; Marketplace, Help and Settings go to the bottom of the rail', () => {
     const main = mainNavItems().map((i) => i.to);
     expect(main).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
     expect(main).not.toContain('/settings');
@@ -45,7 +43,9 @@ describe('sidebar sections (PLQ-493)', () => {
     expect(footerNavItems().map((i) => i.to)).toEqual(['/marketplace', '/support', '/settings']);
     expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace', '/support']));
     expect(activeNavItem('/support', allNavItems)?.to).toBe('/support');
+    expect(activeNavItem('/whats-new', allNavItems)).toBe(HELP_NAV_ITEM);
     expect(sectionBlocks('/support')).toEqual([]);
+    expect(moreEntries([HELP_NAV_ITEM]).map((e) => e.to)).toEqual(['/support', '/whats-new']);
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
     expect(main.indexOf('/chat')).toBeLessThan(main.indexOf('/agents'));
     expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toContain('/chat');
@@ -88,12 +88,32 @@ describe('section sub-items', () => {
     expect(sectionBlocks(null, blocks)).toEqual([]);
   });
 
-  it('nests entity lists only under Chat, Tasks and Agents; every other section has tabs on its screen (D59, D80)', () => {
+  it('entity lists sit in the section panel of Home, Chat, Tasks and Agents; other sections list their views (D80, D113)', () => {
+    expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['chat.home.agents', 'chat.home.channels']);
     expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.people', 'chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
     expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.sessions']);
-    for (const item of allNavItems.filter((i) => !['/chat', '/tasks', '/agents'].includes(i.to))) expect(sectionBlocks(item.to), item.to).toEqual([]);
-    expect(sectionBlocks(FALLBACK_NAV_ITEM.to)).toEqual([]);
+    for (const item of allNavItems.filter((i) => !['/dashboard', '/chat', '/tasks', '/agents'].includes(i.to))) {
+      expect(sectionBlocks(item.to), item.to).toEqual([]);
+      expect(item.useViews, item.to).toBeTypeOf('function');
+    }
+    expect(sectionBlocks('*')).toEqual([]);
+  });
+
+  it('marks the view whose path and search match best', () => {
+    const views = [
+      { to: '/workflows', id: 'list' },
+      { to: '/workflows', id: 'runs', search: { tab: 'runs' } },
+      { to: '/knowledge', id: 'docs' },
+      { to: '/knowledge/code', id: 'code' },
+    ];
+    const at = (path: string, search: Record<string, unknown> = {}) => activeView(views, path, search)?.id ?? null;
+    expect(at('/workflows')).toBe('list');
+    expect(at('/workflows', { tab: 'runs' })).toBe('runs');
+    expect(at('/workflows/w1')).toBe('list');
+    expect(at('/knowledge/code')).toBe('code');
+    expect(at('/knowledge/doc/x')).toBe('docs');
+    expect(at('/tasks')).toBeNull();
   });
 
   it('attaches routes without a nav item of their own to a section (sectionRoutes)', () => {
@@ -113,18 +133,18 @@ describe('section sub-items', () => {
   });
 });
 
-describe('collapsed sidebar', () => {
+describe('collapsed section panel', () => {
   beforeEach(() => {
     localStorage.clear();
-    resetSidebarCollapsedCache();
+    resetPanelCollapsedCache();
   });
 
   it('is remembered per user on this device', () => {
-    toggleSidebarCollapsed('u1');
+    togglePanelCollapsed('u1');
     expect(localStorage.getItem('hive.sidebar.collapsed.u1')).toBe('1');
     expect(localStorage.getItem('hive.sidebar.collapsed.u2')).toBeNull();
-    resetSidebarCollapsedCache();
-    toggleSidebarCollapsed('u1');
+    resetPanelCollapsedCache();
+    togglePanelCollapsed('u1');
     expect(localStorage.getItem('hive.sidebar.collapsed.u1')).toBeNull();
   });
 

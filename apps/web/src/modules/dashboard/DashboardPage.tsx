@@ -131,6 +131,7 @@ export function DashboardPage() {
       {inboxOn && (
         <NavTabs<DashboardTab>
           label={t('nav')}
+          className="md:hidden"
           value={tab}
           items={[
             { id: 'overview', label: t('view.overview'), icon: <LayoutDashboard />, to: '/dashboard' },

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Gauge, LayoutGrid } from 'lucide-react';
+import type { NavView } from '@/shell';
 import { NavTabs, type PageWidth } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { agentsMessages } from './messages';
@@ -13,6 +14,7 @@ export function AgentsTabs({ value, width }: { value: AgentsTab; width?: PageWid
   return (
     <NavTabs<AgentsTab>
       label={t('nav')}
+      className="md:hidden"
       {...(width ? { width } : {})}
       value={value}
       items={[
@@ -21,6 +23,14 @@ export function AgentsTabs({ value, width }: { value: AgentsTab; width?: PageWid
       ]}
     />
   );
+}
+
+export function useAgentsViews(): NavView[] {
+  const { data: approvals } = useApprovals();
+  return [
+    { id: 'overview', label: t('sidebar.overview'), to: '/agents', count: approvals?.length ?? 0, waiting: true },
+    { id: 'decided', label: t('sidebar.decided'), to: '/agents/decided' },
+  ];
 }
 
 export function useAgentsWaiting(): number {

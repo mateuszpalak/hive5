@@ -1,7 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { settingsPanelMessages } from './settings-panel.messages';
 import { ShieldCheck, Workflow } from 'lucide-react';
-import { defineWebModule } from '@/shell';
+import { defineWebModule, type NavView } from '@/shell';
 import { usePendingApprovals, useWorkflowsRealtime } from './api';
 import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings';
@@ -17,6 +17,16 @@ function WorkflowsRealtime() {
 
 function usePendingApprovalsBadge(): number {
   return usePendingApprovals().data?.length ?? 0;
+}
+
+function useWorkflowsViews(): NavView[] {
+  const pending = usePendingApprovalsBadge();
+  const { t } = workflowsMessages;
+  return [
+    { id: 'workflows', label: t('definitions'), to: '/workflows' },
+    { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' } },
+    { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, waiting: true },
+  ];
 }
 
 export default defineWebModule({
@@ -58,6 +68,7 @@ export default defineWebModule({
       icon: Workflow,
       order: 30,
       useBadge: usePendingApprovalsBadge,
+      useViews: useWorkflowsViews,
     },
   ],
   settingsPanels: [

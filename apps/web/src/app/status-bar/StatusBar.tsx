@@ -49,7 +49,7 @@ import { statusBarMessages } from './messages';
 
 const WARN_INK = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
 
-const LIMIT_INK: Record<LimitLevel, string> = { plenty: 'text-success', low: WARN_INK, critical: 'text-danger', unknown: 'text-subtle' };
+const LIMIT_INK: Record<LimitLevel, string> = { plenty: 'text-muted', low: WARN_INK, critical: 'text-danger', unknown: 'text-subtle' };
 const LIMIT_ICON: Record<LimitLevel, ReactNode> = {
   plenty: <CircleCheck aria-hidden />,
   low: <AlertTriangle aria-hidden />,
@@ -83,7 +83,7 @@ function BarItem({
   const router = useRouter();
   const tipId = useId();
   const cls = cn(
-    'group/item relative inline-flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-150 hover:bg-hover hover:text-sidebar-fg focus-visible:bg-hover focus-visible:text-sidebar-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-3.5 [&_svg]:shrink-0',
+    'group/item relative inline-flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-150 hover:bg-selected hover:text-ink focus-visible:bg-selected focus-visible:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none [&_svg]:size-3 [&_svg]:shrink-0',
     className,
   );
   const tipEl = (
@@ -91,7 +91,7 @@ function BarItem({
       role="tooltip"
       id={tipId}
       className={cn(
-        'pointer-events-none absolute bottom-full z-50 mb-1.5 w-max max-w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-left text-xs leading-relaxed whitespace-pre-line text-fg opacity-0 shadow-pop transition-opacity duration-150 group-hover/item:opacity-100 group-hover/item:delay-300 group-focus-visible/item:opacity-100',
+        'pointer-events-none absolute bottom-full z-50 mb-1.5 w-max max-w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line-strong bg-island px-2.5 py-1.5 text-left font-sans text-xs leading-relaxed whitespace-pre-line text-ink opacity-0 shadow-pop transition-opacity duration-150 group-hover/item:opacity-100 group-hover/item:delay-300 group-focus-visible/item:opacity-100',
         align === 'end' ? 'right-0' : 'left-0',
       )}
     >
@@ -124,7 +124,7 @@ function BarItem({
   );
 }
 
-const Divider = () => <span aria-hidden className="mx-0.5 h-3 w-px shrink-0 bg-border-faint" />;
+const Divider = () => <span aria-hidden className="mx-1 h-3 w-px shrink-0 bg-line" />;
 
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
   const level = worstLevel(limits.map((l) => l.level));
@@ -132,7 +132,7 @@ function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>;
   const tip = limits.length ? t('limits.tip', { lines: limits.map((l) => l.description).join('\n') }) : t('limits.tipUnknown');
   const label = limits.length ? t('limits.label', { lines: limits.map((l) => l.description).join('. ') }) : t('limits.labelUnknown');
   return (
-    <BarItem item="limits" label={label} tip={tip} to="/settings?tab=ai-accounts" className={cn(level === 'critical' && 'bg-danger-soft/60')}>
+    <BarItem item="limits" label={label} tip={tip} to="/settings?tab=ai-accounts" className={cn(level === 'critical' && 'text-danger')}>
       {limits.length === 0 ? (
         <>
           <CircleHelp aria-hidden className="text-subtle" />
@@ -162,7 +162,7 @@ function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSumm
       <BarItem item="agents" label={t('agents.label', { summary: agentsLabel })} tip={t('agents.tip', { summary: agentsLabel })} to="/dashboard">
         <Bot aria-hidden className={working ? 'text-status-working' : 'text-subtle'} />
         <span className="tabular-nums">{workingText}</span>
-        {blocked > 0 && <span className={cn('tabular-nums', WARN_INK)}>· {t('agents.waiting', { count: blocked })}</span>}
+        {blocked > 0 && <span className="text-on-waiting tabular-nums">· {t('agents.waiting', { count: blocked })}</span>}
       </BarItem>
       {decisions > 0 && (
         <BarItem
@@ -170,7 +170,7 @@ function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSumm
           label={t('decisions.label', { count: decisions })}
           tip={inbox ? t('decisions.tipInbox') : t('decisions.tipDashboard')}
           to={inbox ? '/dashboard?tab=inbox' : '/dashboard'}
-          className={WARN_INK}
+          className="text-on-waiting"
         >
           <Inbox aria-hidden />
           <span className="font-medium tabular-nums">{decisions}</span>
@@ -489,7 +489,7 @@ export function StatusBar() {
       aria-label={statusBarMessages.t('menu.label')}
       data-status-bar
       onContextMenu={onContextMenu}
-      className="@container hidden h-6 shrink-0 items-stretch bg-sidebar px-1 text-xs text-sidebar-muted select-none md:flex"
+      className="@container hidden h-statusbar shrink-0 items-stretch border-t border-line bg-bg px-1.5 font-mono text-[11px] text-subtle select-none md:flex"
     >
       <div className="flex min-w-0 items-center">{withDividers(left)}</div>
       <div className="ml-auto flex min-w-0 items-center">{withDividers(right)}</div>

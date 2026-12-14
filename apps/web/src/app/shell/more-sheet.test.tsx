@@ -9,10 +9,13 @@ vi.mock('@tanstack/react-router', () => ({
       {children}
     </a>
   ),
-  useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: nav.pathname } }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: nav.pathname, search: {} } }),
 }));
-vi.mock('./session', () => ({ useSession: () => ({ user: { id: 'me', name: 'Ala Smoke', email: 'ala@smoke.test', avatarUrl: null } }) }));
-vi.mock('./modules', async () => {
+vi.mock('../session', () => ({
+  useSession: () => ({ user: { id: 'me', name: 'Ala Smoke', email: 'ala@smoke.test', avatarUrl: null }, org: { id: 'o1', name: 'Acme', role: 'owner' }, hasRole: () => true }),
+}));
+vi.mock('../status-bar/data', () => ({ useStatusDashboard: () => ({ data: undefined }) }));
+vi.mock('../modules', async () => {
   const { Bot, Book, House, MessageSquare, Paperclip, Store, Workflow } = await import('lucide-react');
   const navItems = [
     { to: '/dashboard', label: 'Pulpit', icon: House, order: 1 },
@@ -21,12 +24,12 @@ vi.mock('./modules', async () => {
     { to: '/workflows', label: 'Workflow', icon: Workflow, order: 4 },
     { to: '/knowledge', label: 'Wiedza', icon: Book, order: 5 },
     { to: '/files', label: 'Pliki', icon: Paperclip, order: 6 },
-    { to: '/marketplace', label: 'Marketplace', icon: Store, order: 900, rail: 'footer' },
+    { to: '/marketplace', label: 'Marketplace', icon: Store, order: 900, placement: 'footer' },
   ];
-  return { navItems, sectionRoutes: [] };
+  return { navItems, sectionRoutes: [], settingsPanels: [], sidebarSections: [], moduleOf: () => undefined };
 });
 
-import { BottomNav } from './TopNav';
+import { BottomNav } from './BottomNav';
 
 describe('phone „Więcej” sheet (PLQ-467)', () => {
   afterEach(() => {
@@ -41,13 +44,22 @@ describe('phone „Więcej” sheet (PLQ-467)', () => {
     const first = sheet.querySelector('a');
     expect(first?.getAttribute('aria-label')).toBe('Mój profil: Ala Smoke');
     expect(first?.getAttribute('href')).toBe('/people/me');
-    expect(first?.textContent).toContain('ala@smoke.test');
+    expect(first?.textContent).toContain('Właściciel · Acme');
+  });
+
+  it('lists the other sections, Marketplace, Settings and Help’s pages as tiles', () => {
+    render(<BottomNav />);
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/dashboard', '/chat', '/agents', '/workflows']);
+    fireEvent.click(screen.getByRole('button', { name: 'Więcej' }));
+    const sheet = screen.getByRole('dialog', { name: 'Więcej' });
+    const tiles = [...sheet.querySelectorAll('li a')].map((a) => a.getAttribute('href'));
+    expect(tiles).toEqual(['/knowledge', '/files', '/marketplace', '/support', '/whats-new', '/settings']);
   });
 
   it('marks „Więcej” as active on my own profile page', () => {
     nav.pathname = '/people/me';
     render(<BottomNav />);
-    expect(screen.getByRole('button', { name: 'Więcej' }).className).toContain('text-accent-hover');
+    expect(screen.getByRole('button', { name: 'Więcej' }).className).toContain('text-ink');
   });
 
   it('hides the bottom tab bar while the on-screen keyboard is up and brings it back on blur', () => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { CircleUser, FolderKanban, Keyboard, Languages, LifeBuoy, Monitor, Moon, Sparkles, Sun, Users } from 'lucide-react';
 import { freeText, parseChatSearch } from '@hive/contracts';
-import type { PaletteCommand, PaletteSourceInput } from '@/module-api';
+import type { NavItem, PaletteCommand, PaletteSourceInput } from '@/module-api';
 import { useRegisteredPaletteCommands, openShortcutsHelp } from '@/lib/commands';
 import { GROUP, type PaletteItem } from '@/lib/palette';
 import { paletteSourceModule, paletteSources } from '@/lib/provides';
@@ -12,7 +12,7 @@ import { useTheme } from '@/lib/theme';
 import { hasSearchInput, type ChatSearchQuery } from '@/lib/search-chips';
 import { webModules } from './modules';
 import { useSession } from './session';
-import { useNavItems } from './TopNav';
+import { moreEntries, useNavItems } from './shell/nav';
 import { GROUP_LABEL, useSettingsPanelInfos } from './settings/panels';
 import { type LocalePreference } from '@/lib/i18n';
 import { shellMessages } from './messages';
@@ -37,6 +37,10 @@ const THEMES: { id: ThemePreference; icon: typeof Sun }[] = [
 const LANGUAGES: LocalePreference[] = ['en', 'pl', 'system'];
 
 const NO_ITEMS: PaletteItem[] = [];
+
+function navPageItems(items: readonly NavItem[]): PaletteItem[] {
+  return moreEntries(items).map((n) => ({ key: `page:${n.to}`, kind: 'page', label: n.label, group: GROUP.pages, to: n.to, icon: n.icon, ...(n.shortLabel ? { keywords: [n.shortLabel] } : {}) }));
+}
 
 function useSettingsPaletteItems(): PaletteItem[] {
   const panels = useSettingsPanelInfos();
@@ -98,7 +102,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
 
   const local = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = sourceItems.filter((i) => i.kind !== 'command');
-    for (const n of navItems) out.push({ key: `page:${n.to}`, kind: 'page', label: n.label, group: GROUP.pages, to: n.to, icon: n.icon, ...(n.shortLabel ? { keywords: [n.shortLabel] } : {}) });
+    out.push(...navPageItems(navItems));
     out.push({
       key: 'page:me',
       kind: 'page',
