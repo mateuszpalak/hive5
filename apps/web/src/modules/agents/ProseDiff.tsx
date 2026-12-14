@@ -84,7 +84,7 @@ function Mark({ kind, text }: { kind: 'add' | 'del'; text: string }) {
   const Tag = kind === 'add' ? 'ins' : 'del';
   return (
     <>
-      <Tag className={cn('rounded-sm px-0.5', kind === 'add' ? 'bg-success-soft text-success no-underline' : 'bg-danger-soft text-danger decoration-danger/60')}>
+      <Tag className={cn('rounded-sm px-0.5', kind === 'add' ? 'bg-diff-add text-done no-underline' : 'bg-diff-del text-danger decoration-danger/60')}>
         <span className="sr-only">{kind === 'add' ? t('diff.added') : t('diff.removed')}</span>
         {core}
         <span className="sr-only">]</span>
@@ -105,7 +105,7 @@ export function ProseDiff({ before, after, className }: { before: string; after:
     <div className={cn('overflow-hidden rounded-lg border border-border bg-surface', className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface-2/70 px-3 py-1.5 text-xs">
         <span className="text-muted tabular-nums">
-          <span className="font-medium text-success">+{stats.added}</span> <span className="font-medium text-danger">−{stats.removed}</span> {t('diff.words', { count: stats.added + stats.removed })}
+          <span className="font-medium text-done">+{stats.added}</span> <span className="font-medium text-danger">−{stats.removed}</span> {t('diff.words', { count: stats.added + stats.removed })}
         </span>
         <div role="radiogroup" aria-label={t('diff.view')} className="ml-auto inline-flex rounded-md border border-border bg-surface p-0.5">
           {(['words', 'lines'] as const).map((m) => (
@@ -146,8 +146,8 @@ export function ProseDiff({ before, after, className }: { before: string; after:
                 key={`${i}:${j}`}
                 className={cn(
                   'flex gap-2 px-3 whitespace-pre-wrap break-words',
-                  p.kind === 'add' && 'bg-success-soft text-success',
-                  p.kind === 'del' && 'bg-danger-soft text-danger line-through decoration-danger/50',
+                  p.kind === 'add' && 'bg-diff-add text-done',
+                  p.kind === 'del' && 'bg-diff-del text-danger line-through decoration-danger/50',
                 )}
               >
                 <span className="w-3 shrink-0 select-none" aria-hidden>

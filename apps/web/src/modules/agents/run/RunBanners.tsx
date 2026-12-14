@@ -1,4 +1,3 @@
-import { Hand } from 'lucide-react';
 import { payerBlockReason, type AgentRunDetails, type RunStatus } from '@hive/contracts';
 import { DeviceWaitNotice } from '@/shell';
 import { cn } from '@/ui';
@@ -37,19 +36,16 @@ export function RunBanners({ run, approvals, status, column, isStarter, canAct }
         />
       )}
       {status === 'failed' && isStarter && payerBlockReason(run.error) === 'no_runner' && (
-        <div className={cn(column, 'pb-3')}>
+        <div className={cn(column, 'pt-3')}>
           <DeviceWaitNotice state="blocked" noDevice data-testid="run-no-device">
             {t('runner.blocked')}
           </DeviceWaitNotice>
         </div>
       )}
-      {status === 'blocked' && approvals.length === 0 && <RunLimitPause runId={run.id} blocked className={cn(column, 'pb-3')} />}
+      {status === 'blocked' && approvals.length === 0 && <RunLimitPause runId={run.id} blocked className={cn(column, 'pt-3')} />}
       {status === 'blocked' && approvals.length > 0 && (
-        <div role="alert" className={cn(column, 'space-y-2 pb-3')}>
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <Hand className="size-4 text-waiting-ink" />
-            {isStarter ? t('page.waitingForYou') : t('page.waitingForStarter')}
-          </p>
+        <div role="alert" className={cn(column, 'space-y-2 pt-3')}>
+          <p className="text-sm font-medium">{isStarter ? t('page.waitingForYou') : t('page.waitingForStarter')}</p>
           {approvals.map((a) => (
             <ApprovalCard key={a.id} approval={a} compact />
           ))}

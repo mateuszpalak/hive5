@@ -5,13 +5,13 @@ import { Button, toast } from '@/ui';
 import { DecidesAloneChip } from '../agent-decisions';
 import { useCancelRun } from '../api';
 import { AutonomyButton } from '../autonomy';
-import { RunStatusBadge } from '../components';
 import { ContinuationNote } from '../continue-run';
 import { PAYER_RULE_LABEL, RUN_TRIGGER_LABEL, runTitle } from '../format';
 import { RunShareButton } from '../run-share';
 import { RunWhereBadge } from '../RunWhere';
 import { runMessages } from '../run.messages';
 import { NoRepositoryNote } from './NoRepositoryNote';
+import { FactChip } from './FactChip';
 
 const { t } = runMessages;
 
@@ -48,21 +48,27 @@ export function RunActions({ run, status, active, canCancel }: { run: AgentRunDe
   );
 }
 
-export function RunFacts({ run, status, noRepository }: { run: AgentRunDetails; status: RunStatus; noRepository?: boolean }) {
+function payerSuffix(rule: NonNullable<AgentRunDetails['payer']>['rule']): string {
+  if (rule === 'handoff') return t('page.handoff');
+  if (rule === 'automation_owner') return t('page.automationOwner');
+  if (rule === 'workflow') return t('page.workflow');
+  return '';
+}
+
+export function RunFacts({ run, noRepository }: { run: AgentRunDetails; noRepository?: boolean }) {
   const { user } = useSession();
   return (
     <>
-      <RunStatusBadge status={status} queued={run.runnerWaitReason === 'busy'} />
-      <DecidesAloneChip runId={run.id} />
-      <RunWhereBadge run={run} />
-      {run.provenance && <span className="truncate">{t('page.startedBy', { who: RUN_TRIGGER_LABEL[run.provenance.kind] })}</span>}
+      {run.provenance && <FactChip label={t('fact.startedBy')}>{RUN_TRIGGER_LABEL[run.provenance.kind]}</FactChip>}
       {run.payer && (
-        <span className="truncate" title={t('page.whoPays', { rule: PAYER_RULE_LABEL[run.payer.rule] })}>
-          {t('page.onLimit', { who: run.payer.userId === user.id ? t('page.yours') : (run.payer.name ?? t('page.someoneElse')) })}
-          {run.payer.rule === 'handoff' ? t('page.handoff') : run.payer.rule === 'automation_owner' ? t('page.automationOwner') : run.payer.rule === 'workflow' ? t('page.workflow') : ''}
-        </span>
+        <FactChip label={t('fact.pays')} title={t('page.whoPays', { rule: PAYER_RULE_LABEL[run.payer.rule] })}>
+          {run.payer.userId === user.id ? t('fact.you') : (run.payer.name ?? t('page.someoneElse'))}
+          {payerSuffix(run.payer.rule)}
+        </FactChip>
       )}
-      {!run.payer && run.executorUserId && <span className="truncate">{t('page.handedOff', { who: run.executorUserId === user.id ? t('page.handedOffYou') : t('page.handedOffOther') })}</span>}
+      {!run.payer && run.executorUserId && <FactChip label={t('fact.runBy')}>{run.executorUserId === user.id ? t('page.handedOffYou') : t('page.handedOffOther')}</FactChip>}
+      <RunWhereBadge run={run} />
+      <DecidesAloneChip runId={run.id} />
       <ContinuationNote run={run} />
       <NoRepositoryNote show={noRepository} />
     </>
