@@ -5,7 +5,8 @@ import { ArrowLeft, Bot, Clock, FileText, FlaskConical, Hash, LayoutTemplate, Lo
 import { PREVIEW_FEATURE_IDS, type ChannelTemplateView, type CreateChannelFromTemplateBody, type Id } from '@hive/contracts';
 import { useFeature, useFeatureState, useSession } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, Field, Input, FormHeader, Markdown, Select, Spinner, cn, toast } from '@/ui';
-import { isEmojiIcon, TEMPLATE_TYPE_LABEL } from '../lib';
+import { TEMPLATE_TYPE_LABEL } from '../lib';
+import { itemIconGlyph } from '../item-icons';
 import { useChannelTemplates, useCreateFromTemplate, useTemplatePreview } from './api';
 import { marketplaceMessages } from '../messages';
 
@@ -78,6 +79,11 @@ export function NewChannelFromTemplate({
   );
 }
 
+function TemplateGlyph({ icon, className }: { icon: string | null; className: string }) {
+  const Glyph = itemIconGlyph(icon) ?? LayoutTemplate;
+  return <Glyph className={className} />;
+}
+
 function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[]; onPick: (slug: string) => void }) {
   if (!templates.length) {
     return <EmptyState icon={<LayoutTemplate />} title={tr('noChannelTemplates')} description={tr('youWillFindTemplatesIn')} />;
@@ -100,7 +106,7 @@ function TemplatePicker({ templates, onPick }: { templates: ChannelTemplateView[
               >
                 <span className="flex items-center gap-2">
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-lg" aria-hidden>
-                    {isEmojiIcon(t.icon) ? t.icon : <LayoutTemplate className="size-4 text-muted" />}
+                    <TemplateGlyph icon={t.icon} className="size-4 text-muted" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{t.name}</span>
@@ -205,7 +211,7 @@ function TemplateForm({
       </button>
       <div className="flex items-center gap-2">
         <span className="text-xl" aria-hidden>
-          {isEmojiIcon(t.icon) ? t.icon : <LayoutTemplate className="size-5 text-muted" />}
+          <TemplateGlyph icon={t.icon} className="size-5 text-muted" />
         </span>
         <h3 className="text-base font-semibold">{t.name}</h3>
       </div>

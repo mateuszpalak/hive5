@@ -17,7 +17,7 @@ import {
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ChevronRight, Plus } from 'lucide-react';
-import type { Id, Task } from '@hive/contracts';
+import { DEFAULT_TASK_COLUMN_COLORS, type Id, type Task } from '@hive/contracts';
 import { Button, cn } from '@/ui';
 import { groupByColumn, serverIndex } from './logic';
 import { TaskCard } from './TaskCard';
@@ -39,17 +39,19 @@ export interface BoardProps {
   selectedId?: Id | null | undefined;
 }
 
-const COLUMN_TOKEN: Readonly<Record<string, { color: string; token: string }>> = {
-  backlog: { color: '#9ca3af', token: 'var(--color-idle)' },
-  todo: { color: '#2563eb', token: 'var(--color-muted)' },
-  in_progress: { color: '#f59e0b', token: 'var(--color-working)' },
-  in_review: { color: '#8b5cf6', token: 'var(--color-review)' },
-  done: { color: '#16a34a', token: 'var(--color-done)' },
+const COLUMN_TOKEN: Readonly<Record<string, string>> = {
+  backlog: 'var(--color-idle)',
+  todo: 'var(--color-muted)',
+  in_progress: 'var(--color-working)',
+  in_review: 'var(--color-review)',
+  done: 'var(--color-done)',
 };
 
+const DEFAULT_COLOR: Readonly<Record<string, string>> = DEFAULT_TASK_COLUMN_COLORS;
+
 export function columnColor(column: Pick<TaskColumn, 'key' | 'color' | 'isDone'>): string {
-  const known = COLUMN_TOKEN[column.key];
-  if (known && (column.color === null || column.color.toLowerCase() === known.color)) return known.token;
+  const token = COLUMN_TOKEN[column.key];
+  if (token && (column.color === null || column.color.toLowerCase() === DEFAULT_COLOR[column.key])) return token;
   if (column.color) return column.color;
   return column.isDone ? 'var(--color-done)' : 'var(--color-subtle)';
 }

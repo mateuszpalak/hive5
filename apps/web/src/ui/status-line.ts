@@ -3,19 +3,18 @@ import { uiMessages } from './messages';
 import { activeAgentStatus, activeStatus, type AgentStatusLine, type IsoDate, type StatusParts } from '@hive/contracts';
 
 export interface ShownStatus {
-  emoji: string | null;
   text: string;
   expiresAt: IsoDate | null;
 }
 
 export function personStatus(user: StatusParts | null | undefined, now: Date = new Date()): ShownStatus | null {
   const status = activeStatus(user, now);
-  return status?.text.trim() ? { ...status, emoji: null } : null;
+  return status?.text.trim() ? { text: status.text, expiresAt: status.expiresAt } : null;
 }
 
 export function agentStatus(agent: { statusLine?: AgentStatusLine | null } | null | undefined, now: Date = new Date()): ShownStatus | null {
   const line = activeAgentStatus(agent?.statusLine, now);
-  return line ? { emoji: line.emoji, text: line.text, expiresAt: line.expiresAt } : null;
+  return line?.text.trim() ? { text: line.text, expiresAt: line.expiresAt } : null;
 }
 
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -41,5 +40,5 @@ export function statusUntil(expiresAt: IsoDate | null | undefined, now: Date = n
 
 export function statusLabel(s: ShownStatus, now: Date = new Date()): string {
   const until = statusUntil(s.expiresAt, now);
-  return [[s.emoji, s.text].filter(Boolean).join(' '), until].filter(Boolean).join(' · ');
+  return [s.text, until].filter(Boolean).join(' · ');
 }

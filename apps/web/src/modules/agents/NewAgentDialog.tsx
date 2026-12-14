@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, Check, Copy, Info, MessageSquare, PencilLine, SlidersHorizontal, Users } from 'lucide-react';
-import { Badge, Button, cn, DEFAULT_MASCOT, Dialog, EmptyState, Field, Input, Spinner, toast } from '@/ui';
+import { Avatar, Badge, Button, cn, Dialog, EmptyState, Field, Input, Spinner, toast } from '@/ui';
 import { useCatalogItem, useCatalogItems } from '@/shell';
 import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 import { defaultValues } from './AgentForm';
@@ -84,7 +84,7 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
           <li>
             <button type="button" data-pick data-autofocus onClick={() => onPick({ kind: 'blank' })} className={cn(CARD, 'border-dashed border-subtle/60')}>
               <span className="relative grid size-10 shrink-0 place-items-center" aria-hidden>
-                <img src={DEFAULT_MASCOT} alt="" draggable={false} className="size-10 object-contain opacity-90 select-none" />
+                <Avatar kind="agent" name="" size="lg" />
                 <PencilLine className="absolute -right-1 -bottom-0.5 size-4 rounded bg-surface text-muted" />
               </span>
               <span className="min-w-0 flex-1">

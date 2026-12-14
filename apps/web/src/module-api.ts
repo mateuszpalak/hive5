@@ -11,6 +11,7 @@ export interface NavView {
   label: string;
   to: string;
   search?: Readonly<Record<string, string>>;
+  match?: readonly string[];
   count?: number;
   waiting?: boolean;
   group?: string;

@@ -12,6 +12,7 @@ import {
   useProjectRepos,
   useServerAgents,
   useRunnerDeviceList,
+  useBreadcrumbTail,
   useServerCapability,
   useSession,
   type PlanContext,
@@ -324,6 +325,7 @@ export function AgentPage() {
   const seen = useMarkSeen();
   const [taskFocus, setTaskFocus] = useState(0);
   const agent = data?.agent;
+  useBreadcrumbTail(agent?.name);
 
   const status = agent?.status;
   const turn = agent?.turn;

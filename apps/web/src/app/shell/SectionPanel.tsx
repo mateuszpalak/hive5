@@ -65,6 +65,7 @@ function PanelViews({ views }: { views: readonly NavView[] }) {
                 key={view.id}
                 to={view.to as never}
                 search={(view.search ?? {}) as never}
+                activeOptions={{ exact: true }}
                 aria-current={active ? 'page' : undefined}
                 data-panel-view={view.id}
                 className={cn(

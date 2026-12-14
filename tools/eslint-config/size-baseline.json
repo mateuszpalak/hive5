@@ -159,7 +159,7 @@
   },
   "apps/web/src/app/profile/OwnProfileCard.tsx": {
     "functions": {
-      "OwnProfileCard": 220
+      "OwnProfileCard": 210
     }
   },
   "apps/web/src/lib/api-errors.ts": {

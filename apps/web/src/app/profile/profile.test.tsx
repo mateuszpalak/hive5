@@ -240,7 +240,7 @@ describe('F11: statuses with an expiry', () => {
     expect(profilePatch(saved, { ...saved, statusText: '' }, now)).toEqual({ statusText: '', statusEmoji: null });
   });
 
-  it('shows an agent status line as a mark and as text', () => {
+  it('shows an agent status line as a mark and as text, without its emoji (D113)', () => {
     const line = { emoji: '🔍', text: 'Przeglądam PR #42', expiresAt: null, setAt: now.toISOString(), runId: 'r1' };
     const status = agentStatus({ statusLine: line });
     render(
@@ -249,8 +249,9 @@ describe('F11: statuses with an expiry', () => {
         <StatusText status={status} />
       </>,
     );
-    expect(screen.getAllByTitle('🔍 Przeglądam PR #42').map((e) => e.textContent)).toEqual(['🔍Status: 🔍 Przeglądam PR #42', 'Status: 🔍Przeglądam PR #42']);
+    expect(screen.getAllByTitle('Przeglądam PR #42').map((e) => e.textContent)).toEqual(['Status: Przeglądam PR #42', 'Status: Przeglądam PR #42']);
     expect(screen.getAllByText(/Status:/)).toHaveLength(2);
+    expect(agentStatus({ statusLine: { ...line, text: ' ' } })).toBeNull();
     expect(agentStatus({ statusLine: { ...line, expiresAt: '2000-01-01T00:00:00Z' } })).toBeNull();
     expect(agentStatus({ statusLine: null })).toBeNull();
   });

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { LayoutGrid, PackageCheck, Users } from 'lucide-react';
 import { useInstallations, useItems, useOrgItems } from './api';
-import { KIND_META, KIND_ORDER } from './lib';
+import { isCatalogKind, KIND_META, KIND_ORDER } from './lib';
 import type { CatalogKind } from './types';
 import type { NavView } from '@/shell';
 import { marketplaceMessages } from './messages';
@@ -48,6 +48,7 @@ export function useMarketplaceViews(): NavView[] {
       to: '/marketplace',
       group: yours ? t('yours') : t('browse'),
       ...(id === 'all' ? {} : { search: { tab: id } }),
+      ...(isCatalogKind(id) ? { match: [`/marketplace/item/${id}`] } : {}),
       ...(shown ? { count: shown } : {}),
     };
   });

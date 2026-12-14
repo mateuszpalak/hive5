@@ -3,6 +3,13 @@ import type { Actor } from './identity.ts';
 import type { RunProvenance } from './runs.ts';
 
 export const DEFAULT_TASK_COLUMNS = ['backlog', 'todo', 'in_progress', 'in_review', 'done'] as const;
+export const DEFAULT_TASK_COLUMN_COLORS: Readonly<Record<(typeof DEFAULT_TASK_COLUMNS)[number], string>> = {
+  backlog: '#9ca3af',
+  todo: '#2563eb',
+  in_progress: '#f59e0b',
+  in_review: '#8b5cf6',
+  done: '#16a34a',
+};
 export type TaskStatus = (typeof DEFAULT_TASK_COLUMNS)[number] | (string & {});
 export type TaskPriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
 export type TaskSourceKind = 'hive' | 'linear' | 'sentry' | 'github';
