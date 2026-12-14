@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
-import { ArrowLeft, FileText, FlaskConical } from 'lucide-react';
+import { FileText, FlaskConical } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type Id } from '@hive/contracts';
-import { useFeature, useFeatureState } from '@/shell';
+import { useChatChannels, useFeature, useFeatureState } from '@/shell';
 import { Button, EmptyState, cn } from '@/ui';
 import { useCanvas } from './api';
 import { ChannelCanvas } from './ChannelCanvas';
@@ -57,6 +57,7 @@ export function CanvasPage() {
   const { channelId } = useParams({ strict: false }) as { channelId: string };
   const enabled = useFeature(PREVIEW_FEATURE_IDS.canvas);
   const state = useFeatureState(PREVIEW_FEATURE_IDS.canvas);
+  const channelName = useChatChannels().data?.find((c) => c.id === channelId)?.name;
   const orgOff = state ? !state.orgEnabled : false;
   useEffect(() => {
     if (canvasPanel.isOpen(channelId)) canvasPanel.set(null);
@@ -80,12 +81,7 @@ export function CanvasPage() {
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6">
-        <Link to="/chat/$channelId" params={{ channelId }} className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-          <ArrowLeft className="size-4" /> {t('backToChannel')}
-        </Link>
-      </div>
-      <ChannelCanvas channelId={channelId} layout="page" />
+      <ChannelCanvas channelId={channelId} {...(channelName ? { channelName } : {})} layout="page" />
     </div>
   );
 }

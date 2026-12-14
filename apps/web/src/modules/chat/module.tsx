@@ -15,7 +15,8 @@ import { DecisionTokensCard } from './decisions/DecisionTokensCard';
 import { useChatBadge } from './hooks';
 import { chatApi } from './api';
 import { ActivityHeartbeat, ChatShortcuts, chatPaletteSources, useChatChannels, useChatDirectory } from './palette';
-import { ChannelsSection, DirectMessagesSection, PeopleSection, PinnedAgentsBlock, UnreadSection, useChatSidebarCounts } from './Sidebar';
+import { ChannelsSection, DirectMessagesSection, HomeChannelsSection, PinnedAgentsBlock, UnreadSection, useChatSidebarCounts } from './Sidebar';
+import { useChatViews } from './views';
 
 const { t } = chatMessages;
 
@@ -57,16 +58,16 @@ export default defineWebModule({
       order: 10,
       useBadge: useChatBadge,
       match: ['/channels', '/canvas'],
+      useViews: useChatViews,
     },
   ],
   sidebarSections: [
     { id: 'chat.pinned', nav: '/chat', order: 0, component: PinnedAgentsBlock, filters: ['all', 'dm', 'agents'] },
-    { id: 'chat.people', nav: '/chat', order: 1, component: PeopleSection, filters: ['all', 'dm', 'agents'] },
     { id: 'chat.unread', nav: '/chat', order: 5, component: UnreadSection, filters: ['all', 'unread', 'mentions', 'dm', 'agents'] },
     { id: 'chat.channels', nav: '/chat', order: 10, component: ChannelsSection },
     { id: 'chat.dms', nav: '/chat', order: 20, component: DirectMessagesSection, filters: ['all', 'dm', 'agents'] },
     { id: 'chat.home.agents', nav: '/dashboard', order: 10, component: PinnedAgentsBlock },
-    { id: 'chat.home.channels', nav: '/dashboard', order: 20, component: ChannelsSection },
+    { id: 'chat.home.channels', nav: '/dashboard', order: 20, component: HomeChannelsSection },
   ],
   useSidebarCounts: useChatSidebarCounts,
   settingsCards: [

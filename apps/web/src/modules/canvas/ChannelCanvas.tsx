@@ -1,90 +1,170 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { BookOpenCheck, CircleAlert, Columns2, Eye, FileText, History, Pencil, Save, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, BookOpenCheck, FileText, History, Pencil, Save } from 'lucide-react';
 import { CANVAS_CONFLICT_CODE, CANVAS_MAX_BYTES, type CanvasConflictDetails, type CanvasDocument, type Id } from '@hive/contracts';
 import { ApiError, useWsTopic } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, Input, Markdown, shortcutTooltip, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, Markdown, shortcutTooltip, Spinner, cn, toast } from '@/ui';
 import { canvasApi, useActorName, useCanvas, useStoreCanvas } from './api';
+import { CanvasEditor, type EditorView } from './CanvasEditor';
+import { CanvasFrame } from './CanvasFrame';
 import { ConflictDialog, type ConflictChoice } from './ConflictDialog';
-import { DiffView } from './DiffView';
+import { draftBytes, draftFrom, isDirty, mergeDraft, type Draft } from './draft';
 import { formatDateTime, pluralConflicts, timeAgo } from './format';
+import { HistoryAside } from './HistoryAside';
 import { HistoryView } from './HistoryView';
-import { hasConflictMarkers, threeWayMerge } from './merge';
+import { hasConflictMarkers } from './merge';
 import { PublishDialog } from './PublishDialog';
 import { canvasMessages } from './messages';
+
+export { draftFrom, isDirty, mergeDraft, type Draft } from './draft';
 
 const { t } = canvasMessages;
 
 type Mode = 'view' | 'edit' | 'history';
-type EditorView = 'write' | 'preview' | 'split';
+type Layout = 'panel' | 'page';
 
-export interface Draft {
-  title: string;
-  body: string;
-  baseRevision: number;
-  baseTitle: string;
-  baseBody: string;
+function PageStrip({ channelId, canvas, mode }: { channelId: Id; canvas: CanvasDocument; mode: Mode }) {
+  return (
+    <>
+      <Link
+        to="/chat/$channelId"
+        params={{ channelId }}
+        className="inline-flex items-center gap-1 rounded-xs text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <ArrowLeft className="size-3.5" aria-hidden /> {t('backToChannel')}
+      </Link>
+      <span className="flex-1" />
+      <Badge tone="tag">{t('previewChip')}</Badge>
+      {mode === 'view' && <PublishedInfo canvas={canvas} />}
+    </>
+  );
 }
 
-export function draftFrom(canvas: CanvasDocument): Draft {
-  return { title: canvas.title, body: canvas.body, baseRevision: canvas.revision, baseTitle: canvas.title, baseBody: canvas.body };
+function PublishedInfo({ canvas }: { canvas: CanvasDocument }) {
+  if (!canvas.publishedDocId) return null;
+  const stale = canvas.publishedAt !== null && canvas.updatedAt > canvas.publishedAt;
+  return (
+    <span className="flex flex-wrap items-center gap-x-1.5 text-small text-muted">
+      <BookOpenCheck className="size-3.5" aria-hidden />
+      {t('inKnowledge')} ·
+      <Link to="/knowledge/doc/$docId" params={{ docId: canvas.publishedDocId }} className="text-ink underline-offset-2 hover:underline">
+        {t('openPublished')}
+      </Link>
+      {stale && <span>{t('changedSincePublish')}</span>}
+    </span>
+  );
 }
 
-export function isDirty(d: Draft): boolean {
-  return d.title !== d.baseTitle || d.body.replace(/\s+$/, '') !== d.baseBody.replace(/\s+$/, '');
+interface ViewActionsProps {
+  canvas: CanvasDocument;
+  canWrite: boolean;
+  mode: Mode;
+  layout: Layout;
+  onHistory: () => void;
+  onPublish: () => void;
+  onEdit: () => void;
 }
 
-export function mergeDraft(d: Draft, current: CanvasDocument): { draft: Draft; conflicts: number } {
-  const merged = threeWayMerge(d.baseBody, d.body, current.body, { mine: t('merge.yours'), theirs: t('merge.revision', { revision: current.revision }) });
-  const title = d.title !== d.baseTitle ? d.title : current.title;
-  return { draft: { title, body: merged.text, baseRevision: current.revision, baseTitle: current.title, baseBody: current.body }, conflicts: merged.conflicts };
+function ViewActions({ canvas, canWrite, mode, layout, onHistory, onPublish, onEdit }: ViewActionsProps) {
+  const page = layout === 'page';
+  const quiet = page ? 'secondary' : 'ghost';
+  const size = page ? 'md' : 'sm';
+  return (
+    <>
+      <Button
+        variant={mode === 'history' ? 'secondary' : quiet}
+        size={size}
+        icon={<History className="size-4" />}
+        aria-pressed={mode === 'history'}
+        onClick={onHistory}
+        disabled={canvas.revision === 0}
+      >
+        <span className={cn(!page && 'sr-only')}>{t('history')}</span>
+      </Button>
+      <Button variant={quiet} size={size} icon={<BookOpenCheck className="size-4" />} onClick={onPublish} disabled={!canvas.body.trim()} title={t('publish')}>
+        <span className={cn(!page && 'sr-only')}>{canvas.publishedDocId ? t('updatePublished') : t('publish')}</span>
+      </Button>
+      {canWrite && (
+        <Button variant="primary" size={size} icon={<Pencil className="size-4" />} onClick={onEdit}>
+          {t('edit')}
+        </Button>
+      )}
+    </>
+  );
 }
 
-const byteLength = (s: string) => new TextEncoder().encode(s).length;
+function DocumentView({ canvas, layout, canWrite, meta, onEdit }: { canvas: CanvasDocument; layout: Layout; canWrite: boolean; meta: ReactNode; onEdit: () => void }) {
+  if (!canvas.body.trim())
+    return (
+      <EmptyState
+        icon={<FileText />}
+        title={t('emptyTitle')}
+        description={t('emptyHint')}
+        action={
+          canWrite ? (
+            <Button variant="primary" icon={<Pencil className="size-4" />} onClick={onEdit}>
+              {t('startWriting')}
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  return (
+    <article className="min-w-0">
+      {layout === 'page' ? (
+        <div className="mb-6">
+          {canvas.title && <h1 className="text-2xl break-words">{canvas.title}</h1>}
+          <div className="mt-1.5">{meta}</div>
+        </div>
+      ) : (
+        canvas.publishedDocId && (
+          <div className="mb-3">
+            <PublishedInfo canvas={canvas} />
+          </div>
+        )
+      )}
+      <Markdown>{canvas.body}</Markdown>
+    </article>
+  );
+}
 
-export function ChannelCanvas({ channelId, channelName, layout, onClose }: { channelId: Id; channelName?: string; layout: 'panel' | 'page'; onClose?: () => void }) {
+export function ChannelCanvas({ channelId, channelName, layout, onClose }: { channelId: Id; channelName?: string; layout: Layout; onClose?: () => void }) {
   const q = useCanvas(channelId);
   const store = useStoreCanvas(channelId);
   const actorName = useActorName();
   const [mode, setMode] = useState<Mode>('view');
+  const [historyAt, setHistoryAt] = useState<number | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editorView, setEditorView] = useState<EditorView>(layout === 'page' ? 'split' : 'write');
   const [conflict, setConflict] = useState<CanvasDocument | null>(null);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [showRemote, setShowRemote] = useState(false);
-  const textarea = useRef<HTMLTextAreaElement>(null);
   useWsTopic(`channel:${channelId}`);
 
   const canvas = q.data?.canvas;
   const canWrite = q.data?.canWrite ?? false;
+  const frameTitle = channelName ? t('documentOf', { channel: channelName }) : t('channelDocument');
+  const page = layout === 'page';
 
-  useEffect(() => {
-    if (mode === 'edit') textarea.current?.focus();
-  }, [mode]);
-
-  if (q.isLoading)
-    return (
-      <Shell layout={layout} onClose={onClose} title={t('channelDocument')}>
-        <Spinner className="mx-auto my-10 size-5" />
-      </Shell>
-    );
-  if (q.isError || !canvas) {
+  if (q.isLoading || q.isError || !canvas) {
     const err = q.error;
     const disabled = err instanceof ApiError && (err.code === 'feature_disabled' || err.code === 'module_off');
     return (
-      <Shell layout={layout} onClose={onClose} title={t('channelDocument')}>
-        <EmptyState icon={<FileText />} title={disabled ? t('error.disabled') : t('error.load')} description={disabled ? t('error.disabledHint') : (err as Error | null)?.message} />
-      </Shell>
+      <CanvasFrame layout={layout} onClose={onClose} title={t('channelDocument')}>
+        {q.isLoading ? (
+          <Spinner className="mx-auto my-10 size-5" />
+        ) : (
+          <EmptyState icon={<FileText />} title={disabled ? t('error.disabled') : t('error.load')} description={disabled ? t('error.disabledHint') : (err as Error | null)?.message} />
+        )}
+      </CanvasFrame>
     );
   }
 
-  const title = canvas.title || (channelName ? t('documentOf', { channel: channelName }) : t('channelDocument'));
+  const title = canvas.title || frameTitle;
   const remoteNewer = draft !== null && canvas.revision > draft.baseRevision;
-  const tooLarge = draft !== null && byteLength(draft.body) + byteLength(draft.title) > CANVAS_MAX_BYTES;
+  const tooLarge = draft !== null && draftBytes(draft) > CANVAS_MAX_BYTES;
   const markers = draft !== null && hasConflictMarkers(draft.body);
-  const publishedStale = canvas.publishedAt !== null && canvas.updatedAt > canvas.publishedAt;
 
   const startEdit = () => {
     setDraft(draftFrom(canvas));
@@ -93,9 +173,12 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
   const stopEdit = () => {
     setDraft(null);
     setMode('view');
-    setShowRemote(false);
   };
   const cancelEdit = () => (draft && isDirty(draft) ? setConfirmDiscard(true) : stopEdit());
+  const openHistory = (revision: number | null) => {
+    setHistoryAt(revision);
+    setMode('history');
+  };
 
   const save = async (d: Draft, expectedRevision = d.baseRevision) => {
     setSaving(true);
@@ -121,7 +204,6 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     const { draft: next, conflicts } = mergeDraft(draft, current);
     setDraft(next);
     setConflict(null);
-    setShowRemote(false);
     setEditorView('write');
     if (conflicts) toast.warning(t('toResolve', { conflicts: pluralConflicts(conflicts) }), { description: t('toResolveHint') });
     else toast.success(t('mergedClean'), { description: t('mergedCleanHint') });
@@ -147,27 +229,27 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     }
   };
 
+  const editingMeta =
+    draft === null
+      ? null
+      : draft.baseRevision === 0
+        ? t('editingNew')
+        : `${t('editingRevision', { revision: draft.baseRevision })}${remoteNewer ? t('alreadySaved', { revision: canvas.revision }) : ''}`;
   const meta = (
     <p className="truncate text-xs text-muted" title={canvas.revision ? formatDateTime(canvas.updatedAt) : undefined}>
-      {draft !== null
-        ? draft.baseRevision === 0
-          ? t('editingNew')
-          : `${t('editingRevision', { revision: draft.baseRevision })}${remoteNewer ? t('alreadySaved', { revision: canvas.revision }) : ''}`
-        : canvas.revision === 0
-          ? t('stillEmpty')
-          : t('revisionMeta', { revision: canvas.revision, author: actorName(canvas.updatedBy), ago: timeAgo(canvas.updatedAt) })}
+      {editingMeta ?? (canvas.revision === 0 ? t('stillEmpty') : t('revisionMeta', { revision: canvas.revision, author: actorName(canvas.updatedBy), ago: timeAgo(canvas.updatedAt) }))}
     </p>
   );
 
   const actions =
     mode === 'edit' && draft ? (
       <>
-        <Button variant="ghost" size="sm" onClick={cancelEdit} disabled={saving}>
+        <Button variant={page ? 'secondary' : 'ghost'} size={page ? 'md' : 'sm'} onClick={cancelEdit} disabled={saving}>
           {t('cancel')}
         </Button>
         <Button
           variant="primary"
-          size="sm"
+          size={page ? 'md' : 'sm'}
           icon={<Save className="size-4" />}
           loading={saving}
           disabled={markers || tooLarge}
@@ -178,138 +260,47 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
         </Button>
       </>
     ) : (
-      <>
-        <Button
-          variant={mode === 'history' ? 'secondary' : 'ghost'}
-          size="sm"
-          icon={<History className="size-4" />}
-          aria-pressed={mode === 'history'}
-          onClick={() => setMode(mode === 'history' ? 'view' : 'history')}
-          disabled={canvas.revision === 0}
-        >
-          <span className={cn(layout === 'panel' && 'sr-only')}>{t('history')}</span>
-        </Button>
-        <Button variant="ghost" size="sm" icon={<BookOpenCheck className="size-4" />} onClick={() => setPublishing(true)} disabled={!canvas.body.trim()} title={t('publish')}>
-          <span className={cn(layout === 'panel' && 'sr-only')}>{canvas.publishedDocId ? t('updatePublished') : t('publish')}</span>
-        </Button>
-        {canWrite && (
-          <Button variant="primary" size="sm" icon={<Pencil className="size-4" />} onClick={startEdit}>
-            {t('edit')}
-          </Button>
-        )}
-      </>
+      <ViewActions
+        canvas={canvas}
+        canWrite={canWrite}
+        mode={mode}
+        layout={layout}
+        onHistory={() => (mode === 'history' ? setMode('view') : openHistory(null))}
+        onPublish={() => setPublishing(true)}
+        onEdit={startEdit}
+      />
     );
 
   return (
-    <Shell layout={layout} onClose={mode === 'edit' ? undefined : onClose} title={mode === 'edit' ? t('editing') : title} meta={meta} actions={actions}>
-      {canvas.publishedDocId && mode === 'view' && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <Badge>
-            <BookOpenCheck className="size-3" />
-            {t('inKnowledge')}
-          </Badge>
-          <Link to="/knowledge/doc/$docId" params={{ docId: canvas.publishedDocId }} className="text-link">
-            {t('openPublished')}
-          </Link>
-          {publishedStale && <span>{t('changedSincePublish')}</span>}
-        </div>
-      )}
+    <CanvasFrame
+      layout={layout}
+      onClose={mode === 'edit' ? undefined : onClose}
+      title={mode === 'edit' ? t('editing') : page ? frameTitle : title}
+      meta={page && mode === 'view' ? undefined : meta}
+      actions={actions}
+      strip={<PageStrip channelId={channelId} canvas={canvas} mode={mode} />}
+      aside={page && mode === 'view' && canvas.revision > 0 ? <HistoryAside channelId={channelId} canvas={canvas} onOpen={openHistory} /> : undefined}
+      narrow={mode === 'view'}
+    >
+      {mode === 'history' && <HistoryView key={historyAt ?? 'latest'} channelId={channelId} canvas={canvas} canWrite={canWrite} compact={!page} initialRevision={historyAt} />}
 
-      {mode === 'history' && <HistoryView channelId={channelId} canvas={canvas} canWrite={canWrite} compact={layout === 'panel'} />}
-
-      {mode === 'view' &&
-        (canvas.body.trim() ? (
-          <article className="min-w-0">
-            {canvas.title && layout === 'page' && <h1 className="mb-2 text-2xl font-semibold">{canvas.title}</h1>}
-            <Markdown>{canvas.body}</Markdown>
-          </article>
-        ) : (
-          <EmptyState
-            icon={<FileText />}
-            title={t('emptyTitle')}
-            description={t('emptyHint')}
-            action={
-              canWrite ? (
-                <Button variant="primary" icon={<Pencil className="size-4" />} onClick={startEdit}>
-                  {t('startWriting')}
-                </Button>
-              ) : undefined
-            }
-          />
-        ))}
+      {mode === 'view' && <DocumentView canvas={canvas} layout={layout} canWrite={canWrite} meta={meta} onEdit={startEdit} />}
 
       {mode === 'edit' && draft && (
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
-          {remoteNewer && (
-            <div role="status" className="card-quiet px-3 py-2.5 text-sm">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span className="card-quiet-icon" aria-hidden>
-                  <TriangleAlert className="text-warning" />
-                </span>
-                <span className="min-w-0 flex-1">{t('remoteNewer', { revision: canvas.revision, author: actorName(canvas.updatedBy), ago: timeAgo(canvas.updatedAt) })}</span>
-                <div className="ml-auto flex shrink-0 items-center gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => setShowRemote((v) => !v)}>
-                    {showRemote ? t('hideChanges') : t('showChanges')}
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => merge(canvas)}>
-                    {t('mergeNow')}
-                  </Button>
-                </div>
-              </div>
-              {showRemote && <DiffView className="mt-3" before={draft.baseBody} after={canvas.body} />}
-            </div>
-          )}
-          {markers && (
-            <p role="alert" className="flex items-start gap-2 text-sm text-danger">
-              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {t('markers')}
-            </p>
-          )}
-          {tooLarge && (
-            <p role="alert" className="flex items-start gap-2 text-sm text-danger">
-              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {t('tooLarge')}
-            </p>
-          )}
-          <Input
-            aria-label={t('titleLabel')}
-            placeholder={t('titlePlaceholder')}
-            value={draft.title}
-            maxLength={200}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-            onKeyDown={onKeyDown}
-          />
-          <div className="flex items-center gap-2">
-            <Tabs
-              variant="pill"
-              items={[
-                { id: 'write', label: t('view.write'), icon: <Pencil /> },
-                { id: 'preview', label: t('view.preview'), icon: <Eye /> },
-                ...(layout === 'page' ? [{ id: 'split' as const, label: t('view.split'), icon: <Columns2 /> }] : []),
-              ]}
-              value={editorView}
-              onChange={setEditorView}
-            />
-          </div>
-          <div className={cn('grid min-h-0 flex-1 gap-3', editorView === 'split' && 'md:grid-cols-2')}>
-            {editorView !== 'preview' && (
-              <Textarea
-                ref={textarea}
-                aria-label={t('bodyLabel')}
-                className="min-h-[50vh] flex-1 resize-y font-mono text-sm leading-6"
-                value={draft.body}
-                onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-                onKeyDown={onKeyDown}
-                spellCheck
-              />
-            )}
-            {editorView !== 'write' && (
-              <div className="min-h-[50vh] overflow-auto rounded-xl bg-fill p-4 scrollbar-thin" aria-label={t('preview')}>
-                {draft.body.trim() ? <Markdown>{draft.body}</Markdown> : <p className="text-sm text-muted">{t('previewEmpty')}</p>}
-              </div>
-            )}
-          </div>
-        </div>
+        <CanvasEditor
+          draft={draft}
+          canvas={canvas}
+          layout={layout}
+          view={editorView}
+          onView={setEditorView}
+          onChange={setDraft}
+          onKeyDown={onKeyDown}
+          onMerge={() => merge(canvas)}
+          remoteNewer={remoteNewer}
+          remoteNote={t('remoteNewer', { revision: canvas.revision, author: actorName(canvas.updatedBy), ago: timeAgo(canvas.updatedAt) })}
+          markers={markers}
+          tooLarge={tooLarge}
+        />
       )}
 
       <ConflictDialog open={conflict !== null} current={conflict} mine={draft ?? { title: '', body: '' }} saving={saving} onChoose={onConflict} onClose={() => setConflict(null)} />
@@ -326,41 +317,6 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
         description={t('discardDescription')}
         confirmLabel={t('discard')}
       />
-    </Shell>
-  );
-}
-
-function Shell({
-  layout,
-  title,
-  meta,
-  actions,
-  onClose,
-  children,
-}: {
-  layout: 'panel' | 'page';
-  title: string;
-  meta?: React.ReactNode;
-  actions?: React.ReactNode;
-  onClose?: (() => void) | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={cn('flex min-h-0 flex-1 flex-col', layout === 'page' && 'mx-auto w-full max-w-6xl')}>
-      <header className={cn('flex shrink-0 items-center gap-2 border-b border-border-faint', layout === 'panel' ? 'h-14 px-4' : 'px-4 py-3 sm:px-6')}>
-        <FileText className="size-4 shrink-0 text-muted" />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-semibold">{title}</h2>
-          {meta}
-        </div>
-        <div className="flex shrink-0 items-center gap-1">{actions}</div>
-        {onClose && (
-          <Button variant="ghost" size="icon-sm" aria-label={t('closeDocument')} onClick={onClose}>
-            <X className="size-4" />
-          </Button>
-        )}
-      </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 scrollbar-thin sm:p-5">{children}</div>
-    </div>
+    </CanvasFrame>
   );
 }

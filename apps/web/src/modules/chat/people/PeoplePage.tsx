@@ -1,19 +1,21 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { AlertCircle, MessageSquare, Search, UserPlus, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { InviteDialog, ORG_ROLE_LABEL, compareText, useOnlineUsers, useOrgMembers, useServerCapability, useSession, type ProfileTarget } from '@/shell';
+import { InviteDialog, ORG_ROLE_LABEL, compareText, useMediaQuery, useOnlineUsers, useOrgMembers, useServerCapability, useSession, type ProfileTarget } from '@/shell';
 import { Avatar, Button, EmptyState, FullPageSpinner, ListEmpty, PageHeader, SectionToolbar, STATUS_LABEL, cn } from '@/ui';
 import { ChatProfileDialog } from '../components/ChatProfileDialog';
 import { useOpenDm } from '../dm';
 import { useChannels, useDirectory } from '../hooks';
-import { showChatProfile, useChatProfile } from '../profile-panel';
+import { closeChatProfile, showChatProfile, useChatProfile } from '../profile-panel';
 import { agentRows, existingDm, groupRows, personRows, type PeopleRow } from './people';
 import { chatPeopleMessages } from './messages';
+import { ProfileAside } from './ProfileAside';
 
 const { t } = chatPeopleMessages;
 
 const PANEL_KEY = 'people';
+const WIDE = '(min-width: 1280px)';
 
 export function PeoplePage() {
   const { org, user, hasRole } = useSession();
@@ -24,6 +26,8 @@ export function PeoplePage() {
   const [inviting, setInviting] = useState(false);
   const invitesSupported = useServerCapability('org-invites') !== false;
   const canInvite = hasRole('admin') && invitesSupported;
+  const wide = useMediaQuery(WIDE);
+  useEffect(() => () => closeChatProfile(), []);
 
   const all = useMemo(
     () => ({
@@ -75,11 +79,12 @@ export function PeoplePage() {
     );
   else
     body = (
-      <div className="mx-auto max-w-3xl space-y-6 px-4 sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-7 px-4 sm:px-6">
         {(shown.people.length > 0 || !searching) && (
           <Group title={t('people')} count={all.people.length ? t('peopleCount', { count: shown.people.length }) : null}>
             {all.people.length === 0 ? (
               <ListEmpty
+                className="mt-3"
                 icon={<Users />}
                 action={
                   canInvite && (
@@ -98,31 +103,37 @@ export function PeoplePage() {
         )}
         {(shown.agents.length > 0 || !searching) && (
           <Group title={t('agents')} count={all.agents.length ? t('agentsCount', { count: shown.agents.length }) : null}>
-            {all.agents.length === 0 ? <ListEmpty>{t('noAgents')}</ListEmpty> : <RowList rows={shown.agents} />}
+            {all.agents.length === 0 ? <ListEmpty className="mt-3">{t('noAgents')}</ListEmpty> : <RowList rows={shown.agents} />}
           </Group>
         )}
       </div>
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <PageHeader
-        width="narrow"
-        title={t('title')}
-        description={t('description', { org: org.name })}
-        actions={
-          canInvite &&
-          !loading &&
-          all.people.length > 0 && (
-            <Button variant="outline" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
-              <span className="max-sm:sr-only">{t('invite')}</span>
-            </Button>
-          )
-        }
-      />
-      <SectionToolbar width="narrow" search={{ value: query, onChange: setQuery, placeholder: t('searchPlaceholder'), label: t('searchLabel'), hint: t('search') }} />
-      <div className="min-h-0 flex-1 overflow-y-auto py-4">{body}</div>
-      <ChatProfileDialog resetKey={PANEL_KEY} />
+    <div className="flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <PageHeader
+          width="narrow"
+          title={t('title')}
+          description={t('description', { org: org.name })}
+          actions={
+            canInvite &&
+            !loading &&
+            all.people.length > 0 && (
+              <Button variant="neutral" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
+                <span className="max-sm:sr-only">{t('invite')}</span>
+              </Button>
+            )
+          }
+        />
+        <SectionToolbar
+          width="narrow"
+          search={{ value: query, onChange: setQuery, placeholder: t('searchPlaceholder'), label: t('searchLabel'), hint: t('search') }}
+          filters={<span className="hidden text-small text-subtle sm:inline">{t('search')}</span>}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto pt-2 pb-6">{body}</div>
+      </div>
+      {wide ? <ProfileAside /> : <ChatProfileDialog resetKey={PANEL_KEY} />}
       {canInvite && <InviteDialog open={inviting} onClose={() => setInviting(false)} orgId={org.id} orgName={org.name} />}
     </div>
   );
@@ -131,10 +142,10 @@ export function PeoplePage() {
 function Group({ title, count, children }: { title: string; count: string | null; children: ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-2 flex items-baseline gap-2 text-xs font-medium text-muted">
-        {title}
-        {count && <span className="font-normal text-subtle">{count}</span>}
-      </h2>
+      <div className="flex items-center gap-2 border-b border-line pb-2">
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{title}</h2>
+        {count && <span className="shrink-0 text-xs text-subtle">{count}</span>}
+      </div>
       {children}
     </section>
   );
@@ -142,7 +153,7 @@ function Group({ title, count, children }: { title: string; count: string | null
 
 function RowList({ rows }: { rows: readonly PeopleRow[] }) {
   return (
-    <ul role="list" className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+    <ul role="list">
       {rows.map((r) => (
         <PeopleRowItem key={`${r.kind}:${r.id}`} row={r} />
       ))}
@@ -157,7 +168,7 @@ function PeopleRowItem({ row }: { row: PeopleRow }) {
   const status = row.kind === 'user' ? row.presence : row.status;
   const secondary = row.kind === 'user' ? row.title || ORG_ROLE_LABEL[row.role] : [`@${row.slug}`, row.title].filter(Boolean).join(' · ');
   return (
-    <li className={cn('flex items-center gap-2 pr-3 transition-colors duration-(--motion-exit) motion-reduce:transition-none', current ? 'bg-selected' : 'hover:bg-hover')}>
+    <li className={cn('flex items-center gap-2 border-b border-line pr-1 transition-colors duration-(--motion-exit) motion-reduce:transition-none', current ? 'bg-selected' : 'hover:bg-selected')}>
       <button
         type="button"
         aria-label={t('profileOf', { name: row.name })}
@@ -166,14 +177,14 @@ function PeopleRowItem({ row }: { row: PeopleRow }) {
         onClick={(e) => {
           showChatProfile(target, e.currentTarget);
         }}
-        className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pl-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+        className="flex min-h-13 min-w-0 flex-1 items-center gap-3 rounded-sm py-2 pl-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
       >
         <Avatar name={row.name} src={row.avatar} {...(row.kind === 'agent' ? { slug: row.slug, kind: 'agent' as const } : {})} size="md" status={status} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-fg">{row.name}</span>
-          <span className="block truncate text-xs text-muted">{secondary}</span>
+          <span className="block truncate text-sm font-medium text-ink">{row.name}</span>
+          <span className="block truncate text-small text-muted">{secondary}</span>
         </span>
-        <span className="hidden shrink-0 text-xs text-muted sm:inline">{STATUS_LABEL[status]}</span>
+        <span className={cn('hidden w-30 shrink-0 truncate text-small sm:inline', status === 'blocked' ? 'text-on-waiting' : 'text-muted')}>{STATUS_LABEL[status]}</span>
       </button>
       <MessageButton target={target} name={row.name} />
     </li>

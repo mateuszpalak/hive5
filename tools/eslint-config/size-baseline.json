@@ -181,11 +181,6 @@
   "apps/web/src/modules/automations/messages.ts": {
     "lines": 769
   },
-  "apps/web/src/modules/canvas/ChannelCanvas.tsx": {
-    "functions": {
-      "ChannelCanvas": 271
-    }
-  },
   "apps/web/src/modules/chat/components/ChoiceCard.tsx": {
     "functions": {
       "ChoiceCard": 209
