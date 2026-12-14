@@ -50,44 +50,41 @@ function kindMeta(kind: WorkflowNodeKind, icon: LucideIcon, chip: string): NodeK
 }
 
 export const NODE_KIND_META: Record<WorkflowNodeKind, NodeKindMeta> = {
-  start: kindMeta('start', CirclePlay, 'bg-success-soft text-success'),
-  end: kindMeta('end', CircleCheck, 'bg-surface-3 text-muted'),
-  agent: kindMeta('agent', Bot, 'bg-info-soft text-info'),
-  approval: kindMeta('approval', ShieldCheck, 'bg-accent-soft text-warning'),
-  condition: kindMeta('condition', GitBranch, 'bg-surface-3 text-fg'),
-  action: kindMeta('action', Zap, 'bg-danger-soft text-danger'),
-  human_task: kindMeta('human_task', ClipboardCheck, 'bg-success-soft text-success'),
-  decision: kindMeta('decision', Signpost, 'bg-surface-3 text-fg'),
+  start: kindMeta('start', CirclePlay, 'bg-raised text-ink'),
+  end: kindMeta('end', CircleCheck, 'bg-raised text-ink'),
+  agent: kindMeta('agent', Bot, 'bg-raised text-ink'),
+  approval: kindMeta('approval', ShieldCheck, 'bg-raised text-ink'),
+  condition: kindMeta('condition', GitBranch, 'bg-raised text-ink'),
+  action: kindMeta('action', Zap, 'bg-raised text-ink'),
+  human_task: kindMeta('human_task', ClipboardCheck, 'bg-raised text-ink'),
+  decision: kindMeta('decision', Signpost, 'bg-raised text-ink'),
 };
 
 export const PALETTE: WorkflowNodeKind[] = ['agent', 'approval', 'condition', 'decision', 'action', 'human_task', 'end', 'start'];
 
-export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone: BadgeTone; ring: string; dot: string; icon: LucideIcon; text: string }> = {
-  pending: labelled('stepStatus.pending', { tone: 'neutral', ring: 'border-border', dot: 'bg-status-idle', icon: Circle, text: 'text-subtle' }),
+export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone: BadgeTone; dot: string; icon: LucideIcon; text: string }> = {
+  pending: labelled('stepStatus.pending', { tone: 'neutral', dot: 'bg-status-idle', icon: Circle, text: 'text-subtle' }),
   running: labelled('stepStatus.running', {
     tone: 'info',
-    ring: 'border-status-working ring-4 ring-status-working/20',
     dot: 'bg-status-working animate-pulse',
     icon: LoaderCircle,
     text: 'text-status-working',
   }),
   blocked: labelled('stepStatus.blocked', {
     tone: 'waiting',
-    ring: 'border-status-blocked ring-4 ring-status-blocked/25',
     dot: 'bg-status-blocked animate-pulse',
     icon: Hand,
     text: 'text-waiting-ink',
   }),
   needs_review: labelled('stepStatus.needs_review', {
-    tone: 'warning',
-    ring: 'border-dashed border-(--wf-review) ring-4 ring-(--wf-review)/15',
+    tone: 'review',
     dot: 'bg-(--wf-review)',
     icon: SearchCheck,
     text: 'text-(--wf-review)',
   }),
-  succeeded: labelled('stepStatus.succeeded', { tone: 'success', ring: 'border-status-done', dot: 'bg-status-done', icon: CircleCheckBig, text: 'text-success' }),
-  failed: labelled('stepStatus.failed', { tone: 'danger', ring: 'border-danger ring-4 ring-danger/15', dot: 'bg-danger', icon: CircleX, text: 'text-danger' }),
-  skipped: labelled('stepStatus.skipped', { tone: 'neutral', ring: 'border-dashed border-border opacity-60', dot: 'bg-surface-3', icon: CircleMinus, text: 'text-subtle' }),
+  succeeded: labelled('stepStatus.succeeded', { tone: 'success', dot: 'bg-status-done', icon: CircleCheckBig, text: 'text-success' }),
+  failed: labelled('stepStatus.failed', { tone: 'danger', dot: 'bg-danger', icon: CircleX, text: 'text-danger' }),
+  skipped: labelled('stepStatus.skipped', { tone: 'neutral', dot: 'bg-idle', icon: CircleMinus, text: 'text-subtle' }),
 };
 
 export type StepDeviceHold = 'waiting' | 'blocked';
@@ -97,7 +94,6 @@ export const STEP_DEVICE_HOLD_META: Record<StepDeviceHold, (typeof STEP_STATUS_M
       return t('stepStatus.deviceWaiting');
     },
     tone: 'info',
-    ring: 'border-status-working ring-4 ring-status-working/15',
     dot: 'bg-status-working',
     icon: Laptop,
     text: 'text-muted',
@@ -107,7 +103,6 @@ export const STEP_DEVICE_HOLD_META: Record<StepDeviceHold, (typeof STEP_STATUS_M
       return t('stepStatus.deviceBlocked');
     },
     tone: 'warning',
-    ring: 'border-border ring-4 ring-border/40',
     dot: 'bg-subtle',
     icon: TriangleAlert,
     text: 'text-muted',

@@ -41,7 +41,7 @@ function useAgentNames(catalog: Catalog | undefined) {
   }, [catalog]);
 }
 
-export function useRunGraph(detail: RunDetail, catalog: Catalog | undefined, initialNode: string | undefined) {
+export function useRunGraph(detail: RunDetail, catalog: Catalog | undefined, initialNode: string | undefined, waitingForYou: ReadonlySet<string>) {
   const { run, graph } = detail;
   const latest = useMemo(() => latestSteps(run.steps), [run.steps]);
   const names = useAgentNames(catalog);
@@ -51,9 +51,14 @@ export function useRunGraph(detail: RunDetail, catalog: Catalog | undefined, ini
   const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(computed.nodes);
   useEffect(() => {
     setNodes((prev) =>
-      computed.nodes.map((n) => ({ ...n, selected: n.id === selected, ...(prev.find((p) => p.id === n.id)?.measured ? { measured: prev.find((p) => p.id === n.id)!.measured! } : {}) })),
+      computed.nodes.map((n) => ({
+        ...n,
+        data: waitingForYou.has(n.id) ? { ...n.data, waitingForYou: true } : n.data,
+        selected: n.id === selected,
+        ...(prev.find((p) => p.id === n.id)?.measured ? { measured: prev.find((p) => p.id === n.id)!.measured! } : {}),
+      })),
     );
-  }, [computed, selected, setNodes]);
+  }, [computed, selected, setNodes, waitingForYou]);
   const lastFocus = useRef<string | null>(null);
   useEffect(() => {
     const f = pickFocus(detail);

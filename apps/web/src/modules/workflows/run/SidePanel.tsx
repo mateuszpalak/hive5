@@ -23,7 +23,7 @@ export function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; node
   return (
     <>
       <Tabs<PanelTab>
-        className="px-2"
+        className="shrink-0 border-b border-line px-3"
         value={tab}
         onChange={setTab}
         items={[
@@ -57,7 +57,7 @@ function ArtifactsTab({ detail }: { detail: RunDetail }) {
               leading={<FileText className="text-muted" />}
               title={a.title}
               description={
-                <span className="font-mono text-[11px] text-subtle">
+                <span className="font-mono text-xs text-subtle">
                   {a.name}
                   {a.nodeId ? ` · ${detail.graph.nodes.find((n) => n.id === a.nodeId)?.label ?? a.nodeId}` : ''}
                 </span>

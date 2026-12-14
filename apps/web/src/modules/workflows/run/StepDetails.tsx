@@ -10,15 +10,17 @@ import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATU
 import { workflowsMessages } from '../messages';
 import type { Catalog, RunDetail } from '../types';
 import { withSettingsLinks } from './run-header';
+import { runMessages } from './run-messages';
 import { ReviewBox } from './ReviewBox';
 import { blockedReviewersOf, BlockedReviewers, HumanTaskBox, ManualResultBox, RunnerHoldBox } from './step-boxes';
 
 const { t: tr } = workflowsMessages;
+const { t: rt } = runMessages;
 
-const SECTION_LABEL = 'text-xs font-medium text-muted';
+const SECTION_LABEL = 'cursor-pointer text-small font-medium text-muted hover:text-ink';
 
 export function JsonBlock({ value }: { value: unknown }) {
-  return <pre className="overflow-x-auto rounded-lg bg-fill p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{JSON.stringify(value, null, 2)}</pre>;
+  return <pre className="overflow-x-auto rounded-md border border-line bg-bg p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{JSON.stringify(value, null, 2)}</pre>;
 }
 
 export function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: string; catalog: Catalog | undefined }) {
@@ -37,6 +39,7 @@ export function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; no
   const Icon = meta.icon;
   const status = step ? stepStatusMeta(step.status, deviceHoldOf(step).deviceHold) : STEP_STATUS_META.pending;
   const approval = step ? detail.approvals.filter((a) => a.stepId === step.id).at(-1) : undefined;
+  const gate = node.kind === 'approval';
   const output = step?.output ?? null;
   const result = output && typeof output['result'] === 'string' ? output['result'] : null;
   const isCurrent = step?.id === attempts[0]?.id;
@@ -46,16 +49,19 @@ export function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; no
     node?.kind === 'agent' && output && typeof output['provider'] === 'string' ? { provider: output['provider'], model: typeof output['model'] === 'string' ? output['model'] : null } : null;
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-3">
-        <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg [&>svg]:size-4', meta.chip)}>
-          <Icon />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="font-semibold">{node.label || meta.label}</div>
-          <div className="text-xs text-muted">{meta.label}</div>
+      <header className="space-y-1">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-subtle">
+              <Icon className="size-3.5" aria-hidden />
+              {gate ? rt('gateLabel') : meta.label}
+            </div>
+            <h2 className="mt-1 text-lg font-semibold break-words">{(gate && approval?.title) || node.label || meta.label}</h2>
+          </div>
+          {!(gate && approval) && <Badge tone={status.tone}>{status.label}</Badge>}
         </div>
-        <Badge tone={status.tone}>{status.label}</Badge>
-      </div>
+        {gate && <p className="text-sm text-muted">{rt('gateExplainer')}</p>}
+      </header>
       {step?.meta?.['copiedFrom'] ? <p className="text-xs text-muted">{tr('revision.copied')}</p> : null}
       {attempts.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -170,7 +176,10 @@ export function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; no
             {tr('log')}
             {step.error ? ` (${step.log.trim().split('\n').length})` : ''}
           </summary>
-          <pre ref={logRef} className="mt-1.5 max-h-72 overflow-y-auto rounded-lg bg-fill p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-fg scrollbar-thin">
+          <pre
+            ref={logRef}
+            className="mt-1.5 max-h-72 overflow-y-auto rounded-md border border-line bg-bg p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-fg scrollbar-thin"
+          >
             {localizeLog(step.log, step.startedAt ?? detail.run.startedAt)}
           </pre>
         </details>

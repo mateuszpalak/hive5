@@ -1,5 +1,4 @@
 import type { WorkflowNodeKind } from '@hive/contracts';
-import { cn } from '@/ui';
 import { NODE_KIND_META, PALETTE } from '../meta';
 import { workflowsMessages } from '../messages';
 
@@ -7,8 +6,12 @@ const { t: tr } = workflowsMessages;
 
 export function StepPalette({ decideSupported, onAdd }: { decideSupported: boolean; onAdd: (kind: WorkflowNodeKind) => void }) {
   return (
-    <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border-faint px-3 py-2 scrollbar-thin md:w-44 md:flex-col md:gap-0.5 md:overflow-y-auto md:border-r md:border-b-0 md:p-2">
-      <p className="hidden px-2 pt-1 pb-1.5 text-xs font-medium text-muted md:block">{tr('addStep')}</p>
+    <div
+      aria-label={tr('addStep')}
+      role="group"
+      className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-panel px-3 py-2 scrollbar-thin md:w-52 md:flex-col md:gap-1 md:overflow-y-auto md:border-r md:border-b-0 md:px-2 md:py-2.5"
+    >
+      <p className="hidden px-1.5 pb-1.5 text-sm font-semibold text-ink md:block">{tr('addStep')}</p>
       {PALETTE.filter((kind) => kind !== 'decision' || decideSupported).map((kind) => {
         const meta = NODE_KIND_META[kind];
         const Icon = meta.icon;
@@ -18,16 +21,14 @@ export function StepPalette({ decideSupported, onAdd }: { decideSupported: boole
             type="button"
             onClick={() => onAdd(kind)}
             title={meta.description}
-            className="flex h-control-md shrink-0 items-center gap-2 rounded-lg border border-border px-2 text-left text-sm text-fg transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring md:w-full md:border-transparent"
+            className="flex h-control-lg shrink-0 items-center gap-2.5 rounded-md border border-line bg-bg px-2.5 text-left text-sm text-ink transition-colors hover:border-line-strong hover:bg-selected focus-visible:outline-2 focus-visible:outline-honey md:w-full"
           >
-            <span className={cn('grid size-5 shrink-0 place-items-center rounded-md [&>svg]:size-3', meta.chip)}>
-              <Icon />
-            </span>
+            <Icon className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate whitespace-nowrap">{meta.label}</span>
           </button>
         );
       })}
-      <p className="hidden px-2 pt-3 text-xs text-pretty text-subtle md:block">{tr('selectANodeAndThe')}</p>
+      <p className="hidden px-1.5 pt-2 text-xs text-pretty text-muted md:block">{tr('selectANodeAndThe')}</p>
     </div>
   );
 }

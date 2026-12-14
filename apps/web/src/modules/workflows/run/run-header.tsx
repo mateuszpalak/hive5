@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Badge, cn, PageHeader } from '@/ui';
-import { AUTHORITY_TEXT, provenanceView } from '../gate-logic';
+import { cn } from '@/ui';
 import { STEP_STATUS_META } from '../meta';
 import { workflowsMessages } from '../messages';
-import type { Catalog, RunDetail, RunStep } from '../types';
+import type { RunDetail, RunStep } from '../types';
 
 const { t: tr } = workflowsMessages;
 
@@ -25,15 +24,6 @@ export function withSettingsLinks(text: string): ReactNode {
     );
   }
   return text;
-}
-
-export function RunHeader({ back, title, actions, children }: { back: ReactNode; title: ReactNode; actions?: ReactNode; children?: ReactNode }) {
-  return (
-    <>
-      <PageHeader width="full" back={back} title={title} actions={actions} className="[&>div]:pb-2 sm:[&>div]:pb-2" />
-      {children && <div className="w-full shrink-0 space-y-1.5 px-4 pb-3 sm:px-6">{children}</div>}
-    </>
-  );
 }
 
 export function RevisionLinks({ run, graph }: { run: RunDetail['run']; graph: RunDetail['graph'] }) {
@@ -64,37 +54,19 @@ export function RevisionLinks({ run, graph }: { run: RunDetail['run']; graph: Ru
   );
 }
 
-export function ProvenanceInline({ run, catalog }: { run: RunDetail['run']; catalog: Catalog | undefined }) {
-  const p = run.provenance;
-  const actor = p?.actorId ? (catalog?.members.find((m) => m.id === p.actorId)?.name ?? catalog?.agents.find((a) => a.id === p.actorId)?.name) : undefined;
-  const v = provenanceView(p, { actor });
-  return (
-    <span className="inline-flex items-center gap-1" title={v.trusted ? AUTHORITY_TEXT.trusted : AUTHORITY_TEXT.untrusted}>
-      {tr('cause', { cause: v.label })}
-      {v.detail ? ` (${v.detail})` : ''}
-      {!v.trusted && (
-        <Badge tone="warning" className="ml-1">
-          {tr('withoutOwnerPermissions')}
-        </Badge>
-      )}
-    </span>
-  );
-}
-
 export const LEGEND_STATUSES: RunStep['status'][] = ['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'];
 
 export function Legend() {
   return (
     <div
       aria-label={tr('statusLegend')}
-      className="flex shrink-0 gap-x-3 overflow-x-auto border-b border-border-faint px-4 py-1.5 text-[11px] whitespace-nowrap text-muted scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible"
+      className="flex shrink-0 gap-x-3 overflow-x-auto border-t border-line px-4 py-1.5 text-xs whitespace-nowrap text-subtle scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible"
     >
       {LEGEND_STATUSES.map((s) => {
         const m = STEP_STATUS_META[s];
-        const StatusIcon = m.icon;
         return (
-          <span key={s} className="inline-flex items-center gap-1">
-            <StatusIcon className={cn('size-3.5', m.text)} aria-hidden />
+          <span key={s} className="inline-flex items-center gap-1.5">
+            <span className={cn('size-1.5 rounded-full motion-reduce:animate-none', m.dot)} aria-hidden />
             {m.label}
           </span>
         );
