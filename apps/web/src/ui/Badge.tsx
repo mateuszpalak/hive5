@@ -5,32 +5,46 @@ import { lazyRecord } from '@/lib/i18n';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 
-export type BadgeTone = 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning' | 'waiting';
-export type BadgeVariant = 'neutral' | 'accent' | 'status';
+export type BadgeTone = 'neutral' | 'tag' | 'accent' | 'success' | 'danger' | 'info' | 'warning' | 'waiting' | 'working' | 'review' | 'idle';
+export type BadgeVariant = 'tag' | 'accent' | 'status' | 'waiting';
 
 export function badgeVariant(tone: BadgeTone): BadgeVariant {
-  return tone === 'neutral' || tone === 'accent' ? tone : 'status';
+  if (tone === 'neutral' || tone === 'tag') return 'tag';
+  if (tone === 'accent' || tone === 'waiting') return tone;
+  return 'status';
 }
 
 const base =
-  'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums whitespace-nowrap ring-1 ring-inset [&>svg]:size-3 [&>svg]:shrink-0 [&:has(>svg:not([data-dot]))>[data-dot]]:hidden';
+  'inline-flex h-5 items-center gap-[5px] rounded-xs px-[7px] text-xs font-medium tabular-nums whitespace-nowrap [&>svg]:size-3 [&>svg]:shrink-0 [&:has(>svg:not([data-dot]))>[data-dot]]:hidden';
 
+const STATUS = 'border border-line-strong text-ink';
 const tones: Record<BadgeTone, string> = {
-  neutral: 'bg-surface-2 text-muted ring-border/70',
-  accent: 'bg-accent-soft text-accent-hover ring-accent/25',
-  success: 'bg-surface text-fg/85 ring-border',
-  danger: 'bg-surface text-danger ring-danger/30',
-  info: 'bg-surface text-fg/85 ring-border',
-  warning: 'bg-surface text-fg/85 ring-border',
-  waiting: 'bg-waiting-soft text-waiting-ink ring-status-blocked/35',
+  neutral: 'border border-line text-muted',
+  tag: 'border border-line text-muted',
+  accent: 'bg-honey-tint text-accent-hover',
+  success: STATUS,
+  danger: STATUS,
+  info: STATUS,
+  warning: STATUS,
+  working: STATUS,
+  review: STATUS,
+  idle: STATUS,
+  waiting: 'bg-waiting text-on-waiting',
 };
 
+function Dot({ className }: { className: string }) {
+  return <span data-dot aria-hidden className={cn('size-1.5 shrink-0 rounded-full', className)} />;
+}
+
 const marks: Partial<Record<BadgeTone, ReactNode>> = {
-  success: <CircleCheck data-dot aria-hidden className="text-success" />,
-  danger: <CircleAlert data-dot aria-hidden />,
+  success: <CircleCheck data-dot aria-hidden className="text-done" />,
+  danger: <CircleAlert data-dot aria-hidden className="text-danger" />,
   warning: <TriangleAlert data-dot aria-hidden className="text-muted" />,
   waiting: <Hand data-dot aria-hidden />,
-  info: <span data-dot aria-hidden className="size-1.5 shrink-0 rounded-full bg-status-working" />,
+  info: <Dot className="bg-working" />,
+  working: <Dot className="bg-working" />,
+  review: <Dot className="bg-review" />,
+  idle: <Dot className="bg-idle" />,
 };
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
@@ -54,7 +68,7 @@ export function CountBadge({ count, tone = 'solid', className }: { count: number
     <span
       className={cn(
         'inline-flex items-center justify-center rounded-full leading-none tabular-nums',
-        tone === 'quiet' ? 'h-4 min-w-4 bg-accent-soft px-1 text-xs font-medium text-accent-hover' : 'h-5 min-w-5 bg-accent px-1.5 text-xs font-semibold text-accent-fg shadow-sm',
+        tone === 'quiet' ? 'h-4 min-w-4 bg-accent-soft px-1 font-mono text-xs font-medium text-accent-hover' : 'h-4 min-w-4 bg-honey px-1 font-mono text-xs font-semibold text-on-honey',
         className,
       )}
     >
@@ -64,13 +78,13 @@ export function CountBadge({ count, tone = 'solid', className }: { count: number
 }
 
 const statusColor: Record<AgentStatus | PresenceStatus, string> = {
-  working: 'bg-status-working',
-  blocked: 'bg-status-blocked',
-  done: 'bg-status-done',
-  idle: 'bg-status-idle',
-  online: 'bg-success',
-  away: 'bg-status-blocked',
-  offline: 'bg-status-idle',
+  working: 'bg-working',
+  blocked: 'bg-honey',
+  done: 'bg-done',
+  idle: 'bg-idle',
+  online: 'bg-done',
+  away: 'bg-honey',
+  offline: 'bg-idle',
 };
 
 export const STATUS_LABEL: Readonly<Record<AgentStatus | PresenceStatus, string>> = lazyRecord(['working', 'blocked', 'done', 'idle', 'online', 'away', 'offline'], (s) => uiMessages.t(`status.${s}`));
@@ -80,7 +94,7 @@ export function StatusDot({ status, className, pulse }: { status: AgentStatus | 
     <span
       title={STATUS_LABEL[status]}
       aria-label={STATUS_LABEL[status]}
-      className={cn('inline-block size-2.5 shrink-0 rounded-full', statusColor[status], (pulse ?? status === 'working') && 'animate-pulse', className)}
+      className={cn('inline-block size-2 shrink-0 rounded-full', statusColor[status], (pulse ?? status === 'working') && 'animate-pulse', className)}
     />
   );
 }

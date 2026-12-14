@@ -2,13 +2,13 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from './cn';
 import { PAGE_WIDTH, type PageWidth } from './page-width';
 
-export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-xl border border-border bg-surface', className)} {...rest} />;
+export function Card({ flush = false, className, ...rest }: HTMLAttributes<HTMLDivElement> & { flush?: boolean }) {
+  return <div className={cn('rounded-lg border border-line-strong bg-bg', flush ? 'overflow-hidden' : 'p-3', className)} {...rest} />;
 }
 
 export function CardHeader({ title, description, actions, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-wrap items-start gap-3 border-b border-border px-4 py-3', className)}>
+    <div className={cn('flex flex-wrap items-start gap-2.5 rounded-t-[inherit] border-b border-line bg-panel px-3 py-2.5', className)}>
       <div className="min-w-0 flex-1">
         <h3 className="text-sm font-semibold">{title}</h3>
         {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
@@ -49,5 +49,5 @@ export function PageHeader({ title, description, actions, back, width = 'wide', 
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted">{children}</kbd>;
+  return <kbd className="rounded-xs border border-line-strong px-[5px] py-0.5 font-mono text-[10.5px] leading-none font-medium text-muted">{children}</kbd>;
 }

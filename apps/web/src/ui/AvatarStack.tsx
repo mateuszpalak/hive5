@@ -1,4 +1,4 @@
-import { Avatar, AVATAR_BOX, type AvatarSize } from './Avatar';
+import { AGENT_RADIUS, Avatar, AVATAR_BOX, type AvatarSize } from './Avatar';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 
@@ -28,9 +28,9 @@ export function stackSlots<T>(members: readonly T[], max: number): { faces: T[];
 }
 
 const CLUSTER: Readonly<Record<number, readonly string[]>> = {
-  1: ['top-2 left-2'],
+  1: ['top-1.5 left-1.5'],
   2: ['top-0 left-0', 'right-0 bottom-0'],
-  3: ['top-0 left-2', 'bottom-0 left-0', 'right-0 bottom-0'],
+  3: ['top-0 left-1.5', 'bottom-0 left-0', 'right-0 bottom-0'],
 };
 
 export function AvatarStack({ members, max = 3, size = 'xs', layout = 'row', ringClassName = 'ring-surface', label, className }: AvatarStackProps) {
@@ -38,7 +38,7 @@ export function AvatarStack({ members, max = 3, size = 'xs', layout = 'row', rin
   const faceSize: AvatarSize = layout === 'cluster' ? 'xs' : size;
   const slots = [
     ...faces.map((m) => (
-      <span key={m.id} data-stack-face className={cn('inline-flex ring-2', m.kind === 'agent' ? 'rounded-[32%]' : 'rounded-full', ringClassName)}>
+      <span key={m.id} data-stack-face className={cn('inline-flex ring-2', m.kind === 'agent' ? AGENT_RADIUS[faceSize] : 'rounded-full', ringClassName)}>
         <Avatar name={m.name} src={m.src ?? null} slug={m.slug ?? null} kind={m.kind ?? 'user'} size={faceSize} />
       </span>
     )),
@@ -65,7 +65,7 @@ export function AvatarStack({ members, max = 3, size = 'xs', layout = 'row', rin
   if (layout === 'cluster') {
     const spots = CLUSTER[slots.length] ?? CLUSTER[3]!;
     return (
-      <span {...a11y} data-avatar-stack="cluster" className={cn('relative inline-block size-9 shrink-0', className)}>
+      <span {...a11y} data-avatar-stack="cluster" className={cn('relative inline-block size-8 shrink-0', className)}>
         {slots.map((slot, i) => (
           <span key={slot.key} className={cn('absolute flex', spots[i])}>
             {slot}

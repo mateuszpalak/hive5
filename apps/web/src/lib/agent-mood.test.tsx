@@ -48,8 +48,16 @@ describe('agent mood (W2)', () => {
 });
 
 describe('Avatar mood', () => {
-  it('a focused mascot gets eyelids, a wing and a mood label', () => {
-    const { container, getByRole } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" mood="typing" />);
+  it('a focused bee flaps its wings and gets a mood label', () => {
+    const { container, getByRole, unmount } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" mood="typing" />);
+    expect(container.querySelector('[data-mood="typing"] .mascot-pose [data-agent-bee]')).toBeTruthy();
+    expect(container.querySelectorAll('.bee-wing')).toHaveLength(2);
+    expect(getByRole('img', { name: 'Code Reviewer (pisze)' })).toBeTruthy();
+    unmount();
+  });
+
+  it('a focused plush mascot (brand moment) gets eyelids, a wing and a mood label', () => {
+    const { container, getByRole } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" mood="typing" plush />);
     expect(container.querySelector('[data-mood="typing"]')).toBeTruthy();
     expect(container.querySelectorAll('.mascot-lid')).toHaveLength(mascotRig('/mascots/code-reviewer.webp')!.eyes.length);
     expect(container.querySelector('.mascot-wing')).toBeTruthy();

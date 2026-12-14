@@ -9,14 +9,14 @@ const HEIGHT: Record<ControlSize, string> = {
 };
 
 const control =
-  'w-full rounded-lg border border-border-strong bg-surface px-2.5 text-sm text-fg placeholder:text-subtle transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-60 aria-[invalid=true]:border-danger';
+  'w-full rounded-sm border border-line-strong bg-panel px-2.5 text-sm text-ink placeholder:text-subtle transition-[border-color,box-shadow] focus:border-honey focus:shadow-ring-honey focus:outline-none disabled:opacity-60 aria-[invalid=true]:border-danger';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { controlSize?: ControlSize }>(function Input({ className, controlSize = 'md', ...rest }, ref) {
   return <input ref={ref} className={cn(control, HEIGHT[controlSize], className)} {...rest} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
-  return <textarea ref={ref} className={cn(control, 'min-h-20 py-2 leading-relaxed', className)} {...rest} />;
+  return <textarea ref={ref} className={cn(control, 'min-h-13 py-2 leading-[1.45]', className)} {...rest} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { controlSize?: ControlSize }>(function Select(
@@ -43,7 +43,7 @@ export function Field({ label, help, error, className, children }: FieldProps) {
   const describedBy = error || help ? `${id}-desc` : undefined;
   return (
     <div className={cn('space-y-1.5', className)}>
-      <label htmlFor={id} className="block text-sm font-medium text-fg">
+      <label htmlFor={id} className="block text-small font-medium text-muted">
         {label}
       </label>
       {children({ id, ...(error ? { 'aria-invalid': true } : {}), ...(describedBy ? { 'aria-describedby': describedBy } : {}) })}
@@ -56,7 +56,14 @@ export function Field({ label, help, error, className, children }: FieldProps) {
   );
 }
 
-export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
+export type SwitchSize = 'sm' | 'md';
+const SWITCH: Record<SwitchSize, { track: string; knob: string; on: string }> = {
+  md: { track: 'h-5 w-[34px]', knob: 'size-4', on: 'translate-x-3.5' },
+  sm: { track: 'h-4 w-[26px]', knob: 'size-3', on: 'translate-x-2.5' },
+};
+
+export function Switch({ checked, onChange, label, disabled, size = 'md' }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean; size?: SwitchSize }) {
+  const s = SWITCH[size];
   return (
     <button
       type="button"
@@ -65,9 +72,9 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50', checked ? 'bg-accent' : 'bg-surface-3')}
+      className={cn('relative shrink-0 rounded-full transition-colors disabled:opacity-50', s.track, checked ? 'bg-honey' : 'bg-raised')}
     >
-      <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform', checked && 'translate-x-4')} />
+      <span className={cn('absolute top-0.5 left-0.5 rounded-full bg-white transition-transform duration-150 motion-reduce:transition-none', s.knob, checked && s.on)} />
     </button>
   );
 }
