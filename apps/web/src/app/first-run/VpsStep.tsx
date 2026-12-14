@@ -12,13 +12,13 @@ export const VPS_INSTALL_COMMAND = 'curl -fsSL https://hive5.run/server.sh | sud
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export function VpsStep({ onBack, onConnected, pollMs, ssh = platform.vps.available }: { onBack: () => void; onConnected: () => void; pollMs: number; ssh?: boolean }) {
+export function VpsStep({ onBack, onConnected, pollMs, ssh = platform.vps.available }: { onBack?: () => void; onConnected: () => void; pollMs: number; ssh?: boolean }) {
   const [mode, setMode] = useState<'ssh' | 'terminal'>(ssh ? 'ssh' : 'terminal');
   if (mode === 'ssh') return <VpsSshInstall onBack={onBack} onConnected={onConnected} onTerminal={() => setMode('terminal')} pollMs={pollMs} />;
   return <VpsTerminalSteps onBack={onBack} onConnected={onConnected} pollMs={pollMs} onSsh={ssh ? () => setMode('ssh') : undefined} />;
 }
 
-function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack: () => void; onConnected: () => void; pollMs: number; onSsh?: () => void }) {
+function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack?: (() => void) | undefined; onConnected: () => void; pollMs: number; onSsh?: () => void }) {
   const { t } = firstRunMessages.useT();
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
@@ -89,7 +89,7 @@ function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack: () =
       <ol className="list-decimal space-y-4 pl-5 text-sm marker:text-muted">
         <li className="space-y-2">
           <p>{t('vps.step1')}</p>
-          <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-2 py-1 pr-1 pl-3">
+          <div className="flex items-center gap-2 rounded-lg border border-line bg-bg py-1 pr-1 pl-3">
             <code className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-nowrap" data-testid="vps-command">
               {VPS_INSTALL_COMMAND}
             </code>

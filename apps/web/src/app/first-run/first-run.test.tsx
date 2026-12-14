@@ -55,14 +55,27 @@ afterEach(() => {
 });
 
 describe('first-run wizard (PLQ-527)', () => {
-  it('offers three paths; "Run on this computer" is disabled with a reason outside the desktop app', () => {
+  it('offers three paths as radio cards; "Run on this computer" is unavailable with a reason outside the desktop app', () => {
     setLocalAvailable(false);
     wrap(<FirstRunPage onDone={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /Połącz z serwerem/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Postaw na swoim serwerze \(VPS\)/ })).toBeTruthy();
-    const local = screen.getByRole('button', { name: /Postaw na tym komputerze/ });
-    expect((local as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('radio', { name: /Połącz z serwerem/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Postaw na swoim serwerze \(VPS\)/ })).toBeTruthy();
+    const local = screen.getByRole('radio', { name: /Postaw na tym komputerze/ });
+    expect(local.getAttribute('aria-disabled')).toBe('true');
     expect(local.textContent).toContain('Tylko w aplikacji desktopowej Hive5.');
+  });
+
+  it('starts on "Connect to a server"; the arrow keys move the choice and skip an unavailable path', () => {
+    setLocalAvailable(false);
+    wrap(<FirstRunPage onDone={vi.fn()} />);
+    const connect = screen.getByRole('radio', { name: /Połącz z serwerem/ });
+    expect(connect.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByLabelText('Adres serwera')).toBeTruthy();
+    fireEvent.keyDown(connect, { key: 'ArrowRight' });
+    expect(screen.getByRole('radio', { name: /Postaw na swoim serwerze/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('vps-command')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Postaw na tym komputerze/ }));
+    expect(screen.getByRole('radio', { name: /Postaw na swoim serwerze/ }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('connect: probes the address, saves it and finishes', async () => {
@@ -70,7 +83,7 @@ describe('first-run wizard (PLQ-527)', () => {
     const save = vi.spyOn(platform, 'setServerUrl').mockResolvedValue();
     const onDone = vi.fn();
     wrap(<FirstRunPage onDone={onDone} />);
-    fireEvent.click(screen.getByRole('button', { name: /Połącz z serwerem/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Połącz z serwerem/ }));
     fireEvent.change(screen.getByLabelText('Adres serwera'), { target: { value: 'hive.example.com/' } });
     fireEvent.click(screen.getByRole('button', { name: 'Połącz' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -89,7 +102,7 @@ describe('first-run wizard (PLQ-527)', () => {
     const save = vi.spyOn(platform, 'setServerUrl').mockResolvedValue();
     const onDone = vi.fn();
     wrap(<FirstRunPage onDone={onDone} pollMs={50} />);
-    fireEvent.click(screen.getByRole('button', { name: /Postaw na tym komputerze/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Postaw na tym komputerze/ }));
     const states = await screen.findByTestId('local-server-state');
     await waitFor(() => expect(states.textContent).toContain('Gotowy'));
     expect(states.textContent).toContain('Nieskonfigurowany');
@@ -104,7 +117,7 @@ describe('first-run wizard (PLQ-527)', () => {
     vi.spyOn(platform.localServer, 'status').mockResolvedValue({ state: 'dockerMissing' });
     const open = vi.spyOn(platform, 'openExternal').mockResolvedValue();
     wrap(<FirstRunPage onDone={vi.fn()} pollMs={1000} />);
-    fireEvent.click(screen.getByRole('button', { name: /Postaw na tym komputerze/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Postaw na tym komputerze/ }));
     const chip = await screen.findByText('Brak');
     expect(chip.closest('[data-tone]')?.getAttribute('data-tone')).toBe('warning');
     expect(screen.getByText(/Zainstaluj Docker Desktop/)).toBeTruthy();
@@ -119,7 +132,7 @@ describe('first-run wizard (PLQ-527)', () => {
     vi.spyOn(platform.localServer, 'start').mockResolvedValue({ state: 'unhealthy', url: LOCAL_URL, port: 5480, detail: null });
     const save = vi.spyOn(platform, 'setServerUrl').mockResolvedValue();
     wrap(<FirstRunPage onDone={vi.fn()} pollMs={1000} />);
-    fireEvent.click(screen.getByRole('button', { name: /Postaw na tym komputerze/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Postaw na tym komputerze/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Uruchom serwer' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Serwer nie zdążył się uruchomić');
     expect(save).not.toHaveBeenCalled();
@@ -130,7 +143,7 @@ describe('first-run wizard (PLQ-527)', () => {
     const save = vi.spyOn(platform, 'setServerUrl').mockResolvedValue();
     const onDone = vi.fn();
     wrap(<FirstRunPage onDone={onDone} pollMs={10} />);
-    fireEvent.click(screen.getByRole('button', { name: /Postaw na swoim serwerze/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Postaw na swoim serwerze/ }));
     expect(screen.getByTestId('vps-command').textContent).toBe(VPS_INSTALL_COMMAND);
     fireEvent.change(screen.getByLabelText('Adres serwera'), { target: { value: 'https://hive.example.com' } });
     fireEvent.change(screen.getByLabelText('Token konfiguracji'), { target: { value: TOKEN } });
@@ -145,7 +158,7 @@ describe('first-run wizard (PLQ-527)', () => {
   it('VPS: a token without the hive_setup_ prefix is refused before checking', () => {
     const probe = vi.spyOn(platform, 'probeServer').mockResolvedValue();
     wrap(<FirstRunPage onDone={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Postaw na swoim serwerze/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Postaw na swoim serwerze/ }));
     fireEvent.change(screen.getByLabelText('Adres serwera'), { target: { value: 'https://hive.example.com' } });
     fireEvent.change(screen.getByLabelText('Token konfiguracji'), { target: { value: 'nope' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sprawdź' }));
@@ -226,7 +239,7 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
     const calls = fakeServer({ 'GET /auth/config': config({ password: true }), 'GET /api/setup': () => json({ needsSetup: false }), 'POST /api/auth/password': (b) => reply(b) });
     wrap(<LoginPage />);
     const form = await screen.findByRole('form', { name: 'E-mail i hasło' });
-    expect(screen.queryByRole('button', { name: 'Zaloguj przez Google' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Kontynuuj z Google' })).toBeNull();
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
     fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'not the password' } });
     fireEvent.submit(form);
@@ -245,7 +258,7 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
   it('no password sign-in on the server: no password form, Google stays', async () => {
     fakeServer({ 'GET /auth/config': config({ google: true }), 'GET /api/setup': () => json({ needsSetup: false }) });
     wrap(<LoginPage />);
-    expect(await screen.findByRole('button', { name: 'Zaloguj przez Google' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Kontynuuj z Google' })).toBeTruthy();
     expect(screen.queryByRole('form', { name: 'E-mail i hasło' })).toBeNull();
   });
 });

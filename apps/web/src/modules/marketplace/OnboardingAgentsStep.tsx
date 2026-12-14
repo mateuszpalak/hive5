@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { agentsResponseSchema, type AgentDetails, type CatalogItemView } from '@hive/contracts';
 import { api, defineMessages, useSession, type OnboardingStepSlotProps } from '@/shell';
-import { cn, Spinner, toast } from '@/ui';
+import { Choice, cn, Spinner, toast } from '@/ui';
 import { useInstall, useItems } from './api';
 import { ItemIcon } from './components';
 
@@ -82,42 +82,38 @@ export function OnboardingAgentsStep({ formId, onStatus, next }: OnboardingStepS
         <p className="rounded-xl bg-fill px-4 py-6 text-center text-sm text-muted">{t('none')}</p>
       ) : (
         <>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid gap-3 sm:grid-cols-3">
             {offered.map((item) => {
               const on = picked.includes(item.slug);
               const full = !on && count >= ONBOARDING_MAX_AGENTS;
               return (
                 <li key={item.slug}>
-                  <button
-                    type="button"
-                    aria-pressed={on}
+                  <Choice
+                    multiple
+                    checked={on}
+                    unavailable={full}
                     disabled={busy}
-                    aria-disabled={full || undefined}
                     title={full ? t('limit', { max: ONBOARDING_MAX_AGENTS }) : undefined}
-                    onClick={() => !full && setPicked((p) => togglePick(p, item.slug))}
-                    className={cn(
-                      'relative flex h-full w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-[border-color,background-color,opacity] duration-(--motion-fast) outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100',
-                      on ? 'border-accent ring-1 ring-accent' : 'border-border',
-                      full && 'opacity-55 hover:bg-surface',
-                    )}
+                    onChange={() => setPicked((p) => togglePick(p, item.slug))}
+                    className="h-full focus-visible:ring-2 focus-visible:ring-honey focus-visible:outline-none"
                   >
-                    <ItemIcon kind="agent" icon={item.icon} slug={item.slug} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-fg">{item.name}</span>
-                      <span className="line-clamp-2 text-xs text-pretty text-muted">{item.description}</span>
+                    <span className="flex w-full items-center gap-2.5">
+                      <ItemIcon kind="agent" icon={item.icon} slug={item.slug} size="sm" />
+                      <span className="min-w-0 flex-1 truncate font-semibold">{item.name}</span>
+                      <span
+                        aria-hidden
+                        className={cn('grid size-4.5 shrink-0 place-items-center rounded-[5px] border-[1.5px] transition-colors', on ? 'border-honey bg-honey text-on-honey' : 'border-line-strong')}
+                      >
+                        {on && <Check className="size-3" strokeWidth={3} />}
+                      </span>
                     </span>
-                    <span
-                      aria-hidden
-                      className={cn('mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border transition-colors', on ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong')}
-                    >
-                      {on && <Check className="size-3" strokeWidth={3} />}
-                    </span>
-                  </button>
+                    <span className="line-clamp-2 text-pretty text-muted">{item.description}</span>
+                  </Choice>
                 </li>
               );
             })}
           </ul>
-          <p className="text-xs text-muted tabular-nums" aria-live="polite">
+          <p className="text-center text-muted tabular-nums" aria-live="polite">
             {t('picked', { count, max: ONBOARDING_MAX_AGENTS })}
           </p>
         </>

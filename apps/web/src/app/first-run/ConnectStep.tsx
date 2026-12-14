@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { Server } from 'lucide-react';
 import { DEFAULT_SERVER_URL, normalizeServerUrl, platform } from '@/platform';
-import { Button, Field, Input } from '@/ui';
+import { Button, cn, Field, Input } from '@/ui';
 import { firstRunMessages } from './messages';
 import { StepHeader } from './StepHeader';
 
-export function ConnectStep({ url, onUrl, onBack, onConnected }: { url: string; onUrl: (url: string) => void; onBack: () => void; onConnected: () => void }) {
+export function ConnectStep({ url, onUrl, onBack, onConnected }: { url: string; onUrl: (url: string) => void; onBack?: (() => void) | undefined; onConnected: () => void }) {
   const { t } = firstRunMessages.useT();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,9 +32,9 @@ export function ConnectStep({ url, onUrl, onBack, onConnected }: { url: string; 
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
-      <StepHeader title={t('connect.title')} onBack={onBack} disabled={busy} />
-      <Field label={t('connect.address')} error={error} help={t('connect.addressHelp')}>
+    <form onSubmit={submit} className="space-y-2.5">
+      <StepHeader title={t('connect.title')} onBack={onBack} disabled={busy} quiet={!onBack} />
+      <Field label={t('connect.address')} error={error}>
         {(p) => (
           <Input
             {...p}
@@ -46,12 +45,20 @@ export function ConnectStep({ url, onUrl, onBack, onConnected }: { url: string; 
             inputMode="url"
             autoCapitalize="off"
             autoCorrect="off"
+            spellCheck={false}
+            className="font-mono"
           />
         )}
       </Field>
-      <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} icon={<Server className="size-4" />}>
-        {t('connect.submit')}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <p aria-live="polite" className="flex min-w-0 flex-1 basis-56 items-center gap-1.5 text-small text-muted">
+          <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', busy ? 'bg-working' : 'bg-idle')} />
+          <span className="min-w-0">{busy ? t('connect.connecting') : t('connect.addressHelp')}</span>
+        </p>
+        <Button type="submit" variant="primary" size="lg" loading={busy} className="max-sm:w-full">
+          {t('connect.submit')}
+        </Button>
+      </div>
     </form>
   );
 }
