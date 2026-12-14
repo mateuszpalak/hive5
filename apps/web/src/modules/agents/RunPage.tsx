@@ -1,11 +1,11 @@
 import { useEffect, useMemo } from 'react';
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { SteerBox } from './RunWhere';
 import { useSession } from '@/shell';
 import { cn, EmptyState, Spinner } from '@/ui';
 import { useMarkSeen, useRun } from './api';
-import { AgentAvatar } from './components';
-import { duration, formatUsage, relativeTime } from './format';
+import { AgentAvatar, RunStatusBadge } from './components';
+import { duration, formatUsage, relativeTime, runTitle } from './format';
 import { useRunPageReview } from './review/ReviewCards';
 import { runMessages } from './run.messages';
 import { RunContinueBox } from './continue-run';
@@ -56,24 +56,39 @@ export function RunPage() {
   const showChanges = view === 'changes' && data.worktree === true;
   const wideView = showReview || showChanges;
 
-  const column = cn('mx-auto w-full px-4 sm:px-6', wideView ? 'max-w-6xl' : 'max-w-3xl');
+  const column = cn('mx-auto w-full px-4 sm:px-6', wideView ? 'max-w-6xl' : 'max-w-4xl');
 
   return (
     <div className="flex h-full flex-col">
       <RunHeader
         className={column}
         onBack={onBack}
-        avatar={agent && <AgentAvatar agent={agent} size="md" withStatus live runId={active ? run.id : null} />}
-        title={agent?.name ?? t('agent')}
+        avatar={agent && <AgentAvatar agent={agent} size="sm" withStatus live runId={active ? run.id : null} />}
+        title={runTitle(run)}
         meta={
           <>
-            {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
-            {usage ? ` · ${formatUsage(usage)}` : ''}
+            {agent ? (
+              <Link to="/agents/$agentId" params={{ agentId: agent.id }} className="text-ink hover:underline">
+                {agent.name}
+              </Link>
+            ) : (
+              t('agent')
+            )}
+            <span className="font-mono text-xs tabular-nums">
+              {' · '}
+              {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
+              {usage ? ` · ${formatUsage(usage)}` : ''}
+            </span>
           </>
         }
-        actions={<RunActions run={run} status={status} active={active} canCancel={canCancel} />}
+        actions={
+          <>
+            <RunStatusBadge status={status} queued={run.runnerWaitReason === 'busy'} />
+            <RunActions run={run} status={status} active={active} canCancel={canCancel} />
+          </>
+        }
       >
-        <RunFacts run={run} status={status} noRepository={data.noRepository} />
+        <RunFacts run={run} noRepository={data.noRepository} />
       </RunHeader>
 
       <RunBanners run={run} approvals={data.approvals} status={status} column={column} isStarter={run.actingUserId === user.id} canAct={run.actingUserId === user.id || hasRole('admin')} />

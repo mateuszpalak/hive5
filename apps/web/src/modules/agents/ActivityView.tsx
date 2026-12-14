@@ -20,7 +20,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { AgentActivityRow, AgentActivityVerb } from '@hive/contracts';
-import { Badge, cn, Collapse, ListGroup, Spinner } from '@/ui';
+import { formatTime } from '@/shell';
+import { Badge, cn, Collapse, Spinner } from '@/ui';
 import { foldActivity, type ActivityItem } from './activity';
 import { activityObject, activityOutcome, activityVerbText } from './format';
 import { agentsMessages } from './messages';
@@ -46,46 +47,57 @@ export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
   failed: AlertTriangle,
 };
 
+function RowTime({ at }: { at: string | undefined }) {
+  if (!at) return null;
+  return (
+    <time dateTime={at} className="hidden w-16 shrink-0 pt-px font-mono text-xs whitespace-nowrap text-subtle tabular-nums sm:block">
+      {formatTime(at, { hour: '2-digit', minute: '2-digit' })}
+    </time>
+  );
+}
+
 function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: boolean }) {
   const Icon = row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench);
   const error = row.status === 'error';
   const object = activityObject(row);
   const outcome = activityOutcome(row);
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
+  const outcomeText = diff ? (
+    <span className="font-mono text-xs tabular-nums">
+      <span className="text-done">+{row.detail!.added}</span>
+      {typeof row.detail!.removed === 'number' && <span className="text-danger"> −{row.detail!.removed}</span>}
+    </span>
+  ) : error ? (
+    <Badge tone="danger">{outcome}</Badge>
+  ) : (
+    <span className={cn('font-mono text-xs [overflow-wrap:anywhere]', row.status === 'blocked' ? 'text-on-waiting' : 'text-subtle')}>{outcome}</span>
+  );
+  const prose = row.verb === 'thought' || row.verb === 'replied' || row.verb === 'asked' || row.verb === 'guarded';
   return (
-    <div className={cn('flex min-w-0 items-start gap-2 text-sm', nested ? 'px-2 py-1.5' : 'px-4 py-2')} data-status={row.status}>
+    <div className={cn('flex min-w-0 items-start gap-3 text-sm', nested ? 'px-2 py-1.5' : 'min-h-9 px-1 py-2')} data-status={row.status}>
+      {!nested && <RowTime at={row.startedAt} />}
       <span className="mt-0.5 shrink-0" aria-hidden>
-        {row.status === 'running' ? <Spinner className="size-4" /> : <Icon className={cn('size-4', error ? 'text-danger' : row.status === 'blocked' ? 'text-waiting-ink' : 'text-muted')} />}
+        {row.status === 'running' ? <Spinner className="size-3.5" /> : <Icon className={cn('size-3.5', error ? 'text-danger' : row.status === 'blocked' ? 'text-on-waiting' : 'text-subtle')} />}
       </span>
       <span className={cn('min-w-0 flex-1', (row.verb === 'thought' || row.verb === 'replied') && 'line-clamp-2')}>
-        <span className="font-medium text-fg">
+        <span className="text-muted">
           {activityVerbText(row)}
           {(row.verb === 'asked' || row.verb === 'allowed') && row.object ? ':' : ''}
         </span>
         {row.object && (
           <>
             {' '}
-            <span className={cn('break-all', row.verb === 'thought' || row.verb === 'replied' || row.verb === 'asked' || row.verb === 'guarded' ? '' : 'font-mono text-[13px]')}>{object}</span>
+            <span className={cn('break-all text-ink', prose ? '' : 'font-mono text-xs')}>{object}</span>
           </>
         )}
-        {outcome && (
+        {outcome && !row.object && (
           <>
-            {row.object ? <span className="text-subtle"> · </span> : <span className="text-subtle">: </span>}
-            {diff ? (
-              <span className="font-mono text-[13px]">
-                <span className="text-success">+{row.detail!.added}</span>
-                {typeof row.detail!.removed === 'number' && <span className="text-danger"> −{row.detail!.removed}</span>}
-              </span>
-            ) : error && row.object ? (
-              <Badge tone="danger" className="align-text-bottom">
-                {outcome}
-              </Badge>
-            ) : (
-              <span className={error ? 'text-fg' : 'text-muted'}>{outcome}</span>
-            )}
+            <span className="text-subtle">: </span>
+            <span className={error ? 'text-ink' : 'text-muted'}>{outcome}</span>
           </>
         )}
       </span>
+      {outcome && row.object && <span className="max-w-[40%] shrink-0 text-right">{outcomeText}</span>}
     </div>
   );
 }
@@ -99,11 +111,12 @@ function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+        className="flex min-h-9 w-full items-center gap-3 rounded-sm px-1 py-2 text-left text-sm transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
       >
-        {item.running ? <Spinner className="size-4 shrink-0" /> : <Icon className="size-4 shrink-0 text-muted" aria-hidden />}
-        <span className="min-w-0 flex-1 text-muted">
-          <span className="font-medium text-fg">{item.summary}</span>
+        <RowTime at={item.rows[0]?.startedAt} />
+        {item.running ? <Spinner className="size-3.5 shrink-0" /> : <Icon className="size-3.5 shrink-0 text-subtle" aria-hidden />}
+        <span className="min-w-0 flex-1 truncate text-muted">
+          <span className="text-ink">{item.summary}</span>
           {!open && (
             <span className="truncate">
               {' · '}
@@ -119,7 +132,7 @@ function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
         <ChevronRight className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-90')} aria-hidden />
       </button>
       <Collapse open={open}>
-        <div className="mb-1.5 ml-6 border-l border-border-faint pl-2">
+        <div className="mb-1.5 ml-6 border-l border-line pl-2 sm:ml-[5.75rem]">
           {item.rows.map((r) => (
             <RowLine key={r.id} row={r} nested />
           ))}
@@ -142,11 +155,11 @@ export function ActivityView({ rows, loading = false }: { rows: readonly AgentAc
           {errors.length === 1 ? t('activity.oneError') : t('activity.errors', { count: errors.length })}
         </p>
       )}
-      <ListGroup>
+      <ul role="list" className="divide-y divide-line border-y border-line">
         {items.map((item) => (
           <li key={item.key}>{item.kind === 'group' ? <Group item={item} /> : <RowLine row={item.row} />}</li>
         ))}
-      </ListGroup>
+      </ul>
     </div>
   );
 }
