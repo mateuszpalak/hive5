@@ -24,10 +24,10 @@ export function useElapsedSeconds(running: boolean): number {
 
 export function DraftErrorNote({ error, onNavigate }: { error: DraftErrorView; onNavigate?: () => void }) {
   return (
-    <div role="alert" className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 p-3 text-sm">
+    <div role="alert" className="flex items-start gap-2 rounded-lg border border-line-strong bg-panel p-3 text-sm">
       <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
       <div className="min-w-0 space-y-1">
-        <p className="font-medium text-fg">{error.message}</p>
+        <p className="font-medium text-ink">{error.message}</p>
         {error.hint && <p className="text-muted">{error.hint}</p>}
         {error.settingsLink && (
           <Link to="/settings" search={{ tab: 'ai-accounts' } as never} onClick={onNavigate} className="inline-flex font-medium text-link hover:text-link-hover hover:underline">
@@ -46,10 +46,10 @@ export function DraftErrorNote({ error, onNavigate }: { error: DraftErrorView; o
 
 export function DraftWorking({ seconds, label }: { seconds: number; label: string }) {
   return (
-    <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-border bg-surface-2 p-3 text-sm">
+    <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-line-strong bg-panel p-3 text-sm">
       <Spinner className="size-4 shrink-0 text-accent motion-reduce:animate-none" label={label} />
       <div className="min-w-0">
-        <p className="font-medium text-fg">{label}</p>
+        <p className="font-medium text-ink">{label}</p>
         <p className="text-xs text-muted">{tr('draft.workingHint', { seconds })}</p>
       </div>
     </div>
