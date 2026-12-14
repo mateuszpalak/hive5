@@ -42,3 +42,8 @@ or an admin choose; an agent's pick says "chose … (recommended); it can be cha
 author or admin), the same fields in the run launcher (pre-filled from the default, can be switched
 off for one run; `startLongFlow` sends nothing when the default is kept) and the "Decides on its own"
 chip (`tone="warning"`, never amber) in the editor and the run header.
+
+Design v2 list (PLQ-710, D113): `/workflows` puts Describe workflow and New workflow in the top bar; Definitions are
+hairline rows (`WorkflowRow`: icon tile, name, mono version, an "N active" chip, runs and description, step chips
+by kind, Run and "…"); Runs and To approve use the same hairline lists, and To approve still only links to the run page
+("Open and decide", D17). The section panel shows the number of definitions and the active runs.

@@ -61,7 +61,7 @@ function Step({ mark, label, last, honey, children }: { mark: ReactNode; label: 
   );
 }
 
-function conditionText(a: AutomationDef): string | null {
+export function conditionText(a: AutomationDef): string | null {
   if (a.trigger.kind === 'schedule' || !a.trigger.filter) return null;
   const rows = filterToRows(a.trigger.filter);
   if (!rows) return t('conditionCustom');
