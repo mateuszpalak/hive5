@@ -4,7 +4,6 @@ import { Badge, Button, Collapse } from '@/ui';
 import type { IslandNotice, NoticeSlotProps } from '../../module-api';
 import { dismissNotice } from './store';
 import { noticeMessages } from './messages';
-import { timeLabel } from './notice-kinds';
 import type { NoticeIslandModel } from './use-notice-island';
 
 interface BodyProps {
@@ -24,12 +23,7 @@ export function NoticeIslandBody({ model, notice, slotProps }: BodyProps) {
         aria-label={notice.title}
         className="max-h-[min(32rem,calc(100dvh-6rem))] overflow-y-auto border-t border-line p-3 text-ink outline-none scrollbar-thin"
       >
-        <div className="mb-2 flex items-start gap-2">
-          <p className="min-w-0 flex-1 text-sm leading-5 font-semibold text-balance break-words text-fg">{notice.title}</p>
-          <time dateTime={notice.createdAt} className="shrink-0 pt-px text-xs text-muted tabular-nums">
-            {timeLabel(notice.createdAt)}
-          </time>
-        </div>
+        <p className="mb-2 text-sm leading-5 font-medium text-balance break-words text-ink">{notice.title}</p>
         {notice.sticky && (
           <Badge tone="waiting" className="mb-2 group-has-[[data-notice-replaces-body]]/notice:hidden">
             {noticeMessages.t('waiting')}
@@ -39,16 +33,16 @@ export function NoticeIslandBody({ model, notice, slotProps }: BodyProps) {
         <div className="space-y-2 empty:hidden">
           <ModuleSlot name="notice.actions" props={slotProps} />
         </div>
-        <div className="mt-3 flex items-center gap-2 border-t border-line pt-2.5">
-          {notice.link && (
-            <Button size="sm" variant="outline" icon={<ExternalLink className="size-4" />} onClick={openSource}>
-              {noticeMessages.t('open')}
-            </Button>
-          )}
+        <div className="mt-3 flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={() => dismissNotice(notice.key)}>
             {notice.sticky ? noticeMessages.t('later') : noticeMessages.t('hide')}
           </Button>
-          <span className="ml-auto text-xs text-subtle pointer-coarse:hidden">{noticeMessages.t('escCollapses')}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-subtle pointer-coarse:hidden">{noticeMessages.t('escCollapses')}</span>
+          {notice.link && (
+            <Button size="sm" variant="secondary" icon={<ExternalLink className="size-3.5" />} onClick={openSource} className="ml-auto">
+              {noticeMessages.t('open')}
+            </Button>
+          )}
         </div>
       </div>
     </Collapse>

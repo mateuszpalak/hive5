@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Laptop } from 'lucide-react';
 import { formatDateParts } from '@/lib/i18n';
-import { Badge, cn } from '@/ui';
+import { AgentStateCard, Badge } from '@/ui';
 import { NoDeviceHint } from './module-provided';
 import { deviceSetupMessages } from './devices.messages';
 
@@ -65,19 +65,21 @@ export function DeviceWaitNotice({
   'data-testid'?: string;
 }) {
   return (
-    <div role="status" className={cn('card-quiet space-y-2 text-sm', compact ? 'px-3 py-2' : 'px-3 py-2.5', className)} data-testid={testId ?? 'device-wait'}>
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5">
-        <Badge tone={state === 'waiting' ? 'info' : 'warning'}>
+    <AgentStateCard
+      compact={compact}
+      className={className}
+      data-testid={testId ?? 'device-wait'}
+      chip={
+        <Badge tone={state === 'waiting' ? 'info' : 'danger'}>
           {state === 'waiting' && <Laptop aria-hidden />}
           {label ?? (state === 'waiting' ? t('wait.chipWaiting') : t('wait.chipBlocked'))}
         </Badge>
-        <div className="min-w-48 flex-1 space-y-0.5">
-          <p className="[overflow-wrap:anywhere]">{children}</p>
-          {state === 'waiting' && deadline && <WaitCountdown deadline={deadline} handOff={handOff} className="block text-xs text-muted" />}
-        </div>
-      </div>
-      {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
-      {noDevice && <NoDeviceHint className="border-t border-border-faint pt-2" />}
-    </div>
+      }
+      title={children}
+      actions={actions}
+      footer={noDevice && <NoDeviceHint className="border-t border-line pt-2" />}
+    >
+      {state === 'waiting' && deadline && <WaitCountdown deadline={deadline} handOff={handOff} className="block text-small tabular-nums" />}
+    </AgentStateCard>
   );
 }

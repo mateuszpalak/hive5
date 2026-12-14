@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, CircleSlash, Play, Waypoints } from 'lucide-react';
 import type { ChainBrake, Id } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Button, cn, toast } from '@/ui';
+import { AgentStateCard, Badge, Button, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { guardMessages } from './guard.messages';
 import { useDecideBrake } from './limit-guard';
@@ -77,52 +77,52 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
       },
     );
 
+  const runsPercent = brake.allowedRuns > 0 ? (brake.runCount / brake.allowedRuns) * 100 : 100;
   return (
-    <section aria-label={t('chain.label', { count: brake.runCount })} className={cn('card-quiet', inChat ? 'p-3' : 'p-4')}>
-      <div className="flex items-start gap-3">
-        <span className="card-quiet-icon" aria-hidden>
-          <Waypoints />
-        </span>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div>
-            <p className="text-xs text-muted">{t('chain.meta', { when: relativeTime(brake.createdAt) })}</p>
-            <p className="font-medium text-balance text-fg">{t('chain.title', { count: brake.runCount })}</p>
-            <p className="text-sm text-muted tabular-nums">{chainCostLine(brake)}</p>
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
-              <Badge tone="neutral">{brake.reason === 'percent' ? t('chain.reasonPercent') : t('chain.reasonRuns')}</Badge>
-            </div>
-          </div>
-          <ChainSteps brake={brake} all={all} onShowAll={() => setAll(true)} />
-          {canDecide ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<Play className="size-4" />}
-                loading={decide.isPending && decide.variables?.action === 'continue'}
-                disabled={decide.isPending}
-                onClick={() => run('continue')}
-              >
-                {t('chain.continue', { grant: brake.grant })}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<CircleSlash className="size-4" />}
-                loading={decide.isPending && decide.variables?.action === 'stop'}
-                disabled={decide.isPending}
-                onClick={() => run('stop')}
-              >
-                {t('chain.stop')}
-              </Button>
-            </div>
-          ) : (
-            <p className="text-xs text-muted">{t('chain.decides', { payer: brake.payerName ?? t('chain.payerFallback') })}</p>
-          )}
-        </div>
-      </div>
-    </section>
+    <AgentStateCard
+      role="region"
+      compact={inChat}
+      label={t('chain.label', { count: brake.runCount })}
+      context={t('chain.meta', { when: relativeTime(brake.createdAt) })}
+      chip={<Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>}
+      title={t('chain.title', { count: brake.runCount })}
+      meter={{
+        label: t('chain.runs', { count: brake.runCount, allowed: brake.allowedRuns }),
+        detail: brake.reason === 'percent' ? t('chain.reasonPercent') : t('chain.reasonRuns'),
+        percent: runsPercent,
+        tone: 'subtle',
+      }}
+      actions={
+        canDecide && (
+          <>
+            <Button
+              size="sm"
+              variant="primary"
+              icon={<Play className="size-4" />}
+              loading={decide.isPending && decide.variables?.action === 'continue'}
+              disabled={decide.isPending}
+              onClick={() => run('continue')}
+            >
+              {t('chain.continue', { grant: brake.grant })}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<CircleSlash className="size-4" />}
+              loading={decide.isPending && decide.variables?.action === 'stop'}
+              disabled={decide.isPending}
+              onClick={() => run('stop')}
+            >
+              {t('chain.stop')}
+            </Button>
+          </>
+        )
+      }
+      footer={!canDecide && <p className="text-xs text-muted">{t('chain.decides', { payer: brake.payerName ?? t('chain.payerFallback') })}</p>}
+    >
+      <p className="tabular-nums">{chainCostLine(brake)}</p>
+      <ChainSteps brake={brake} all={all} onShowAll={() => setAll(true)} />
+    </AgentStateCard>
   );
 }
 
@@ -131,7 +131,7 @@ function ChainSteps({ brake, all, onShowAll }: { brake: ChainBrake; all: boolean
   const steps = all ? brake.steps : brake.steps.slice(hidden);
   const lastAgent = brake.steps.at(-1)?.agentName ?? '';
   return (
-    <ol className="space-y-0.5 text-sm" aria-label={t('chain.whoCalled')}>
+    <ol className="mt-2 space-y-0.5 text-sm" aria-label={t('chain.whoCalled')}>
       {hidden > 0 && !all && (
         <li>
           <button type="button" className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline" onClick={onShowAll}>

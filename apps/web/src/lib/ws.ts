@@ -89,6 +89,10 @@ export class WsClient {
     }
   }
 
+  reconnectNow(): void {
+    this.#reconnectNow();
+  }
+
   restart(): void {
     this.stop();
     this.start();

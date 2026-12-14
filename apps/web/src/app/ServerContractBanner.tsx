@@ -5,7 +5,7 @@ import { compatibilityTitle, missingLabels, useContractMismatch, useContractStat
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { getUpdateChannel } from '@/lib/update-channel';
 import { platform } from '@/platform';
-import { Button, toast } from '@/ui';
+import { Banner, Button, toast } from '@/ui';
 import { shellMessages } from './messages';
 
 export function contractBannerText(state: ContractState, where: { desktop: boolean; native: boolean }): string {
@@ -48,7 +48,7 @@ function UpdateAppButton() {
   }
   if (platform.isNative) return null;
   return (
-    <Button size="sm" variant="outline" icon={<RefreshCw className="size-4" />} onClick={() => window.location.reload()}>
+    <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" />} onClick={() => window.location.reload()}>
       {shellMessages.t('contract.refresh')}
     </Button>
   );
@@ -61,35 +61,27 @@ export function ServerContractBanner() {
   if (!state || state.compatibility.status === 'ok') return mismatch ? <ContractMismatchStrip endpoint={mismatch.endpoint} /> : null;
   const title = compatibilityTitle(state.compatibility);
   return (
-    <div
-      role="status"
+    <Banner
       data-testid="contract-banner"
       data-contract={state.compatibility.status}
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2.5 text-sm"
+      icon={<TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />}
+      title={title}
+      action={state.compatibility.status === 'client-outdated' && <UpdateAppButton />}
     >
-      <div className="flex min-w-0 flex-1 basis-80 items-start gap-2.5">
-        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-        <div className="min-w-0">
-          <p className="font-medium text-balance text-fg">{title}</p>
-          <p className="max-w-[75ch] text-pretty text-muted">{contractBannerText(state, { desktop: platform.kind === 'desktop', native: platform.isNative })}</p>
-        </div>
-      </div>
-      {state.compatibility.status === 'client-outdated' && <UpdateAppButton />}
-    </div>
+      {contractBannerText(state, { desktop: platform.kind === 'desktop', native: platform.isNative })}
+    </Banner>
   );
 }
 
 function ContractMismatchStrip({ endpoint }: { endpoint: string }) {
   return (
-    <div role="status" data-testid="contract-mismatch" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2.5 text-sm">
-      <div className="flex min-w-0 flex-1 basis-80 items-start gap-2.5">
-        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-        <div className="min-w-0">
-          <p className="font-medium text-balance text-fg">{shellMessages.t('gate.contractTitle')}</p>
-          <p className="max-w-[75ch] text-pretty text-muted">{shellMessages.t('contract.mismatchBody', { endpoint })}</p>
-        </div>
-      </div>
-      <UpdateAppButton />
-    </div>
+    <Banner
+      data-testid="contract-mismatch"
+      icon={<TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />}
+      title={shellMessages.t('gate.contractTitle')}
+      action={<UpdateAppButton />}
+    >
+      {shellMessages.t('contract.mismatchBody', { endpoint })}
+    </Banner>
   );
 }
