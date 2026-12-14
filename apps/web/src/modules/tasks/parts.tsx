@@ -1,26 +1,12 @@
 import { useCallback, useMemo, type HTMLAttributes } from 'react';
-import { Minus, SignalHigh, SignalLow, SignalMedium, TriangleAlert, type LucideIcon } from 'lucide-react';
-import type { Actor, Id, TaskPriority, TaskSourceKind } from '@hive/contracts';
+import type { Actor, Id, TaskSourceKind } from '@hive/contracts';
 import { Avatar, Badge, cn } from '@/ui';
 import { useAssignees } from './api';
-import { PRIORITY_LABEL, PRIORITY_TONE, SOURCE_LABEL } from './format';
+import { SOURCE_LABEL } from './format';
 import type { AssigneeOption } from './types';
 import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
-
-const PRIORITY_ICON: Record<TaskPriority, LucideIcon> = {
-  urgent: TriangleAlert,
-  high: SignalHigh,
-  medium: SignalMedium,
-  low: SignalLow,
-  none: Minus,
-};
-
-export function PriorityIcon({ priority, className }: { priority: TaskPriority; className?: string }) {
-  const Icon = PRIORITY_ICON[priority];
-  return <Icon aria-label={t('priority2', { value: PRIORITY_LABEL[priority] })} className={cn('size-4 shrink-0', PRIORITY_TONE[priority], className)} />;
-}
 
 export function LinearGlyph({ className }: { className?: string }) {
   return (
@@ -33,7 +19,7 @@ export function LinearGlyph({ className }: { className?: string }) {
 export function SourceBadge({ kind, className }: { kind: TaskSourceKind; className?: string }) {
   if (kind === 'hive') return null;
   return (
-    <Badge className={cn('gap-1', className)} title={t('source', { value: SOURCE_LABEL[kind] })}>
+    <Badge tone="tag" className={cn('h-[18px] gap-1 px-1.5', className)} title={t('source', { value: SOURCE_LABEL[kind] })}>
       {kind === 'linear' && <LinearGlyph />}
       {SOURCE_LABEL[kind]}
     </Badge>
@@ -44,7 +30,7 @@ export function MetaChip({ children, className, ...rest }: HTMLAttributes<HTMLSp
   return (
     <span
       className={cn(
-        'inline-flex h-5 max-w-40 min-w-0 items-center gap-1 rounded-md border border-border-faint bg-fill px-1.5 text-xs font-medium whitespace-nowrap text-muted [&>svg]:size-3 [&>svg]:shrink-0',
+        'inline-flex h-[18px] max-w-40 min-w-0 items-center gap-1 rounded-xs border border-line px-1.5 text-xs font-medium whitespace-nowrap text-muted [&>svg]:size-3 [&>svg]:shrink-0',
         className,
       )}
       {...rest}
@@ -82,7 +68,7 @@ export function useActorLookup() {
 export function ActorAvatar({ actor, size = 'xs', className }: { actor: Actor | null; size?: 'xs' | 'sm' | 'md'; className?: string }) {
   const { find } = useActorLookup();
   if (!actor) return null;
-  if (actor.kind === 'system') return <Avatar name="Hive5" src="🐝" size={size} kind="agent" {...(className ? { className } : {})} />;
+  if (actor.kind === 'system') return <Avatar name="Hive5" src={null} size={size} kind="agent" {...(className ? { className } : {})} />;
   const opt = find(actor);
   return (
     <Avatar

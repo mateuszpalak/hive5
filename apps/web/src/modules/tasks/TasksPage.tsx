@@ -1,25 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from '@tanstack/react-router';
-import { Columns3, FolderKanban, Layers, Plus, RefreshCw, X } from 'lucide-react';
-import type { Id, Task } from '@hive/contracts';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { FolderKanban } from 'lucide-react';
+import type { Id, Task, TaskSourceKind } from '@hive/contracts';
 import { ApiError, PickProjectState, useSession } from '@/shell';
-import { Button, EmptyState, HiveScene, SectionToolbar, Select, Spinner, celebrate, cn, toast, usePresence } from '@/ui';
-import { useBoard, useLinearStatus, useLinearSync, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
+import { Button, EmptyState, HiveScene, Spinner, celebrate, toast, usePresence } from '@/ui';
+import { useBoard, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
 import { BoardsDialog, BoardSwitcher } from './boards';
 import { ColumnsDialog, CreateTaskDialog } from './dialogs';
-import { relativeTime, SOURCE_LABEL } from './format';
-import { collectLabels, EMPTY_FILTERS, hasActiveFilters, matchesFilters, pickView, taskKeyPrefix, type TaskFilters } from './logic';
-import { LinearGlyph, useActorLookup } from './parts';
+import { collectLabels, EMPTY_FILTERS, matchesFilters, pickView, taskKeyPrefix, type TaskFilters } from './logic';
 import { TaskDrawer } from './TaskDrawer';
+import { BoardHeader, FilterBar } from './TasksToolbar';
 import type { BoardView } from './types';
 import { useRememberedBoard } from './view';
+import { matchesView, type TasksSearch } from './views';
 import { tasksMessages } from './messages';
 
 const { t: tr } = tasksMessages;
 
 export function TasksPage() {
   const { taskId } = useParams({ strict: false }) as { taskId?: string };
+  const search = useSearch({ strict: false }) as TasksSearch;
   const navigate = useNavigate();
   const { project, projects, setProject, user } = useSession();
   const detail = useTaskDetail(taskId ?? null);
@@ -67,7 +68,11 @@ export function TasksPage() {
 
   const keyPrefix = taskKeyPrefix(board.data?.project.slug ?? projects.find((p) => p.id === projectId)?.slug ?? '');
   const allTasks = useMemo(() => board.data?.tasks ?? [], [board.data?.tasks]);
-  const visible = useMemo(() => allTasks.filter((t) => matchesFilters(t, filters, user.id, keyPrefix)), [allTasks, filters, user.id, keyPrefix]);
+  const source = search.source ?? 'all';
+  const visible = useMemo(
+    () => allTasks.filter((t) => matchesView(t, search.view, user.id) && matchesFilters(t, { ...filters, source }, user.id, keyPrefix)),
+    [allTasks, filters, source, search.view, user.id, keyPrefix],
+  );
   const labels = useMemo(() => collectLabels(allTasks), [allTasks]);
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -78,8 +83,18 @@ export function TasksPage() {
   const createBoardId = shownBoard?.id ?? boards?.find((b) => b.isDefault)?.id ?? null;
   const createColumns = (createBoardId && boardColumns?.[createBoardId]) || board.data?.columns || [];
 
-  const open = useCallback((task: Task) => void navigate({ to: `/tasks/${task.id}` }), [navigate]);
-  const close = useCallback(() => void navigate({ to: '/tasks' }), [navigate]);
+  const keep = useMemo(() => ({ ...(search.view ? { view: search.view } : {}), ...(search.source ? { source: search.source } : {}) }), [search.view, search.source]);
+  const open = useCallback((task: Task) => void navigate({ to: '/tasks/$taskId', params: { taskId: task.id }, search: keep as never }), [navigate, keep]);
+  const close = useCallback(() => void navigate({ to: '/tasks', search: keep as never }), [navigate, keep]);
+  const setSource = useCallback(
+    (next: 'all' | TaskSourceKind) =>
+      void navigate({
+        to: taskId ? '/tasks/$taskId' : '/tasks',
+        params: taskId ? { taskId } : {},
+        search: { ...(search.view ? { view: search.view } : {}), ...(next === 'all' ? {} : { source: next }) } as never,
+      }),
+    [navigate, taskId, search.view],
+  );
   const [drawerTaskId, setDrawerTaskId] = useState(taskId);
   if (taskId && taskId !== drawerTaskId) setDrawerTaskId(taskId);
   const drawer = usePresence(!!taskId);
@@ -99,92 +114,71 @@ export function TasksPage() {
   }
   const projectName = board.data?.project.name ?? projects.find((p) => p.id === projectId)?.name ?? '';
 
-  return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col">
-      <header data-page-header className="flex flex-col gap-2 px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="min-w-0 truncate text-lg sm:text-xl" title={tr('youPickTheProjectIn')}>
-            {projectName}
-          </h1>
-          <span className="flex-1" />
-          <LinearIndicator />
-          {boards && (
-            <>
-              <Button variant="ghost" size="sm" icon={<Layers className="size-4" />} onClick={() => setBoardsOpen(true)} className="hidden sm:inline-flex">
-                {tr('boards')}
-              </Button>
-              <Button variant="ghost" size="icon" aria-label={tr('boards')} onClick={() => setBoardsOpen(true)} className="sm:hidden">
-                <Layers className="size-4" />
-              </Button>
-            </>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Columns3 className="size-4" />}
-            onClick={() => setColumnsOpen(true)}
-            disabled={!board.data || allBoards}
-            title={allBoards ? tr('columnsAreSetOnA') : undefined}
-            className="hidden sm:inline-flex"
-          >
-            {tr('columns')}
-          </Button>
-          <Button variant="ghost" size="icon" aria-label={tr('columns')} onClick={() => setColumnsOpen(true)} disabled={!board.data || allBoards} className="sm:hidden">
-            <Columns3 className="size-4" />
-          </Button>
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)} disabled={!board.data}>
-            {tr('newTask')}
-          </Button>
-        </div>
-        {boards && <BoardSwitcher boards={boards} value={allBoards ? 'all' : (shownBoard?.id ?? view)} onChange={(v) => setView(v)} className="-mx-1 px-1" />}
-      </header>
-      <FilterBar filters={filters} onChange={setFilters} labels={labels} shown={visible.length} total={allTasks.length} />
+  const title = allBoards ? tr('allBoards') : (shownBoard?.name ?? projectName);
 
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col">
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1">
-          {board.isLoading ? (
-            <div className="flex h-full items-center justify-center">
-              <Spinner />
-            </div>
-          ) : board.error ? (
-            <EmptyState className="h-full" title={tr('couldNotLoadTheBoard')} description={board.error.message} action={<Button onClick={() => void board.refetch()}>{tr('tryAgain')}</Button>} />
-          ) : board.data ? (
-            <div className="flex h-full min-h-0 flex-col">
-              {allTasks.length === 0 && (
-                <div className="mx-4 mt-1 mb-2 flex items-center gap-5 rounded-xl bg-fill px-5 py-4 sm:mx-6">
-                  <HiveScene size="sm" className="ml-6 hidden shrink-0 sm:block" />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold">{tr('theBoardIsWaitingFor')}</h3>
-                    <p className="text-sm text-muted">{tr('createOneWithTheNew')}</p>
-                  </div>
-                </div>
-              )}
-              <div className="min-h-0 flex-1">
-                <Board
-                  columns={board.data.columns}
-                  tasks={visible}
-                  allTasks={allTasks}
-                  keyPrefix={keyPrefix}
-                  onOpen={open}
-                  columnsFor={columnsFor}
-                  boardNameFor={boardNameFor}
-                  onMove={(input) => {
-                    const moving = allTasks.find((t) => t.id === input.taskId);
-                    if (moving && columnsFor && !columnsFor(moving).some((c) => c.key === input.status)) {
-                      const name = boardNameFor?.(moving) ?? '';
-                      toast.error(tr('thisBoardHasNoSuch'), { description: tr('theTaskIsOnThe', { name }) });
-                      return;
-                    }
-                    const doneKeys = new Set((board.data?.columns ?? []).filter((c) => c.isDone).map((c) => c.key));
-                    const from = allTasks.find((t) => t.id === input.taskId)?.status ?? '';
-                    const clearsColumn = doneKeys.has(input.status) && !doneKeys.has(from) && !allTasks.some((t) => t.id !== input.taskId && t.status === from);
-                    move.mutate(input, clearsColumn ? { onSuccess: () => void celebrate({ kind: 'task-column-cleared' }) } : undefined);
-                  }}
-                  onAdd={(status) => setCreateFor(status)}
-                />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <BoardHeader
+            title={title}
+            description={projectName}
+            canCreate={!!board.data}
+            canEditColumns={!!board.data && !allBoards}
+            columnsHint={allBoards ? tr('columnsAreSetOnA') : undefined}
+            hasBoards={!!boards}
+            onCreate={() => setCreateFor(null)}
+            onColumns={() => setColumnsOpen(true)}
+            onBoards={() => setBoardsOpen(true)}
+          />
+          {boards && <BoardSwitcher boards={boards} value={allBoards ? 'all' : (shownBoard?.id ?? view)} onChange={(v) => setView(v)} className="mx-4 mt-2 md:hidden" />}
+          <FilterBar filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={labels} shown={visible.length} total={allTasks.length} />
+          <div className="min-h-0 flex-1">
+            {board.isLoading ? (
+              <div className="flex h-full items-center justify-center">
+                <Spinner />
               </div>
-            </div>
-          ) : null}
+            ) : board.error ? (
+              <EmptyState className="h-full" title={tr('couldNotLoadTheBoard')} description={board.error.message} action={<Button onClick={() => void board.refetch()}>{tr('tryAgain')}</Button>} />
+            ) : board.data ? (
+              <div className="flex h-full min-h-0 flex-col">
+                {allTasks.length === 0 && (
+                  <div className="mx-4 mt-1 mb-2 flex items-center gap-5 rounded-xl border border-line px-5 py-4 sm:mx-6">
+                    <HiveScene size="sm" className="ml-6 hidden shrink-0 sm:block" />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-semibold">{tr('theBoardIsWaitingFor')}</h3>
+                      <p className="text-sm text-muted">{tr('createOneWithTheNew')}</p>
+                    </div>
+                  </div>
+                )}
+                <div className="min-h-0 flex-1">
+                  <Board
+                    columns={board.data.columns}
+                    tasks={visible}
+                    allTasks={allTasks}
+                    keyPrefix={keyPrefix}
+                    onOpen={open}
+                    columnsFor={columnsFor}
+                    boardNameFor={boardNameFor}
+                    selectedId={taskId ?? null}
+                    onMove={(input) => {
+                      const moving = allTasks.find((t) => t.id === input.taskId);
+                      if (moving && columnsFor && !columnsFor(moving).some((c) => c.key === input.status)) {
+                        const name = boardNameFor?.(moving) ?? '';
+                        toast.error(tr('thisBoardHasNoSuch'), { description: tr('theTaskIsOnThe', { name }) });
+                        return;
+                      }
+                      const doneKeys = new Set((board.data?.columns ?? []).filter((c) => c.isDone).map((c) => c.key));
+                      const from = allTasks.find((t) => t.id === input.taskId)?.status ?? '';
+                      const clearsColumn = doneKeys.has(input.status) && !doneKeys.has(from) && !allTasks.some((t) => t.id !== input.taskId && t.status === from);
+                      move.mutate(input, clearsColumn ? { onSuccess: () => void celebrate({ kind: 'task-column-cleared' }) } : undefined);
+                    }}
+                    onAdd={(status) => setCreateFor(status)}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
         {drawer.mounted && drawerTaskId && (
           <div ref={drawer.ref} className="contents">
@@ -219,119 +213,5 @@ export function TasksPage() {
         </>
       )}
     </div>
-  );
-}
-
-function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskFilters; onChange: (f: TaskFilters) => void; labels: string[]; shown: number; total: number }) {
-  const { options } = useActorLookup();
-  const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
-  const active = hasActiveFilters(filters);
-  return (
-    <SectionToolbar
-      width="full"
-      search={{ value: filters.q, onChange: (q) => set({ q }), placeholder: tr('searchTasks'), label: tr('searchTasks2') }}
-      filters={
-        <>
-          <Select
-            value={filters.assignee}
-            onChange={(e) => set({ assignee: e.target.value })}
-            className={cn('w-auto max-w-full shrink', filters.assignee !== 'all' && 'border-accent')}
-            aria-label={tr('filterAssignee')}
-            data-filter-active={filters.assignee !== 'all' || undefined}
-          >
-            <option value="all">{tr('everyone')}</option>
-            <option value="me">{tr('assignedToMe')}</option>
-            <option value="none">{tr('unassigned')}</option>
-            {(options?.users.length ?? 0) > 0 && (
-              <optgroup label={tr('people')}>
-                {options!.users.map((u) => (
-                  <option key={u.id} value={`user:${u.id}`}>
-                    {u.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {(options?.agents.length ?? 0) > 0 && (
-              <optgroup label={tr('agents')}>
-                {options!.agents.map((a) => (
-                  <option key={a.id} value={`agent:${a.id}`}>
-                    {a.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </Select>
-          <Select
-            value={filters.label}
-            onChange={(e) => set({ label: e.target.value })}
-            className={cn('w-auto max-w-full shrink', filters.label !== 'all' && 'border-accent')}
-            aria-label={tr('filterLabel')}
-            data-filter-active={filters.label !== 'all' || undefined}
-          >
-            <option value="all">{tr('allLabels')}</option>
-            {labels.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </Select>
-          <Select
-            value={filters.source}
-            onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })}
-            className={cn('w-auto max-w-full shrink', filters.source !== 'all' && 'border-accent')}
-            aria-label={tr('filterSource')}
-            data-filter-active={filters.source !== 'all' || undefined}
-          >
-            <option value="all">{tr('anySource')}</option>
-            {(Object.keys(SOURCE_LABEL) as (keyof typeof SOURCE_LABEL)[]).map((k) => (
-              <option key={k} value={k}>
-                {SOURCE_LABEL[k]}
-              </option>
-            ))}
-          </Select>
-        </>
-      }
-      actions={
-        active && (
-          <>
-            <span className="shrink-0 text-xs text-muted tabular-nums">{tr('of', { shown, total })}</span>
-            <Button variant="ghost" icon={<X className="size-3.5" />} onClick={() => onChange(EMPTY_FILTERS)}>
-              {tr('clear')}
-            </Button>
-          </>
-        )
-      }
-    />
-  );
-}
-
-function LinearIndicator() {
-  const { hasRole } = useSession();
-  const { data } = useLinearStatus();
-  const sync = useLinearSync();
-  if (!data?.installed) return null;
-  const problem = data.error ?? data.lastError;
-  const title = problem
-    ? `Linear: ${problem}`
-    : data.lastSyncAt
-      ? data.syncIntervalMinutes
-        ? tr('linearLastSyncEvery', { ago: relativeTime(data.lastSyncAt), minutes: data.syncIntervalMinutes })
-        : tr('linearLastSync', { ago: relativeTime(data.lastSyncAt) })
-      : tr('linearNotSynced');
-  const canSync = hasRole('admin') && data.configured;
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      title={title}
-      aria-label={canSync ? tr('syncWithLinear') : title}
-      onClick={() => canSync && sync.mutate()}
-      disabled={!canSync || sync.isPending}
-      className={cn('gap-1.5', problem && 'text-danger')}
-    >
-      <LinearGlyph className="size-4" />
-      <span className="hidden lg:inline">{data.lastSyncAt ? relativeTime(data.lastSyncAt) : 'Linear'}</span>
-      {canSync && <RefreshCw className={cn('size-3.5', sync.isPending && 'animate-spin')} />}
-    </Button>
   );
 }

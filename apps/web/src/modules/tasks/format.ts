@@ -1,21 +1,14 @@
-import type { RunStatus, TaskLink, TaskPriority, TaskSourceKind } from '@hive/contracts';
+import type { RunStatus, Task, TaskLink, TaskPriority, TaskSourceKind } from '@hive/contracts';
 import { formatDateParts, formatRelative, lazyRecord } from '@/shell';
+import type { BadgeTone } from '@/ui';
 import { tasksMessages } from './messages';
-import type { TaskActivity } from './types';
+import type { TaskActivity, TaskAgentRun } from './types';
 
 const { t } = tasksMessages;
 
 export const PRIORITIES: TaskPriority[] = ['urgent', 'high', 'medium', 'low', 'none'];
 
 export const PRIORITY_LABEL: Readonly<Record<TaskPriority, string>> = lazyRecord(PRIORITIES, (p) => t(`priority.${p}`));
-
-export const PRIORITY_TONE: Record<TaskPriority, string> = {
-  urgent: 'text-danger',
-  high: 'text-warning',
-  medium: 'text-info',
-  low: 'text-muted',
-  none: 'text-subtle',
-};
 
 export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
   hive: 'Hive5',
@@ -129,3 +122,26 @@ export function activityText(a: TaskActivity, resolveName: (kind: 'user' | 'agen
       return a.kind;
   }
 }
+
+export const PRIORITY_SHORT: Record<TaskPriority, string> = { urgent: 'P1', high: 'P2', medium: 'P3', low: 'P4', none: '' };
+
+export type CardLiveTone = 'waiting' | 'working' | 'conversation';
+
+export function cardLive(task: Pick<Task, 'context'>): { tone: CardLiveTone; agentName?: string } | null {
+  const runs = (task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? [];
+  if (runs.some((r) => r.status === 'blocked')) return { tone: 'waiting' };
+  const working = runs.findLast((r) => r.status === 'running' || r.status === 'queued');
+  if (working) return { tone: 'working', agentName: working.agentName };
+  if (task.context.conversation) return { tone: 'conversation' };
+  return null;
+}
+
+export const RUN_STATUS_TONE: Readonly<Record<RunStatus, BadgeTone>> = {
+  queued: 'working',
+  running: 'working',
+  blocked: 'waiting',
+  waiting_for_runner: 'idle',
+  succeeded: 'success',
+  failed: 'danger',
+  cancelled: 'idle',
+};

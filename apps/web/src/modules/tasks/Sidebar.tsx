@@ -33,7 +33,7 @@ export function BoardsSection() {
     if (!onBoard) void navigate({ to: '/tasks' });
   };
   return (
-    <SidebarNavGroup label={t('boards')}>
+    <SidebarNavGroup label={project?.name ? t('boardsIn', { project: project.name }) : t('boards')}>
       {boards.map((b) => (
         <SidebarItem key={b.id} active={onBoard && shown === b.id} icon={<KanbanSquare />} label={b.name} onClick={() => open(b.id)} />
       ))}

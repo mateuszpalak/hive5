@@ -12,7 +12,7 @@ const mutation = { mutate: vi.fn(), isPending: false };
 vi.mock('./api', () => ({ useCommentMutations: () => ({ add: mutation, edit: mutation, remove: mutation }) }));
 vi.mock('./parts', () => ({ ActorAvatar: () => null, SourceBadge: () => null, actorDisplayName: () => 'Ola', useActorLookup: () => ({}) }));
 
-const { Comments } = await import('./TaskDrawer');
+const { Comments } = await import('./Comments');
 
 const comment = (over: Partial<TaskComment>): TaskComment => ({
   id: 'c1',
