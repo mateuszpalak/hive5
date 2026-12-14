@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { CheckCircle2, Copy, Cpu, FileText, Link2, Link2Off, LogIn, RefreshCw, Sparkles, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { Device, PairingStartResponse } from '@hive/contracts';
 import { platform, useSession, runnerStateLabel, type LocalCoreSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListSection, Markdown, Select, Spinner, StatusDot, Switch, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListGroup, ListSection, Markdown, Select, SettingRow, Spinner, StatusDot, Switch, toast } from '@/ui';
 import { pairingApi, runnerKeys, useClaudeLogin, useDeviceRepos, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
 import { mappedDirectories } from './repo-paths';
 import { ProjectPaths } from './ProjectPaths';
@@ -49,46 +49,52 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
 
   return (
     <ListSection
-      title={t('this.title')}
+      title={
+        <>
+          <Cpu aria-hidden />
+          {t('this.titleNamed', { name: device?.name ?? t('thisComputer') })}
+        </>
+      }
       description={t('this.description')}
       actions={
-        <Button size="icon" variant="ghost" aria-label={t('refresh')} title={t('refresh')} onClick={refresh}>
-          <RefreshCw className="size-4" />
-        </Button>
+        <>
+          {coreBadge}
+          {device && (
+            <span className="flex items-center gap-1.5 text-xs text-ink">
+              <StatusDot status={device.online ? 'online' : 'offline'} />
+              {device.online ? t('this.visible') : t('this.offline')}
+            </span>
+          )}
+          <Button size="icon" variant="ghost" aria-label={t('refresh')} title={t('refresh')} onClick={refresh}>
+            <RefreshCw className="size-4" />
+          </Button>
+        </>
       }
     >
-      <div className="space-y-4 rounded-xl bg-fill p-4">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Cpu className="size-4 text-muted" />
-          <span className="font-medium">{device?.name ?? t('thisComputer')}</span>
-          {coreBadge}
-          {device && <Badge tone={device.online ? 'success' : 'neutral'}>{device.online ? t('this.visible') : t('this.offline')}</Badge>}
-        </div>
-        {info?.error && !info.connected && (
-          <p className="flex items-start gap-2 rounded-lg border border-border-faint bg-surface px-3 py-2 text-sm">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-            <span className="min-w-0 flex-1">{info.error}</span>
-            {info.installed && (
-              <Button size="sm" variant="outline" onClick={() => void platform.core.start().then(refresh, (err: Error) => toast.error(t('this.startFailed'), { description: err.message }))}>
-                {t('this.start')}
-              </Button>
-            )}
-          </p>
-        )}
-
-        {!paired ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border-strong p-3">
-            <p className="min-w-0 flex-1 text-sm text-muted">{binding && !device ? t('this.removedFromAccount') : t('this.pairHint')}</p>
-            <Button variant="primary" icon={<Link2 className="size-4" />} disabled={!info?.connected && !info?.installed} onClick={() => setPairing(true)}>
-              {t('this.pair')}
+      {info?.error && !info.connected && (
+        <p className="flex items-start gap-2 rounded-lg border border-border-faint bg-surface px-3 py-2 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+          <span className="min-w-0 flex-1">{info.error}</span>
+          {info.installed && (
+            <Button size="sm" variant="outline" onClick={() => void platform.core.start().then(refresh, (err: Error) => toast.error(t('this.startFailed'), { description: err.message }))}>
+              {t('this.start')}
             </Button>
-          </div>
-        ) : (
-          <PairedSettings device={device!} shareDevice={info?.settings.shareDevice ?? false} keepRunning={info?.settings.keepRunning ?? true} onUnpair={() => setUnpairing(true)} />
-        )}
-        <LocalClaude />
-        {info?.connected && <LocalSessions />}
-      </div>
+          )}
+        </p>
+      )}
+
+      {!paired ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border-strong p-3">
+          <p className="min-w-0 flex-1 text-sm text-muted">{binding && !device ? t('this.removedFromAccount') : t('this.pairHint')}</p>
+          <Button variant="primary" icon={<Link2 className="size-4" />} disabled={!info?.connected && !info?.installed} onClick={() => setPairing(true)}>
+            {t('this.pair')}
+          </Button>
+        </div>
+      ) : (
+        <PairedSettings device={device!} shareDevice={info?.settings.shareDevice ?? false} keepRunning={info?.settings.keepRunning ?? true} onUnpair={() => setUnpairing(true)} />
+      )}
+      <LocalClaude />
+      {info?.connected && <LocalSessions />}
       {pairing && <PairThisDeviceDialog onClose={() => setPairing(false)} onDone={refresh} />}
       <ConfirmDialog
         open={unpairing}
@@ -137,35 +143,36 @@ function PairedSettings({ device, shareDevice, keepRunning, onUnpair }: { device
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-3">
-        <Switch checked={shareDevice} onChange={(v) => void toggleShare(v)} disabled={busy} label={t('this.share')} />
-        <div className="min-w-0 flex-1 text-sm">
-          <p className="font-medium">{t('this.share')}</p>
-          <p className="text-muted">{t('this.shareHint', { name: device.name })}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-2">
+    <>
+      <ListGroup>
+        <SettingRow
+          title={t('this.share')}
+          description={t('this.shareHint', { name: device.name })}
+          control={<Switch checked={shareDevice} onChange={(v) => void toggleShare(v)} disabled={busy} label={t('this.share')} />}
+        >
+          <p className="flex flex-wrap items-center gap-2">
             <Badge tone={state.tone}>{state.label}</Badge>
             {shareDevice && runner.data?.activeRuns ? <Badge tone="info">{t('this.activeRuns', { count: runner.data.activeRuns })}</Badge> : null}
             {shareDevice && runner.data?.lastError && <span className="text-xs text-danger">{runner.data.lastError}</span>}
           </p>
-        </div>
-      </div>
-      <div className="flex items-start gap-3">
-        <Switch
-          checked={keepRunning}
-          label={t('this.keepRunning')}
-          onChange={(v) =>
-            void platform.core
-              .setKeepRunning(v)
-              .then(() => qc.invalidateQueries({ queryKey: runnerKeys.local }))
-              .catch((err: Error) => toast.error(t('saveFailed'), { description: err.message }))
+        </SettingRow>
+        <SettingRow
+          title={t('this.keepRunning')}
+          description={t('this.keepRunningHint')}
+          control={
+            <Switch
+              checked={keepRunning}
+              label={t('this.keepRunning')}
+              onChange={(v) =>
+                void platform.core
+                  .setKeepRunning(v)
+                  .then(() => qc.invalidateQueries({ queryKey: runnerKeys.local }))
+                  .catch((err: Error) => toast.error(t('saveFailed'), { description: err.message }))
+              }
+            />
           }
         />
-        <div className="text-sm">
-          <p className="font-medium">{t('this.keepRunning')}</p>
-          <p className="text-muted">{t('this.keepRunningHint')}</p>
-        </div>
-      </div>
+      </ListGroup>
       <MaxRunsSetting
         label={t('this.maxRuns')}
         current={runner.data?.maxConcurrentRuns ?? DEFAULT_MAX_RUNS}
@@ -180,7 +187,7 @@ function PairedSettings({ device, shareDevice, keepRunning, onUnpair }: { device
           {t('this.unpairButton')}
         </Button>
       </div>
-    </div>
+    </>
   );
 }
 

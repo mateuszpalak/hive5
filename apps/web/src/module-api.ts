@@ -14,6 +14,7 @@ export interface NavView {
   count?: number;
   waiting?: boolean;
   group?: string;
+  note?: string;
   icon?: LucideIcon;
 }
 

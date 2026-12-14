@@ -116,6 +116,7 @@ export const settingsMessages = defineMessages(
     'hint.modules': 'Turn parts of Hive5 on or off for the organization',
     'hint.app': 'Server, updates and the status bar of this app',
     'hint.experimental': 'Preview features you can try before everyone',
+    adminOnly: 'admin',
     'scope.personal': 'Only you',
     'scope.org': 'Whole organization',
     'scope.mixed': 'You and the organization',
@@ -131,6 +132,7 @@ export const settingsMessages = defineMessages(
     'org.roleFailed': 'Could not change the role',
     'org.description': 'Organization members. New people join from an invite or from the allow list on the server.',
     'org.members': 'Members',
+    'org.memberCount': { one: '{count} member', other: '{count} members' },
     'org.descriptionInvite':
       'Organization members. Invite new people with the "Invite" button. The server administrator can also let in addresses from the allow list (HIVE_ALLOWED_EMAILS / HIVE_ALLOWED_DOMAINS).',
     'org.invite': 'Invite',
@@ -350,6 +352,7 @@ export const settingsMessages = defineMessages(
     'hint.modules': 'Włączanie i wyłączanie części Hive5 w organizacji',
     'hint.app': 'Serwer, aktualizacje i pasek stanu tej aplikacji',
     'hint.experimental': 'Funkcje w podglądzie, które możesz wypróbować przed innymi',
+    adminOnly: 'admin',
     'scope.personal': 'Tylko Ty',
     'scope.org': 'Cała organizacja',
     'scope.mixed': 'Ty i organizacja',
@@ -365,6 +368,7 @@ export const settingsMessages = defineMessages(
     'org.roleFailed': 'Nie udało się zmienić roli',
     'org.description': 'Członkowie organizacji. Nowe osoby dołączają z zaproszenia albo z listy dozwolonych na serwerze.',
     'org.members': 'Członkowie',
+    'org.memberCount': { one: '{count} osoba', few: '{count} osoby', many: '{count} osób', other: '{count} osoby' },
     'org.descriptionInvite':
       'Członkowie organizacji. Zaproś nowe osoby przyciskiem „Zaproś”. Administrator serwera może też wpuścić adresy z listy dozwolonych (HIVE_ALLOWED_EMAILS / HIVE_ALLOWED_DOMAINS).',
     'org.invite': 'Zaproś',

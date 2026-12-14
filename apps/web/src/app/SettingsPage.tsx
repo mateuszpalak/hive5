@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { useServerCapability } from '@/lib/server-contract';
-import { Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, PageHeader, toast, type NavTabItem } from '@/ui';
+import { Badge, BoxedListSections, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, toast, type NavTabItem } from '@/ui';
 import type { SettingsGroup, SettingsScope } from '@/module-api';
 import { ModulesPanel } from './ModulesPanel';
 import { useSession } from './session';
@@ -91,7 +91,12 @@ function OrgPanel() {
   return (
     <div className="space-y-6">
       <ListSection
-        title={org.name}
+        title={
+          <>
+            {org.name}
+            {members.data && <span className="text-xs font-normal text-subtle tabular-nums">{settingsMessages.t('org.memberCount', { count: members.data.members.length })}</span>}
+          </>
+        }
         description={isAdmin && invitesSupported ? settingsMessages.t('org.descriptionInvite') : settingsMessages.t('org.description')}
         actions={
           isAdmin &&
@@ -259,20 +264,26 @@ export function SettingsPage() {
   const groupTabs: NavTabItem<SettingsGroup>[] = groups.map(({ group, list }) => ({ id: group, label: GROUP_LABEL[group], to: '/settings', search: { tab: list[0]!.id } }));
   const panelTabs: NavTabItem[] = inGroup.map((p) => ({ id: p.id, label: p.label, icon: <p.icon />, to: '/settings', search: { tab: p.id } }));
   return (
-    <div className="flex h-full flex-col">
-      <PageHeader width="narrow" title={settingsMessages.t('title')} />
-      <NavTabs<SettingsGroup> width="narrow" className="md:hidden" label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-          {panelTabs.length > 1 && <NavTabs variant="pill" className="mb-3 md:hidden" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />}
-          <h2 className={cn('mb-2 text-base font-semibold', panelTabs.length > 1 && 'max-md:hidden')}>{current.label}</h2>
-          <div className="mb-5" data-settings-scope={current.scope}>
+    <div className="h-full overflow-y-auto">
+      <div className="w-full max-w-195 px-4 pt-4 pb-10 sm:px-6 sm:pt-6 lg:px-12 lg:pt-7">
+        <div className="-mx-4 mb-4 space-y-3 sm:-mx-6 md:hidden">
+          <NavTabs<SettingsGroup> width="full" label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
+          {panelTabs.length > 1 && <NavTabs variant="pill" width="full" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />}
+        </div>
+        <header className="mb-6 space-y-2">
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight text-ink sm:text-[22px] sm:leading-[30px]">{current.label}</h1>
+            <p className="mt-0.5 text-sm text-pretty text-muted">{current.hint}</p>
+          </div>
+          <div data-settings-scope={current.scope}>
             <ScopeChip scope={current.scope} />
           </div>
+        </header>
+        <BoxedListSections>
           <OpenSection.Provider value={setTab}>
             <Panel key={current.id} />
           </OpenSection.Provider>
-        </div>
+        </BoxedListSections>
       </div>
     </div>
   );

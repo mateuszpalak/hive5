@@ -25,6 +25,14 @@ function Breadcrumb({ item }: { item: NavItem }) {
   return (
     <nav aria-label={shellMessages.t('topbar.breadcrumb')} className="flex min-w-0 shrink items-center gap-2 text-sm">
       <span className={cn('truncate', view ? 'text-muted' : 'text-ink')}>{item.label}</span>
+      {view?.group && (
+        <>
+          <span aria-hidden className="text-subtle">
+            /
+          </span>
+          <span className="truncate text-muted">{view.group}</span>
+        </>
+      )}
       {view && (
         <>
           <span aria-hidden className="text-subtle">

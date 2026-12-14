@@ -23,6 +23,7 @@ export interface SettingsPanelInfo {
   scope: SettingsScope;
   keywords: readonly string[];
   order: number;
+  adminOnly: boolean;
   component?: ComponentType;
 }
 
@@ -41,6 +42,7 @@ const core = (id: CorePanelId, icon: LucideIcon, group: SettingsGroup, scope: Se
   scope,
   order,
   keywords,
+  adminOnly: id === 'modules',
 });
 
 const CORE_PANELS: readonly SettingsPanelInfo[] = [
@@ -72,6 +74,7 @@ export function settingsPanelInfos(isAllowed: (role: OrgRole) => boolean, opts: 
       scope: p.scope,
       keywords: p.keywords ?? [],
       order: p.order,
+      adminOnly: p.minRole === 'admin' || p.minRole === 'owner',
       component: p.component,
     }));
   return [...corePanels, ...modulePanels].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.order - b.order);
