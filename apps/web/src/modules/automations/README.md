@@ -19,3 +19,10 @@ width (container queries). `?selected=<id>` opens the inspector (`AutomationInsp
 condition and action chain, the five latest runs, Run now / Edit / Open); from 1280 px it sits beside the list and
 shows the first row when nothing is selected, below that it is a drawer. The section panel lists All / On / Failing
 with counts (`useAutomationsViews`, current project plus unscoped) and the templates (`TemplatesBlock`).
+
+Design v2, detail and form (PLQ-710, D113): the automation page puts On, Run now, Publish…, Edit and Delete in the
+top bar, the status chips and the run history (a dot, the status word with ×N, the source and summary, mono time;
+a row opens the steps, cause and trigger data) on the content plane and the definition in a 360 px inspector from
+1024 px (above the history below that). For webhook, polling and event triggers the definition and the form say in one
+line that such a start never gets the owner's authority (D9, D5). The form (`AutomationEditor`, parts in `editor/`)
+is two columns from 1280 px: basics and trigger, then conditions, actions and the deduplication key.
