@@ -25,7 +25,7 @@ export function headerMenuItems(o: HeaderMenuOptions): MenuItem[] {
     ...(o.openDetails ? [{ label: t('channelDetails'), icon: <Info />, onSelect: o.openDetails }] : []),
     ...(o.phone && o.members ? [{ label: t('members'), icon: <Users />, onSelect: o.members }] : []),
     ...(o.phone ? [{ label: t('search'), icon: <Search />, onSelect: o.search }] : []),
-    ...(o.handoff ? [{ label: t('handoff'), icon: <Forward />, onSelect: o.handoff }] : []),
+    ...(o.phone && o.handoff ? [{ label: t('handoff'), icon: <Forward />, onSelect: o.handoff }] : []),
   ];
   if (o.leave) items.push(...(items.length ? [{ type: 'separator' as const }] : []), { label: t('leaveDm'), icon: <LogOut />, onSelect: o.leave, danger: true });
   return items;

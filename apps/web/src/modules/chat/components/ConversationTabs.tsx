@@ -164,7 +164,7 @@ export function ConversationTabs(props: ConversationTabsProps) {
   }
 
   return (
-    <div className={cn('flex h-10 shrink-0 items-center gap-1 border-b border-border pr-2 pl-2 md:pl-3', className)}>
+    <div className={cn('flex h-11 shrink-0 items-center gap-1 border-b border-line pr-2 pl-3', className)}>
       <div ref={scroller} role="tablist" aria-label={tr('tabs.list')} className="flex min-w-0 [scrollbar-width:none] flex-1 items-center gap-0.5 overflow-x-auto">
         {tabEls}
       </div>
@@ -305,7 +305,7 @@ function Tab(props: {
   }
 
   return (
-    <div role="presentation" className={cn('group relative flex shrink-0 items-center rounded-lg transition-colors', selected ? 'bg-surface-2' : 'hover:bg-surface-2/70')}>
+    <div role="presentation" className={cn('group relative flex shrink-0 items-center rounded-[5px] transition-colors', selected ? 'bg-selected' : 'hover:bg-selected')}>
       <button
         type="button"
         role="tab"
@@ -316,9 +316,9 @@ function Tab(props: {
         onKeyDown={onKeyDown}
         onDoubleClick={onRename}
         className={cn(
-          'flex h-8 max-w-[11rem] pointer-coarse:h-control-md items-center gap-1.5 rounded-lg px-2.5 text-[13px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-accent/60 md:max-w-[14rem]',
+          'flex h-control-sm max-w-[11rem] items-center gap-1.5 rounded-[5px] px-2.5 text-small whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-honey/60 md:max-w-[14rem]',
           onClose && selected && 'pr-8',
-          selected ? 'font-semibold text-fg' : showUnread ? 'font-semibold text-fg' : 'font-medium text-muted hover:text-fg',
+          selected ? 'font-medium text-ink' : showUnread ? 'font-medium text-ink' : 'text-muted hover:text-ink',
         )}
       >
         {archived && <Archive className="size-3.5 shrink-0 text-muted" aria-hidden />}
@@ -334,7 +334,7 @@ function Tab(props: {
           tabIndex={selected ? 0 : -1}
           className={cn(
             'absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-md text-muted transition-opacity hover:bg-surface hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-            selected ? 'opacity-100' : 'bg-surface-2 opacity-0 group-hover:opacity-100 max-md:hidden',
+            selected ? 'opacity-100' : 'bg-panel opacity-0 group-hover:opacity-100 max-md:hidden',
           )}
         >
           <X className="size-3.5" />

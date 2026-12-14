@@ -124,7 +124,7 @@ export const chatComponentMessages = defineMessages(
     'message.working': 'Working…',
     'message.drafting': 'Drafting…',
     'message.payerTitle': 'The agent is shared by the team, and each reply is paid from the Claude limit of the person who called it',
-    'message.payerOther': 'on the limit of: {name}',
+    'message.payerOther': "on {name}'s limit",
     'message.limitExhausted': 'the Claude limit is used up',
     'message.noAccount': 'no Claude account connected',
     'message.blockedMine': 'It did not start on your account ({what}). Hand the reply to someone with free limit: you will see it here.',

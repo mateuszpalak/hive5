@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, Hand, OctagonPause, ShieldCheck, X, XCircle } from 'lucide-react';
+import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, OctagonPause, ShieldCheck, X, XCircle } from 'lucide-react';
 import { approvalRisk, type ApprovalRisk } from '@hive/contracts';
 import { lazyRecord, useSession } from '@/shell';
 import { Badge, Button, cn, HoldButton, Markdown, RiskChips, Textarea, toast } from '@/ui';
@@ -43,6 +43,12 @@ export function riskOf(a: Pick<AgentApproval, 'kind' | 'tool' | 'input' | 'title
 export function useCanDecide(approval: Pick<AgentApproval, 'actingUserId'>): boolean {
   const { user, hasRole } = useSession();
   return approval.actingUserId === user.id || hasRole('admin');
+}
+
+function commandOf(input: unknown): string | null {
+  if (!input || typeof input !== 'object') return null;
+  const command = (input as Record<string, unknown>)['command'];
+  return typeof command === 'string' && command.trim() ? command : null;
 }
 
 const LESSON_DONE: Readonly<Record<LessonScope, string>> = lazyRecord(['shared', 'suggested'], (s) => t(`lesson.${s}`));
@@ -98,7 +104,8 @@ export function ApprovalCard({
 
   const label = toolLabel(approval.tool);
   const hasInput = approval.kind === 'tool' && approval.input !== null && approval.input !== undefined;
-  const detailInline = Boolean(approval.detail) && !compact && !inChat;
+  const command = hasInput && !compact ? commandOf(approval.input) : null;
+  const detailInline = Boolean(approval.detail) && !compact && !inChat && approval.detail.trim() !== command?.trim();
   const collapsible = (hasInput || (Boolean(approval.detail) && inChat)) && !compact;
 
   return (
@@ -107,38 +114,9 @@ export function ApprovalCard({
       className={cn(!bare && 'card-quiet', !bare && (inChat ? 'p-3' : 'p-4'))}
     >
       <div className="flex items-start gap-3">
-        {bare ? null : showAgent && agent ? (
-          <AgentAvatar agent={agent} size="sm" />
-        ) : (
-          <span className="card-quiet-icon" aria-hidden>
-            <Hand />
-          </span>
-        )}
-        <div className="min-w-0 flex-1 space-y-2">
-          <div>
-            <p className="text-xs text-muted">
-              {showAgent && agent ? `${agent.name} · ` : ''}
-              {approval.kind === 'tool' ? t('approval.asksTool') : t('approval.asksDecision')} · {relativeTime(approval.createdAt)}
-            </p>
-            <p className="font-medium break-words text-fg">{approval.title}</p>
-            {label && approval.kind === 'tool' && <p className="text-xs text-muted">{label}</p>}
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge tone="waiting">{canDecide ? t('approval.waitingForYou') : t('approval.waiting')}</Badge>
-              {stop ? (
-                <Badge tone="danger" title={stop.description} className="max-w-full whitespace-normal">
-                  <OctagonPause aria-hidden />
-                  {t('approval.stopRule', { label: stop.label })}
-                </Badge>
-              ) : (
-                high && <Badge tone="danger">{t('approval.highRisk')}</Badge>
-              )}
-            </div>
-            {stop && (
-              <p className="mt-1.5 text-xs text-muted">
-                {stop.description} {t('approval.stopHint')}
-              </p>
-            )}
-          </div>
+        {!bare && showAgent && agent && <AgentAvatar agent={agent} size="sm" />}
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <ApprovalHead approval={approval} agentName={showAgent ? agent?.name : undefined} label={label} canDecide={canDecide} high={high} command={command} />
           <RiskChips risk={risk} />
           {detailInline && (
             <div className="max-h-64 overflow-y-auto rounded-lg bg-fill p-3 text-sm scrollbar-thin">
@@ -202,6 +180,20 @@ export function ApprovalCard({
             </form>
           ) : (
             <div className="flex flex-wrap items-center gap-2 pb-4 sm:pb-0">
+              <Button size="sm" variant="secondary" icon={<X className="size-4" />} disabled={decide.isPending} onClick={() => setRejecting(true)}>
+                {t('approval.rejectMore')}
+              </Button>
+              {canAlwaysAllow && (
+                <Button size="sm" variant="secondary" icon={<ShieldCheck className="size-4" />} disabled={decide.isPending} onClick={() => setAlwaysAllow(true)}>
+                  {t('approval.alwaysAllow')}
+                </Button>
+              )}
+              {showAgent && (
+                <Button size="sm" variant="ghost" icon={<ExternalLink className="size-4" />} onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: approval.runId } })}>
+                  {t('run')}
+                </Button>
+              )}
+              <span className="flex-1" aria-hidden />
               {high ? (
                 <HoldButton
                   onConfirm={() => submit('approve')}
@@ -225,30 +217,72 @@ export function ApprovalCard({
                   {t('approve')}
                 </Button>
               )}
-              <Button size="sm" variant="outline" icon={<X className="size-4" />} disabled={decide.isPending} onClick={() => setRejecting(true)}>
-                {t('approval.rejectMore')}
-              </Button>
-              {canAlwaysAllow && (
-                <Button size="sm" variant="ghost" icon={<ShieldCheck className="size-4" />} disabled={decide.isPending} onClick={() => setAlwaysAllow(true)}>
-                  {t('approval.alwaysAllow')}
-                </Button>
-              )}
-              {showAgent && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="ml-auto"
-                  icon={<ExternalLink className="size-4" />}
-                  onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: approval.runId } })}
-                >
-                  {t('run')}
-                </Button>
-              )}
             </div>
           )}
         </div>
       </div>
     </section>
+  );
+}
+
+function ApprovalHead({
+  approval,
+  agentName,
+  label,
+  canDecide,
+  high,
+  command,
+}: {
+  approval: AgentApproval;
+  agentName: string | undefined;
+  label: string | null;
+  canDecide: boolean;
+  high: boolean;
+  command: string | null;
+}) {
+  const stop = approval.stopRule ?? null;
+  return (
+    <>
+      <div>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <Badge tone="waiting">{canDecide ? t('approval.waitingForYou') : t('approval.waiting')}</Badge>
+          <p className="min-w-32 flex-1 font-medium break-words text-ink">
+            <span className="sr-only">{approval.kind === 'tool' ? t('approval.asksTool') : t('approval.asksDecision')}: </span>
+            {approval.title}
+          </p>
+          <span className="flex shrink-0 items-center gap-1.5 text-xs text-subtle max-sm:w-full">
+            {agentName && <span>{agentName}</span>}
+            {label && approval.kind === 'tool' && <span>{label}</span>}
+            <span>{relativeTime(approval.createdAt)}</span>
+          </span>
+        </div>
+        {(stop || high) && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {stop ? (
+              <Badge tone="danger" title={stop.description} className="max-w-full whitespace-normal">
+                <OctagonPause aria-hidden />
+                {t('approval.stopRule', { label: stop.label })}
+              </Badge>
+            ) : (
+              <Badge tone="danger">{t('approval.highRisk')}</Badge>
+            )}
+          </div>
+        )}
+        {stop && (
+          <p className="mt-1.5 text-xs text-muted">
+            {stop.description} {t('approval.stopHint')}
+          </p>
+        )}
+      </div>
+      {command && (
+        <p className="rounded-sm border border-line bg-panel px-2.5 py-2 font-mono text-small break-all text-ink">
+          <span className="text-subtle" aria-hidden>
+            ${' '}
+          </span>
+          {command}
+        </p>
+      )}
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Avatar } from '@/ui/Avatar';
 import { mascotRig } from '@/ui/mascots';
@@ -69,8 +69,10 @@ describe('Avatar mood', () => {
     expect(container.querySelector('.mascot-cue')).toBeTruthy();
   });
 
-  it('small avatars (lists) never animate', () => {
-    const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="sm" mood="working" status="working" />);
+  it('list avatars (xs, 20 px) never animate; the 26 px chat avatar of a reply being written does', () => {
+    expect(render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="sm" mood="working" />).container.querySelector('[data-mood="working"]')).toBeTruthy();
+    cleanup();
+    const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="xs" mood="working" status="working" />);
     expect(container.querySelector('[data-mood]')).toBeNull();
     expect(container.querySelector('.mascot-lid')).toBeNull();
   });

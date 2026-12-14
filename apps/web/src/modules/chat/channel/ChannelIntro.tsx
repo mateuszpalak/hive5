@@ -1,8 +1,7 @@
 import type { ChatConversationSummary, Id } from '@hive/contracts';
-import { PlushArt } from '@/ui';
+import { EmptyState } from '@/ui';
 import { conversationLabel } from '../conversations';
 import { chatViewMessages } from '../view.messages';
-import { welcomeArt } from '../welcome-art';
 import { ChannelIcon } from './ChannelIcon';
 import type { ChannelViewModel } from './channel-view-model';
 
@@ -11,33 +10,34 @@ const { t } = chatViewMessages;
 const sentence = (text: string | null | undefined, before: string, after: string) => (text ? `${before}${text.replace(/[.!?]?$/, '.')}${after}` : '');
 
 export function ChannelWelcome({ vm, conversationId }: { vm: ChannelViewModel; conversationId: Id | null }) {
-  const { agentPeer, direct, title, channel } = vm;
+  const { agentPeer, direct, title, channel, me, peer, grouped } = vm;
+  const pictured = Boolean(peer || grouped);
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
-      <PlushArt src={welcomeArt(agentPeer)} className="mb-1" />
-      <div className="space-y-1">
-        <h2 className="text-lg font-semibold text-balance">
-          {conversationId
-            ? t('welcome.newTab', { name: title })
-            : agentPeer
-              ? t('welcome.agent', { name: agentPeer.name })
-              : direct
-                ? t('welcome.dm', { name: title })
-                : t('welcome.channel', { name: channel.name })}
-        </h2>
-        <p className="mx-auto max-w-sm text-sm text-pretty text-muted">
-          {conversationId
-            ? agentPeer
-              ? t('welcome.newTabAgent', { name: agentPeer.name })
-              : t('welcome.newTabHint')
-            : agentPeer
-              ? t('welcome.agentHint', { role: sentence(agentPeer.role, '', ' ') })
-              : direct
-                ? t('welcome.dmHint')
-                : t('welcome.channelHint', { topic: sentence(channel.topic, '', ' ') })}
-        </p>
-      </div>
-    </div>
+    <EmptyState
+      className="flex-1"
+      illustration={pictured ? <ChannelIcon channel={channel} me={me} size="lg" /> : undefined}
+      icon={pictured ? undefined : <ChannelIcon channel={channel} me={me} />}
+      title={
+        conversationId
+          ? t('welcome.newTab', { name: title })
+          : agentPeer
+            ? t('welcome.agent', { name: agentPeer.name })
+            : direct
+              ? t('welcome.dm', { name: title })
+              : t('welcome.channel', { name: channel.name })
+      }
+      description={
+        conversationId
+          ? agentPeer
+            ? t('welcome.newTabAgent', { name: agentPeer.name })
+            : t('welcome.newTabHint')
+          : agentPeer
+            ? t('welcome.agentHint', { role: sentence(agentPeer.role, '', ' '), name: agentPeer.name })
+            : direct
+              ? t('welcome.dmHint')
+              : t('welcome.channelHint', { topic: sentence(channel.topic, '', ' ') })
+      }
+    />
   );
 }
 
