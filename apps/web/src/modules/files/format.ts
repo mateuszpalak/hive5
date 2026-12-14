@@ -27,3 +27,10 @@ export function isImage(a: Pick<Attachment, 'mimeType' | 'thumbnailUrl'>): boole
 export function messageSearch(item: Pick<FileItem, 'messageId' | 'threadId'>): { message: string; thread?: string } {
   return { message: item.messageId, ...(item.threadId ? { thread: item.threadId } : {}) };
 }
+
+export function fileExtension(a: Pick<Attachment, 'name' | 'mimeType'>): string {
+  const fromName = /\.([a-z0-9]{1,5})$/i.exec(a.name)?.[1];
+  if (fromName) return fromName.toUpperCase();
+  const subtype = a.mimeType.split('/')[1]?.split(/[+;.-]/)[0] ?? '';
+  return subtype.slice(0, 5).toUpperCase() || 'FILE';
+}

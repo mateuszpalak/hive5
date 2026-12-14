@@ -43,7 +43,7 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
           {current.version === currentVersion && <Badge tone="success">{tr('currentVersion')}</Badge>}
           <div className="flex-1" />
           <Tabs
-            variant="pill"
+            variant="segmented"
             items={[
               { id: 'diff', label: tr('changes') },
               { id: 'preview', label: tr('preview') },

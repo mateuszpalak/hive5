@@ -3,7 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BookOpen, Brain, Building2, Code2, FolderKanban, Lock, Plug, ScrollText, Search, X } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Dialog, Input, ListGroup, ListRow, NavTabs, PageHeader, Spinner, cn, type NavTabItem, type PageWidth } from '@/ui';
+import { Badge, Dialog, Input, NavTabs, PageHeader, Spinner, type NavTabItem, type PageWidth } from '@/ui';
 import { useSearch } from './api';
 import { highlightSegments, parseTags } from './diff';
 import { SCOPE_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_SHORT } from './labels';
@@ -216,22 +216,6 @@ export function useSearchParams(): Record<string, string | undefined> {
     for (const [k, v] of Object.entries(search)) if (v !== undefined && v !== null && v !== '') out[k] = String(v);
     return out;
   }, [search]);
-}
-
-export function DocMiniList({ docs, empty, onOpen, label }: { docs: DocSummary[]; empty: string; onOpen: (id: string) => void; label?: string }) {
-  if (docs.length === 0) return <p className="text-sm text-muted">{empty}</p>;
-  return (
-    <ListGroup aria-label={label}>
-      {docs.map((d) => {
-        const Icon = TYPE_ICON[d.type];
-        return <ListRow key={d.id} onClick={() => onOpen(d.id)} leading={<Icon className="text-muted" />} title={d.title} description={d.excerpt || TYPE_LABEL[d.type]} />;
-      })}
-    </ListGroup>
-  );
-}
-
-export function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={cn('pb-2 text-xs font-medium text-muted', className)}>{children}</h2>;
 }
 
 export { ListSection } from '@/ui';
