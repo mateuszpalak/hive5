@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   online: new Map<string, string>(),
   role: 'member' as 'member' | 'admin' | 'owner',
   membersError: null as Error | null,
+  wide: false,
 }));
 
 vi.mock('@tanstack/react-router', () => ({
@@ -36,6 +37,7 @@ vi.mock('@/shell', async () => {
         : { data: { members: state.members }, isLoading: false, isError: false, error: null, refetch: vi.fn() },
     useOnlineUsers: () => state.online,
     useServerCapability: () => true,
+    useMediaQuery: () => state.wide,
     ORG_ROLE_LABEL: { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' },
     InviteDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog">Zaproszenie</div> : null),
     PersonProfileCard: ({ userId }: { userId: string }) => <p>Karta osoby {userId}</p>,
@@ -77,7 +79,7 @@ afterEach(() => {
   localStorage.clear();
   navigate.mockReset();
   openDm.mockReset();
-  Object.assign(state, { members: [], agents: [], channels: [], online: new Map(), role: 'member', membersError: null });
+  Object.assign(state, { members: [], agents: [], channels: [], online: new Map(), role: 'member', membersError: null, wide: false });
 });
 
 describe('people list logic (PLQ-498)', () => {
@@ -187,6 +189,18 @@ describe('Chat → People page (PLQ-498)', () => {
     expect(within(screen.getByRole('dialog', { name: 'Profil' })).getByText('Karta osoby u1')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Profil: Ala' }).getAttribute('aria-current')).toBe('true');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('on a wide screen a row opens the profile beside the list instead of a dialog (D113)', () => {
+    seed();
+    state.wide = true;
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Profil: Ala' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const aside = screen.getByRole('complementary', { name: 'Profil' });
+    expect(within(aside).getByText('Karta osoby u1')).toBeTruthy();
+    fireEvent.click(within(aside).getByRole('button', { name: 'Zamknij profil' }));
+    expect(screen.queryByRole('complementary', { name: 'Profil' })).toBeNull();
   });
 
   it('"Message" goes straight to an existing DM without creating one', () => {

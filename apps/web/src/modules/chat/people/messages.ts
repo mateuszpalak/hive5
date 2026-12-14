@@ -24,6 +24,9 @@ export const chatPeopleMessages = defineMessages(
     'alone.member': 'Ask an admin to invite your teammates: they show up here once they join.',
     invite: 'Invite people',
     noAgents: 'No agents in the organization yet.',
+    personProfile: 'Profile',
+    agentProfile: 'Agent profile',
+    closeProfile: 'Close the profile',
   },
   {
     title: 'Ludzie',
@@ -47,5 +50,8 @@ export const chatPeopleMessages = defineMessages(
     'alone.member': 'Poproś administratora o zaproszenie osób z zespołu: pojawią się tutaj, gdy dołączą.',
     invite: 'Zaproś osoby',
     noAgents: 'W organizacji nie ma jeszcze agentów.',
+    personProfile: 'Profil',
+    agentProfile: 'Profil agenta',
+    closeProfile: 'Zamknij profil',
   },
 );

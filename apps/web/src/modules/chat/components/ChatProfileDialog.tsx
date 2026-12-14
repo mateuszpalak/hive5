@@ -19,7 +19,7 @@ export function ChatProfileDialog({ resetKey }: { resetKey: string }) {
   );
 }
 
-function ChatProfileView({ target }: { target: ProfileTarget }) {
+export function ChatProfileView({ target }: { target: ProfileTarget }) {
   const titleId = useId();
   const navigate = useNavigate();
   const Agent = target.kind === 'agent' ? slotEntries('profile.agent')[0]?.component : undefined;

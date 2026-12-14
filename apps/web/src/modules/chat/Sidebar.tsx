@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { BellRing, Contact, Hash, Lock, Plus, Search } from 'lucide-react';
+import { BellRing, Hash, Lock, Plus, Search } from 'lucide-react';
 import {
   arrangeGroups,
   collapseList,
@@ -11,7 +11,6 @@ import {
   SidebarAddButton,
   SidebarHeading,
   SidebarItem,
-  SidebarLink,
   SidebarMore,
   SidebarTree,
   SidebarTreeGroup,
@@ -152,15 +151,6 @@ export function UnreadSection() {
   );
 }
 
-export function PeopleSection() {
-  const active = useRouterState({ select: (s) => s.location.pathname === '/chat/people' });
-  return (
-    <div className="space-y-px">
-      <SidebarLink to="/chat/people" active={active} icon={<Contact />} label={t('people')} />
-    </div>
-  );
-}
-
 function AddChannelMenu() {
   const navigate = useNavigate();
   return (
@@ -224,7 +214,11 @@ export function unreadChannelsLabel(n: number): string {
   return t('unreadChannels', { count: n });
 }
 
-export function ChannelsSection() {
+export function HomeChannelsSection() {
+  return <ChannelsSection withReminders />;
+}
+
+export function ChannelsSection({ withReminders = false }: { withReminders?: boolean }) {
   const { channels: all, isLoading } = useVisibleChannels();
   const navigate = useNavigate();
   const active = useActiveChannelId();
@@ -248,7 +242,7 @@ export function ChannelsSection() {
   });
   const containers: TreeContainer[] = blocks.map((b) => ({ id: b.id, kind: b.kind, collapsed: b.collapsed, ids: b.collapsed ? [] : b.shown.map((c) => c.id) }));
   const rest = blocks[blocks.length - 1]!;
-  const showReminders = (reminders?.due ?? 0) > 0 || onReminders;
+  const showReminders = withReminders && ((reminders?.due ?? 0) > 0 || onReminders);
   const open = (id: string) => void navigate({ to: '/chat/$channelId', params: { channelId: id } });
 
   const row = (c: ChannelSummary, groupId: string, kind: 'custom' | 'rest') => (

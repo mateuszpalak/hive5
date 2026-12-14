@@ -12,9 +12,21 @@ const { t } = canvasMessages;
 
 type View = 'diff' | 'preview';
 
-export function HistoryView({ channelId, canvas, canWrite, compact }: { channelId: Id; canvas: CanvasDocument; canWrite: boolean; compact?: boolean }) {
+export function HistoryView({
+  channelId,
+  canvas,
+  canWrite,
+  compact,
+  initialRevision = null,
+}: {
+  channelId: Id;
+  canvas: CanvasDocument;
+  canWrite: boolean;
+  compact?: boolean;
+  initialRevision?: number | null;
+}) {
   const revisions = useRevisions(channelId);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(initialRevision);
   const [view, setView] = useState<View>('diff');
   const [confirm, setConfirm] = useState(false);
   const [restoring, setRestoring] = useState(false);
