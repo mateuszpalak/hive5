@@ -88,6 +88,7 @@ follows in code and product), **links**.
 | [D75](#d75) | 2026-12-05 | The conversation header has a Members button; DMs have no details dialog |
 | [D76](#d76) | 2026-12-05 | First-run onboarding; every user ends it with a project |
 | [D77](#d77) | 2026-12-05 | "What's new" after an update: release notes in the repo, one app version, shown once per person per version |
+| [D113](#d113) | 2026-12-14 | Design v2: the Hive5 design system, Inter and JetBrains Mono, cool neutrals, the geometric agent bee and a rail plus section panel shell |
 
 ---
 
@@ -1000,6 +1001,7 @@ follows in code and product), **links**.
 - **Links:** PLQ-493, PLQ-445, PLQ-446, PLQ-447, PLQ-466, PLQ-467, PR #28.
 - Superseded in part by D59 (sub-items are tabs on the section's screen; only Chat and Tasks nest entity lists).
 - Superseded in part by D61 (there is no right sidebar).
+- Superseded by D113 (the v2 shell: a rail, a section panel and a top bar).
 
 <a id="d45"></a>
 ## D45 (2026-11-30) Polish: an agent is not a person, the plural is "agenty"
@@ -1473,6 +1475,7 @@ follows in code and product), **links**.
 - **Links:** D44, PLQ-445, PLQ-493, D45 (Polish wording of the new strings).
 - Superseded in part by D62 (what the Inbox tab counts).
 - Superseded in part by D80 (Agents nests its active sessions by device in the sidebar).
+- Superseded by D113 (the v2 shell: sections in the rail, their pages and views in the section panel).
 
 <a id="d60"></a>
 ## D60 (2026-12-03) Agents run only on the payer's own runners; the server coordinates and syncs
@@ -1596,6 +1599,7 @@ follows in code and product), **links**.
   `hive.rightSidebar.open.<user>` key left in a browser's storage is no longer read.
 - **Links:** PLQ-444, PLQ-443, PLQ-461, PLQ-463, PLQ-464, PLQ-465, D44, D59.
 - Superseded by D75 in part: DMs have no details dialog; members open from the header's Members button.
+- Superseded in part by D113 (an inspector or drawer where the v2 screens draw one, e.g. the task drawer).
 
 <a id="d62"></a>
 ## D62 (2026-12-03) The Dashboard's Inbox tab counts unread items plus the ones still waiting for me
@@ -1950,6 +1954,7 @@ follows in code and product), **links**.
   lists with pill filters and tabs, which also settles the "pills are non-clickable" rule of
   `docs/DESIGN.md` (clickable filters may become pills); the chat; the agent sidebar with mascots.
 - **Links:** D15 (W3 / W4 design rules), D59, D61.
+- Superseded in part by D113 (type: Inter and JetBrains Mono, no Nunito; colour: the v2 cool neutrals with honey; touch targets 44 px).
 
 <a id="d69"></a>
 ## D69 (2026-12-04) Section tabs and filter choices are pills; row-shaped data is a grouped list; a section's header keeps one width on every tab
@@ -2054,6 +2059,7 @@ follows in code and product), **links**.
   from its slug, so always the same one) instead of initials; uploaded avatars, chosen emoji and the
   catalog mascots are unchanged.
 - **Links:** D11, D15, D59, D68, D69, D70.
+- Superseded in part by D113 (the pinned-agent tile grid; agents are the geometric bee).
 
 <a id="d72"></a>
 ## D72 (2026-12-05) A chat layout saved as Flat before the appearance had a version moves to Bubbles once
@@ -3270,6 +3276,7 @@ follows in code and product), **links**.
 - **Consequences:** a new settings panel without a group or scope fails the typecheck. Docs that
   said "Settings → Agents → Chain brake" now say "Settings → Safety → Autonomy and brake".
 - **Links:** PLQ-682, D59, D69, D94.
+- Superseded in part by D113 (Settings groups and panels are listed in the section panel instead of two rows of tabs).
 
 <a id="d106"></a>
 ## D106 (2026-12-12) Every organization has a built-in Guide agent that cannot be removed
@@ -3447,3 +3454,49 @@ follows in code and product), **links**.
 - **Consequences:** the companion window's own grants shrink to `companion_look` and
   `companion_open_guide` (which now opens or closes the chat window).
 - **Links:** PLQ-693, D111, D106.
+
+<a id="d113"></a>
+## D113 (2026-12-14) Design v2: the Hive5 design system, Inter and JetBrains Mono, cool neutrals, the geometric agent bee and a rail plus section panel shell
+
+- **Context:** PLQ-694. The owner made a design system for Hive5 v2 (tokens, components, example
+  screens: a quiet, dense working tool with near-black or white planes, hairlines, Inter and JetBrains
+  Mono, honey and bees as the only warmth) and chose, on 2026-12-14, how it replaces the earlier
+  design decisions. PLQ-694 brings the foundation (tokens, fonts, `ui/*`, `docs/DESIGN.md`); the shell
+  and the screens follow in their own issues (PLQ-695 and later).
+- **Decision:**
+  1. **Shell.** The frame is a 52 px icon rail, a 240 px section panel, a 44 px top bar, the content,
+     an optional inspector and a 26 px status bar (desktop only). On a phone: a top bar and a bottom
+     navigation with four sections and More. Supersedes D44 and D59 (the single sidebar with sections
+     and the tab bars that replaced its sub-items) and D71's pinned-agent tile grid.
+  2. **Agents and people.** In the UI an agent is the geometric bee (`AgentAvatar`: a honey-family
+     body with two stripes and two wings on a rounded tile; each agent its own hue from the honey
+     family; sizes 20 / 26 / 40 / 64 px; a status dot). People are round initials (or their photo).
+     Plush bees stay only for brand moments: splash, sign-in, first run, empty states and the desktop
+     companion (D111). An agent's uploaded avatar keeps working.
+  3. **Type and colour.** Inter and JetBrains Mono, bundled from npm (`@fontsource-variable/inter`,
+     `@fontsource-variable/jetbrains-mono`, OFL-1.1); no font CDN at runtime; Nunito is removed. The
+     palette becomes the v2 cool neutrals with honey as the brand; dark and light are both supported.
+     Supersedes D68's type and colour rules (system UI font, Nunito for brand moments, "colours
+     unchanged"). D68's density, flat surfaces and motion stay; touch targets become 44 px (the
+     design system's `touch` size) instead of 40 / 40 / 48.
+  4. **Inspectors and drawers.** Where the v2 screens draw an inspector or drawer (the task drawer),
+     the screen has one. Supersedes D61 in part (agent recommendation; the owner reviews it): the rest
+     of D61 ("…" menus, dialogs, content on the page) stays.
+  5. **Settings in the section panel.** Settings groups and their panels are listed in the section
+     panel. Supersedes the two-level tabs layout part of D105; the grouping, "every panel says whom it
+     changes" and the command palette finding every panel stay.
+  6. **No emoji in the UI.** An agent's avatar is the geometric bee with a chosen hue or an uploaded
+     image; a Marketplace item's icon comes from a stroke-icon picker; a person's status is text only.
+     Stored emoji values are ignored by the UI; there is no data migration.
+  7. **Help in the rail.** A Help item at the bottom of the rail opens a Help section panel with
+     Support and What's new.
+  - Amber stays "waiting for a person" only, and state stays a chip with a word (D15).
+- **Consequences:** `apps/web/src/styles.css` maps the v2 tokens for both themes and keeps the older
+  token names as aliases of the v2 values, so existing screens keep rendering; `ui/*` follows the
+  design system components (Button primary / neutral / secondary / ghost, chips, Input, Switch, Tabs,
+  Choice, LimitMeter, Kbd, Card, EmptyState, the geometric agent avatar with `plush` for brand
+  moments). `docs/DESIGN.md` is rewritten for v2 and `AGENTS.md` §7 names the v2 tokens and the 44 px
+  touch size. Points 1 and 5 to 7 are carried out by later issues (shell PLQ-695 and the screen
+  issues); until then the current shell, Settings tabs, emoji avatars and status emoji keep working.
+  The landing page (D47, D73) is not changed.
+- **Links:** PLQ-694, PLQ-695, D15, D44, D59, D61, D68, D69, D71, D105, D111.

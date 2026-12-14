@@ -1,9 +1,10 @@
 export { cn } from './cn';
 export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button';
-export { Input, Textarea, Select, Field, Switch, type ControlSize } from './Input';
+export { Input, Textarea, Select, Field, Switch, type ControlSize, type SwitchSize } from './Input';
+export { Choice, type ChoiceProps } from './Choice';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
 export { Menu, type MenuItem, type MenuItemAction } from './Menu';
-export { Avatar, avatarTone, initials, type AvatarProps, type AvatarSize } from './Avatar';
+export { AGENT_RADIUS, Avatar, avatarTone, BEE_HUES, BeeMark, beeHue, initials, type AvatarProps, type AvatarSize } from './Avatar';
 export { AvatarStack, stackSlots, type AvatarStackMember, type AvatarStackProps } from './AvatarStack';
 export {
   CATALOG_MASCOTS,

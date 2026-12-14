@@ -33,7 +33,7 @@ describe('AvatarStack', () => {
     expect(more?.getAttribute('title')).toBe('i jeszcze 3');
   });
 
-  it('mixes people (photo) and agents (plush tile)', () => {
+  it('mixes people (round photo) and agents (bee on a rounded tile)', () => {
     const { container } = render(
       <AvatarStack
         members={[
@@ -45,14 +45,15 @@ describe('AvatarStack', () => {
     const faces = container.querySelectorAll('[data-stack-face]');
     expect(faces[0]?.className).toContain('rounded-full');
     expect(faces[0]?.querySelector('img')?.getAttribute('src')).toBe('https://lh3.test/ann.jpg');
-    expect(faces[1]?.className).toContain('rounded-[32%]');
-    expect(faces[1]?.querySelector('img')?.getAttribute('src')).toBe('/mascots/code-reviewer.webp');
+    expect(faces[1]?.className).toContain('rounded-[6px]');
+    expect(faces[1]?.querySelector('[data-agent-bee]')).toBeTruthy();
+    expect(faces[1]?.querySelector('img')).toBeNull();
   });
 
-  it('packs a cluster into the 36 px face slot, three slots at most', () => {
+  it('packs a cluster into the 32 px face slot, three slots at most', () => {
     const { container } = render(<AvatarStack members={people(4)} layout="cluster" max={5} />);
     const stack = container.querySelector('[data-avatar-stack="cluster"]');
-    expect(stack?.className).toContain('size-9');
+    expect(stack?.className).toContain('size-8');
     expect(container.querySelectorAll('[data-stack-face]')).toHaveLength(2);
     expect(container.querySelector('[data-stack-more]')?.textContent).toBe('+2');
   });

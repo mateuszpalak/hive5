@@ -331,11 +331,11 @@ describe('Composer field and keyboard help (D70)', () => {
     const send = screen.getByTestId('composer-send') as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     expect(send.className).toContain('rounded-full');
-    expect(send.className).not.toContain('btn-felt');
+    expect(send.className).not.toContain('btn-primary');
     expect(send.className).toContain('bg-hover');
     fireEvent.change(box, { target: { value: 'pierwsza linia', selectionStart: 14 } });
     expect(send.disabled).toBe(false);
-    expect(send.className).toContain('btn-felt');
+    expect(send.className).toContain('btn-primary');
     fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
     expect(onSubmit).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: 'Enter' });
