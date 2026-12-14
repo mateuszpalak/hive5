@@ -132,3 +132,9 @@ export function buildRecap(data: Pick<DashboardData, 'decisions' | 'activity'>, 
 export function recapCount(groups: RecapGroup[]): number {
   return groups.reduce((n, g) => n + g.events, 0);
 }
+
+export type RecapRow = RecapItem & { group: RecapGroupId };
+
+export function recapRows(groups: RecapGroup[]): RecapRow[] {
+  return groups.flatMap((g) => g.items.map((it) => ({ ...it, group: g.id }))).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}

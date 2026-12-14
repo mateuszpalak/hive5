@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
+import { AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { dashboardDataSchema, PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings, type HiveEventType } from '@hive/contracts';
 import { AddDeviceCard, api, useFeature, useSession, ws } from '@/shell';
-import { Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, ListSection, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
+import { Button, cn, Dialog, EmptyState, ListGroup, ListRow, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
@@ -24,7 +24,9 @@ import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
 import { OnboardingBar } from './OnboardingBar';
 import { dashboardTab, type DashboardTab } from './tab';
-import { DASHBOARD_CONTENT } from './layout';
+import { HOME_CONTENT } from './layout';
+import { HomeGreeting } from './HomeGreeting';
+import { HOME_LIST, HOME_ROW, HomeEmpty, HomeSection } from './HomeSection';
 
 const when = (iso: string) => relativeTime(iso);
 
@@ -108,23 +110,21 @@ export function DashboardPage() {
       <AddDeviceCard />
     </>
   );
+  const moreMenu = (
+    <Menu
+      align="end"
+      items={[{ label: t('customize'), icon: <SlidersHorizontal />, onSelect: openCustomize }]}
+      trigger={(p) => (
+        <Button {...p} ref={p.ref as never} variant="ghost" size="icon" aria-label={t('more')} title={t('more')}>
+          <MoreHorizontal className="size-4" />
+        </Button>
+      )}
+    />
+  );
+  const firstName = user.name.split(' ')[0] || user.email;
   return (
     <div className="flex h-full flex-col">
-      <PageHeader
-        title={t('page.title', { name: user.name.split(' ')[0] || user.email })}
-        description={t('page.description')}
-        actions={
-          <Menu
-            align="end"
-            items={[{ label: t('customize'), icon: <SlidersHorizontal />, onSelect: openCustomize }]}
-            trigger={(p) => (
-              <Button {...p} ref={p.ref as never} variant="ghost" size="icon" aria-label={t('more')} title={t('more')}>
-                <MoreHorizontal className="size-4" />
-              </Button>
-            )}
-          />
-        }
-      />
+      {tab === 'inbox' && <PageHeader title={t('view.inbox')} actions={moreMenu} />}
       <Dialog open={customizing} onClose={() => setCustomizing(false)} title={t('customize')} description={t('customize.hint')} size="md">
         <DashboardCustomizePanel />
       </Dialog>
@@ -143,8 +143,9 @@ export function DashboardPage() {
         <InboxView lead={lead} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className={DASHBOARD_CONTENT}>
-            {lead}
+          <div className={HOME_CONTENT}>
+            <HomeGreeting name={firstName} actions={moreMenu} />
+            {!data && <div className="mx-auto w-full max-w-5xl empty:hidden">{lead}</div>}
             {q.isLoading ? (
               <div className="flex justify-center p-10">
                 <Spinner />
@@ -155,10 +156,11 @@ export function DashboardPage() {
               <DashboardGrid
                 widgets={widgets}
                 render={render}
+                lead={lead}
                 after={
                   <>
                     {!widgets.some((w) => w.visible) && (
-                      <p className="text-sm text-muted lg:col-span-2">
+                      <p className="text-sm text-muted">
                         {rich('page.allHidden', {
                           link: (
                             <button type="button" className="text-link underline underline-offset-2 hover:text-link-hover" onClick={openCustomize}>
@@ -168,7 +170,7 @@ export function DashboardPage() {
                         })}
                       </p>
                     )}
-                    {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">{t('page.unavailable', { list: data.unavailable.join(', ') })}</p>}
+                    {data && data.unavailable.length > 0 && <p className="text-xs text-muted">{t('page.unavailable', { list: data.unavailable.join(', ') })}</p>}
                   </>
                 }
               />
@@ -197,19 +199,20 @@ export function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
   const spa = useSpaLinks();
   const [shown, setShown] = useState(ACTIVITY_STEP);
   return (
-    <ListSection title={t('widget.activity')}>
+    <HomeSection title={t('widget.activity')}>
       {items.length === 0 ? (
-        <ListEmpty icon={<Activity />}>{t('activity.empty')}</ListEmpty>
+        <HomeEmpty>{t('activity.empty')}</HomeEmpty>
       ) : (
-        <ListGroup onClick={spa}>
+        <ListGroup onClick={spa} className={HOME_LIST}>
           {items.slice(0, shown).map((a) => (
             <ListRow
               key={a.key}
+              className={HOME_ROW}
               href={a.link}
               leading={<span className={cn('[&>svg]:size-4', a.status === 'failed' ? 'text-danger' : 'text-muted')}>{a.status === 'failed' ? <XCircle /> : ACTIVITY_ICON[a.kind]}</span>}
               title={a.title}
               {...(a.detail ? { description: a.detail } : {})}
-              meta={<span className="tabular-nums">{when(a.at)}</span>}
+              meta={<span className="font-mono text-xs">{when(a.at)}</span>}
             />
           ))}
         </ListGroup>
@@ -219,6 +222,6 @@ export function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
           {activityMessages.t('more', { count: Math.min(ACTIVITY_STEP, items.length - shown) })}
         </Button>
       )}
-    </ListSection>
+    </HomeSection>
   );
 }

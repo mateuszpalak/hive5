@@ -2,28 +2,28 @@ import { useId, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import {
-  ArrowRight,
   AtSign,
-  CheckCircle2,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
   Eye,
-  Gauge,
   FileDiff,
+  Gauge,
   Handshake,
   KeyRound,
   ListChecks,
   MessageSquare,
+  MoreHorizontal,
   PauseCircle,
-  RotateCcw,
   ShieldCheck,
   Waypoints,
   XCircle,
 } from 'lucide-react';
-import { riskFromRef, type DashboardActivityItem, type DashboardDecision } from '@hive/contracts';
+import { riskFromRef, type ApprovalRisk, type DashboardActivityItem, type DashboardDecision } from '@hive/contracts';
 import { api, ModuleSlot } from '@/shell';
-import { Badge, Button, cn, HoldButton, ListGroup, ListRow, RiskChips, toast } from '@/ui';
+import { Badge, Button, cn, HoldButton, Menu, RiskChips, toast, type MenuItem } from '@/ui';
+import { homeMessages } from './home.messages';
+import { HomeEmpty, HomeSection } from './HomeSection';
 import { relativeTime } from './inbox-logic';
 import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, splitDecisions, type DecisionAction, type FailedRun } from './logic';
 import { dashboardMessages } from './messages';
@@ -44,85 +44,82 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   plan: <ClipboardList />,
 };
 
-const WARN_TEXT = 'text-waiting-ink';
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
 
-const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors duration-(--motion-exit) hover:bg-hover motion-reduce:transition-none';
-const ICON = 'card-quiet-icon';
+const ROW = 'flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2.5';
+const ICON = 'grid size-4 shrink-0 place-items-center text-muted [&>svg]:size-4';
+const ACTIONS = 'ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5';
 
 export function DecisionsWidget({ decisions, activity, onOpenInbox }: { decisions: DashboardDecision[]; activity: DashboardActivityItem[]; onOpenInbox?: () => void }) {
   const { decide, read } = splitDecisions(decisions);
   const failed = failedRuns(activity);
   return (
-    <div className="space-y-4">
-      <DecisionHero decide={decide} failed={failed} />
+    <div className="flex flex-col gap-7">
+      <NeedsYou decide={decide} failed={failed} />
       {read.length > 0 && <ToRead items={read} onOpenInbox={onOpenInbox} />}
     </div>
   );
 }
 
-function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed: FailedRun[] }) {
-  const { t } = dashboardMessages.useT();
+function NeedsYou({ decide, failed }: { decide: DashboardDecision[]; failed: FailedRun[] }) {
+  const { t } = homeMessages.useT();
   const n = decide.length;
   const f = failed.length;
-  if (n === 0 && f === 0) {
-    return (
-      <section aria-labelledby="dash-decisions" className="card-quiet flex items-center gap-3 px-4 py-3">
-        <span className="card-quiet-icon" aria-hidden>
-          <CheckCircle2 className="text-success" />
-        </span>
-        <div className="min-w-0">
-          <h2 id="dash-decisions" className="text-sm font-semibold">
-            {t('decisions.nothingTitle')}
-          </h2>
-          <p className="text-sm text-muted">{t('decisions.nothingHint')}</p>
-        </div>
-      </section>
-    );
-  }
-  const failNote = t('decisions.failNote', { count: f });
+  const summary = [n > 0 ? t('needs.count', { count: n }) : null, f > 0 ? t('needs.failed', { count: f }) : null].filter(Boolean).join(', ');
   return (
-    <section aria-labelledby="dash-decisions" className="card-quiet overflow-hidden">
-      <div className="flex items-start gap-3 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <h2 id="dash-decisions" className="flex flex-wrap items-center gap-2 text-base leading-tight font-semibold text-balance">
-            {n > 0 ? t('decisions.needsYou') : t('decisions.needsFix')}
-            <Badge tone={n > 0 ? 'waiting' : 'danger'} className="tabular-nums" aria-hidden>
-              {n > 0 ? (n > 99 ? '99+' : n) : f}
+    <HomeSection
+      title={t('needs.title')}
+      extra={
+        <>
+          {n > 0 && (
+            <Badge tone="waiting" dot={false} className="font-mono" aria-hidden>
+              {n > 99 ? '99+' : n}
             </Badge>
-            <span className="sr-only"> ({n > 0 ? n : f})</span>
-          </h2>
-          <p className="mt-0.5 text-sm text-muted">
-            {n > 0 ? (
-              <>
-                {t('decisions.waiting', { count: n })}
-                <span className="hidden sm:inline">{t('decisions.waitingKinds')}</span>
-                {f > 0 ? <> · {failNote}</> : '.'}
-              </>
-            ) : (
-              t('decisions.noneButFailed', { count: f })
-            )}
-          </p>
-        </div>
-      </div>
-      <ul className="divide-y divide-border-faint border-t border-border-faint">
-        {decide.map((d) => (
-          <DecisionRow key={d.key} d={d} />
-        ))}
-        {failed.map((r) => (
-          <FailedRunRow key={r.key} r={r} />
-        ))}
-      </ul>
-    </section>
+          )}
+          {f > 0 && (
+            <Badge tone="danger" className="font-mono" aria-hidden>
+              {f}
+            </Badge>
+          )}
+          {summary && <span className="sr-only">{summary}</span>}
+        </>
+      }
+    >
+      {n === 0 && f === 0 ? (
+        <HomeEmpty>{t('needs.nothing')}</HomeEmpty>
+      ) : (
+        <ul>
+          {decide.map((d) => (
+            <DecisionRow key={d.key} d={d} />
+          ))}
+          {failed.map((r) => (
+            <FailedRunRow key={r.key} r={r} />
+          ))}
+        </ul>
+      )}
+    </HomeSection>
   );
 }
 
-const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
+function MoreActions({ title, items }: { title: string; items: MenuItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <Menu
+      align="end"
+      items={items}
+      trigger={(p) => (
+        <Button {...p} ref={p.ref as never} size="icon-sm" variant="ghost" aria-label={homeMessages.t('needs.moreActions', { title })} title={dashboardMessages.t('more')}>
+          <MoreHorizontal className="size-4" />
+        </Button>
+      )}
+    />
+  );
+}
 
-function DecisionRow({ d }: { d: DashboardDecision }) {
+function useDecide(d: DashboardDecision) {
   const { t } = dashboardMessages.useT();
   const qc = useQueryClient();
-  const router = useRouter();
-  const act = useMutation({
+  return useMutation({
     mutationFn: async (action: DecisionAction['id']) => {
       const req = actionRequest(d, action);
       if (!req) throw new Error(t('decisions.notFromDashboard'));
@@ -134,13 +131,50 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
     },
     onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
   });
+}
+
+function PrimaryAction({ action, risk, pending, disabled, onAct }: { action: DecisionAction; risk: ApprovalRisk | null; pending: boolean; disabled: boolean; onAct: () => void }) {
+  const { t } = dashboardMessages.useT();
+  if (action.id === 'approve' && risk?.level === 'high') {
+    return (
+      <HoldButton loading={pending} disabled={disabled} hint={t('decisions.holdHint')} confirmLabel={t('decisions.holdConfirm')} onConfirm={onAct}>
+        {t('decisions.hold')}
+      </HoldButton>
+    );
+  }
+  return (
+    <Button size="sm" variant={action.id === 'approve' ? 'primary' : 'secondary'} loading={pending} disabled={disabled} onClick={onAct}>
+      {action.label}
+    </Button>
+  );
+}
+
+function DecisionMeta({ d }: { d: DashboardDecision }) {
   const urgent = URGENT_KINDS.includes(d.kind);
-  const actions = decisionActions(d);
+  return (
+    <p className="mt-0.5 truncate text-small text-muted">
+      <span className={cn('font-medium', urgent ? 'text-on-waiting' : 'text-ink/80')}>{DECISION_LABEL[d.kind]}</span>
+      {[d.from, d.detail, relativeTime(d.createdAt)].filter(Boolean).map((part, i) => (
+        <span key={i}> · {part}</span>
+      ))}
+    </p>
+  );
+}
+
+function DecisionRow({ d }: { d: DashboardDecision }) {
+  const { t } = dashboardMessages.useT();
+  const qc = useQueryClient();
+  const router = useRouter();
+  const act = useDecide(d);
+  const [first, ...rest] = decisionActions(d);
   const gateLink = gateDecisionLink(d);
   const inline = inlineDecisionLabel(d.kind);
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const risk = d.kind === 'tool_approval' ? riskFromRef(d.ref) : null;
+  const go = () => router.history.push(gateLink ?? d.link);
+  const openLabel = gateLink ? t('openAndDecide') : t('open');
+  const menu: MenuItem[] = [...rest.map((a) => ({ label: a.label, disabled: act.isPending, onSelect: () => act.mutate(a.id) })), ...(first || inline ? [{ label: openLabel, onSelect: go }] : [])];
   return (
     <li className={ROW}>
       <span className={ICON} aria-hidden>
@@ -148,7 +182,7 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
       </span>
       <div className="min-w-0 flex-1 basis-48">
         <p className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium">{d.title}</span>
+          <span className="truncate text-sm">{d.title}</span>
           {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
             <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title={t('decisions.gateRules')}>
               {t('decisions.rules', { met: d.ref['rulesMet'] ?? '', total: d.ref['rulesTotal'] })}
@@ -156,43 +190,15 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
           )}
         </p>
         <RiskChips risk={risk} className="mt-1" />
-        <p className="mt-0.5 truncate text-xs text-muted">
-          <span className={cn('font-medium', urgent ? WARN_TEXT : 'text-fg/80')}>{DECISION_LABEL[d.kind]}</span>
-          {[d.from, d.detail, relativeTime(d.createdAt)].filter(Boolean).map((part, i) => (
-            <span key={i}> · {part}</span>
-          ))}
-        </p>
+        <DecisionMeta d={d} />
       </div>
-      <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
-        {actions.map((a) =>
-          a.id === 'approve' && risk?.level === 'high' ? (
-            <HoldButton
-              key={a.id}
-              loading={act.isPending && act.variables === a.id}
-              disabled={act.isPending}
-              hint={t('decisions.holdHint')}
-              confirmLabel={t('decisions.holdConfirm')}
-              onConfirm={() => act.mutate(a.id)}
-            >
-              {t('decisions.hold')}
-            </HoldButton>
-          ) : (
-            <Button
-              key={a.id}
-              size="sm"
-              variant={a.tone === 'primary' ? 'primary' : 'ghost'}
-              loading={act.isPending && act.variables === a.id}
-              disabled={act.isPending}
-              onClick={() => act.mutate(a.id)}
-            >
-              {a.label}
-            </Button>
-          ),
-        )}
-        {inline && (
+      <div className={ACTIONS}>
+        {first ? (
+          <PrimaryAction action={first} risk={risk} pending={act.isPending && act.variables === first.id} disabled={act.isPending} onAct={() => act.mutate(first.id)} />
+        ) : inline ? (
           <Button
             size="sm"
-            variant="primary"
+            variant="secondary"
             aria-expanded={open}
             aria-controls={panelId}
             icon={<ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />}
@@ -200,13 +206,15 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
           >
             {open ? t('decision.collapse') : inline}
           </Button>
+        ) : (
+          <Button size="sm" variant="secondary" onClick={go}>
+            {openLabel}
+          </Button>
         )}
-        <Button size="sm" variant={actions.length || inline ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(gateLink ?? d.link)}>
-          {gateLink ? t('openAndDecide') : t('open')}
-        </Button>
+        <MoreActions title={d.title} items={menu} />
       </div>
       {inline && open && (
-        <div id={panelId} className="w-full min-w-0">
+        <div id={panelId} className="w-full min-w-0 pb-1">
           <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard'] }) }} />
         </div>
       )}
@@ -227,32 +235,35 @@ function FailedRunRow({ r }: { r: FailedRun }) {
     onError: (err) => toast.error(t('decisions.retryFailed'), { description: (err as Error).message }),
   });
   const connect = r.next === 'connect-claude';
+  const menu: MenuItem[] = [
+    ...(connect ? [{ label: t('decisions.runAgain'), disabled: retry.isPending, onSelect: () => retry.mutate() }] : []),
+    { label: t('open'), onSelect: () => router.history.push(r.link) },
+  ];
   return (
     <li className={ROW}>
       <span className={ICON} aria-hidden>
         <XCircle className="text-danger" />
       </span>
       <div className="min-w-0 flex-1 basis-48">
-        <p className="truncate text-sm font-medium">{r.workflow}</p>
-        <p className="mt-0.5 truncate text-xs text-muted" title={r.error ?? undefined}>
+        <p className="truncate text-sm">{r.workflow}</p>
+        <p className="mt-0.5 truncate text-small text-muted" title={r.error ?? undefined}>
           <span className="font-medium text-danger">{t('decisions.failedRun')}</span>
           {[r.error, relativeTime(r.at)].filter(Boolean).map((part, i) => (
             <span key={i}> · {part}</span>
           ))}
         </p>
       </div>
-      <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
-        {connect && (
-          <Button size="sm" variant="primary" onClick={() => router.history.push('/settings?tab=ai-accounts')}>
+      <div className={ACTIONS}>
+        {connect ? (
+          <Button size="sm" variant="secondary" onClick={() => router.history.push('/settings?tab=ai-accounts')}>
             {t('connectClaude')}
           </Button>
+        ) : (
+          <Button size="sm" variant="secondary" loading={retry.isPending} onClick={() => retry.mutate()}>
+            {t('decisions.runAgain')}
+          </Button>
         )}
-        <Button size="sm" variant={connect ? 'ghost' : 'primary'} icon={<RotateCcw className="size-4" />} loading={retry.isPending} onClick={() => retry.mutate()}>
-          {t('decisions.runAgain')}
-        </Button>
-        <Button size="sm" variant="outline" icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(r.link)}>
-          {t('open')}
-        </Button>
+        <MoreActions title={r.workflow} items={menu} />
       </div>
     </li>
   );
@@ -264,41 +275,39 @@ function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbo
   const shown = items.slice(0, 4);
   const rest = items.length - shown.length;
   return (
-    <section aria-labelledby="dash-read" className="space-y-2">
-      <div className="flex min-h-control-sm items-baseline gap-2">
-        <h2 id="dash-read" className="text-sm font-semibold">
-          {t('decisions.toRead')}
-        </h2>
-        <span className="text-xs text-muted tabular-nums">{items.length}</span>
+    <HomeSection
+      title={t('decisions.toRead')}
+      extra={<span className="font-mono text-xs text-muted">{items.length}</span>}
+      actions={
         <button
           type="button"
           onClick={() => (onOpenInbox ? onOpenInbox() : router.history.push('/chat'))}
-          className="ml-auto rounded text-xs font-medium text-muted underline-offset-4 hover:text-fg hover:underline"
+          className="rounded-xs text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
         >
           {rest > 0 ? t(onOpenInbox ? 'decisions.moreInInbox' : 'decisions.moreInChat', { count: rest }) : onOpenInbox ? t('decisions.openInbox') : t('decisions.openChat')}
         </button>
-      </div>
-      <ListGroup>
+      }
+    >
+      <ul>
         {shown.map((d) => (
-          <ListRow
-            key={d.key}
-            className="min-h-10 py-1.5"
-            onClick={() => router.history.push(d.link)}
-            leading={
+          <li key={d.key} className="border-b border-line">
+            <button
+              type="button"
+              onClick={() => router.history.push(d.link)}
+              className="flex min-h-9 w-full items-center gap-3 rounded-xs py-1.5 text-left text-sm hover:bg-selected pointer-coarse:min-h-11"
+            >
               <span className="text-subtle [&>svg]:size-4" aria-hidden>
                 {DECISION_ICON[d.kind]}
               </span>
-            }
-            title={
-              <span className="font-normal">
+              <span className="min-w-0 flex-1 truncate">
                 <span>{d.title}</span>
                 {d.detail && <span className="text-muted">: {d.detail}</span>}
               </span>
-            }
-            meta={<span className="tabular-nums">{relativeTime(d.createdAt)}</span>}
-          />
+              <span className="shrink-0 font-mono text-xs text-subtle">{relativeTime(d.createdAt)}</span>
+            </button>
+          </li>
         ))}
-      </ListGroup>
-    </section>
+      </ul>
+    </HomeSection>
   );
 }
