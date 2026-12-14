@@ -12,7 +12,7 @@ export function EditorSidePanel({ open, label, content }: { open: boolean; label
           data-state={sidePanel.state}
           inert={!open}
           aria-label={label}
-          className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop max-md:motion-sheet md:static md:max-h-none md:w-96 md:motion-drawer-right md:rounded-none md:border-t-0 md:border-l md:border-border-faint md:bg-bg md:shadow-none"
+          className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-line-strong bg-panel shadow-dialog max-md:motion-sheet md:static md:max-h-none md:w-[340px] md:shrink-0 md:motion-drawer-right md:rounded-none md:border-t-0 md:border-l md:border-line md:shadow-none"
         >
           {shown}
         </aside>

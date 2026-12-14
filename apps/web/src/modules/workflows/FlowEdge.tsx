@@ -18,8 +18,8 @@ export const FlowEdge = memo(function FlowEdge({ id, sourceX, sourceY, targetX, 
             data-testid={`edge-label-${id}`}
             style={{ transform: `translate(-50%, -50%) translate(${pos.x}px, ${pos.y}px)`, ...(color ? { color } : {}) }}
             className={cn(
-              'nodrag nopan pointer-events-auto absolute max-w-48 truncate rounded-md bg-surface px-1.5 py-0.5 text-xs leading-4 font-medium ring-1 ring-border',
-              selected && 'ring-2 ring-accent',
+              'nodrag nopan pointer-events-auto absolute max-w-48 truncate rounded-xs border border-line bg-bg px-1.5 py-px font-mono text-xs leading-4 text-muted',
+              selected && 'border-honey shadow-ring-honey',
             )}
             title={typeof label === 'string' ? label : undefined}
           >
