@@ -37,7 +37,8 @@ export interface ResolvedAvatar {
 }
 
 export function resolveAgentAvatar(avatar: string | null | undefined, slug?: string | null, seed?: string | null): ResolvedAvatar {
-  const src = avatar?.trim() || null;
+  const trimmed = avatar?.trim() || null;
+  const src = trimmed && /^bee:\d$/.test(trimmed) ? null : trimmed;
   if (isImageAvatar(src)) return { image: src, emoji: null, mascot: null };
   if (src && stripVs(src) === '🐝') return { image: DEFAULT_MASCOT, emoji: null, mascot: null };
   const mascot = src ? (BY_EMOJI.get(stripVs(src)) ?? null) : slug && CATALOG_MASCOTS[slug] ? slug : null;

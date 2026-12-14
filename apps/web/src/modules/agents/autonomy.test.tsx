@@ -122,6 +122,7 @@ describe('autonomy levels UI (PLQ-430)', () => {
     expect(await screen.findByText('Run command: npm test')).toBeTruthy();
     expect(screen.getByText('poziom autonomii Auto')).toBeTruthy();
     expect(screen.getByText(/Hive5 zdecydował dziś za Ciebie/).textContent).toContain('3 razy');
+    expect(screen.getByText(/Wymagane zgody człowieka nigdy się tu nie pojawiają/)).toBeTruthy();
     const call = get.mock.calls.find((c) => c[2] && typeof c[2] === 'object' && 'query' in (c[2] as object));
     expect(call?.[2]).toMatchObject({ query: { today: '1', limit: '50' } });
   });

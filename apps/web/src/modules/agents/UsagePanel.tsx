@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ChevronDown, Coins } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { ArrowRight, ChevronDown, Coins } from 'lucide-react';
 import type { RunTriggerKind } from '@hive/contracts';
 import { formatDate, formatNumber } from '@/shell';
 import { cn, Collapse, ListGroup, ListRow, ListSection, Select, Spinner } from '@/ui';
@@ -7,6 +8,7 @@ import { useAgentUsage, useRunUsage } from './api';
 import { formatCost, formatTokens, formatTotals, preview, relativeTime, RUN_TRIGGER_LABEL, totalTokens } from './format';
 import type { AgentDetails, UsageTotals } from './types';
 import { profileMessages } from './profile.messages';
+import { usageMessages } from './usage.messages';
 
 const { t: tr } = profileMessages;
 
@@ -100,6 +102,10 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
             </div>
           </div>
           {report.totals.costPartial && <p className="text-xs text-muted">{tr('usage.partial')}</p>}
+          <Link to="/agents/$agentId/usage" params={{ agentId: agent.id }} className="inline-flex items-center gap-1 text-small font-medium text-link hover:underline">
+            {usageMessages.t('open')}
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
           {(report.perUser?.length ?? 0) > 0 && <PerPersonUsage people={report.perUser} />}
           {report.perRun.length > 0 && (
             <ListGroup label={tr('usage.runs')}>

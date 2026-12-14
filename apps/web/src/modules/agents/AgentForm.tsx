@@ -14,14 +14,16 @@ import {
   isGuideAgent,
 } from '@hive/contracts';
 import { api, coreKeys, lazyRecord, useLeaveGuard, useSession } from '@/shell';
-import { Avatar, Badge, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, FormHeader, Input, ListSection, Select, SettingsWell, Spinner, Switch, Textarea, toast } from '@/ui';
+import { Avatar, Badge, cn, ConfirmDialog, EmptyState, Field, FormHeader, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent, type AgentTemplateSource } from './api';
-import { AgentAvatar, ChipsInput } from './components';
+import { ChipsInput } from './components';
+import { AvatarPicker } from './AvatarPicker';
+import { FormSection as Section, FormWithIndex } from './FormSections';
 import { NetworkAccessField } from './network';
 import { PlanFirstSwitch, providerPlanSupport } from './plan-first';
 import { ProviderModelFields } from './ProviderFields';
 import { ReviewModelField } from './ReviewModelField';
-import { AVATAR_SUGGESTIONS, INVOCATION_MODE_LABEL, PERMISSIONS } from './format';
+import { INVOCATION_MODE_LABEL, PERMISSIONS } from './format';
 import type { AgentDetails, AgentFormValues, PickerOption } from './types';
 import { formMessages } from './form.messages';
 
@@ -32,7 +34,7 @@ const traitSuggestions = () => tr('traitSuggestions').split(', ');
 export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
   return {
     name: agent?.name ?? '',
-    avatar: agent?.avatar ?? '🤖',
+    avatar: agent?.avatar ?? '',
     role: agent?.role ?? '',
     description: agent?.description ?? '',
     persona: agent?.persona ?? '',
@@ -53,6 +55,9 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
   };
 }
 
+const CHOICE_ON = 'border-honey bg-panel shadow-ring-honey';
+const CHOICE_OFF = 'border-line-strong hover:border-muted';
+
 const INVOCATION_HELP: Readonly<Record<AgentInvocationMode, string>> = lazyRecord(AGENT_INVOCATION_MODES, (m) => tr(`invocation.${m}`));
 
 export function InvocationPolicyField({ value, onChange, ownerId }: { value: AgentInvocationPolicy; onChange: (v: AgentInvocationPolicy) => void; ownerId: string | null }) {
@@ -70,13 +75,7 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
       <legend className="mb-1.5 text-sm font-medium">{tr('invocation.legend')}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {AGENT_INVOCATION_MODES.map((mode) => (
-          <label
-            key={mode}
-            className={cn(
-              'flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors',
-              value.mode === mode ? 'border-accent bg-surface ring-1 ring-accent/40' : 'border-border-faint bg-surface hover:border-border',
-            )}
-          >
+          <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-[border-color,box-shadow]', value.mode === mode ? CHOICE_ON : CHOICE_OFF)}>
             <span className="flex items-center gap-2 text-sm font-medium">
               <input type="radio" name="invocation" value={mode} checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} className="accent-[var(--color-accent)]" />
               {INVOCATION_MODE_LABEL[mode]}
@@ -159,14 +158,6 @@ export function GuardsField({ value, onChange }: { value: AgentGuardSettings; on
   );
 }
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
-  return (
-    <ListSection title={title} description={description}>
-      <SettingsWell>{children}</SettingsWell>
-    </ListSection>
-  );
-}
-
 export function Picker({
   options,
   value,
@@ -216,7 +207,7 @@ export function Picker({
                 onClick={() => toggle(o.slug)}
                 className={cn(
                   'flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors',
-                  on ? 'border-accent bg-surface ring-1 ring-accent/40' : 'border-border-faint bg-surface hover:border-border',
+                  on ? CHOICE_ON : CHOICE_OFF,
                   disabled && 'cursor-not-allowed opacity-60 hover:border-border-faint',
                 )}
               >
@@ -258,13 +249,7 @@ export function PermissionsField({ value, onChange }: { value: AgentFormValues['
       <legend className="mb-1.5 text-sm font-medium">{tr('permissions.legend')}</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {(Object.keys(PERMISSIONS) as AgentFormValues['permissions'][]).map((mode) => (
-          <label
-            key={mode}
-            className={cn(
-              'flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors',
-              value === mode ? 'border-accent bg-surface ring-1 ring-accent/40' : 'border-border-faint bg-surface hover:border-border',
-            )}
-          >
+          <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-[border-color,box-shadow]', value === mode ? CHOICE_ON : CHOICE_OFF)}>
             <span className="flex items-center gap-2 text-sm font-medium">
               <input type="radio" name="permissions" value={mode} checked={value === mode} onChange={() => onChange(mode)} className="accent-[var(--color-accent)]" />
               {PERMISSIONS[mode].label}
@@ -381,58 +366,40 @@ export function AgentForm({
   return (
     <form
       id={id}
-      className="space-y-8 pb-8"
+      className="space-y-6 pb-8"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <Section title={tr('section.identity')} description={tr('section.identityHelp')}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <div className="flex flex-col items-center gap-2">
-            <AgentAvatar agent={{ name: v.name || tr('agent'), avatar: v.avatar || null, status: 'idle' }} size="xl" />
-            <Input value={v.avatar} onChange={(e) => set('avatar', e.target.value)} className="w-20 text-center" aria-label={tr('field.avatar')} maxLength={200} />
-          </div>
-          <div className="min-w-0 flex-1 space-y-3">
-            <div className="flex flex-wrap gap-1">
-              {AVATAR_SUGGESTIONS.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  aria-label={tr('avatarOption', { emoji: e })}
-                  onClick={() => set('avatar', e)}
-                  className={cn('grid size-9 place-items-center rounded-lg text-lg hover:bg-hover', v.avatar === e && 'bg-selected ring-1 ring-accent')}
-                >
-                  {e === '🐝' ? <img src={DEFAULT_MASCOT} alt="" className="size-7 object-contain" /> : e}
-                </button>
-              ))}
-            </div>
-            <Field label={tr('field.name')} error={nameError}>
-              {(p) => (
-                <Input
-                  {...p}
-                  value={v.name}
-                  onChange={(e) => {
-                    set('name', e.target.value);
-                    setNameError(null);
-                  }}
-                  placeholder={tr('field.namePlaceholder')}
-                  maxLength={80}
-                  data-autofocus
-                />
-              )}
-            </Field>
-          </div>
+      <Section section="identity" title={tr('section.identity')} description={tr('section.identityHelp')}>
+        <AvatarPicker value={v.avatar} onChange={(a) => set('avatar', a)} name={v.name || tr('agent')} seed={agent?.slug || v.name || tr('agent')} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={tr('field.name')} error={nameError}>
+            {(p) => (
+              <Input
+                {...p}
+                value={v.name}
+                onChange={(e) => {
+                  set('name', e.target.value);
+                  setNameError(null);
+                }}
+                placeholder={tr('field.namePlaceholder')}
+                maxLength={80}
+                data-autofocus
+              />
+            )}
+          </Field>
+          <Field label={tr('field.role')} help={tr('field.roleHelp')}>
+            {(p) => <Input {...p} value={v.role} onChange={(e) => set('role', e.target.value)} placeholder={tr('field.rolePlaceholder')} maxLength={200} />}
+          </Field>
         </div>
-        <Field label={tr('field.role')} help={tr('field.roleHelp')}>
-          {(p) => <Input {...p} value={v.role} onChange={(e) => set('role', e.target.value)} placeholder={tr('field.rolePlaceholder')} maxLength={200} />}
-        </Field>
         <Field label={tr('field.description')} help={tr('field.descriptionHelp')}>
           {(p) => <Textarea {...p} value={v.description} onChange={(e) => set('description', e.target.value)} maxLength={2000} />}
         </Field>
       </Section>
 
-      <Section title={tr('section.personality')} description={tr('section.personalityHelp')}>
+      <Section section="personality" title={tr('section.personality')} description={tr('section.personalityHelp')}>
         <Field label={tr('field.traits')} help={tr('field.traitsHelp')}>
           {(p) => <ChipsInput id={p.id} value={v.traits} onChange={(t) => set('traits', t)} placeholder={tr('field.traitsPlaceholder')} />}
         </Field>
@@ -455,7 +422,7 @@ export function AgentForm({
         </Field>
       </Section>
 
-      <Section title={tr('section.instructions')} description={tr('section.instructionsHelp')}>
+      <Section section="instructions" title={tr('section.instructions')} description={tr('section.instructionsHelp')}>
         <Textarea
           value={v.instructions}
           onChange={(e) => set('instructions', e.target.value)}
@@ -465,7 +432,7 @@ export function AgentForm({
         />
       </Section>
 
-      <Section title={tr('section.model')}>
+      <Section section="model" title={tr('section.model')}>
         <div className="grid gap-4 sm:grid-cols-2">
           <ProviderModelFields providers={providers} provider={v.provider} model={v.model} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
         </div>
@@ -475,16 +442,16 @@ export function AgentForm({
         <NetworkAccessField value={v.network} onChange={(n) => set('network', n)} provider={v.provider} saved={agent?.network} />
       </Section>
 
-      <Section title={tr('section.review')} description={tr('section.reviewHelp')}>
+      <Section section="review" title={tr('section.review')} description={tr('section.reviewHelp')}>
         <ReviewModelField providers={providers} value={v.reviewModels} onChange={(r) => set('reviewModels', r)} />
       </Section>
 
-      <Section title={tr('section.guards')} description={tr('section.guardsHelp')}>
+      <Section section="guards" title={tr('section.guards')} description={tr('section.guardsHelp')}>
         <InvocationPolicyField value={v.invocationPolicy} onChange={(p) => set('invocationPolicy', p)} ownerId={agent ? (agent.ownerId ?? agent.authorId) : user.id} />
         <GuardsField value={v.guards} onChange={(g) => set('guards', g)} />
       </Section>
 
-      <Section title={tr('section.skills')} description={tr('section.skillsHelp')}>
+      <Section section="skills" title={tr('section.skills')} description={tr('section.skillsHelp')}>
         {options.isLoading ? (
           <Spinner />
         ) : (
@@ -492,7 +459,7 @@ export function AgentForm({
         )}
       </Section>
 
-      <Section title={tr('section.apps')} description={tr('section.appsHelp')}>
+      <Section section="apps" title={tr('section.apps')} description={tr('section.appsHelp')}>
         {options.isLoading ? (
           <Spinner />
         ) : (
@@ -536,7 +503,7 @@ export function AgentEditorPage() {
         more={agent && !isGuideAgent(agent) ? [{ label: tr('delete'), icon: <Trash2 className="size-4" />, danger: true, onSelect: () => setConfirm(true) }] : undefined}
       />
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl px-4 pt-4 sm:px-6 sm:pt-6">
+        <FormWithIndex>
           <AgentForm
             id={AGENT_FORM_ID}
             agent={agent}
@@ -546,7 +513,7 @@ export function AgentEditorPage() {
               void navigate({ to: '/agents/$agentId', params: { agentId: a.id } });
             }}
           />
-        </div>
+        </FormWithIndex>
       </div>
       {guard.dialog}
       {agent && (

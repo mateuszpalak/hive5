@@ -51,6 +51,7 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/agents/runs/$runId', component: lazyRouteComponent(() => import('./RunPage'), 'RunPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/decided', component: lazyRouteComponent(() => import('./autonomy'), 'AutoDecisionsPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId', component: lazyRouteComponent(() => import('./AgentPage'), 'AgentPage') }),
+    createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/usage', component: lazyRouteComponent(() => import('./AgentUsagePage'), 'AgentUsagePage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/edit', component: lazyRouteComponent(() => import('./AgentForm'), 'AgentEditorPage') }),
   ],
   navItems: [

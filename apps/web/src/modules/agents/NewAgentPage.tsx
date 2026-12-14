@@ -6,6 +6,7 @@ import { InstallDialog, lazyRecord, useCatalogItem, useCatalogItems, useLeaveGua
 import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, FormHeader, PageHeader, Spinner } from '@/ui';
 import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '@hive/contracts';
 import { AGENT_FORM_ID, AgentForm, type AgentFormStatus } from './AgentForm';
+import { FormWithIndex } from './FormSections';
 import { AgentsPage } from './AgentsPage';
 import { agentKeys, useAgents } from './api';
 import { AgentAvatar } from './components';
@@ -64,17 +65,22 @@ export function NewAgentPage() {
         <PageHeader width={step === 'gallery' ? 'medium' : 'narrow'} title={tr('newAgent')} description={STEP_TEXT[step]} />
       )}
       <div className="flex-1 overflow-y-auto">
-        <div className={cn('mx-auto w-full px-4 pt-4 pb-6 sm:px-6 sm:pt-6', step === 'gallery' ? 'max-w-5xl' : 'max-w-3xl')}>
-          {back && !formStep && (
-            <Button variant="ghost" size="sm" className="-ml-2 mb-3" icon={<ArrowLeft className="size-4" />} onClick={() => go(back)}>
-              {BACK_LABEL[step]}
-            </Button>
-          )}
-          {step === 'choose' && <StartChooser onPick={(s) => go(searchFor(s))} />}
-          {step === 'gallery' && <TemplateGallery onPick={(slug) => go(searchFor('template', slug))} />}
-          {step === 'template' && search.template && <TemplateReview key={search.template} slug={search.template} onSaved={onSaved} onStatus={setStatus} />}
-          {step === 'blank' && <BlankForm onSaved={onSaved} onStatus={setStatus} />}
-        </div>
+        {formStep ? (
+          <FormWithIndex className="pb-6">
+            {step === 'template' && search.template && <TemplateReview key={search.template} slug={search.template} onSaved={onSaved} onStatus={setStatus} />}
+            {step === 'blank' && <BlankForm onSaved={onSaved} onStatus={setStatus} />}
+          </FormWithIndex>
+        ) : (
+          <div className={cn('mx-auto w-full px-4 pt-4 pb-6 sm:px-6 sm:pt-6', step === 'gallery' ? 'max-w-5xl' : 'max-w-3xl')}>
+            {back && (
+              <Button variant="ghost" size="sm" className="-ml-2 mb-3" icon={<ArrowLeft className="size-4" />} onClick={() => go(back)}>
+                {BACK_LABEL[step]}
+              </Button>
+            )}
+            {step === 'choose' && <StartChooser onPick={(s) => go(searchFor(s))} />}
+            {step === 'gallery' && <TemplateGallery onPick={(slug) => go(searchFor('template', slug))} />}
+          </div>
+        )}
       </div>
       {guard.dialog}
     </div>

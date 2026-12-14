@@ -28,7 +28,6 @@ export const AGENT_RADIUS: Readonly<Record<Size, string>> = {
   xl: 'rounded-[16px]',
 };
 const GLYPH: Record<Size, string> = { xs: 'size-3.5', sm: 'size-[18px]', md: 'size-[22px]', lg: 'size-7', tile: 'size-[46px]', xl: 'size-[46px]' };
-const EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-sm', md: 'text-base', lg: 'text-xl', tile: 'text-[2rem]', xl: 'text-[2rem]' };
 const PLUSH_EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-[15px]', md: 'text-lg', lg: 'text-2xl', tile: 'text-[1.75rem]', xl: 'text-[2rem]' };
 const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-[18px] text-[11px]', lg: 'size-6 text-[13px]', tile: 'size-6 text-sm', xl: 'size-7 text-base' };
 const DOT: Record<Size, string> = { xs: 'size-1.5', sm: 'size-2', md: 'size-2', lg: 'size-2.5', tile: 'size-3', xl: 'size-3' };
@@ -62,6 +61,18 @@ export function avatarTone(seed: string): number {
 
 export function beeHue(seed: string): string {
   return BEE_HUES[hash(seed) % BEE_HUES.length]!;
+}
+
+const BEE_AVATAR = /^bee:(\d)$/;
+
+export function beeAvatar(hueIndex: number): string {
+  return `bee:${hueIndex}`;
+}
+
+export function chosenBeeHue(src: string | null | undefined): number | null {
+  const m = src ? BEE_AVATAR.exec(src.trim()) : null;
+  const index = m ? Number(m[1]) : -1;
+  return index >= 0 && index < BEE_HUES.length ? index : null;
 }
 
 export function BeeMark({ hue, className }: { hue: string; className?: string }) {
@@ -195,22 +206,19 @@ function PlushAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps
   );
 }
 
-function customFace(src: string | null | undefined, slug: string | null | undefined): { image: string | null; emoji: string | null } {
-  const r = resolveAgentAvatar(src, slug, null);
-  if (r.image && !r.image.startsWith('/mascots/')) return { image: r.image, emoji: null };
-  if (r.emoji && !r.mascot) return { image: null, emoji: r.emoji };
-  return { image: null, emoji: null };
+function uploadedImage(src: string | null | undefined): string | null {
+  const image = isImageAvatar(src) ? src.trim() : null;
+  return image && !image.startsWith('/mascots/') ? image : null;
 }
 
 function BeeAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps) {
-  const custom = customFace(src, slug);
-  const image = custom.image && custom.image !== broken ? custom.image : null;
+  const uploaded = uploadedImage(src);
+  const image = uploaded && uploaded !== broken ? uploaded : null;
+  const chosen = chosenBeeHue(src);
   const face = image ? (
     <img src={image} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => onBroken(image)} className="size-full object-cover" />
-  ) : custom.emoji ? (
-    <span className={cn('leading-none select-none', EMOJI[size])}>{custom.emoji}</span>
   ) : (
-    <BeeMark hue={beeHue(slug || name)} className={GLYPH[size]} />
+    <BeeMark hue={chosen === null ? beeHue(slug || name) : BEE_HUES[chosen]!} className={GLYPH[size]} />
   );
   return (
     <span data-agent-tile className={cn(sizes[size], AGENT_RADIUS[size], 'relative inline-flex items-center justify-center overflow-hidden bg-honey-tint')}>
