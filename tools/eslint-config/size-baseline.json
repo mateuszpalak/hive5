@@ -179,7 +179,7 @@
     "lines": 630
   },
   "apps/web/src/modules/automations/messages.ts": {
-    "lines": 773
+    "lines": 769
   },
   "apps/web/src/modules/canvas/ChannelCanvas.tsx": {
     "functions": {
@@ -213,7 +213,7 @@
     }
   },
   "apps/web/src/modules/knowledge/messages.ts": {
-    "lines": 764
+    "lines": 756
   },
   "apps/web/src/modules/marketplace/messages.ts": {
     "lines": 635
