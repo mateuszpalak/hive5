@@ -29,6 +29,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/team/`: `modules-off.test.ts`, `service.ts`
 - `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`
 - `apps/web/src/modules/agents/`: `AgentForm.tsx`, `agent-decisions.tsx`, `continue-run.tsx`, `start-flow.tsx`
+- `apps/web/src/modules/agents/agent/`: `WorkHistory.tsx`
+- `apps/web/src/modules/agents/run/`: `RunHeaderParts.tsx`
 - `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
 - `apps/web/src/modules/chat/components/message/`: `payer.tsx`
 - `apps/web/src/modules/workflows/`: `DescribeWorkflowDialog.tsx`, `RunPage.tsx`
@@ -579,6 +581,7 @@ a decision, add or move the path here.
 - `apps/web/src/app/`: `SidebarFilters.tsx`, `pinned-agents.tsx`
 - `apps/web/src/lib/`: `plain-text.ts`
 - `apps/web/src/modules/agents/`: `AgentGroups.tsx`, `AgentPage.tsx`
+- `apps/web/src/modules/agents/agent/`: `AgentHeader.tsx`
 - `apps/web/src/modules/chat/`: `ChatRealtime.tsx`, `PinnedAgents.tsx`, `Sidebar.tsx`, `module.tsx`, `sidebar-rows.tsx`, `welcome-art.ts`
 - `apps/web/src/ui/`: `Avatar.tsx`, `mascots.ts`
 - `packages/contracts/src/`: `api-responses.ts`, `chat-sidebar.ts`, `user-settings.ts`
@@ -905,3 +908,4 @@ a decision, add or move the path here.
 - `apps/web/src/modules/` (PLQ-695, section views): `dashboard/views.ts`, `agents/tabs.tsx`, `workflows/module.tsx`, `automations/views.ts`, `knowledge/views.ts`, `files/tabs.tsx`, `marketplace/tabs.tsx`, `chat/PinnedAgents.tsx` (agent rows replace the D71 tiles), `chat/module.tsx` (Home panel blocks)
 - `apps/web/public/fonts/`: `OFL-inter.txt`, `OFL-jetbrains-mono.txt`
 - `apps/web/package.json`, `NOTICE`, `AGENTS.md`, `docs/DESIGN.md`
+- `apps/web/src/modules/agents/` (PLQ-699, agent and run pages): `AgentPage.tsx`, `RunPage.tsx`, `ActivityView.tsx`, `agent/AgentHeader.tsx`, `agent/WorkHistory.tsx`, `run/RunHeader.tsx`, `run/RunHeaderParts.tsx`, `run/FactChip.tsx`, `review/ResultDiffView.tsx`, `ProseDiff.tsx`

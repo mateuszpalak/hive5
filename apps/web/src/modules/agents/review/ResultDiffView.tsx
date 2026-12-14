@@ -26,8 +26,8 @@ export interface ResultDiffViewProps {
 }
 
 const LINE_TONE = {
-  add: 'bg-success-soft/70',
-  del: 'bg-danger-soft/70',
+  add: 'bg-diff-add',
+  del: 'bg-diff-del',
   context: '',
 } as const satisfies Record<DiffLine['kind'], string>;
 
@@ -113,7 +113,7 @@ function FileSection({
           </span>
           <Badge>{FILE_CHANGE_LABELS[file.change]}</Badge>
           <span className="shrink-0 tabular-nums">
-            <span className="text-success">+{file.additions}</span> <span className="text-danger">−{file.deletions}</span>
+            <span className="text-done">+{file.additions}</span> <span className="text-danger">−{file.deletions}</span>
           </span>
         </button>
       </h4>
@@ -264,7 +264,7 @@ function UnifiedRow({ path, line, selection, picker }: { path: string; line: Dif
         <LineNo no={line.newNo} side="new" label={t('diff.pick')} picker={picker} />
       </span>
       <span role="cell" className="whitespace-pre">
-        <span className={cn('mr-2 inline-block w-3 select-none', line.kind === 'add' && 'text-success', line.kind === 'del' && 'text-danger')} aria-hidden>
+        <span className={cn('mr-2 inline-block w-3 select-none', line.kind === 'add' && 'text-done', line.kind === 'del' && 'text-danger')} aria-hidden>
           {SIGN[line.kind]}
         </span>
         <span className="sr-only">{srSign(line.kind)}</span>

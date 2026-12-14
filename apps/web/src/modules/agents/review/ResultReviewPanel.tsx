@@ -83,7 +83,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
           items={review.versions.map((v) => ({
             id: String(v.version),
             label: `v${v.version}`,
-            ...(v.status === 'accepted' ? { badge: <Check className="size-3.5 text-success" aria-label={t('panel.accepted')} /> } : {}),
+            ...(v.status === 'accepted' ? { badge: <Check className="size-3.5 text-done" aria-label={t('panel.accepted')} /> } : {}),
           }))}
           value={String(version.version)}
           onChange={(id) => setSelected(Number(id))}
@@ -263,7 +263,7 @@ function DecisionBar({
           </>
         ) : (
           <>
-            v{version.version} · {filesLabel(version.files.length)} · <span className="text-success">+{version.additions}</span> <span className="text-danger">−{version.deletions}</span>
+            v{version.version} · {filesLabel(version.files.length)} · <span className="text-done">+{version.additions}</span> <span className="text-danger">−{version.deletions}</span>
             <span className="text-muted">{t('panel.reviewAndDecide')}</span>
           </>
         )}

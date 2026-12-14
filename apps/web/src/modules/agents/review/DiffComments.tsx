@@ -411,7 +411,7 @@ export function DiffFileList({ files, note, truncated }: { files: readonly Resul
   return (
     <nav aria-label={t('files.changed')} className="lg:sticky lg:top-0 lg:self-start">
       <p className="mb-1 text-xs text-muted">
-        {filesLabel(files.length)} · <span className="text-success">+{additions}</span> <span className="text-danger">−{deletions}</span>
+        {filesLabel(files.length)} · <span className="text-done">+{additions}</span> <span className="text-danger">−{deletions}</span>
         {note}
       </p>
       {files.length > 0 && (
@@ -423,7 +423,7 @@ export function DiffFileList({ files, note, truncated }: { files: readonly Resul
                   {f.path}
                 </span>
                 <span className="shrink-0 tabular-nums">
-                  <span className="text-success">+{f.additions}</span> <span className="text-danger">−{f.deletions}</span>
+                  <span className="text-done">+{f.additions}</span> <span className="text-danger">−{f.deletions}</span>
                 </span>
               </a>
             </li>

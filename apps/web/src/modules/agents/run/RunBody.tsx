@@ -49,7 +49,7 @@ export function RunBody(props: RunBodyProps) {
   const wideView = showReview || showChanges;
   return (
     <div ref={scroller} className="flex-1 overflow-y-auto" onScroll={onScroll}>
-      <div className={cn(column, 'space-y-3 pt-1 pb-4 sm:pb-6')}>
+      <div className={cn(column, 'space-y-3 pt-4 pb-4 sm:pb-6')}>
         {restrictions.length > 0 && (
           <p className="card-quiet flex items-start gap-2 px-3 py-2 text-xs text-muted">
             <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -65,7 +65,7 @@ export function RunBody(props: RunBodyProps) {
         {!wideView && <RunCodeReview run={{ ...run, status }} />}
         {review && !wideView && <RunReviewSummary review={review} onOpen={() => changeView('review')} />}
         <Tabs<RunView>
-          variant="pill"
+          variant="underline"
           items={[
             { id: 'activity', label: t('view.activity') },
             { id: 'raw', label: t('view.raw') },
@@ -83,7 +83,7 @@ export function RunBody(props: RunBodyProps) {
             <Markdown>{run.prompt}</Markdown>
           </div>
         </div>
-        <div className={cn('space-y-3 pl-0 sm:pl-10', wideView && 'hidden')}>
+        <div className={cn('space-y-3', wideView && 'hidden')}>
           {view !== 'raw' ? (
             <>
               <ActivityView rows={rows} loading={activityLoading} />

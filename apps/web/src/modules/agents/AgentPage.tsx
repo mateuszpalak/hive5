@@ -1,43 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { Bot, Hourglass, Laptop, ListChecks, Pencil, Pin, PinOff, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
-import { DEFAULT_AGENT_INVOCATION_POLICY, isGuideAgent, runEndOf } from '@hive/contracts';
+import { Bot, Hourglass, ListChecks, Power, PowerOff } from 'lucide-react';
+import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
 import {
   checkDecideAndReport,
   decideAndReportDraft,
   DecideAndReportFields,
   decideAndReportMessages,
-  PublishButton,
   RunnerSettingsLink,
-  runnerLabel,
   ServerSandboxWarning,
   useProjectRepos,
   useServerAgents,
   useRunnerDeviceList,
   useServerCapability,
-  pinAgentLabel,
-  usePinnedAgents,
   useSession,
   type PlanContext,
 } from '@/shell';
-import {
-  Badge,
-  Button,
-  ComposerField,
-  ComposerSendButton,
-  EmptyState,
-  shortcutTooltip,
-  HoldButton,
-  ListEmpty,
-  ListGroup,
-  ListRow,
-  ListSection,
-  Markdown,
-  Spinner,
-  StatusText,
-  agentStatus,
-  toast,
-} from '@/ui';
+import { Badge, Button, ComposerField, ComposerSendButton, EmptyState, shortcutTooltip, HoldButton, ListSection, Markdown, Spinner, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
 import { providerPlanSupport } from './plan-first';
@@ -51,87 +30,14 @@ import { BarToggle } from './composer-tools';
 import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentSetupCard, AgentSetupResume } from './AgentSetup';
-import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
-import { duration, INVOCATION_MODE_LABEL, PERMISSIONS, relativeTime, RUN_TRIGGER_LABEL, runTitle } from './format';
-import type { AgentDetails, AgentRunDetails } from './types';
-import type { PublishPayload } from '@/shell';
+import { INVOCATION_MODE_LABEL, PERMISSIONS, relativeTime } from './format';
+import type { AgentDetails } from './types';
+import { AgentHeader } from './agent/AgentHeader';
+import { WorkHistory } from './agent/WorkHistory';
 import { profileMessages } from './profile.messages';
 import { decideAndReportError, useDecideAndReportAvailable } from './start-flow';
 
 const { t: tr } = profileMessages;
-
-export function agentPublishPayload(agent: AgentDetails): PublishPayload {
-  return {
-    kind: 'agent',
-    slug: agent.slug,
-    name: agent.name,
-    description: agent.description || agent.role || '',
-    icon: agent.avatar,
-    category: 'agents',
-    content: agent.instructions || `# ${agent.name}\n`,
-    agent: {
-      role: agent.role || agent.name,
-      persona: [agent.persona, agent.traits?.length ? tr('publish.traits', { traits: agent.traits.join(', ') }) : ''].filter(Boolean).join('\n\n'),
-      model: agent.model ?? 'sonnet',
-      provider: agent.provider,
-      permissions: agent.permissions,
-      skills: agent.skills,
-      apps: agent.apps,
-      avatar: agent.avatar,
-    },
-  };
-}
-
-function RunnerBadge({ run }: { run: AgentRunDetails }) {
-  const devices = useRunnerDeviceList();
-  if (run.runner.startsWith('device:')) {
-    return (
-      <Badge title={runnerLabel(run.runner, devices.data ?? [])}>
-        <Laptop className="mr-1 inline size-3" />
-        {tr('runner.device')}
-      </Badge>
-    );
-  }
-  return (
-    <Badge tone="neutral" title={run.runtime === 'core' ? tr('runner.serverCore') : tr('runner.server')}>
-      <Server className="mr-1 inline size-3" />
-      {tr('runner.serverShort')}
-    </Badge>
-  );
-}
-
-function RunRow({ run }: { run: AgentRunDetails }) {
-  return (
-    <ListRow
-      to="/agents/runs/$runId"
-      params={{ runId: run.id }}
-      title={runTitle(run)}
-      description={
-        <>
-          <span className="tabular-nums">
-            {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
-          </span>
-          {run.provenance
-            ? ` · ${RUN_TRIGGER_LABEL[run.provenance.kind]}${run.context.channelId ? tr('row.chat') : ''}`
-            : run.context.channelId
-              ? tr('row.fromChat')
-              : run.context.workflowRunId
-                ? tr('row.fromWorkflow')
-                : run.context.automationId
-                  ? tr('row.fromAutomation')
-                  : ''}
-          {run.payer?.name ? tr('row.onLimit', { name: run.payer.name }) : ''}
-        </>
-      }
-      meta={
-        <>
-          <RunnerBadge run={run} />
-          <RunStatusBadge status={run.status} />
-        </>
-      }
-    />
-  );
-}
 
 function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal?: number }) {
   const { project, settings, user } = useSession();
@@ -306,16 +212,13 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
   );
 }
 
-function Fact({ icon, term, children, hint }: { icon: ReactNode; term: string; children: ReactNode; hint?: ReactNode }) {
+function Fact({ term, children, hint }: { term: string; children: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="flex min-h-12 items-start gap-3 px-4 py-2.5">
-      <span className="mt-0.5 shrink-0 text-muted [&>svg]:size-4" aria-hidden>
-        {icon}
-      </span>
-      <dt className="sr-only">{term}</dt>
+    <div className="flex gap-3 py-1.5">
+      <dt className="w-24 shrink-0 text-muted">{term}</dt>
       <dd className="min-w-0 flex-1">
-        <div className="text-sm font-medium text-fg">{children}</div>
-        {hint && <div className="text-xs text-pretty text-muted">{hint}</div>}
+        <div className="text-ink">{children}</div>
+        {hint && <div className="text-small text-pretty text-muted">{hint}</div>}
       </dd>
     </div>
   );
@@ -338,22 +241,22 @@ function AboutSection({ agent }: { agent: AgentDetails }) {
           )}
         </div>
       )}
-      <dl data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
-        <Fact icon={<Sparkles />} term={tr('details.model')}>
+      <dl className="text-sm">
+        <Fact term={tr('details.model')}>
           {agent.provider} · {agent.model}
         </Fact>
-        <Fact icon={<Laptop />} term={tr('details.where')} hint={tr('details.payerDeviceHelp')}>
+        <Fact term={tr('details.where')} hint={tr('details.payerDeviceHelp')}>
           {tr('details.payerDevice')}
         </Fact>
-        <Fact icon={<ShieldCheck />} term={tr('details.permissions')} hint={PERMISSIONS[agent.permissions].description}>
+        <Fact term={tr('details.permissions')} hint={PERMISSIONS[agent.permissions].description}>
           {PERMISSIONS[agent.permissions].label}
         </Fact>
-        <Fact icon={<UserCheck />} term={tr('details.whoCalls')} hint={tr('details.commands')}>
-          {tr('details.whoCallsValue', { mode: INVOCATION_MODE_LABEL[(agent.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY).mode].toLowerCase() })}
+        <Fact term={tr('details.whoCalls')} hint={tr('details.commands')}>
+          {INVOCATION_MODE_LABEL[(agent.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY).mode]}
         </Fact>
         {agent.skills.length > 0 && (
-          <Fact icon={<Sparkles />} term={tr('details.skills')}>
-            <span className="flex flex-wrap gap-1 font-normal">
+          <Fact term={tr('details.skills')}>
+            <span className="flex flex-wrap gap-1">
               {agent.skills.map((s) => (
                 <Badge key={s}>{s}</Badge>
               ))}
@@ -361,8 +264,8 @@ function AboutSection({ agent }: { agent: AgentDetails }) {
           </Fact>
         )}
         {agent.apps.length > 0 && (
-          <Fact icon={<Plug />} term={tr('details.apps')}>
-            <span className="flex flex-wrap gap-1 font-normal">
+          <Fact term={tr('details.apps')}>
+            <span className="flex flex-wrap gap-1">
               {agent.apps.map((s) => (
                 <Badge key={s}>{s}</Badge>
               ))}
@@ -390,9 +293,9 @@ function AboutSection({ agent }: { agent: AgentDetails }) {
   );
 }
 
-export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {
+export function AgentProfileBlock({ agent, canManage, inspector = false }: { agent: AgentDetails; canManage: boolean; inspector?: boolean }) {
   return (
-    <div className="space-y-8">
+    <div className={inspector ? 'divide-y divide-line *:py-5 *:first:pt-0 *:last:pb-0' : 'space-y-8'}>
       <AboutSection agent={agent} />
       <AutonomyCard place={{ agentId: agent.id }} description={tr('autonomy.description')} />
       <AgentPermissionRulesCard agentId={agent.id} />
@@ -403,20 +306,8 @@ export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; c
   );
 }
 
-function PinButton({ agentId }: { agentId: string }) {
-  const pins = usePinnedAgents();
-  const pinned = pins.isPinned(agentId);
-  const label = pinAgentLabel(pinned);
-  return (
-    <Button variant="ghost" size="icon" aria-pressed={pinned} aria-label={label} title={label} onClick={() => pins.setPinned(agentId, !pinned)}>
-      {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-    </Button>
-  );
-}
-
 export function AgentPage() {
   const { agentId } = useParams({ strict: false }) as { agentId: string };
-  const navigate = useNavigate();
   const { data, isLoading, error } = useAgent(agentId);
   const { user, hasRole, project } = useSession();
   const runs = useAgentRuns(agentId, project?.id);
@@ -455,59 +346,34 @@ export function AgentPage() {
   const canManage = (agent.ownerId ?? agent.authorId) === user.id || hasRole('admin');
 
   return (
-    <div className="flex h-full flex-col">
-      <div data-page-header className="w-full shrink-0">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
-          <AgentAvatar agent={agent} size="lg" withStatus live runId={activeRunId} />
-          <div className="min-w-[min(12rem,60%)] flex-1">
-            <h1 className="truncate text-lg font-semibold sm:text-xl">{agent.name}</h1>
-            <p className="truncate text-sm text-muted">{agent.role || tr('agent')}</p>
-            {agentStatus(agent) && (
-              <p className="flex text-sm text-fg">
-                <StatusText status={agentStatus(agent)} until />
-              </p>
-            )}
-          </div>
-          {agent.disabledAt ? <Badge tone="danger">{tr('disabled')}</Badge> : <AgentStatusBadge status={agent.status} />}
-          {canManage && !agent.disabledAt && !isGuideAgent(agent) && (
-            <Button variant="ghost" icon={<PowerOff className="size-4" />} loading={toggle.isPending} onClick={() => setDisabled(true)} title={tr('page.disableTitle')}>
-              <span className="hidden sm:inline">{tr('page.disable')}</span>
-            </Button>
-          )}
-          <PinButton agentId={agent.id} />
-          <PublishButton
-            kind="agent"
-            slug={agent.slug}
-            name={agent.name}
-            disabledReason={agent.source === 'marketplace' ? tr('page.fromMarketplace') : undefined}
-            build={() => agentPublishPayload(agent)}
+    <div className="flex h-full flex-col overflow-y-auto xl:overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="min-w-0 xl:flex-1 xl:overflow-y-auto">
+          <AgentHeader
+            agent={agent}
+            canManage={canManage}
+            waiting={pending.length > 0 || agent.status === 'blocked'}
+            activeRunId={activeRunId}
+            busy={toggle.isPending}
+            onToggle={(on) => setDisabled(!on)}
           />
-          <Button variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
-            <span className="hidden sm:inline">{tr('edit')}</span>
-          </Button>
-        </div>
-      </div>
-      <div className="flex-1 overflow-y-auto">
-        {agent.disabledAt && (
-          <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
-            <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-fill px-4 py-2.5 text-sm">
-              <PowerOff className="size-4 shrink-0 text-danger" aria-hidden />
-              <p className="min-w-0 flex-1">
-                {tr('page.disabledSince', { when: relativeTime(agent.disabledAt) })}
-                {!canManage && tr('page.ownerCanEnable')}
-              </p>
-              {canManage && (
-                <Button size="sm" variant="primary" icon={<Power className="size-3.5" />} loading={toggle.isPending} onClick={() => setDisabled(false)}>
-                  {tr('page.enable')}
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-        <div className="mx-auto grid w-full max-w-6xl gap-8 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-10">
-          <div className="min-w-0 space-y-8">
+          <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6 xl:px-8">
+            {agent.disabledAt && (
+              <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-line-strong px-3 py-2.5 text-sm">
+                <PowerOff className="size-4 shrink-0 text-muted" aria-hidden />
+                <p className="min-w-0 flex-1">
+                  {tr('page.disabledSince', { when: relativeTime(agent.disabledAt) })}
+                  {!canManage && tr('page.ownerCanEnable')}
+                </p>
+                {canManage && (
+                  <Button size="sm" variant="secondary" icon={<Power className="size-3.5" />} loading={toggle.isPending} onClick={() => setDisabled(false)}>
+                    {tr('page.enable')}
+                  </Button>
+                )}
+              </div>
+            )}
             {(pending.length > 0 || canManage) && (
-              <div className="space-y-4 empty:hidden">
+              <div className="space-y-3 empty:hidden">
                 {pending.map((a) => (
                   <ApprovalCard key={a.id} approval={a} />
                 ))}
@@ -516,25 +382,17 @@ export function AgentPage() {
               </div>
             )}
             <StartRun agent={agent} focusSignal={taskFocus} />
-            <ListSection title={tr('page.history')} description={project ? tr('page.historyInProject', { name: project.name }) : tr('page.historyAll')}>
-              {list.length > 0 ? (
-                <ListGroup aria-label={tr('page.history')}>
-                  {list.map((r) => (
-                    <RunRow key={r.id} run={r} />
-                  ))}
-                </ListGroup>
-              ) : (
-                <ListEmpty>{project ? tr('page.noHistoryInProject', { name: project.name }) : tr('page.noHistory')}</ListEmpty>
-              )}
-            </ListSection>
+            <WorkHistory runs={list} projectName={project?.name ?? null} />
           </div>
-          <aside aria-labelledby="agent-profile-heading" className="min-w-0 space-y-4">
-            <h2 id="agent-profile-heading" className="sr-only">
-              {tr('page.profile')}
-            </h2>
-            <AgentProfileBlock agent={agent} canManage={canManage} />
-          </aside>
         </div>
+        <aside aria-labelledby="agent-profile-heading" className="min-w-0 border-t border-line bg-panel p-4 sm:p-6 xl:w-80 xl:shrink-0 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:p-5">
+          <h2 id="agent-profile-heading" className="sr-only">
+            {tr('page.profile')}
+          </h2>
+          <div className="mx-auto w-full max-w-6xl xl:max-w-none">
+            <AgentProfileBlock agent={agent} canManage={canManage} inspector />
+          </div>
+        </aside>
       </div>
     </div>
   );
