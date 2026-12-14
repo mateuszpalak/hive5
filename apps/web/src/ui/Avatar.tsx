@@ -241,12 +241,12 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
     );
   }
 
-  const isEmoji = src && !isImageAvatar(src);
+  const photo = src && isImageAvatar(src) && src !== broken ? src : null;
   const shape = 'rounded-full';
   return (
     <span className={cn('relative inline-flex shrink-0', className)}>
-      {src && !isEmoji && src !== broken ? (
-        <img src={src} alt={name} referrerPolicy="no-referrer" onError={() => setBroken(src)} className={cn(sizes[size], shape, 'object-cover')} />
+      {photo ? (
+        <img src={photo} alt={name} referrerPolicy="no-referrer" onError={() => setBroken(photo)} className={cn(sizes[size], shape, 'object-cover')} />
       ) : (
         <span
           className={cn(sizes[size], shape, 'inline-flex items-center justify-center bg-raised font-semibold tracking-tight text-ink select-none')}
@@ -254,7 +254,7 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
           aria-label={name}
           title={size === 'xs' ? name : undefined}
         >
-          {isEmoji ? src : monogram(name, size)}
+          {monogram(name, size)}
         </span>
       )}
       {dot}

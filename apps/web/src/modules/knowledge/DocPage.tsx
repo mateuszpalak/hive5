@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Copy, FileText, History, Link2, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
-import { ApiError, platform, useMediaQuery } from '@/shell';
+import { ApiError, platform, useMediaQuery, useBreadcrumbTail } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, Tabs, toast } from '@/ui';
 import { useDeleteDoc, useDoc } from './api';
 import { ScopeBadge, TagList, TypeBadge, useInternalLinkHandler, useScopeLabel } from './components';
@@ -132,6 +132,7 @@ export function DocPage() {
   const [tab, setTab] = useState<Tab>('content');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const side = useMediaQuery('(min-width: 64rem)');
+  useBreadcrumbTail(detail.data?.doc.title);
 
   if (detail.isLoading) return <FullPageSpinner />;
   if (detail.error || !detail.data) {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Pencil, Play, Trash2 } from 'lucide-react';
-import { PublishButton, TopBarSlot, useMediaQuery, useSession } from '@/shell';
+import { PublishButton, TopBarSlot, useMediaQuery, useSession, useBreadcrumbTail } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, Spinner, Switch, toast } from '@/ui';
 import { useAutomation, useDeleteAutomation, useOptions, useRunNow, useSaveAutomation } from './api';
 import { RunDot } from './AutomationList';
@@ -35,6 +35,7 @@ export function slugOf(name: string): string {
 export function AutomationDetailPage() {
   const { automationId } = useParams({ strict: false }) as { automationId: string };
   const automation = useAutomation(automationId);
+  useBreadcrumbTail(automation.data?.name);
   if (automation.isLoading) {
     return (
       <div className="flex h-full items-center justify-center">

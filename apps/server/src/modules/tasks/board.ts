@@ -1,3 +1,4 @@
+import { DEFAULT_TASK_COLUMN_COLORS } from '@hive/contracts';
 import { renderServerMessage, sm, type ServerLocale, type ServerMessage } from '../../sdk.ts';
 
 export interface ColumnSpec {
@@ -8,11 +9,11 @@ export interface ColumnSpec {
 }
 
 export const DEFAULT_COLUMNS: readonly ColumnSpec[] = [
-  { key: 'backlog', name: 'Backlog', color: '#9ca3af', isDone: false },
-  { key: 'todo', name: 'To do', color: '#2563eb', isDone: false },
-  { key: 'in_progress', name: 'In progress', color: '#f59e0b', isDone: false },
-  { key: 'in_review', name: 'In review', color: '#8b5cf6', isDone: false },
-  { key: 'done', name: 'Done', color: '#16a34a', isDone: true },
+  { key: 'backlog', name: 'Backlog', color: DEFAULT_TASK_COLUMN_COLORS.backlog, isDone: false },
+  { key: 'todo', name: 'To do', color: DEFAULT_TASK_COLUMN_COLORS.todo, isDone: false },
+  { key: 'in_progress', name: 'In progress', color: DEFAULT_TASK_COLUMN_COLORS.in_progress, isDone: false },
+  { key: 'in_review', name: 'In review', color: DEFAULT_TASK_COLUMN_COLORS.in_review, isDone: false },
+  { key: 'done', name: 'Done', color: DEFAULT_TASK_COLUMN_COLORS.done, isDone: true },
 ];
 
 const DEFAULT_COLUMN_NAMES: Readonly<Record<string, ServerMessage>> = {

@@ -117,12 +117,14 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - **Section panel** 240 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
   (Home: the organization and project switcher instead), the section's **views**
   (`NavItem.useViews`, rows with a quiet count or a waiting chip; they link to the same routes the
-  page's tabs use, so nothing moves), then the module blocks registered for that section
+  page's tabs use, so nothing moves; a detail route marks the view it belongs to through
+  `NavView.match`, e.g. a workflow run marks Runs), then the module blocks registered for that section
   (`sidebarSections` with `nav`; Chat's conversation filters stay above its blocks). Home also lists
   the agents and channels (blocks from the chat module) and ends with the 5-hour and week limit
   meters. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
   (remembered per person on this device); routes without a section have no panel.
-- **Top bar** 44 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (section / view), the
+- **Top bar** 44 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (section / view; a detail
+  page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
   `center` slot (conversation tabs), "Search or jump to… ⌘K" (opens the command palette), the
   `shell.topbar.end` slot (the Inbox bell), the `actions` slot and a neutral "New" menu (new message,
   new agent, new project). The Notice Island hangs under it.

@@ -51,11 +51,13 @@ function PhoneProgress({ plan, index, text }: { plan: readonly OnboardingFlowSte
 
 export function StepPills({ plan, index, skipped }: { plan: readonly OnboardingFlowStep[]; index: number; skipped: readonly OnboardingFlowStep[] }) {
   const { t } = onboardingMessages.useT();
+  const counted: readonly OnboardingFlowStep[] = plan.filter((s) => s !== 'welcome' && s !== 'done');
   return (
     <ol aria-label={t('label')} className="flex flex-wrap items-center justify-center gap-1.5 max-sm:hidden">
       {plan.map((s, i) => {
         const done = i < index && !skipped.includes(s);
         const current = i === index;
+        const number = counted.indexOf(s) + 1;
         return (
           <li key={s} className="flex items-center gap-1.5">
             <span
@@ -66,9 +68,11 @@ export function StepPills({ plan, index, skipped }: { plan: readonly OnboardingF
                 done ? 'text-ink' : !current && 'text-muted',
               )}
             >
-              <span aria-hidden className={cn('font-mono text-xs', done ? 'text-done' : current ? 'text-ink' : 'text-subtle')}>
-                {done ? <Check className="size-3" strokeWidth={2.5} /> : i + 1}
-              </span>
+              {(done || number > 0) && (
+                <span aria-hidden className={cn('font-mono text-xs', done ? 'text-done' : current ? 'text-ink' : 'text-subtle')}>
+                  {done ? <Check className="size-3" strokeWidth={2.5} /> : number}
+                </span>
+              )}
               {t(`step.${s}`)}
               {done && <span className="sr-only">{t('stepDone')}</span>}
             </span>

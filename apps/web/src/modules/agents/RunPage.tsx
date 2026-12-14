@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { SteerBox } from './RunWhere';
-import { useSession } from '@/shell';
+import { useBreadcrumbTail, useSession } from '@/shell';
 import { cn, EmptyState, Spinner } from '@/ui';
 import { useMarkSeen, useRun } from './api';
 import { AgentAvatar, RunStatusBadge } from './components';
@@ -38,6 +38,7 @@ export function RunPage() {
     if (agentId && !active && data?.agent?.status === 'done') seen.mutate(agentId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId, active]);
+  useBreadcrumbTail(data ? runTitle(data.run) : null);
 
   if (query.isLoading)
     return (

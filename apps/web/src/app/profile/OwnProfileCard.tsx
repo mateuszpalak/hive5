@@ -1,15 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Crown, ExternalLink, ImageIcon, LocateFixed, ShieldCheck, SmilePlus, User as UserIcon, X, type LucideIcon } from 'lucide-react';
+import { Crown, ExternalLink, ImageIcon, LocateFixed, ShieldCheck, User as UserIcon, X, type LucideIcon } from 'lucide-react';
 import type { OrgRole, UpdateProfileBody, User } from '@hive/contracts';
 import { ApiError } from '@/lib/api';
-import { Avatar, Badge, Button, Field, Input, ListSection, Select, SettingsWell, cn, personStatus, statusUntil, toast } from '@/ui';
+import { Avatar, Badge, Button, Field, Input, ListSection, Select, SettingsWell, personStatus, statusUntil, toast } from '@/ui';
 import { useSession } from '../session';
 import { useUpdateProfile } from './api';
 import { ORG_ROLE_LABEL, STATUS_EXPIRY_LABEL, browserTimeZone, statusExpiry, timeZoneLabel, timeZones, toLocalInput, type StatusExpiryChoice } from './format';
 import { openProfileCard } from './store';
 import { profileMessages } from './messages';
 
-const AVATAR_EMOJIS = ['🐝', '🦊', '🐼', '🦉', '🐙', '🐢', '🦄', '🐧', '🌻', '🌵', '🍀', '🍄', '🚀', '🎧', '☕', '🎨', '🧠', '🛠️', '⚡', '🌈'];
 const STATUS_PRESETS = ['meeting', 'focus', 'remote', 'vacation', 'sick'] as const;
 
 const ROLE_ICON: Record<OrgRole, LucideIcon> = { owner: Crown, admin: ShieldCheck, member: UserIcon };
@@ -66,26 +65,6 @@ export function profilePatch(before: Draft, after: Draft, now: Date = new Date()
   return out;
 }
 
-function EmojiGrid({ label, options, value, onPick }: { label: string; options: string[]; value: string; onPick: (e: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1">
-      {options.map((e) => (
-        <button
-          key={e}
-          type="button"
-          role="radio"
-          aria-checked={value === e}
-          aria-label={e}
-          onClick={() => onPick(e)}
-          className={cn('grid size-9 place-items-center rounded-lg text-lg transition-colors hover:bg-hover', value === e && 'bg-accent-soft ring-2 ring-accent/50 ring-inset hover:bg-accent-soft')}
-        >
-          {e}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function OwnProfileCard() {
   const { t } = profileMessages.useT();
   const { user, org } = useSession();
@@ -94,7 +73,6 @@ export function OwnProfileCard() {
   const saved = useMemo(() => draftOf(user), [user]);
   const [draft, setDraft] = useState<Draft>(saved);
   const [baseline, setBaseline] = useState<Draft>(saved);
-  const [avatarPicker, setAvatarPicker] = useState(false);
   const [error, setError] = useState<{ field: string | null; message: string } | null>(null);
   if (saved !== baseline && JSON.stringify(saved) !== JSON.stringify(baseline)) {
     const untouched = JSON.stringify(draft) === JSON.stringify(baseline);
@@ -126,7 +104,6 @@ export function OwnProfileCard() {
         const next = draftOf(u);
         setBaseline(next);
         setDraft(next);
-        setAvatarPicker(false);
         toast.success(t('own.saved'));
       },
       onError: (err) => {
@@ -180,23 +157,15 @@ export function OwnProfileCard() {
             <p className="truncate text-sm text-muted">
               {user.email} <span className="text-subtle">{t('own.fromGoogle')}</span>
             </p>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" icon={<SmilePlus className="size-3.5" />} aria-expanded={avatarPicker} aria-controls="avatar-emoji-grid" onClick={() => setAvatarPicker((v) => !v)}>
-                {draft.avatarEmoji ? t('own.changeEmoji') : t('own.useEmoji')}
-              </Button>
-              {draft.avatarEmoji && (
+            {draft.avatarEmoji && (
+              <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="ghost" icon={<ImageIcon className="size-3.5" />} onClick={() => set('avatarEmoji', '')}>
                   {t('own.restorePhoto')}
                 </Button>
-              )}
-            </div>
-            <p className="text-xs text-subtle">{draft.avatarEmoji ? t('own.avatarEmoji') : t('own.avatarGoogle')}</p>
+              </div>
+            )}
+            <p className="text-xs text-subtle">{t('own.avatarGoogle')}</p>
           </div>
-          {avatarPicker && (
-            <div id="avatar-emoji-grid" className="w-full rounded-lg border border-border-faint bg-surface p-2">
-              <EmojiGrid label={t('own.avatarEmojiGrid')} options={AVATAR_EMOJIS} value={draft.avatarEmoji} onPick={(e) => set('avatarEmoji', e)} />
-            </div>
-          )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
