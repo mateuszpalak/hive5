@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import { Badge, Button, ConfirmDialog, EmptyState, HiveScene, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, Tabs, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
-import { ItemCard, ItemIcon, SectionTitle } from './components';
+import { ItemIcon, SectionTitle } from './components';
+import { ItemCard } from './ItemCard';
 import { InstallDialog } from './InstallDialog';
 import { canInstallMarketplaceItem, canManageInstallation, useMarketplaceActor } from './permissions';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
@@ -57,7 +58,16 @@ export function MarketplacePage() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <PageHeader title="Marketplace" description={tr('agentsSkillsAppsWorkflowsAutomations')} actions={<CreateMenu />} />
+      <PageHeader
+        title={pageTitle(tab)}
+        description={isKindTab(tab) ? KIND_META[tab].description : tr('agentsSkillsAppsWorkflowsAutomations')}
+        actions={
+          <>
+            {tab === 'channel-template' && <NewChannelFromTemplateButton />}
+            <CreateMenu />
+          </>
+        }
+      />
       <NavTabs<MarketplaceTab> label={tr('categories')} value={tab} items={tabs} className="md:hidden" />
       <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchTheMarketplace2'), label: tr('searchTheMarketplace'), hint: tr('searchByNameDescriptionOr') }} />
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6">
@@ -73,13 +83,24 @@ export function MarketplacePage() {
   );
 }
 
+function isKindTab(tab: MarketplaceTab): tab is CatalogKind {
+  return tab !== 'all' && tab !== 'installed' && tab !== 'mine';
+}
+
+function pageTitle(tab: MarketplaceTab): string {
+  if (isKindTab(tab)) return KIND_META[tab].plural;
+  if (tab === 'installed') return tr('installed4');
+  if (tab === 'mine') return tr('mine');
+  return 'Marketplace';
+}
+
 function CreateMenu() {
   const navigate = useNavigate();
   return (
     <Menu
       align="end"
       trigger={(props) => (
-        <Button {...props} variant="primary" icon={<Plus className="size-4" />} aria-label={tr('newSkillOrRules')}>
+        <Button {...props} variant="secondary" icon={<Plus className="size-4" />} aria-label={tr('newSkillOrRules')}>
           <span className="hidden sm:inline">{tr('newSkillOrRules')}</span>
         </Button>
       )}
@@ -121,7 +142,7 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
             <section key={k}>
               <SectionTitle
                 action={
-                  <Link to="/marketplace" search={{ tab: k }} className="text-xs text-accent-hover hover:underline dark:text-accent">
+                  <Link to="/marketplace" search={{ tab: k }} className="text-xs text-link hover:underline">
                     {tr('all', { length: group.length })}
                   </Link>
                 }
@@ -141,19 +162,11 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
   }
 
   return (
-    <>
-      {kind && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <p className="flex-1 text-sm text-muted">{KIND_META[kind].description}</p>
-          {kind === 'channel-template' && <NewChannelFromTemplateButton />}
-        </div>
-      )}
-      <Grid>
-        {shown.map((i) => (
-          <ItemCard key={`${i.kind}:${i.slug}`} item={i} showKind={!kind} />
-        ))}
-      </Grid>
-    </>
+    <Grid>
+      {shown.map((i) => (
+        <ItemCard key={`${i.kind}:${i.slug}`} item={i} showKind={!kind} />
+      ))}
+    </Grid>
   );
 }
 
@@ -185,7 +198,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
         title={tr('nothingInstalledYet')}
         description={tr('startWithAnAgentIts')}
         action={
-          <Link to="/marketplace" search={{ tab: 'agent' }} className="text-sm text-accent-hover hover:underline dark:text-accent">
+          <Link to="/marketplace" search={{ tab: 'agent' }} className="text-sm text-link hover:underline">
             {tr('browseAgents')}
           </Link>
         }

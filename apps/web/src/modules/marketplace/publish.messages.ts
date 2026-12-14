@@ -5,7 +5,7 @@ export const publishMessages = defineMessages(
   {
     button: 'Publish',
     done: 'Published “{name}” {version}',
-    doneBody: 'The item is in Marketplace → Mine; others can install and update it.',
+    doneBody: 'The item is in Marketplace → Made by me; others can install and update it.',
     failed: 'Could not publish',
     title: 'Publish to the organization marketplace',
     description: '“{name}” ({slug}): versions are immutable; you publish changes as the next version.',
@@ -22,7 +22,7 @@ export const publishMessages = defineMessages(
   {
     button: 'Opublikuj',
     done: 'Opublikowano „{name}” {version}',
-    doneBody: 'Element jest w Marketplace → Moje; inni mogą go zainstalować i aktualizować.',
+    doneBody: 'Element jest w Marketplace → Utworzone przeze mnie; inni mogą go zainstalować i aktualizować.',
     failed: 'Nie udało się opublikować',
     title: 'Opublikuj w marketplace organizacji',
     description: '„{name}” ({slug}): wersje są niemutowalne; zmiany publikujesz jako kolejną wersję.',
