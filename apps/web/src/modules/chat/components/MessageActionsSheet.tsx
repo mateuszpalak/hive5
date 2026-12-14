@@ -72,7 +72,7 @@ export function MessageActionsSheet({ open, onClose, summary, quickReactions, al
       )}
       <ul className="-mx-2">
         {items.map((it, i) => {
-          if (it.type === 'separator') return <li key={`sep-${i}`} role="separator" className="mx-3 my-1 h-px bg-border" />;
+          if (it.type === 'separator') return <li key={`sep-${i}`} role="separator" className="mx-3 my-1 h-px bg-line" />;
           if (it.type === 'label') {
             return (
               <li key={`label-${i}`} className="px-3 pt-2 pb-1 text-xs font-medium text-subtle">
@@ -90,8 +90,8 @@ export function MessageActionsSheet({ open, onClose, summary, quickReactions, al
                   setTimeout(it.onSelect, 0);
                 }}
                 className={cn(
-                  'flex min-h-control-lg w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0',
-                  it.danger ? 'text-danger' : 'text-fg [&_svg]:text-muted',
+                  'flex min-h-12 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] transition-colors hover:bg-selected focus-visible:outline-2 focus-visible:outline-honey disabled:opacity-50 [&_svg]:size-[18px] [&_svg]:shrink-0',
+                  it.danger ? 'text-danger' : 'text-ink [&_svg]:text-muted',
                 )}
               >
                 {it.icon}

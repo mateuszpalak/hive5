@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Download, GitBranch, Laptop, RefreshCw, Search, SquareTerminal } from 'lucide-react';
+import { Download, GitBranch, Laptop, RefreshCw, SquareTerminal } from 'lucide-react';
 import type { ClaudeCliSession, Device, Id } from '@hive/contracts';
 import { compareText, formatRelative, getLocale, useServerCapability, useSession } from '@/shell';
-import { Button, EmptyState, Field, FullPageSpinner, Input, PageHeader, Select, toast } from '@/ui';
+import { Button, EmptyState, Field, FullPageSpinner, PageHeader, SearchField, Select, toast } from '@/ui';
 import { useClaudeSessions, useDevices, useImportAgents, useImportClaudeSession } from './api';
 import { runnersMessages } from './messages';
 
@@ -74,14 +74,14 @@ export function ClaudeImportPage() {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         width="narrow"
         title={tr('import.title')}
         description={tr('import.description')}
         actions={
           supported && device?.online ? (
-            <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} loading={sessions.isFetching} onClick={() => void sessions.refetch()}>
+            <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={sessions.isFetching} onClick={() => void sessions.refetch()}>
               {tr('refresh')}
             </Button>
           ) : null
@@ -104,15 +104,14 @@ export function ClaudeImportPage() {
         />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-3xl space-y-4 p-4 sm:px-6">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className="mx-auto max-w-3xl space-y-5 p-4 sm:px-6">
+            <div className="grid gap-3.5 sm:grid-cols-2">
               <Field label={tr('import.device')}>
                 {(p) => (
                   <Select {...p} value={device?.id ?? ''} onChange={(e) => setPicked(e.target.value)}>
                     {own.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {d.name}
-                        {d.online ? '' : ' (offline)'}
+                        {d.online ? d.name : `${d.name} (${tr('devices.offline')})`}
                       </option>
                     ))}
                   </Select>
@@ -141,22 +140,19 @@ export function ClaudeImportPage() {
               <EmptyState size="sm" icon={<SquareTerminal />} title={tr('import.empty')} description={tr('import.emptyHint')} />
             ) : (
               <>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
-                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('import.search')} aria-label={tr('import.searchLabel')} className="pl-9" />
-                </div>
+                <SearchField value={query} onChange={setQuery} placeholder={tr('import.search')} label={tr('import.searchLabel')} />
                 {!list.length ? (
                   <p className="py-6 text-center text-sm text-muted">{tr('import.noMatch', { query: query.trim() })}</p>
                 ) : (
-                  <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+                  <ul role="list" className="-mt-1">
                     {list.map((s) => (
-                      <li key={s.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-fg">{s.title ?? tr('import.untitled')}</p>
-                          <p className="truncate font-mono text-xs text-muted" title={s.projectPath ?? undefined}>
+                      <li key={s.id} className="flex min-h-15 flex-col gap-2 border-b border-line py-2.5 sm:flex-row sm:items-center sm:gap-3.5">
+                        <div className="min-w-0 flex-1 leading-snug">
+                          <p className="truncate font-medium text-ink">{s.title ?? tr('import.untitled')}</p>
+                          <p className="truncate font-mono text-[11px] text-muted" title={s.projectPath ?? undefined}>
                             {s.projectPath ?? tr('import.unknownFolder')}
                           </p>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-subtle">
                             <span>{lastActivity(s.lastActivityAt, now)}</span>
                             <span aria-hidden>·</span>
                             <span className="tabular-nums">{tr('import.messages', { count: s.messageCount })}</span>
@@ -172,8 +168,7 @@ export function ClaudeImportPage() {
                           </p>
                         </div>
                         <Button
-                          size="sm"
-                          variant="outline"
+                          variant="secondary"
                           icon={<Download className="size-4" />}
                           disabled={!agent || importer.isPending}
                           loading={importer.isPending && importer.variables?.sessionId === s.id}

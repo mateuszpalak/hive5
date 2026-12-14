@@ -24,7 +24,7 @@ import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
 import { useContractState, type ContractState } from '@/lib/server-contract';
 import { platform, type HostMetrics } from '@/platform';
-import { cn, toast, usePresence, type LimitLevel, type Presence } from '@/ui';
+import { cn, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, toast, usePresence, type LimitLevel, type Presence } from '@/ui';
 import { useSession } from '../session';
 import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useServerHealth, useStatusDashboard } from './data';
 import {
@@ -353,7 +353,7 @@ function BarMenu({
     const i = all.indexOf(document.activeElement as HTMLElement);
     all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
   };
-  const row = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-fg outline-none hover:bg-surface-2 focus-visible:bg-surface-2';
+  const row = cn(MENU_ROW, 'text-ink hover:bg-selected focus-visible:bg-selected');
 
   return createPortal(
     <div
@@ -364,16 +364,16 @@ function BarMenu({
       style={pos}
       data-state={presence.state}
       inert={!open}
-      className="fixed z-50 min-w-60 motion-pop rounded-xl border border-border bg-surface p-1 shadow-pop"
+      className={cn('fixed z-50 min-w-60 motion-pop', MENU_SURFACE)}
     >
-      <div className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-subtle">{statusBarMessages.t('menu.showOnBar')}</div>
+      <div className={MENU_LABEL}>{statusBarMessages.t('menu.showOnBar')}</div>
       {items.map((it) => (
         <button key={it.id} type="button" role="menuitemcheckbox" aria-checked={resolved.items[it.id]} className={row} onClick={() => onChange(withItem(prefs, it.id, !resolved.items[it.id]))}>
           <span className="grid size-4 place-items-center [&>svg]:size-4">{resolved.items[it.id] && <Check aria-hidden />}</span>
           {it.label}
         </button>
       ))}
-      <div className="my-1 h-px bg-border" />
+      <div role="separator" className={MENU_SEPARATOR} />
       <button
         type="button"
         role="menuitem"

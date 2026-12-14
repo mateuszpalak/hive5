@@ -292,6 +292,27 @@ agent page with its live avatar) follow the same rules:
   a 14 px icon (`done` check, `danger` mark, `muted` info), the message, an optional underlined
   action ("Open") and a close button. Everything that is not a decision or a message for me is a
   toast; those go to the Notice Island.
+- **Dialog** (`ui/Dialog.tsx`, PLQ-714): on `bg` with a `line-strong` edge, `rounded-2xl` and
+  `shadow-dialog` over the `scrim` (no blur). A 17 px title (`text-lg`) with one muted line under it
+  and a ghost close button, the body in 16 / 20 px padding, and the footer on `panel` with a `line`
+  divider: `[Cancel]` (ghost) then the one primary, right-aligned. Widths: `sm` 360 px (a
+  confirmation, `ConfirmDialog`, which has no close button), `md` 440 px (the default), `lg` and `xl`
+  for content that needs room. On a phone every dialog is a **bottom sheet**: full width, 16 px top
+  corners, a 36 × 4 px grabber, rows of 48 px where it lists actions. No plush art in a dialog (D114).
+- **Menu** (`ui/Menu.tsx`): a floating card on `island` with a `line-strong` edge, `rounded-lg`,
+  `shadow-float`, 4 px padding; rows of 32 px (44 on touch), a 14 px `muted` icon, `selected` on
+  hover and keyboard focus, a `subtle` hint or check at the right, `line` separators and 11 px
+  `subtle` group labels; a destructive row is `danger` text and icon. Below `sm` the same items open
+  as a bottom sheet (scrim, grabber, 48 px rows, 15 px text, 18 px icons). `MENU_SURFACE`,
+  `MENU_ROW`, `MENU_SEPARATOR` and `MENU_LABEL` are exported for the few menus that are not a `Menu`
+  (the status bar's right-click menu). The account menu marks the current organization and theme
+  with a check at the right, not an icon swap.
+- **Command palette** (`app/CommandPalette.tsx`): 600 px on `bg` over the `scrim`, 12 vh from the
+  top: a 52 px search row, groups with 11 px `subtle` headings, rows with a 24 px `raised` icon tile
+  (or the avatar), a muted second line, an unread count in `on-waiting` mono and the kind
+  ("Channel", "Task") at the right, and a 34 px footer on `panel` with the keys. On a phone it fills
+  the screen with a 56 px search row, a 44 px close button and 48 / 56 px rows, without the kind and
+  the footer.
 
 ## Three control heights
 
@@ -311,7 +332,7 @@ so nothing tappable is under 44 px there (D113).
   controls are 14 to 16 px (`size-3.5` / `size-4`), stroke icons on a 24 px grid in `currentColor`.
 - The touch values come from the tokens themselves, so a component needs no `pointer-coarse:`
   override to stay tappable.
-- Menu rows are 32 px (44 on touch).
+- Menu rows are 32 px (44 on touch; 48 in a phone sheet).
 - **Pills (`rounded-full`) are section tabs and filter choices** (D69). A static label (a state, a
   type, a scope) is not a pill: it is a chip (`<Badge>`).
 
