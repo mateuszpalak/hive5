@@ -62,7 +62,7 @@ function useSavedWhere(userId: Id, channelId: Id): SavedWhere {
 }
 
 const TRIGGER =
-  'inline-flex h-control-sm max-w-40 min-w-0 shrink-0 items-center gap-1 rounded-full px-2 text-xs text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md [&_svg]:size-3.5 [&_svg]:shrink-0';
+  'inline-flex h-control-sm max-w-40 min-w-0 shrink-0 items-center gap-1 rounded-[5px] border border-line px-[7px] text-small text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md [&_svg]:size-3.5 [&_svg]:shrink-0';
 
 export function ComposerWhere({ channelId, composerKey, projectId: channelProjectId, canWrite, archived, continuedSession }: ComposerToolsSlotProps) {
   const { user, project: current } = useSession();

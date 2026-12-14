@@ -154,15 +154,15 @@ export const MessageItem = memo(function MessageItem({
         'group relative px-4 transition-colors hover:bg-hover md:px-5',
         hasActions && 'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
         sheet && 'bg-hover',
-        compact ? 'py-0.5' : 'pt-2 pb-0.5',
+        compact ? 'py-0.5' : 'pt-3 pb-0.5',
         highlighted && 'bg-accent-soft/60 hover:bg-accent-soft/60 dark:bg-accent/10',
         m.pending && 'opacity-60',
       )}
     >
       <div className="flex gap-3" data-chat-part="layout">
-        <div className="w-9 shrink-0" data-chat-part="avatar">
+        <div className="relative w-[1.625rem] shrink-0" data-chat-part="avatar">
           {compact ? (
-            <span className="block pt-1 text-right text-[10px] text-subtle opacity-0 group-hover:opacity-100" title={fullDateLabel(m.createdAt)}>
+            <span className="absolute top-1 right-0 text-[10px] whitespace-nowrap text-subtle tabular-nums opacity-0 group-hover:opacity-100" title={fullDateLabel(m.createdAt)}>
               {timeLabel(m.createdAt)}
             </span>
           ) : (
@@ -172,7 +172,7 @@ export const MessageItem = memo(function MessageItem({
               pointerOnly
               className="block rounded-[inherit] transition-[filter] hover:brightness-95"
             >
-              <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" {...(mood ? { mood } : {})} />
+              <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="sm" {...(mood ? { mood } : {})} />
             </ChatProfileLink>
           )}
         </div>

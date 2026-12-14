@@ -8,7 +8,7 @@ import { chatViewMessages } from '../view.messages';
 
 const { t } = chatViewMessages;
 
-export function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me: Id; size?: 'xs' | 'sm' | 'xl' }) {
+export function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me: Id; size?: 'xs' | 'sm' | 'lg' | 'xl' }) {
   const { data } = useDirectory();
   const icon = size === 'xs' ? 'size-4 text-current' : size === 'xl' ? 'size-7 text-muted' : 'size-5 text-muted';
   if (channel.kind === 'public') return <Hash className={icon} />;
@@ -16,7 +16,7 @@ export function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSumm
   const peer = dmPeer(channel, me);
   if (!peer) {
     const group = groupMembers(channel, me, data);
-    if (group.length) return <AvatarStack members={group} size={size === 'xl' ? 'md' : size} />;
+    if (group.length) return <AvatarStack members={group} size={size === 'xl' || size === 'lg' ? 'md' : size} />;
     return <Users className={icon} />;
   }
   if (peer.kind === 'agent') {

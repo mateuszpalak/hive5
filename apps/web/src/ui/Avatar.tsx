@@ -87,7 +87,7 @@ export interface AvatarProps {
   className?: string;
 }
 
-const LIVE_SIZES: ReadonlySet<Size> = new Set(['md', 'lg', 'tile', 'xl']);
+const LIVE_SIZES: ReadonlySet<Size> = new Set(['sm', 'md', 'lg', 'tile', 'xl']);
 
 const MOOD_LABEL: Readonly<Record<AgentMood, string>> = lazyRecord(['idle', 'thinking', 'working', 'typing', 'waiting', 'done'], (m) => uiMessages.t(`mood.${m}`));
 

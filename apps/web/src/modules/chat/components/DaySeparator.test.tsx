@@ -10,8 +10,8 @@ describe('DaySeparator (D70)', () => {
     const row = container.querySelector('[data-chat-day]');
     expect(row?.className).toContain('sticky');
     const pill = screen.getByText('saturday, November 28');
-    expect(pill.className).toMatch(/\bbg-surface\b/);
-    expect(pill.className).toMatch(/\bborder-border\b/);
+    expect(pill.className).toMatch(/\bbg-panel\b/);
+    expect(pill.className).toMatch(/\bborder-line\b/);
     expect(pill.className).toMatch(/\btext-xs\b/);
     expect(pill.className).toMatch(/\btext-muted\b/);
     expect(pill.className).not.toMatch(/\bbg-bg\b/);

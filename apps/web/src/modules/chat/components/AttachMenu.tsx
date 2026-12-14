@@ -62,7 +62,7 @@ export function AttachMenu({ disabled, onFiles, hints }: { disabled?: boolean; o
             title={tr('composer.attachTitle')}
             disabled={disabled}
             data-testid="composer-plus"
-            className="shrink-0 rounded-full text-muted aria-expanded:bg-selected aria-expanded:text-fg"
+            className="shrink-0 rounded-sm text-muted aria-expanded:bg-selected aria-expanded:text-ink max-md:rounded-full max-md:border max-md:border-line-strong"
           >
             <Plus className="size-4.5" strokeWidth={2} />
           </Button>

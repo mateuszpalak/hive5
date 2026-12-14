@@ -7,8 +7,8 @@ export type ComposerLayout = 'bar' | 'row';
 
 export function composerTextareaClass(layout: ComposerLayout): string {
   return cn(
-    'max-h-[min(15rem,38dvh)] min-w-0 resize-none bg-transparent px-1.5 py-1 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:truncate placeholder:text-subtle disabled:cursor-not-allowed pointer-coarse:py-2 pointer-coarse:text-base',
-    layout === 'bar' ? 'min-h-12 w-full px-2.5 pt-1.5' : 'min-h-control-sm flex-1 pointer-coarse:min-h-control-md',
+    'max-h-[min(15rem,38dvh)] min-w-0 resize-none bg-transparent px-1 py-1 text-base leading-6 text-ink caret-honey outline-none placeholder:truncate placeholder:text-muted disabled:cursor-not-allowed max-md:text-[15px] pointer-coarse:py-2 pointer-coarse:text-[16px]',
+    layout === 'bar' ? 'min-h-12 w-full max-md:min-h-0 max-md:py-[0.5625rem] max-md:pointer-coarse:py-[0.5625rem]' : 'min-h-control-sm flex-1 pointer-coarse:min-h-control-md',
   );
 }
 
@@ -24,26 +24,37 @@ export interface ComposerFrameProps {
   className?: string;
 }
 
+const FRAME_EDGE = 'border border-line-strong bg-panel transition-[border-color,box-shadow] duration-150 focus-within:border-[color-mix(in_srgb,var(--color-ink)_26%,transparent)]';
+
 export function ComposerFrame({ layout, field, above, start, tools, send, disabled, highlight, className }: ComposerFrameProps) {
+  const bar = layout === 'bar';
   return (
     <div
       className={cn(
-        'min-h-control-field rounded-4xl border border-border bg-surface p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong focus-within:ring-[3px] focus-within:ring-ring/15',
-        disabled ? 'opacity-60' : 'hover:border-border-strong',
-        highlight && 'border-accent bg-accent-soft/40 ring-2 ring-ring/25',
+        'min-h-control-field rounded-xl',
+        bar ? cn(FRAME_EDGE, 'px-2.5 pt-2.5 pb-2 max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:p-0') : cn(FRAME_EDGE, 'p-1.5'),
+        disabled ? 'opacity-60' : 'hover:border-[color-mix(in_srgb,var(--color-ink)_20%,transparent)]',
+        highlight && 'border-honey shadow-ring-honey',
         className,
       )}
     >
       {above}
-      {layout === 'bar' ? (
-        <div className="flex flex-col gap-1">
-          {field}
-          <div className="flex items-center gap-1" data-testid="composer-bar">
-            {start}
-            <div className="-m-0.5 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5 [scrollbar-width:none]" data-testid="composer-tools">
+      {bar ? (
+        <div
+          className={cn(
+            'grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-x-1.5 gap-y-1 [grid-template-areas:"field_field_field"_"start_tools_send"] max-md:gap-x-2 max-md:gap-y-2',
+            tools ? 'max-md:[grid-template-areas:"tools_tools_tools"_"start_field_send"]' : 'max-md:[grid-template-areas:"start_field_send"]',
+          )}
+        >
+          <div className="flex min-w-0 [grid-area:field] max-md:min-h-control-field max-md:items-center max-md:rounded-full max-md:border max-md:border-line-strong max-md:bg-bg max-md:px-3">
+            {field}
+          </div>
+          <div className="contents" data-testid="composer-bar">
+            {start && <div className="flex items-center [grid-area:start]">{start}</div>}
+            <div className={cn('-m-0.5 flex min-w-0 items-center gap-1 overflow-x-auto p-0.5 [grid-area:tools] [scrollbar-width:none]', !tools && 'max-md:hidden')} data-testid="composer-tools">
               {tools}
             </div>
-            {send}
+            <div className="flex items-center justify-end gap-1.5 [grid-area:send]">{send}</div>
           </div>
         </div>
       ) : (
@@ -88,7 +99,7 @@ export function ComposerSendButton({
       onClick={onClick}
       data-testid={testId}
       icon={icon ?? <ArrowUp className="size-4" strokeWidth={2.25} aria-hidden />}
-      className={cn('shrink-0 rounded-full', !canSend && 'bg-hover text-subtle disabled:opacity-100')}
+      className={cn('shrink-0 rounded-sm max-md:rounded-full', !canSend && 'bg-selected text-subtle disabled:opacity-100')}
     />
   );
 }
