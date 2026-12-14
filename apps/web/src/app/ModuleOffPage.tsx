@@ -43,15 +43,16 @@ export function ModuleOffPage({ moduleId }: { moduleId: string }) {
       title={t('offPage.title', { name: moduleName(moduleId) })}
       description={admin ? t('offPage.admin') : t('offPage.member')}
       action={
-        admin ? (
-          <Link to="/settings" search={{ tab: 'modules' } as never}>
-            <Button variant="primary">{t('offPage.settings')}</Button>
-          </Link>
-        ) : (
+        <>
+          {admin && (
+            <Link to="/settings" search={{ tab: 'modules' } as never}>
+              <Button variant="neutral">{t('offPage.settings')}</Button>
+            </Link>
+          )}
           <Link to="/">
             <Button>{t('offPage.home')}</Button>
           </Link>
-        )
+        </>
       }
     />
   );

@@ -210,8 +210,8 @@ agent page with its live avatar) follow the same rules:
   chosen hue is stored as `bee:<n>` (an index into `BEE_HUES`, `beeAvatar(n)`); an uploaded image is
   a 96 px PNG, JPEG or WebP data URL (the agent form's `AvatarPicker`, at most 16 000 characters,
   checked by the server).
-- **Plush bees are for brand moments only:** splash, sign-in, first run, empty states, the desktop
-  companion (`<Avatar plush>`, `PlushArt`, `HiveScene`).
+- **Plush bees only on sign-in, first run, onboarding, the desktop pet and the splash** (D114,
+  refining D113): `<Avatar plush>`, `PlushArt`, `HiveScene`. Ordinary empty states use the icon tile.
 - Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.
 
 ## State lives in a chip, never in the card
@@ -262,9 +262,36 @@ agent page with its live avatar) follow the same rules:
   row.
 - **Card** (`ui/Card.tsx`): `line-strong` edge, `rounded-lg`, 12 px padding; `flush` for a card with
   a `CardHeader` strip (`panel`, `line` divider) and rows.
-- **EmptyState** (`ui/EmptyState.tsx`): a quiet icon tile on `raised`, one sentence of what goes here,
-  one main action and at most one secondary. No exclamation marks. A plush illustration only for a
-  brand moment.
+- **EmptyState** (`ui/EmptyState.tsx`, PLQ-706): a 44 px icon tile (`panel` with a `line-strong`
+  edge, `muted` icon), a 15 px semibold title, one sentence of what goes here, one main action and
+  at most one secondary, and an optional `hint` line in `subtle`. No exclamation marks, no
+  illustrations of people. Plush art (`illustration`) only for the D114 brand moments (sign-in, first
+  run, onboarding, the desktop pet, the splash); an ordinary empty list, board, column or page uses
+  the icon. `ListEmpty` is the same pattern in a `line` box for a list that has no rows.
+- **ErrorState** (`ui/ErrorState.tsx`): the empty pattern with a `danger` icon. It says what failed
+  ("Couldn't load the board"), the server's message (or "Nothing was lost"), the status and code as
+  one `subtle` mono line, and one way forward: "Try again" (`neutral`).
+- **Loading** (`ui/Skeleton.tsx`): `SkeletonList` draws `raised` / `selected` bars in the shape of the
+  rows that are coming, **after 300 ms**; before that, nothing (no flash on a fast answer). A spinner
+  stays for a button in flight and for a whole-app gate.
+- **Banner** (`ui/Banner.tsx`): sits **above** the page, never over it, on `raised` with a `line`
+  hairline under it: a dot (`danger`) or an icon, one line of what is wrong, one action. Used for
+  the lost connection (`app/ConnectionBanner.tsx`, after a 3 s grace, with "Retry now") and the
+  server / app version mismatch (`app/ServerContractBanner.tsx`).
+- **AgentStateCard** (`ui/AgentStateCard.tsx`): **when an agent can't run.** The same card in chat,
+  on the run page, on Home and in the Notice Island: an optional context line (agent · where), a
+  neutral card with a chip and a title (why), a muted description (who pays, what happens next), an
+  optional 3 px meter (limit, chain or wait), and the actions (the way forward first). Users: no AI
+  account and an exhausted limit with "Hand off…" (`chat/components/message/payer.tsx`; D9: agents
+  never run on someone else's account by themselves, so the card says so), waiting for or without a
+  device (`DeviceWaitNotice`), paused at 95 %, interrupted by a restart (`agents/limit-pause-card.tsx`)
+  and the chain brake (`agents/chain-brake-card.tsx`). "Didn't start" is a status chip with a
+  `danger` mark; "Waiting for a device" is a neutral status chip with a dot (a device coming online
+  is not a request to a person); only a pause or brake a person decides is the waiting chip.
+- **Toast** (`ui/Toast.tsx`): a compact card on `island` with a `line-strong` edge and `shadow-float`,
+  a 14 px icon (`done` check, `danger` mark, `muted` info), the message, an optional underlined
+  action ("Open") and a close button. Everything that is not a decision or a message for me is a
+  toast; those go to the Notice Island.
 
 ## Three control heights
 
@@ -700,6 +727,9 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
 - Several notices queue: a count on the pill, ←/→ and arrows in the card. A waiting decision keeps the
   stage; plain messages queue behind it. Messages leave 8 s after being shown (never while hovered,
   focused or in a hidden window); decisions stay until resolved or put off with "Later".
+- The open card (PLQ-706): the header names the kind and the time ("Permission · 2 min") with the
+  queue arrows and "1/3"; the body is the title, the module's actions, then a footer with "Later" /
+  "Hide" on the left and "Open" on the right.
 - Esc collapses and returns focus; each arrival is announced once (polite). Motion: the pill drops
   out of the title bar, the card unrolls downward and rolls back up on collapse, the pill rises away
   when the last notice leaves; reduced motion: a plain fade.

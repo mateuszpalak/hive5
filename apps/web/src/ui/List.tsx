@@ -1,6 +1,7 @@
 import { createContext, useContext, type FormHTMLAttributes, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { cn } from './cn';
+import { EmptyStateIcon } from './EmptyState';
 
 export function ListGroup({
   label,
@@ -240,8 +241,8 @@ export function SettingsWell({
 
 export function ListEmpty({ children, action, icon, className }: { children: ReactNode; action?: ReactNode; icon?: ReactNode; className?: string }) {
   return (
-    <div data-list-empty className={cn('flex flex-col items-center justify-center gap-3 rounded-xl bg-fill px-6 py-12 text-center', className)}>
-      {icon && <div className="text-subtle [&>svg]:size-5">{icon}</div>}
+    <div data-list-empty className={cn('flex flex-col items-center justify-center gap-3 rounded-xl border border-line px-6 py-10 text-center', className)}>
+      {icon && <EmptyStateIcon small>{icon}</EmptyStateIcon>}
       <p className="max-w-sm text-sm text-pretty text-muted">{children}</p>
       {action}
     </div>

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Info, TriangleAlert, X, XCircle } from 'lucide-react';
+import { Check, CircleAlert, Info, TriangleAlert, X } from 'lucide-react';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 import { usePresence } from './motion';
@@ -50,8 +50,8 @@ export const toast = Object.assign((title: ReactNode, opts?: Parameters<typeof p
   dismiss,
 });
 
-const icons = { info: Info, success: CheckCircle2, error: XCircle, warning: TriangleAlert };
-const iconColor = { info: 'text-info', success: 'text-success', error: 'text-danger', warning: 'text-warning' };
+const icons = { info: Info, success: Check, error: CircleAlert, warning: TriangleAlert };
+const iconColor = { info: 'text-muted', success: 'text-done', error: 'text-danger', warning: 'text-muted' };
 
 export function Toaster() {
   const list = useSyncExternalStore(
@@ -95,26 +95,35 @@ function ToastCard({ item: t }: { item: ToastItem }) {
     <div ref={presence.ref} data-state={presence.state} inert={t.leaving} className="motion-collapse w-full max-w-sm">
       <div className={cn(t.leaving && 'overflow-hidden')}>
         <div className="pt-2">
-          <div data-state={presence.state} className="pointer-events-auto flex motion-pop items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-pop">
-            <Icon aria-hidden className={cn('mt-0.5 size-5 shrink-0', iconColor[t.tone])} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t.title}</p>
-              {t.description && <p className="mt-0.5 text-sm break-words text-muted">{t.description}</p>}
-              {t.action && (
-                <button
-                  type="button"
-                  className="mt-1.5 text-sm font-medium text-link"
-                  onClick={() => {
-                    t.action!.onClick();
-                    dismiss(t.id);
-                  }}
-                >
-                  {t.action.label}
-                </button>
-              )}
+          <div
+            data-state={presence.state}
+            data-toast={t.tone}
+            className="pointer-events-auto flex motion-pop items-start gap-2.5 rounded-lg border border-line-strong bg-island py-2 pr-1.5 pl-3 text-sm text-ink shadow-float"
+          >
+            <Icon aria-hidden strokeWidth={2.4} className={cn('mt-[3px] size-3.5 shrink-0', iconColor[t.tone])} />
+            <div className="min-w-0 flex-1 py-px">
+              <p className="font-medium [overflow-wrap:anywhere]">{t.title}</p>
+              {t.description && <p className="mt-0.5 text-small break-words text-muted">{t.description}</p>}
             </div>
-            <button type="button" aria-label={uiMessages.t('close')} onClick={() => dismiss(t.id)} className="text-subtle hover:text-fg">
-              <X className="size-4" />
+            {t.action && (
+              <button
+                type="button"
+                className="shrink-0 self-center rounded-xs px-1 text-small text-muted underline underline-offset-[3px] hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => {
+                  t.action!.onClick();
+                  dismiss(t.id);
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label={uiMessages.t('close')}
+              onClick={() => dismiss(t.id)}
+              className="grid size-6 shrink-0 place-items-center rounded-sm text-subtle hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <X className="size-3.5" />
             </button>
           </div>
         </div>

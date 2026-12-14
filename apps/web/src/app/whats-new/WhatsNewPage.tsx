@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import { Badge, Disclosure, EmptyState, PageHeader, PlushArt } from '@/ui';
 import { whatsNewMessages } from './messages';
 import { RELEASES, type Release } from './releases';
@@ -44,7 +45,7 @@ export function WhatsNewPage({ releases = RELEASES, version = APP_VERSION }: { r
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl p-4 sm:p-6">
           {shown.length === 0 ? (
-            <EmptyState illustration={WHATS_NEW_MASCOT} title={t('version', { version })} description={t('empty')} />
+            <EmptyState icon={<Sparkles />} title={t('version', { version })} description={t('empty')} />
           ) : (
             <div className="divide-y divide-border-faint [&>*]:py-8 [&>*:first-child]:pt-2">
               {shown.map((r, i) => (

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Bot, Plus } from 'lucide-react';
-import { Badge, Button, EmptyState, ILLUSTRATIONS, ListEmpty, PageHeader, Spinner } from '@/ui';
+import { Badge, Button, EmptyState, ErrorState, ListEmpty, PageHeader, SkeletonList } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentGroups } from './AgentGroups';
@@ -11,7 +11,7 @@ import { agentsMessages } from './messages';
 const { t } = agentsMessages;
 
 export function AgentsPage() {
-  const { data: agents, isLoading, error } = useAgents();
+  const { data: agents, isLoading, error, refetch, isRefetching } = useAgents();
   const { data: approvals } = useApprovals();
   const [query, setQuery] = useState('');
   const pending = useMemo(() => {
@@ -59,18 +59,15 @@ export function AgentsPage() {
           <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
             {waiting}
             {isLoading ? (
-              <div className="grid place-items-center py-16">
-                <Spinner className="size-6" />
-              </div>
+              <SkeletonList className="py-2" />
             ) : error ? (
-              <ListEmpty icon={<Bot />}>{(error as Error).message}</ListEmpty>
+              <ErrorState title={t('list.loadFailed')} error={error} retrying={isRefetching} onRetry={() => void refetch()} />
             ) : (
               <EmptyState
                 icon={<Bot />}
-                illustration={ILLUSTRATIONS.bee}
-                size="lg"
                 title={t('list.empty')}
                 description={t('list.emptyHint')}
+                hint={t('list.emptyGuide')}
                 action={
                   <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openNewAgent()}>
                     {t('newAgent')}

@@ -30,27 +30,58 @@ export function HiveScene({ size = 'md', className }: { size?: Size; className?:
   );
 }
 
+export type EmptyStateTone = 'default' | 'danger';
+
 export interface EmptyStateProps {
   icon?: ReactNode;
   illustration?: string | ReactNode;
   illustrationAlt?: string;
   size?: Size;
+  tone?: EmptyStateTone;
   title: ReactNode;
   description?: ReactNode;
+  detail?: ReactNode;
   action?: ReactNode;
+  hint?: ReactNode;
   className?: string;
 }
 
-export function EmptyState({ icon, illustration, illustrationAlt, size = 'md', title, description, action, className }: EmptyStateProps) {
-  const art = typeof illustration === 'string' ? <PlushArt src={illustration} alt={illustrationAlt ?? ''} size={size} /> : illustration;
+export function EmptyStateIcon({ tone = 'default', small, children }: { tone?: EmptyStateTone; small?: boolean; children: ReactNode }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-3 px-6 py-12 text-center', illustration != null && size !== 'sm' && 'gap-4', size === 'sm' && 'gap-2 py-6', className)}>
-      {art ? <div className="mb-1">{art}</div> : icon && <div className="grid size-10 place-items-center rounded-lg bg-raised text-muted [&>svg]:size-5">{icon}</div>}
-      <div className="space-y-1">
-        <h3 className={cn('font-semibold text-balance', size === 'sm' ? 'text-sm' : 'text-base')}>{title}</h3>
-        {description && <p className={cn('mx-auto max-w-sm text-pretty text-muted', size === 'sm' ? 'text-xs' : 'text-sm')}>{description}</p>}
+    <span
+      aria-hidden
+      className={cn(
+        'grid shrink-0 place-items-center border border-line-strong bg-panel',
+        small ? 'size-9 rounded-lg [&>svg]:size-4' : 'size-11 rounded-xl [&>svg]:size-5',
+        tone === 'danger' ? 'text-danger' : 'text-muted',
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function EmptyState({ icon, illustration, illustrationAlt, size = 'md', tone = 'default', title, description, detail, action, hint, className }: EmptyStateProps) {
+  const art = typeof illustration === 'string' ? <PlushArt src={illustration} alt={illustrationAlt ?? ''} size={size} /> : illustration;
+  const small = size === 'sm';
+  return (
+    <div data-empty-state={tone} className={cn('flex flex-col items-center justify-center gap-3 px-6 py-12 text-center', art != null && !small && 'gap-4', small && 'py-6', className)}>
+      {art ? (
+        <div className="mb-1">{art}</div>
+      ) : (
+        icon && (
+          <EmptyStateIcon tone={tone} small={small}>
+            {icon}
+          </EmptyStateIcon>
+        )
+      )}
+      <div>
+        <h3 className={cn('font-semibold text-balance text-ink', small ? 'text-sm' : 'text-[15px] leading-[22px]')}>{title}</h3>
+        {description && <p className={cn('mx-auto mt-1 max-w-sm text-pretty text-muted', small ? 'text-small' : 'text-sm')}>{description}</p>}
+        {detail && <p className="mt-1.5 font-mono text-xs break-all text-subtle">{detail}</p>}
       </div>
-      {action}
+      {action && <div className="flex flex-wrap items-center justify-center gap-2">{action}</div>}
+      {hint && <p className="text-small text-subtle">{hint}</p>}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { cn, CountBadge } from '@/ui';
 import type { IslandNotice, NoticeSlotProps } from '../../module-api';
 import { dismissNotice, stepNotice } from './store';
 import { noticeMessages } from './messages';
-import { NOTICE_ICON, NOTICE_KIND_LABEL } from './notice-kinds';
+import { NOTICE_ICON, NOTICE_KIND_LABEL, timeLabel } from './notice-kinds';
 import type { NoticeIslandModel } from './use-notice-island';
 
 interface HeaderProps {
@@ -45,6 +45,10 @@ export function NoticeIslandHeader({ model, notice, slotProps }: HeaderProps) {
             <>
               <span className="font-medium text-ink">{NOTICE_KIND_LABEL[notice.kind]}</span>
               <span className="sr-only">: {notice.title}</span>
+              <time dateTime={notice.createdAt} className="text-muted tabular-nums">
+                {' · '}
+                {timeLabel(notice.createdAt)}
+              </time>
             </>
           ) : (
             <>

@@ -32,7 +32,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/agent/`: `WorkHistory.tsx`
 - `apps/web/src/modules/agents/run/`: `RunHeaderParts.tsx`
 - `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
-- `apps/web/src/modules/chat/components/message/`: `payer.tsx`
+- `apps/web/src/modules/chat/components/message/`: `payer.tsx` (PLQ-706: the "agent can't run" card says agents never run on someone else's account by themselves)
 - `apps/web/src/modules/workflows/`: `DescribeWorkflowDialog.tsx`, `RunPage.tsx`
 - `crates/hive5-core/src/workspace/`: `orca_handoff.rs`
 - `packages/contracts/src/`: `agent-decisions.ts`, `api-responses.ts`, `code-review.ts`, `run-continue.ts`, `run-runner.ts`, `run-where.ts`, `runner-protocol.ts`, `tool-refusals.ts`, `workflow-draft.ts`, `workflows.ts`
@@ -908,4 +908,14 @@ a decision, add or move the path here.
 - `apps/web/src/modules/` (PLQ-695, section views): `dashboard/views.ts`, `agents/tabs.tsx`, `workflows/module.tsx`, `automations/views.ts`, `knowledge/views.ts`, `files/tabs.tsx`, `marketplace/tabs.tsx`, `chat/PinnedAgents.tsx` (agent rows replace the D71 tiles), `chat/module.tsx` (Home panel blocks)
 - `apps/web/public/fonts/`: `OFL-inter.txt`, `OFL-jetbrains-mono.txt`
 - `apps/web/package.json`, `NOTICE`, `AGENTS.md`, `docs/DESIGN.md`
+- `apps/web/src/ui/` (PLQ-706, states): `EmptyState.tsx`, `ErrorState.tsx`, `Skeleton.tsx`, `Banner.tsx`, `AgentStateCard.tsx`, `Toast.tsx`, `List.tsx`, `states.test.tsx`
+- `apps/web/src/app/` (PLQ-706, states): `ConnectionBanner.tsx`, `ServerContractBanner.tsx`, `ModuleOffPage.tsx`, `DeviceWait.tsx`, `notice-island/NoticeIslandBody.tsx`, `connection-banner.test.tsx`
+- `apps/web/src/modules/agents/` (PLQ-706, agent can't run): `limit-pause-card.tsx`, `chain-brake-card.tsx`, `AgentsPage.tsx`
 - `apps/web/src/modules/agents/` (PLQ-699, agent and run pages): `AgentPage.tsx`, `RunPage.tsx`, `ActivityView.tsx`, `agent/AgentHeader.tsx`, `agent/WorkHistory.tsx`, `run/RunHeader.tsx`, `run/RunHeaderParts.tsx`, `run/FactChip.tsx`, `review/ResultDiffView.tsx`, `ProseDiff.tsx`
+
+## D114: Empty states use the v2 icon pattern; plush bees only on sign-in, first run, onboarding, the desktop pet and the splash
+
+- `apps/web/src/ui/`: `EmptyState.tsx` (`illustration` only for the brand moments), `List.tsx` (`ListEmpty`), `states.test.tsx`
+- `apps/web/src/modules/` (PLQ-706, plush removed from empty states): `agents/AgentsPage.tsx`, `tasks/TasksPage.tsx`, `tasks/Board.tsx`, `workflows/WorkflowsPage.tsx`, `knowledge/DocsPage.tsx`, `marketplace/MarketplacePage.tsx`
+- `apps/web/src/app/whats-new/`: `WhatsNewPage.tsx`
+- `docs/DESIGN.md`
