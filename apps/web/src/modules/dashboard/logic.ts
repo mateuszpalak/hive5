@@ -44,36 +44,6 @@ export function moveWidget<T>(list: T[], index: number, delta: -1 | 1): T[] {
 }
 
 export type ResolvedWidget = { id: WidgetId; label: string; visible: boolean };
-export type WidgetSpan = 'full' | 'half';
-
-export const WIDGET_SPAN: Record<WidgetId, WidgetSpan> = {
-  ask: 'full',
-  decisions: 'full',
-  recap: 'half',
-  counters: 'full',
-  agents: 'half',
-  limits: 'half',
-  activity: 'half',
-  reminders: 'half',
-  usage: 'half',
-};
-
-export function widgetSpans(ids: readonly WidgetId[]): WidgetSpan[] {
-  const out: WidgetSpan[] = [];
-  for (let i = 0; i < ids.length; i++) {
-    if (WIDGET_SPAN[ids[i]!] === 'full') {
-      out.push('full');
-      continue;
-    }
-    const next = ids[i + 1];
-    if (next !== undefined && WIDGET_SPAN[next] === 'half') {
-      out.push('half', 'half');
-      i++;
-    } else out.push('full');
-  }
-  return out;
-}
-
 export function moveVisibleWidget<T extends { id: string; visible: boolean }>(list: T[], id: string, delta: -1 | 1): T[] {
   const from = list.findIndex((w) => w.id === id);
   if (from < 0) return list;

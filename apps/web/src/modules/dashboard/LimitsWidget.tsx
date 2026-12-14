@@ -2,7 +2,8 @@ import { useRouter } from '@tanstack/react-router';
 import { Gauge } from 'lucide-react';
 import type { DashboardData, ProviderLimits } from '@hive/contracts';
 import { ModuleSlot } from '@/shell';
-import { Button, cn, LimitMeter, ListEmpty, ListSection } from '@/ui';
+import { Button, cn, LimitMeter, ListEmpty } from '@/ui';
+import { HomeSection } from './HomeSection';
 import { relativeTime } from './inbox-logic';
 import { dashboardMessages } from './messages';
 
@@ -15,9 +16,10 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
   const source = origin?.kind === 'device' && origin.deviceName ? t('limits.fromDevice', { device: origin.deviceName, when }) : origin?.kind === 'server' ? t('limits.fromServer', { when }) : null;
   const notes = limits?.stale || source || (team && team.visible > 0);
   return (
-    <ListSection title={t('widget.limits')} actions={<ModuleSlot name="dashboard.limits" props={{}} />}>
+    <HomeSection title={t('widget.limits')} actions={<ModuleSlot name="dashboard.limits" props={{}} />}>
       {windows.length === 0 ? (
         <ListEmpty
+          className="mt-3 border border-line bg-transparent py-8"
           icon={<Gauge />}
           action={
             <Button size="sm" variant="outline" onClick={() => router.history.push('/settings?tab=ai-accounts')}>
@@ -30,7 +32,7 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
         </ListEmpty>
       ) : null}
       {windows.length > 0 || notes ? (
-        <div className="rounded-xl bg-fill">
+        <div className="mt-3 rounded-lg border border-line">
           {windows.length > 0 && (
             <div className="space-y-4 p-4">
               {windows.map((w) => (
@@ -52,6 +54,6 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
           )}
         </div>
       ) : null}
-    </ListSection>
+    </HomeSection>
   );
 }

@@ -16,7 +16,6 @@ import {
   reorderWidget,
   resolveWidgets,
   splitDecisions,
-  widgetSpans,
 } from './logic';
 
 describe('dashboard widgets', () => {
@@ -28,20 +27,14 @@ describe('dashboard widgets', () => {
         { id: 'nope' as never, visible: true },
       ],
     });
-    expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'reminders', 'usage', 'decisions', 'counters', 'recap', 'agents', 'limits']);
+    expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'reminders', 'decisions', 'recap', 'agents', 'usage', 'counters', 'limits']);
     expect(w.find((x) => x.id === 'activity')!.visible).toBe(false);
     const before = ['decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage'].map((id) => ({ id: id as never, visible: true }));
-    expect(resolveWidgets({ widgets: before }).map((x) => x.id)).toEqual(['ask', 'decisions', 'counters', 'recap', 'agents', 'limits', 'activity', 'reminders', 'usage']);
-    expect(resolveWidgets(undefined).map((x) => x.id)).toEqual(['ask', 'decisions', 'counters', 'recap', 'agents', 'limits', 'activity', 'reminders', 'usage']);
+    expect(resolveWidgets({ widgets: before }).map((x) => x.id)).toEqual(['ask', 'decisions', 'recap', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage']);
+    expect(resolveWidgets(undefined).map((x) => x.id)).toEqual(['ask', 'decisions', 'recap', 'agents', 'usage', 'counters', 'limits', 'activity', 'reminders']);
     expect(resolveWidgets(undefined).every((x) => x.visible)).toBe(true);
     expect(moveWidget(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c']);
     expect(moveWidget(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
-  });
-
-  it('packs half-width widgets in pairs and stretches a lone one', () => {
-    expect(widgetSpans(['decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage'])).toEqual(['full', 'full', 'half', 'half', 'half', 'half', 'full']);
-    expect(widgetSpans(['agents', 'decisions', 'limits', 'activity'])).toEqual(['full', 'full', 'half', 'half']);
-    expect(widgetSpans([])).toEqual([]);
   });
 
   it('reorders by drag and by visible step, skipping hidden widgets', () => {
