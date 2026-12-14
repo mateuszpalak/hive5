@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { LayoutGrid, PackageCheck, Users } from 'lucide-react';
-import { useInstallations } from './api';
+import { useInstallations, useItems, useOrgItems } from './api';
 import { KIND_META, KIND_ORDER } from './lib';
 import type { CatalogKind } from './types';
 import type { NavView } from '@/shell';
 import { marketplaceMessages } from './messages';
+import { browseMessages } from './browse.messages';
 
 const { t: tr } = marketplaceMessages;
 
@@ -32,5 +33,22 @@ export function useMarketplaceTabs(): MarketplaceTabDef[] {
 }
 
 export function useMarketplaceViews(): NavView[] {
-  return useMarketplaceTabs().map(({ id, label, count }) => ({ id, label, to: '/marketplace', ...(id === 'all' ? {} : { search: { tab: id } }), ...(count ? { count } : {}) }));
+  const items = useItems();
+  const mine = useOrgItems();
+  const all = items.data ?? [];
+  const counts: Partial<Record<MarketplaceTab, number>> = { all: all.length, mine: mine.data?.length ?? 0 };
+  for (const k of KIND_ORDER) counts[k] = all.filter((i) => i.kind === k).length;
+  const { t } = browseMessages;
+  return useMarketplaceTabs().map(({ id, label, count }) => {
+    const yours = id === 'installed' || id === 'mine';
+    const shown = id === 'installed' ? count : counts[id];
+    return {
+      id,
+      label,
+      to: '/marketplace',
+      group: yours ? t('yours') : t('browse'),
+      ...(id === 'all' ? {} : { search: { tab: id } }),
+      ...(shown ? { count: shown } : {}),
+    };
+  });
 }

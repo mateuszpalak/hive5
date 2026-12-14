@@ -82,6 +82,12 @@ describe('brand logos', () => {
     const { container } = render(<ItemIcon kind="guideline" icon="🐍" slug="python" />);
     expect(container.textContent).not.toContain('🐍');
     expect(container.querySelector('svg[aria-label="Python"]')).not.toBeNull();
-    expect(render(<ItemIcon kind="skill" icon="🛡️" slug="security-review" />).container.textContent).toContain('🛡️');
+  });
+
+  it('draws the kind stroke icon instead of a catalog emoji (D113)', () => {
+    const skill = render(<ItemIcon kind="skill" icon="🛡️" slug="security-review" />).container;
+    expect(skill.textContent).not.toContain('🛡️');
+    expect(skill.querySelector('svg')).not.toBeNull();
+    expect(render(<ItemIcon kind="agent" icon="🤖" slug="code-reviewer" />).container.textContent).not.toContain('🤖');
   });
 });

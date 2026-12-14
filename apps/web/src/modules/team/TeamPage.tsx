@@ -1,104 +1,78 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useRouter } from '@tanstack/react-router';
-import { Check, Forward, Laptop, Settings, Users, X } from 'lucide-react';
-import type { Handoff, TeamMemberLimits } from '@hive/contracts';
-import { formatDateParts, formatNumber, RunnerField, useSession } from '@/shell';
+import { useState, type ReactNode } from 'react';
+import { Users } from 'lucide-react';
+import type { Handoff, TeamMemberLimits, TeamSettings } from '@hive/contracts';
+import { Badge, Button, Card, ListEmpty, ListGroup, PageHeader, Spinner, Switch, toast } from '@/ui';
 import { HandoffDialog, useTeamLimits } from './HandoffDialog';
-import { Avatar, Badge, Button, Dialog, Field, Input, LimitMeter, ListEmpty, ListGroup, ListRow, PageHeader, Spinner, StatusDot, Textarea, toast } from '@/ui';
-import { HANDOFF_STATUS, useCancelHandoff, useDecideHandoff, useHandoff, useHandoffs, useTeamSettings } from './api';
-import { memberLimitState, memberWindows } from './limits';
+import { useDecideHandoff, useHandoffs, useSaveTeamSettings, useTeamSettings } from './api';
+import { HandoffDetailDialog, HandoffRow, when } from './HandoffDetail';
+import { MemberTable } from './MemberTable';
 import { teamMessages } from './messages';
 
-const when = (iso: string | null | undefined) => (iso ? formatDateParts(iso, { dateStyle: 'short', timeStyle: 'short' }) : '–');
-
 export function TeamPage() {
-  const { t, rich } = teamMessages.useT();
+  const { t } = teamMessages.useT();
   const limits = useTeamLimits();
   const incoming = useHandoffs('incoming');
   const outgoing = useHandoffs('outgoing');
-  const settings = useTeamSettings();
   const [askingFor, setAskingFor] = useState<TeamMemberLimits | null>(null);
   const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('handoff'));
   const members = limits.data?.members ?? [];
   const pendingIn = (incoming.data ?? []).filter((h) => h.status === 'pending');
+  const doneForOthers = (incoming.data ?? []).filter((h) => h.status !== 'pending');
+  const mine = outgoing.data ?? [];
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader
-        width="full"
-        title={t('teamLimits')}
-        description={t('page.description')}
-        actions={
-          <a href="/settings?tab=team">
-            <Button variant="ghost" icon={<Settings className="size-4" />}>
-              {t('page.mySharing')}
-            </Button>
-          </a>
-        }
-      />
-      <div className="min-h-0 flex-1 space-y-8 overflow-y-auto p-4 sm:p-6">
-        {settings.data && settings.data.visibility === 'nobody' && (
-          <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted">
-            {rich('page.notSharing', {
-              link: (
-                <a className="text-accent underline" href="/settings?tab=team">
-                  {t('page.settingsLink')}
-                </a>
-              ),
-            })}
-          </p>
-        )}
+      <PageHeader width="full" title={t('page.title')} description={t('page.description')} />
+      <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-4 pb-8 sm:px-6">
+        <SharingBar />
 
         {pendingIn.length > 0 && (
-          <Section title={t('page.incoming', { count: pendingIn.length })} description={t('page.incomingDescription')}>
-            <ListGroup>
-              {pendingIn.map((h) => (
-                <HandoffRow key={h.id} h={h} incoming onOpen={() => setOpenId(h.id)} />
-              ))}
-            </ListGroup>
-          </Section>
+          <div className="space-y-2">
+            {pendingIn.map((h) => (
+              <RequestCard key={h.id} h={h} onOpen={() => setOpenId(h.id)} />
+            ))}
+          </div>
         )}
 
-        <Section title={t('page.team')} description={t('page.teamDescription')}>
+        <section aria-label={t('page.title')}>
           {limits.isLoading ? (
-            <div className="flex justify-center rounded-xl bg-fill p-6">
+            <div className="flex justify-center p-6">
               <Spinner />
             </div>
-          ) : members.length <= 1 ? (
-            <ListEmpty icon={<Users />}>{t('page.noneSharingHint')}</ListEmpty>
-          ) : null}
-          {members.length > 0 && (
-            <ListGroup>
-              {members.map((m) => (
-                <MemberRow key={m.userId} m={m} suggested={limits.data?.suggestedUserId === m.userId} onAsk={() => setAskingFor(m)} />
-              ))}
-            </ListGroup>
-          )}
-        </Section>
-
-        <Section title={t('page.mine')} description={t('page.mineDescription')}>
-          {(outgoing.data ?? []).length === 0 ? (
-            <ListEmpty>{t('page.mineEmpty')}</ListEmpty>
           ) : (
-            <ListGroup>
-              {(outgoing.data ?? []).map((h) => (
-                <HandoffRow key={h.id} h={h} onOpen={() => setOpenId(h.id)} />
-              ))}
-            </ListGroup>
+            <>
+              {members.length > 0 && <MemberTable members={members} suggestedUserId={limits.data?.suggestedUserId ?? null} onAsk={setAskingFor} />}
+              {members.length <= 1 && (
+                <ListEmpty icon={<Users />} className="mt-3">
+                  {t('page.noneSharingHint')}
+                </ListEmpty>
+              )}
+            </>
           )}
-        </Section>
+        </section>
 
-        {(incoming.data ?? []).some((h) => h.status !== 'pending') && (
-          <Section title={t('page.doneForOthers')} description={t('page.doneForOthersDescription')}>
-            <ListGroup>
-              {(incoming.data ?? [])
-                .filter((h) => h.status !== 'pending')
-                .map((h) => (
+        <div className="grid gap-7 lg:grid-cols-2 lg:gap-6">
+          <Section title={t('page.mine')} description={t('page.mineDescription')}>
+            {mine.length === 0 ? (
+              <ListEmpty>{t('page.mineEmpty')}</ListEmpty>
+            ) : (
+              <ListGroup>
+                {mine.map((h) => (
+                  <HandoffRow key={h.id} h={h} onOpen={() => setOpenId(h.id)} />
+                ))}
+              </ListGroup>
+            )}
+          </Section>
+          {doneForOthers.length > 0 && (
+            <Section title={t('page.doneForOthers')} description={t('page.doneForOthersDescription')}>
+              <ListGroup>
+                {doneForOthers.map((h) => (
                   <HandoffRow key={h.id} h={h} incoming onOpen={() => setOpenId(h.id)} />
                 ))}
-            </ListGroup>
-          </Section>
-        )}
+              </ListGroup>
+            </Section>
+          )}
+        </div>
       </div>
       {askingFor && <HandoffDialog target={{ kind: 'manual', title: t('page.handoffFor', { name: askingFor.name }) }} needsPrompt executorId={askingFor.userId} onClose={() => setAskingFor(null)} />}
       {openId && <HandoffDetailDialog id={openId} onClose={() => setOpenId(null)} />}
@@ -108,221 +82,71 @@ export function TeamPage() {
 
 function Section({ title, description, children }: { title: ReactNode; description: ReactNode; children: ReactNode }) {
   return (
-    <section className="space-y-3">
+    <section className="min-w-0 space-y-3">
       <div>
         <h2 className="text-sm font-semibold">{title}</h2>
-        <p className="mt-0.5 text-sm text-muted">{description}</p>
+        <p className="mt-0.5 text-small text-muted">{description}</p>
       </div>
       {children}
     </section>
   );
 }
 
-export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; suggested: boolean; onAsk: () => void }) {
-  const { t } = teamMessages.useT();
-  const windows = memberWindows(m);
-  const state = memberLimitState(windows);
-  return (
-    <li className="space-y-3 px-4 py-3" data-testid="team-member">
-      <div className="flex items-start gap-3">
-        <span className="relative mt-0.5 shrink-0">
-          <Avatar name={m.name} src={m.avatarUrl} size="md" />
-          <StatusDot status={m.online ? 'online' : 'offline'} className="absolute -right-0.5 -bottom-0.5" />
-        </span>
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-            <span className="min-w-0 truncate">{m.name}</span>
-            {m.me && <Badge tone="neutral">{t('member.you')}</Badge>}
-            {state && <Badge tone={state.tone}>{state.label}</Badge>}
-            {suggested && <Badge tone="accent">{t('member.mostFree')}</Badge>}
-            {!m.me && (m.acceptsRequests ? <Badge tone="success">{t('member.accepts')}</Badge> : <Badge tone="neutral">{t('member.notAccepts')}</Badge>)}
-            {m.autoAcceptsViewer && <Badge>{t('member.autoAccept')}</Badge>}
-          </p>
-          <p className="flex flex-wrap gap-x-3 text-xs text-muted">
-            {m.devices.length ? (
-              <span className="inline-flex items-center gap-1">
-                <Laptop className="size-3" />
-                {t('member.devicesOnline', { online: m.devices.filter((d) => d.online).length, total: m.devices.length })}
-              </span>
-            ) : (
-              <span>{t('member.noDevices')}</span>
-            )}
-            {m.limits ? (
-              <span>{m.limits.stale ? t('member.stale', { when: when(m.limits.fetchedAt) }) : t('member.readAt', { when: when(m.limits.fetchedAt) })}</span>
-            ) : (
-              <span>{t('member.noReading')}</span>
-            )}
-          </p>
-        </div>
-        {!m.me && (
-          <Button size="sm" variant="outline" className="shrink-0" icon={<Forward className="size-4" />} disabled={!m.acceptsRequests} onClick={onAsk}>
-            {t('member.ask')}
-          </Button>
-        )}
-      </div>
-      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 sm:pl-11 xl:grid-cols-3">
-        {windows.map((w) => (
-          <LimitMeter key={w.id} label={w.label} usedPercent={w.usedPercent} resetsAt={w.resetsAt} />
-        ))}
-      </div>
-    </li>
-  );
+function shownTo(s: TeamSettings): string {
+  if (s.visibility === 'org') return teamMessages.t('sharing.toOrg');
+  if (s.visibility === 'selected') return teamMessages.t('sharing.toSelected');
+  return '';
 }
 
-function usageText(h: Handoff): string | null {
-  if (!h.usage) return null;
-  const { t } = teamMessages;
-  const parts = [
-    h.usage.inputTokens != null ? t('usage.in', { count: h.usage.inputTokens }) : null,
-    h.usage.outputTokens != null ? t('usage.out', { count: h.usage.outputTokens }) : null,
-    h.usage.costUsd != null ? `$${formatNumber(h.usage.costUsd, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null,
-  ].filter(Boolean);
-  return parts.length ? t('usage.line', { parts: parts.join(', ') }) : null;
-}
-
-function HandoffRow({ h, incoming, onOpen }: { h: Handoff; incoming?: boolean; onOpen: () => void }) {
+export function SharingBar() {
   const { t } = teamMessages.useT();
-  const st = HANDOFF_STATUS[h.status];
-  return (
-    <ListRow
-      onClick={onOpen}
-      title={h.source.title}
-      description={
-        <>
-          {incoming ? t('row.from', { name: h.requesterName }) : t('row.to', { name: h.executorName })}
-          {h.agentName ? t('row.agent', { name: h.agentName }) : ''} · {when(h.createdAt)}
-          {usageText(h) ? ` · ${usageText(h)}` : ''}
-        </>
-      }
-      meta={
-        <>
-          {h.autoAccepted && <Badge>{t('row.auto')}</Badge>}
-          <Badge tone={st.tone}>{st.label}</Badge>
-        </>
-      }
-    />
-  );
-}
-
-function HandoffDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const { t } = teamMessages.useT();
-  const { user } = useSession();
-  const router = useRouter();
-  const q = useHandoff(id);
-  const decide = useDecideHandoff();
-  const cancel = useCancelHandoff();
   const settings = useTeamSettings();
-  const h = q.data;
-  const [runner, setRunner] = useState<string | null>(null);
-  const [maxTurns, setMaxTurns] = useState('');
-  const [comment, setComment] = useState('');
-  useEffect(() => {
-    if (settings.data && runner === null) setRunner(settings.data.defaultRunner);
-  }, [settings.data, runner]);
-  useEffect(() => {
-    if (h?.maxTurns) setMaxTurns(String(h.maxTurns));
-  }, [h?.maxTurns]);
-  const close = () => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.has('handoff')) {
-      url.searchParams.delete('handoff');
-      window.history.replaceState({}, '', url.toString());
-    }
-    onClose();
-  };
-  const mine = h?.executorId === user.id;
-  const pending = h?.status === 'pending';
-  const act = (decision: 'accept' | 'reject') =>
-    decide.mutate(
-      { id, decision, ...(decision === 'accept' ? { runnerTarget: runner ?? 'my-device', maxTurns: maxTurns ? Number(maxTurns) : null } : comment.trim() ? { comment: comment.trim() } : {}) },
-      {
-        onSuccess: ({ handoff }) => {
-          toast.success(decision === 'accept' ? t('accepted') : t('rejected'));
-          close();
-          if (decision === 'accept' && handoff.runId) router.history.push(`/agents/runs/${handoff.runId}`);
-        },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
-      },
-    );
+  const save = useSaveTeamSettings();
+  const s = settings.data;
+  if (!s) return null;
+  const patch = (body: Parameters<typeof save.mutate>[0]) => save.mutate(body, { onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }) });
+  const showLimits = (on: boolean) => patch({ visibility: on ? (s.selectedUserIds.length ? 'selected' : 'org') : 'nobody' });
   return (
-    <Dialog
-      open
-      onClose={close}
-      title={t('detail.title')}
-      footer={
-        h && mine && pending ? (
-          <>
-            <Button variant="ghost" icon={<X className="size-4" />} loading={decide.isPending && decide.variables?.decision === 'reject'} onClick={() => act('reject')}>
-              {t('reject')}
-            </Button>
-            <Button variant="primary" icon={<Check className="size-4" />} loading={decide.isPending && decide.variables?.decision === 'accept'} onClick={() => act('accept')}>
-              {t('accept')}
-            </Button>
-          </>
-        ) : h && ((pending && h.requesterId === user.id) || h.status === 'running') ? (
-          <Button
-            variant="ghost"
-            loading={cancel.isPending}
-            onClick={() => cancel.mutate(id, { onSuccess: close, onError: (err) => toast.error(t('detail.failed'), { description: (err as Error).message }) })}
-          >
-            {h.status === 'running' ? t('detail.stop') : t('detail.cancel')}
-          </Button>
-        ) : (
-          <Button variant="primary" onClick={close}>
-            {t('detail.close')}
-          </Button>
-        )
-      }
-    >
-      {q.isLoading ? (
-        <Spinner />
-      ) : !h ? (
-        <p className="text-sm text-danger">{t('detail.notFound')}</p>
-      ) : (
-        <div className="space-y-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={HANDOFF_STATUS[h.status].tone}>{HANDOFF_STATUS[h.status].label}</Badge>
-            <span className="text-muted">
-              {h.requesterName} → {h.executorName} · {when(h.createdAt)}
-            </span>
-          </div>
-          <p className="font-medium">{h.source.title}</p>
-          {h.agentName && <p className="text-muted">{t('detail.agent', { name: h.agentName })}</p>}
-          {h.estimate && <p className="text-muted">{t('detail.scope', { scope: h.estimate })}</p>}
-          {h.prompt && <pre className="max-h-48 overflow-auto rounded-lg bg-surface-2 p-2 text-xs whitespace-pre-wrap">{h.prompt}</pre>}
-          {h.comment && <p className="text-muted">{t('detail.comment', { comment: h.comment })}</p>}
-          {usageText(h) && <p className="text-muted">{usageText(h)}</p>}
-          {h.source.link && (
-            <button
-              type="button"
-              className="text-accent underline"
-              onClick={() => {
-                close();
-                router.history.push(h.source.link!);
-              }}
-            >
-              {t('detail.openSource')}
-            </button>
-          )}
-          {h.runId && (
-            <p>
-              <Link to="/agents/runs/$runId" params={{ runId: h.runId }} className="text-accent underline" onClick={close}>
-                {t('detail.run')}
-              </Link>
-            </p>
-          )}
-          {mine && pending && (
-            <>
-              <p className="rounded-md bg-accent-soft px-3 py-2 text-xs text-muted">{t('detail.note', { when: when(h.expiresAt) })}</p>
-              <RunnerField label={t('detail.where')} value={runner} onChange={(v) => setRunner(v ?? 'my-device')} />
-              <Field label={t('detail.maxTurns')}>
-                {(p) => <Input {...p} type="number" min={1} max={200} value={maxTurns} onChange={(e) => setMaxTurns(e.target.value)} placeholder={t('byDefault')} />}
-              </Field>
-              <Field label={t('detail.rejectComment')}>{(p) => <Textarea {...p} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
-            </>
-          )}
-        </div>
-      )}
-    </Dialog>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-y border-line py-2.5 text-sm" data-testid="team-sharing">
+      <span className="text-xs font-medium text-subtle">{t('sharing.label')}</span>
+      <span className="flex items-center gap-2">
+        <Switch size="sm" checked={s.visibility !== 'nobody'} disabled={save.isPending} onChange={showLimits} label={t('sharing.show')} />
+        <span className="text-muted">{t('sharing.show')}</span>
+        {s.visibility !== 'nobody' && <span className="text-small text-subtle">{shownTo(s)}</span>}
+      </span>
+      <span className="flex items-center gap-2">
+        <Switch size="sm" checked={s.acceptsRequests} disabled={save.isPending} onChange={(v) => patch({ acceptsRequests: v })} label={t('sharing.accept')} />
+        <span className="text-muted">{t('sharing.accept')}</span>
+      </span>
+      <a href="/settings?tab=team" className="text-small text-link hover:underline sm:ml-auto">
+        {t('sharing.more')}
+      </a>
+    </div>
+  );
+}
+
+function RequestCard({ h, onOpen }: { h: Handoff; onOpen: () => void }) {
+  const { t, rich } = teamMessages.useT();
+  const decide = useDecideHandoff();
+  const name = <span className="font-medium">{h.requesterName}</span>;
+  const meta = [h.estimate || null, h.maxTurns ? t('request.max', { turns: t('turns', { count: h.maxTurns }) }) : null, t('request.expires', { when: when(h.expiresAt) })].filter(Boolean).join(' · ');
+  const decline = () =>
+    decide.mutate({ id: h.id, decision: 'reject' }, { onSuccess: () => toast.success(t('rejected')), onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }) });
+  return (
+    <Card className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="team-request">
+      <Badge tone="waiting">{t('request.chip')}</Badge>
+      <button type="button" onClick={onOpen} className="min-w-0 flex-1 basis-64 text-left text-sm hover:underline">
+        {h.agentName ? rich('request.asksAgent', { name, agent: <span className="font-medium">{h.agentName}</span>, title: h.source.title }) : rich('request.asks', { name, title: h.source.title })}
+        <span className="text-muted"> · {meta}</span>
+      </button>
+      <span className="ml-auto flex shrink-0 gap-2">
+        <Button variant="secondary" loading={decide.isPending} onClick={decline}>
+          {t('reject')}
+        </Button>
+        <Button variant="primary" onClick={onOpen}>
+          {t('request.accept')}
+        </Button>
+      </span>
+    </Card>
   );
 }
