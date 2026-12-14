@@ -86,11 +86,16 @@ export function BarToggle({
       onClick={() => {
         if (!fixed) onToggle();
       }}
-      className={cn('shrink-0 rounded-full px-2.5 [&_svg]:size-4', on ? 'bg-accent-soft text-fg hover:bg-accent-soft' : 'text-muted', fixed && 'cursor-default', on && '[&_svg]:text-accent-hover')}
+      className={cn(
+        'shrink-0 rounded-[5px] border px-[7px] text-small font-normal [&_svg]:size-3.5',
+        on ? 'border-honey/40 bg-honey-tint text-ink hover:bg-honey-tint' : 'border-line text-muted',
+        fixed && 'cursor-default',
+        on && '[&_svg]:text-on-waiting',
+      )}
     >
       {cloneElement(icon, { 'aria-hidden': true } as never)}
       {label}
-      {keys && !fixed && <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted pointer-fine:sm:inline">{keys}</kbd>}
+      {keys && !fixed && <kbd className="hidden rounded-xs border border-line-strong px-1 font-mono text-[10px] leading-4 text-muted pointer-fine:sm:inline">{keys}</kbd>}
     </Button>
   );
 }

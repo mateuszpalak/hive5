@@ -112,7 +112,7 @@ function stateBar(props: ChannelFooterProps): ReactNode {
 
 export function ChannelFooter(props: ChannelFooterProps) {
   return (
-    <div className="shrink-0 px-3 pb-3 md:px-5 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="shrink-0 border-line px-3 pb-3 max-md:border-t max-md:bg-panel max-md:pt-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-5 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className={CHAT_COLUMN}>{stateBar(props) ?? <ChannelComposer {...props} />}</div>
     </div>
   );

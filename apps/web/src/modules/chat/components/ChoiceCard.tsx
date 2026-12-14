@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, PenLine, SendHorizontal } from 'lucide-react';
-import type { ChoiceKey, MessageChoices } from '@hive/contracts';
+import type { ChoiceKey, ChoiceOption, MessageChoices } from '@hive/contracts';
 import { useSession, isEditableTarget, isModalOpen, isTypingEvent } from '@/shell';
 import { Badge, Button, cn, Markdown, toast } from '@/ui';
 import { chatApi } from '../api';
@@ -136,7 +136,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
       aria-describedby={hint ? hintId : undefined}
       data-choice-card={open ? 'open' : 'closed'}
       onKeyDown={onCardKey}
-      className={cn(!bare && 'card-quiet mt-1 max-w-xl p-3 sm:p-4')}
+      className={cn(!bare && 'card-quiet mt-1 max-w-xl p-3')}
     >
       {decision && (
         <p className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
@@ -144,7 +144,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
           {decision.tokenName && <span>{tr('choice.fromScript', { name: decision.tokenName, author: lookup.actorName(m.author) })}</span>}
         </p>
       )}
-      <p id={questionId} className="text-[15px] leading-snug font-semibold text-balance text-fg">
+      <p id={questionId} className="text-sm font-medium text-balance text-ink">
         {choices.question}
       </p>
       {decision?.context && <Markdown className="mt-1 text-sm text-muted [&_p]:my-1">{decision.context}</Markdown>}
@@ -155,61 +155,34 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
         </p>
       )}
 
-      <div role={choices.multiple ? 'group' : 'radiogroup'} aria-labelledby={questionId} className="mt-3 grid gap-1.5">
+      <div role={choices.multiple ? 'group' : 'radiogroup'} aria-labelledby={questionId} className="-mx-1.5 mt-2 grid gap-px">
         {choices.options.map((o, i) => {
           const chosen = shownKeys.includes(o.key);
           const dimmed = Boolean(answer) && !chosen;
           const busy = Array.isArray(sending) && sending.includes(o.key);
           return (
-            <button
+            <ChoiceOptionRow
               key={o.key}
+              option={o}
               ref={(el) => {
                 optionRefs.current[i] = el;
               }}
-              type="button"
               role={choices.multiple ? 'checkbox' : 'radio'}
-              aria-checked={chosen}
-              aria-disabled={!open || undefined}
-              tabIndex={i === focusIndex ? 0 : -1}
-              data-choice-option=""
+              chosen={chosen}
+              open={open}
+              dimmed={dimmed}
+              busy={busy}
+              checkMark={chosen && (choices.multiple || Boolean(answer))}
+              focusable={i === focusIndex}
               onFocus={() => setFocusIndex(i)}
-              onClick={() => pick(o.key)}
-              className={cn(
-                'group/option flex min-h-11 w-full items-start gap-3 rounded-lg border px-3 py-2 text-left transition-[background-color,border-color,opacity] duration-150 ease-out',
-                chosen ? 'border-accent bg-accent-soft dark:bg-accent/15' : 'border-border bg-surface',
-                open && !chosen && 'hover:border-accent/60 hover:bg-surface-2',
-                !open && 'cursor-default',
-                dimmed && 'opacity-55',
-                busy && 'animate-pulse',
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  'mt-px grid size-6 shrink-0 place-items-center rounded-md text-[13px] font-semibold tabular-nums transition-colors',
-                  chosen ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-muted ring-1 ring-inset ring-border group-hover/option:text-fg',
-                )}
-              >
-                {o.key}
-              </span>
-              <span className="min-w-0 flex-1 py-0.5">
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm leading-5 font-medium text-fg">
-                  <span>
-                    <span className="sr-only">{o.key}. </span>
-                    {o.label}
-                  </span>
-                  {o.recommended && <Badge>{tr('choice.recommended')}</Badge>}
-                </span>
-                {o.description && <span className="mt-0.5 block text-xs leading-4 text-muted">{o.description}</span>}
-              </span>
-              {chosen && (choices.multiple || answer) && <Check className="mt-1 size-4 shrink-0 text-accent-hover dark:text-accent" aria-hidden />}
-            </button>
+              onPick={() => pick(o.key)}
+            />
           );
         })}
       </div>
 
       {answer?.other && (
-        <p className="mt-2 rounded-lg border border-accent bg-accent-soft px-3 py-2 text-sm text-fg dark:bg-accent/15">
+        <p className="mt-2 rounded-sm bg-selected px-3 py-2 text-sm text-ink">
           <span className="font-medium">{tr('choice.otherLabel')}</span> {answer.other}
         </p>
       )}
@@ -243,7 +216,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
                     }
                   }}
                   placeholder={tr('choice.otherPlaceholder')}
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm text-fg placeholder:text-subtle focus-visible:border-ring"
+                  className="h-control-md min-w-0 flex-1 rounded-sm border border-line-strong bg-panel px-2.5 text-sm text-ink placeholder:text-subtle focus-visible:border-honey focus-visible:shadow-ring-honey"
                 />
                 {!choices.multiple && (
                   <Button type="submit" size="sm" variant="primary" disabled={!other.trim()} icon={<SendHorizontal className="size-4" />}>
@@ -270,5 +243,67 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
         </p>
       )}
     </section>
+  );
+}
+
+interface ChoiceOptionRowProps {
+  option: ChoiceOption;
+  ref: Ref<HTMLButtonElement>;
+  role: 'checkbox' | 'radio';
+  chosen: boolean;
+  open: boolean;
+  dimmed: boolean;
+  busy: boolean;
+  checkMark: boolean;
+  focusable: boolean;
+  onFocus: () => void;
+  onPick: () => void;
+}
+
+function ChoiceOptionRow({ option: o, ref, role, chosen, open, dimmed, busy, checkMark, focusable, onFocus, onPick }: ChoiceOptionRowProps) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      role={role}
+      aria-checked={chosen}
+      aria-disabled={!open || undefined}
+      tabIndex={focusable ? 0 : -1}
+      data-choice-option=""
+      onFocus={onFocus}
+      onClick={onPick}
+      className={cn(
+        'group/option flex min-h-control-md w-full items-center gap-2.5 rounded-sm px-1.5 py-1 text-left transition-[background-color,opacity] duration-150 ease-out',
+        chosen && 'bg-selected',
+        open && !chosen && 'hover:bg-selected',
+        !open && 'cursor-default',
+        dimmed && 'opacity-55',
+        busy && 'animate-pulse',
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'grid h-[1.125rem] min-w-[1.125rem] shrink-0 place-items-center rounded-xs border px-1 font-mono text-[10.5px] font-medium transition-colors',
+          chosen ? 'border-honey bg-honey text-on-honey' : 'border-line-strong text-muted group-hover/option:text-ink',
+        )}
+      >
+        {o.key}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm text-ink">
+          <span className="sr-only">{o.key}. </span>
+          {o.label}
+        </span>
+        {o.recommended && <span className="block text-xs text-muted sm:sr-only">{tr('choice.recommended')}</span>}
+        {o.description && <span className="mt-0.5 block text-small text-muted">{o.description}</span>}
+      </span>
+      {o.recommended && (
+        <span className="shrink-0 text-xs text-muted max-sm:hidden" aria-hidden>
+          {tr('choice.recommended')}
+        </span>
+      )}
+      {checkMark && <Check className="size-4 shrink-0 text-on-waiting" aria-hidden />}
+    </button>
   );
 }

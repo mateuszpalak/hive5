@@ -27,23 +27,36 @@ export function MessageHeader({
   me: Id;
   lookup: NameLookup;
 }) {
+  const dot = (
+    <span aria-hidden className="text-subtle">
+      ·
+    </span>
+  );
   return (
-    <div className="flex items-baseline gap-2" data-chat-part="header">
+    <div className="flex min-w-0 items-baseline gap-1.5 text-small text-muted" data-chat-part="header">
       <ChatProfileLink
         target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }}
         name={name}
         labelled
-        className="min-w-0 truncate text-[13px] font-semibold text-fg underline-offset-2 hover:underline"
+        className="min-w-0 truncate font-medium text-ink underline-offset-2 hover:underline"
       >
         {name}
       </ChatProfileLink>
-      {m.author.kind === 'agent' && <span className="rounded-sm bg-hover px-1 text-[10px] leading-4 font-medium text-muted">{tr('message.agentBadge')}</span>}
+      {m.author.kind === 'agent' && <span className="sr-only">{tr('message.agentBadge')}</span>}
       {guest && <GuestBadge />}
-      <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
+      <span aria-hidden className="text-subtle" data-chat-part="name-sep">
+        ·
+      </span>
+      <time className="shrink-0 tabular-nums" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
         {timeLabel(m.createdAt)}
       </time>
       {rating && <MyRatingMark rating={rating} />}
-      {payerId && payerId !== me && !m.metadata?.['payerBlocked'] && <PayerLabel payerId={payerId} lookup={lookup} />}
+      {payerId && payerId !== me && !m.metadata?.['payerBlocked'] && (
+        <>
+          {dot}
+          <PayerLabel payerId={payerId} lookup={lookup} />
+        </>
+      )}
     </div>
   );
 }

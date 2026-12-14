@@ -324,15 +324,15 @@ describe('Composer field and keyboard help (D70)', () => {
     expect(hints.textContent).toContain('Pliki możesz wkleić lub upuścić');
   });
 
-  it('keeps the keys: Enter sends, Shift+Enter does not; the round send button turns honey once there is text', async () => {
+  it('keeps the keys: Enter sends, Shift+Enter does not; the send button turns honey once there is text', async () => {
     const onSubmit = vi.fn();
     render(<Composer channelId="h2" onSubmit={onSubmit} />);
     const box = screen.getByRole('textbox') as HTMLTextAreaElement;
     const send = screen.getByTestId('composer-send') as HTMLButtonElement;
     expect(send.disabled).toBe(true);
-    expect(send.className).toContain('rounded-full');
+    expect(send.className).toContain('rounded-sm');
     expect(send.className).not.toContain('btn-primary');
-    expect(send.className).toContain('bg-hover');
+    expect(send.className).toContain('bg-selected');
     fireEvent.change(box, { target: { value: 'pierwsza linia', selectionStart: 14 } });
     expect(send.disabled).toBe(false);
     expect(send.className).toContain('btn-primary');

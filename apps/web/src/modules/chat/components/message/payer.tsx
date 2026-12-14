@@ -19,7 +19,7 @@ export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id 
 
 export function PayerLabel({ payerId, lookup }: { payerId: Id; lookup: NameLookup }) {
   return (
-    <span className="min-w-0 truncate text-xs text-subtle" title={tr('message.payerTitle')}>
+    <span className="min-w-0 truncate" title={tr('message.payerTitle')}>
       {tr('message.payerOther', { name: lookup.userName(payerId) })}
     </span>
   );

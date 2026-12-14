@@ -584,12 +584,18 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   Date separators are small muted text (12 px) in the middle, in a pill that sticks to the top while its day
   scrolls by: its own opaque fill (`bg-surface`, `surface-3` in the dark theme, so it stands off the plane and
   the bubbles) and a faint stroke, so messages passing under it never collide with the date.
-- **Bubbles.** Radius 18, 8 / 14 px padding, no stroke, no shadow. Everyone else's bubble is the ink at
-  ~6 %, mine a step stronger (~10 %, so lighter in the dark theme), right-aligned without avatar or name.
+- **Bubbles** (v2, PLQ-698). Only my messages sit in a bubble: `raised`, radius 14 with a 4 px corner at
+  the lower right, 9 / 12 px padding, no stroke, no shadow, right-aligned without avatar or name.
+  Everyone else's message is text on the plane under its avatar and the meta line, like the Flat layout.
   Honey is for mentions, links, my reactions and selection, **never a bubble fill**; no state colours in
-  bubbles. On a wallpaper bubbles are opaque paper. Up to 85 % of the row wide (the phone too).
-- **Text.** Message prose is 15 px on a 23 px line (S 14 / 21, L 17 / 25; compact density takes 2 px off
-  the line). Text size scales message text only, never the rest of the app.
+  bubbles. On a wallpaper every message gets an opaque paper bubble. Up to 85 % of the row wide (the
+  phone too).
+- **Flat.** Every message, mine too, is text under a 26 px avatar and the meta line (the desktop board).
+- **Meta line.** 12 px `muted`: the name in `ink` 500, then "· 10:05" and, when someone else pays,
+  "· on Mati's limit". An agent is told apart by its square bee tile, not by a tag.
+- **Text.** Message prose is the `chat` style: 14 px on a 21 px line on desktop, 15 / 22 on phones
+  (S 13 / 19 and 14 / 21, L 16 / 24 and 17 / 25; compact density takes 2 px off the line). Text size scales
+  message text only, never the rest of the app.
 - **Grouping.** Consecutive messages from the same sender within 5 minutes form a group: avatar, name and
   time only on the first; the rest show their time on hover (in the avatar column, or beside my bubble).
 - **Actions.** With a mouse, react / reply in thread / "…" reveal on hover or focus as a small floating
@@ -602,23 +608,28 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   keeps the toolbar at the row's top right, or inside its own text's top right when the message above reaches
   that corner. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
   "…" for keyboards). Reactions are small pills under the bubble (24 px, a 40 px hit area on touch).
-- **Header.** A centred pill: the avatar (the profile) or #, the name and the status in small muted type;
-  the name opens the channel's details dialog (D61), a 1:1 DM's profile or a group DM's members (D75).
-  Notifications (the bell), Members (users icon and the count; channels and group DMs, D75), Search,
-  "…" and the module buttons (the channel document) are quiet 28 px buttons on the right; "Plan" and the
-  autonomy chip live in the composer bar (D82). On phones Members and Search move into the "…"; an empty
-  "…" is not shown.
-- **Composer.** One rounded field (radius 20, `min-h-control-field`, faint stroke, `bg-surface` a step
-  lighter than the plane). "+" on the left opens the attach menu, which ends with the keyboard keys
-  (Enter, Shift+Enter, @, /); there is no hint line under the field (screen readers get the keys with the
-  field). The send button is round: honey with something to send, muted when empty; "Stop · Esc" while
-  an agent works on my turn. Placeholders: "Message <name>…", "Write in #channel…".
+- **Header.** A 44 px row under the top bar with a `line` hairline, left-aligned: the 26 px avatar (the
+  profile) or # on a `raised` tile, the name (13 px, 500) and the status, topic or role in 12 px `muted`
+  (under the name on phones); the name opens the channel's details dialog (D61), a 1:1 DM's profile or a
+  group DM's members (D75). On the right: the module buttons (the channel document), "Hand off…"
+  (secondary, a DM with an agent), Notifications (the bell), Members (users icon and the count; channels
+  and group DMs, D75), Search and "…" as quiet 28 px buttons; "Plan" and the autonomy chip live in the
+  composer bar (D82). On phones Members, Search and "Hand off…" move into the "…"; an empty "…" is not
+  shown. The conversation tabs sit in the top bar on desktop and in a row of 24 px tabs under the header
+  on phones.
+- **Composer.** One field on `panel` with a `line-strong` edge, radius 12, 14 px text (15 on phones, 16
+  on touch screens so iOS does not zoom). "+" on the left opens the attach menu, which ends with the
+  keyboard keys (Enter, Shift+Enter, @, /); there is no hint line under the field (screen readers get the
+  keys with the field). Send is a 28 px honey button (radius 6, a ↵ key hint before it with something to
+  send), muted when empty; "Stop · Esc" while an agent works on my turn. Placeholders: "Message <name>…",
+  "Write in #channel…". On phones the composer is a `panel` strip with a hairline above: the bar's chips
+  in a row on top, then a round "+", the field as a 44 px pill on `bg` and a round send button.
   One composer everywhere (D87): in every conversation the field takes the whole width, two lines
   high, over a bar (D82): "+" on the left, then the controls (slot
   `chat.composer.tools`), then Send. Where agents answer (a channel, a DM with an agent, a group DM
   with an agent) the controls are "Plan" for the next message (a quiet rounded chip with ⇧Tab, honey
   tint when on, the keys hidden on touch screens), then on the right where the agents work as two
-  quiet rounded 12 px chips, the repository ("Automatic") and my device ("Preferred device", with the
+  quiet 12 px chips (24 px, `line` stroke, radius 5), the repository ("Automatic") and my device ("Preferred device", with the
   Claude account it pays from when my devices use more than one, D85; the account only in the tooltip
   and the menu on a phone), the autonomy chip (keeps its word) and the agent's model as a muted label
   (hidden on a phone). A conversation of people only has the same bar with "+" and Send. The controls
@@ -634,8 +645,8 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   the same shimmer.
 - **Work blocks** (an agent's steps under its reply) are quiet cards: the faint stroke, radius 12,
   13 px, no shadow; the summary line folds the steps.
-- **Cards under a message** share that look through one class, `card-quiet` (faint stroke, radius 12,
-  no fill, no shadow): approvals, the plan, limit pauses, the chain brake, the flow budget, proposals,
+- **Cards under a message** share that look through one class, `card-quiet`; in the conversation
+  (`.chat-frame`) it is the v2 card: `line-strong` edge, radius 10, `bg`, 12 px padding: approvals, the plan, limit pauses, the chain brake, the flow budget, proposals,
   workflow gates, choice questions, the feedback form, review lines, "did not start on your account"
   and the one-line outcome of a decided card. A leading icon sits in `card-quiet-icon` (32 px tile,
   the faint fill, a muted 16 px icon). Pending and decided differ by chips and text (a "Waiting for
@@ -645,8 +656,16 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   a check icon), the imported-conversation bar in the composer's place, the "waiting for a device" /
   "no device" notice (`DeviceWaitNotice`, also on run pages, workflow steps and automations) and
   "Add a device" on the Dashboard (its three ways are `bg-fill` wells).
-- **Empty conversation.** The intro stays: a big avatar (an agent's bee) or #, the name, one line;
-  a brand-new conversation gets the plush welcome.
+- **Empty conversation.** The intro stays: a big avatar (an agent's bee) or #, the name, one line.
+  A brand-new conversation is the v2 empty pattern (`EmptyState`): the 40 px avatar or # on a `raised`
+  tile, one title and one line, no plush art (D113: plush only for brand moments).
+- **The permission card** (`ApprovalCard`): one row with the waiting chip, the title and, on the right
+  in `subtle`, the tool and the time; a shell command in a mono well on `panel` ("$ git push…"); the
+  risk chips; then "Reject…" and "Always allow…" (secondary) on the left and the primary (Approve, or
+  "Hold to approve" for high risk) on the right.
+- **The decision card** (`ChoiceCard`): the question (13 px, 500), the hint, then one row per option: the
+  key as a mono kbd, the label, "Recommended" in `muted` on the right; the picked row is on `selected`
+  with a honey key.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
   that before making one stronger.
 - **No composer** (an archived channel or tab, a public channel I only browse): the same quiet inline bar as
