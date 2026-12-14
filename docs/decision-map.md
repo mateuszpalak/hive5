@@ -892,3 +892,12 @@ a decision, add or move the path here.
 - `apps/web/src/platform/index.ts`, `apps/web/src/platform/companion.ts`, `apps/web/index.html`
 - `apps/web/src/app/Shell.tsx`, `apps/web/src/app/onboarding/OnboardingGate.tsx`, `apps/web/src/app/companion/`, `apps/web/src/app/settings/companion.messages.ts`
 - `apps/web/src/modules/agents/`: `GuideChatEntry.tsx`, `guide-chat-entry.test.tsx`, `GuideCompanionBridge.tsx`, `module.tsx`, `messages.ts`
+
+## D113: Design v2: the Hive5 design system, Inter and JetBrains Mono, cool neutrals, the geometric agent bee and a rail plus section panel shell
+
+- `apps/web/src/`: `styles.css`
+- `apps/web/src/ui/`: `Avatar.tsx`, `AvatarStack.tsx`, `Badge.tsx`, `Button.tsx`, `Card.tsx`, `Choice.tsx`, `EmptyState.tsx`, `Input.tsx`, `LimitMeter.tsx`, `Tabs.tsx`, `index.ts`, `mascot-mood.css`, `avatar-stack.test.tsx`, `choice.test.tsx`, `mascots.test.tsx`
+- `apps/web/src/lib/`: `agent-mood.test.tsx`
+- `apps/web/src/app/companion/`: `CompanionApp.tsx`
+- `apps/web/public/fonts/`: `OFL-inter.txt`, `OFL-jetbrains-mono.txt`
+- `apps/web/package.json`, `NOTICE`, `AGENTS.md`, `docs/DESIGN.md`

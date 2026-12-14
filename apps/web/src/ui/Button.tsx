@@ -2,23 +2,24 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { cn } from './cn';
 import { Spinner } from './Spinner';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'neutral' | 'secondary' | 'outline' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm';
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'btn-felt',
-  secondary: 'bg-surface-2 text-fg ring-1 ring-inset ring-border hover:bg-surface-3',
-  outline: 'border border-border-strong bg-surface text-fg hover:bg-surface-2',
-  ghost: 'text-muted hover:bg-hover hover:text-fg',
-  danger: 'bg-danger-solid text-white shadow-sm hover:brightness-110',
+  primary: 'btn-primary',
+  neutral: 'bg-ink text-bg hover:bg-ink/88',
+  secondary: 'border border-line-strong bg-transparent text-ink hover:bg-selected',
+  outline: 'border border-line-strong bg-transparent text-ink hover:bg-selected',
+  ghost: 'text-muted hover:bg-selected hover:text-ink',
+  danger: 'bg-danger-solid text-white hover:brightness-110',
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: 'h-control-sm px-2 text-sm gap-1 rounded-md pointer-coarse:px-3',
-  md: 'h-control-md px-3 text-sm gap-1.5 rounded-lg',
-  lg: 'h-control-lg px-4 text-sm gap-2 rounded-lg',
-  icon: 'size-control-md rounded-lg',
-  'icon-sm': 'size-control-sm rounded-md',
+  sm: 'h-control-sm px-2 text-small gap-1 rounded-sm pointer-coarse:px-3',
+  md: 'h-control-md px-3 text-small gap-1.5 rounded-sm',
+  lg: 'h-control-lg px-3.5 text-sm gap-1.5 rounded-sm',
+  icon: 'size-control-md rounded-sm',
+  'icon-sm': 'size-control-sm rounded-sm',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

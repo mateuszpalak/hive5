@@ -22,6 +22,17 @@ Code copied from another project keeps its original copyright and licence
 header, gets a line saying where it came from and what was changed, and is
 listed above under "Included code" (D93).
 
+Bundled fonts
+-------------
+
+* Inter (https://github.com/rsms/inter), Copyright 2016 The Inter Project
+  Authors, and JetBrains Mono (https://github.com/JetBrains/JetBrainsMono),
+  Copyright 2020 The JetBrains Mono Project Authors. Licensed under the SIL
+  Open Font License, Version 1.1. Bundled into the web app from the npm
+  packages @fontsource-variable/inter and @fontsource-variable/jetbrains-mono;
+  the licence texts ship as apps/web/public/fonts/OFL-inter.txt and
+  apps/web/public/fonts/OFL-jetbrains-mono.txt. Unmodified.
+
 Third-party dependencies
 ------------------------
 

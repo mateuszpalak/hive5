@@ -175,7 +175,25 @@
   animation: mascot-hop 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
 }
 
+.bee-wing {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+@keyframes bee-flap {
+  from {
+    scale: 1 1;
+  }
+  to {
+    scale: 1 0.55;
+  }
+}
+[data-mood='working'] .bee-wing,
+[data-mood='typing'] .bee-wing {
+  animation: bee-flap 0.18s ease-in-out infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [data-mood] .bee-wing,
   [data-mood] > .mascot-pose,
   [data-mood] .mascot-lid,
   [data-mood] .mascot-wing,

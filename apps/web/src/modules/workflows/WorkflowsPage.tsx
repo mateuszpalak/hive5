@@ -299,7 +299,7 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
         to="/workflows/runs/$runId"
         params={{ runId: approval.runId }}
         search={{ gate: approval.nodeId } as never}
-        className="btn-felt inline-flex h-control-md shrink-0 items-center justify-center gap-1.5 self-start rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-sm:self-stretch"
+        className="btn-primary inline-flex h-control-md shrink-0 items-center justify-center gap-1.5 self-start rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-sm:self-stretch"
       >
         {tr('openAndDecide')}
         <ArrowRight className="size-3.5" aria-hidden />

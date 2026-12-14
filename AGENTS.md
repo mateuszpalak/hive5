@@ -163,17 +163,24 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   (the host-specific list is kept outside the repository). Docker there may need
   `sg docker -c '…'`.
 
-## 7. Design rules (from `docs/DESIGN.md`, D15)
+## 7. Design rules (from `docs/DESIGN.md`, D15, D113)
 
-- Cards, rows, tiles and panels are **neutral surfaces** (`bg-surface` / `bg-surface-2`,
-  `border-border`). No state-tinted backgrounds or state-coloured borders on a card.
-- A state is a **chip with an icon and a word**: `<Badge tone="…">` from `ui/Badge.tsx`.
-- **Amber means only "waiting for a person"**: `tone="waiting"` and the `waiting-*` tokens.
-  Everything else that needs attention is `tone="warning"` (neutral chip, caution icon).
-- Honey (`accent`) is the brand: primary button, selection, unread counters, focus rings.
-- **Three control heights** (D68): with a mouse `h-control-sm` 24 px, `h-control-md` 28 px
-  (default), `h-control-lg` 32 px; on touch screens 40 / 40 / 48, so nothing tappable is under
-  40 px. Use the `Button` / `Input` / `Select` / `Tabs` sizes; no `h-7/h-8/h-9`.
+- The look is the Hive5 v2 design system (D113): Inter and JetBrains Mono (bundled, no font CDN),
+  cool neutrals, honey as the only brand colour. New code uses the v2 tokens (`bg`, `panel`,
+  `raised`, `ink`, `muted`, `subtle`, `line`, `line-strong`, `selected`, `honey`, `waiting`, the
+  status colours); the older names (`surface`, `fg`, `border`, `accent`…) are aliases.
+- Cards, rows, tiles and panels are **neutral surfaces** (`bg` / `panel`, `line` / `line-strong`).
+  No state-tinted backgrounds or state-coloured borders on a card.
+- A state is a **chip with a dot or an icon and a word**: `<Badge tone="…">` from `ui/Badge.tsx`.
+- **Amber means only "waiting for a person"**: `tone="waiting"` and the `waiting` / `on-waiting`
+  tokens. Everything else that needs attention is `tone="warning"` (neutral chip, caution icon).
+- Honey (`honey`, alias `accent`) is the brand: primary button, selection, unread counters, focus
+  rings; never a state.
+- Agents are the geometric bee (`<Avatar kind="agent">`), people round initials; plush bees only
+  for brand moments (`plush`). No emoji in the UI (D113).
+- **Three control heights** (D68, D113): with a mouse `h-control-sm` 24 px, `h-control-md` 28 px
+  (default), `h-control-lg` 32 px; on touch screens 44 px, so nothing tappable is under 44 px. Use
+  the `Button` / `Input` / `Select` / `Tabs` sizes; no `h-7/h-8/h-9`.
 - Use `@/ui` components and Tailwind tokens from `styles.css`; no hard-coded hex colours. Light and
   dark themes both work; every page works at phone width; respect `prefers-reduced-motion`.
 - Things that need me while I'm elsewhere go to the Notice Island, not to a toast.
