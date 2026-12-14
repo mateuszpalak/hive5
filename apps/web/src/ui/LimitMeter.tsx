@@ -4,17 +4,15 @@ import { cn } from './cn';
 import { uiMessages } from './messages';
 import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
 
-const WARN_INK = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
-
 const FILL: Record<LimitLevel, string> = {
-  plenty: 'bg-status-done',
-  low: 'bg-status-blocked',
+  plenty: 'bg-honey',
+  low: 'bg-honey',
   critical: 'bg-danger',
   unknown: 'bg-transparent',
 };
 const INK: Record<LimitLevel, string> = {
-  plenty: 'text-success',
-  low: WARN_INK,
+  plenty: 'text-muted',
+  low: 'text-ink',
   critical: 'text-danger',
   unknown: 'text-muted',
 };
@@ -50,7 +48,7 @@ export function LimitMeter({ label, usedPercent, resetsAt, now, className }: Lim
     <div className={cn('space-y-1.5', className)} data-limit-level={level}>
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="min-w-0 truncate font-medium">{label}</span>
-        <span className={cn('inline-flex shrink-0 items-center gap-1 font-semibold tabular-nums [&>svg]:size-3.5 [&>svg]:self-center', INK[level])}>
+        <span className={cn('inline-flex shrink-0 items-center gap-1 font-mono text-xs font-medium tabular-nums [&>svg]:size-3 [&>svg]:self-center', INK[level])}>
           {ICON[level]}
           {value}
         </span>
@@ -62,10 +60,10 @@ export function LimitMeter({ label, usedPercent, resetsAt, now, className }: Lim
         aria-valuemax={100}
         aria-valuenow={left ?? undefined}
         aria-valuetext={valueText}
-        className="h-2 overflow-hidden rounded-full bg-surface-3"
+        className="h-[3px] overflow-hidden rounded-[2px] bg-raised"
       >
         <div
-          className={cn('h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none', FILL[level])}
+          className={cn('h-full rounded-[2px] transition-[width] duration-500 ease-out motion-reduce:transition-none', FILL[level])}
           style={{ width: `${left === null ? 0 : left > 0 ? Math.max(left, 2) : 0}%` }}
         />
       </div>

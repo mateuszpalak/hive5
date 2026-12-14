@@ -1,119 +1,138 @@
 # Hive5 design rules
 
 Short, enforceable rules for the shared design layer (`apps/web/src/styles.css`, `apps/web/src/ui/*`).
-The look itself is honey gold, plush felt bees, warm paper neutrals; these rules keep it calm.
-Density, type, surfaces and motion follow the look of a dense desktop developer tool (D68): compact on desktop, touch-sized on
-touch screens, flat surfaces with hairline strokes.
+Since D113 the app follows the **Hive5 v2 design system**: a quiet, dense working tool. Near-black or
+white planes, hairlines, Inter and JetBrains Mono, with honey and bees as the only warmth. Dark is the
+primary theme; light has the same structure, and every token has both values.
+
+Principles (from the design system):
+
+1. **People decide, agents do the work.** Anything that waits for a person looks the same everywhere:
+   the waiting chip (`waiting` / `on-waiting`).
+2. **Who pays is always shown.** Limits are meters, never hidden (D9).
+3. **State is a word.** A chip with a dot or an icon and a word, never a coloured card or row.
+4. **Honey is the brand, not a state.** It marks the primary action, focus, unread dots, the logo and
+   a selected card. It never fills a chat bubble or signals an error.
+5. **Quiet by default.** Hairlines over boxes, no resting shadows, one primary button per surface.
+
+## Tokens
+
+All tokens live in `@theme` (light values) and `.dark` (dark values) in `styles.css`; Tailwind
+utilities read them (`bg-panel`, `text-muted`, `border-line-strong`, `shadow-float`).
+
+| Token | Dark | Light | Use |
+| --- | --- | --- | --- |
+| `bg` | #0b0b0c | #ffffff | content plane: pages, lists, chat, cards |
+| `panel` | #111113 | #fafaf9 | section panel, inspectors, composer, fields |
+| `raised` | #1c1c1f | #eeeeec | avatars of people, meter tracks, icon tiles, skeletons, toggle off |
+| `ink` | #ededef | #18181b | primary text and icons; the neutral button fill |
+| `muted` | #8e8e96 | #62626a | secondary text, inactive nav (4.5:1 on `bg` and `panel`) |
+| `subtle` | #808088 | #707078 | tertiary text: timestamps, section labels, kbd hints; never body copy |
+| `line` | white 7 % | black 7 % | hairlines between rows, around cards and panels |
+| `line-strong` | white 12 % | black 12 % | control borders, secondary buttons, cards, composer edge |
+| `selected` | white 6 % | black 5 % | selected row, active tab pill, hover |
+| `honey` / `on-honey` | #f5a524 / #18120a | same | brand: primary fill, logo, focus, unread dot, toggle on |
+| `honey-tint` | honey 14 % | honey 14 % | the agent avatar tile, quiet honey counters |
+| `waiting` / `on-waiting` | honey 14 % / #f5b54a | #fdf1dc / #8a4b06 | **only** "waiting for you" |
+| `working` | #5b8def | #2f6fdb | status dot: in progress |
+| `done` | #3fb37f | #15803d | status dot and check: done, passing, online |
+| `review` | #9b7bff | #6d3fd6 | status dot: in review |
+| `danger` | #e5534b | #c93c34 | blocker, failed run, destructive confirmation, error text |
+| `idle` | #696970 | #a8a8b0 | status dot only: idle, offline, off |
+| `diff-add` / `diff-del` | green / red 10 % | 12 % / 10 % | diff and suggestion line grounds |
+| `island` | #18181b | #ffffff | Notice Island and toast surface |
+| `scrim` | black 55 % | ink 35 % | behind dialogs and sheets |
+
+Shadows: `shadow-float` (Notice Island, toasts, menus, palette), `shadow-dialog` (dialogs, sheets),
+`shadow-ring-honey` (focus halo, a selected card). Resting surfaces have none.
+
+**Older token names still work** and are aliases of the v2 values, so existing markup keeps rendering:
+`surface` = `bg`, `surface-2` = `panel`, `surface-3` = `raised`, `fg` = `ink`, `border` and
+`border-faint` = `line`, `border-strong` = `line-strong`, `hover` = `selected`, `sidebar` = `panel`
+(`sidebar-fg` = `muted`, `sidebar-muted` = `subtle`, `sidebar-ink` = `ink`, `sidebar-hover` /
+`sidebar-active` = `selected`), `accent` / `ring` = `honey`, `accent-fg` = `on-honey`, `accent-hover`
+and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` = `honey-tint`,
+`waiting-soft` / `waiting-ink` = `waiting` / `on-waiting`, `status-working` / `status-review` /
+`status-done` / `status-idle` = the status colours, `status-blocked` = `honey` (the waiting dot),
+`success` = `done`, `success-soft` = `diff-add`, `danger-soft` = `diff-del`, `info` = `working`,
+`warning` = `ink` (a caution is a neutral chip with an icon, D15), `overlay` = `scrim`,
+`shadow-lifted` = `shadow-float`, `shadow-pop` = `shadow-dialog`. New code uses the v2 names.
 
 ## Type
 
-- UI text is the **system face** (`font-sans`: SF Pro on Apple, Segoe UI Variable on Windows), nothing
-  to load. **Nunito** (`font-display`) is the brand face, only for brand moments: the splash, login
-  and first run, empty states, mascot moments (profile cards). Page titles, section and card headings
-  are `font-sans`, semibold.
-- The scale (size / line height, set in `styles.css`, so the Tailwind classes already use it):
+- **Inter** for everything, **JetBrains Mono** for code, commands, paths, IDs, limits, counters and
+  timestamps. Both are bundled from npm (`@fontsource-variable/inter`,
+  `@fontsource-variable/jetbrains-mono`, OFL-1.1, licence texts in `apps/web/public/fonts/`); nothing
+  loads from a font CDN at runtime. `font-display` is the same Inter with title tracking (brand
+  moments keep their size, not a different face).
+- The scale (set in `styles.css`, so the Tailwind classes already use it):
 
-  | Class | Size | Use |
-  | --- | --- | --- |
-  | `text-2xs` | 10 / 12 | tiny counters |
-  | `text-xs` | 11 / 14 | meta: times, counts, hints, chips |
-  | `text-sm` | 13 / 18 | **UI body** (the page default) |
-  | `text-base` | 15 / 22 | reading text |
-  | `text-lg` | 17 / 22 | card / dialog titles that need weight |
-  | `text-xl` | 19 / 26 | page titles |
-  | `text-2xl` / `text-3xl` | 22 / 28, 26 / 32 | rare large titles |
+  | Class | Size / line | v2 style | Use |
+  | --- | --- | --- | --- |
+  | `text-2xs` | 10 / 12 | | tiny counters |
+  | `text-xs` | 11 / 14 | `label` | chip text, panel section labels (sentence case) |
+  | `text-small` | 12 / 17 | `small` | meta lines and descriptions under a row title, button labels |
+  | `text-sm` | 13 / 19 | `ui` | **interface text** (the page default): rows, fields |
+  | `text-base` | 14 / 21 | `chat` | chat messages and document body |
+  | `text-lg` | 17 / 24 | `title-sm` | drawer, inspector and dialog titles |
+  | `text-xl` | 20 / 28 | `title` | page and run titles |
+  | `text-2xl` | 24 / 32 | `title-lg` | Home greeting, agent name, marketplace heading |
+  | `text-3xl` | 30 / 38 | `title-xl` | brand moments only: first run, onboarding, sign-in |
 
-- Tracking tightens slightly with size (-0.005 em at 13 px to -0.022 em at 26 px); don't add `tracking-*`
-  to body text. Chat message text has its own size (15 px by default, S / M / L in Appearance).
-- Weights: 400 body, 500 labels and buttons, 600 headings. `tabular-nums` wherever numbers tick.
+- Titles are 600 with negative tracking (built into the scale). Weights: 400 body, 500 labels and
+  buttons, 600 headings. `tabular-nums` (or mono) wherever numbers tick.
+- Copy: sentence case everywhere, verbs on buttons, "…" when a dialog follows, no exclamation marks.
+  Polish runs 20-30 % longer, so no layout relies on an exact text width.
 
-## Surfaces and strokes
+## Planes, strokes and radii
 
-- **No shadows on resting surfaces.** Cards, rows and lists are flat: `bg-surface` + a hairline
-  `border-border`. `shadow-raised` is `none`; only floating layers keep a shadow (`shadow-lifted` for
-  drag overlays and popovers, `shadow-pop` for menus, dialogs and the palette).
-- **Strokes are the ink at a low alpha** (`color-mix` with `--color-fg`), so they stay warm and sit
-  right on every surface: `border-border-faint` (~5 %), `border-border` (~9 %, the default),
-  `border-border-strong` (~16 %, inputs and outline buttons).
-- **Hover and selection are overlays of the ink**: `bg-hover` (~6 %) for a row or a ghost control
-  under the pointer, `bg-selected` (~8 %) for the selected row. A clickable card answers with a
-  stronger stroke and the hover overlay, and presses in slightly; it does not lift.
-- **The sidebar follows the theme.** In light mode it is one step darker than the page (the ink at
-  ~4.5 % over `bg`), in dark mode one clear step darker than the content (OKLCH L ~0.12 against
-  ~0.16, the step a code editor uses; warm hue kept, its text AA); there is no border between it and the content
-  (see "Shell"). Its markup uses only semantic tokens: `text-sidebar-fg` / `text-sidebar-muted` /
-  `text-sidebar-ink` (the strongest ink: the active label, names) and the ink's alpha steps
-  (`border-sidebar-ink/10`, `bg-sidebar-ink/5`); never `white` / `black` utilities. The Notice Island
-  stays a dark pill in both themes.
-- **Radii:** `rounded-xs` 2, `sm` 4, `md` 6, `lg` 8 (controls), `xl` 12 (cards, grouped lists),
-  `2xl` 14 (dialogs), `3xl` 16 (menus, whose rows are 32 px with a 10 px radius), `4xl` 20; chat
-  bubbles 18.
-- Colours are unchanged by this (D68): the palette, honey and the warm neutrals stay as they are.
+- **Planes:** `bg` for content, `panel` for the section panel, inspectors and the composer, `raised`
+  for tiles, tracks and avatars. Separation is the `line` (7 %) and `line-strong` (12 %) hairlines,
+  never a shadow.
+- **Hover and selection** are the `selected` overlay. A clickable card answers with a stronger stroke
+  and the overlay; it does not lift.
+- **Radii:** `rounded-xs` 4 (chips, kbd, tags), `rounded-sm` 6 (buttons, inputs, nav rows),
+  `rounded-md` 8 (logo tile, task cards, small fields), `rounded-lg` 10 (cards in chat and panels),
+  `rounded-xl` 12 (composer, large cards, empty-state boxes), `rounded-2xl` 14 (dialogs, the floating
+  chat window), `rounded-full` (Notice Island, toggles, dots, pills).
+- **Spacing** steps are 4 / 6 / 8 / 12 / 16 / 20 / 28 / 40 px (Tailwind `1`, `1.5`, `2`, `3`, `4`,
+  `5`, `7`, `10`).
+- **The honeycomb is a brand moment**, not a page background: `bg-honeycomb` (a faint hairline comb)
+  belongs to the login and first-run screens. Ordinary app pages are flat `bg`.
 
-## Shell: two flat planes
+## Shell (D113)
 
-The app window is two planes, nothing more (D68):
+The frame every module plugs into (the rebuild of `app/Shell.tsx` is PLQ-695; sizes are tokens
+already: `w-rail`, `w-section-panel`, `h-topbar`, `h-statusbar`):
 
-- **The chrome**: the sidebar, the top bar (the macOS title bar row) and the status bar, on
-  `bg-sidebar`. On phones the top bar, the bottom tab bar and the drawer use the same tone. The bottom
-  tab bar steps aside while the on-screen keyboard is up (a focused text field and a viewport at
-  least 150 px shorter, `useSoftKeyboardOpen` in `lib/soft-keyboard.ts`) and comes back on blur, with
-  no transition (the keyboard already animates).
-- **The content plane**: `<main>` on flat `bg`, one step lighter than the chrome. That tone step is
-  the only separation: no border, no rounded "sheet" outline, no shadow, no gap frame around the
-  content.
-- **Sidebar rows** (sections): ~260 px wide (`w-65`), rows `h-control-md` (28 px, 40 on touch),
-  `rounded-lg` (8), inset 8 px from the sidebar edge, 16 px icons in `text-sidebar-muted`, 13 px
-  labels in `text-sidebar-fg`. Hover is the `bg-hover` overlay; the active row is `bg-selected` with
-  `text-sidebar-ink` (medium weight) and its icon in honey ink (`text-accent-hover`, ≥3:1 on the
-  selected row in both themes; the bright `accent` is ~1.5:1 on the light sidebar). Counters are
-  small and quiet: `<CountBadge tone="quiet">` (honey ink on honey-soft, 16 px). Section labels are
-  small and muted. Marketplace, Support and Settings sit at the bottom, the account row under a
-  hairline. Collapsed (⌘\): 56 px wide, 32 px icon tiles with tooltips.
-- **The status bar** keeps its items but stays quiet: 24 px, 11 px `text-sidebar-muted`, the chrome
-  tone, no top stroke.
-- **The honeycomb is a brand moment**, not a page background: `bg-honeycomb` belongs to the login and
-  first-run screens (the splash has its own scene, empty states their plush art). Ordinary app pages
-  are flat `bg`.
+- **Rail** 52 px: logo tile, the modules, Marketplace, Settings, account. Active item on `selected`.
+- **Section panel** 240 px on `panel`: the active module's own blocks; the main plug-in slot.
+- **Top bar** 44 px: breadcrumb left, module actions and search right. The Notice Island floats
+  under it.
+- **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
+  selected item (D113, in part superseding D61).
+- **Status bar** 26 px, desktop only, mono: limits, working and waiting counts, device and sync.
+- Planes are separated by `line` hairlines only. **Phone:** a top bar with the menu and a bottom
+  navigation with four sections and More.
+- **Settings** list their groups and panels in the section panel (D113, replacing the two rows of
+  tabs of D105); the grouping, the scope chip ("Only you", "Whole organization") and the command
+  palette entry per panel stay.
+- **Help** is an item at the bottom of the rail; it opens a Help section panel with Support and
+  What's new.
+- Until PLQ-695 rebuilds the shell, the current single sidebar, section tabs and Settings tabs stay;
+  they already use the v2 tokens.
 
-## Sidebar: pinned agents, conversation rows, headings, counters
+## Sidebar lists and counters
 
-The chat section's lists (nested under the Chat row, and the phone drawer) follow a chat app sidebar
-(D71): big mascot tiles on top, a messages-app list below.
-
-- **Pinned agents** (`modules/chat/PinnedAgents.tsx`): the agents I pinned, as tiles, three per row
-  (the ~220 px chat column and the 256 px phone drawer alike). A tile is a button: the agent's still
-  plush bee at 56 px (`Avatar size="tile"`), its name under it in 11 px, `rounded-xl`, hover `bg-hover`,
-  the open DM `bg-selected`. Live state is a dot on the bee (working pulses, waiting is the waiting
-  colour), never an animation: a list is not the avatar in focus ("The living mascot"). Unread is a
-  quiet counter on the tile's corner (honey for mentions). Its name for screen readers says it all:
-  "Bug Triager, working, 2 unread". An agent without any avatar shows one of the six default plush
-  bees (`/mascots/default-<n>.webp`, always the same one per agent), never initials. A click opens the DM (created the first time); ←/→/↑/↓ move
-  between tiles. **Nothing pinned:** the agents of my most recent 1:1 DMs (up to six) under "Recent
-  agents", so the grid is never empty for someone who talks to agents; no agent DMs and nothing
-  pinned: no grid.
-- **Pin / unpin** ("Pin to sidebar" / "Unpin from sidebar"): the tile's "…" (and right click), the
-  "…" of a DM row with an agent, the agent card's "…" on the Agents overview and the pin button on
-  the agent page. Stored per person and org in `UserSettings.pinnedAgents` (at most nine, in pin
-  order), so it follows me to every device.
-- **Conversation rows** (`modules/chat/sidebar-rows.tsx`: Unread, Messages): at least 44 px (52 on
-  touch), `rounded-lg`, inset like the other sidebar rows. A 36 px face (an agent's still bee with its
-  dot, a person's avatar with presence, a `#` / lock tile for channels), the name in 13 px medium
-  (semibold while unread) with the time of the last message on the right in 11 px muted (`14:05`,
-  "Yesterday", a weekday within the week, then `28 Nov`, with the year when it is not this year), and
-  one muted 11 px line with that message: "You: …" for mine, "Name: …" in channels and group DMs, the
-  text alone in a 1:1 DM. The counter sits at the end of that line. Lists are `<ul>` with ↑/↓ between
-  rows; a row's "…" appears on hover or focus (it takes the time's place).
-- **Channel rows** in categories stay compact single-line rows (28 px, 40 on touch) with the `#`
-  glyph: a long channel list stays scannable and draggable; unread channels move up into "Unread",
-  which has previews.
-- **Headings** ("Pinned", "Unread", "Channels", "Messages", the person's categories) are sentence
-  case, 11 px medium, `text-sidebar-muted`, never uppercase; categories collapse as before; "+" is a
-  quiet icon button.
-- **Counters** in the sidebar are the quiet counter (`CountBadge tone="quiet"`): section rows, the
-  collapsed sidebar's icon badge, the filter switch, collapsed categories, reminders, conversation
-  rows and tiles. Solid honey only where something is addressed to me: @mentions (the Mentions filter,
-  a mentioned channel). The waiting state keeps amber (see "State lives in a chip").
+- Section labels in the panel are sentence case, 11 px medium (`text-xs`), `text-subtle`, never
+  uppercase.
+- Nav rows: 26 px minimum (touch: 44), `rounded-sm`, `text-muted`; hover and the current row on
+  `selected`, the current row's text `ink`.
+- **Counters** are quiet (`<CountBadge tone="quiet">`, honey tint, mono). Solid honey only where
+  something is addressed to me (@mentions, unread dot). Counts of things waiting for me use the
+  waiting chip.
+- The D71 pinned-agent tile grid is superseded by D113 (the shell rework replaces it); until PLQ-695
+  lands, the tiles show the geometric agent avatar at 64 px.
 
 ## Page header
 
@@ -122,8 +141,8 @@ Automations, Knowledge, Files, Marketplace, Support, Settings, Team, People, Rem
 pages that use it). Screens with a header of their own (the Tasks board with its board switcher, the
 agent page with its live avatar) follow the same rules:
 
-- **A title and one short line**: the title is 17 px on phones, 19 px from `sm` (`text-lg sm:text-xl`),
-  semibold, system face; the description is one muted 13 px line that truncates. No icon tile next
+- **A title and one short line**: the title is 17 px on phones, 20 px from `sm` (`text-lg sm:text-xl`),
+  semibold Inter; the description is one muted 13 px line that truncates. No icon tile next
   to the title: the sidebar already shows the section's icon. A detail page may put a back link
   before the title (`back`), never a decorative icon. The agent page keeps its live avatar (a mascot
   moment).
@@ -148,55 +167,112 @@ agent page with its live avatar) follow the same rules:
   wider than the screen scrolls sideways with a fade and a chevron at the clipped edge; from `sm` up
   the pills wrap, nothing scrolls sideways.
 
+## Agents and people (AgentAvatar)
+
+- **Agents are geometric bees on a rounded tile** (`<Avatar kind="agent">`): a honey-family circle
+  with two dark stripes and two translucent wings (`BeeMark`) on a `honey-tint` tile. Each agent keeps
+  its own body hue from `BEE_HUES` (#f5a524, #e8862a, #f0c94a, #d9a23a, #c97a1e), picked from its
+  slug, so a row of agents reads apart without new colours.
+- **People are round initials** on `raised` (or their photo, round). Shape tells them apart at a
+  glance: square tile = agent, circle = person.
+- Sizes: `xs` 20 (radius 6), `sm` 26 (7), `lg` 40 (10), `xl` 64 (16) are the design sizes; `md` 32
+  (8) is the dense-row size between them, `tile` is 64. A status dot sits on the lower-right corner
+  with a 2 px ring in the ground colour.
+- **An agent's own avatar keeps working:** an uploaded image is drawn on the same tile instead of the
+  bee.
+- **No emoji in the UI** (D113): an agent's avatar is the bee with a chosen hue or an uploaded image,
+  a Marketplace item's icon comes from a stroke-icon picker, a person's status is text only. Stored
+  emoji values are ignored by the UI (no data migration). Until the screen issues remove the emoji
+  pickers, `Avatar` still draws a custom emoji on the agent tile; catalog emoji already resolve to
+  the bee.
+- **Plush bees are for brand moments only:** splash, sign-in, first run, empty states, the desktop
+  companion (`<Avatar plush>`, `PlushArt`, `HiveScene`).
+- Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.
+
 ## State lives in a chip, never in the card
 
-- Cards, rows, tiles and panels are **neutral surfaces** (`bg-surface` / `bg-surface-2`, `border-border`).
-  No state-tinted backgrounds (green, red, amber fills) and no state-coloured borders on a card.
-- A state is shown by a **chip with an icon and a word**: `<Badge tone="…">` from `ui/Badge.tsx`.
-  The icon carries the colour (✓ green for success, ! red for an error, ⚠ for a caution, a blue dot for
-  "in progress"), so the state also reads without colour.
-- **Amber means one thing: something waits for a person.** A decision, an approval, an agent or a
-  workflow blocked on you. Use `tone="waiting"` (the only tinted chip: `bg-waiting-soft text-waiting-ink`
-  with a hand icon) and the `waiting-*` tokens. Everything else that used to be amber (needs
-  configuration, not installed, experimental) is `tone="warning"`: a neutral chip with a caution icon.
-- Honey (`accent`) stays the brand: the primary button, selection, unread counters, focus rings.
-- Alerts that stop work (an error banner, a failed request) may keep a soft danger tint; that is a
+- Cards, rows, tiles and panels are **neutral surfaces** (`bg` / `panel`, `line` / `line-strong`).
+  No state-tinted backgrounds and no state-coloured borders on a card. A selected card (onboarding, a
+  choice) may take a honey edge with `shadow-ring-honey`.
+- A state is a **chip with a dot or an icon and a word**: `<Badge tone="…">` from `ui/Badge.tsx`.
+  20 px high, `rounded-xs`, 11 px medium text.
+  - **Status chip** (`success`, `danger`, `info`, `warning`, `working`, `review`, `idle`): a
+    `line-strong` outline, `ink` text and a 6 px dot or a 12 px icon in the status colour (a check for
+    done, ! for an error, a caution icon for a warning, a dot for working, review and idle).
+  - **Waiting chip** (`tone="waiting"`): `waiting` ground, `on-waiting` text, a hand icon. **Amber
+    means one thing: something waits for a person** (a decision, permission, question, gate or
+    hand-off request) and the counters of such items. Everything else that needs attention is
+    `tone="warning"`.
+  - **Tag chip** (`tone="tag"`, also `neutral`): a `line` outline and `muted` text, for scope (Only
+    you, Whole organization), labels and flags.
+- Never a chip inside a chip; never honey for a status.
+- Alerts that stop work (an error banner, a failed request) may use the `diff-del` ground; that is a
   message, not a card.
+
+## Components (`@/ui`)
+
+- **Button** (`ui/Button.tsx`): `primary` (honey on `on-honey`; the one action that moves work
+  forward, at most one per card or dialog; approvals hold for about 600 ms with `HoldButton`),
+  `neutral` (`ink` fill: page-level create actions in the top bar such as New, Sign in), `secondary`
+  (the default: `line-strong` outline, every other action), `ghost` (`muted` text: Later, Cancel in
+  dense rows), `danger` (only inside a confirmation). `outline` is the same as `secondary`. Radius 6,
+  12 px medium label (13 at `lg`). Destructive actions live in the "…" menu with a confirmation.
+- **Input / Textarea / Select / Field** (`ui/Input.tsx`): on `panel` with a `line-strong` edge;
+  focus turns the edge honey with `shadow-ring-honey`; an error is a `danger` edge and one line of
+  `danger` text saying what to do. The label sits above in 12 px `muted`. A textarea grows from 52 px.
+  Values that are code, URLs or IDs use `font-mono`.
+- **Switch** (`ui/Input.tsx`): a real `button role="switch"`, 34 × 20 (`size="sm"` 26 × 16 for a
+  header or a dense list), honey when on, `raised` when off, white knob. The row carries the label
+  and a one-line description; the switch has no text of its own.
+- **Tabs** (`ui/Tabs.tsx`): `pill` (the D69 pills), `segmented` (24 px pills inside a `line` frame
+  with 2 px padding, for mutually exclusive modes such as Edit / Preview), `underline` (run pages:
+  a 2 px `ink` underline).
+- **Choice** (`ui/Choice.tsx`): a selectable card, `role="radio"` (or `checkbox` with `multiple`),
+  `aria-checked` drives the look: `line-strong` edge, picked = honey edge on `panel` with
+  `shadow-ring-honey`; `layout="row"` is the 40 px one-line version whose picked state takes the
+  `waiting` ground; `unavailable` dims it (say why on the row).
+- **LimitMeter** (`ui/LimitMeter.tsx`): a 3 px bar on `raised`, honey for the limit, `danger` when it
+  is almost used up; the percentage in mono above it and the reset time under it.
+- **Kbd** (`ui/Card.tsx`): mono 10.5 px, `line-strong` border, `rounded-xs`, `muted`. At most one per
+  row.
+- **Card** (`ui/Card.tsx`): `line-strong` edge, `rounded-lg`, 12 px padding; `flush` for a card with
+  a `CardHeader` strip (`panel`, `line` divider) and rows.
+- **EmptyState** (`ui/EmptyState.tsx`): a quiet icon tile on `raised`, one sentence of what goes here,
+  one main action and at most one secondary. No exclamation marks. A plush illustration only for a
+  brand moment.
 
 ## Three control heights
 
-Every clickable control is one of three heights, defined once in `styles.css` (D68). The values
-depend on the pointer: compact with a mouse (`pointer: fine`), touch-sized on touch screens
-(`pointer: coarse`), so nothing tappable is under 40 px there.
+Every clickable control is one of three heights, defined once in `styles.css`. The values depend on
+the pointer: compact with a mouse (`pointer: fine`), touch-sized on touch screens (`pointer: coarse`),
+so nothing tappable is under 44 px there (D113).
 
 | Token | Mouse | Touch | Use |
 | --- | --- | --- | --- |
-| `--control-sm` (`h-control-sm`) | 24 px | 40 px | dense toolbars, filters, secondary actions in rows |
-| `--control-md` (`h-control-md`) | 28 px | 40 px | the default: buttons, inputs, selects, pill tabs and filters |
-| `--control-lg` (`h-control-lg`) | 32 px | 48 px | the screen's main action, in-page underline tab bars |
+| `--control-sm` (`h-control-sm`) | 24 px | 44 px | pills, segmented tabs, inline chips, dense toolbars |
+| `--control-md` (`h-control-md`) | 28 px | 44 px | the default: buttons, inputs, selects, pill tabs and filters |
+| `--control-lg` (`h-control-lg`) | 32 px | 44 px | dialog footers and the screen's main action, underline tabs |
 | `--control-field` (`min-h-control-field`) | 44 px | 48 px | the big input boxes: the chat composer, the command palette |
 
 - `Button` (`sm` / `md` / `lg`, `icon-sm` / `icon`), `Input` / `Select` (`controlSize`) and `Tabs` /
-  `NavTabs` (pills = md; the in-page underline `Tabs` = lg on a mouse and md on touch) already follow it. Don't set
-  `h-7` / `h-8` / `h-9` on them; pick a size. Icons in controls are 14 to 16 px (`size-3.5` / `size-4`).
-- The touch values come from the tokens themselves (a `pointer: coarse` media query in `styles.css`),
-  so a component needs no `pointer-coarse:` override to stay tappable.
-- Menu rows are 32 px (40 on touch).
-- **Pills (`rounded-full`) are section tabs and filter choices** (D69, see below). A static label
-  (a state, a type, a scope) is not a pill: it is a chip with an icon (`<Badge>`, "State lives in a
-  chip").
+  `NavTabs` already follow it. Don't set `h-7` / `h-8` / `h-9` on them; pick a size. Icons in
+  controls are 14 to 16 px (`size-3.5` / `size-4`), stroke icons on a 24 px grid in `currentColor`.
+- The touch values come from the tokens themselves, so a component needs no `pointer-coarse:`
+  override to stay tappable.
+- Menu rows are 32 px (44 on touch).
+- **Pills (`rounded-full`) are section tabs and filter choices** (D69). A static label (a state, a
+  type, a scope) is not a pill: it is a chip (`<Badge>`).
 
 ## Tabs and filters are pills
 
-One pill style for everything you pick from a small row (D69): `pillClass(selected)` from `@/ui`, used by `NavTabs` (both variants) and the pill
-`Tabs`.
+One pill style for everything you pick from a small row (D69): `pillClass(selected)` from `@/ui`, used
+by `NavTabs` (both variants) and the pill `Tabs`.
 
-- 28 px high (`h-control-md`, 40 on touch), fully rounded, a 13 px medium label, 10 px side padding,
+- 28 px high (`h-control-md`, 44 on touch), fully rounded, a 13 px medium label, 10 px side padding,
   6 px between pills, 14 px icons.
-- **Inactive:** secondary text (`text-muted`), no fill, the default hairline (`border-border`);
-  hover adds `bg-hover` and the primary text.
-- **Active:** the `selected` fill (`bg-selected`), the primary text and the stronger stroke
-  (`border-border-strong`). No honey underline, no honey fill: honey stays for the counter.
+- **Inactive:** `text-muted`, no fill, the `line` hairline; hover adds `selected` and `ink` text.
+- **Active:** the `selected` fill, `ink` text and the `line-strong` stroke. No honey fill: honey stays
+  for the counter.
 - **Counters** stay quiet inside the pill (`CountBadge tone="quiet"`), hidden at 0, "99+" above 99.
 - **Section tabs** (`NavTabs`, D59) are links (`role="tab"`, `aria-selected`, roving tab stop with
   ←/→/Home/End, Enter or Space opens); the URL keeps the state. The settings group's panels are a
@@ -326,12 +402,12 @@ The full-screen setup a person sees once after their first sign-in (`app/onboard
 project step alone when their org has no project left.
 
 - **A brand moment, calm.** The `bg-honeycomb` plane of login and first run, no shell. A 56 px header
-  with the logo and "Hive5" (Nunito), the progress in the middle (desktop) or on the right (phone):
+  with the logo and "Hive5", the progress in the middle (desktop) or on the right (phone):
   a short honey segment per counted step (`bg-accent` reached, the ink at 12 % ahead) and "Step 2 of
   5"; Welcome says "About two minutes", Done "All set". "Finish later" (ghost) sits at the right once
   the project step is behind.
-- **One column, max 36 rem**, content from the top (not centred vertically). Each step: a Nunito
-  title (`text-2xl`, `sm:text-3xl`, extra bold) and a muted 15 px lead, then the step's own content in
+- **One column, max 36 rem**, content from the top (not centred vertically). Each step: a
+  title (`text-2xl`, `sm:text-3xl`, `font-display`) and a muted 15 px lead, then the step's own content in
   the app's ordinary parts (`Field`, `Input`, grouped lists, `bg-fill` wells, quiet bee cards). The
   plush bee (`PlushArt`) appears only on Welcome and Done.
 - **The footer is the only action row** (D63 in spirit): `[Back]` (ghost, arrow; the arrow alone on
@@ -355,7 +431,7 @@ project step alone when their org has no project left.
   one sentence and at most one button, centred in the same faint well as the list (`bg-fill`, radius
   12), `font-sans`.
 - **A brand moment** (the very first run of a section, a whole empty screen): `<EmptyState>` with
-  the plush art and the Nunito title (D68). Use it sparingly; a filtered list that comes back empty
+  the plush art and a `font-display` title (D113: plush bees stay for brand moments). Use it sparingly; a filtered list that comes back empty
   is never a brand moment.
 
 ## Run pages
@@ -386,7 +462,8 @@ project step alone when their org has no project left.
 
 ## Motion: everything that opens also closes smoothly
 
-One set of tokens in `styles.css`, used everywhere (D68). Durations: `--motion-instant` 50 ms,
+One set of tokens in `styles.css`, used everywhere (D68, kept by D113: open 200 ms, close 150 ms,
+drawers 500 ms). Durations: `--motion-instant` 50 ms,
 `--motion-fast` 100, `--motion-normal` 150, `--motion-slow` 200, `--motion-slower` 300,
 `--motion-drawer` 500. Curves: `ease-sharp` `cubic-bezier(.165, .84, .44, 1)` (most UI),
 `ease-drawer` `cubic-bezier(.32, .72, 0, 1)` (sheets and drawers), `ease-heavy`
@@ -417,14 +494,15 @@ One set of tokens in `styles.css`, used everywhere (D68). Durations: `--motion-i
 
 ## The living mascot
 
-- An agent's plush bee follows its state: idle breathes and blinks, thinking tilts its head, working
-  and typing flutter a wing (typing also narrows the eyes), waiting leans in with a honey hand cue,
-  done hops once.
+- The agent in focus follows its state: idle breathes, thinking tilts, working and typing flap the
+  bee's wings, waiting leans in with a honey hand cue, done hops once.
 - Only the avatar **in focus** moves (agent page header, run page, profile card: `AgentAvatar live`
   or `Avatar mood`; in chat, the agent of a reply that is still being written). Lists show a still bee
   and, at most, a status dot.
-- It is drawn over the raster art with CSS: eyelids and a wing placed by each mascot's rig in
-  `ui/mascots.ts`. Under `prefers-reduced-motion` nothing moves; the waiting cue stays as a still badge.
+- The geometric bee animates its body (`.mascot-pose`) and its wings (`.bee-wing`). A plush bee in a
+  brand moment (`<Avatar plush mood>`) also gets eyelids and a wing placed by each mascot's rig in
+  `ui/mascots.ts`. Under `prefers-reduced-motion` nothing moves; the waiting cue stays as a still
+  badge.
 
 ## Chat appearance (per person)
 

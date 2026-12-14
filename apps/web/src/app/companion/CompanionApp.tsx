@@ -91,7 +91,7 @@ export function CompanionApp({ win = companionWindow }: { win?: CompanionWindow 
         style={{ transform: `scale(${scale.toFixed(3)})` }}
       >
         <span aria-hidden className="pointer-events-none block drop-shadow-md">
-          <Avatar kind="agent" name={name} src={look.avatar ?? GUIDE_AVATAR} size="xl" mood="idle" />
+          <Avatar kind="agent" name={name} src={look.avatar ?? GUIDE_AVATAR} size="xl" mood="idle" plush />
         </span>
         {look.attention && <span aria-hidden data-testid="companion-dot" className="absolute -top-0.5 -right-0.5 size-3.5 rounded-full bg-accent ring-2 ring-surface" />}
       </button>
