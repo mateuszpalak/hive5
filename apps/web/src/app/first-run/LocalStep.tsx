@@ -64,7 +64,7 @@ function StateRow({ label, chip }: { label: string; chip: Chip }) {
 
 const DOCKER_PROBLEMS = new Set(['dockerMissing', 'composeMissing', 'dockerNotRunning', 'error', 'unavailable']);
 
-export function LocalStep({ onBack, onConnected, pollMs }: { onBack: () => void; onConnected: () => void; pollMs: number }) {
+export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => void) | undefined; onConnected: () => void; pollMs: number }) {
   const { t } = firstRunMessages.useT();
   const status = useQuery({ queryKey: ['first-run', 'local-server'], queryFn: () => platform.localServer.status(), refetchInterval: pollMs, retry: false });
   const [busy, setBusy] = useState(false);
@@ -121,7 +121,7 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack: () => void;
     <div className="space-y-5">
       <StepHeader title={t('local.title')} onBack={onBack} disabled={busy} />
       <p className="text-sm text-muted">{t('local.body')}</p>
-      <div className="divide-y divide-border rounded-xl border border-border bg-surface-2 px-4" data-testid="local-server-state">
+      <div className="divide-y divide-line rounded-lg border border-line bg-bg px-4" data-testid="local-server-state">
         <StateRow label={t('local.docker')} chip={docker} />
         {server && <StateRow label={t('local.server')} chip={server} />}
       </div>

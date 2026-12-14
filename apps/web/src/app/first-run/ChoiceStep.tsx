@@ -1,38 +1,107 @@
-import type { ReactNode } from 'react';
-import { ChevronRight, Cloud, Laptop, Server } from 'lucide-react';
-import { cn } from '@/ui';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { Cloud, Laptop, Link2 } from 'lucide-react';
+import { Choice } from '@/ui';
 import { firstRunMessages } from './messages';
 
 export type FirstRunPath = 'connect' | 'local' | 'vps';
 
-function Option({ icon, title, body, onClick, disabled }: { icon: ReactNode; title: string; body: string; onClick: () => void; disabled?: boolean }) {
+const PATHS: readonly FirstRunPath[] = ['connect', 'local', 'vps'];
+const NEXT_KEYS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+function Option({
+  icon,
+  title,
+  body,
+  meta,
+  checked,
+  unavailable,
+  disabled,
+  onPick,
+  onKeyDown,
+}: {
+  icon: ReactNode;
+  title: string;
+  body: string;
+  meta: string;
+  checked: boolean;
+  unavailable?: boolean;
+  disabled?: boolean;
+  onPick: () => void;
+  onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
+}) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <Choice
+      checked={checked}
+      unavailable={unavailable}
       disabled={disabled}
-      className={cn(
-        'flex min-h-control-lg w-full items-start gap-3 rounded-xl border border-border bg-surface p-4 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none',
-        disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-surface-2',
-      )}
+      tabIndex={checked ? 0 : -1}
+      onChange={onPick}
+      onKeyDown={onKeyDown}
+      className="h-full p-4 focus-visible:ring-2 focus-visible:ring-honey focus-visible:outline-none"
     >
-      <span className="mt-0.5 shrink-0 text-muted [&>svg]:size-5">{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium text-fg">{title}</span>
-        <span className="mt-0.5 block text-sm text-muted">{body}</span>
+      <span className="flex w-full items-center gap-2.5">
+        <span className="grid size-8.5 place-items-center rounded-md bg-raised text-ink [&>svg]:size-4.5">{icon}</span>
+        <span className="flex-1" />
+        <span
+          aria-hidden
+          className={checked ? 'grid size-4 place-items-center rounded-full border-[1.5px] border-honey' : 'grid size-4 place-items-center rounded-full border-[1.5px] border-line-strong'}
+        >
+          {checked && <span className="size-[7px] rounded-full bg-honey" />}
+        </span>
       </span>
-      {!disabled && <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />}
-    </button>
+      <span className="text-base font-semibold">{title}</span>
+      <span className="text-muted sm:min-h-[2.4rem]">{body}</span>
+      <span className="font-mono text-xs text-subtle">{meta}</span>
+    </Choice>
   );
 }
 
-export function ChoiceStep({ localAvailable, onPick }: { localAvailable: boolean; onPick: (path: FirstRunPath) => void }) {
+export function ChoiceStep({ value, localAvailable, disabled, onPick }: { value: FirstRunPath; localAvailable: boolean; disabled?: boolean; onPick: (path: FirstRunPath) => void }) {
   const { t } = firstRunMessages.useT();
+  const usable = PATHS.filter((p) => p !== 'local' || localAvailable);
+  const move = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const step = NEXT_KEYS[e.key];
+    if (!step || disabled) return;
+    e.preventDefault();
+    const at = usable.indexOf(value);
+    const to = usable[(at + step + usable.length) % usable.length]!;
+    onPick(to);
+    const radios = e.currentTarget.closest('[role="radiogroup"]')?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[PATHS.indexOf(to)]?.focus();
+  };
   return (
-    <div className="space-y-3">
-      <Option icon={<Server />} title={t('choice.connect')} body={t('choice.connectBody')} onClick={() => onPick('connect')} />
-      <Option icon={<Laptop />} title={t('choice.local')} body={localAvailable ? t('choice.localBody') : t('choice.localUnavailable')} onClick={() => onPick('local')} disabled={!localAvailable} />
-      <Option icon={<Cloud />} title={t('choice.vps')} body={t('choice.vpsBody')} onClick={() => onPick('vps')} />
+    <div role="radiogroup" aria-label={t('choice.label')} className="grid gap-3 sm:grid-cols-3">
+      <Option
+        icon={<Link2 />}
+        title={t('choice.connect')}
+        body={t('choice.connectBody')}
+        meta={t('choice.connectMeta')}
+        checked={value === 'connect'}
+        disabled={disabled}
+        onPick={() => onPick('connect')}
+        onKeyDown={move}
+      />
+      <Option
+        icon={<Laptop />}
+        title={t('choice.local')}
+        body={localAvailable ? t('choice.localBody') : t('choice.localUnavailable')}
+        meta={localAvailable ? t('choice.localMeta') : t('choice.localMetaUnavailable')}
+        checked={value === 'local'}
+        unavailable={!localAvailable}
+        disabled={disabled}
+        onPick={() => onPick('local')}
+        onKeyDown={move}
+      />
+      <Option
+        icon={<Cloud />}
+        title={t('choice.vps')}
+        body={t('choice.vpsBody')}
+        meta={t('choice.vpsMeta')}
+        checked={value === 'vps'}
+        disabled={disabled}
+        onPick={() => onPick('vps')}
+        onKeyDown={move}
+      />
     </div>
   );
 }

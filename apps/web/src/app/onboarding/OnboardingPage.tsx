@@ -5,11 +5,12 @@ import { ArrowLeft } from 'lucide-react';
 import { completeOnboardingFlowPatch, type OnboardingFlowStep, type SkippableOnboardingStep } from '@hive/contracts';
 import { slotEntries } from '@/lib/slots';
 import type { OnboardingStepSlotProps } from '@/module-api';
-import { Button, cn, FullPageSpinner, toast } from '@/ui';
-import { Logo } from '../Logo';
+import { Button, FullPageSpinner, toast } from '@/ui';
+import { BrandGlow } from '../brand/BrandBackdrop';
 import { useSession } from '../session';
 import { onboardingMessages } from './messages';
-import { canSkip, planOnboarding, progressOf, skipRest } from './steps';
+import { canSkip, planOnboarding, skipRest } from './steps';
+import { OnboardingHeader, StepPills } from './OnboardingHeader';
 import { DoneActions, DoneStep, ProjectStep, TeamStep, WelcomeStep, type StepStatus } from './OnboardingSteps';
 import { StepFrame } from './StepFrame';
 import { onboardingKeys, useOnboardingFacts, type OnboardingFacts } from './use-onboarding-facts';
@@ -116,65 +117,37 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
       break;
     default:
       body = SlotStep ? (
-        <StepFrame title={t(`${step}.title`)} lead={t(`${step}.body`)} headingRef={headingRef}>
+        <StepFrame title={t(`${step}.title`)} lead={t(`${step}.body`)} wide={step === 'agents'} headingRef={headingRef}>
           <SlotStep {...slotProps} />
         </StepFrame>
       ) : null;
   }
 
-  const progress = progressOf(plan, index);
-  const counted = plan.filter((s) => s !== 'welcome' && s !== 'done');
-  const progressText = step === 'welcome' ? t('progress.welcome') : step === 'done' ? t('progress.done') : t('progress', { current: progress.current, total: progress.total });
-
   return (
-    <div className="flex h-full min-h-0 flex-col bg-honeycomb safe-area-pad" data-testid="onboarding" data-step={step}>
-      <header className="titlebar-pad flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6">
-        <Logo className="size-7 shrink-0" />
-        <span className="font-display text-base font-extrabold">Hive5</span>
-        {counted.length > 1 && (
-          <div className="ml-auto flex min-w-0 items-center gap-3 sm:absolute sm:left-1/2 sm:ml-0 sm:-translate-x-1/2">
-            <span className="text-xs whitespace-nowrap text-muted tabular-nums" aria-hidden>
-              {progressText}
-            </span>
-            <ol aria-label={t('label')} className="flex w-24 items-center gap-1 sm:w-44">
-              {counted.map((s, i) => {
-                const reached = i < progress.current || step === 'done';
-                const current = s === step;
-                return (
-                  <li key={s} aria-current={current ? 'step' : undefined} className="h-1 flex-1">
-                    <span className={cn('block h-full rounded-full transition-colors duration-(--motion-slow)', reached ? 'bg-accent' : 'bg-fg/12')} />
-                    <span className="sr-only">
-                      {t(`step.${s}`)}
-                      {current ? `, ${progressText}` : ''}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        )}
-        {finishLater && (
-          <Button variant="ghost" size="sm" className="ml-auto max-sm:hidden" title={t('skipRestTitle')} onClick={finishLater} disabled={finishing}>
-            {t('skipRest')}
-          </Button>
-        )}
-      </header>
+    <div className="relative flex h-full min-h-0 flex-col bg-bg text-ink safe-area-pad" data-testid="onboarding" data-step={step}>
+      <BrandGlow />
+      <OnboardingHeader plan={plan} index={index} finishing={finishing} finishLater={finishLater} />
+      {plan.length > 1 && (
+        <div className="relative shrink-0 px-4 pt-6">
+          <StepPills plan={plan} index={index} skipped={skipped} />
+        </div>
+      )}
 
-      <main className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-        <div key={step} className="mx-auto w-full max-w-xl px-4 pt-6 pb-10 motion-pop sm:pt-14">
+      <main className="relative min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+        <div key={step} className="mx-auto w-full max-w-[47.5rem] px-4 pt-6 pb-10 motion-pop sm:pt-11">
           {body}
         </div>
       </main>
 
-      <footer className="shrink-0 border-t border-border-faint bg-bg px-4 py-3 sm:px-6">
+      <footer className="relative shrink-0 bg-bg px-4 sm:px-6">
         {step === 'done' ? (
-          <div className="mx-auto flex w-full max-w-xl items-center gap-2">
+          <div className="mx-auto flex w-full max-w-[47.5rem] items-center gap-2 border-t border-line py-3.5">
             <DoneActions finishing={finishing} onFinish={(to) => void finish(to)} />
           </div>
         ) : (
-          <div className="mx-auto flex w-full max-w-xl items-center gap-2">
+          <div className="mx-auto flex w-full max-w-[47.5rem] items-center gap-2 border-t border-line py-3.5">
             {index > 0 && mode === 'flow' && (
-              <Button variant="ghost" icon={<ArrowLeft className="size-4" />} aria-label={t('back')} onClick={back} disabled={status.busy} className="max-sm:px-2">
+              <Button variant="secondary" size="lg" icon={<ArrowLeft className="size-4" />} aria-label={t('back')} onClick={back} disabled={status.busy} className="max-sm:px-2">
                 <span className="max-sm:sr-only">{t('back')}</span>
               </Button>
             )}
@@ -195,6 +168,7 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
             </div>
           </div>
         )}
+        {mode === 'flow' && step !== 'done' && <p className="pb-3 text-center text-small text-subtle max-sm:hidden">{t('skippedNote')}</p>}
       </footer>
     </div>
   );

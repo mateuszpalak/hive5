@@ -97,8 +97,10 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
   chat window), `rounded-full` (Notice Island, toggles, dots, pills).
 - **Spacing** steps are 4 / 6 / 8 / 12 / 16 / 20 / 28 / 40 px (Tailwind `1`, `1.5`, `2`, `3`, `4`,
   `5`, `7`, `10`).
-- **The honeycomb is a brand moment**, not a page background: `bg-honeycomb` (a faint hairline comb)
-  belongs to the login and first-run screens. Ordinary app pages are flat `bg`.
+- **The honey glow is a brand moment**, not a page background: sign-in, first run and onboarding sit
+  on flat `bg` with a soft honey glow from the top (`BrandGlow`), and the sign-in brand panel adds a
+  faint dot grid (`BrandPanelBackdrop`, both in `app/brand`). Ordinary app pages are flat `bg`. The
+  older `bg-honeycomb` utility is no longer used by these screens.
 
 ## Shell (D113)
 
@@ -396,34 +398,65 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   meta, the selected one `bg-selected`); the diff is flat (counts as muted text, the lines in a `bg-fill` well,
   only the inserted / deleted lines keep their colours).
 
+## Sign-in and first run (D113)
+
+The two screens before a session (`app/LoginPage.tsx`, `app/FirstRunPage.tsx`, `app/first-run`) are
+brand moments. The logo is the honey hexagon tile (`app/brand/LogoTile`).
+
+- **Sign-in** is two planes on wide screens: a brand panel on `panel` (logo, three geometric bees on
+  `bg` tiles, "People decide. Agents do the work.") and the form column (360 px) on `bg`. On phones
+  and narrow windows only the form column shows, with the logo above the title. The title is
+  `text-2xl`. In the desktop app a line under the title names the server in mono with a status dot
+  and "change". Google comes first (secondary, full width), then "or with e-mail" and the password form,
+  whose submit is the neutral (ink) button; the first admin account form replaces both on a server
+  without accounts. Errors are danger text under the form, never a toast.
+- **First run** (desktop app, before a server is chosen): the logo tile, "Welcome to Hive5" in
+  `text-3xl` (`text-2xl` on phones) and one muted line, then the three paths as radio cards (`Choice`,
+  arrow keys move; "Run on this computer" is unavailable outside the desktop app) with a mono line
+  each, and the picked path's form in one `panel` card below (address and Connect; Docker status and
+  Start; the VPS steps). "Connect to a server" is picked at the start. A path's busy state locks the
+  cards. Connecting shows a working dot and "Connecting to Hive5…"; a failure is danger text under the
+  address.
+
 ## First-run onboarding (D76)
 
 The full-screen setup a person sees once after their first sign-in (`app/onboarding`), and the
 project step alone when their org has no project left.
 
-- **A brand moment, calm.** The `bg-honeycomb` plane of login and first run, no shell. A 56 px header
-  with the logo and "Hive5", the progress in the middle (desktop) or on the right (phone):
-  a short honey segment per counted step (`bg-accent` reached, the ink at 12 % ahead) and "Step 2 of
-  5"; Welcome says "About two minutes", Done "All set". "Finish later" (ghost) sits at the right once
-  the project step is behind.
-- **One column, max 36 rem**, content from the top (not centred vertically). Each step: a
-  title (`text-2xl`, `sm:text-3xl`, `font-display`) and a muted 15 px lead, then the step's own content in
-  the app's ordinary parts (`Field`, `Input`, grouped lists, `bg-fill` wells, quiet bee cards). The
-  plush bee (`PlushArt`) appears only on Welcome and Done.
-- **The footer is the only action row** (D63 in spirit): `[Back]` (ghost, arrow; the arrow alone on
-  phones) at the left; `[Finish later]` (phone only), `[Skip for now]` (ghost, optional steps that are
-  not done yet) and the primary at the right. The primary is a `size="lg"` submit of the step's form,
-  so Enter works in every field; it says what happens ("Create project", "Use Online shop", "Add 2
-  agents", "Invite") and is off until the step can go on. Done's two buttons ("Talk to <agent>"
-  outline, "Go to the Dashboard" primary) are in the same footer, at the right (D78).
+- **A brand moment, calm.** Flat `bg` with the honey glow, no shell. A 64 px header with the logo tile
+  and "Hive5", and at the right "About two minutes" / "Step 2 of 5" / "All set" and "Finish later"
+  (ghost) once the project step is behind. Under it, from `sm`, the steps as pills: a mono number, a
+  check (`done` colour) for a step that was completed, the current pill on `selected`; a skipped step
+  keeps its number. On phones the header shows the short honey segments and "Step 2 of 5" instead.
+- **One centred column.** Each step: a centred title (`text-2xl`, `sm:text-3xl`) and a muted 15 px
+  lead, then the step's own content (36 rem; the agent cards use the full 760 px) in the app's
+  ordinary parts (`Field`, `Input`, grouped lists, `bg-fill` wells). The plush bee (`PlushArt`)
+  appears only on Welcome and Done.
+- **The footer is the only action row** (D63 in spirit), on a hairline: `[Back]` (secondary, arrow;
+  the arrow alone on phones) at the left; `[Finish later]` (phone only), `[Skip for now]` (ghost,
+  optional steps that are not done yet) and the primary at the right. The primary is a `size="lg"`
+  submit of the step's form, so Enter works in every field; it says what happens ("Create project",
+  "Use Online shop", "Add 2 agents", "Invite") and is off until the step can go on. Done's two buttons
+  ("Talk to <agent>" outline, "Go to the Dashboard" primary) are in the same footer, at the right
+  (D78). From `sm` a subtle line under it says skipped steps stay on the Dashboard as "First steps".
 - **macOS:** the header carries `titlebar-pad`, so the logo starts after the traffic lights (D78).
 - **Choices**: a project is a radio row in a grouped list (honey dot when picked, arrow keys move);
-  an agent template is a bee card that toggles (`aria-pressed`), picked = a honey outline, never a
-  fill; at most three, the rest dim.
+  an agent template is a `Choice` card (checkbox, three columns from `sm`) with the bee, the name, a
+  square honey check and two lines of description; picked = a honey edge and `shadow-ring-honey`,
+  never a fill; at most three, the rest are unavailable.
 - **Motion**: each step rises in with `motion-pop` (6 px and a fade, opacity only under reduced
   motion); the bee bobs (`PlushArt`). Focus moves to the new step's heading.
 - No toasts for success inside the flow (they would cover the footer on phones); Done summarises
   what was set up and what was left for later.
+
+## The desktop Guide companion (D111, D112, D113)
+
+- The companion window draws the brand bee (`app/brand/BrandBee`: honey body, two stripes, eyes,
+  light wings) with a soft drop shadow on the transparent window; it never draws a stored emoji
+  avatar. A honey dot with a hairline ring means the Guide's DM has something unread (honey, not
+  amber and not red: news, not a wait, D111).
+- The small Guide chat window is the ordinary chat view in the reduced shell (D112); its frame is
+  part of the shell work (PLQ-695).
 
 ## Empty states
 

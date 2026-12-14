@@ -1,7 +1,7 @@
 import { authConfigResponseSchema } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FlaskConical, Server } from 'lucide-react';
+import { FlaskConical } from 'lucide-react';
 import { api } from '@/lib/api';
 import { devLogin, fetchSetupStatus, loginWithGoogle, watchLateNativeLogin } from '@/lib/auth';
 import { coreKeys } from '@/lib/query';
@@ -12,12 +12,14 @@ import { AdminSetupForm } from './first-run/AdminSetupForm';
 import { firstRunMessages } from './first-run/messages';
 import { PasswordLoginForm } from './first-run/PasswordLoginForm';
 import { knownSetupToken, savePendingSetupToken } from './first-run/setup-token';
-import { Logo } from './Logo';
+import { BrandPanel, ServerLine } from './brand/BrandPanel';
+import { brandMessages } from './brand/messages';
+import { LogoTile } from './brand/LogoTile';
 import { shellMessages } from './messages';
 
 function GoogleIcon() {
   return (
-    <svg viewBox="0 0 48 48" className="size-5" aria-hidden>
+    <svg viewBox="0 0 48 48" className="size-4.5" aria-hidden>
       <path
         fill="#FFC107"
         d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
@@ -33,6 +35,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const { t } = shellMessages.useT();
   const qc = useQueryClient();
   const fr = firstRunMessages.useT().t;
+  const b = brandMessages.useT().t;
   const config = useQuery({ queryKey: coreKeys.authConfig, queryFn: () => api.get('/auth/config', authConfigResponseSchema, { noOrg: true }) });
   const setup = useQuery({ queryKey: coreKeys.setupStatus, queryFn: fetchSetupStatus, retry: false });
   const needsSetup = setup.data?.needsSetup === true;
@@ -111,48 +114,49 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
     }
   }
 
+  const loading = config.isLoading || setup.isLoading || (needsSetup && token.isLoading);
   return (
-    <div className="grid min-h-full place-items-center bg-honeycomb p-4 safe-area-pad">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Logo className="size-14" />
-          <div>
-            <h1 className="font-display text-2xl font-extrabold">{needsSetup ? fr('title') : t('login.title')}</h1>
-            <p className="mt-1 text-sm text-muted">{t('login.tagline')}</p>
+    <div className="flex min-h-full bg-bg text-ink safe-area-pad">
+      <BrandPanel />
+      <main className="flex min-w-0 flex-1 flex-col items-center justify-center px-4 py-10">
+        <div className="flex w-full max-w-[22.5rem] flex-col gap-3.5">
+          <div className="mb-4 flex items-center gap-2.5 lg:hidden">
+            <LogoTile className="size-8" />
+            <span className="text-base font-semibold">Hive5</span>
           </div>
-        </div>
-
-        <div className="space-y-4 rounded-2xl border border-border bg-surface p-6 shadow-pop">
-          {config.isLoading || setup.isLoading || (needsSetup && token.isLoading) ? (
-            <div className="flex justify-center py-4">
-              <Spinner className="size-5 text-accent" />
+          <h1 className="text-2xl">{needsSetup ? fr('title') : t('login.title')}</h1>
+          {platform.isNative ? <ServerLine failed={config.isError} onChange={onChangeServer} /> : <p className="text-muted lg:hidden">{t('login.tagline')}</p>}
+          {loading ? (
+            <div className="flex justify-center py-6">
+              <Spinner className="size-5 text-honey" />
             </div>
           ) : needsSetup ? (
-            <AdminSetupForm key={token.dataUpdatedAt} knownToken={token.data ?? null} onDone={afterSetup} onAlreadySetUp={alreadySetUp} />
+            <div className="mt-2">
+              <AdminSetupForm key={token.dataUpdatedAt} knownToken={token.data ?? null} onDone={afterSetup} onAlreadySetUp={alreadySetUp} />
+            </div>
           ) : config.isError ? (
-            <p className="text-center text-sm text-danger">{t('login.cannotConnect')}</p>
+            <p className="text-danger">{t('login.cannotConnect')}</p>
           ) : (
             <>
-              {password && <PasswordLoginForm onDone={afterLogin} />}
-              {password && showGoogle && (
-                <div className="flex items-center gap-3 text-xs text-muted" aria-hidden>
-                  <span className="h-px flex-1 bg-border" />
-                  {fr('password.or')}
-                  <span className="h-px flex-1 bg-border" />
-                </div>
-              )}
               {showGoogle && (
-                <Button variant="outline" size="lg" className="w-full" onClick={google} loading={busy === 'google'} disabled={!config.data?.google} icon={<GoogleIcon />}>
+                <Button variant="secondary" size="lg" className="mt-2 w-full text-sm" onClick={google} loading={busy === 'google'} disabled={!config.data?.google} icon={<GoogleIcon />}>
                   {t('login.google')}
                 </Button>
               )}
-              {busy === 'google' && platform.isNative && <p className="text-center text-xs text-muted">{t('login.finishInBrowser')}</p>}
-              {showGoogle && !config.data?.google && <p className="text-center text-xs text-muted">{t('login.googleMissing')}</p>}
-              {urlError && <p className="text-center text-sm text-danger">{t('login.failedWith', { error: urlError })}</p>}
-
+              {showGoogle && !config.data?.google && <p className="text-center text-small text-muted">{t('login.googleMissing')}</p>}
+              {password && showGoogle && (
+                <div className="flex items-center gap-2.5 text-small text-subtle" aria-hidden>
+                  <span className="h-px flex-1 bg-line" />
+                  {b('login.orEmail')}
+                  <span className="h-px flex-1 bg-line" />
+                </div>
+              )}
+              {password && <PasswordLoginForm onDone={afterLogin} />}
+              {busy === 'google' && platform.isNative && <p className="text-center text-small text-muted">{t('login.finishInBrowser')}</p>}
+              {urlError && <p className="text-center text-danger">{t('login.failedWith', { error: urlError })}</p>}
               {config.data?.devLogin && (
-                <form onSubmit={dev} className="space-y-3 border-t border-border pt-4">
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-warning">
+                <form onSubmit={dev} className="mt-2 space-y-3 border-t border-line pt-4">
+                  <p className="flex items-center gap-1.5 text-small font-medium text-muted">
                     <FlaskConical className="size-3.5" /> {t('login.dev')}
                   </p>
                   <Field label={t('login.email')}>
@@ -164,16 +168,11 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
                   </Button>
                 </form>
               )}
+              {showGoogle && platform.isNative && busy !== 'google' && <p className="mt-1.5 text-center text-small text-subtle">{b('login.desktopNote')}</p>}
             </>
           )}
         </div>
-
-        {platform.isNative && (
-          <button type="button" onClick={onChangeServer} className="mx-auto flex items-center gap-1.5 text-xs text-muted hover:text-fg">
-            <Server className="size-3.5" /> {platform.serverUrl()} · {t('login.changeServer')}
-          </button>
-        )}
-      </div>
+      </main>
     </div>
   );
 }
