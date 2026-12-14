@@ -6,6 +6,17 @@ import type { ButtonProps } from './ui';
 import type { PaletteItem } from './lib/palette';
 import type { ChatSearchQuery, ChipDirectory } from './lib/search-chips';
 
+export interface NavView {
+  id: string;
+  label: string;
+  to: string;
+  search?: Readonly<Record<string, string>>;
+  count?: number;
+  waiting?: boolean;
+  group?: string;
+  icon?: LucideIcon;
+}
+
 export interface NavItem {
   to: string;
   label: string;
@@ -16,6 +27,7 @@ export interface NavItem {
   match?: readonly string[];
   placement?: 'footer';
   commands?: PaletteCommand[];
+  useViews?: () => readonly NavView[];
 }
 
 export interface PaletteCommandContext {

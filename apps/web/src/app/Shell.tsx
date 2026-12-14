@@ -9,16 +9,18 @@ import { installAudioUnlock } from '@/lib/sounds';
 import { useSyncedTheme } from '@/lib/theme';
 import { useSyncedLocale } from '@/lib/i18n';
 import { platform } from '@/platform';
-import { toast, usePresence } from '@/ui';
+import { BEE_HUES, BeeMark, cn, toast, usePresence } from '@/ui';
 import { useModulesOff } from '@/lib/org-modules';
 import { moduleBackgrounds } from './modules';
 import { ModuleRouteGate } from './ModuleOffPage';
 import { useSession } from './session';
-import { DrawerSidebar, Sidebar } from './Sidebar';
-import { BottomNav, TopNav, useNavItems } from './TopNav';
-import { TopBar } from './TopBar';
 import { shellMessages } from './messages';
-import { activeNavItem, useSidebarCollapsed } from './shell-layout';
+import { activeNavItem, HOME_PATH, useNavItems } from './shell/nav';
+import { usePanelCollapsed } from './shell/layout';
+import { Rail } from './shell/Rail';
+import { SectionPanel } from './shell/SectionPanel';
+import { PhoneTopBar, TopBar } from './shell/TopBar';
+import { BottomNav } from './shell/BottomNav';
 import { CommandPaletteHost } from './CommandPalette';
 import { WhatsNewHost } from './whats-new/WhatsNew';
 import { ProfileCardHost } from './profile/ProfileCardHost';
@@ -85,7 +87,16 @@ function GuideChatShell() {
   useSyncedTheme(settings.theme);
   useSyncedLocale(settings.locale);
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-bg">
+    <div className="flex h-full flex-col overflow-hidden bg-bg text-ink">
+      <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
+        <span aria-hidden className="grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-waiting">
+          <BeeMark hue={BEE_HUES[0]} className="size-[18px]" />
+        </span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate font-semibold">{shellMessages.t('guideWindow.title')}</span>
+          <span className="block truncate text-xs text-muted">{shellMessages.t('guideWindow.hint')}</span>
+        </span>
+      </header>
       <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto bg-bg outline-none">
         <ModuleRouteGate>
           <Outlet />
@@ -111,11 +122,12 @@ function FullShell() {
   useEffect(() => setDrawer(false), [pathname]);
   const navItems = useNavItems();
   const active = activeNavItem(pathname, navItems);
-  const chatItem = navItems.find((i) => i.to === '/chat') ?? null;
-  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  const drawerItem = active ?? navItems.find((i) => i.to === HOME_PATH) ?? null;
+  const [collapsed, toggleCollapsed] = usePanelCollapsed();
+  const panelHidden = collapsed || !active;
 
   return (
-    <div className="sidebar-vibrant flex h-full flex-col overflow-hidden bg-sidebar">
+    <div className="flex h-full flex-col overflow-hidden bg-bg text-ink">
       <a
         href="#main"
         onClick={(e) => {
@@ -126,19 +138,29 @@ function FullShell() {
       >
         {shellMessages.t('shell.skip')}
       </a>
-      <TopBar collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
       <div className="flex min-h-0 flex-1">
-        <div className="hidden h-full text-sidebar-fg md:flex">
-          <Sidebar active={active} collapsed={collapsed} />
+        <div className="hidden h-full md:flex">
+          <Rail active={active} />
         </div>
-        {drawerPresence.mounted && (
+        <div
+          inert={panelHidden}
+          data-panel-collapsed={panelHidden || undefined}
+          className={cn(
+            'hidden h-full shrink-0 overflow-hidden border-line transition-[width] duration-(--motion-layout) ease-layout motion-reduce:transition-none md:block',
+            panelHidden ? 'w-0' : 'w-section-panel border-r',
+          )}
+        >
+          {active && <SectionPanel item={active} />}
+        </div>
+        {drawerPresence.mounted && drawerItem && (
           <div ref={drawerPresence.ref} inert={!drawer} className="fixed inset-0 z-40 md:hidden">
-            <div data-state={drawerPresence.state} className="absolute inset-0 motion-fade bg-black/50" onClick={() => setDrawer(false)} />
-            <DrawerSidebar item={active} chat={chatItem} state={drawerPresence.state} className="relative z-10 motion-drawer-left shadow-pop safe-area-pad" />
+            <div data-state={drawerPresence.state} className="absolute inset-0 motion-fade bg-black/55" onClick={() => setDrawer(false)} />
+            <SectionPanel item={drawerItem} className="relative z-10 motion-drawer-left border-r border-line shadow-pop safe-area-pad" />
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
-          <TopNav onOpenSidebar={() => setDrawer(true)} />
+          <TopBar item={active} collapsed={panelHidden} onTogglePanel={toggleCollapsed} />
+          <PhoneTopBar item={active} onOpenPanel={() => setDrawer(true)} />
           <ServerContractBanner />
           <ModuleSlot name="shell.banner" props={{}} />
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -148,10 +170,10 @@ function FullShell() {
               </ModuleRouteGate>
             </main>
           </div>
-          <StatusBar />
           <BottomNav />
         </div>
       </div>
+      <StatusBar />
       <NotificationBridge />
       <NoticeIsland />
       <SoundBridge />

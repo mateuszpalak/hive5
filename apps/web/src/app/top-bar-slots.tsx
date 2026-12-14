@@ -38,10 +38,10 @@ export const TopBarButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<H
       type={type}
       {...rest}
       className={cn(
-        'grid size-control-md shrink-0 place-items-center rounded-md text-sidebar-muted transition-colors [&>svg]:size-4',
-        'hover:bg-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        'grid size-control-md shrink-0 place-items-center rounded-sm text-muted transition-colors [&>svg]:size-4',
+        'hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         'disabled:pointer-events-none disabled:opacity-40',
-        active && 'bg-selected text-sidebar-ink',
+        active && 'bg-selected text-ink',
         className,
       )}
     />

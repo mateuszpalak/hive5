@@ -5,7 +5,7 @@ import { defineWebModule } from '@/shell';
 import { automationsMessages } from './messages';
 import { AutomationsRealtime } from './AutomationsRealtime';
 import { IntegrationsPanel } from './IntegrationsPanel';
-import { validateAutomationsSearch } from './views';
+import { automationsViews, validateAutomationsSearch } from './views';
 
 export default defineWebModule({
   id: 'automations',
@@ -26,6 +26,7 @@ export default defineWebModule({
       },
       icon: Zap,
       order: 40,
+      useViews: automationsViews,
     },
   ],
   settingsPanels: [

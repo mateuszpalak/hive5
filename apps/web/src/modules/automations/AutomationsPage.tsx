@@ -59,6 +59,7 @@ export function AutomationsPage() {
       />
       <NavTabs<Filter>
         label={tr('automations')}
+        className="md:hidden"
         value={filter}
         items={[
           { id: 'all', label: tr('all'), icon: <ListChecks />, to: '/automations' },
