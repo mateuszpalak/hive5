@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { tasksMessages } from './messages';
 import { tasksPaletteSources } from './palette';
 import { BoardsSection } from './Sidebar';
+import { useTasksViews, validateTasksSearch } from './views';
 
 const TasksPage = lazyRouteComponent(() => import('./TasksPage'), 'TasksPage');
 
@@ -11,8 +12,8 @@ export default defineWebModule({
   id: 'tasks',
   paletteSources: tasksPaletteSources,
   routes: (parent) => [
-    createRoute({ getParentRoute: () => parent, path: '/tasks', component: TasksPage }),
-    createRoute({ getParentRoute: () => parent, path: '/tasks/$taskId', component: TasksPage }),
+    createRoute({ getParentRoute: () => parent, path: '/tasks', component: TasksPage, validateSearch: validateTasksSearch }),
+    createRoute({ getParentRoute: () => parent, path: '/tasks/$taskId', component: TasksPage, validateSearch: validateTasksSearch }),
   ],
   navItems: [
     {
@@ -22,6 +23,7 @@ export default defineWebModule({
       },
       icon: KanbanSquare,
       order: 20,
+      useViews: useTasksViews,
     },
   ],
   sidebarSections: [{ id: 'tasks.boards', nav: '/tasks', order: 10, component: BoardsSection }],
