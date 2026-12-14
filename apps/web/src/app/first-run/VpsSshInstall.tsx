@@ -28,7 +28,7 @@ function problemText(p: SshProblem): string {
 
 type Reach = 'tailscale' | 'url';
 
-export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onBack: () => void; onConnected: () => void; onTerminal: () => void; pollMs: number }) {
+export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onBack?: (() => void) | undefined; onConnected: () => void; onTerminal: () => void; pollMs: number }) {
   const { t } = firstRunMessages.useT();
   const [state, dispatch] = useReducer(vpsSshReducer, { kind: 'form' });
   const [host, setHost] = useState('');
@@ -318,8 +318,8 @@ function ReachOption({ icon, selected, title, body, onSelect }: { icon: React.Re
       aria-checked={selected}
       onClick={onSelect}
       className={cn(
-        'flex min-h-control-lg w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none',
-        selected ? 'border-accent' : 'border-border hover:bg-surface-2',
+        'flex min-h-control-lg w-full items-start gap-3 rounded-lg border bg-bg p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none',
+        selected ? 'border-honey shadow-ring-honey' : 'border-line-strong hover:bg-selected',
       )}
     >
       <span className={cn('mt-0.5 shrink-0 [&>svg]:size-5', selected ? 'text-accent' : 'text-muted')}>{icon}</span>
@@ -353,7 +353,7 @@ function InstallView({ state, onCancel }: { state: Extract<VpsSshState, { kind: 
       {state.lines.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs font-medium text-muted">{t('vpsSsh.log')}</p>
-          <pre className="max-h-48 overflow-auto rounded-lg border border-border bg-surface-2 p-2 font-mono text-xs break-all whitespace-pre-wrap" aria-live="polite" data-testid="vps-ssh-log">
+          <pre className="max-h-48 overflow-auto rounded-lg border border-line bg-bg p-2 font-mono text-xs break-all whitespace-pre-wrap" aria-live="polite" data-testid="vps-ssh-log">
             {state.lines.slice(-12).join('\n')}
           </pre>
         </div>

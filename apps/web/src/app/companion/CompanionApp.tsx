@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { companionWindow, type CompanionLook, type CompanionWindow } from '@/platform';
-import { Avatar } from '@/ui';
+import { BrandBee } from '../brand/BrandBee';
 import { companionMessages } from './messages';
 
 const DRAG_THRESHOLD = 4;
@@ -10,7 +10,6 @@ const AVATAR_PX = 64;
 const AVATAR_SHARE = 0.72;
 const KEY_STEPS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const EMPTY: CompanionLook = { name: '', avatar: null, attention: false };
-const GUIDE_AVATAR = '🧭';
 
 function useLook(win: CompanionWindow): CompanionLook {
   const [look, setLook] = useState<CompanionLook>(EMPTY);
@@ -87,13 +86,13 @@ export function CompanionApp({ win = companionWindow }: { win?: CompanionWindow 
         onPointerMove={onPointerMove}
         onClick={onClick}
         onKeyDown={onKeyDown}
-        className="relative cursor-grab rounded-[32%] outline-none focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing"
+        className="relative cursor-grab rounded-[32%] outline-none focus-visible:ring-2 focus-visible:ring-honey active:cursor-grabbing"
         style={{ transform: `scale(${scale.toFixed(3)})` }}
       >
-        <span aria-hidden className="pointer-events-none block drop-shadow-md">
-          <Avatar kind="agent" name={name} src={look.avatar ?? GUIDE_AVATAR} size="xl" mood="idle" plush />
+        <span aria-hidden className="pointer-events-none block size-16 drop-shadow-[0_6px_10px_rgb(0_0_0/0.45)]" data-testid="companion-bee">
+          <BrandBee wings="light" className="size-full" />
         </span>
-        {look.attention && <span aria-hidden data-testid="companion-dot" className="absolute -top-0.5 -right-0.5 size-3.5 rounded-full bg-accent ring-2 ring-surface" />}
+        {look.attention && <span aria-hidden data-testid="companion-dot" className="absolute top-[12%] right-[12%] size-2.5 rounded-full bg-honey ring-[1.5px] ring-bg" />}
       </button>
       <span id="companion-hint" className="sr-only">
         {t('moveHint')}

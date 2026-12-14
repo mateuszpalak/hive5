@@ -6,6 +6,8 @@ export const onboardingMessages = defineMessages(
     label: 'Set up Hive5',
     progress: 'Step {current} of {total}',
     'progress.welcome': 'About two minutes',
+    skippedNote: 'Skipped steps stay on the Dashboard as “First steps”.',
+    stepDone: 'done',
     'progress.done': 'All set',
     back: 'Back',
     continue: 'Continue',
@@ -55,8 +57,8 @@ export const onboardingMessages = defineMessages(
     'ai.title': 'Connect your Claude account',
     'ai.body': 'Your agents use your own Claude subscription: the runs you start are paid by you. Hive5 never shares your account with your team.',
 
-    'agents.title': 'Hire your first agents',
-    'agents.body': 'Pick up to three ready-made agents. They join your team and you can talk to them right away.',
+    'agents.title': 'Pick your first agents',
+    'agents.body': 'Up to 3. They join your team with one shared memory, and you can talk to them right away. You can add more later.',
 
     'team.title': 'Invite your team',
     'team.body': 'Hive5 works best together. Invite people by e-mail; they join {org} when they sign in.',
@@ -91,6 +93,8 @@ export const onboardingMessages = defineMessages(
     label: 'Konfiguracja Hive5',
     progress: 'Krok {current} z {total}',
     'progress.welcome': 'Około dwóch minut',
+    skippedNote: 'Pominięte kroki zostają na Pulpicie jako „Pierwsze kroki”.',
+    stepDone: 'gotowe',
     'progress.done': 'Gotowe',
     back: 'Wstecz',
     continue: 'Dalej',
@@ -140,8 +144,8 @@ export const onboardingMessages = defineMessages(
     'ai.title': 'Połącz konto Claude',
     'ai.body': 'Agenty korzystają z Twojej subskrypcji Claude: płacisz za przebiegi, które sam zlecasz. Hive5 nie udostępnia Twojego konta zespołowi.',
 
-    'agents.title': 'Zatrudnij pierwsze agenty',
-    'agents.body': 'Wybierz do trzech gotowych agentów. Dołączą do Twojego zespołu i od razu możesz z nimi rozmawiać.',
+    'agents.title': 'Wybierz pierwsze agenty',
+    'agents.body': 'Do trzech. Dołączą do Twojego zespołu ze wspólną pamięcią i od razu możesz z nimi rozmawiać. Kolejne dodasz później.',
 
     'team.title': 'Zaproś zespół',
     'team.body': 'Hive5 najlepiej działa razem. Zaproś ludzi e-mailem; dołączą do {org}, gdy się zalogują.',
