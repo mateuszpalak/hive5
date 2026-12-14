@@ -106,6 +106,14 @@ describe('ApprovalCard', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve' }, approvalDecisionResponseSchema));
   });
 
+  it('shows a shell command in its own mono well, the primary after Reject and Always allow (v2)', () => {
+    wrap(<ApprovalCard approval={risky} inChat />);
+    const well = screen.getByText('git push --force origin main');
+    expect(well.className).toContain('font-mono');
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent ?? '');
+    expect(buttons.findIndex((b) => b.includes('Odrzuć'))).toBeLessThan(buttons.findIndex((b) => /Przytrzymaj/.test(b)));
+  });
+
   it('shows risk chips and asks for press-and-hold on high risk', () => {
     wrap(<ApprovalCard approval={risky} inChat />);
     const chips = screen.getByRole('list', { name: 'Wysokie ryzyko' });

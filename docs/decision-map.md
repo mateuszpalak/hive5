@@ -582,7 +582,7 @@ a decision, add or move the path here.
 - `apps/web/src/lib/`: `plain-text.ts`
 - `apps/web/src/modules/agents/`: `AgentGroups.tsx`, `AgentPage.tsx`
 - `apps/web/src/modules/agents/agent/`: `AgentHeader.tsx`
-- `apps/web/src/modules/chat/`: `ChatRealtime.tsx`, `PinnedAgents.tsx`, `Sidebar.tsx`, `module.tsx`, `sidebar-rows.tsx`, `welcome-art.ts`
+- `apps/web/src/modules/chat/`: `ChatRealtime.tsx`, `PinnedAgents.tsx`, `Sidebar.tsx`, `module.tsx`, `sidebar-rows.tsx`
 - `apps/web/src/ui/`: `Avatar.tsx`, `mascots.ts`
 - `packages/contracts/src/`: `api-responses.ts`, `chat-sidebar.ts`, `user-settings.ts`
 

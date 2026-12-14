@@ -25,7 +25,7 @@ describe('chat "…" menus list each action once', () => {
   const { t } = chatViewMessages;
   const { t: tr } = chatComponentMessages;
 
-  it('header menu: no duplicates; Members and Search only where the header hides their buttons (phones)', () => {
+  it('header menu: no duplicates; Members, Search and Hand off only where the header hides their buttons (phones)', () => {
     for (const channel of bools)
       for (const phone of bools)
         for (const members of bools)
@@ -46,7 +46,7 @@ describe('chat "…" menus list each action once', () => {
               expect(items.includes(t('search')), JSON.stringify(o)).toBe(phone);
               expect(items.includes(t('members')), JSON.stringify(o)).toBe(phone && members);
               expect(items.includes(t('channelDetails')), JSON.stringify(o)).toBe(channel);
-              expect(items.includes(t('handoff'))).toBe(handoff);
+              expect(items.includes(t('handoff'))).toBe(phone && handoff);
               expect(items.includes(t('leaveDm'))).toBe(leave);
             }
   });

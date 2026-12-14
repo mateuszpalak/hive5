@@ -15,37 +15,34 @@ const { t } = chatViewMessages;
 
 function HeaderTitle({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDialogsState }) {
   const { channel, me, peer, grouped, direct, title, peerStatus, agentPeer } = vm;
+  const detail = peerStatus ? <StatusText status={peerStatus} until /> : channel.topic || agentPeer?.role || null;
   return (
-    <div className="flex h-control-lg min-w-0 shrink items-center rounded-full transition-colors duration-150 has-[button:hover]:bg-hover">
-      {grouped ? (
-        <span className="flex shrink-0 items-center pl-1">
-          <ChannelIcon channel={channel} me={me} size="xs" />
-        </span>
-      ) : peer ? (
-        <ChatProfileLink target={peer} name={title} className="flex shrink-0 items-center rounded-full p-0.5 transition-[filter] hover:brightness-95 pointer-coarse:p-1.5">
+    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      {peer ? (
+        <ChatProfileLink target={peer} name={title} className="flex shrink-0 items-center rounded-sm transition-[filter] hover:brightness-95">
           <ChannelIcon channel={channel} me={me} />
         </ChatProfileLink>
+      ) : grouped ? (
+        <span className="flex shrink-0 items-center">
+          <ChannelIcon channel={channel} me={me} size="xs" />
+        </span>
       ) : (
-        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-hover text-muted">
+        <span className="grid size-6.5 shrink-0 place-items-center rounded-sm bg-raised text-muted">
           <ChannelIcon channel={channel} me={me} size="xs" />
         </span>
       )}
       <button
         type="button"
-        className="flex h-full min-w-0 items-center gap-2 rounded-full pr-2.5 pl-2 text-left"
+        className="flex min-w-0 items-center gap-2 rounded-sm text-left max-md:flex-col max-md:items-start max-md:gap-0"
         onClick={(e) => (peer ? showChatProfile(peer, e.currentTarget) : direct ? dialogs.setMembersOpen(true) : dialogs.setDetailsOpen(true))}
         title={peer ? chatComponentMessages.t('profileOf', { name: title }) : direct ? t('members') : channel.topic ? `${t('channelDetails')}: ${channel.topic}` : t('channelDetails')}
         aria-haspopup="dialog"
       >
-        <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
-        {peerStatus ? (
-          <span className="flex shrink-0 text-xs text-muted max-sm:hidden">
-            <StatusText status={peerStatus} until />
-          </span>
-        ) : (
-          (channel.topic || agentPeer?.role) && <span className="max-w-60 min-w-0 truncate text-xs text-muted max-md:hidden">{channel.topic || agentPeer?.role}</span>
-        )}
-        {!peer && <ChevronDown className="size-3.5 shrink-0 text-subtle max-sm:hidden" aria-hidden />}
+        <h1 className="flex max-w-full min-w-0 items-center gap-1 text-sm font-medium text-ink">
+          <span className="truncate">{title}</span>
+          {!peer && <ChevronDown className="size-3.5 shrink-0 text-subtle" aria-hidden />}
+        </h1>
+        {detail && <span className="flex max-w-60 min-w-0 truncate text-small text-muted max-md:max-w-full">{detail}</span>}
       </button>
     </div>
   );
@@ -55,24 +52,29 @@ export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: 
   const phone = usePhoneWidth();
   const { channel, direct, isMember, canWrite, agentPeer, peer } = vm;
   const hasMembersButton = !peer;
+  const handoff = agentPeer && isMember ? () => dialogs.setHandoff({ prompt: '', agentId: agentPeer.id }) : null;
   const menuItems = headerMenuItems({
     phone,
     search: () => dialogs.setSearching(true),
     ...(direct ? {} : { openDetails: () => dialogs.setDetailsOpen(true) }),
     ...(hasMembersButton ? { members: () => dialogs.setMembersOpen(true) } : {}),
-    ...(agentPeer && isMember ? { handoff: () => dialogs.setHandoff({ prompt: '', agentId: agentPeer.id }) } : {}),
+    ...(handoff ? { handoff } : {}),
     ...(channel.kind === 'group_dm' && isMember ? { leave: () => dialogs.setLeavingDm(true) } : {}),
   });
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 px-2 sm:px-3 pointer-coarse:h-14" data-testid="chat-header">
-      <div className="min-w-0 flex-1 basis-0 max-sm:hidden" aria-hidden />
+    <header className="flex min-h-topbar shrink-0 items-center gap-3 border-b border-line py-1.5 pr-2 pl-4 md:pr-3 md:pl-5" data-testid="chat-header">
       <HeaderTitle vm={vm} dialogs={dialogs} />
-      <div className="flex flex-1 basis-0 items-center justify-end gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         {!direct && (
           <ModuleSlot
             name="channel.header"
             props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt), projectId: channel.projectId }}
           />
+        )}
+        {handoff && (
+          <Button variant="secondary" size="md" className="mr-1.5 max-sm:hidden" onClick={handoff} data-testid="chat-handoff">
+            {t('handoff')}
+          </Button>
         )}
         {isMember && <NotificationMenu channel={channel} />}
         {hasMembersButton && (

@@ -188,7 +188,7 @@
   },
   "apps/web/src/modules/chat/components/ChoiceCard.tsx": {
     "functions": {
-      "ChoiceCard": 236
+      "ChoiceCard": 209
     }
   },
   "apps/web/src/modules/chat/components/MessageList.tsx": {
