@@ -6,7 +6,7 @@ UI for PLAN §10 (server: `apps/server/src/modules/knowledge/README.md`). Nav: K
 |---|---|
 | `/knowledge?scope&projectId&type&tag&q&mode` | `DocsPage`: tree (scope → project → type, tags), list, hybrid search (mode picker: default / hybrid / keywords / semantic), badges "words" / "meaning", fallback note |
 | `/knowledge/new?scope&projectId&type` | `DocEditorPage`: markdown editor + preview / side-by-side, tags, scope, "Link to document", Ctrl+S |
-| `/knowledge/doc/$docId` | `DocPage`: rendered doc, links, backlinks, history tab (`HistoryPanel`: line diff, restore) |
+| `/knowledge/doc/$docId` | `DocPage`: a bar with the breadcrumb, Document / History and Edit; the rendered doc and the inspector (`DocInspector`: properties, links and backlinks, the latest versions, who can read it); history tab (`HistoryPanel`: line diff, restore) |
 | `/knowledge/doc/$docId/edit` | `DocEditorPage`: optimistic concurrency (409) + banner when someone else saves |
 | `/knowledge/code?q&projectId&mode` | `CodePage`: code search (path:lines, symbol, snippet with line numbers, file dialog, GitHub link), per-project repository status with opt-in switch / "Sync" (admins), "What Knowledge search covers", limits |
 | `/knowledge/memory` | `MemoryPage`: "My memory" (remember / recall / edit / forget) |

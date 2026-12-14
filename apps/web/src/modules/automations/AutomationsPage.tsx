@@ -1,20 +1,41 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Bug, CircleAlert, GitPullRequest, ListChecks, Newspaper, Plus, Power, Settings2, Zap } from 'lucide-react';
-import { ProjectScopeSelect, useProjectScope, useSession } from '@/shell';
-import { Avatar, Badge, Button, ListEmpty, ListGroup, ListRow, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, cn, toast } from '@/ui';
-import { useAutomations, useOptions, useSaveAutomation } from './api';
-import { NextRun, RunStatusIcon, TriggerIcon } from './components';
-import { RUN_STATUS, TEMPLATES, describeTrigger, timeAgo, type TemplateId } from './logic';
-import type { AutomationsFilter } from './views';
+import { CircleAlert, ListChecks, Plus, Power, Settings2, Zap } from 'lucide-react';
+import { ProjectScopeSelect, useMediaQuery, useProjectScope, useSession } from '@/shell';
+import { Button, ListEmpty, NavTabs, PageHeader, SectionToolbar, Spinner, usePresence } from '@/ui';
+import { useAutomations, useOptions } from './api';
+import { AutomationListHeader, AutomationRow } from './AutomationList';
+import { AutomationInspector, InspectorFrame } from './AutomationInspector';
+import { TemplateCards } from './Templates';
+import { describeAction, describeTrigger } from './logic';
+import { matchesFilter, type AutomationsFilter, type AutomationsSearch } from './views';
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
+import { automationsListMessages } from './list.messages';
 
 const { t: tr } = automationsMessages;
+const { t } = automationsListMessages;
 
-const TEMPLATE_ICONS: Record<TemplateId, typeof Bug> = { digest: Newspaper, sentry: Bug, review: GitPullRequest };
+const WIDE_QUERY = '(min-width: 80rem)';
 
-type Filter = AutomationsFilter;
+function useFlow() {
+  const options = useOptions();
+  const { projects } = useSession();
+  return useCallback(
+    (a: AutomationDef) => {
+      const lookup = {
+        agent: (id: string) => options.data?.agents?.find((x) => x.id === id)?.name,
+        workflow: (id: string) => options.data?.workflows?.find((x) => x.id === id)?.name,
+        channel: (id: string) => options.data?.channels?.find((x) => x.id === id)?.name,
+        project: (id: string) => projects.find((p) => p.id === id)?.name,
+      };
+      const trigger = describeTrigger(a.trigger, options.data);
+      const steps = a.actions.map((action) => describeAction(action, lookup)).join(' · ');
+      return steps ? `${trigger}  →  ${steps}` : trigger;
+    },
+    [options.data, projects],
+  );
+}
 
 export function AutomationsPage() {
   const { project, projects, user, hasRole } = useSession();
@@ -22,213 +43,139 @@ export function AutomationsPage() {
   const options = useOptions();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const search = useSearch({ strict: false }) as { filter?: Filter };
-  const filter: Filter = search.filter ?? 'all';
+  const search = useSearch({ strict: false }) as AutomationsSearch;
+  const filter: AutomationsFilter = search.filter ?? 'all';
   const scope = useProjectScope();
+  const wide = useMediaQuery(WIDE_QUERY);
+  const flow = useFlow();
 
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (automations.data ?? [])
-      .filter((a) => scope.matches(a.projectId, { withUnscoped: true }))
-      .filter((a) => (filter === 'enabled' ? a.enabled : filter === 'failing' ? a.lastStatus === 'failed' : true))
-      .filter((a) => !q || a.name.toLowerCase().includes(q) || a.description.toLowerCase().includes(q));
-  }, [automations.data, scope, filter, query]);
+  const all = useMemo(() => automations.data ?? [], [automations.data]);
+  const inScope = all.filter((a) => scope.matches(a.projectId, { withUnscoped: true }));
+  const q = query.trim().toLowerCase();
+  const visible = inScope.filter((a) => matchesFilter(a, filter)).filter((a) => !q || a.name.toLowerCase().includes(q) || a.description.toLowerCase().includes(q));
 
-  const failing = (automations.data ?? []).filter((a) => scope.matches(a.projectId, { withUnscoped: true }) && a.lastStatus === 'failed').length;
+  const failing = inScope.filter((a) => matchesFilter(a, 'failing')).length;
   const member = (id: string) => options.data?.members.find((m) => m.id === id);
+  const canEdit = (a: AutomationDef) => a.ownerId === user.id || a.createdBy === user.id || hasRole('admin');
+  const canRun = (a: AutomationDef) => a.ownerId === user.id || hasRole('admin');
+
+  const select = useCallback(
+    (id: string | null) => void navigate({ to: '/automations', search: { ...(search.filter ? { filter: search.filter } : {}), ...(id ? { selected: id } : {}) } as never, replace: true }),
+    [navigate, search.filter],
+  );
+  const close = useCallback(() => select(null), [select]);
+
+  const inspectedId = search.selected ?? (wide ? visible[0]?.id : undefined);
+  const inspected = inspectedId ? all.find((a) => a.id === inspectedId) : undefined;
+  const overlay = usePresence(!wide && !!search.selected && !!inspected);
+  const [overlayItem, setOverlayItem] = useState<AutomationDef | undefined>(inspected);
+  if (!wide && inspected && inspected !== overlayItem) setOverlayItem(inspected);
+
+  const newAutomation = () => void navigate({ to: '/automations/new' });
 
   return (
-    <div className="flex h-full flex-col">
-      <PageHeader
-        title={tr('automations')}
-        description={tr('routinesRunByASchedule')}
-        actions={
-          <>
-            {hasRole('admin') && (
-              <Link to="/settings" search={{ tab: 'automations-integrations' } as never} className="hidden sm:block">
-                <Button variant="ghost" icon={<Settings2 className="size-4" />}>
-                  {tr('integrations')}
-                </Button>
-              </Link>
-            )}
-            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/automations/new' })}>
-              {tr('newAutomation')}
-            </Button>
-          </>
-        }
-      />
-      <NavTabs<Filter>
-        label={tr('automations')}
-        className="md:hidden"
-        value={filter}
-        items={[
-          { id: 'all', label: tr('all'), icon: <ListChecks />, to: '/automations' },
-          { id: 'enabled', label: tr('on2'), icon: <Power />, to: '/automations', search: { filter: 'enabled' } },
-          { id: 'failing', label: tr('failing', { value: failing ? ` (${failing})` : '' }), icon: <CircleAlert />, to: '/automations', search: { filter: 'failing' } },
-        ]}
-      />
-      {(automations.data ?? []).length > 0 && (
-        <SectionToolbar
-          search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }}
-          filters={<ProjectScopeSelect state={scope} />}
-          below={project && scope.scope === 'current' && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}
-        />
-      )}
-
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
-          {automations.isLoading ? (
-            <div className="flex justify-center py-16">
-              <Spinner />
-            </div>
-          ) : automations.isError ? (
-            <ListEmpty icon={<Zap />} action={<Button onClick={() => void automations.refetch()}>{tr('tryAgain')}</Button>}>
-              {tr('couldNotLoadTheAutomations')}: {(automations.error as Error).message}
-            </ListEmpty>
-          ) : (automations.data ?? []).length === 0 ? (
+    <div className="flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <PageHeader
+          title={tr('automations')}
+          description={t('description')}
+          actions={
             <>
-              <ListEmpty
-                icon={<Zap />}
-                action={
-                  <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/automations/new' })}>
-                    {tr('newAutomation')}
+              {hasRole('admin') && (
+                <Link to="/settings" search={{ tab: 'automations-integrations' } as never} className="hidden sm:block">
+                  <Button variant="ghost" icon={<Settings2 className="size-4" />}>
+                    {tr('integrations')}
                   </Button>
-                }
-              >
-                {tr('startFromAReadyTemplate')}
-              </ListEmpty>
-              <Templates />
+                </Link>
+              )}
+              <Button variant="neutral" icon={<Plus className="size-4" />} onClick={newAutomation}>
+                {tr('newAutomation')}
+              </Button>
             </>
-          ) : (
-            <>
-              {visible.length === 0 ? (
-                <ListEmpty>{tr('nothingMatchesTheFilters')}</ListEmpty>
-              ) : (
-                <ListGroup aria-label={tr('automations')}>
+          }
+        />
+        <NavTabs<AutomationsFilter>
+          label={tr('automations')}
+          className="md:hidden"
+          value={filter}
+          items={[
+            { id: 'all', label: tr('all'), icon: <ListChecks />, to: '/automations' },
+            { id: 'enabled', label: tr('on2'), icon: <Power />, to: '/automations', search: { filter: 'enabled' } },
+            { id: 'failing', label: tr('failing', { value: failing ? ` (${failing})` : '' }), icon: <CircleAlert />, to: '/automations', search: { filter: 'failing' } },
+          ]}
+        />
+        {all.length > 0 && (
+          <SectionToolbar
+            search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }}
+            filters={<ProjectScopeSelect state={scope} />}
+            below={project && scope.scope === 'current' && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}
+          />
+        )}
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="@container mx-auto w-full max-w-6xl px-4 pt-1 pb-6 sm:px-6">
+            {automations.isLoading ? (
+              <div className="flex justify-center py-16">
+                <Spinner />
+              </div>
+            ) : automations.isError ? (
+              <ListEmpty icon={<Zap />} action={<Button onClick={() => void automations.refetch()}>{tr('tryAgain')}</Button>}>
+                {tr('couldNotLoadTheAutomations')}: {(automations.error as Error).message}
+              </ListEmpty>
+            ) : all.length === 0 ? (
+              <div className="space-y-4 pt-3">
+                <ListEmpty
+                  icon={<Zap />}
+                  action={
+                    <Button variant="primary" icon={<Plus className="size-4" />} onClick={newAutomation}>
+                      {tr('newAutomation')}
+                    </Button>
+                  }
+                >
+                  {tr('startFromAReadyTemplate')}
+                </ListEmpty>
+                <TemplateCards className="sm:grid-cols-3 md:hidden" />
+              </div>
+            ) : visible.length === 0 ? (
+              <ListEmpty>{tr('nothingMatchesTheFilters')}</ListEmpty>
+            ) : (
+              <>
+                <AutomationListHeader />
+                <ul aria-label={tr('automations')}>
                   {visible.map((a) => (
                     <AutomationRow
                       key={a.id}
                       automation={a}
-                      triggerLabel={describeTrigger(a.trigger, options.data)}
+                      flow={flow(a)}
                       projectName={projects.find((p) => p.id === a.projectId)?.name}
                       owner={member(a.ownerId)}
-                      canEdit={a.ownerId === user.id || a.createdBy === user.id || hasRole('admin')}
+                      canEdit={canEdit(a)}
+                      selected={a.id === inspectedId}
+                      onSelect={() => select(a.id)}
                     />
                   ))}
-                </ListGroup>
-              )}
-              <Templates compact />
-            </>
-          )}
+                </ul>
+                <section aria-label={tr('templates')} className="mt-6 md:hidden">
+                  <h2 className="pb-2 text-xs font-medium text-subtle">{t('templatesHint')}</h2>
+                  <TemplateCards />
+                </section>
+              </>
+            )}
+          </div>
         </div>
       </div>
+      {wide && inspected && (
+        <InspectorFrame inline state="open" onClose={close}>
+          <AutomationInspector key={inspected.id} automation={inspected} canEdit={canRun(inspected)} onClose={close} closable={false} />
+        </InspectorFrame>
+      )}
+      {!wide && overlay.mounted && overlayItem && (
+        <div ref={overlay.ref} className="contents">
+          <InspectorFrame inline={false} state={overlay.state} onClose={close}>
+            <AutomationInspector key={overlayItem.id} automation={overlayItem} canEdit={canRun(overlayItem)} onClose={close} closable />
+          </InspectorFrame>
+        </div>
+      )}
     </div>
-  );
-}
-
-export function AutomationRow({
-  automation: a,
-  triggerLabel,
-  projectName,
-  owner,
-  canEdit,
-}: {
-  automation: AutomationDef;
-  triggerLabel: string;
-  projectName: string | undefined;
-  owner: { name: string; avatarUrl: string | null } | undefined;
-  canEdit: boolean;
-}) {
-  const save = useSaveAutomation();
-  const lastRun = (
-    <span className="inline-flex shrink-0 items-center gap-1">
-      <RunStatusIcon status={a.lastStatus} className="size-3" />
-      {a.lastRunAt ? `${a.lastStatus ? RUN_STATUS[a.lastStatus].label : ''} · ${timeAgo(a.lastRunAt)}` : tr('notRunYet')}
-    </span>
-  );
-  return (
-    <ListRow
-      to="/automations/$automationId"
-      params={{ automationId: a.id }}
-      label={a.name}
-      leading={
-        <span className={cn('card-quiet-icon', !a.enabled && 'text-subtle')}>
-          <TriggerIcon kind={a.trigger.kind} />
-        </span>
-      }
-      title={<span className={cn(!a.enabled && 'text-muted')}>{a.name}</span>}
-      titleExtra={
-        <>
-          {projectName && <Badge className="max-sm:hidden">{projectName}</Badge>}
-          {a.catalogSlug && <Badge className="max-sm:hidden">Marketplace</Badge>}
-          {a.catalogSlug && (a.configMissing?.length ?? 0) > 0 && <Badge tone="warning">{tr('needsSetup')}</Badge>}
-        </>
-      }
-      description={
-        <span className="inline-flex max-w-full items-center gap-x-3">
-          <span className="truncate">{triggerLabel}</span>
-          {a.enabled && (
-            <span className="shrink-0 max-sm:hidden">
-              <NextRun iso={a.nextRunAt} />
-            </span>
-          )}
-          <span className="inline-flex shrink-0 items-center gap-1 sm:hidden">
-            <RunStatusIcon status={a.lastStatus} className="size-3" />
-            {a.lastRunAt ? timeAgo(a.lastRunAt) : tr('notRunYet')}
-          </span>
-        </span>
-      }
-      meta={
-        <>
-          <span className="max-sm:hidden">{lastRun}</span>
-          {owner && (
-            <span className="hidden md:block" title={tr('runsOnBehalfOf2', { ownerName: owner.name })}>
-              <Avatar name={owner.name} src={owner.avatarUrl} size="sm" />
-            </span>
-          )}
-          {canEdit ? (
-            <Switch
-              checked={a.enabled}
-              disabled={save.isPending}
-              label={a.enabled ? tr('turnTheAutomationOff') : tr('turnTheAutomationOn')}
-              onChange={(enabled) =>
-                save.mutate(
-                  { id: a.id, input: { enabled } },
-                  { onSuccess: () => toast.success(enabled ? tr('turnedOn') : tr('turnedOff')), onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) },
-                )
-              }
-            />
-          ) : (
-            <Badge tone={a.enabled ? 'success' : 'neutral'}>{a.enabled ? tr('on') : tr('off')}</Badge>
-          )}
-        </>
-      }
-    />
-  );
-}
-
-function Templates({ compact }: { compact?: boolean }) {
-  return (
-    <ListGroup label={tr('templates')} className="pt-2">
-      {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
-        const t = TEMPLATES[id];
-        const Icon = TEMPLATE_ICONS[id];
-        return (
-          <ListRow
-            key={id}
-            to="/automations/new"
-            search={{ template: id }}
-            leading={
-              <span className="card-quiet-icon">
-                <Icon className="size-4" aria-hidden />
-              </span>
-            }
-            title={t.title}
-            {...(compact ? {} : { description: t.description })}
-            meta={<Plus className="size-4 text-subtle" aria-hidden />}
-          />
-        );
-      })}
-    </ListGroup>
   );
 }

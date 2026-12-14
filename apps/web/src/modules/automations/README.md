@@ -12,3 +12,10 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 - Scope & server contract: `apps/server/src/modules/automations/README.md`.
 
 v3: run history shows why a run started and whether it acted with the owner's authority (`provenance.ts`).
+
+Design v2 (PLQ-702, D113): the list (`AutomationsPage`, `AutomationList`) is a table of rows (switch, name with the
+mono "trigger → actions" line, on behalf of, next run, last run as a dot and a word); its columns follow the list's
+width (container queries). `?selected=<id>` opens the inspector (`AutomationInspector`: who pays, the trigger,
+condition and action chain, the five latest runs, Run now / Edit / Open); from 1280 px it sits beside the list and
+shows the first row when nothing is selected, below that it is a drawer. The section panel lists All / On / Failing
+with counts (`useAutomationsViews`, current project plus unscoped) and the templates (`TemplatesBlock`).
