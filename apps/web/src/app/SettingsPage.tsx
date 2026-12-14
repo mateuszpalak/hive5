@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { useServerCapability } from '@/lib/server-contract';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, PageHeader, toast, type NavTabItem } from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, PageHeader, toast, type NavTabItem } from '@/ui';
 import type { SettingsGroup, SettingsScope } from '@/module-api';
 import { ModulesPanel } from './ModulesPanel';
 import { useSession } from './session';
@@ -261,14 +261,11 @@ export function SettingsPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader width="narrow" title={settingsMessages.t('title')} />
-      <NavTabs<SettingsGroup> width="narrow" label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
+      <NavTabs<SettingsGroup> width="narrow" className="md:hidden" label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-          {panelTabs.length > 1 ? (
-            <NavTabs variant="pill" className="mb-3" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />
-          ) : (
-            <h2 className="mb-2 text-base font-semibold">{current.label}</h2>
-          )}
+          {panelTabs.length > 1 && <NavTabs variant="pill" className="mb-3 md:hidden" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />}
+          <h2 className={cn('mb-2 text-base font-semibold', panelTabs.length > 1 && 'max-md:hidden')}>{current.label}</h2>
           <div className="mb-5" data-settings-scope={current.scope}>
             <ScopeChip scope={current.scope} />
           </div>

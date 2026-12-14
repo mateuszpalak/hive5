@@ -2,7 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { ChatActionProposal } from './ActionProposalCard';
 import { Bot, Compass, FolderGit2, Gauge, Globe, Hourglass, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
-import { useAgentsWaiting } from './tabs';
+import { useAgentsViews, useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
 import { OnboardingAiStep } from './OnboardingAiStep';
@@ -62,6 +62,7 @@ export default defineWebModule({
       icon: Bot,
       order: 15,
       useBadge: useAgentsWaiting,
+      useViews: useAgentsViews,
     },
   ],
   sidebarSections: [{ id: 'agents.sessions', nav: '/agents', order: 10, component: AgentSessionsSection }],

@@ -4,11 +4,11 @@ import { act, render, renderHook, screen } from '@testing-library/react';
 vi.mock('./session', () => ({ useSession: () => ({ user: { id: 'u1' } }) }));
 
 import { registerTopBarSlot, TopBarSlot } from './top-bar-slots';
-import { resetSidebarCollapsedCache, useSidebarCollapsed } from './shell-layout';
+import { resetPanelCollapsedCache, usePanelCollapsed } from './shell/layout';
 
 afterEach(() => {
   localStorage.clear();
-  resetSidebarCollapsedCache();
+  resetPanelCollapsedCache();
 });
 
 describe('TopBarSlot', () => {
@@ -29,9 +29,9 @@ describe('TopBarSlot', () => {
   });
 });
 
-describe('useSidebarCollapsed', () => {
+describe('usePanelCollapsed', () => {
   it('starts expanded and toggles', () => {
-    const { result } = renderHook(() => useSidebarCollapsed());
+    const { result } = renderHook(() => usePanelCollapsed());
     expect(result.current[0]).toBe(false);
     act(() => result.current[1]());
     expect(result.current[0]).toBe(true);

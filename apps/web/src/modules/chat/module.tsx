@@ -65,6 +65,8 @@ export default defineWebModule({
     { id: 'chat.unread', nav: '/chat', order: 5, component: UnreadSection, filters: ['all', 'unread', 'mentions', 'dm', 'agents'] },
     { id: 'chat.channels', nav: '/chat', order: 10, component: ChannelsSection },
     { id: 'chat.dms', nav: '/chat', order: 20, component: DirectMessagesSection, filters: ['all', 'dm', 'agents'] },
+    { id: 'chat.home.agents', nav: '/dashboard', order: 10, component: PinnedAgentsBlock },
+    { id: 'chat.home.channels', nav: '/dashboard', order: 20, component: ChannelsSection },
   ],
   useSidebarCounts: useChatSidebarCounts,
   settingsCards: [

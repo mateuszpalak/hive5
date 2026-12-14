@@ -8,7 +8,7 @@ import { Dialog, toast } from '@/ui';
 import { ShortcutKeys, useNavigateTo } from './CommandPalette';
 import { nextWaiting } from './next-waiting';
 import { useSession } from './session';
-import { toggleSidebarCollapsed } from './shell-layout';
+import { togglePanelCollapsed } from './shell/layout';
 import { dashboardFetcher } from './module-provided';
 import { statusDashboardKey } from './status-bar/data';
 import { shellMessages } from './messages';
@@ -47,7 +47,7 @@ export function GlobalShortcuts() {
       if (isModalOpen()) return;
       if (matchesShortcut(e, 'mod+\\', IS_MAC)) {
         e.preventDefault();
-        toggleSidebarCollapsed(s.userId);
+        togglePanelCollapsed(s.userId);
         return;
       }
       if (matchesShortcut(e, 'mod+j', IS_MAC)) {

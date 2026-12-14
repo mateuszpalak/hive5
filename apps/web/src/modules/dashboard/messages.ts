@@ -3,7 +3,7 @@ import { defineMessages } from '@/shell';
 export const dashboardMessages = defineMessages(
   'dashboard',
   {
-    nav: 'Dashboard',
+    nav: 'Home',
     customize: 'Customize the dashboard',
     more: 'More',
     'view.overview': 'Overview',
@@ -359,7 +359,7 @@ export const dashboardMessages = defineMessages(
     'decision.collapse': 'Collapse',
   },
   {
-    nav: 'Pulpit',
+    nav: 'Start',
     customize: 'Dostosuj pulpit',
     more: 'Więcej',
     'view.overview': 'Przegląd',

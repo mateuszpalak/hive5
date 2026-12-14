@@ -100,29 +100,50 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
 - **The honey glow is a brand moment**, not a page background: sign-in, first run and onboarding sit
   on flat `bg` with a soft honey glow from the top (`BrandGlow`), and the sign-in brand panel adds a
   faint dot grid (`BrandPanelBackdrop`, both in `app/brand`). Ordinary app pages are flat `bg`. The
-  older `bg-honeycomb` utility is no longer used by these screens.
+  `bg-honeycomb` utility is removed; the honeycomb remains only as a chat wallpaper.
 
 ## Shell (D113)
 
-The frame every module plugs into (the rebuild of `app/Shell.tsx` is PLQ-695; sizes are tokens
-already: `w-rail`, `w-section-panel`, `h-topbar`, `h-statusbar`):
+The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; sizes are tokens:
+`w-rail`, `w-section-panel`, `h-topbar`, `h-statusbar`):
 
-- **Rail** 52 px: logo tile, the modules, Marketplace, Settings, account. Active item on `selected`.
-- **Section panel** 240 px on `panel`: the active module's own blocks; the main plug-in slot.
-- **Top bar** 44 px: breadcrumb left, module actions and search right. The Notice Island floats
-  under it.
+- **Rail** 52 px on `bg` (`shell/Rail.tsx`): the honey logo tile (`brand/LogoTile`), one 36 px
+  icon button per section from the module registry (`navItems`; a module that is off drops out),
+  then at the bottom Marketplace, Help and Settings (`placement: 'footer'`, by `order`) and the
+  account avatar (`UserMenu`: profile, organizations, first steps, theme, sign out). The current
+  section is on `selected` with `aria-current="page"`; the name is the accessible label and a
+  tooltip; a section with something unread (`useBadge`) gets a 6 px honey dot and the count in its
+  label. ↑/↓, Home and End move between the buttons.
+- **Section panel** 240 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
+  (Home: the organization and project switcher instead), the section's **views**
+  (`NavItem.useViews`, rows with a quiet count or a waiting chip; they link to the same routes the
+  page's tabs use, so nothing moves), then the module blocks registered for that section
+  (`sidebarSections` with `nav`; Chat's conversation filters stay above its blocks). Home also lists
+  the agents and channels (blocks from the chat module) and ends with the 5-hour and week limit
+  meters. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
+  (remembered per person on this device); routes without a section have no panel.
+- **Top bar** 44 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (section / view), the
+  `center` slot (conversation tabs), "Search or jump to… ⌘K" (opens the command palette), the
+  `shell.topbar.end` slot (the Inbox bell), the `actions` slot and a neutral "New" menu (new message,
+  new agent, new project). The Notice Island hangs under it.
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
-- **Status bar** 26 px, desktop only, mono: limits, working and waiting counts, device and sync.
-- Planes are separated by `line` hairlines only. **Phone:** a top bar with the menu and a bottom
-  navigation with four sections and More.
+- **Status bar** 26 px, desktop only, mono 11 px, `subtle` on `bg` with a hairline above: limits,
+  working and waiting-for-you counts (`on-waiting`), device load, connection and sync. Right-click
+  chooses the items (Settings → App).
+- Planes are separated by `line` hairlines only.
+- **Phone** (below `md`): a 52 px top bar (menu, section name, search, Inbox bell, new message), the
+  bottom navigation with the first four sections and More (`shell/BottomNav.tsx`). The menu opens
+  the active section's panel as a drawer. More is a sheet: my profile row (role and organization),
+  a grid of the other sections, Marketplace, Help's pages and Settings, and the limit meters.
 - **Settings** list their groups and panels in the section panel (D113, replacing the two rows of
-  tabs of D105); the grouping, the scope chip ("Only you", "Whole organization") and the command
-  palette entry per panel stay.
-- **Help** is an item at the bottom of the rail; it opens a Help section panel with Support and
-  What's new.
-- Until PLQ-695 rebuilds the shell, the current single sidebar, section tabs and Settings tabs stay;
-  they already use the v2 tokens.
+  tabs of D105, which stay only on phones); the grouping, the scope chip ("Only you", "Whole
+  organization") and the command palette entry per panel stay.
+- **Help** is an item at the bottom of the rail; its panel lists Support and What's new.
+- Where a section's views are in the panel, the page's own `NavTabs` show only on phones
+  (`className="md:hidden"`).
+- The small Guide chat window (desktop companion, `windowRole === 'guide-chat'`) has its own frame:
+  a 48 px header with the Guide's bee and "Only this conversation", then the conversation.
 
 ## Sidebar lists and counters
 
@@ -133,8 +154,8 @@ already: `w-rail`, `w-section-panel`, `h-topbar`, `h-statusbar`):
 - **Counters** are quiet (`<CountBadge tone="quiet">`, honey tint, mono). Solid honey only where
   something is addressed to me (@mentions, unread dot). Counts of things waiting for me use the
   waiting chip.
-- The D71 pinned-agent tile grid is superseded by D113 (the shell rework replaces it); until PLQ-695
-  lands, the tiles show the geometric agent avatar at 64 px.
+- The D71 pinned-agent tile grid is superseded by D113: pinned (or recent) agents are rows with the
+  20 px geometric avatar, the name and the state word ("waiting" in `on-waiting`, "working").
 
 ## Page header
 
@@ -640,10 +661,12 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
 - What needs me while I'm elsewhere (mentions, DMs and agent replies, thread replies, approvals and
   other decisions, choice cards addressed to me, handoff requests) goes to the **Notice Island**
   (`app/notice-island`), not to a toast. Toasts stay for every other app message (saved, failed…).
-- Desktop / browser md+: a dark chrome pill (`bg-sidebar`, 40 px, the one clickable pill) hanging
-  just **under** the top bar, centred on the window. It never covers the bar, so the DM tabs in the
-  bar's `center` slot stay usable. Phones: the same pill as a full-width banner at the top.
-- Hover (after a short settle), click or ⌥⌘N opens it into a card on `bg-surface`; actions come from
+- Desktop / browser md+: a 30 px pill on `island` (white in the light theme, near-black in the dark
+  one) with a `line-strong` hairline and the float shadow, hanging just **under** the top bar,
+  centred: a honey dot, who and what, and a small honey "Review" / "Open" cue. It never covers the
+  bar, so the conversation tabs in the bar's `center` slot stay usable. Phones: the same notice as a
+  full-width banner under the phone top bar.
+- Hover (after a short settle), click or ⌥⌘N opens it into a card on the same `island` plane; actions come from
   modules through `notice.avatar` / `notice.actions` and reuse the real components (ApprovalCard with
   hold-to-confirm, ChoiceCard), drawn `bare`: no card inside the card. "Open" goes to the source.
 - Several notices queue: a count on the pill, ←/→ and arrows in the card. A waiting decision keeps the

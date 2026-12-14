@@ -32,7 +32,7 @@ afterEach(() => {
 function openMenu() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <UserMenu collapsed={false} />
+      <UserMenu />
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: /Ala Smoke/ }));

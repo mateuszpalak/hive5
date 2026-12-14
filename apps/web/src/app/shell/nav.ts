@@ -1,0 +1,145 @@
+import { useMemo } from 'react';
+import { CircleHelp, Gift, LifeBuoy, Settings, type LucideIcon } from 'lucide-react';
+import type { NavItem, NavView, SidebarSection } from '@/module-api';
+import { enabledOnly, isModuleOn, useModulesOff } from '@/lib/org-modules';
+import { moduleOf, navItems, sectionRoutes, sidebarSections } from '../modules';
+import { GROUP_LABEL, useSettingsPanelInfos } from '../settings/panels';
+import { shellMessages } from '../messages';
+
+export const HOME_PATH = '/dashboard';
+
+function useSettingsViews(): NavView[] {
+  const panels = useSettingsPanelInfos();
+  return useMemo(() => panels.map((p, i) => ({ id: p.id, label: p.label, to: '/settings', ...(i === 0 ? {} : { search: { tab: p.id } }), group: GROUP_LABEL[p.group], icon: p.icon })), [panels]);
+}
+
+export const HELP_VIEWS: readonly NavView[] = [
+  {
+    id: 'support',
+    get label() {
+      return shellMessages.t('nav.support');
+    },
+    to: '/support',
+    icon: LifeBuoy,
+  },
+  {
+    id: 'whats-new',
+    get label() {
+      return shellMessages.t('nav.whatsNew');
+    },
+    to: '/whats-new',
+    icon: Gift,
+  },
+];
+
+export const SETTINGS_NAV_ITEM: NavItem = {
+  to: '/settings',
+  get label() {
+    return shellMessages.t('nav.settings');
+  },
+  icon: Settings,
+  order: 1020,
+  placement: 'footer',
+  useViews: useSettingsViews,
+};
+
+export const HELP_NAV_ITEM: NavItem = {
+  to: '/support',
+  get label() {
+    return shellMessages.t('nav.help');
+  },
+  icon: CircleHelp,
+  order: 1010,
+  placement: 'footer',
+  match: ['/whats-new'],
+  useViews: () => HELP_VIEWS,
+};
+
+const CORE_SECTION_ROUTES: { path: string; nav: string }[] = [{ path: '/people', nav: '/chat' }];
+
+export function withSectionRoutes(items: readonly NavItem[], routes: readonly { path: string; nav: string }[]): NavItem[] {
+  return items.map((item) => {
+    const extra = routes.filter((r) => r.nav === item.to).map((r) => r.path);
+    return extra.length ? { ...item, match: [...(item.match ?? []), ...extra] } : item;
+  });
+}
+
+export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM, HELP_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
+
+export function useNavItems(): NavItem[] {
+  const off = useModulesOff();
+  return useMemo(() => {
+    if (!off.size) return allNavItems;
+    const on = <T extends object>(items: readonly T[]) => enabledOnly(items, off, (i) => moduleOf(i));
+    return withSectionRoutes([...on(navItems), SETTINGS_NAV_ITEM, HELP_NAV_ITEM], [...on(sectionRoutes), ...CORE_SECTION_ROUTES]);
+  }, [off]);
+}
+
+export function mainNavItems(items: NavItem[] = allNavItems): NavItem[] {
+  return items.filter((item) => item.placement === undefined);
+}
+
+export function footerNavItems(items: NavItem[] = allNavItems): NavItem[] {
+  return items.filter((item) => item.placement === 'footer').sort((a, b) => a.order - b.order);
+}
+
+export const BOTTOM_NAV_PRIMARY = 4;
+
+export function splitBottomNav(items: NavItem[], primary = BOTTOM_NAV_PRIMARY): { primary: NavItem[]; more: NavItem[] } {
+  if (items.length <= primary + 1) return { primary: items, more: [] };
+  return { primary: items.slice(0, primary), more: items.slice(primary) };
+}
+
+export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = sidebarSections): SidebarSection[] {
+  return nav ? sections.filter((s) => s.nav === nav && isModuleOn(moduleOf(s) ?? '')) : [];
+}
+
+const within = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+export function activeNavItem<T extends Pick<NavItem, 'to' | 'match'>>(pathname: string, items: readonly T[]): T | null {
+  let best: T | null = null;
+  let bestLength = -1;
+  for (const item of items) {
+    for (const prefix of [item.to, ...(item.match ?? [])]) {
+      if (within(pathname, prefix) && prefix.length > bestLength) {
+        best = item;
+        bestLength = prefix.length;
+      }
+    }
+  }
+  return best;
+}
+
+export function activeView<T extends Pick<NavView, 'to' | 'search'>>(views: readonly T[], pathname: string, search: Readonly<Record<string, unknown>>): T | null {
+  let best: T | null = null;
+  let bestScore = -1;
+  for (const view of views) {
+    if (!within(pathname, view.to)) continue;
+    const entries = Object.entries(view.search ?? {});
+    if (!entries.every(([key, value]) => search[key] === value)) continue;
+    const score = view.to.length * 100 + entries.length;
+    if (score > bestScore) {
+      best = view;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+const NO_VIEWS: readonly NavView[] = [];
+
+export function useNoViews(): readonly NavView[] {
+  return NO_VIEWS;
+}
+
+export interface MoreEntry {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  shortLabel?: string;
+  useBadge?: () => number;
+}
+
+export function moreEntries(items: readonly NavItem[]): MoreEntry[] {
+  return items.flatMap((item) => (item.to === HELP_NAV_ITEM.to ? HELP_VIEWS.map((v) => ({ to: v.to, label: v.label, icon: v.icon ?? item.icon })) : [item]));
+}
