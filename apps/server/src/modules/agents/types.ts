@@ -30,9 +30,18 @@ export const runnerTargetSchema = z
   .trim()
   .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device or device:<id>');
 
+export const AVATAR_MAX_LENGTH = 16_000;
+const UPLOADED_AVATAR_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+
 const agentFields = {
   name: trimmed(80).min(1, 'Give the agent a name'),
-  avatar: z.string().trim().max(2000).nullable(),
+  avatar: z
+    .string()
+    .trim()
+    .max(AVATAR_MAX_LENGTH)
+    .refine((v) => !v.startsWith('data:') || UPLOADED_AVATAR_RE.test(v), 'avatar: an uploaded image must be a PNG, JPEG or WebP data URL')
+    .refine((v) => v.startsWith('data:') || v.length <= 2000, 'avatar: at most 2000 characters')
+    .nullable(),
   role: trimmed(200),
   description: trimmed(2000),
   persona: trimmed(4000),

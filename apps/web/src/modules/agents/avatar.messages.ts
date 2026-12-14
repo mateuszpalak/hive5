@@ -1,0 +1,37 @@
+import { defineMessages } from '@/shell';
+
+export const avatarMessages = defineMessages(
+  'agents.avatar',
+  {
+    legend: 'Avatar',
+    hues: 'Bee colour',
+    'hue.0': 'Honey',
+    'hue.1': 'Orange',
+    'hue.2': 'Lemon',
+    'hue.3': 'Gold',
+    'hue.4': 'Caramel',
+    upload: 'Upload image…',
+    replace: 'Replace image…',
+    remove: 'Remove image',
+    help: 'A bee in the colour you pick, or your own square image (PNG, JPEG or WebP).',
+    notImage: 'This file is not an image.',
+    tooLarge: 'The image is too detailed to store. Try a simpler one.',
+    failed: 'Could not read the image',
+  },
+  {
+    legend: 'Awatar',
+    hues: 'Kolor pszczoły',
+    'hue.0': 'Miodowy',
+    'hue.1': 'Pomarańczowy',
+    'hue.2': 'Cytrynowy',
+    'hue.3': 'Złoty',
+    'hue.4': 'Karmelowy',
+    upload: 'Wgraj obraz…',
+    replace: 'Zmień obraz…',
+    remove: 'Usuń obraz',
+    help: 'Pszczoła w wybranym kolorze albo Twój kwadratowy obraz (PNG, JPEG lub WebP).',
+    notImage: 'Ten plik nie jest obrazem.',
+    tooLarge: 'Obraz ma za dużo szczegółów, żeby go zapisać. Spróbuj prostszego.',
+    failed: 'Nie udało się wczytać obrazu',
+  },
+);

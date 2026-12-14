@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
+import { Gauge, ListChecks, ShieldAlert, ShieldCheck, Undo2 } from 'lucide-react';
 import {
   autoDecisionsResponseSchema,
   autonomyUpdateResponseSchema,
@@ -14,7 +14,7 @@ import {
   type Id,
 } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListGroup, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
+import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
 import { guardMessages } from './guard.messages';
@@ -295,19 +295,21 @@ export function timesLabel(n: number): string {
 }
 
 function DecisionRow({ entry }: { entry: AutoDecisionEntry }) {
-  const Icon = entry.via === 'autonomy' ? Sparkles : ShieldCheck;
+  const Icon = entry.via === 'autonomy' ? ShieldCheck : ListChecks;
   return (
-    <li className="flex min-h-12 min-w-0 items-start gap-3 px-4 py-2.5">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm [overflow-wrap:anywhere] text-fg">{entry.title}</p>
-        <div className="flex flex-wrap items-center gap-1">
-          <Badge tone={entry.level === 'full' ? 'warning' : 'neutral'}>{entry.via === 'autonomy' ? entry.reason : t('decided.rule', { reason: entry.reason })}</Badge>
-          {entry.source && <Badge tone="neutral">{entry.source}</Badge>}
+    <li className="flex min-h-13 min-w-0 items-center gap-3 border-b border-line py-2 last:border-b-0">
+      <span className="grid size-7 shrink-0 place-items-center rounded-[7px] bg-raised text-muted">
+        <Icon className="size-3.5" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="min-w-0 text-sm [overflow-wrap:anywhere] text-ink">{entry.title}</p>
+          <Badge tone={entry.level === 'full' ? 'warning' : 'tag'}>{entry.via === 'autonomy' ? entry.reason : t('decided.rule', { reason: entry.reason })}</Badge>
+          {entry.source && <Badge tone="tag">{entry.source}</Badge>}
         </div>
-        <p className="text-xs text-muted">
+        <p className="text-small text-muted">
           {entry.agentName} · {relativeTime(entry.decidedAt)} ·{' '}
-          <Link to="/agents/runs/$runId" params={{ runId: entry.runId }} className="underline decoration-border underline-offset-2 hover:text-fg">
+          <Link to="/agents/runs/$runId" params={{ runId: entry.runId }} className="underline decoration-line-strong underline-offset-2 hover:text-ink">
             {t('decided.openRun')}
           </Link>
         </p>
@@ -331,7 +333,7 @@ export function AutoDecisionsPage() {
         <SectionToolbar
           filters={
             <Tabs
-              variant="pill"
+              variant="segmented"
               value={tab}
               onChange={setTab}
               items={[
@@ -363,17 +365,18 @@ export function AutoDecisionsPage() {
             ) : entries.length === 0 ? (
               <ListEmpty>{tab === 'today' ? t('decided.emptyToday') : t('decided.empty')}</ListEmpty>
             ) : (
-              <ListGroup aria-label={t('decided.list')}>
+              <ul aria-label={t('decided.list')} className="border-t border-line">
                 {entries.map((e) => (
                   <DecisionRow key={e.approvalId} entry={e} />
                 ))}
-              </ListGroup>
+              </ul>
             )}
             {supported && query.hasNextPage && (
               <Button variant="ghost" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
                 {t('decided.older')}
               </Button>
             )}
+            <p className="border-t border-line pt-3 text-small text-muted">{t('decided.humanApprovals')}</p>
           </div>
         </div>
       </div>

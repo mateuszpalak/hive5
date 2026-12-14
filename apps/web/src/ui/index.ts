@@ -4,7 +4,7 @@ export { Input, Textarea, Select, Field, Switch, type ControlSize, type SwitchSi
 export { Choice, type ChoiceProps } from './Choice';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
 export { Menu, type MenuItem, type MenuItemAction } from './Menu';
-export { AGENT_RADIUS, Avatar, avatarTone, BEE_HUES, BeeMark, beeHue, initials, type AvatarProps, type AvatarSize } from './Avatar';
+export { AGENT_RADIUS, Avatar, avatarTone, BEE_HUES, BeeMark, beeAvatar, beeHue, chosenBeeHue, initials, type AvatarProps, type AvatarSize } from './Avatar';
 export { AvatarStack, stackSlots, type AvatarStackMember, type AvatarStackProps } from './AvatarStack';
 export {
   CATALOG_MASCOTS,
