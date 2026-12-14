@@ -37,7 +37,7 @@ export function PasswordLoginForm({ onDone }: { onDone: () => Promise<void> | vo
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy}>
+      <Button type="submit" variant="neutral" size="lg" className="w-full" loading={busy}>
         {t('password.submit')}
       </Button>
     </form>
