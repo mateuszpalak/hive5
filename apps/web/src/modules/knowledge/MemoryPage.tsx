@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Brain, Check, Pencil, Trash2 } from 'lucide-react';
-import { Button, ConfirmDialog, Dialog, ListEmpty, ListGroup, SectionToolbar, SettingsWell, Spinner, Textarea, shortcutTooltip, toast } from '@/ui';
+import { Brain, Check, Pencil, Trash2, User } from 'lucide-react';
+import { Badge, Button, ConfirmDialog, Dialog, ListEmpty, SearchField, Spinner, Textarea, shortcutTooltip, toast } from '@/ui';
 import { useMemories, useMemoryMutations } from './api';
-import { KNOWLEDGE_CONTENT, KNOWLEDGE_WIDTH, KnowledgeHeader, TagList, TagsInput } from './components';
+import { TagsInput } from './components';
+import { KnowledgeTabPage } from './TabPage';
+import { tabsMessages } from './tabs.messages';
 import { formatDateTime, timeAgo } from './labels';
 import { SearchModeNote } from './semantic';
 import type { MemoryItem } from './types';
 import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
+const { t: tt } = tabsMessages;
 
 export function MemoryPage() {
   const [q, setQ] = useState('');
@@ -40,65 +43,66 @@ export function MemoryPage() {
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <KnowledgeHeader section="memory" title={t('myMemory')} description={t('yourAgreementsAndPreferencesAgents')} />
-      <SectionToolbar
-        width={KNOWLEDGE_WIDTH}
-        search={{ value: q, onChange: setQ, placeholder: t('searchMemoryPlaceholder'), label: t('searchMemory'), hint: t('searchMemoryWordsOrMeaning') }}
-        below={
-          debounced &&
-          memories.data && (
-            <p className="text-xs text-muted">
-              <SearchModeNote mode={memories.data.mode} fallback={memories.data.fallback} />
-            </p>
-          )
-        }
-      />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={KNOWLEDGE_CONTENT}>
-          <div className="max-w-3xl space-y-6">
-            <SettingsWell
-              as="form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit();
-              }}
-              actions={
-                <Button type="submit" variant="primary" icon={<Brain className="size-4" />} loading={add.isPending} disabled={!content.trim()} title={shortcutTooltip(t('remember'), 'mod+enter')}>
-                  {t('remember')}
-                </Button>
-              }
-            >
-              <Textarea
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    submit();
-                  }
-                }}
-                placeholder={t('whatShouldIRememberE')}
-                aria-label={t('newMemoryEntry')}
-                maxLength={20000}
-              />
-              <TagsInput value={tags} onChange={setTags} />
-            </SettingsWell>
-
-            {memories.isLoading ? (
-              <Spinner className="mx-auto my-8 size-5" />
-            ) : (memories.data?.memories.length ?? 0) === 0 ? (
-              <ListEmpty icon={<Brain />}>{debounced ? t('nothingFoundTryOtherWords') : t('addFactsPreferencesAndDecisions')}</ListEmpty>
-            ) : (
-              <ListGroup aria-label={t('myMemory')}>
-                {memories.data!.memories.map((m) => (
-                  <MemoryRow key={m.id} memory={m} onEdit={() => setEditing(m)} onDelete={() => setDeleting(m)} />
-                ))}
-              </ListGroup>
-            )}
+    <KnowledgeTabPage
+      section="memory"
+      title={t('myMemory')}
+      description={t('yourAgreementsAndPreferencesAgents')}
+      aside={
+        <Badge tone="tag">
+          <User className="size-3" aria-hidden /> {tt('onlyYou')}
+        </Badge>
+      }
+    >
+      <form
+        className="flex flex-col gap-2 rounded-xl border border-line-strong bg-panel p-3 transition-[border-color,box-shadow] focus-within:border-honey focus-within:shadow-ring-honey"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <Textarea
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          placeholder={t('whatShouldIRememberE')}
+          aria-label={t('newMemoryEntry')}
+          maxLength={20000}
+          className="min-h-10 resize-y rounded-none border-0 bg-transparent px-0 py-0 focus:shadow-none"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 basis-48">
+            <TagsInput value={tags} onChange={setTags} />
           </div>
+          <Button type="submit" variant="primary" icon={<Brain className="size-4" />} loading={add.isPending} disabled={!content.trim()} title={shortcutTooltip(t('remember'), 'mod+enter')}>
+            {t('remember')}
+          </Button>
         </div>
+      </form>
+      <div className="space-y-1.5">
+        <SearchField value={q} onChange={setQ} placeholder={t('searchMemoryPlaceholder')} label={t('searchMemory')} hint={t('searchMemoryWordsOrMeaning')} />
+        {debounced && memories.data && (
+          <p className="text-xs text-muted">
+            <SearchModeNote mode={memories.data.mode} fallback={memories.data.fallback} />
+          </p>
+        )}
       </div>
+      {memories.isLoading ? (
+        <Spinner className="mx-auto my-8 size-5" />
+      ) : (memories.data?.memories.length ?? 0) === 0 ? (
+        <ListEmpty icon={<Brain />}>{debounced ? t('nothingFoundTryOtherWords') : t('addFactsPreferencesAndDecisions')}</ListEmpty>
+      ) : (
+        <ul role="list" aria-label={t('myMemory')} className="border-t border-line">
+          {memories.data!.memories.map((m) => (
+            <MemoryRow key={m.id} memory={m} onEdit={() => setEditing(m)} onDelete={() => setDeleting(m)} />
+          ))}
+        </ul>
+      )}
+      {(memories.data?.memories.length ?? 0) > 0 && <p className="text-small text-muted">{tt('rememberFromClaudeCode')}</p>}
       <EditMemoryDialog memory={editing} saving={update.isPending} onClose={() => setEditing(null)} onSave={(id, next) => update.mutateAsync({ id, ...next })} />
       <ConfirmDialog
         open={deleting !== null}
@@ -116,18 +120,24 @@ export function MemoryPage() {
           })
         }
       />
-    </div>
+    </KnowledgeTabPage>
   );
 }
 
 function MemoryRow({ memory, onEdit, onDelete }: { memory: MemoryItem; onEdit: () => void; onDelete: () => void }) {
   return (
-    <li className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-hover">
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <p className="text-sm whitespace-pre-wrap break-words">{memory.content}</p>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span title={formatDateTime(memory.createdAt)}>{timeAgo(memory.createdAt)}</span>
-          <TagList tags={memory.tags} />
+    <li className="group flex items-start gap-3 border-b border-line py-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm leading-normal whitespace-pre-wrap break-words">{memory.content}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-small text-subtle" title={formatDateTime(memory.createdAt)}>
+            {timeAgo(memory.createdAt)}
+          </span>
+          {memory.tags.map((tag) => (
+            <Badge key={tag} tone="tag">
+              {tag}
+            </Badge>
+          ))}
         </div>
       </div>
       <div className="flex shrink-0 gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100">

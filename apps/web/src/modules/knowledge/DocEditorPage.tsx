@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, Columns2, Eye, Info, Link2, PenLine, Save } from 'lucide-react';
+import { AlertTriangle, Columns2, Eye, Link2, PenLine } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
-import { ApiError, useLeaveGuard, useSession, useWsEvent } from '@/shell';
-import { Button, EmptyState, Field, FormHeader, FullPageSpinner, Input, Markdown, Select, cn, pillClass, toast } from '@/ui';
+import { ApiError, useLeaveGuard, useMediaQuery, useSession, useWsEvent } from '@/shell';
+import { Button, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, cn, toast } from '@/ui';
 import { useDoc, useSaveDoc } from './api';
-import { DocPickerDialog, TagsInput, useSearchParams } from './components';
-import { TYPE_LABEL } from './labels';
+import { DocPickerDialog, useSearchParams } from './components';
+import { DocEditorBar } from './DocEditorBar';
+import { DocFields } from './DocEditorFields';
 import { DOC_TYPES, type DocDetail, type ScopeInput } from './types';
 import { knowledgeMessages } from './messages';
 
@@ -48,7 +49,7 @@ export function DocEditorPage() {
 function Editor({ existing }: { existing: DocDetail | undefined }) {
   const navigate = useNavigate();
   const params = useSearchParams();
-  const { projects, project: currentProject, hasRole } = useSession();
+  const { project: currentProject, hasRole } = useSession();
   const save = useSaveDoc();
   const doc = existing?.doc;
 
@@ -72,6 +73,8 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
   const [body, setBody] = useState(doc?.body ?? '');
   const [message, setMessage] = useState('');
   const [mode, setMode] = useState<Mode>('write');
+  const wide = useMediaQuery('(min-width: 64rem)');
+  const shown: Mode = mode === 'split' && !wide ? 'write' : mode;
   const [picker, setPicker] = useState(false);
   const [remoteVersion, setRemoteVersion] = useState<number | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -169,30 +172,35 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
       onChange={(e) => setBody(e.target.value)}
       placeholder={tr('bodyPlaceholder')}
       spellCheck
-      className="h-full min-h-[50dvh] w-full resize-none rounded-lg border border-border bg-surface p-3 font-mono text-sm leading-relaxed text-fg placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
+      className="h-full min-h-[50dvh] w-full resize-none rounded-sm border border-line-strong bg-panel px-3.5 py-3 font-mono text-xs leading-[1.7] text-ink placeholder:text-subtle focus:border-honey focus:shadow-ring-honey focus:outline-none"
       aria-label={tr('documentContentMarkdown')}
     />
   );
   const preview = (
-    <div className="h-full min-h-[50dvh] overflow-y-auto rounded-lg border border-border bg-surface p-4">
-      {body.trim() ? <Markdown className="text-[15px]">{body}</Markdown> : <p className="text-sm text-subtle italic">{tr('nothingToPreview')}</p>}
+    <div className="h-full min-h-[50dvh] overflow-y-auto rounded-sm border border-line px-[18px] py-3.5">
+      {body.trim() ? (
+        <Markdown className="text-sm [&_h2]:mt-4 [&_h2]:text-[15px] [&_p]:leading-relaxed [&_p]:text-muted">{body}</Markdown>
+      ) : (
+        <p className="text-sm text-subtle italic">{tr('nothingToPreview')}</p>
+      )}
     </div>
   );
+  const modes = [
+    { id: 'write' as const, label: tr('edit'), icon: <PenLine /> },
+    { id: 'preview' as const, label: tr('preview'), icon: <Eye /> },
+    ...(wide ? [{ id: 'split' as const, label: tr('sideBySide'), icon: <Columns2 /> }] : []),
+  ];
 
   return (
     <div className="flex h-full flex-col">
-      <FormHeader
-        title={doc ? tr('editDocument') : tr('newDocument')}
-        onCancel={cancel}
-        primary={{ label: doc ? tr('save') : tr('createDocument'), icon: <Save className="size-4" />, loading: save.isPending, disabled: !canSave, onClick: submit, shortcut: 'mod+s' }}
-      />
+      <DocEditorBar scope={scopeInput} editing={!!doc} saving={save.isPending} canSave={canSave} onCancel={cancel} onSave={submit} />
 
       {remoteVersion !== null && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border-faint px-4 py-1.5 text-sm sm:px-6">
-          <AlertTriangle className="size-4 shrink-0 text-warning" />
+        <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-1.5 text-sm sm:px-10">
+          <AlertTriangle className="size-4 shrink-0 text-muted" />
           <span className="flex-1">{tr('someoneSavedANewerVersion', { remoteVersion })}</span>
           {doc && (
-            <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } as never })}>
+            <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } as never })}>
               {tr('openTheLatest')}
             </Button>
           )}
@@ -200,7 +208,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
+        <div className="flex min-h-full w-full flex-col gap-3.5 px-4 py-5 sm:px-10">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -208,63 +216,32 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
             maxLength={300}
             autoFocus={!doc}
             aria-label={tr('title')}
-            className="w-full bg-transparent text-2xl font-semibold text-fg outline-none placeholder:text-subtle"
+            className="w-full border-b border-line bg-transparent pb-2 text-2xl font-semibold tracking-tight text-ink outline-none placeholder:text-subtle focus-visible:border-honey sm:text-[28px] sm:leading-9"
           />
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label={tr('type')}>
-              {(p) => (
-                <Select {...p} value={type} onChange={(e) => setType(e.target.value as KnowledgeDocType)}>
-                  {typeOptions.map((t) => (
-                    <option key={t} value={t}>
-                      {TYPE_LABEL[t]}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field label={tr('scope')} help={scopeInput.kind === 'user' ? tr('visibleOnlyToYouAnd') : scopeInput.kind === 'agent' ? tr('agentMemory') : tr('visibleToTheWholeTeam')}>
-              {(p) => (
-                <Select {...p} value={scope} onChange={(e) => setScope(e.target.value)}>
-                  <option value="org">{tr('organization')}</option>
-                  {projects.map((pr) => (
-                    <option key={pr.id} value={`project:${pr.id}`}>
-                      {tr('project2', { name: pr.name })}
-                    </option>
-                  ))}
-                  <option value="user">{tr('privateOnlyMe')}</option>
-                  {scope.startsWith('agent:') && <option value={scope}>{tr('agentMemory2')}</option>}
-                </Select>
-              )}
-            </Field>
-            <Field label={tr('tags')}>{(p) => <TagsInput id={p.id} value={tags} onChange={setTags} />}</Field>
-          </div>
-          {type === 'guideline' && scopeInput.kind !== 'user' && (
-            <p className="flex items-start gap-2 text-sm text-muted">
-              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {scopeInput.kind === 'project' ? tr('projectRulesAdded') : tr('orgRulesAdded')}
-            </p>
-          )}
-
-          <div data-editor-toolbar className="@container flex items-center gap-2 border-b border-border-faint pb-2">
-            <ModeSwitch
-              value={mode}
-              onChange={setMode}
-              items={[
-                { id: 'write', label: tr('edit'), icon: <PenLine /> },
-                { id: 'preview', label: tr('preview'), icon: <Eye /> },
-                { id: 'split', label: tr('sideBySide'), icon: <Columns2 />, className: 'hidden lg:inline-flex' },
-              ]}
-            />
-            <Button size="sm" variant="ghost" className="ml-auto" icon={<Link2 className="size-4" />} onClick={() => setPicker(true)} aria-label={tr('linkToADocument')} title={tr('linkToADocument')}>
-              <span className="hidden @md:inline">{tr('linkToADocument')}</span>
-            </Button>
-          </div>
-          <div className={cn('grid min-h-0 gap-4', mode === 'split' && 'lg:grid-cols-2')}>
-            {(mode === 'write' || mode === 'split') && editor}
-            {(mode === 'preview' || mode === 'split') && preview}
+          <DocFields
+            type={type}
+            onType={setType}
+            typeOptions={typeOptions}
+            scope={scope}
+            scopeInput={scopeInput}
+            onScope={setScope}
+            tags={tags}
+            onTags={setTags}
+            toolbar={
+              <>
+                <Button variant="ghost" icon={<Link2 className="size-4" />} onClick={() => setPicker(true)} aria-label={tr('linkToADocument')} title={tr('linkToADocument')}>
+                  <span className="hidden 2xl:inline">{tr('linkToADocument')}</span>
+                </Button>
+                <Tabs variant="segmented" items={modes} value={shown} onChange={setMode} />
+              </>
+            }
+          />
+          <div className={cn('grid min-h-0 flex-1 gap-3.5', shown === 'split' && 'grid-cols-2')}>
+            {(shown === 'write' || shown === 'split') && editor}
+            {(shown === 'preview' || shown === 'split') && preview}
           </div>
           {doc && (
-            <Field label={tr('changeDescriptionOptional')}>
+            <Field label={tr('changeDescriptionOptional')} className="w-full max-w-[480px]">
               {(p) => <Input {...p} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={tr('eGClarifiedTheAcceptance')} maxLength={500} />}
             </Field>
           )}
@@ -277,40 +254,6 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
         onPick={(d) => insertAtCursor(`[${d.title.replace(/[[\]]/g, '')}](/knowledge/doc/${d.id})`)}
       />
       {guard.dialog}
-    </div>
-  );
-}
-
-function ModeSwitch({ items, value, onChange }: { items: { id: Mode; label: string; icon: ReactNode; className?: string }[]; value: Mode; onChange: (m: Mode) => void }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  return (
-    <div role="tablist" className="flex gap-1">
-      {items.map((it, i) => {
-        const selected = it.id === value;
-        return (
-          <button
-            key={it.id}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            role="tab"
-            type="button"
-            aria-selected={selected}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(it.id)}
-            onKeyDown={(e) => {
-              if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-              const next = (i + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
-              refs.current[next]?.focus();
-              onChange(items[next]!.id);
-            }}
-            className={cn(pillClass(selected), 'h-control-sm px-2 text-xs', it.className)}
-          >
-            {it.icon}
-            {it.label}
-          </button>
-        );
-      })}
     </div>
   );
 }
