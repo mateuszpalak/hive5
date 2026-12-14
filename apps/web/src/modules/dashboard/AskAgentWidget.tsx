@@ -2,12 +2,13 @@ import { openedDmResponseSchema, openedConversationResponseSchema, sentMessageRe
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { ArrowUp, Check, ChevronDown, MessageSquareText, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ListChecks, MessageSquareText, X } from 'lucide-react';
 import type { DashboardSettings, Id, Message } from '@hive/contracts';
 import { api, isModalOpen, isTypingEvent, lazyRecord, useSession, useWsEvent } from '@/shell';
 import { Avatar, Button, cn, Kbd, Menu, Spinner, Switch, toast } from '@/ui';
 import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, isAskKey, type AskAgent, type AskProgress } from './ask';
 import { dashboardMessages } from './messages';
+import { homeMessages } from './home.messages';
 
 const STATUS_TEXT = lazyRecord(['sending', 'sent', 'working', 'done', 'failed'] as const satisfies readonly AskProgress['status'][], (s) => dashboardMessages.t(`ask.${s}`));
 
@@ -24,7 +25,11 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
   const agents = useMemo(() => askableAgents(agentsQ.data ?? []), [agentsQ.data]);
   const [pickedId, setPickedId] = useState<Id | null>(null);
   const agent = (pickedId ? agents.find((a) => a.id === pickedId) : undefined) ?? defaultAgent(agents, settings.askAgentId?.[org.id], project?.id ?? null);
+  const home = homeMessages.useT();
   const [text, setText] = useState('');
+  const [planPicked, setPlanPicked] = useState(false);
+  const planAlways = agent?.planFirst === true;
+  const planFirst = planAlways || planPicked;
   const [focused, setFocused] = useState(false);
   const showHint = !focused && !text;
   const stay = settings.askStay === true;
@@ -63,10 +68,11 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
       const { channel } = await api.post('/api/chat/dms', { members: [{ kind: 'agent', id: agent.id }] }, openedDmResponseSchema);
       const { conversation } = await api.post(`/api/chat/channels/${channel.id}/conversations`, {}, openedConversationResponseSchema);
       patchRun(id, { channelId: channel.id, conversationId: conversation.id });
-      const body = { body: askBody(request, project?.name ?? null), conversationId: conversation.id, clientId: id };
+      const body = { body: askBody(request, project?.name ?? null), conversationId: conversation.id, clientId: id, ...(planPicked && !planAlways ? { planFirst: true } : {}) };
       const { message } = await api.post(`/api/chat/channels/${channel.id}/messages`, body, sentMessageResponseSchema);
       patchRun(id, (r) => (r.status === 'sending' ? { ...r, status: 'sent', messageId: message.id } : { ...r, messageId: message.id }));
       setText('');
+      setPlanPicked(false);
       if (settings.askAgentId?.[org.id] !== agent.id) onSave({ askAgentId: { ...settings.askAgentId, [org.id]: agent.id } });
       if (!stay) router.history.push(askLink({ channelId: channel.id, conversationId: conversation.id })!);
     } catch (err) {
@@ -104,7 +110,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
         <h2 id={`${ids}-label`} className="sr-only">
           {t('ask.title')}
         </h2>
-        <div className="min-h-control-field rounded-4xl border border-border bg-surface p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong focus-within:ring-[3px] focus-within:ring-ring/15 hover:border-border-strong">
+        <div className="rounded-xl border border-line-strong bg-panel px-3 pt-3 pb-2.5 transition-[border-color,box-shadow] duration-150 focus-within:ring-[3px] focus-within:ring-ring/15 motion-reduce:transition-none sm:px-3.5 sm:pt-3.5">
           <label htmlFor={`${ids}-text`} className="sr-only">
             {t('ask.field')}
           </label>
@@ -120,7 +126,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
             maxLength={8000}
             placeholder={agent ? t('ask.placeholderAgent', { name: agent.name }) : t('ask.placeholder')}
             aria-describedby={showHint ? `${ids}-hint` : undefined}
-            className="field-sizing-content block max-h-48 min-h-12 w-full resize-none bg-transparent px-2 pt-1.5 pb-1 text-[15px] leading-6 text-fg caret-ring outline-none placeholder:text-subtle pointer-coarse:text-base"
+            className="field-sizing-content block max-h-48 min-h-9 w-full resize-none bg-transparent pb-1 text-base text-ink caret-ring outline-none placeholder:text-muted pointer-coarse:text-base"
           />
           <div className="flex flex-wrap items-center gap-1.5">
             <Menu
@@ -140,7 +146,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
                   size="sm"
                   disabled={!agent}
                   aria-label={agent ? t('ask.changeAgent', { name: agent.name }) : t('ask.pickAgent')}
-                  className="max-w-60 min-w-0 shrink gap-1.5 rounded-full pr-2 pl-1"
+                  className="max-w-60 min-w-0 shrink gap-1.5 border border-line bg-bg pr-1.5 pl-1 text-ink hover:text-ink"
                 >
                   {agent ? <Avatar kind="agent" name="" src={agent.avatar} slug={agent.slug} size="xs" /> : <Spinner className="size-4" />}
                   <span className="min-w-0 truncate">{agent?.name ?? t('ask.agents')}</span>
@@ -148,24 +154,39 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
                 </Button>
               )}
             />
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={planFirst}
+              disabled={!agent || planAlways}
+              title={planAlways ? home.t('composer.planAlways') : home.t('composer.planFirstHint')}
+              icon={<ListChecks className="size-3.5" aria-hidden />}
+              onClick={() => setPlanPicked((v) => !v)}
+              className={cn('border border-line', planFirst && 'border-line-strong bg-selected text-ink disabled:opacity-100')}
+            >
+              {home.t('composer.planFirst')}
+            </Button>
             <span className="flex-1" />
             {showHint && (
-              <span id={`${ids}-hint`} className="hidden items-center gap-1.5 text-xs text-muted md:inline-flex">
+              <span id={`${ids}-hint`} className="hidden items-center gap-1.5 text-xs text-muted xl:inline-flex">
                 {rich('ask.hint', { key: <Kbd>/</Kbd> })}
               </span>
             )}
-            <span className="ml-auto inline-flex items-center gap-1.5">
+            <span className="ml-auto inline-flex items-center gap-3">
               <label className="inline-flex cursor-pointer items-center gap-2 pl-1 text-xs text-muted">
                 <Switch checked={stay} onChange={(v) => onSave({ askStay: v })} label={t('ask.stay')} />
                 <span aria-hidden className="whitespace-nowrap">
                   {t('ask.stay')}
                 </span>
               </label>
+              <span className="text-xs whitespace-nowrap text-subtle" title={home.t('composer.payerHint')}>
+                {home.t('composer.payer')}
+              </span>
               <Button
                 type="submit"
                 size="icon"
                 variant={canSend || busy ? 'primary' : 'ghost'}
-                className={cn('shrink-0 rounded-full', !canSend && !busy && 'bg-hover text-subtle disabled:opacity-100')}
+                className={cn('shrink-0', !canSend && !busy && 'bg-selected text-subtle disabled:opacity-100')}
                 disabled={!canSend}
                 aria-label={agent ? t('ask.sendTo', { name: agent.name }) : t('ask.send')}
                 title={t('ask.sendTitle')}
@@ -177,7 +198,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
         </div>
       </form>
       {runs.length > 0 && (
-        <ul aria-live="polite" className="mt-2 divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+        <ul aria-live="polite" className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line">
           {runs.map((r) => (
             <AskRow key={r.id} run={r} agent={agents.find((a) => a.id === r.agentId)} onDismiss={() => setRuns((list) => list.filter((x) => x.id !== r.id))} />
           ))}

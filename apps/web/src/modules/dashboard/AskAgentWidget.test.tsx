@@ -155,3 +155,39 @@ describe('AskAgentWidget "/" shortcut', () => {
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+describe('Home composer (PLQ-697)', () => {
+  const sentBody = () => post.mock.calls.find((c) => c[0] === '/api/chat/channels/c1/messages')![1] as { planFirst?: boolean };
+
+  it('says the run is on your limit and sends "Plan first" only when picked', async () => {
+    session.mockReturnValue({ org: { id: 'o1' }, project: null, projects: PROJECTS });
+    renderWidget();
+    expect(await screen.findByText('z Twojego limitu')).toBeTruthy();
+    await screen.findByPlaceholderText('Poproś Bug Triager o…');
+    const plan = screen.getByRole('button', { name: 'Najpierw plan' });
+    expect(plan.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(plan);
+    expect(plan.getAttribute('aria-pressed')).toBe('true');
+    await send('zaplanuj refaktor');
+    expect(sentBody().planFirst).toBe(true);
+    await waitFor(() => expect(plan.getAttribute('aria-pressed')).toBe('false'));
+  });
+
+  it('does not send planFirst by default', async () => {
+    session.mockReturnValue({ org: { id: 'o1' }, project: null, projects: PROJECTS });
+    renderWidget();
+    await send('napraw błąd');
+    expect(sentBody().planFirst).toBeUndefined();
+  });
+
+  it('shows "Plan first" as always on for an agent that always plans', async () => {
+    get.mockResolvedValue({ agents: [{ ...AGENT, planFirst: true }] });
+    session.mockReturnValue({ org: { id: 'o1' }, project: null, projects: PROJECTS });
+    renderWidget();
+    const plan = await screen.findByRole('button', { name: 'Najpierw plan' });
+    await waitFor(() => expect(plan.getAttribute('aria-pressed')).toBe('true'));
+    expect((plan as HTMLButtonElement).disabled).toBe(true);
+    await send('zrób to');
+    expect(sentBody().planFirst).toBeUndefined();
+  });
+});

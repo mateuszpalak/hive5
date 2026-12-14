@@ -11,6 +11,7 @@ export interface AskAgent {
   knowledgeScope?: { kind: 'org' } | { kind: 'project'; projectId: Id };
   invocationPolicy?: { mode: string };
   disabledAt?: string | null;
+  planFirst?: boolean;
 }
 
 export function askableAgents(list: AskAgent[]): AskAgent[] {
