@@ -4,7 +4,7 @@ import { useRouter } from '@tanstack/react-router';
 import { CircleCheck, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
 import { orgMembersResponseSchema, openedDmResponseSchema, reopenOnboardingFlowPatch, type Id } from '@hive/contracts';
 import { agentTeamTemplate, api, coreKeys, openNewAgent, useAgentList, useChatChannels, useProviderConnected, useSession } from '@/shell';
-import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
+import { Avatar, Button, cn, toast } from '@/ui';
 import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
 import './onboarding.css';
 import { dashboardMessages } from './messages';
@@ -54,7 +54,9 @@ export function OnboardingBar() {
   return (
     <section aria-label={t('onboarding.label')} className="card-quiet relative mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 pr-12 pl-3 sm:flex-nowrap sm:gap-x-4 sm:pl-4">
-        <img key={hop} src={DEFAULT_MASCOT} alt="" draggable={false} className={cn('size-10 shrink-0 object-contain select-none sm:size-12', hop > 0 && 'onboarding-hop')} />
+        <span key={hop} className={cn('shrink-0', hop > 0 && 'onboarding-hop')}>
+          <Avatar kind="agent" name="Guide" slug="guide" size="lg" />
+        </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">
             {current ? t('onboarding.title') : t('onboarding.allDone')}{' '}

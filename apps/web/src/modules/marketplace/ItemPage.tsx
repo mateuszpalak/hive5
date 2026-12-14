@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowUpCircle, ChevronLeft, Download, LayoutTemplate, Pencil, TriangleAlert } from 'lucide-react';
-import { ApiError, useSession } from '@/shell';
+import { ApiError, useSession, useBreadcrumbTail } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Tabs, toast, type TabItem } from '@/ui';
 import { useItem, useUninstall } from './api';
 import { ItemBadges, ItemIcon, KindBadge } from './components';
@@ -23,6 +23,7 @@ export function ItemPage() {
   const { kind, slug } = useParams({ strict: false }) as { kind: string; slug: string };
   const [version, setVersion] = useState<string | undefined>(undefined);
   const q = useItem(kind, slug, version);
+  useBreadcrumbTail(q.data?.name);
   if (!isCatalogKind(kind)) return <EmptyState className="h-full" title={tr('unknownItemKind')} />;
   if (q.isLoading && !q.data) return <FullPageSpinner />;
   if (q.error || !q.data) {

@@ -123,18 +123,20 @@ export function activeNavItem<T extends Pick<NavItem, 'to' | 'match'>>(pathname:
   return best;
 }
 
-export function activeView<T extends Pick<NavView, 'to' | 'search'>>(views: readonly T[], pathname: string, search: Readonly<Record<string, unknown>>): T | null {
+export function activeView<T extends Pick<NavView, 'to' | 'search' | 'match'>>(views: readonly T[], pathname: string, search: Readonly<Record<string, unknown>>): T | null {
   let best: T | null = null;
   let bestScore = -1;
-  for (const view of views) {
-    if (!within(pathname, view.to)) continue;
-    const entries = Object.entries(view.search ?? {});
-    if (!entries.every(([key, value]) => search[key] === value)) continue;
-    const score = view.to.length * 100 + entries.length;
+  const consider = (view: T, score: number) => {
     if (score > bestScore) {
       best = view;
       bestScore = score;
     }
+  };
+  for (const view of views) {
+    for (const prefix of view.match ?? []) if (within(pathname, prefix)) consider(view, prefix.length * 100);
+    if (!within(pathname, view.to)) continue;
+    const entries = Object.entries(view.search ?? {});
+    if (entries.every(([key, value]) => search[key] === value)) consider(view, view.to.length * 100 + entries.length);
   }
   return best;
 }

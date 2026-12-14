@@ -117,6 +117,22 @@ describe('section sub-items', () => {
     expect(at('/tasks')).toBeNull();
   });
 
+  it('marks the view a detail route belongs to (NavView.match)', () => {
+    const views = [
+      { to: '/workflows', id: 'list' },
+      { to: '/workflows', id: 'runs', search: { tab: 'runs' }, match: ['/workflows/runs'] },
+      { to: '/marketplace', id: 'all' },
+      { to: '/marketplace', id: 'agent', search: { tab: 'agent' }, match: ['/marketplace/item/agent'] },
+    ];
+    const at = (path: string, search: Record<string, unknown> = {}) => activeView(views, path, search)?.id ?? null;
+    expect(at('/workflows/runs/r1')).toBe('runs');
+    expect(at('/workflows/w1')).toBe('list');
+    expect(at('/workflows')).toBe('list');
+    expect(at('/marketplace/item/agent/bug-triager')).toBe('agent');
+    expect(at('/marketplace/item/skill/review')).toBe('all');
+    expect(at('/marketplace', { tab: 'agent' })).toBe('agent');
+  });
+
   it('attaches routes without a nav item of their own to a section (sectionRoutes)', () => {
     const at = (path: string) => activeNavItem(path, allNavItems)?.to ?? null;
     expect(at('/team')).toBe('/dashboard');
