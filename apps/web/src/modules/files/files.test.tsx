@@ -11,6 +11,7 @@ vi.mock('@/shell', async () => ({
   apiUrl: (p: string) => `http://hive.test${p}`,
   platform: { isNative: false, token: () => null, openExternal: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' } }),
+  useMediaQuery: () => false,
   useWsEvent: vi.fn(),
 }));
 vi.mock('@tanstack/react-router', async () => {
@@ -77,7 +78,7 @@ function renderPage() {
 }
 
 describe('FilesPage', () => {
-  it('lists files with author, place and a link to the message; filters by type', async () => {
+  it('lists files with author and place, filters by type and shows details with a link to the message', async () => {
     get.mockImplementation(async (path: string, _schema: unknown, opts?: { query?: Record<string, unknown> }) => {
       if (path === '/api/chat/directory') return { users: [{ id: 'u1', name: 'Ala Kowalska', avatarUrl: null }], agents: [] };
       if (opts?.query?.['kind'] === 'image') return { attachments: [item('i1', 'ekran.png', 'image/png')], hasMore: false };
@@ -85,22 +86,25 @@ describe('FilesPage', () => {
     });
     renderPage();
     expect(await screen.findByText('raport.pdf')).toBeTruthy();
-    expect(await screen.findByText('Ala Kowalska · wiadomość prywatna')).toBeTruthy();
-    const links = screen.getAllByText('Pokaż w rozmowie').map((el) => el.closest('a')!.getAttribute('href'));
-    expect(links).toContain('/chat/c2?message=m-d1&thread=t1');
+    expect(await screen.findByText('Ala Kowalska w wiadomość prywatna')).toBeTruthy();
+    expect(screen.getByText('PDF')).toBeTruthy();
     expect((screen.getByAltText('ekran.png') as HTMLImageElement).src).toBe('http://hive.test/api/chat/attachments/i1/ekran.png?thumb=1');
-    expect(screen.getByRole('list', { name: 'Pliki' }).hasAttribute('data-list-group')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Pokaż szczegóły: raport.pdf' }));
+    const link = (await screen.findByText('Pokaż w rozmowie')).closest('a');
+    expect(link?.getAttribute('href')).toBe('/chat/c2?message=m-d1&thread=t1');
+    expect(screen.getByText('application/pdf')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zamknij' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Obrazy' }));
     await vi.waitFor(() => expect(screen.queryByText('raport.pdf')).toBeNull());
-    expect(screen.getByRole('list', { name: 'Pliki' }).hasAttribute('data-list-group')).toBe(false);
     expect(get).toHaveBeenCalledWith('/api/chat/attachments', expect.anything(), { query: { q: undefined, kind: 'image', before: undefined, limit: 40 } });
   });
 
-  it('opens the image preview', async () => {
+  it('opens the image preview from the details', async () => {
     get.mockImplementation(async (path: string) => (path === '/api/chat/directory' ? { users: [], agents: [] } : { attachments: [item('i1', 'ekran.png', 'image/png')], hasMore: false }));
     renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Pokaż szczegóły: ekran.png' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Podgląd ekran.png' }));
-    expect(await screen.findByRole('button', { name: 'Pobierz' })).toBeTruthy();
+    expect((await screen.findAllByRole('button', { name: 'Pobierz' })).length).toBeGreaterThan(0);
     expect(screen.getAllByAltText('ekran.png').some((img) => (img as HTMLImageElement).src.endsWith('/ekran.png'))).toBe(true);
   });
 

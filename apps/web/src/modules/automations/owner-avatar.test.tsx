@@ -7,10 +7,10 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useSearch: () => ({}),
 }));
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => ({}), useProjectScope: () => ({}), ProjectScopeSelect: () => null }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => ({}), useProjectScope: () => ({}), ProjectScopeSelect: () => null, formatDateParts: () => '' }));
 vi.mock('./api', () => ({ useSaveAutomation: () => ({ mutate: vi.fn(), isPending: false }), useAutomations: () => ({}), useOptions: () => ({}) }));
 
-const { AutomationRow } = await import('./AutomationsPage');
+const { AutomationRow } = await import('./AutomationList');
 
 afterEach(cleanup);
 
@@ -33,16 +33,14 @@ const automation = {
 
 describe('AutomationRow owner (PLQ-633)', () => {
   it("shows the owner's Google photo, not initials", () => {
-    const { container } = render(
-      <AutomationRow automation={automation} triggerLabel="Manual" projectName={undefined} owner={{ name: 'Ala Nowak', avatarUrl: 'https://lh3.test/ala.jpg' }} canEdit={false} />,
-    );
+    const { container } = render(<AutomationRow automation={automation} flow="Manual" projectName={undefined} owner={{ name: 'Ala Nowak', avatarUrl: 'https://lh3.test/ala.jpg' }} canEdit={false} />);
     const img = container.querySelector('img[alt="Ala Nowak"]');
     expect(img?.getAttribute('src')).toBe('https://lh3.test/ala.jpg');
   });
 
-  it('falls back to initials without a photo', () => {
-    const { container } = render(<AutomationRow automation={automation} triggerLabel="Manual" projectName={undefined} owner={{ name: 'Ala Nowak', avatarUrl: null }} canEdit={false} />);
+  it('falls back to an initial without a photo', () => {
+    const { container } = render(<AutomationRow automation={automation} flow="Manual" projectName={undefined} owner={{ name: 'Ala Nowak', avatarUrl: null }} canEdit={false} />);
     expect(container.querySelector('img[alt="Ala Nowak"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Ala Nowak"]')?.textContent).toBe('AN');
+    expect(container.querySelector('[aria-label="Ala Nowak"]')?.textContent).toBe('A');
   });
 });
