@@ -18,12 +18,11 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Bot, ChevronRight, Ellipsis, FolderPlus, ShieldCheck, Sparkles } from 'lucide-react';
+import { Bot, ChevronRight, Ellipsis, FolderPlus } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
 import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, pinAgentMenuItem, useGroupActions, usePinnedAgents, useSidebarGroups, type GroupCopy } from '@/shell';
-import { Badge, Button, Collapse, CountBadge, Menu, RenameInput, RowMenu, SectionToolbar, StatusText, agentStatus, cn, handleRowKey, useRowMenu, type MenuItem } from '@/ui';
-import { AgentAvatar, AgentStatusBadge } from './components';
-import { PERMISSIONS, relativeTime } from './format';
+import { Button, Collapse, CountBadge, Menu, RenameInput, RowMenu, SectionToolbar, cn, handleRowKey, useRowMenu, type MenuItem } from '@/ui';
+import { AgentCard } from './AgentCard';
 import type { AgentDetails } from './types';
 import { agentsMessages } from './messages';
 
@@ -404,12 +403,12 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
               aria-label={label}
               onClick={() => onCollapsedChange(!collapsed)}
               onKeyDown={(e) => handleRowKey(e, keys)}
-              className="flex min-h-control-sm max-w-full items-center gap-1.5 rounded-lg px-1 text-left text-sm font-semibold text-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-control-md"
+              className="flex min-h-control-sm max-w-full items-center gap-1.5 rounded-lg px-1 text-left text-sm font-semibold text-ink outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-control-md"
             >
               <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-subtle transition-transform duration-150 motion-reduce:transition-none', !collapsed && 'rotate-90')} />
               <span className="min-w-0 truncate">{name}</span>
-              <span aria-hidden className="shrink-0 font-normal text-subtle tabular-nums">
-                {members.length}
+              <span aria-hidden className="shrink-0 text-small font-normal text-subtle tabular-nums">
+                {count}
               </span>
               {collapsed && waiting > 0 && (
                 <span aria-hidden>
@@ -454,80 +453,5 @@ function SortableAgentCard({ agent, groupId, kind, pending, onOpen, menu, onMove
     <li ref={setNodeRef} data-item={agent.id} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn('min-w-0', isDragging && 'opacity-30')} {...listeners}>
       <AgentCard agent={agent} pending={pending} onOpen={onOpen} menu={menu} describedBy={attributes['aria-describedby']} {...(onMove ? { onMove } : {})} />
     </li>
-  );
-}
-
-export function AgentCard({
-  agent,
-  pending = 0,
-  onOpen,
-  menu,
-  onMove,
-  describedBy,
-}: {
-  agent: AgentDetails;
-  pending?: number;
-  onOpen?: () => void;
-  menu?: MenuItem[];
-  onMove?: (delta: -1 | 1) => void;
-  describedBy?: string;
-}) {
-  const rowMenu = useRowMenu(menu);
-  const status = agentStatus(agent);
-  const keys = { onMenu: rowMenu.open, moveAxes: 'both' as const, ...(onMove ? { onMove } : {}) };
-
-  return (
-    <article
-      onContextMenu={rowMenu.onContextMenu}
-      className="group relative flex h-full flex-col gap-3 rounded-xl border border-border-faint bg-surface p-4 text-left transition-colors hover:border-border hover:bg-hover"
-    >
-      <div className="flex items-start gap-3">
-        <AgentAvatar agent={agent} size="lg" />
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold">
-            <button
-              type="button"
-              onClick={onOpen}
-              onKeyDown={(e) => handleRowKey(e, keys)}
-              aria-describedby={describedBy}
-              className="max-w-full truncate text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent/40"
-            >
-              {agent.name}
-            </button>
-          </h3>
-          <p className="line-clamp-2 text-sm text-muted">{agent.role || agent.description || t('list.noRole')}</p>
-          {status && (
-            <p className="mt-1 flex text-sm text-fg">
-              <StatusText status={status} />
-            </p>
-          )}
-        </div>
-        <div className="relative z-10 flex shrink-0 items-center gap-1">
-          {pending > 0 && <CountBadge count={pending} />}
-          <AgentStatusBadge status={agent.status} />
-          {menu && rowMenu.has && <RowMenu items={menu} buttonRef={rowMenu.ref} label={t('group.options', { name: agent.name })} variant="ghost" className="-my-1 -mr-2 text-muted" />}
-        </div>
-      </div>
-      {agent.traits.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {agent.traits.slice(0, 4).map((trait) => (
-            <Badge key={trait}>{trait}</Badge>
-          ))}
-        </div>
-      )}
-      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-        <span className="inline-flex items-center gap-1">
-          <Sparkles className="size-3.5" />
-          {agent.model}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <ShieldCheck className="size-3.5" />
-          {PERMISSIONS[agent.permissions].label}
-        </span>
-        {agent.skills.length > 0 && <span>{t('card.skills', { count: agent.skills.length })}</span>}
-        {agent.source === 'marketplace' && <Badge>Marketplace</Badge>}
-        <span className="ml-auto">{agent.lastRunAt ? t('list.lastRun', { when: relativeTime(agent.lastRunAt) }) : t('list.neverRan')}</span>
-      </div>
-    </article>
   );
 }

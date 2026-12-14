@@ -167,6 +167,17 @@ describe('agent definitions', () => {
     expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'device:abc' })).status).toBe(400);
   });
 
+  it('takes a chosen bee hue or an uploaded PNG, JPEG or WebP image as the avatar (D113)', async () => {
+    expect((await api('POST', '/api/agents', member.token, { name: 'X', avatar: 'data:image/svg+xml;base64,PHN2Zz4=' })).status).toBe(400);
+    expect((await api('POST', '/api/agents', member.token, { name: 'X', avatar: `https://x.test/${'a'.repeat(2100)}` })).status).toBe(400);
+    expect((await api('POST', '/api/agents', member.token, { name: 'X', avatar: `data:image/png;base64,${'A'.repeat(16_000)}` })).status).toBe(400);
+    const uploaded = await createAgent(member.token, { name: 'Uploaded', avatar: `data:image/webp;base64,${'A'.repeat(8000)}` });
+    expect(uploaded.avatar).toMatch(/^data:image\/webp;base64,A{8000}$/);
+    const hued = await createAgent(member.token, { name: 'Hued', avatar: 'bee:3' });
+    expect(hued.avatar).toBe('bee:3');
+    for (const a of [uploaded, hued]) expect((await api('DELETE', `/api/agents/${a.id}`, member.token)).status).toBe(204);
+  });
+
   it('answers 400 validation_failed for malformed route params', async () => {
     for (const url of ['/api/agents/not-a-uuid', '/api/agents/runs/not-a-uuid', '/api/agents/approvals/not-a-uuid/rule-options', '/api/agents/providers/Not_A_Provider/status']) {
       const res = await api<{ error: { code: string } }>('GET', url, member.token);

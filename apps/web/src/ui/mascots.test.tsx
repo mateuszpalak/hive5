@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Avatar, BEE_HUES, beeHue } from './Avatar';
+import { Avatar, BEE_HUES, beeAvatar, beeHue, chosenBeeHue } from './Avatar';
 import { celebrate } from './celebrate';
 import { EmptyState } from './EmptyState';
 import { DEFAULT_MASCOT, DEFAULT_MASCOT_VARIANTS, defaultMascotFor, resolveAgentAvatar } from './mascots';
@@ -73,10 +73,15 @@ describe('Avatar (agent)', () => {
     expect(reviewer.container.querySelector('img')?.getAttribute('src')).toBe('/mascots/code-reviewer.webp');
   });
 
-  it('keeps a custom emoji and an uploaded image', () => {
+  it('ignores a stored emoji (D113), keeps an uploaded image and draws the chosen hue', () => {
     const { container } = render(<Avatar kind="agent" name="Lis" src="🦊" />);
     expect(container.querySelector('img')).toBeNull();
-    expect(screen.getByText('🦊')).toBeTruthy();
+    expect(screen.queryByText('🦊')).toBeNull();
+    expect(container.querySelector('[data-agent-bee]')).toBeTruthy();
+    const hued = render(<Avatar kind="agent" name="Lis" src={beeAvatar(2)} />);
+    expect(hued.container.querySelector('[data-agent-bee] circle')?.getAttribute('fill')).toBe(BEE_HUES[2]);
+    expect(chosenBeeHue('bee:9')).toBeNull();
+    expect(resolveAgentAvatar('bee:1', null, null)).toEqual({ image: null, emoji: null, mascot: null });
     const uploaded = render(<Avatar kind="agent" name="Custom" src="https://x.test/a.png" />);
     expect(uploaded.container.querySelector('img')?.getAttribute('src')).toBe('https://x.test/a.png');
   });
