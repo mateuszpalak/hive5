@@ -14,7 +14,8 @@ vi.mock('@/shell', async () => ({
 }));
 vi.mock('./api', () => ({ HANDOFF_STATUS: {} }));
 
-const { MemberRow } = await import('./TeamPage');
+const { MemberRow } = await import('./MemberTable');
+const { byFreeLimit } = await import('./HandoffDialog');
 const { memberLimitState, memberWindows } = await import('./limits');
 
 afterEach(cleanup);
@@ -70,7 +71,7 @@ describe('memberLimitState', () => {
 });
 
 describe('MemberRow', () => {
-  it('renders a remaining bar per window with reset time and a warning chip', () => {
+  it('renders a used bar per window with reset time and a warning chip', () => {
     const limits = { provider: 'claude', fetchedAt: AT, stale: false, windows: [w('five_hour', 'Sesja (5 godzin)', 88), w('seven_day', 'Tydzień (wszystkie modele)', 30)] };
     const onAsk = vi.fn();
     render(
@@ -81,14 +82,14 @@ describe('MemberRow', () => {
     const row = screen.getByTestId('team-member');
     const bars = within(row).getAllByRole('progressbar');
     expect(bars.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-valuenow')])).toEqual([
-      ['Sesja (5 godzin)', '12'],
-      ['Tydzień (wszystkie modele)', '70'],
+      ['Sesja (5 godzin)', '88'],
+      ['Tydzień (wszystkie modele)', '30'],
     ]);
-    expect(within(row).getByText('Zostało 12%')).toBeTruthy();
+    expect(within(row).getByText('88% użyte')).toBeTruthy();
     expect(within(row).getAllByText(/odnowi się|już się odnowił/).length).toBeGreaterThan(0);
+    expect(within(row).getByText('najwięcej wolnego · przyjmuje zlecenia')).toBeTruthy();
     const chip = within(row).getByText('Limit prawie wyczerpany');
     expect(chip.closest('[data-tone]')?.getAttribute('data-tone')).toBe('warning');
-    expect(within(row).getByText('najwięcej wolnego')).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: /Zleć/ }));
     expect(onAsk).toHaveBeenCalled();
   });
@@ -103,5 +104,12 @@ describe('MemberRow', () => {
     expect(screen.queryByText(/0%/)).toBeNull();
     expect(screen.getByText('brak odczytu limitów')).toBeTruthy();
     expect((screen.getByRole('button', { name: /Zleć/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('byFreeLimit', () => {
+  it('puts people who accept requests first, then the most free limit, unknown last', () => {
+    const list = [member({ name: 'A', available: null }), member({ name: 'B', available: 20 }), member({ name: 'C', available: 90, acceptsRequests: false }), member({ name: 'D', available: 70 })];
+    expect(byFreeLimit(list).map((m) => m.name)).toEqual(['D', 'B', 'A', 'C']);
   });
 });

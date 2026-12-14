@@ -1,10 +1,10 @@
 import { agentsResponseSchema, handoffResponseSchema, teamLimitsResponseSchema } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Forward, Laptop, Sparkles } from 'lucide-react';
+import { Forward } from 'lucide-react';
 import type { CreateHandoffBody, Id, TeamMemberLimits } from '@hive/contracts';
 import { api, useSession, type HandoffButtonProps, type HandoffDialogProps } from '@/shell';
-import { Avatar, Badge, Button, Dialog, Field, Input, Select, Spinner, Textarea, limitLevel, toast, type LimitLevel } from '@/ui';
+import { Avatar, Button, Choice, cn, Dialog, Field, Input, Select, Spinner, StatusDot, Textarea, toast } from '@/ui';
 import { handoffMessages } from './handoff.messages';
 
 export const teamKeys = {
@@ -80,21 +80,23 @@ export function HandoffDialog({ target, agentId: fixedAgentId, prompt: initialPr
     });
   };
 
-  const canSend = Boolean(chosen) && (!needsAgent || Boolean(agentId)) && (!needsPrompt || Boolean(prompt.trim()));
+  const chosenMember = candidates.find((m) => m.userId === chosen) ?? null;
+  const chosenName = chosenMember?.acceptsRequests ? chosenMember.name : null;
+  const canSend = Boolean(chosenMember?.acceptsRequests) && (!needsAgent || Boolean(agentId)) && (!needsPrompt || Boolean(prompt.trim()));
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title={t('handoff.title')}
-      description={t('handoff.description', { title: target.title })}
+      title={t('handoff.titleFor', { title: target.title })}
+      description={t('handoff.description')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             {t('cancel')}
           </Button>
           <Button variant="primary" icon={<Forward className="size-4" />} disabled={!canSend} loading={send.isPending} onClick={submit}>
-            {t('handoff.send')}
+            {chosenName ? t('handoff.sendTo', { name: chosenName }) : t('handoff.send')}
           </Button>
         </>
       }
@@ -105,78 +107,37 @@ export function HandoffDialog({ target, agentId: fixedAgentId, prompt: initialPr
         ) : candidates.length === 0 ? (
           <p className="text-muted">
             {t('handoff.nobody')}{' '}
-            <a href="/settings?tab=team" className="text-accent underline">
+            <a href="/settings?tab=team" className="text-link underline">
               {t('handoff.settingsLink')}
             </a>
             .
           </p>
         ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border" role="radiogroup" aria-label={t('handoff.executor')}>
-            {candidates.map((m) => {
-              const selected = chosen === m.userId;
-              const suggested = limits.data?.suggestedUserId === m.userId;
-              return (
-                <li key={m.userId}>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={!m.acceptsRequests}
-                    onClick={() => setExecutorId(m.userId)}
-                    className={`flex w-full items-center gap-3 px-3 py-2 text-left disabled:opacity-50 ${selected ? 'bg-accent-soft' : 'hover:bg-surface-2'}`}
-                  >
-                    <Avatar name={m.name} src={m.avatarUrl} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-1.5 font-medium">
-                        {m.name}
-                        {suggested && (
-                          <Badge tone="accent">
-                            <Sparkles className="mr-0.5 inline size-3" /> {t('handoff.suggested')}
-                          </Badge>
-                        )}
-                        {m.autoAcceptsViewer && <Badge tone="success">{t('handoff.autoAccepts')}</Badge>}
-                        {!m.acceptsRequests && <Badge tone="neutral">{t('handoff.noRequests')}</Badge>}
-                      </span>
-                      <span className="flex flex-wrap gap-x-2 text-xs text-muted">
-                        <span>{availableLabel(m)}</span>
-                        {m.sevenDay?.usedPercent != null && <span>{t('handoff.sevenDays', { percent: Math.round(m.sevenDay.usedPercent) })}</span>}
-                        {m.devices.some((d) => d.online) && (
-                          <span className="inline-flex items-center gap-1">
-                            <Laptop className="size-3" /> {t('handoff.deviceOnline')}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    <LimitBar value={m.available} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="space-y-1.5">
+            <p className="text-small text-muted">{t('handoff.whoRuns')}</p>
+            <div role="radiogroup" aria-label={t('handoff.executor')} className="space-y-1.5">
+              {byFreeLimit(candidates).map((m) => (
+                <CandidateChoice key={m.userId} m={m} checked={chosen === m.userId} suggested={limits.data?.suggestedUserId === m.userId} onPick={() => setExecutorId(m.userId)} />
+              ))}
+            </div>
+          </div>
         )}
-        {needsAgent && (
-          <Field label={t('handoff.agent')}>
-            {(p) => (
-              <Select {...p} value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-                <option value="">{t('handoff.pickAgent')}</option>
-                {(agents.data ?? []).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        )}
-        {(needsPrompt || target.kind === 'task' || target.kind === 'run') && (
-          <Field label={needsPrompt ? t('handoff.prompt') : t('handoff.extra')} help={target.kind === 'run' ? t('handoff.extraHelp') : undefined}>
-            {(p) => <Textarea {...p} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} />}
-          </Field>
-        )}
-        <Field label={t('handoff.estimate')} help={t('handoff.estimateHelp')}>
-          {(p) => <Input {...p} value={estimate} onChange={(e) => setEstimate(e.target.value)} maxLength={500} />}
-        </Field>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {needsAgent && (
+            <Field label={t('handoff.agent')}>
+              {(p) => (
+                <Select {...p} value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+                  <option value="">{t('handoff.pickAgent')}</option>
+                  {(agents.data ?? []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          <Field label={t('handoff.estimate')}>{(p) => <Input {...p} value={estimate} onChange={(e) => setEstimate(e.target.value)} maxLength={500} placeholder={t('handoff.estimateHelp')} />}</Field>
           <Field label={t('handoff.maxTurns')}>
             {(p) => <Input {...p} type="number" min={1} max={200} value={maxTurns} onChange={(e) => setMaxTurns(e.target.value)} placeholder={t('handoff.default')} />}
           </Field>
@@ -184,20 +145,37 @@ export function HandoffDialog({ target, agentId: fixedAgentId, prompt: initialPr
             {(p) => <Input {...p} type="number" min={1} max={1440} value={maxMinutes} onChange={(e) => setMaxMinutes(e.target.value)} placeholder={t('handoff.noLimit')} />}
           </Field>
         </div>
+        {(needsPrompt || target.kind === 'task' || target.kind === 'run') && (
+          <Field label={needsPrompt ? t('handoff.prompt') : t('handoff.extra')} help={target.kind === 'run' ? t('handoff.extraHelp') : undefined}>
+            {(p) => <Textarea {...p} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} />}
+          </Field>
+        )}
       </div>
     </Dialog>
   );
 }
 
-const MINI_FILL: Record<LimitLevel, string> = { plenty: 'bg-status-done', low: 'bg-status-blocked', critical: 'bg-danger', unknown: 'bg-surface-3' };
+export function byFreeLimit<T extends Pick<TeamMemberLimits, 'available' | 'acceptsRequests' | 'name'>>(members: T[]): T[] {
+  return [...members].sort((a, b) => Number(b.acceptsRequests) - Number(a.acceptsRequests) || (b.available ?? -1) - (a.available ?? -1) || a.name.localeCompare(b.name));
+}
 
-function LimitBar({ value }: { value: number | null }) {
-  const pct = value ?? 0;
-  const tone = MINI_FILL[limitLevel(value === null ? null : Math.round(pct))];
+function CandidateChoice({ m, checked, suggested, onPick }: { m: TeamMemberLimits; checked: boolean; suggested: boolean; onPick: () => void }) {
+  const { t } = handoffMessages.useT();
+  const tag = !m.acceptsRequests ? t('handoff.noRequests') : m.available === 0 ? t('handoff.usedUp') : suggested ? t('handoff.suggested') : m.autoAcceptsViewer ? t('handoff.autoAccepts') : '';
+  const week = m.sevenDay?.usedPercent != null ? t('handoff.sevenDays', { percent: Math.round(m.sevenDay.usedPercent) }) : '';
   return (
-    <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-surface-3" aria-hidden>
-      <span className={`block h-full ${tone}`} style={{ width: `${value === null ? 0 : pct}%` }} />
-    </span>
+    <Choice layout="row" checked={checked} unavailable={!m.acceptsRequests} onChange={onPick} className="text-sm">
+      <span aria-hidden className={cn('grid size-3.5 shrink-0 place-items-center rounded-full border-[1.5px]', checked ? 'border-honey' : 'border-line-strong')}>
+        {checked && <span className="size-1.5 rounded-full bg-honey" />}
+      </span>
+      <Avatar name={m.name} src={m.avatarUrl} size="xs" />
+      <span className="min-w-0 flex-1 truncate">{m.name}</span>
+      {m.devices.some((d) => d.online) && <StatusDot status="online" />}
+      <span className="shrink-0 font-mono text-xs text-muted tabular-nums" title={week || undefined}>
+        {availableLabel(m)}
+      </span>
+      <span className="hidden w-28 shrink-0 truncate text-right text-xs text-subtle sm:block">{tag}</span>
+    </Choice>
   );
 }
 
