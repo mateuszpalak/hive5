@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { AlertTriangle, Code2, ExternalLink, FolderKanban, GitBranch, RefreshCw, Search, Settings, Sparkles, Star } from 'lucide-react';
-import { compareText } from '@/shell';
-import { Badge, Button, Dialog, ListEmpty, ListGroup, ListSection, SectionToolbar, Select, Spinner, Switch, toast } from '@/ui';
-import { codeRepoKey, useCodeFile, useCodeIndex, useCodeMutations, useCodeSearch } from './api';
-import { CodeHitRow, CodeLines, CodeStatusBadge, CoverageList, embeddedProgress, formatBytes, repoSentence, skippedSummary } from './code';
-import { KNOWLEDGE_CONTENT, KNOWLEDGE_WIDTH, KnowledgeHeader, useSearchParams } from './components';
-import { timeAgo } from './labels';
+import { useNavigate } from '@tanstack/react-router';
+import { Code2, ExternalLink, Search } from 'lucide-react';
+import { Dialog, ListEmpty, SearchField, Select, Spinner } from '@/ui';
+import { useCodeFile, useCodeIndex, useCodeSearch } from './api';
+import { CodeLines, CoverageList } from './code';
+import { CodeHitCard } from './CodeHitCard';
+import { CodeRepos } from './CodeRepos';
+import { useSearchParams } from './components';
 import { SearchModeNote, SearchModeSelect, parseMode } from './semantic';
-import type { CodeIndexOverview, CodeRepoInfo, CodeSearchHit, SearchMode } from './types';
+import { KnowledgeTabPage } from './TabPage';
+import type { CodeIndexOverview, CodeSearchHit, SearchMode } from './types';
 import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
@@ -46,85 +47,70 @@ export function CodePage() {
   const repoChoices = indexedRepos.filter((r) => r.repoId && (!filters.projectId || r.projectId === filters.projectId));
 
   return (
-    <div className="flex h-full flex-col">
-      <KnowledgeHeader section="code" description={t('codeFromTheRepositoriesConnected')} />
-      <SectionToolbar
-        width={KNOWLEDGE_WIDTH}
-        search={{
-          value: query,
-          onChange: setQuery,
-          placeholder: t('searchCodePlaceholder'),
-          label: t('searchTheCode'),
-          hint: t('searchTheCodeAFunction'),
-          disabled: indexedRepos.length === 0 && !searching,
-        }}
-        filters={
-          <>
-            <Select
-              value={filters.projectId ?? ''}
-              onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined, repoId: undefined }, true)}
-              aria-label={t('project')}
-              data-filter-active={!!filters.projectId || undefined}
-              className="w-auto max-w-48"
-            >
-              <option value="">{t('allProjects')}</option>
-              {indexedProjects.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </Select>
-            {(repoChoices.length > 1 || filters.repoId) && (
-              <Select
-                value={filters.repoId ?? ''}
-                onChange={(e) => setFilters({ ...filters, repoId: e.target.value || undefined }, true)}
-                aria-label={t('repository')}
-                data-filter-active={!!filters.repoId || undefined}
-                className="w-auto max-w-56"
-              >
-                <option value="">{t('allRepositories')}</option>
-                {repoChoices.map((r) => (
-                  <option key={r.repoId} value={r.repoId}>
-                    {filters.projectId ? r.repoName : `${r.projectName} / ${r.repoName}`}
-                  </option>
-                ))}
-              </Select>
-            )}
-            <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} />
-          </>
-        }
-      />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={KNOWLEDGE_CONTENT}>
-          <div className="max-w-5xl space-y-8">
-            {searching ? (
-              <CodeResults loading={search.isLoading} result={search.data} query={filters.q ?? ''} onOpen={setOpen} />
-            ) : overview.isLoading || !overview.data ? (
-              <Spinner className="mx-auto my-10 size-5" />
-            ) : (
-              <>
-                {indexedRepos.length === 0 && <NothingIndexed overview={overview.data} />}
-                <Repositories overview={overview.data} />
-                <ListSection
-                  title={t('whatTheKnowledgeSearchCovers')}
-                  actions={
-                    <Link to="/settings" search={{ tab: 'knowledge-search' } as never} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
-                      <Sparkles className="size-3.5" aria-hidden /> {t('knowledgeSearchSettings')}
-                    </Link>
-                  }
-                >
-                  <div className="rounded-xl bg-fill px-4">
-                    <CoverageList overview={overview.data} className="divide-border-faint" />
-                  </div>
-                </ListSection>
-                <Limits overview={overview.data} />
-              </>
-            )}
-          </div>
-        </div>
+    <KnowledgeTabPage section="code" title={t('section.code')} description={t('codeFromTheRepositoriesConnected')}>
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchField
+          className="flex-1 basis-full sm:basis-64"
+          value={query}
+          onChange={setQuery}
+          placeholder={t('searchCodePlaceholder')}
+          label={t('searchTheCode')}
+          hint={t('searchTheCodeAFunction')}
+          disabled={indexedRepos.length === 0 && !searching}
+        />
+        <Select
+          value={filters.projectId ?? ''}
+          onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined, repoId: undefined }, true)}
+          aria-label={t('project')}
+          data-filter-active={!!filters.projectId || undefined}
+          className="w-auto max-w-48"
+        >
+          <option value="">{t('allProjects')}</option>
+          {indexedProjects.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </Select>
+        {(repoChoices.length > 1 || filters.repoId) && (
+          <Select
+            value={filters.repoId ?? ''}
+            onChange={(e) => setFilters({ ...filters, repoId: e.target.value || undefined }, true)}
+            aria-label={t('repository')}
+            data-filter-active={!!filters.repoId || undefined}
+            className="w-auto max-w-56"
+          >
+            <option value="">{t('allRepositories')}</option>
+            {repoChoices.map((r) => (
+              <option key={r.repoId} value={r.repoId}>
+                {filters.projectId ? r.repoName : `${r.projectName} / ${r.repoName}`}
+              </option>
+            ))}
+          </Select>
+        )}
+        <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} />
+      </div>
+      <div className="flex flex-col items-start gap-5 lg:flex-row">
+        <section aria-label={searching ? t('results', { length: search.data?.hits.length ?? 0 }) : t('whatTheKnowledgeSearchCovers')} className="flex w-full min-w-0 flex-1 flex-col gap-2.5">
+          {searching ? (
+            <CodeResults loading={search.isLoading} result={search.data} query={filters.q ?? ''} onOpen={setOpen} />
+          ) : overview.isLoading || !overview.data ? (
+            <Spinner className="mx-auto my-10 size-5" />
+          ) : (
+            <>
+              {indexedRepos.length === 0 && <NothingIndexed overview={overview.data} />}
+              <div className="overflow-hidden rounded-lg border border-line-strong">
+                <h2 className="border-b border-line bg-panel px-3 py-2 text-sm font-semibold text-ink">{t('whatTheKnowledgeSearchCovers')}</h2>
+                <CoverageList overview={overview.data} className="divide-line px-3" />
+              </div>
+              <Limits overview={overview.data} />
+            </>
+          )}
+        </section>
+        <CodeRepos overview={overview.data} />
       </div>
       <FileDialog hit={open} onClose={() => setOpen(null)} />
-    </div>
+    </KnowledgeTabPage>
   );
 }
 
@@ -147,156 +133,11 @@ function NothingIndexed({ overview }: { overview: CodeIndexOverview }) {
   );
 }
 
-function Repositories({ overview }: { overview: CodeIndexOverview }) {
-  const groups = new Map<string, { name: string; repos: CodeRepoInfo[] }>();
-  for (const p of overview.projects ?? []) groups.set(p.id, { name: p.name, repos: [] });
-  for (const r of overview.repos) {
-    const g = groups.get(r.projectId) ?? { name: r.projectName, repos: [] };
-    g.repos.push(r);
-    groups.set(r.projectId, g);
-  }
-  if (groups.size === 0) return null;
-  const sorted = [...groups.entries()].sort(([, a], [, b]) => Number(b.repos.some((r) => r.source)) - Number(a.repos.some((r) => r.source)) || compareText(a.name, b.name));
-  const perRepo = overview.repos.some((r) => r.repoId) || !!overview.projects;
-  return (
-    <ListSection
-      title={t('projectRepositories')}
-      actions={
-        overview.canManage && (
-          <Link to="/settings" search={{ tab: 'projects' } as never} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
-            <Settings className="size-3.5" /> {t('connectARepositoryInSettings')}
-          </Link>
-        )
-      }
-    >
-      {perRepo ? (
-        <div className="space-y-4">
-          {sorted.map(([projectId, g]) => (
-            <ListGroup
-              key={projectId}
-              label={
-                <span className="inline-flex items-center gap-1.5">
-                  <FolderKanban className="size-3.5" aria-hidden /> {g.name}
-                  {g.repos.length > 1 && <span className="font-normal text-subtle">· {t('repositories', { count: g.repos.length })}</span>}
-                </span>
-              }
-            >
-              {g.repos.length === 0 ? (
-                <li className="px-4 py-3 text-sm text-muted">{t('theProjectHasNoRepository')}</li>
-              ) : (
-                g.repos.map((r) => (
-                  <li key={codeRepoKey(r)}>
-                    <RepoRow repo={r} overview={overview} />
-                  </li>
-                ))
-              )}
-            </ListGroup>
-          ))}
-        </div>
-      ) : (
-        <ListGroup aria-label={t('projectRepositories')}>
-          {sorted.flatMap(([, g]) =>
-            g.repos.map((r) => (
-              <li key={codeRepoKey(r)}>
-                <RepoRow repo={r} overview={overview} />
-              </li>
-            )),
-          )}
-        </ListGroup>
-      )}
-    </ListSection>
-  );
-}
-
-function RepoRow({ repo: r, overview }: { repo: CodeRepoInfo; overview: CodeIndexOverview }) {
-  const { setEnabled, sync } = useCodeMutations();
-  const label = r.repoName ?? r.projectName;
-  const toggle = (enabled: boolean) =>
-    setEnabled.mutate(
-      { repo: r, enabled },
-      {
-        onSuccess: () => toast.success(enabled ? t('codeIndexingTurnedOn', { label }) : t('indexingTurnedOffAndThe', { label })),
-        onError: (e) => toast.error(e instanceof Error ? e.message : t('couldNotSave')),
-      },
-    );
-  const skipped = skippedSummary(r.skipped);
-  const busy = r.status === 'queued' || r.status === 'syncing';
-  const vectors = overview.semantic && r.chunks > 0 ? embeddedProgress(r) : null;
-  return (
-    <div className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-start sm:gap-4">
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{label}</span>
-          {r.repoSlug && r.repoSlug !== label && <code className="text-xs text-subtle">{r.repoSlug}</code>}
-          {r.primary && (
-            <Badge tone="accent">
-              <Star className="size-3" aria-hidden /> {t('primary')}
-            </Badge>
-          )}
-          <CodeStatusBadge status={r.source ? r.status : 'no-repo'} quiet={!r.enabled} />
-          {busy && <Spinner className="size-3.5" />}
-        </div>
-        {r.source && (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-            <span className="font-mono break-all">{r.source}</span>
-            {r.branch && (
-              <span className="inline-flex items-center gap-1">
-                <GitBranch className="size-3" /> {r.branch}
-              </span>
-            )}
-            {r.indexedCommit && <span className="font-mono">{r.indexedCommit.slice(0, 7)}</span>}
-          </p>
-        )}
-        <p className="text-sm text-muted">{repoSentence(r)}</p>
-        {r.enabled && r.files > 0 && (
-          <p className="text-xs text-subtle tabular-nums">
-            {t('files', { count: r.files })} · {formatBytes(r.bytes)} · {t('chunksCount', { count: r.chunks })}
-            {vectors !== null && <> · {t('meaning', { progress: vectors === 100 ? t('ready') : `${vectors}%` })}</>}
-            {r.lastSyncedAt && <> · {t('checked', { ago: timeAgo(r.lastSyncedAt) })}</>}
-          </p>
-        )}
-        {r.enabled && skipped && <p className="text-xs text-subtle">{skipped}.</p>}
-        {r.truncated && <p className="text-xs text-warning">{t('theRepositoryExceedsTheServer')}</p>}
-        {r.lastError && (
-          <p className="flex items-start gap-1.5 text-xs text-danger">
-            <AlertTriangle className="mt-px size-3.5 shrink-0" /> {r.lastError}
-          </p>
-        )}
-      </div>
-      {overview.canManage && r.source && overview.available && (
-        <div className="flex shrink-0 items-center gap-3 sm:pt-0.5">
-          {r.enabled && (
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<RefreshCw className="size-4" />}
-              loading={sync.isPending && !!sync.variables && codeRepoKey(sync.variables) === codeRepoKey(r)}
-              disabled={busy}
-              onClick={() => sync.mutate(r)}
-            >
-              {t('sync')}
-            </Button>
-          )}
-          <label className="flex items-center gap-2 text-sm">
-            <span className="text-muted">{t('indexTheCode')}</span>
-            <Switch
-              checked={r.enabled}
-              disabled={setEnabled.isPending}
-              label={r.repoName ? t('indexTheCodeOfThe', { repoName: r.repoName, projectName: r.projectName }) : t('indexTheCodeOfThe2', { projectName: r.projectName })}
-              onChange={toggle}
-            />
-          </label>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Limits({ overview }: { overview: CodeIndexOverview }) {
   if (!overview.available) return null;
   const { limits } = overview;
   return (
-    <section className="space-y-1.5 text-xs text-subtle">
+    <section className="space-y-1.5 text-small text-muted">
       <p>{t('theServerFetchesOnlyThe', { maxFileKb: limits.maxFileKb, maxFiles: limits.maxFiles, maxTotalMb: limits.maxTotalMb })}</p>
       <p>
         {overview.intervalMinutes > 0 ? t('commitsEvery', { minutes: overview.intervalMinutes }) : t('commitsOnDemand')}{' '}
@@ -313,25 +154,21 @@ function CodeResults({ loading, result, query, onOpen }: { loading: boolean; res
   if (hits.length === 0) {
     return (
       <>
-        {result?.fallback && <p className="mb-2 text-xs">{<SearchModeNote mode={result.mode} fallback={result.fallback} />}</p>}
+        {result?.fallback && <p className="text-xs">{<SearchModeNote mode={result.mode} fallback={result.fallback} />}</p>}
         <ListEmpty icon={<Search />}>{t('nothingFoundInTheCodeTry')}</ListEmpty>
       </>
     );
   }
   return (
-    <div>
-      <p className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+    <>
+      <p className="flex flex-wrap gap-x-3 gap-y-1 text-small text-muted">
         <span>{t('results', { length: hits.length })}</span>
         {result && <SearchModeNote mode={result.mode} fallback={result.fallback} />}
       </p>
-      <ListGroup aria-label={t('results', { length: hits.length })}>
-        {hits.map((h) => (
-          <li key={h.id}>
-            <CodeHitRow hit={h} query={query} onOpen={onOpen} />
-          </li>
-        ))}
-      </ListGroup>
-    </div>
+      {hits.map((h) => (
+        <CodeHitCard key={h.id} hit={h} query={query} onOpen={onOpen} />
+      ))}
+    </>
   );
 }
 

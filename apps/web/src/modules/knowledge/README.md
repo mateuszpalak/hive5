@@ -5,13 +5,15 @@ UI for PLAN §10 (server: `apps/server/src/modules/knowledge/README.md`). Nav: K
 | route | page |
 |---|---|
 | `/knowledge?scope&projectId&type&tag&q&mode` | `DocsPage`: tree (scope → project → type, tags), list, hybrid search (mode picker: default / hybrid / keywords / semantic), badges "words" / "meaning", fallback note |
-| `/knowledge/new?scope&projectId&type` | `DocEditorPage`: markdown editor + preview / side-by-side, tags, scope, "Link to document", Ctrl+S |
+| `/knowledge/new?scope&projectId&type` | `DocEditorPage`: a bar (`DocEditorBar`: breadcrumb, Cancel, Save with its shortcut), the title, one row of type / scope / tags (`DocEditorFields`) with "Link to a document" and Edit / Preview / Side by side (side by side from 1024 px), markdown editor + preview, Ctrl+S |
 | `/knowledge/doc/$docId` | `DocPage`: a bar with the breadcrumb, Document / History and Edit; the rendered doc and the inspector (`DocInspector`: properties, links and backlinks, the latest versions, who can read it); history tab (`HistoryPanel`: line diff, restore) |
 | `/knowledge/doc/$docId/edit` | `DocEditorPage`: optimistic concurrency (409) + banner when someone else saves |
-| `/knowledge/code?q&projectId&mode` | `CodePage`: code search (path:lines, symbol, snippet with line numbers, file dialog, GitHub link), per-project repository status with opt-in switch / "Sync" (admins), "What Knowledge search covers", limits |
-| `/knowledge/memory` | `MemoryPage`: "My memory" (remember / recall / edit / forget) |
-| `/knowledge/rules` | `RulesPage`: project rules, org guidelines on/off per project, preview of what agents get. Both sections have "Marketplace" and "New" (PLQ-634): for the project, "Marketplace" (`MarketplaceRulesDialog`) adds a project-scope copy of a catalog guideline (tags `marketplace`, `marketplace:<slug>`; editable, not updated by the marketplace); for the org it opens the marketplace guideline tab |
-| `/knowledge/mcp` | `McpPage`: personal tokens (core `/api/me/tokens`) + Claude Code config snippets, tool list |
+| `/knowledge/code?q&projectId&mode` | `CodePage`: code search, hits as cards (`CodeHitCard`: repository, path:lines, symbol, snippet with line numbers, file dialog, GitHub link); beside them the project repositories (`CodeRepos`: status, stats, opt-in switch / "Sync" for admins, links to Settings); without a query "What Knowledge search covers" and the limits |
+| `/knowledge/memory` | `MemoryPage`: "My memory" with the "Only you" chip, composer, search and hairline rows (remember / recall / edit / forget) |
+| `/knowledge/rules` | `RulesPage`: a project picker in the top bar (`TopBarSlot`, on phones under the title; local to the page, it does not change the current project), project rules, org guidelines on/off per project, preview of what agents get. Both sections have "Marketplace" and "New" (PLQ-634): for the project, "Marketplace" (`MarketplaceRulesDialog`) adds a project-scope copy of a catalog guideline (tags `marketplace`, `marketplace:<slug>`; editable, not updated by the marketplace); for the org it opens the marketplace guideline tab |
+| `/knowledge/mcp` | `McpPage`: two columns of boxes: personal tokens (core `/api/me/tokens`) + Claude Code config snippets; tool list and your tokens |
+
+Memory, Rules, MCP and Code share `KnowledgeTabPage` (`TabPage.tsx`, design v2, D113): the page title and one line inside a centred column (760 / 860 / 1040 / 1060 px), the section's pill tabs only on phones.
 
 - Settings panel **Settings → Connections → Knowledge search** (`SemanticSettingsPanel`): model status, index progress,
   last error; admins switch semantic search for the org and rebuild the index.
