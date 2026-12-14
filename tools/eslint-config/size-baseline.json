@@ -238,11 +238,6 @@
       "BoardsDialog": 239
     }
   },
-  "apps/web/src/modules/tasks/TaskDrawer.tsx": {
-    "functions": {
-      "DrawerContent": 235
-    }
-  },
   "apps/web/src/modules/workflows/GateDecision.tsx": {
     "functions": {
       "GateDecisionCard": 219

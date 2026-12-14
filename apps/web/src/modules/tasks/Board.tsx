@@ -36,6 +36,22 @@ export interface BoardProps {
   onAdd: (status: string) => void;
   columnsFor?: ((task: Task) => TaskColumn[]) | undefined;
   boardNameFor?: ((task: Task) => string | undefined) | undefined;
+  selectedId?: Id | null | undefined;
+}
+
+const COLUMN_TOKEN: Readonly<Record<string, { color: string; token: string }>> = {
+  backlog: { color: '#9ca3af', token: 'var(--color-idle)' },
+  todo: { color: '#2563eb', token: 'var(--color-muted)' },
+  in_progress: { color: '#f59e0b', token: 'var(--color-working)' },
+  in_review: { color: '#8b5cf6', token: 'var(--color-review)' },
+  done: { color: '#16a34a', token: 'var(--color-done)' },
+};
+
+export function columnColor(column: Pick<TaskColumn, 'key' | 'color' | 'isDone'>): string {
+  const known = COLUMN_TOKEN[column.key];
+  if (known && (column.color === null || column.color.toLowerCase() === known.color)) return known.token;
+  if (column.color) return column.color;
+  return column.isDone ? 'var(--color-done)' : 'var(--color-subtle)';
 }
 
 const COL_PREFIX = 'col:';
@@ -45,7 +61,7 @@ function toItems(grouped: Record<string, Task[]>): Items {
   return Object.fromEntries(Object.entries(grouped).map(([k, ts]) => [k, ts.map((t) => t.id)]));
 }
 
-export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onAdd, columnsFor, boardNameFor }: BoardProps) {
+export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onAdd, columnsFor, boardNameFor, selectedId }: BoardProps) {
   const grouped = useMemo(() => groupByColumn(tasks, columns), [tasks, columns]);
   const allGrouped = useMemo(() => groupByColumn(allTasks, columns), [allTasks, columns]);
   const baseItems = useMemo(() => toItems(grouped), [grouped]);
@@ -148,7 +164,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
         <div
           ref={scroller}
           onScroll={measure}
-          className="flex h-full snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-4 scrollbar-thin sm:snap-none sm:gap-4 sm:px-6"
+          className="flex h-full snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-4 scrollbar-thin sm:snap-none sm:px-6"
         >
           {columns.map((col) => (
             <BoardColumn
@@ -163,6 +179,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
               boardNameFor={boardNameFor}
               keyPrefix={keyPrefix}
               activeId={activeId}
+              selectedId={selectedId}
               quiet={allTasks.length === 0}
               mascot={col.key === mascotColumn}
               onOpen={onOpen}
@@ -205,6 +222,7 @@ function BoardColumn(props: {
   boardNameFor?: ((task: Task) => string | undefined) | undefined;
   keyPrefix: string;
   activeId: Id | null;
+  selectedId?: Id | null | undefined;
   quiet?: boolean;
   mascot?: boolean;
   onOpen: (task: Task) => void;
@@ -218,25 +236,22 @@ function BoardColumn(props: {
     <section
       aria-label={column.name}
       className={cn(
-        '-mx-1 flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-xl transition-colors duration-(--motion-normal) motion-reduce:transition-none sm:w-auto sm:min-w-52 sm:flex-1 sm:shrink',
-        isOver && 'bg-fill',
+        'flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-md transition-colors duration-(--motion-normal) motion-reduce:transition-none sm:w-auto sm:max-w-none sm:min-w-52 sm:flex-1 sm:shrink sm:basis-0',
+        isOver && 'bg-selected',
       )}
     >
-      <header className="flex h-control-lg shrink-0 items-center gap-2 px-1">
-        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: column.color ?? 'var(--color-subtle)' }} aria-hidden />
-        <h2 className="min-w-0 truncate text-sm font-semibold">{column.name}</h2>
-        <span
-          className="inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-sm bg-fill px-1 text-xs font-medium text-muted tabular-nums"
-          title={shown !== props.total ? tr('ofFiltered', { shown, total: props.total }) : undefined}
-        >
+      <header className="flex h-7 shrink-0 items-center gap-2 px-1 pointer-coarse:h-touch">
+        <span className="size-2 shrink-0 rounded-full border-[1.5px]" style={{ borderColor: columnColor(column) }} aria-hidden />
+        <h2 className="min-w-0 truncate text-sm font-medium">{column.name}</h2>
+        <span className="shrink-0 text-small text-subtle tabular-nums" title={shown !== props.total ? tr('ofFiltered', { shown, total: props.total }) : undefined}>
           {shown !== props.total ? `${shown}/${props.total}` : props.total}
         </span>
         <span className="flex-1" />
-        <Button variant="ghost" size="icon-sm" className="text-muted hover:text-fg" aria-label={tr('addATaskTo', { name: column.name })} onClick={props.onAdd}>
+        <Button variant="ghost" size="icon-sm" className="text-subtle hover:text-ink" aria-label={tr('addATaskTo', { name: column.name })} onClick={props.onAdd}>
           <Plus className="size-4" />
         </Button>
       </header>
-      <div ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-1.5 overflow-y-auto p-1 scrollbar-thin">
+      <div ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto pt-2 pb-1 scrollbar-thin">
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {ids.map((id) => {
             const task = byId.get(id);
@@ -249,16 +264,17 @@ function BoardColumn(props: {
                 boardName={props.boardNameFor?.(task)}
                 onOpen={() => props.onOpen(task)}
                 onMove={(status) => props.onMove(id, status)}
+                selected={props.selectedId === id}
               />
             ) : null;
           })}
         </SortableContext>
-        {ids.length === 0 && props.quiet && column.isDone && <div className="rounded-xl bg-fill px-3 py-4 text-center text-xs text-muted">{tr('finishedTasksLandHere')}</div>}
+        {ids.length === 0 && props.quiet && column.isDone && <div className="rounded-md border border-dashed border-line px-3 py-4 text-center text-xs text-subtle">{tr('finishedTasksLandHere')}</div>}
         {ids.length === 0 && !props.quiet && (
           <button
             type="button"
             onClick={props.onAdd}
-            className="group/empty flex flex-col items-center justify-center gap-1.5 rounded-xl bg-fill px-3 py-4 text-xs text-muted transition-colors duration-(--motion-normal) hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+            className="group/empty flex flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-line px-3 py-4 text-xs text-subtle transition-colors duration-(--motion-normal) hover:border-line-strong hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
           >
             {!props.activeId && props.mascot && (
               <img
@@ -293,6 +309,7 @@ function SortableCard({
   boardName,
   onOpen,
   onMove,
+  selected,
 }: {
   task: Task;
   taskKey: string;
@@ -300,6 +317,7 @@ function SortableCard({
   boardName?: string | undefined;
   onOpen: () => void;
   onMove: (status: string) => void;
+  selected: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, data: { type: 'task' } });
   return (
@@ -311,6 +329,7 @@ function SortableCard({
       boardName={boardName}
       onOpen={onOpen}
       onMove={onMove}
+      selected={selected}
       dragging={isDragging}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...attributes}

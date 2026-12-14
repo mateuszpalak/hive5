@@ -10,7 +10,7 @@ export function CommentBody({ comment, mine = false }: { comment: TaskComment; m
   const untrusted = untrustedCommentMetadata(comment.metadata);
   if (untrusted) return <UntrustedBody body={comment.body} meta={untrusted} />;
   return (
-    <div className={cn('mt-1 max-w-full min-w-0 rounded-[1.125rem] px-3.5 py-2 text-sm break-words', mine ? 'bg-fg/10' : 'bg-fg/6')}>
+    <div className={cn('mt-1 max-w-full min-w-0 rounded-lg px-3 py-2 text-sm break-words', mine ? 'bg-raised' : 'border border-line bg-bg')}>
       <Markdown>{comment.body}</Markdown>
     </div>
   );
