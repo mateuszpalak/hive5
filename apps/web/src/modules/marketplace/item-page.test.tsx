@@ -17,6 +17,7 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
   ApiError: class ApiError extends Error {},
   useModuleEnabled: (id: string) => !modulesOff.has(id),
+  useOrgMembers: () => ({ data: { members: [{ userId: 'u-other', user: { name: 'Priya', email: 'priya@example.com' } }] } }),
   useSession: () => ({
     org: { id: 'o1' },
     user: { id: ME },
@@ -175,5 +176,30 @@ describe('Marketplace item page permissions (D74)', () => {
     role = 'admin';
     show(item({ kind: 'provider' }));
     expect(screen.getByRole('button', { name: 'Zainstaluj' })).toBeTruthy();
+  });
+});
+
+describe('Marketplace item page v2 (PLQ-712)', () => {
+  beforeEach(() => {
+    role = 'member';
+    modulesOff = new Set();
+  });
+  afterEach(cleanup);
+
+  it('the inspector says who installed the item', () => {
+    show(item({ installed: installation() }));
+    expect(screen.getByText(/^Priya · /)).toBeTruthy();
+  });
+
+  it('lists the installed items that use this one', () => {
+    show(item({ installed: installation(), dependents: [{ kind: 'agent', slug: 'code-reviewer', version: '2.1.0' }] }));
+    expect(screen.getAllByText('code-reviewer').length).toBeGreaterThan(0);
+    expect(screen.getByText('2.1.0')).toBeTruthy();
+  });
+
+  it('shows both the update and the installed chip', () => {
+    show(item({ version: '1.1.0', latestVersion: '1.1.0', versions: ['1.1.0', '1.0.0'], updateAvailable: true, installed: installation({ updateAvailable: true, latestVersion: '1.1.0' }) }));
+    expect(screen.getByText(/Aktualizacja 1\.1\.0|1\.1\.0/, { selector: '[data-tone="working"]' })).toBeTruthy();
+    expect(document.querySelector('[data-tone="success"]')).toBeTruthy();
   });
 });

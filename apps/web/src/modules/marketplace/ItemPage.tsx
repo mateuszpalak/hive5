@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowUpCircle, ChevronLeft, Download, LayoutTemplate, Pencil, TriangleAlert } from 'lucide-react';
 import { ApiError, useSession } from '@/shell';
-import { Badge, Button, Collapse, ConfirmDialog, EmptyState, FullPageSpinner, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Switch, Tabs, toast, type TabItem } from '@/ui';
-import { useItem, usePatchInstallation, useUninstall } from './api';
-import { AppSettingsNote } from './AppSettingsNote';
+import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Tabs, toast, type TabItem } from '@/ui';
+import { useItem, useUninstall } from './api';
 import { ItemBadges, ItemIcon, KindBadge } from './components';
 import { ContentView } from './ContentView';
 import { InstallDialog } from './InstallDialog';
-import { formatBytes, formatDate, isEditableKind, isCatalogKind, KIND_META } from './lib';
+import { ItemInspector, useItemAccess } from './ItemInspector';
+import { ChangelogTab, DependenciesTab, FilesTab } from './item-tabs';
+import { isEditableKind, isCatalogKind, KIND_META } from './lib';
 import { SettingsForm } from './SettingsForm';
 import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
-import { builtinMessages } from './builtin.messages';
-import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem, isPermanentItem, useMarketplaceActor } from './permissions';
 import type { CatalogItemDetail } from './types';
 import { marketplaceMessages } from './messages';
 
@@ -48,28 +47,24 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
   const { hasRole } = useSession();
   const navigate = useNavigate();
   const isAdmin = hasRole('admin');
-  const actor = useMarketplaceActor();
   const appSettingsElsewhere = item.kind === 'app';
   const [tab, setTab] = useState<Tab>(() =>
     typeof window !== 'undefined' && !appSettingsElsewhere && new URLSearchParams(window.location.search).get('tab') === 'settings' ? 'settings' : 'overview',
   );
   const [dialog, setDialog] = useState<null | 'install' | 'update' | 'uninstall' | 'channel'>(null);
   const uninstall = useUninstall();
-  const patch = usePatchInstallation();
   const installed = item.installed;
   const viewingOther = item.version !== item.latestVersion;
   const hasSettings = installed && (item.kind === 'provider' || item.kind === 'automation');
-  const canInstall = canInstallMarketplaceItem(actor.role, item);
-  const adminOnly = isAdminOnlyItem(item);
-  const canManage = !!installed && canManageInstallation(actor, installed);
-  const canConfigure = !!installed && canConfigureInstallation(actor, installed);
+  const access = useItemAccess(item);
+  const { canInstall, canConfigure } = access;
 
   const tabs: TabItem<Tab>[] = [
-    { id: 'overview', label: tr('description'), icon: <FileText /> },
-    { id: 'deps', label: tr('dependencies'), icon: <Layers />, badge: item.dependencies.length ? <Badge>{item.dependencies.length}</Badge> : undefined },
-    { id: 'changelog', label: tr('changes'), icon: <History />, badge: item.changelogSinceInstalled.length ? <Badge tone="warning">{item.changelogSinceInstalled.length}</Badge> : undefined },
-    { id: 'files', label: tr('files'), icon: <FileText /> },
-    ...(hasSettings && canConfigure ? [{ id: 'settings' as const, label: tr('settings'), icon: <Settings2 /> }] : []),
+    { id: 'overview', label: tr('description') },
+    { id: 'deps', label: tr('dependencies'), badge: item.dependencies.length ? <Badge>{item.dependencies.length}</Badge> : undefined },
+    { id: 'changelog', label: tr('changes'), badge: item.changelogSinceInstalled.length ? <Badge tone="working">{item.changelogSinceInstalled.length}</Badge> : undefined },
+    { id: 'files', label: tr('files') },
+    ...(hasSettings && canConfigure ? [{ id: 'settings' as const, label: tr('settings') }] : []),
   ];
 
   const doUninstall = (force = false) =>
@@ -107,30 +102,29 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
   ) : null;
   const createChannel =
     item.kind === 'channel-template' && installed?.enabled ? (
-      <Button variant={item.updateAvailable ? 'outline' : 'primary'} icon={<LayoutTemplate className="size-4" />} onClick={() => setDialog('channel')}>
+      <Button variant={item.updateAvailable ? 'secondary' : 'primary'} icon={<LayoutTemplate className="size-4" />} onClick={() => setDialog('channel')}>
         {tr('createChannel')}
       </Button>
     ) : null;
   const editLink =
     item.orgItemId && isEditableKind(item.kind) ? (
-      <Button variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/marketplace/edit/$id', params: { id: item.orgItemId! } })}>
+      <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/marketplace/edit/$id', params: { id: item.orgItemId! } })}>
         {tr('editInMine')}
       </Button>
     ) : null;
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-6 sm:py-6">
-      <button type="button" onClick={() => void navigate({ to: '/marketplace', search: { tab: item.kind } })} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-        <ArrowLeft className="size-4" />
-        {KIND_META[item.kind].plural}
-      </button>
-
-      <header data-page-header className="space-y-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <div className="grid min-h-full lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr]">
+      <header data-page-header className="flex min-w-0 flex-col gap-4 px-4 pt-5 sm:px-10 sm:pt-6 lg:col-start-1 lg:row-start-1">
+        <button type="button" onClick={() => void navigate({ to: '/marketplace', search: { tab: item.kind } })} className="inline-flex w-fit items-center gap-1 text-small text-muted hover:text-ink">
+          <ChevronLeft className="size-3.5" aria-hidden />
+          {KIND_META[item.kind].plural}
+        </button>
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
           <ItemIcon kind={item.kind} icon={item.icon} slug={item.slug} size="lg" />
           <div className="min-w-[min(14rem,60%)] flex-1">
-            <h1 className="text-lg font-semibold break-words sm:text-xl">{item.name}</h1>
-            <p className="truncate font-mono text-xs text-muted">
+            <h1 className="text-xl break-words sm:text-2xl">{item.name}</h1>
+            <p className="mt-0.5 truncate font-mono text-small text-subtle">
               {item.slug} · {item.author}
               {typeof item.manifest.license === 'string' ? ` · ${item.manifest.license}` : ''}
             </p>
@@ -143,82 +137,34 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
             </div>
           )}
         </div>
-        {item.description && <p className="max-w-3xl text-sm text-pretty text-muted">{item.description}</p>}
+        {item.description && <p className="max-w-[680px] text-base text-pretty text-muted">{item.description}</p>}
         <div className="flex flex-wrap items-center gap-1.5">
           <KindBadge kind={item.kind} />
-          <Badge className="font-mono">{item.version}</Badge>
-          <Badge>{item.category}</Badge>
+          <Badge tone="tag" className="font-mono">
+            {item.version}
+          </Badge>
+          <Badge tone="tag">{item.category}</Badge>
           <ItemBadges item={item} />
           {item.tags.map((t) => (
-            <Badge key={t} className="bg-transparent text-subtle">
+            <Badge key={t} tone="tag">
               #{t}
             </Badge>
           ))}
         </div>
       </header>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
-        <aside className="lg:col-start-2 lg:row-start-1">
-          <ListSection title={tr('version')}>
-            <SettingsWell
-              actionsStart={
-                canManage ? (
-                  <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 className="size-3.5" />} onClick={() => setDialog('uninstall')}>
-                    {tr('uninstall')}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <Select id="mk-version" aria-label={tr('version')} value={item.version} onChange={(e) => onVersion(e.target.value === item.latestVersion ? undefined : e.target.value)}>
-                {item.versions.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                    {v === item.latestVersion ? tr('latestSuffix') : ''}
-                    {v === installed?.version ? ' ✓' : ''}
-                  </option>
-                ))}
-              </Select>
-              {installed ? (
-                <>
-                  <div className="flex items-start gap-2 text-sm">
-                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-                    <div>
-                      <p>{tr('installedVersion', { version: installed.version })}</p>
-                      {!installed.explicit && <p className="text-xs text-muted">{tr('asADependencyOfAnother')}</p>}
-                    </div>
-                  </div>
-                  {canManage && (
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                      <span>{tr('on')}</span>
-                      <Switch
-                        checked={installed.enabled}
-                        label={tr('on')}
-                        disabled={patch.isPending}
-                        onChange={(enabled) =>
-                          patch.mutate({ kind: item.kind, slug: item.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })
-                        }
-                      />
-                    </div>
-                  )}
-                  {appSettingsElsewhere && <AppSettingsNote slug={item.slug} name={item.name} isAdmin={isAdmin} />}
-                  {!canManage && <p className="text-xs text-muted">{isPermanentItem(item) ? builtinMessages.t('note') : adminOnly ? tr('itemManagedByAdmins') : tr('managedByInstallerOrAdmin')}</p>}
-                </>
-              ) : (
-                !canInstall && <p className="text-xs text-muted">{item.kind === 'provider' ? tr('providersAreInstalledByAdmins') : tr('itemManagedByAdmins')}</p>
-              )}
-            </SettingsWell>
-          </ListSection>
-        </aside>
+      <aside className="mt-6 border-y border-line bg-panel p-4 sm:px-10 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:border-y-0 lg:border-l lg:p-[18px]">
+        <ItemInspector item={item} access={access} isAdmin={isAdmin} onVersion={onVersion} onUninstall={() => setDialog('uninstall')} />
+      </aside>
 
-        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <Tabs items={tabs} value={tab} onChange={setTab} />
-          <div className="py-5">
-            {tab === 'overview' && <ContentView item={item} />}
-            {tab === 'deps' && <DependenciesTab item={item} />}
-            {tab === 'changelog' && <ChangelogTab item={item} />}
-            {tab === 'files' && <FilesTab item={item} />}
-            {tab === 'settings' && hasSettings && canConfigure && <SettingsForm kind={item.kind} slug={item.slug} />}
-          </div>
+      <div className="min-w-0 px-4 pt-4 pb-8 sm:px-10 lg:col-start-1 lg:row-start-2">
+        <Tabs items={tabs} value={tab} onChange={setTab} />
+        <div className="py-5">
+          {tab === 'overview' && <ContentView item={item} />}
+          {tab === 'deps' && <DependenciesTab item={item} />}
+          {tab === 'changelog' && <ChangelogTab item={item} />}
+          {tab === 'files' && <FilesTab item={item} />}
+          {tab === 'settings' && hasSettings && canConfigure && <SettingsForm kind={item.kind} slug={item.slug} />}
         </div>
       </div>
 
@@ -233,7 +179,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
           onDone={() => {
             if (item.kind === 'automation' && dialog === 'install') setTab('settings');
           }}
-          {...(dialog === 'update' && viewingOther ? { version: item.version } : dialog === 'install' && viewingOther ? { version: item.version } : {})}
+          {...(viewingOther ? { version: item.version } : {})}
         />
       )}
       {item.kind === 'channel-template' && <NewChannelFromTemplateDialog open={dialog === 'channel'} onClose={() => setDialog(null)} initialSlug={item.slug} />}
@@ -247,101 +193,6 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
         description={item.dependents.length ? tr('usedByUninstallThoseItems', { value: item.dependents.map((d) => d.slug).join(', ') }) : tr('theItemDisappearsFromThe')}
         confirmLabel={tr('uninstall')}
       />
-    </div>
-  );
-}
-
-function DependenciesTab({ item }: { item: CatalogItemDetail }) {
-  return (
-    <div className="grid gap-8 md:grid-cols-2 md:items-start">
-      <ListSection title={tr('requires')}>
-        {item.dependencies.length === 0 ? (
-          <ListEmpty>{tr('noDependencies')}</ListEmpty>
-        ) : (
-          <ListGroup aria-label={tr('requires')}>
-            {item.dependencies.map((d) => (
-              <ListRow
-                key={`${d.kind}:${d.slug}`}
-                to="/marketplace/item/$kind/$slug"
-                params={{ kind: d.kind, slug: d.slug }}
-                leading={<ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />}
-                title={d.name ?? d.slug}
-                description={`${KIND_META[d.kind].label} · ${d.range === '*' ? tr('anyVersion') : d.range}`}
-                meta={!d.available ? <Badge tone="danger">{tr('notInTheCatalog')}</Badge> : d.installedVersion ? <Badge tone="success">{d.installedVersion}</Badge> : <Badge>{tr('toInstall')}</Badge>}
-              />
-            ))}
-          </ListGroup>
-        )}
-      </ListSection>
-      <ListSection title={tr('usedByInstalled')}>
-        {item.dependents.length === 0 ? (
-          <ListEmpty>{tr('noneOfTheInstalledItems')}</ListEmpty>
-        ) : (
-          <ListGroup aria-label={tr('usedByInstalled')}>
-            {item.dependents.map((d) => (
-              <ListRow
-                key={`${d.kind}:${d.slug}`}
-                to="/marketplace/item/$kind/$slug"
-                params={{ kind: d.kind, slug: d.slug }}
-                leading={<ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />}
-                title={d.slug}
-                meta={<span className="font-mono">{d.version}</span>}
-              />
-            ))}
-          </ListGroup>
-        )}
-      </ListSection>
-    </div>
-  );
-}
-
-function ChangelogTab({ item }: { item: CatalogItemDetail }) {
-  const fresh = new Set(item.changelogSinceInstalled.map((c) => c.version));
-  if (item.changelog.length === 0) return <ListEmpty>{tr('noChangeHistory')}</ListEmpty>;
-  return (
-    <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
-      {item.changelog.map((c) => (
-        <li key={c.version} className="px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm font-semibold">{c.version}</span>
-            {c.date && <span className="text-xs text-muted">{formatDate(c.date)}</span>}
-            {fresh.has(c.version) && <Badge tone="warning">{tr('newSinceYourVersion')}</Badge>}
-            {c.version === item.installed?.version && <Badge tone="success">{tr('installed3')}</Badge>}
-          </div>
-          <p className="mt-1 text-sm whitespace-pre-wrap text-muted">{c.notes}</p>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function FilesTab({ item }: { item: CatalogItemDetail }) {
-  const [open, setOpen] = useState<string | null>(null);
-  return (
-    <div className="space-y-3">
-      <p className="text-xs break-all text-muted">
-        {tr('versionSha256')} {item.version}: <code className="font-mono text-fg">{item.sha256}</code>
-      </p>
-      <ul data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
-        {item.files.map((f) => (
-          <li key={f.path}>
-            <button
-              type="button"
-              className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-(--motion-exit) hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
-              disabled={f.content === null}
-              onClick={() => setOpen(open === f.path ? null : f.path)}
-              aria-expanded={open === f.path}
-            >
-              <FileText className="size-4 text-muted" />
-              <span className="flex-1 truncate font-mono text-sm">{f.path}</span>
-              <span className="text-xs text-muted">{formatBytes(f.size)}</span>
-            </button>
-            <Collapse open={open === f.path && f.content !== null}>
-              <pre className="mx-3 mb-3 max-h-[60vh] overflow-auto rounded-lg border border-border-faint bg-surface p-3 font-mono text-xs scrollbar-thin">{f.content}</pre>
-            </Collapse>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
