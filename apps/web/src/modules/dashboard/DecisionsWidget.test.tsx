@@ -63,7 +63,7 @@ describe('DecisionsWidget', () => {
         onOpenInbox={onOpenInbox}
       />,
     );
-    const hero = screen.getByRole('region', { name: /Wymaga Twojej decyzji/ });
+    const hero = screen.getByRole('region', { name: /Czeka na Ciebie/ });
     expect(within(hero).getByText('Akceptacja wydania')).toBeTruthy();
     expect(within(hero).queryByText('Bartek wspomina Cię')).toBeNull();
     expect(within(hero).getByText(/1 sprawa czeka/)).toBeTruthy();
@@ -75,7 +75,7 @@ describe('DecisionsWidget', () => {
 
   it('is calm when only messages wait', () => {
     wrap(<DecisionsWidget decisions={[decision('dm', 'Masz chwilę?')]} activity={[]} />);
-    expect(screen.getByText('Nic na Ciebie nie czeka')).toBeTruthy();
+    expect(screen.getByText('Nic na Ciebie nie czeka.')).toBeTruthy();
     expect(screen.getByText('Masz chwilę?')).toBeTruthy();
   });
 
@@ -100,7 +100,7 @@ describe('DecisionsWidget', () => {
 
   it('unfolds a waiting plan card under its row, so it is decided in place (PLQ-438)', () => {
     wrap(<DecisionsWidget decisions={[decision('plan', 'Planista: plan do akceptacji', { planId: 'p1', runId: 'r1', version: '1' })]} activity={[]} />);
-    const hero = screen.getByRole('region', { name: /Wymaga Twojej decyzji/ });
+    const hero = screen.getByRole('region', { name: /Czeka na Ciebie/ });
     expect(within(hero).getByText('Planista: plan do akceptacji')).toBeTruthy();
     expect(within(hero).getByText('Plan do akceptacji')).toBeTruthy();
     expect(within(hero).queryByRole('button', { name: 'Zatwierdź' })).toBeNull();
@@ -111,18 +111,20 @@ describe('DecisionsWidget', () => {
     expect(slot).toHaveBeenCalledWith('dashboard.decision', 'plan:Planista: plan do akceptacji');
     expect(within(hero).getByRole('button', { name: 'Zwiń' }).getAttribute('aria-expanded')).toBe('true');
     expect(within(hero).getByText('karta plan')).toBeTruthy();
-    fireEvent.click(within(hero).getByRole('button', { name: /Otwórz/ }));
+    fireEvent.click(within(hero).getByRole('button', { name: 'Więcej działań: Planista: plan do akceptacji' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Otwórz' }));
     expect(push).toHaveBeenCalledWith('/x/plan');
   });
 
-  it('puts a failed run in the hero with its next step', async () => {
+  it('puts a failed run under „Czeka na Ciebie” with its next step', async () => {
     post.mockResolvedValue({});
     wrap(<DecisionsWidget decisions={[]} activity={[failedRun]} />);
-    expect(screen.getByRole('heading', { name: /Coś wymaga naprawy/ })).toBeTruthy();
+    expect(screen.getByRole('region', { name: /Czeka na Ciebie/ }).textContent).toContain('1 nieudany przebieg do naprawy');
     expect(screen.getByText('Feature delivery')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Połącz konto Claude' }));
     expect(push).toHaveBeenCalledWith('/settings?tab=ai-accounts');
-    fireEvent.click(screen.getByRole('button', { name: /Uruchom ponownie/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Więcej działań: Feature delivery' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Uruchom ponownie/ }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/workflows/runs/r1/retry', {}));
   });
 });

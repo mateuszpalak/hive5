@@ -4,8 +4,12 @@ import type { DashboardSettings } from '@hive/contracts';
 import { DashboardGrid } from './DashboardGrid';
 import type { ResolvedWidget } from './logic';
 
-const session = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}) }));
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => ({ settings: session.settings, updateSettings: session.updateSettings }) }));
+const session = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}), wide: false }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  useSession: () => ({ settings: session.settings, updateSettings: session.updateSettings }),
+  useMediaQuery: () => session.wide,
+}));
 
 import { DashboardCustomizePanel } from './CustomizePanel';
 
@@ -20,15 +24,29 @@ afterEach(() => {
   cleanup();
   session.settings = {};
   session.updateSettings.mockClear();
+  session.wide = false;
 });
 
 describe('DashboardGrid', () => {
-  it('shows only visible widgets, with the lone half widget stretched to the full row, and no edit controls', () => {
-    render(<DashboardGrid widgets={START} render={(id) => <div data-testid={`w-${id}`}>{id}</div>} />);
+  const order = () => [...document.querySelectorAll('[data-widget]')].map((el) => el.getAttribute('data-widget'));
+  const renderGrid = () => render(<DashboardGrid widgets={START} render={(id) => <div data-testid={`w-${id}`}>{id}</div>} />);
+
+  it('shows only visible widgets and no edit controls', () => {
+    renderGrid();
     expect(screen.queryByTestId('w-limits')).toBeNull();
-    expect(screen.getByTestId('w-agents').parentElement!.className).not.toContain('lg:col-span-2');
-    expect(screen.getByTestId('w-decisions').parentElement!.className).toContain('lg:col-span-2');
     expect(screen.queryByRole('button', { name: /Przenieś/ })).toBeNull();
+  });
+
+  it('on a wide screen puts Live beside the main column (PLQ-697)', () => {
+    session.wide = true;
+    renderGrid();
+    expect(order()).toEqual(['decisions', 'activity', 'agents']);
+    expect(screen.getByTestId('w-agents').closest('[data-widget]')!.parentElement!.className).toContain('lg:w-75');
+  });
+
+  it('on a phone shows Needs you, then Live, then the rest (PLQ-697)', () => {
+    renderGrid();
+    expect(order()).toEqual(['decisions', 'agents', 'activity']);
   });
 });
 
@@ -55,12 +73,12 @@ describe('„Dostosuj pulpit” dialog body (PLQ-443, D61)', () => {
 
   it('reorders with the arrow buttons and ↑ / ↓ on the handle, and announces the position', () => {
     setup();
-    const decisions = 'Wymaga Twojej decyzji';
+    const decisions = 'Czeka na Ciebie';
     fireEvent.click(screen.getByRole('button', { name: `Przesuń niżej: ${decisions}` }));
-    expect(before('counters', 'decisions')).toBe(true);
+    expect(before('recap', 'decisions')).toBe(true);
     expect(screen.getByText(new RegExp(`^${decisions}: pozycja \\d+ z \\d+\\.$`))).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('button', { name: `Przenieś widżet ${decisions}` }), { key: 'ArrowUp' });
-    expect(before('decisions', 'counters')).toBe(true);
+    expect(before('decisions', 'recap')).toBe(true);
   });
 
   it('„Domyślny układ” saves the default layout', () => {
