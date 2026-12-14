@@ -19,7 +19,7 @@ function Summary({ review }: { review: ResultReview }) {
   if (!latest) return null;
   return (
     <span className="min-w-0 flex-1 truncate">
-      {t('card.result', { version: latest.version })} {filesLabel(latest.files.length)} · <span className="text-success">+{latest.additions}</span>{' '}
+      {t('card.result', { version: latest.version })} {filesLabel(latest.files.length)} · <span className="text-done">+{latest.additions}</span>{' '}
       <span className="text-danger">−{latest.deletions}</span>
     </span>
   );

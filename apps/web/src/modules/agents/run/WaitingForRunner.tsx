@@ -40,7 +40,7 @@ export function WaitingForRunner({
       },
     );
   return (
-    <div className={cn(className, 'pb-3')}>
+    <div className={cn(className, 'pt-3')}>
       <DeviceWaitNotice
         state="waiting"
         deadline={waitUntil}
