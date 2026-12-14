@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { Trash2, X } from 'lucide-react';
 import type { Json, JsonObject, WorkflowNodeKind } from '@hive/contracts';
-import { Badge, Button, cn, Field, Input, ListGroup, pillClass, Select } from '@/ui';
+import { Badge, Button, Field, Input, ListGroup, pillClass, Select } from '@/ui';
 import { edgeKind, type HiveFlowEdge, type HiveFlowNode } from './graph-utils';
 import { NODE_KIND_META } from './meta';
 import type { Catalog } from './types';
 import { workflowsMessages } from './messages';
+import { runMessages } from './run/run-messages';
 import { LockNote, Section, type FormProps } from './config/form-parts';
 import { AgentForm } from './config/AgentForm';
 import { ApprovalForm, approvalLockMessage } from './config/ApprovalForm';
@@ -17,6 +18,7 @@ export { approvalLockMessage } from './config/ApprovalForm';
 export { stepReviewerValue } from './config/StepModelFields';
 
 const { t: tr } = workflowsMessages;
+const { t: rt } = runMessages;
 
 const FORMS: Partial<Record<WorkflowNodeKind, (p: FormProps) => ReactNode>> = {
   agent: AgentForm,
@@ -63,13 +65,14 @@ export function NodeConfigPanel({
   const Form = FORMS[node.data.kind];
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-2.5 border-b border-border-faint px-4 py-3">
-        <span className={cn('grid size-8 place-items-center rounded-lg [&>svg]:size-4', meta.chip)}>
-          <Icon />
-        </span>
+      <header className="flex items-start gap-2 border-b border-line px-4 py-3.5">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{meta.label}</div>
-          <div className="truncate font-mono text-[11px] text-subtle">{node.id}</div>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-subtle">
+            <Icon className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{rt('stepLabel', { kind: meta.label })}</span>
+          </div>
+          <h2 className="mt-0.5 truncate text-lg font-semibold">{node.data.label || meta.label}</h2>
+          <div className="truncate font-mono text-xs text-subtle">{node.id}</div>
         </div>
         {!readOnly && !locked && (
           <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label={tr('deleteNode')} title={tr('deleteNode')}>
@@ -84,7 +87,7 @@ export function NodeConfigPanel({
         {node.data.issues?.length ? (
           <ListGroup aria-label={tr('draft.issuesTitle')}>
             {node.data.issues.map((i, k) => (
-              <li key={k} className="flex items-start gap-2 px-3 py-2 text-sm text-fg">
+              <li key={k} className="flex items-start gap-2 px-3 py-2 text-sm text-ink">
                 <Badge tone={i.level === 'error' ? 'danger' : 'warning'} className="shrink-0">
                   {i.level === 'error' ? tr('draft.issueError') : tr('draft.issueWarning')}
                 </Badge>
@@ -149,10 +152,10 @@ export function EdgeConfigPanel({
   const isPreset = presets.some((p) => p.value === condition) || (condition === '' && sourceKind !== 'condition');
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-2 border-b border-border-faint px-4 py-3">
+      <header className="flex items-start gap-2 border-b border-line px-4 py-3.5">
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold">{tr('connection')}</div>
-          <div className="truncate font-mono text-[11px] text-subtle">
+          <h2 className="text-lg font-semibold">{tr('connection')}</h2>
+          <div className="truncate font-mono text-xs text-subtle">
             {edge.source} → {edge.target}
           </div>
         </div>

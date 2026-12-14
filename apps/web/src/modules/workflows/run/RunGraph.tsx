@@ -47,8 +47,7 @@ interface RunGraphProps {
 
 export function RunGraph({ nodes, edges, onNodesChange, selected, onSelect }: RunGraphProps) {
   return (
-    <div className="relative flex min-h-[340px] flex-1 flex-col">
-      <Legend />
+    <div className="relative flex min-h-[300px] flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
         <ReactFlow<HiveFlowNode>
           nodes={nodes}
@@ -67,11 +66,12 @@ export function RunGraph({ nodes, edges, onNodesChange, selected, onSelect }: Ru
           proOptions={{ hideAttribution: true }}
           className="bg-bg"
         >
-          <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
+          <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--color-line-strong)" />
           <RunGraphControls />
           <ReadableFit focus={selected} />
         </ReactFlow>
       </div>
+      <Legend />
     </div>
   );
 }

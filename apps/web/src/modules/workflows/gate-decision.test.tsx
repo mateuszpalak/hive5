@@ -212,15 +212,14 @@ describe('GateDecisionCard', () => {
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
     expect(decideMock).not.toHaveBeenCalled();
-    expect((screen.getByRole('button', { name: /Zatwierdź/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /zatwierdzić/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('is the quiet card: a pending gate waits for a person (amber chip), no fill (D15, D70)', () => {
+  it('is flat on the panel: a pending gate waits for a person (amber chip), no fill (D15, D113)', () => {
     const a = gate();
     render(<GateDecisionCard detail={detail(a)} approval={a} catalog={undefined} current />);
     const card = screen.getByTestId('gate-decision');
-    expect(card.className).toContain('card-quiet');
-    expect(card.className).not.toMatch(/\bbg-/);
+    expect(card.className).not.toMatch(/\bbg-|border-(honey|waiting)/);
     expect(card.querySelector('[data-tone="waiting"]')).not.toBeNull();
   });
 });
