@@ -9,39 +9,30 @@ import { highlightSegments, parseTags } from './diff';
 import { SCOPE_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_SHORT } from './labels';
 import type { DocSummary } from './types';
 import { knowledgeMessages } from './messages';
+import { knowledgeViews, type KnowledgeSection } from './views';
 
 const { t: tr } = knowledgeMessages;
 
-type Section = 'docs' | 'code' | 'memory' | 'rules' | 'mcp';
+const SECTION_ICON: Readonly<Record<KnowledgeSection, ReactNode>> = { docs: <BookOpen />, code: <Code2 />, memory: <Brain />, rules: <ScrollText />, mcp: <Plug /> };
 
-function section(id: Section, to: string, icon: ReactNode): { id: Section; to: string; label: string; icon: ReactNode } {
-  return {
-    id,
-    to,
-    get label() {
-      return tr(`section.${id}`);
-    },
-    icon,
-  };
-}
-
-export const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode }[] = [
-  section('docs', '/knowledge', <BookOpen />),
-  section('code', '/knowledge/code', <Code2 />),
-  section('memory', '/knowledge/memory', <Brain />),
-  section('rules', '/knowledge/rules', <ScrollText />),
-  section('mcp', '/knowledge/mcp', <Plug />),
-];
+export const SECTIONS: { id: KnowledgeSection; to: string; label: string; icon: ReactNode }[] = knowledgeViews().map((v) => ({
+  id: v.id,
+  to: v.to,
+  get label() {
+    return tr(`section.${v.id}`);
+  },
+  icon: SECTION_ICON[v.id],
+}));
 
 export const KNOWLEDGE_WIDTH: PageWidth = 'wide';
 export const KNOWLEDGE_CONTENT = 'mx-auto w-full max-w-6xl p-4 sm:p-6';
 
-export function KnowledgeHeader({ section, title, description, actions }: { section: Section; title?: ReactNode; description?: ReactNode; actions?: ReactNode }) {
-  const items: NavTabItem<Section>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: s.to }));
+export function KnowledgeHeader({ section, title, description, actions }: { section: KnowledgeSection; title?: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+  const items: NavTabItem<KnowledgeSection>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: s.to }));
   return (
     <div className="shrink-0">
       <PageHeader width={KNOWLEDGE_WIDTH} title={title ?? tr('knowledge')} description={description} actions={actions} />
-      <NavTabs<Section> width={KNOWLEDGE_WIDTH} label={tr('knowledge')} value={section} items={items} />
+      <NavTabs<KnowledgeSection> width={KNOWLEDGE_WIDTH} label={tr('knowledge')} value={section} items={items} className="md:hidden" />
     </div>
   );
 }

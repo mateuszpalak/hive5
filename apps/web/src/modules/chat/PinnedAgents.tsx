@@ -1,9 +1,9 @@
 import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Ellipsis, MessageSquare } from 'lucide-react';
-import type { Id } from '@hive/contracts';
+import type { AgentStatus, Id } from '@hive/contracts';
 import { pinAgentMenuItem, SidebarHeading, useAgentList, usePinnedAgents, useSession, type PinnedAgentsApi } from '@/shell';
-import { Avatar, CountBadge, Menu, STATUS_LABEL, StatusDot, cn } from '@/ui';
+import { Avatar, CountBadge, Menu, STATUS_LABEL, cn } from '@/ui';
 import { dmPeer } from './format';
 import { useDirectory } from './hooks';
 import { useOpenDm } from './dm';
@@ -13,6 +13,8 @@ import { chatSidebarMessages } from './sidebar.messages';
 const { t } = chatSidebarMessages;
 
 export const RECENT_AGENTS = 6;
+
+const AGENT_STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'idle'];
 
 export interface AgentTile {
   agent: DirectoryAgent;
@@ -60,23 +62,26 @@ export function tileLabel(agent: DirectoryAgent, unread: number, mentions: numbe
   return parts.join(', ');
 }
 
-function onGridKeyDown(e: KeyboardEvent<HTMLElement>) {
-  const step: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 };
-  if (!(e.key in step) && e.key !== 'Home' && e.key !== 'End') return;
-  const tiles = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-pinned-tile]'));
-  const i = tiles.indexOf(document.activeElement as HTMLElement);
+function onListKeyDown(e: KeyboardEvent<HTMLElement>) {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-pinned-tile]'));
+  const i = rows.indexOf(document.activeElement as HTMLElement);
   if (i < 0) return;
   e.preventDefault();
-  const next = e.key === 'Home' ? 0 : e.key === 'End' ? tiles.length - 1 : i + (step[e.key] ?? 0);
-  tiles[Math.min(tiles.length - 1, Math.max(0, next))]?.focus();
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1);
+  rows[Math.min(rows.length - 1, Math.max(0, next))]?.focus();
 }
 
-function Tile({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean; pins: PinnedAgentsApi; onOpen: () => void }) {
+function StateWord({ agent }: { agent: DirectoryAgent }) {
+  if (agent.status !== 'working' && agent.status !== 'blocked') return null;
+  return <span className={cn('shrink-0 text-xs', agent.status === 'blocked' ? 'text-on-waiting' : 'text-muted')}>{STATUS_LABEL[agent.status].toLowerCase()}</span>;
+}
+
+function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean; pins: PinnedAgentsApi; onOpen: () => void }) {
   const { agent, dm } = tile;
   const menuButton = useRef<HTMLButtonElement | null>(null);
   const unread = dm && !active ? Math.max(dm.unread, dm.mentions) : 0;
   const mentions = dm && !active ? dm.mentions : 0;
-  const live = agent.status === 'working' || agent.status === 'blocked' ? agent.status : null;
   const menu = [{ label: t('open'), icon: <MessageSquare />, onSelect: onOpen }, pinAgentMenuItem(pins, agent.id)];
   return (
     <li
@@ -91,7 +96,6 @@ function Tile({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean
         data-pinned-tile
         aria-label={tileLabel(agent, unread, mentions)}
         aria-current={active ? 'page' : undefined}
-        title={agent.name}
         onClick={onOpen}
         onKeyDown={(e) => {
           if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
@@ -100,28 +104,22 @@ function Tile({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean
           }
         }}
         className={cn(
-          'flex w-full flex-col items-center gap-1 rounded-xl px-1 pt-2 pb-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-          active ? 'bg-selected' : 'hover:bg-hover',
+          'flex min-h-[30px] w-full items-center gap-2.5 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-touch',
+          active ? 'bg-selected text-ink' : 'hover:bg-selected',
         )}
       >
-        <span className="relative">
-          <Avatar name={agent.name} src={agent.avatar} slug={agent.slug} kind="agent" size="tile" />
-          {live && <StatusDot status={live} className="absolute -right-0.5 -bottom-0.5 size-3 ring-2 ring-sidebar" />}
-          {unread > 0 && (
-            <span aria-hidden className="absolute -top-1 -right-1.5">
-              {mentions > 0 ? (
-                <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-2xs shadow-none ring-2 ring-sidebar" />
-              ) : (
-                <CountBadge count={unread} tone="quiet" className="ring-2 ring-sidebar" />
-              )}
-            </span>
-          )}
-        </span>
-        <span aria-hidden className={cn('w-full truncate text-center text-xs', active || unread > 0 ? 'font-medium text-sidebar-ink' : 'text-sidebar-fg')}>
+        <Avatar name={agent.name} src={agent.avatar} slug={agent.slug} kind="agent" size="xs" status={AGENT_STATUSES.find((st) => st === agent.status)} />
+        <span aria-hidden className={cn('min-w-0 flex-1 truncate', active || unread > 0 ? 'font-medium text-ink' : 'text-muted')}>
           {agent.name}
         </span>
+        <StateWord agent={agent} />
+        {unread > 0 && (
+          <span aria-hidden className="shrink-0 group-hover/tile:invisible group-focus-within/tile:invisible">
+            {mentions > 0 ? <CountBadge count={mentions} /> : <CountBadge count={unread} tone="quiet" />}
+          </span>
+        )}
       </button>
-      <span className="absolute top-1 left-1 hidden group-focus-within/tile:flex group-hover/tile:flex has-[[aria-expanded=true]]:flex pointer-coarse:hidden">
+      <span className="absolute top-1/2 right-1 hidden -translate-y-1/2 group-focus-within/tile:flex group-hover/tile:flex has-[[aria-expanded=true]]:flex pointer-coarse:hidden">
         <Menu
           items={menu}
           trigger={(p) => (
@@ -135,7 +133,7 @@ function Tile({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean
               tabIndex={-1}
               aria-label={t('tile.options', { name: agent.name })}
               title={t('tile.options', { name: agent.name })}
-              className="grid size-5 place-items-center rounded-md bg-sidebar text-sidebar-muted ring-1 ring-sidebar-ink/10 hover:text-sidebar-ink"
+              className="grid size-5 place-items-center rounded-sm bg-panel text-muted ring-1 ring-line-strong hover:text-ink"
             >
               <Ellipsis className="size-3.5" />
             </button>
@@ -158,10 +156,10 @@ export function PinnedAgentsSection({ dms, activeId }: { dms: readonly ChannelSu
   const label = recent ? t('recent.label') : t('pinned.label');
   return (
     <div>
-      <SidebarHeading>{recent ? t('recentAgents') : t('pinned')}</SidebarHeading>
-      <ul aria-label={label} className="grid grid-cols-3 gap-0.5" onKeyDown={onGridKeyDown}>
+      <SidebarHeading>{t('agents')}</SidebarHeading>
+      <ul aria-label={label} className="space-y-px" onKeyDown={onListKeyDown}>
         {tiles.map((tile) => (
-          <Tile
+          <Row
             key={tile.agent.id}
             tile={tile}
             pins={pins}

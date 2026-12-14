@@ -1,0 +1,87 @@
+import type { KeyboardEvent } from 'react';
+import { Link } from '@tanstack/react-router';
+import { WifiOff } from 'lucide-react';
+import type { NavItem } from '@/module-api';
+import { useWsStatus } from '@/lib/hooks';
+import { cn } from '@/ui';
+import { NavTip } from '../NavTip';
+import { UserMenu } from '../UserMenu';
+import { LogoTile } from '../brand/LogoTile';
+import { shellMessages } from '../messages';
+import { footerNavItems, mainNavItems, useNavItems } from './nav';
+
+export function railLabel(item: Pick<NavItem, 'label'>, count: number): string {
+  return count > 0 ? `${item.label} (${count})` : item.label;
+}
+
+function RailLink({ item, active, count }: { item: NavItem; active: boolean; count: number }) {
+  const Icon = item.icon;
+  const label = railLabel(item, count);
+  return (
+    <NavTip tip={label}>
+      <Link
+        to={item.to}
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        data-nav-item
+        className={cn(
+          'relative grid size-9 shrink-0 place-items-center rounded-md transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:size-touch',
+          active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink',
+        )}
+      >
+        <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden />
+        {count > 0 && <span aria-hidden data-rail-dot className="absolute top-[7px] right-[7px] size-1.5 rounded-full bg-honey" />}
+      </Link>
+    </NavTip>
+  );
+}
+
+function BadgedRailLink({ item, active, useBadge }: { item: NavItem; active: boolean; useBadge: () => number }) {
+  return <RailLink item={item} active={active} count={useBadge()} />;
+}
+
+function RailEntry({ item, active }: { item: NavItem; active: boolean }) {
+  return item.useBadge ? <BadgedRailLink item={item} active={active} useBadge={item.useBadge} /> : <RailLink item={item} active={active} count={0} />;
+}
+
+function ConnectionWarning() {
+  const status = useWsStatus();
+  if (status === 'open') return null;
+  const label = shellMessages.t('sidebar.reconnecting');
+  return (
+    <NavTip tip={label}>
+      <span role="status" aria-label={label} className="grid size-9 place-items-center text-danger">
+        <WifiOff className="size-4 animate-pulse motion-reduce:animate-none" aria-hidden />
+      </span>
+    </NavTip>
+  );
+}
+
+function onNavKeyDown(e: KeyboardEvent<HTMLElement>) {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-nav-item]'));
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  if (i < 0) return;
+  e.preventDefault();
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+  items[next]?.focus();
+}
+
+export function Rail({ active }: { active: NavItem | null }) {
+  const items = useNavItems();
+  const entry = (item: NavItem) => <RailEntry key={item.to} item={item} active={active?.to === item.to} />;
+  return (
+    <nav aria-label={shellMessages.t('sidebar.sections')} onKeyDown={onNavKeyDown} className="flex h-full w-rail shrink-0 flex-col items-center border-r border-line bg-bg py-3">
+      <div className="titlebar-inset w-full" data-tauri-drag-region />
+      <LogoTile className="mb-2.5 size-[30px]" />
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto [scrollbar-width:none]">
+        {mainNavItems(items).map(entry)}
+        <div className="mt-auto flex flex-col items-center gap-1 pt-3">{footerNavItems(items).map(entry)}</div>
+      </div>
+      <div className="mt-1.5 flex flex-col items-center gap-1">
+        <ConnectionWarning />
+        <UserMenu />
+      </div>
+    </nav>
+  );
+}

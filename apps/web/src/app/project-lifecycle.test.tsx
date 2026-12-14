@@ -37,7 +37,7 @@ vi.mock('./session', () => ({
 }));
 
 import { setLocalePreference } from '@/lib/i18n';
-import { OrgProjectSwitcher } from './Sidebar';
+import { OrgProjectSwitcher } from './shell/OrgSwitcher';
 import { ArchivedProjects, deleteConfirmed } from './ProjectLifecycle';
 
 const project = (id: string, name: string, archivedAt: string | null = null): Project => ({
@@ -79,7 +79,7 @@ describe('PLQ-631 (D89): archive and delete a project', () => {
 
   it('the project picker offers "Archive" to admins and archives after a confirmation', async () => {
     h.patch.mockResolvedValue({ project: { ...h.projects[0]!, archivedAt: 'now' } });
-    renderWithQuery(<OrgProjectSwitcher variant="bar" />);
+    renderWithQuery(<OrgProjectSwitcher />);
     openProjectMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Archive “Online shop”…' }));
     expect(h.patch).not.toHaveBeenCalled();
@@ -91,13 +91,13 @@ describe('PLQ-631 (D89): archive and delete a project', () => {
 
   it('members get no "Archive" in the project picker, nor without a current project', () => {
     h.role = 'member';
-    renderWithQuery(<OrgProjectSwitcher variant="bar" />);
+    renderWithQuery(<OrgProjectSwitcher />);
     openProjectMenu();
     expect(screen.queryByRole('menuitem', { name: /Archive/ })).toBeNull();
     cleanup();
     h.role = 'admin';
     h.project = null;
-    renderWithQuery(<OrgProjectSwitcher variant="bar" />);
+    renderWithQuery(<OrgProjectSwitcher />);
     fireEvent.click(screen.getByRole('button', { name: /Project: All projects/ }));
     expect(screen.queryByRole('menuitem', { name: /Archive/ })).toBeNull();
   });

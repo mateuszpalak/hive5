@@ -2,7 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { Paperclip } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { filesMessages } from './messages';
-import { validateFilesSearch } from './tabs';
+import { filesViews, validateFilesSearch } from './tabs';
 
 export default defineWebModule({
   id: 'files',
@@ -15,6 +15,7 @@ export default defineWebModule({
       },
       icon: Paperclip,
       order: 55,
+      useViews: filesViews,
     },
   ],
 });

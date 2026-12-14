@@ -32,8 +32,8 @@ export function NoticeIsland() {
             onFocus={handlers.onFocus}
             onBlur={handlers.onBlur}
             className={cn(
-              'group/notice notice-island pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-[20px] bg-sidebar text-sidebar-fg shadow-pop ring-1 ring-white/10 transition-[width] duration-200 ease-(--ease-out-pop)',
-              open ? 'md:w-[min(28rem,calc(100vw-2rem))]' : 'md:w-auto md:max-w-[min(26rem,calc(100vw-2rem))]',
+              'group/notice notice-island pointer-events-auto relative flex w-full flex-col overflow-hidden border border-line-strong bg-island text-ink shadow-float transition-[width,border-radius] duration-200 ease-(--ease-out-pop) motion-reduce:transition-none',
+              open ? 'rounded-2xl md:w-[min(28rem,calc(100vw-2rem))]' : 'rounded-2xl md:w-auto md:max-w-[min(26rem,calc(100vw-2rem))] md:rounded-full',
             )}
           >
             <NoticeIslandHeader model={model} notice={notice} slotProps={slotProps} />

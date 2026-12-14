@@ -3,6 +3,7 @@ import { settingsPanelMessages } from './settings-panel.messages';
 import { BookOpen, Sparkles } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { knowledgeMessages } from './messages';
+import { knowledgeViews } from './views';
 import { knowledgePaletteSources } from './palette';
 import { KnowledgeRealtime } from './KnowledgeRealtime';
 import { SemanticSettingsPanel } from './SemanticSettingsPanel';
@@ -28,6 +29,7 @@ export default defineWebModule({
       },
       icon: BookOpen,
       order: 50,
+      useViews: knowledgeViews,
     },
   ],
   settingsPanels: [

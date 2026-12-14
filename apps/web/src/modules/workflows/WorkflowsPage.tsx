@@ -342,6 +342,7 @@ export function WorkflowsPage() {
       />
       <NavTabs<Tab>
         label={tr('nav')}
+        className="md:hidden"
         value={tab}
         items={[
           { id: 'workflows', label: tr('definitions'), icon: <Workflow />, to: '/workflows' },

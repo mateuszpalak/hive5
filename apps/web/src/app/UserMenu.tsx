@@ -1,19 +1,19 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, ListChecks, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, ListChecks, LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import { logout } from '@/lib/auth';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import type { ThemePreference } from '@hive/contracts';
 import { useTheme } from '@/lib/theme';
 import { ws } from '@/lib/ws';
-import { Avatar, cn, Menu } from '@/ui';
+import { Avatar, Menu } from '@/ui';
 import { useSession } from './session';
 import { NavTip } from './NavTip';
 import { shellMessages } from './messages';
 import { orgMenuItems } from './org-menu';
 
-export function UserMenu({ collapsed }: { collapsed: boolean }) {
+export function UserMenu() {
   const { user, org, orgs, setOrg, settings, updateSettings } = useSession();
   const presence = usePresence(user.id);
   const [theme, setTheme] = useTheme();
@@ -67,24 +67,15 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
         },
       ]}
       trigger={(p) => (
-        <NavTip tip={collapsed ? user.name : null}>
+        <NavTip tip={user.name}>
           <button
             {...p}
             type="button"
             data-nav-item
             aria-label={t('account.label', { name: user.name })}
-            className={cn(
-              'flex min-w-0 items-center rounded-lg text-left text-sidebar-fg transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
-              collapsed ? 'size-10 shrink-0 justify-center' : 'h-control-md w-full gap-2.5 px-2',
-            )}
+            className="grid size-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:size-touch"
           >
             <Avatar name={user.name} src={user.avatarUrl} size="sm" status={presence === 'offline' ? 'online' : presence} />
-            {!collapsed && (
-              <>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{user.name}</span>
-                <ChevronsUpDown className="size-3.5 shrink-0 text-sidebar-muted" aria-hidden />
-              </>
-            )}
           </button>
         </NavTip>
       )}

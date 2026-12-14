@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { Compass } from 'lucide-react';
 import { Button, EmptyState } from '@/ui';
-import { useNavItems } from './TopNav';
+import { useNavItems } from './shell/nav';
 import { useSession } from './session';
 import { shellMessages } from './messages';
 
