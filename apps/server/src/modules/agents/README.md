@@ -21,6 +21,9 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
 
 ## Implementation notes (v1)
 
+- **Avatar** (D113, PLQ-709): `bee:<n>` (a chosen bee hue), an image URL of at most 2000 characters or an uploaded
+  PNG / JPEG / WebP data URL of at most 16 000 characters (`AVATAR_MAX_LENGTH`); other data URLs (SVG) are refused.
+  Stored emoji stay as they are and the UI ignores them.
 - **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
   `installFromManifest`, `cancelRun`, `getHandle`) and `providers` (+ `info`, `update`, `userContext`, `plugin`).
 - **runAgent context**: `projectId`, `taskId` (→ git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>` on branch

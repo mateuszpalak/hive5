@@ -144,8 +144,6 @@ export function pretty(value: unknown): string {
   }
 }
 
-export const AVATAR_SUGGESTIONS = ['🤖', '🧠', '🔍', '🛠️', '🧪', '📋', '🐞', '🚀', '🦉', '🐝', '✍️', '📊'];
-
 export function formatCost(usd: number, partial = false): string {
   const digits = usd > 0 && usd < 0.1 ? 3 : 2;
   const text = `$${formatNumber(usd, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;

@@ -203,12 +203,13 @@ agent page with its live avatar) follow the same rules:
   (8) is the dense-row size between them, `tile` is 64. A status dot sits on the lower-right corner
   with a 2 px ring in the ground colour.
 - **An agent's own avatar keeps working:** an uploaded image is drawn on the same tile instead of the
-  bee.
+  bee; an agent with a chosen hue (`bee:<n>`) gets that hue instead of the one from its slug.
 - **No emoji in the UI** (D113): an agent's avatar is the bee with a chosen hue or an uploaded image,
   a Marketplace item's icon comes from a stroke-icon picker, a person's status is text only. Stored
-  emoji values are ignored by the UI (no data migration). Until the screen issues remove the emoji
-  pickers, `Avatar` still draws a custom emoji on the agent tile; catalog emoji already resolve to
-  the bee.
+  emoji values are ignored by the UI (no data migration): `Avatar` draws the bee for them. The
+  chosen hue is stored as `bee:<n>` (an index into `BEE_HUES`, `beeAvatar(n)`); an uploaded image is
+  a 96 px PNG, JPEG or WebP data URL (the agent form's `AvatarPicker`, at most 16 000 characters,
+  checked by the server).
 - **Plush bees are for brand moments only:** splash, sign-in, first run, empty states, the desktop
   companion (`<Avatar plush>`, `PlushArt`, `HiveScene`).
 - Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.

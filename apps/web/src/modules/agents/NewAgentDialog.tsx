@@ -1,12 +1,13 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowRight, Check, Copy, Info, MessageSquare, PencilLine, Shuffle, SlidersHorizontal, Users } from 'lucide-react';
-import { Badge, Button, CATALOG_MASCOTS, cn, DEFAULT_MASCOT, Dialog, EmptyState, Field, Input, Spinner, toast } from '@/ui';
+import { ArrowRight, Check, Copy, Info, MessageSquare, PencilLine, SlidersHorizontal, Users } from 'lucide-react';
+import { Badge, Button, cn, DEFAULT_MASCOT, Dialog, EmptyState, Field, Input, Spinner, toast } from '@/ui';
 import { useCatalogItem, useCatalogItems } from '@/shell';
 import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 import { defaultValues } from './AgentForm';
 import { useAgentOptions, useAgents } from './api';
 import { AgentAvatar } from './components';
+import { AvatarPicker } from './AvatarPicker';
 import { NetworkAccessField } from './network';
 import { ProviderModelFields } from './ProviderFields';
 import { useCreateAgents, type NewAgentEntry } from './create-agents';
@@ -169,16 +170,6 @@ function TemplatePickCard({ item, detail, inTeam, onPick }: { item: CatalogItemV
   );
 }
 
-const MASCOT_CHOICES: { avatar: string; label: string }[] = [
-  {
-    avatar: '🐝',
-    get label() {
-      return tr('dialog.bee');
-    },
-  },
-  ...Object.entries(CATALOG_MASCOTS).map(([slug, avatar]) => ({ avatar, label: slug })),
-];
-
 function TemplateCustomize({ slug, onBack, onClose, onCreate, busy }: { slug: string; onBack: () => void; onClose: () => void; onCreate: (v: AgentFormValues, copy: boolean) => void; busy: boolean }) {
   const item = useCatalogItem('agent', slug);
   const agents = useAgents();
@@ -267,10 +258,6 @@ function CustomizeStep({
   const providers = options.data?.providers ?? [];
   const choosable = providers.filter((p) => p.available && p.installed !== false);
   const missing = template ? missingDependencies(template.dependencies.filter((d) => d.kind !== 'agent')) : [];
-  const shuffle = () => {
-    const others = MASCOT_CHOICES.filter((m) => m.avatar !== v.avatar);
-    set('avatar', others[Math.floor(Math.random() * others.length)]!.avatar);
-  };
   const submit = () => {
     if (!v.name.trim()) {
       setNameError(tr('save.nameRequired'));
@@ -314,35 +301,7 @@ function CustomizeStep({
           submit();
         }}
       >
-        <fieldset className="flex items-start gap-4">
-          <legend className="sr-only">{tr('dialog.look')}</legend>
-          <AgentAvatar agent={{ name: v.name || tr('agent'), avatar: v.avatar || null, status: 'idle', ...(template ? { slug: template.slug } : {}) }} size="xl" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium">{tr('dialog.look')}</span>
-              <Button size="sm" variant="ghost" icon={<Shuffle className="size-3.5" />} onClick={shuffle}>
-                {tr('dialog.shuffle')}
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {MASCOT_CHOICES.map((m) => (
-                <button
-                  key={m.avatar}
-                  type="button"
-                  aria-label={tr('dialog.mascot', { name: m.label })}
-                  aria-pressed={v.avatar === m.avatar}
-                  onClick={() => set('avatar', m.avatar)}
-                  className={cn(
-                    'grid size-10 place-items-center rounded-lg transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    v.avatar === m.avatar && 'bg-selected ring-1 ring-accent',
-                  )}
-                >
-                  <AgentAvatar agent={{ name: m.label, avatar: m.avatar, status: 'idle' }} size="sm" />
-                </button>
-              ))}
-            </div>
-          </div>
-        </fieldset>
+        <AvatarPicker value={v.avatar} onChange={(a) => set('avatar', a)} name={v.name || tr('agent')} seed={template?.slug || v.name || tr('agent')} size="lg" />
         <Field label={tr('field.name')} error={nameError}>
           {(p) => (
             <Input
