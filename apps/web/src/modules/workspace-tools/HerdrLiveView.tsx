@@ -39,6 +39,8 @@ const QUICK_KEYS: { key: QuickKey; label: string; icon?: React.ReactNode }[] = [
 
 const early = new EarlyOutput();
 
+const TERMINAL_BOX = 'min-h-0 flex-1 rounded-lg border border-line-strong bg-black p-1';
+
 const BASE_FONT = 13;
 
 const MIN_FONT = 6;
@@ -236,7 +238,7 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
             <Spinner className="size-4" /> {state.mode === 'control' ? tr('takingControl') : (texts?.connecting ?? tr('connectingHerdr'))}
           </span>
         )}
-        {attached && (control ? <Badge tone="accent">{tr('inControl')}</Badge> : <Badge tone="neutral">{tr('viewOnly')}</Badge>)}
+        {attached && (control ? <Badge tone="accent">{tr('inControl')}</Badge> : <Badge tone="idle">{tr('viewOnly')}</Badge>)}
         {state.kind === 'ended' && <span className="text-muted">{state.text}</span>}
         {state.kind === 'error' && (
           <Badge tone="warning" className="max-w-full whitespace-normal">
@@ -245,17 +247,17 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
         )}
         <span className="ml-auto flex flex-wrap gap-1">
           {control && (
-            <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => void attach('observe')}>
+            <Button variant="ghost" icon={<Eye className="size-4" />} onClick={() => void attach('observe')}>
               {tr('viewOnly')}
             </Button>
           )}
           {attached && !control && (
-            <Button size="sm" variant="primary" icon={<Keyboard className="size-4" />} onClick={() => void attach('control')}>
+            <Button variant="primary" icon={<Keyboard className="size-4" />} onClick={() => void attach('control')}>
               {tr('takeControl')}
             </Button>
           )}
           {(state.kind === 'ended' || state.kind === 'error') && (
-            <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => void attach('observe')}>
+            <Button variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => void attach('observe')}>
               {tr('reconnect')}
             </Button>
           )}
@@ -280,13 +282,13 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
           <span className="text-xs text-muted">{resizeOnPhone ? tr('fit.on') : tr('fit.off')}</span>
         </label>
       )}
-      <div className={cn('min-h-0 flex-1 rounded-lg bg-black p-1', sizing.current.fitWidth ? 'overflow-x-hidden overflow-y-auto' : 'overflow-auto')} data-testid="herdr-terminal-box">
+      <div className={cn(TERMINAL_BOX, sizing.current.fitWidth ? 'overflow-x-hidden overflow-y-auto' : 'overflow-auto')} data-testid="herdr-terminal-box">
         <div ref={host} className="h-full min-h-72" data-testid="herdr-terminal" />
       </div>
       {control && (
         <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label={tr('agentKeys')}>
           {QUICK_KEYS.map((k) => (
-            <Button key={k.key} size="md" variant="outline" icon={k.icon} aria-label={k.label} onClick={() => sendKey(k.key)}>
+            <Button key={k.key} size="md" variant="secondary" icon={k.icon} aria-label={k.label} onClick={() => sendKey(k.key)}>
               {k.icon ? (k.key === 'enter' || k.key === 'ctrl-c' ? k.label : null) : k.label}
             </Button>
           ))}

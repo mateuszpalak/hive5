@@ -3,7 +3,7 @@ export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from '.
 export { Input, Textarea, Select, Field, Switch, type ControlSize, type SwitchSize } from './Input';
 export { Choice, type ChoiceProps } from './Choice';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
-export { Menu, type MenuItem, type MenuItemAction } from './Menu';
+export { Menu, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, type MenuItem, type MenuItemAction } from './Menu';
 export { AGENT_RADIUS, Avatar, avatarTone, BEE_HUES, BeeMark, beeAvatar, beeHue, chosenBeeHue, initials, type AvatarProps, type AvatarSize } from './Avatar';
 export { AvatarStack, stackSlots, type AvatarStackMember, type AvatarStackProps } from './AvatarStack';
 export {

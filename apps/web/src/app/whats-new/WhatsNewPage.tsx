@@ -1,12 +1,12 @@
 import { Sparkles } from 'lucide-react';
-import { Badge, Disclosure, EmptyState, PageHeader, PlushArt } from '@/ui';
+import { Badge, Disclosure, EmptyState, PageHeader } from '@/ui';
 import { whatsNewMessages } from './messages';
 import { RELEASES, type Release } from './releases';
 import { releaseMessages } from './releases.messages';
 import { releasesUpTo } from './show';
 import { APP_VERSION } from './version';
-import { WHATS_NEW_MASCOT, releaseMeta } from './release-meta';
-import { ReleaseDetails, ReleaseHighlights } from './WhatsNew';
+import { releaseMeta } from './release-meta';
+import { ReleaseDetails, ReleaseHighlightCards, ReleaseHighlights, ReleaseMark } from './WhatsNew';
 
 function ReleaseArticle({ release, current, first }: { release: Release; current: boolean; first: boolean }) {
   const { t } = whatsNewMessages.useT();
@@ -14,19 +14,28 @@ function ReleaseArticle({ release, current, first }: { release: Release; current
   return (
     <article aria-labelledby={headingId} className="space-y-4">
       <header className="flex items-start gap-4">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <h2 id={headingId} className={first ? 'font-display text-2xl leading-tight font-bold text-balance' : 'text-lg font-semibold text-balance'}>
-            {releaseMessages.tKey(release.title)}
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted tabular-nums">{releaseMeta(release)}</span>
-            {current && <Badge tone="accent">{t('current')}</Badge>}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 id={headingId} className={first ? 'text-xl text-balance' : 'text-lg text-balance'}>
+              {releaseMessages.tKey(release.title)}
+            </h2>
+            {current && (
+              <Badge tone="idle" dot={false}>
+                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-honey" />
+                {t('current')}
+              </Badge>
+            )}
           </div>
-          <p className="max-w-prose pt-1 text-sm text-pretty text-muted">{releaseMessages.tKey(release.summary)}</p>
+          <p className="mt-0.5 font-mono text-xs text-subtle">{releaseMeta(release)}</p>
+          <p className="mt-2 max-w-prose text-sm leading-relaxed text-pretty text-muted">{releaseMessages.tKey(release.summary)}</p>
         </div>
-        {first && <PlushArt src={WHATS_NEW_MASCOT} size="sm" still className="hidden shrink-0 sm:grid" />}
+        {first && (
+          <span className="hidden sm:block">
+            <ReleaseMark />
+          </span>
+        )}
       </header>
-      <ReleaseHighlights release={release} />
+      {first ? <ReleaseHighlightCards release={release} /> : <ReleaseHighlights release={release} />}
       {(release.details?.length ?? 0) > 0 && (
         <Disclosure title={t('seeAll')} defaultOpen={first}>
           <ReleaseDetails release={release} />
@@ -47,7 +56,7 @@ export function WhatsNewPage({ releases = RELEASES, version = APP_VERSION }: { r
           {shown.length === 0 ? (
             <EmptyState icon={<Sparkles />} title={t('version', { version })} description={t('empty')} />
           ) : (
-            <div className="divide-y divide-border-faint [&>*]:py-8 [&>*:first-child]:pt-2">
+            <div className="divide-y divide-line [&>*]:py-8 [&>*:first-child]:pt-2">
               {shown.map((r, i) => (
                 <ReleaseArticle key={r.version} release={r} current={r.version === version} first={i === 0} />
               ))}
