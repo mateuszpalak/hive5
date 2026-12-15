@@ -18,7 +18,7 @@ function dotClass(a: Pick<AutomationDef, 'enabled' | 'lastStatus'>): string {
   return a.enabled ? 'bg-done' : 'bg-idle';
 }
 
-function AutomationList({ openId }: { openId: string }) {
+function AutomationList({ openId }: { openId: string | null }) {
   const { project } = useSession();
   const list = useAutomations().data;
   const shown = list?.filter((a) => !project || !a.projectId || a.projectId === project.id);
@@ -62,5 +62,10 @@ function useOpenAutomationId(): string | null {
 
 export function AutomationsPanelBlock() {
   const openId = useOpenAutomationId();
-  return openId ? <AutomationList openId={openId} /> : <TemplatesBlock />;
+  return (
+    <>
+      <AutomationList openId={openId} />
+      <TemplatesBlock />
+    </>
+  );
 }

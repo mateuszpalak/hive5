@@ -926,3 +926,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DashboardGrid.tsx`, `HomeGreeting.tsx`, `messages.ts`, `home.messages.ts`, `AskAgentWidget.test.tsx`
 - `packages/contracts/src/dashboard.ts` (`DashboardSettings` without `askStay`)
 - `apps/server/src/modules/dashboard/README.md`
+
+## D117: New workflows use the current project; the Automations side panel lists your automations
+
+- `apps/web/src/modules/workflows/`: `NewWorkflowDialog.tsx`, `DescribeWorkflowDialog.tsx`
+- `apps/web/src/modules/automations/`: `panel.tsx`, `panel.test.tsx`
