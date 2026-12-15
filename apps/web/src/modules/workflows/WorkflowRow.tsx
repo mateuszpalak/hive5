@@ -43,7 +43,7 @@ function RowMenu({ workflow }: { workflow: WorkflowListItem }) {
       <Menu
         align="end"
         trigger={(p) => (
-          <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('moreActions')}>
+          <Button {...p} variant="ghost" size="icon" aria-label={tr('moreActions')}>
             <MoreHorizontal className="size-4" />
           </Button>
         )}
@@ -118,7 +118,7 @@ export function WorkflowRow({ workflow, onRun }: { workflow: WorkflowListItem; o
       </span>
       <KindChips workflow={workflow} />
       <span className="relative z-1 flex shrink-0 items-center gap-1">
-        <Button size="sm" variant="secondary" onClick={onRun}>
+        <Button variant="secondary" onClick={onRun}>
           {tr('run2')}
         </Button>
         <RowMenu workflow={workflow} />

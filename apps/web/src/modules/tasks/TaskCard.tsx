@@ -58,7 +58,6 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         selected ? 'border-line-strong bg-[linear-gradient(var(--color-selected),var(--color-selected))]' : 'border-line',
         dragging && 'opacity-40',
         overlay && 'cursor-grabbing border-line-strong shadow-float',
-        column?.isDone && !overlay && 'opacity-80',
         className,
       )}
       {...rest}
@@ -99,7 +98,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         )}
       </div>
 
-      <p className={cn('text-sm leading-snug break-words text-ink', column?.isDone && 'text-muted line-through decoration-subtle/60')}>{task.title}</p>
+      <p className="text-sm leading-snug break-words text-ink">{task.title}</p>
 
       <LiveLine task={task} />
 

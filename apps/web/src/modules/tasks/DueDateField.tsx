@@ -36,6 +36,7 @@ export function DueDateField({
   onChange,
   id,
   className,
+  quiet = false,
   'aria-label': ariaLabel,
   'aria-describedby': describedBy,
 }: {
@@ -43,6 +44,7 @@ export function DueDateField({
   onChange: (v: string) => void;
   id?: string;
   className?: string;
+  quiet?: boolean;
   'aria-label'?: string;
   'aria-describedby'?: string;
 }) {
@@ -116,9 +118,12 @@ export function DueDateField({
         aria-describedby={describedBy}
         aria-label={ariaLabel ? `${ariaLabel}: ${selected ? dueDateLabel(value) : t('none')}` : undefined}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-full min-h-control-sm w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 text-left text-sm text-fg transition-colors focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
+        className={cn(
+          'flex h-full min-h-control-sm w-full items-center gap-2 rounded-lg border text-left text-sm text-fg transition-colors focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none',
+          quiet ? 'border-transparent bg-transparent px-2 hover:border-line-strong' : 'border-border bg-surface px-3',
+        )}
       >
-        <CalendarDays className="size-4 shrink-0 text-muted" />
+        {!quiet && <CalendarDays className="size-4 shrink-0 text-muted" />}
         <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-subtle')}>{selected ? dueDateLabel(value) : t('noDueDate')}</span>
       </button>
       {selected && (
