@@ -7,7 +7,7 @@ import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api'
 import { CodeHitRow } from './code';
 import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
 import { SCOPE_LABEL, TYPE_SHORT, timeAgo } from './labels';
-import { MatchBadges, SearchModeNote, SearchModeSelect } from './semantic';
+import { MatchBadges, SearchModeNote, SearchModePills, SearchModeSelect } from './semantic';
 import { clean, DocTree, parseFilters } from './tree';
 import type { DocFilters, DocSummary, SearchResponse } from './types';
 import { knowledgeMessages } from './messages';
@@ -63,8 +63,8 @@ export function DocsPage() {
       />
       <SectionToolbar
         width={KNOWLEDGE_WIDTH}
-        search={{ value: query, onChange: setQuery, placeholder: t('searchKnowledgePlaceholder'), label: t('searchKnowledge'), hint: t('searchKnowledgeWordsOrA') }}
-        filters={<SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />}
+        search={{ value: query, onChange: setQuery, placeholder: t('searchKnowledgePlaceholder'), label: t('searchKnowledge'), hint: t('searchKnowledgeWordsOrA'), className: 'sm:max-w-none' }}
+        filters={<SearchModePills value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />}
         actions={
           <Button variant="outline" size="icon" className={cn(!panelCollapsed && 'md:hidden')} icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />
         }

@@ -230,7 +230,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
             toolbar={
               <>
                 <Button variant="ghost" icon={<Link2 className="size-4" />} onClick={() => setPicker(true)} aria-label={tr('linkToADocument')} title={tr('linkToADocument')}>
-                  <span className="hidden 2xl:inline">{tr('linkToADocument')}</span>
+                  <span className="hidden sm:inline">{tr('linkToADocument')}</span>
                 </Button>
                 <Tabs variant="segmented" items={modes} value={shown} onChange={setMode} />
               </>
