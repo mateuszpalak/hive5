@@ -112,6 +112,8 @@ vi.mock('@/shell', async () => ({
   useServerAgents: () => false,
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },
   useLeaveGuard: () => ({ allowLeave: () => {}, dialog: null }),
+  useBreadcrumbTail: () => {},
+  FormBar: (await vi.importActual<typeof import('@/ui')>('@/ui')).FormHeader,
 }));
 
 const { NewAgentPage } = await import('./NewAgentPage');

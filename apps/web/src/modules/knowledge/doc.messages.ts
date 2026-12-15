@@ -3,7 +3,6 @@ import { defineMessages } from '@/shell';
 export const docMessages = defineMessages(
   'knowledge.doc',
   {
-    breadcrumb: 'Location',
     document: 'Document',
     'prop.type': 'Type',
     'prop.scope': 'Scope',
@@ -23,7 +22,6 @@ export const docMessages = defineMessages(
     'access.agent': 'Agent memory: the agent and members of the organization can read this document.',
   },
   {
-    breadcrumb: 'Położenie',
     document: 'Dokument',
     'prop.type': 'Typ',
     'prop.scope': 'Zakres',

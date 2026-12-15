@@ -281,6 +281,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
       strip={<PageStrip channelId={channelId} canvas={canvas} mode={mode} />}
       aside={page && mode === 'view' && canvas.revision > 0 ? <HistoryAside channelId={channelId} canvas={canvas} onOpen={openHistory} /> : undefined}
       narrow={mode === 'view'}
+      trail={[channelName ? { label: `# ${channelName}`, to: '/chat/$channelId', params: { channelId } } : t('channelDocument'), mode === 'edit' ? t('editing') : t('crumb')]}
     >
       {mode === 'history' && <HistoryView key={historyAt ?? 'latest'} channelId={channelId} canvas={canvas} canWrite={canWrite} compact={!page} initialRevision={historyAt} />}
 

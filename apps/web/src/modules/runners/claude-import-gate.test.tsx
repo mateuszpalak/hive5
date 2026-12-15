@@ -10,6 +10,7 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }),
   useServerCapability: (await import('@/lib/server-contract')).useServerCapability,
+  useBreadcrumbTail: () => undefined,
 }));
 vi.mock('./api', () => ({
   useDevices: () => ({ data: [device], isLoading: false }),

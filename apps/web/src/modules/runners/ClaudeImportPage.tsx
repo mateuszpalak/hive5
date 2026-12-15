@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Download, GitBranch, Laptop, RefreshCw, SquareTerminal } from 'lucide-react';
 import type { ClaudeCliSession, Device, Id } from '@hive/contracts';
-import { compareText, formatRelative, getLocale, useServerCapability, useSession } from '@/shell';
+import { compareText, formatRelative, getLocale, useBreadcrumbTail, useServerCapability, useSession } from '@/shell';
 import { Button, EmptyState, Field, FullPageSpinner, PageHeader, SearchField, Select, toast } from '@/ui';
 import { useClaudeSessions, useDevices, useImportAgents, useImportClaudeSession } from './api';
 import { runnersMessages } from './messages';
@@ -56,6 +56,7 @@ export function ClaudeImportPage() {
   const importer = useImportClaudeSession();
   const list = (sessions.data?.sessions ?? []).filter((s) => matchesSession(s, query));
   const now = Date.now();
+  useBreadcrumbTail(tr('import.title'));
 
   const runImport = (s: ClaudeCliSession) => {
     if (!device || !agent) return;

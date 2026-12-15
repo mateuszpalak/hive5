@@ -4,6 +4,7 @@ import { UserRoundX } from 'lucide-react';
 import type { AgentStatus } from '@hive/contracts';
 import { Avatar, Badge, BoxedListSections, EmptyState, ListEmpty, ListGroup, ListRow, ListSection, Spinner, STATUS_LABEL, type BadgeTone } from '@/ui';
 import { useSession } from '../session';
+import { useBreadcrumbTail } from '../shell/breadcrumb';
 import { useOrgAgents } from '../module-provided';
 import { useMemberProfile } from './api';
 import { ORG_ROLE_LABEL, localTimeHint, memberSince, statusLine, timeZoneLabel } from './format';
@@ -28,6 +29,7 @@ export function PersonPage() {
   const agents = useOrgAgents();
   const now = useMinuteClock();
   const { t } = profileMessages.useT();
+  useBreadcrumbTail({ label: t('crumbPeople'), to: '/chat/people' }, q.data?.user.name);
 
   if (q.isLoading)
     return (

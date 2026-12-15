@@ -6,7 +6,7 @@ import type { AgentDetails } from './types';
 const totals = (costUsd: number) => ({ turns: 2, inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd, costPartial: true });
 let agent: Partial<AgentDetails> = {};
 
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')) }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useBreadcrumbTail: () => undefined }));
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ agentId: 'a1' }),
   Link: ({ children, to, params: _p, ...rest }: { children: ReactNode; to: string; params?: unknown }) => (

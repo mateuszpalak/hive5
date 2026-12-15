@@ -19,6 +19,12 @@ export interface NavView {
   icon?: LucideIcon;
 }
 
+export interface SectionRoute {
+  path: string;
+  nav: string;
+  view?: Omit<NavView, 'to'>;
+}
+
 export interface NavItem {
   to: string;
   label: string;
@@ -407,7 +413,7 @@ export interface WebModule {
   routes?: (parent: AnyRoute) => AnyRoute[];
   navItems?: NavItem[];
   sidebarSections?: SidebarSection[];
-  sectionRoutes?: { path: string; nav: string }[];
+  sectionRoutes?: SectionRoute[];
   useSidebarCounts?: () => Partial<Record<SidebarFilter, number>>;
   settingsPanels?: SettingsPanel[];
   settingsCards?: SettingsCard[];
