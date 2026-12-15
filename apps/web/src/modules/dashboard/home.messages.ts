@@ -11,8 +11,6 @@ export const homeMessages = defineMessages(
     'composer.planFirst': 'Plan first',
     'composer.planFirstHint': 'The agent presents a plan and waits for your approval before it changes anything.',
     'composer.planAlways': 'This agent always presents a plan first.',
-    'composer.payer': 'on your limit',
-    'composer.payerHint': 'You asked, so the run uses your Claude account and its limits.',
     'needs.title': 'Needs you',
     'needs.count': { one: '{count} item waiting for you', other: '{count} items waiting for you' },
     'needs.failed': { one: '{count} failed run to fix', other: '{count} failed runs to fix' },
@@ -38,8 +36,6 @@ export const homeMessages = defineMessages(
     'composer.planFirst': 'Najpierw plan',
     'composer.planFirstHint': 'Agent przedstawi plan i poczeka na Twoją zgodę, zanim cokolwiek zmieni.',
     'composer.planAlways': 'Ten agent zawsze najpierw przedstawia plan.',
-    'composer.payer': 'z Twojego limitu',
-    'composer.payerHint': 'Prosisz Ty, więc przebieg używa Twojego konta Claude i jego limitów.',
     'needs.title': 'Czeka na Ciebie',
     'needs.count': { one: '{count} sprawa czeka na Ciebie', few: '{count} sprawy czekają na Ciebie', many: '{count} spraw czeka na Ciebie', other: '{count} sprawy czeka na Ciebie' },
     'needs.failed': {
