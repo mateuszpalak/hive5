@@ -53,13 +53,15 @@ fn snapshot() -> CommandResult<HostMetrics> {
         return Err(CommandError::io("system metrics are not available on this machine".to_owned()));
     };
     let total = sys.total_memory();
-    Ok(HostMetrics {
+    let metrics = HostMetrics {
         cpu_percent: sys.global_cpu_usage().clamp(0.0, 100.0),
         cpu_count: u32::try_from(sys.cpus().len()).unwrap_or(u32::MAX),
         memory_used: total.saturating_sub(sys.available_memory()),
         memory_total: total,
         battery,
-    })
+    };
+    drop(st);
+    Ok(metrics)
 }
 
 pub async fn read() -> CommandResult<HostMetrics> {

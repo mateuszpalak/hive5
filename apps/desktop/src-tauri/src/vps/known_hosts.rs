@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
@@ -67,7 +68,7 @@ pub fn known_hosts_with(existing: &str, pattern: &str, key: &HostKey) -> String 
             out.push('\n');
         }
     }
-    out.push_str(&format!("{pattern} {} {}\n", key.key_type, key.blob));
+    let _ = writeln!(out, "{pattern} {} {}", key.key_type, key.blob);
     out
 }
 

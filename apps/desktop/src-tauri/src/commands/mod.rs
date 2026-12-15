@@ -1,9 +1,14 @@
+#[allow(clippy::needless_pass_by_value, clippy::unnecessary_wraps, reason = "tauri commands take owned arguments and return Result for the generated bindings")]
 mod companion;
+#[allow(clippy::needless_pass_by_value, clippy::unnecessary_wraps, reason = "tauri commands take owned arguments and return Result for the generated bindings")]
 mod hive5_core;
+#[allow(clippy::needless_pass_by_value, clippy::unnecessary_wraps, reason = "tauri commands take owned arguments and return Result for the generated bindings")]
 mod local_server;
+#[allow(clippy::needless_pass_by_value, clippy::unnecessary_wraps, reason = "tauri commands take owned arguments and return Result for the generated bindings")]
 mod shell;
 #[cfg(test)]
 mod tests;
+#[allow(clippy::needless_pass_by_value, clippy::unnecessary_wraps, reason = "tauri commands take owned arguments and return Result for the generated bindings")]
 mod vps;
 
 #[cfg(mobile)]
