@@ -105,6 +105,16 @@ export function firstUnreadId(messages: ChatMessage[], me: Id, lastReadAt: strin
   return m?.id ?? null;
 }
 
+export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id | null {
+  if (m.author.kind !== 'agent') return null;
+  const md = m.metadata ?? {};
+  for (const key of ['payerId', 'executorId'] as const) {
+    const v = md[key];
+    if (typeof v === 'string' && v) return v;
+  }
+  return null;
+}
+
 export function buildRows(messages: ChatMessage[], opts: { unreadFromId?: Id | null; now?: Date } = {}): ListRow[] {
   const rows: ListRow[] = [];
   let prev: ChatMessage | null = null;
@@ -123,6 +133,7 @@ export function buildRows(messages: ChatMessage[], opts: { unreadFromId?: Id | n
       prev.author.id === m.author.id &&
       !prev.deletedAt &&
       (prev.threadId ?? null) === (m.threadId ?? null) &&
+      messagePayerId(prev) === messagePayerId(m) &&
       Date.parse(m.createdAt) - Date.parse(prev.createdAt) < GROUP_MS;
     rows.push({ type: 'message', key: m.id, message: m, compact });
     prev = m;

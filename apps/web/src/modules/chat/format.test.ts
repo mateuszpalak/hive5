@@ -70,6 +70,13 @@ describe('buildRows', () => {
     expect(rows.flatMap((r) => (r.type === 'message' ? [`${r.message.id}${r.compact ? '*' : ''}`] : []))).toEqual(['root', 'r1', 'r2*', 'next']);
   });
 
+  it('starts a new group when the next agent reply is paid by someone else, so every payer stays visible (D9, PLQ-717)', () => {
+    const agent = (id: string, at: string, payerId: string) => msg(id, 'bee', at, { author: { kind: 'agent', id: 'bee' }, metadata: { payerId } });
+    const list = [agent('a1', '2026-11-26T10:00:00', 'me'), agent('a2', '2026-11-26T10:01:00', 'me'), agent('a3', '2026-11-26T10:02:00', 'ola')];
+    const rows = buildRows(list, { now: new Date('2026-11-26T12:00:00') });
+    expect(rows.flatMap((r) => (r.type === 'message' ? [`${r.message.id}${r.compact ? '*' : ''}`] : []))).toEqual(['a1', 'a2*', 'a3']);
+  });
+
   it('groups rows by day so each day label sticks only inside its own day (PLQ-625)', () => {
     const list = [msg('a', 'x', '2026-11-25T10:00:00'), msg('b', 'x', '2026-11-26T09:00:00'), msg('c', 'y', '2026-11-26T09:30:00')];
     const days = groupByDay(buildRows(list, { unreadFromId: 'c', now: new Date('2026-11-26T12:00:00') }));
