@@ -945,3 +945,11 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `mascots.ts` (slug art over a catalog emoji, the plain bee), `Avatar.tsx` (`PlushMascot`), `index.ts`, `mascots.test.tsx`
 - `apps/web/src/app/companion/`: `CompanionApp.tsx`, `companion-app.test.tsx`
 - `apps/web/public/marketplace/`: `kind-automations.webp`, `kind-channel-templates.webp`
+
+## D122: Agents are plush bees at every size; the app header is the app icon and Hive5
+
+- `apps/web/src/ui/`: `Avatar.tsx` (plush at every size, still wings at `xs`), `mascot-mood.css` (`.mascot-still`), `mascots.test.tsx`, `avatar-stack.test.tsx`
+- `apps/web/src/lib/`: `agent-mood.test.tsx`
+- `apps/web/src/modules/agents/`: `AvatarPicker.tsx`, `avatar.messages.ts`, `avatar-picker.test.tsx`, `new-agent-dialog.test.tsx`
+- `apps/web/src/app/shell/`: `OrgSwitcher.tsx` (app icon and Hive5), `Rail.tsx` (no logo tile), `frame.test.tsx`
+- `apps/web/src/app/`: `brand/BrandPanel.tsx`, `whats-new/WhatsNew.tsx`, `Shell.tsx`

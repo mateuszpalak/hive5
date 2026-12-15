@@ -47,15 +47,15 @@ describe('agent mood (W2)', () => {
 });
 
 describe('Avatar mood', () => {
-  it('a focused bee flaps its wings and gets a mood label', () => {
+  it('a 28 px chat bee is the plush bee too, buzzing its felt wings while it types', () => {
     const { container, getByRole, unmount } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="md" mood="typing" />);
-    expect(container.querySelector('[data-mood="typing"] .mascot-pose [data-agent-bee]')).toBeTruthy();
-    expect(container.querySelectorAll('.bee-wing')).toHaveLength(2);
+    expect(container.querySelector('[data-mood="typing"] .mascot-pose[data-plush-bee]')).toBeTruthy();
+    expect(container.querySelectorAll('.mascot-wing')).toHaveLength(2);
     expect(getByRole('img', { name: 'Code Reviewer (pisze)' })).toBeTruthy();
     unmount();
   });
 
-  it('a working plush bee (40 px and up, D120) buzzes its felt wings and gets a mood label', () => {
+  it('a working plush bee at 40 px buzzes its felt wings and gets a mood label', () => {
     const { container, getByRole } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" mood="typing" />);
     expect(container.querySelector('[data-mood="typing"] .mascot-pose[data-plush-bee]')).toBeTruthy();
     expect(container.querySelector('[data-plush-bee]')?.className).not.toContain('mascot-rest');
@@ -73,7 +73,7 @@ describe('Avatar mood', () => {
     cleanup();
     const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="xs" mood="working" status="working" />);
     expect(container.querySelector('[data-mood]')).toBeNull();
-    expect(container.querySelector('.mascot-wing')).toBeNull();
+    expect(container.querySelector('[data-plush-bee]')?.className).toContain('mascot-still');
   });
 
   it('an uploaded image keeps its own look: no felt wings', () => {

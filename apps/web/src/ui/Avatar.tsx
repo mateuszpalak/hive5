@@ -27,7 +27,6 @@ export const AGENT_RADIUS: Readonly<Record<Size, string>> = {
   tile: 'rounded-[16px]',
   xl: 'rounded-[16px]',
 };
-const GLYPH: Record<Size, string> = { xs: 'size-3.5', sm: 'size-[18px]', md: 'size-[22px]', lg: 'size-7', tile: 'size-[46px]', xl: 'size-[46px]' };
 const DOT: Record<Size, string> = { xs: 'size-1.5', sm: 'size-2', md: 'size-2', lg: 'size-2.5', tile: 'size-3', xl: 'size-3' };
 
 export const BEE_HUES = ['#f5a524', '#e8862a', '#f0c94a', '#d9a23a', '#c97a1e'] as const;
@@ -92,12 +91,10 @@ export interface AvatarProps {
   kind?: 'user' | 'agent';
   status?: AgentStatus | PresenceStatus;
   mood?: AgentMood;
-  plush?: boolean;
   className?: string;
 }
 
 const LIVE_SIZES: ReadonlySet<Size> = new Set(['sm', 'md', 'lg', 'tile', 'xl']);
-const PLUSH_SIZES: ReadonlySet<Size> = new Set(['lg', 'tile', 'xl']);
 
 const MOOD_LABEL: Readonly<Record<AgentMood, string>> = lazyRecord(['idle', 'thinking', 'working', 'typing', 'waiting', 'done'], (m) => uiMessages.t(`mood.${m}`));
 
@@ -186,9 +183,9 @@ export function PlushMascot({ image, live, onBroken, className }: PlushMascotPro
 function PlushAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps) {
   const image = plushImage(src, slug, name, broken);
   return (
-    <span className={cn(sizes[size], 'relative inline-flex items-center justify-center overflow-hidden', PLUSH, (size === 'lg' || size === 'tile' || size === 'xl') && STITCH)}>
+    <span data-agent-tile className={cn(sizes[size], 'relative inline-flex items-center justify-center overflow-hidden', PLUSH, (size === 'lg' || size === 'tile' || size === 'xl') && STITCH)}>
       {image.startsWith('/mascots/') ? (
-        <PlushMascot image={image} live={!!live} onBroken={onBroken} className="inset-[4%] translate-y-[3%]" />
+        <PlushMascot image={image} live={!!live} onBroken={onBroken} className={cn('inset-[4%] translate-y-[3%]', size === 'xs' && 'mascot-still')} />
       ) : (
         <img src={image} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => onBroken(image)} className="relative size-full object-cover" />
       )}
@@ -196,37 +193,15 @@ function PlushAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps
   );
 }
 
-function uploadedImage(src: string | null | undefined): string | null {
-  const image = isImageAvatar(src) ? src.trim() : null;
-  return image && !image.startsWith('/mascots/') ? image : null;
-}
-
-function BeeAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps) {
-  const uploaded = uploadedImage(src);
-  const image = uploaded && uploaded !== broken ? uploaded : null;
-  const chosen = chosenBeeHue(src);
-  const face = image ? (
-    <img src={image} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => onBroken(image)} className="size-full object-cover" />
-  ) : (
-    <BeeMark hue={chosen === null ? beeHue(slug || name) : BEE_HUES[chosen]!} className={GLYPH[size]} />
-  );
-  return (
-    <span data-agent-tile className={cn(sizes[size], AGENT_RADIUS[size], 'relative inline-flex items-center justify-center overflow-hidden bg-honey-tint')}>
-      {live ? <span className="mascot-pose absolute inset-0 grid place-items-center">{face}</span> : face}
-    </span>
-  );
-}
-
-export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mood, plush = false, className }: AvatarProps) {
+export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mood, className }: AvatarProps) {
   const [broken, setBroken] = useState<string | null>(null);
   const dot = status && <StatusDot status={status} className={cn('absolute -right-0.5 -bottom-0.5 ring-2 ring-bg', DOT[size])} />;
 
   if (kind === 'agent') {
     const live = mood && LIVE_SIZES.has(size) ? mood : null;
-    const Face = plush || PLUSH_SIZES.has(size) ? PlushAgent : BeeAgent;
     return (
       <AgentFrame name={name} live={live} dot={dot} className={className}>
-        <Face name={name} src={src} slug={slug} size={size} live={live} broken={broken} onBroken={setBroken} />
+        <PlushAgent name={name} src={src} slug={slug} size={size} live={live} broken={broken} onBroken={setBroken} />
       </AgentFrame>
     );
   }

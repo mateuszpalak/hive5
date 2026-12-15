@@ -176,8 +176,8 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   tokens. Everything else that needs attention is `tone="warning"` (neutral chip, caution icon).
 - Honey (`honey`, alias `accent`) is the brand: primary button, selection, unread counters, focus
   rings; never a state.
-- Agents are the geometric bee (`<Avatar kind="agent">`), people round initials; plush bees only
-  for brand moments (`plush`). No emoji in the UI (D113).
+- Agents are the plush felt bee at every size (`<Avatar kind="agent">`, D122), people round
+  initials. No emoji in the UI (D113).
 - **Three control heights** (D68, D113): with a mouse `h-control-sm` 24 px, `h-control-md` 28 px
   (default), `h-control-lg` 32 px; on touch screens 44 px, so nothing tappable is under 44 px.
   Brand forms (sign-in, first run) alone use `xl` 40 px. Use the `Button` / `Input` / `Select` /

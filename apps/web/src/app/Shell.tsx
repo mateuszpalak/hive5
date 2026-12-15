@@ -9,7 +9,7 @@ import { installAudioUnlock } from '@/lib/sounds';
 import { useSyncedTheme } from '@/lib/theme';
 import { useSyncedLocale } from '@/lib/i18n';
 import { platform } from '@/platform';
-import { BEE_HUES, BeeMark, cn, toast, usePresence } from '@/ui';
+import { Avatar, cn, toast, usePresence } from '@/ui';
 import { useModulesOff } from '@/lib/org-modules';
 import { moduleBackgrounds } from './modules';
 import { ModuleRouteGate } from './ModuleOffPage';
@@ -91,9 +91,7 @@ function GuideChatShell() {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg text-ink">
       <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
-        <span aria-hidden className="grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-waiting">
-          <BeeMark hue={BEE_HUES[0]} className="size-[18px]" />
-        </span>
+        <Avatar kind="agent" name="" slug="hive5-guide" size="sm" />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate font-semibold">{shellMessages.t('guideWindow.title')}</span>
           <span className="block truncate text-xs text-muted">{shellMessages.t('guideWindow.hint')}</span>

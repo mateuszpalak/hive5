@@ -43,12 +43,11 @@ describe('resolveAgentAvatar', () => {
 });
 
 describe('Avatar (agent)', () => {
-  it('draws a catalog agent as the geometric bee on a rounded tile up to 32 px, without an emoji badge', () => {
-    const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="md" />);
+  it('draws a catalog agent as its plush bee at every size, without an emoji badge (D122)', () => {
+    const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="xs" />);
     expect(screen.getByRole('img', { name: 'Code Reviewer' })).toBeTruthy();
-    expect(container.querySelector('[data-agent-tile]')?.className).toContain('rounded-[8px]');
-    expect(container.querySelector('[data-agent-bee]')).toBeTruthy();
-    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('[data-agent-bee]')).toBeNull();
+    expect(container.querySelector('[data-plush-bee] img')?.getAttribute('src')).toBe('/mascots/code-reviewer.webp');
     expect(screen.queryByText('🔍')).toBeNull();
   });
 
@@ -59,9 +58,8 @@ describe('Avatar (agent)', () => {
     expect(seen.size).toBeGreaterThan(2);
   });
 
-  it('draws the plush bee with felt wings at 40 px and up (D120), resting until it works', () => {
+  it('draws the plush bee with felt wings, resting until it works', () => {
     const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" />);
-    expect(container.querySelector('[data-agent-bee]')).toBeNull();
     expect(container.querySelector('[data-plush-bee] img')?.getAttribute('src')).toBe('/mascots/code-reviewer.webp');
     expect(container.querySelector('[data-plush-bee]')?.className).toContain('mascot-rest');
     expect(container.querySelectorAll('.mascot-wing')).toHaveLength(2);
@@ -76,19 +74,18 @@ describe('Avatar (agent)', () => {
   });
 
   it('keeps the plush bee for brand moments', () => {
-    const { container } = render(<Avatar kind="agent" name="Pszczoła" src="🐝" plush />);
+    const { container } = render(<Avatar kind="agent" name="Pszczoła" src="🐝" />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe(DEFAULT_MASCOT);
-    const reviewer = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" plush />);
+    const reviewer = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" />);
     expect(reviewer.container.querySelector('img')?.getAttribute('src')).toBe('/mascots/code-reviewer.webp');
   });
 
-  it('ignores a stored emoji (D113), keeps an uploaded image and draws the chosen hue', () => {
+  it('ignores a stored emoji or bee hue (D113, D122) and keeps an uploaded image', () => {
     const { container } = render(<Avatar kind="agent" name="Lis" src="🦊" />);
-    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(DEFAULT_MASCOT);
     expect(screen.queryByText('🦊')).toBeNull();
-    expect(container.querySelector('[data-agent-bee]')).toBeTruthy();
     const hued = render(<Avatar kind="agent" name="Lis" src={beeAvatar(2)} />);
-    expect(hued.container.querySelector('[data-agent-bee] circle')?.getAttribute('fill')).toBe(BEE_HUES[2]);
+    expect(hued.container.querySelector('img')?.getAttribute('src')).toBe(DEFAULT_MASCOT);
     expect(chosenBeeHue('bee:9')).toBeNull();
     expect(resolveAgentAvatar('bee:1', null, null)).toEqual({ image: null, emoji: null, mascot: null });
     const uploaded = render(<Avatar kind="agent" name="Custom" src="https://x.test/a.png" />);

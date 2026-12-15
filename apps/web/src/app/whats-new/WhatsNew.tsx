@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { ChevronRight } from 'lucide-react';
 import { lastSeenReleaseOf } from '@hive/contracts';
-import { BEE_HUES, BeeMark, Button, Dialog, Disclosure, cn } from '@/ui';
+import { Button, DEFAULT_MASCOT, PlushMascot, Dialog, Disclosure, cn } from '@/ui';
 import { useSession } from '../session';
 import { whatsNewMessages } from './messages';
 import { releaseMeta } from './release-meta';
@@ -79,8 +79,8 @@ export function ReleaseHighlightCards({ release }: { release: Release }) {
 
 export function ReleaseMark() {
   return (
-    <span aria-hidden className="grid size-18 shrink-0 place-items-center rounded-[18px] bg-honey-tint">
-      <BeeMark hue={BEE_HUES[0]} className="size-13" />
+    <span aria-hidden data-mood="idle" className="relative size-18 shrink-0 rounded-[18px] bg-honey-tint">
+      <PlushMascot image={DEFAULT_MASCOT} live className="inset-[10%]" />
     </span>
   );
 }
