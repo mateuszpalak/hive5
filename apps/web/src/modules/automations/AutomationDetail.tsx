@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Pencil, Play, Trash2 } from 'lucide-react';
-import { PublishButton, TopBarSlot, useMediaQuery, useSession, useBreadcrumbTail } from '@/shell';
+import { PublishButton, useMediaQuery, useSession, useBreadcrumbTail } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, Spinner, Switch, toast } from '@/ui';
 import { useAutomation, useDeleteAutomation, useOptions, useRunNow, useSaveAutomation } from './api';
 import { RunDot } from './AutomationList';
@@ -168,11 +168,6 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
 
   return (
     <div className="flex h-full min-h-0">
-      {actions && (
-        <TopBarSlot name="actions">
-          <div className="flex items-center gap-2 pr-1">{actions}</div>
-        </TopBarSlot>
-      )}
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6 lg:px-10">
           <div data-page-header className="flex items-start gap-2">
@@ -189,7 +184,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
               <p className="mt-0.5 text-sm text-muted">{describeTrigger(a.trigger, options.data)}</p>
             </div>
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-2 md:hidden">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
           <StatusLine automation={a} projectName={projectName} />
           <NeedsSetup automation={a} />
           {!wide && <section className="rounded-lg border border-line-strong bg-panel p-4">{definition}</section>}

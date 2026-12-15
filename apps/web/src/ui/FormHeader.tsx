@@ -78,28 +78,20 @@ export function FormHeaderActions({ onCancel, cancelLabel, secondary, primary, a
   );
 }
 
-export function FormHeader({ title, description, status, onCancel, backLabel, topBar, ...actions }: FormHeaderProps & { topBar?: boolean }) {
-  const desktopHidden = topBar && 'md:hidden';
+export function FormHeader({ title, description, status, onCancel, backLabel, ...actions }: FormHeaderProps) {
   return (
-    <div data-page-header data-form-header className={cn('flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-3 sm:gap-3 sm:px-6', topBar && 'md:sr-only')}>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className={cn('-ml-1', desktopHidden)}
-        onClick={onCancel}
-        aria-label={backLabel ?? uiMessages.t('form.back')}
-        title={backLabel ?? uiMessages.t('form.back')}
-      >
+    <div data-page-header data-form-header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-3 sm:gap-3 sm:px-6">
+      <Button variant="ghost" size="icon-sm" className="-ml-1" onClick={onCancel} aria-label={backLabel ?? uiMessages.t('form.back')} title={backLabel ?? uiMessages.t('form.back')}>
         <ArrowLeft className="size-4" />
       </Button>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="truncate text-lg sm:text-xl">{title}</h1>
-          {status && <span className={cn('contents', desktopHidden)}>{status}</span>}
+          {status}
         </div>
         {description && <p className="truncate text-sm text-muted">{description}</p>}
       </div>
-      <FormHeaderActions onCancel={onCancel} {...actions} className={desktopHidden || undefined} />
+      <FormHeaderActions onCancel={onCancel} {...actions} />
     </div>
   );
 }
