@@ -3520,3 +3520,18 @@ follows in code and product), **links**.
   header) moves to the v2 look in a follow-up. `docs/DESIGN.md` lists the plush moments.
 - **Links:** PLQ-706, D113, D111.
 
+
+<a id="d117"></a>
+## D117 (2026-12-15) New workflows use the current project; the Automations side panel lists your automations
+
+- **Context:** PLQ-731. "New workflow" and "Describe workflow" asked for a project although the user
+  already works inside one, and the Automations side panel showed only templates until the user
+  opened an automation, so their own automations and run history were one extra step away.
+- **Decision:**
+  1. "New workflow" and "Describe workflow" have no project picker; the workflow is created for the
+     current project (none when no project is selected).
+  2. The Automations side panel always lists the user's automations (scoped to the current project)
+     and then the templates; choosing an automation opens its page with the run history directly.
+- **Consequences:** `NewWorkflowDialog` and `DescribeWorkflowDialog` send the session project;
+  `automations/panel.tsx` renders the list above the templates on every automations page.
+- **Links:** PLQ-731.

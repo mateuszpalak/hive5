@@ -920,3 +920,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/` (PLQ-706, plush removed from empty states): `agents/AgentsPage.tsx`, `tasks/TasksPage.tsx`, `tasks/Board.tsx`, `workflows/WorkflowsPage.tsx`, `knowledge/DocsPage.tsx`, `marketplace/MarketplacePage.tsx`
 - `apps/web/src/app/whats-new/`: `WhatsNewPage.tsx`
 - `docs/DESIGN.md`
+
+## D117: New workflows use the current project; the Automations side panel lists your automations
+
+- `apps/web/src/modules/workflows/`: `NewWorkflowDialog.tsx`, `DescribeWorkflowDialog.tsx`
+- `apps/web/src/modules/automations/`: `panel.tsx`, `panel.test.tsx`
