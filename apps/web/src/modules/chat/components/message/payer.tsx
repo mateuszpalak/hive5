@@ -8,20 +8,12 @@ import { chatComponentMessages } from '../messages';
 
 const { t: tr } = chatComponentMessages;
 
-export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id | null {
-  if (m.author.kind !== 'agent') return null;
-  const md = m.metadata ?? {};
-  for (const key of ['payerId', 'executorId'] as const) {
-    const v = md[key];
-    if (typeof v === 'string' && v) return v;
-  }
-  return null;
-}
+export { messagePayerId } from '../../format';
 
-export function PayerLabel({ payerId, lookup }: { payerId: Id; lookup: NameLookup }) {
+export function PayerLabel({ payerId, me, lookup }: { payerId: Id; me: Id; lookup: NameLookup }) {
   return (
     <span className="min-w-0 truncate" title={tr('message.payerTitle')}>
-      {tr('message.payerOther', { name: lookup.userName(payerId) })}
+      {payerId === me ? tr('message.payerMine') : tr('message.payerOther', { name: lookup.userName(payerId) })}
     </span>
   );
 }

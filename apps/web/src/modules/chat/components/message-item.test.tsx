@@ -22,6 +22,7 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 import { buildRows, makeLookup } from '../format';
 import { chatFrameProps } from '../appearance/appearance';
 import { MessageItem, type MessageActions } from './MessageItem';
+import { chatComponentMessages } from './messages';
 
 afterEach(cleanup);
 
@@ -207,9 +208,9 @@ describe('payer label on agent replies (D9, PLQ-626)', () => {
   const bee = { kind: 'agent' as const, id: 'bee' };
   const payerLabel = (c: HTMLElement, id: string) => [...row(c, id).querySelectorAll('span')].find((s) => /limi/.test(s.textContent ?? '') && s.hasAttribute('title')) ?? null;
 
-  it('says nothing when the reply ran on my own limit', () => {
+  it('says the reply ran on my own limit (PLQ-717)', () => {
     const { container } = renderList([msg('a1', bee, 'Done', 0, { metadata: { payerId: 'me' } })]);
-    expect(payerLabel(container, 'a1')).toBeNull();
+    expect(payerLabel(container, 'a1')?.textContent).toBe(chatComponentMessages.t('message.payerMine'));
   });
 
   it('still names someone else whose limit paid for the reply', () => {
