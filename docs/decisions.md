@@ -3581,3 +3581,19 @@ follows in code and product), **links**.
   MCP server stays, because agents and tools still pass it. A `?mode=` in an old link is ignored by
   the web UI.
 - **Links:** PLQ-732.
+
+<a id="d119"></a>
+## D119 (2026-12-15) The app's primary button uses the landing page's felt honey style
+
+- **Context:** PLQ-738, owner request. The app's honey primary button (`Button` `primary`, e.g.
+  "New workflow") was a flat honey fill, while the landing page's primary button is felt: a warmer
+  honey with a fine noise texture, a dashed inner stitch, an inner highlight and a pressed inset.
+- **Decision:** the app's primary button looks like the landing page's: `--honey-felt` fill (hover
+  `--honey-felt-hover`), the `--felt-nap` texture, a dashed inner stitch, `--shadow-honey-felt`
+  (inner top highlight, inner bottom edge, a small drop shadow) and `--shadow-honey-felt-pressed`
+  on active, `on-honey` text. Control heights (D68) and the button radius stay. This is the one
+  exception to the "no resting shadows" rule of D113 / `docs/DESIGN.md`.
+- **Consequences:** `btn-primary` in `apps/web/src/styles.css` carries the style, so every honey
+  primary (the `Button` variant and the direct `btn-primary` users) changes together. Light theme
+  uses a softer drop shadow than dark.
+- **Links:** PLQ-738.

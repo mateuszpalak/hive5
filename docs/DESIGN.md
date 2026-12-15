@@ -13,7 +13,7 @@ Principles (from the design system):
 3. **State is a word.** A chip with a dot or an icon and a word, never a coloured card or row.
 4. **Honey is the brand, not a state.** It marks the primary action, focus, unread dots, the logo and
    a selected card. It never fills a chat bubble or signals an error.
-5. **Quiet by default.** Hairlines over boxes, no resting shadows, one primary button per surface.
+5. **Quiet by default.** Hairlines over boxes, no resting shadows (except the felt honey primary button, D119), one primary button per surface.
 
 ## Tokens
 
@@ -249,7 +249,9 @@ agent page with its live avatar) follow the same rules:
 
 ## Components (`@/ui`)
 
-- **Button** (`ui/Button.tsx`): `primary` (honey on `on-honey`; the one action that moves work
+- **Button** (`ui/Button.tsx`): `primary` (the landing page's felt honey: `honey-felt` fill with the
+  `felt-nap` texture, a dashed inner stitch, the `shadow-honey-felt` inner highlight and a pressed
+  inset on active, `on-honey` text, D119; the one action that moves work
   forward, at most one per card or dialog; approvals hold for about 600 ms with `HoldButton`),
   `neutral` (`ink` fill: page-level create actions in the top bar such as New, Sign in), `secondary`
   (the default: `line-strong` outline, every other action), `ghost` (`muted` text: Later, Cancel in
