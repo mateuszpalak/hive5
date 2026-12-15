@@ -8,15 +8,17 @@ import { useCancelRun } from './api';
 import { latestSteps } from './graph-utils';
 import { formatDateTime, formatDuration, NODE_KIND_META, stepStatusMeta } from './meta';
 import { PrivateRunChip, RunStatusBadge } from './RunsList';
-import type { RunDetail } from './types';
+import type { Catalog, RunDetail } from './types';
 import { workflowsMessages } from './messages';
 import { runMessages } from './run/run-messages';
+import { runPayerFact } from './run/run-payer';
 
 const { t } = workflowsMessages;
 
-export function RestrictedRunView({ detail }: { detail: RunDetail }) {
+export function RestrictedRunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | undefined }) {
   const { run, graph } = detail;
-  const { org } = useSession();
+  const { org, user } = useSession();
+  const pays = runPayerFact(run, catalog, user.id);
   const admin = roleAtLeast(org.role, 'admin');
   const latest = useMemo(() => latestSteps(run.steps), [run.steps]);
   const cancel = useCancelRun(run.id);
@@ -56,6 +58,7 @@ export function RestrictedRunView({ detail }: { detail: RunDetail }) {
               </span>
               <span>{t('start', { dateTime: formatDateTime(run.startedAt) })}</span>
               <span>{t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
+              {pays && <span title={pays.title}>{runMessages.t('paysInline', { name: pays.text })}</span>}
               {task?.title && <span className="truncate">{t('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
             </div>
             {run.error && (

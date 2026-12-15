@@ -42,7 +42,7 @@ export function nextRunLabel(a: Pick<AutomationDef, 'enabled' | 'nextRunAt' | 't
 }
 
 const CELL = {
-  owner: 'hidden w-36 shrink-0 @3xl:flex',
+  owner: 'hidden w-36 shrink-0 @lg:flex',
   next: 'hidden w-28 shrink-0 @xl:block',
   last: 'hidden w-28 shrink-0 @md:flex',
 };
@@ -118,7 +118,14 @@ export function AutomationRow({ automation: a, flow, projectName, owner, canEdit
           )}
         </span>
         <span className="mt-1 block truncate font-mono text-xs text-muted">{flow}</span>
-        <LastRun automation={a} className="mt-1 @md:hidden" />
+        <span className="mt-1 flex min-w-0 items-center gap-3 @lg:hidden">
+          <LastRun automation={a} className="shrink-0 @md:hidden" />
+          {owner && (
+            <span className="min-w-0 truncate text-small text-muted" data-testid="automation-owner-inline">
+              {tr('runsOnBehalfOf2', { ownerName: owner.name })}
+            </span>
+          )}
+        </span>
       </span>
       <span className={cn(CELL.owner, 'min-w-0 items-center gap-2 text-sm text-muted')} title={owner ? tr('runsOnBehalfOf2', { ownerName: owner.name }) : undefined}>
         {owner && (

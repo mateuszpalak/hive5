@@ -125,6 +125,7 @@ export const chatComponentMessages = defineMessages(
     'message.drafting': 'Drafting…',
     'message.payerTitle': 'The agent is shared by the team, and each reply is paid from the Claude limit of the person who called it',
     'message.payerOther': "on {name}'s limit",
+    'message.payerMine': 'on your limit',
     'message.noRunnerMine': 'It did not start: none of your devices could run it. Start the Hive5 app on a device and write again, or hand the reply to someone else: you will see it here.',
     'message.noRunnerOther': 'It did not start: no device of {name}, who called the agent, could run it. They can hand it to someone else.',
     'message.unknownPerson': 'unknown person',
@@ -354,6 +355,7 @@ export const chatComponentMessages = defineMessages(
     'message.drafting': 'Pisze…',
     'message.payerTitle': 'Agent jest wspólny dla zespołu, a każdą odpowiedź opłaca limit Claude osoby, która go wywołała',
     'message.payerOther': 'na limicie: {name}',
+    'message.payerMine': 'z Twojego limitu',
     'message.noRunnerMine':
       'Nie ruszyło: żadne z Twoich urządzeń nie mogło tego uruchomić. Uruchom aplikację Hive5 na urządzeniu i napisz ponownie albo zleć odpowiedź komuś innemu: zobaczysz ją tutaj.',
     'message.noRunnerOther': 'Nie ruszyło: żadne urządzenie osoby, która wywołała agenta ({name}), nie mogło tego uruchomić. Może ona zlecić to komuś innemu.',
