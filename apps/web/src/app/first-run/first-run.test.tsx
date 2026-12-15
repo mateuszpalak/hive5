@@ -244,6 +244,8 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
     fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'not the password' } });
     fireEvent.submit(form);
     expect((await screen.findByRole('alert')).textContent).toBe('Nieprawidłowy e-mail lub hasło.');
+    expect(screen.getByLabelText('Hasło').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('E-mail').getAttribute('aria-invalid')).toBeNull();
 
     reply = () => apiError(403, 'forbidden', 'No access');
     fireEvent.submit(form);
@@ -252,6 +254,7 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
     reply = authOk;
     fireEvent.submit(form);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByLabelText('Hasło').getAttribute('aria-invalid')).toBeNull();
     expect(calls.filter((c) => c.key === 'POST /api/auth/password').at(-1)?.body).toEqual({ email: 'ada@example.com', password: 'not the password', client: 'web' });
   });
 

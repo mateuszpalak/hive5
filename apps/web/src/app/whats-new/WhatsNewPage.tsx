@@ -16,7 +16,7 @@ function ReleaseArticle({ release, current, first }: { release: Release; current
       <header className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 id={headingId} className={first ? 'text-xl text-balance' : 'text-lg text-balance'}>
+            <h2 id={headingId} className={first ? 'text-xl font-semibold text-balance' : 'text-lg font-semibold text-balance'}>
               {releaseMessages.tKey(release.title)}
             </h2>
             {current && (
