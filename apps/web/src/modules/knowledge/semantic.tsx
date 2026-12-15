@@ -1,7 +1,7 @@
 import { Sparkles, Type } from 'lucide-react';
 import type { SearchRetriever } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
-import { Badge, Select, cn, type ControlSize } from '@/ui';
+import { Badge, Select, Tabs, cn, type ControlSize } from '@/ui';
 import type { EmbedderPhase, SearchMode, SemanticFallback, SemanticStatus } from './types';
 import { knowledgeMessages } from './messages';
 
@@ -53,6 +53,19 @@ export function SearchModeSelect({
         </option>
       ))}
     </Select>
+  );
+}
+
+export function SearchModePills({ value, onChange, className }: { value: SearchMode | undefined; onChange: (mode: SearchMode | undefined) => void; className?: string }) {
+  return (
+    <div role="group" aria-label={t('searchMode')} className={className}>
+      <Tabs<SearchMode>
+        variant="pill"
+        items={SEARCH_MODES.map((m) => ({ id: m, label: <span title={MODE_HINT[m]}>{MODE_LABEL[m]}</span> }))}
+        value={value ?? 'hybrid'}
+        onChange={(m) => onChange(m === 'hybrid' ? undefined : m)}
+      />
+    </div>
   );
 }
 

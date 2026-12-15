@@ -73,7 +73,7 @@ export function Switch({ checked, onChange, label, disabled, size = 'md' }: { ch
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn('relative shrink-0 rounded-full transition-colors disabled:opacity-50', s.track, checked ? 'bg-honey' : 'bg-raised')}
+      className={cn('relative shrink-0 rounded-full transition-colors disabled:opacity-50', s.track, checked ? 'bg-honey' : 'bg-raised ring-1 ring-line-strong ring-inset')}
     >
       <span className={cn('absolute top-0.5 left-0.5 rounded-full bg-white transition-transform duration-150 motion-reduce:transition-none', s.knob, checked && s.on)} />
     </button>

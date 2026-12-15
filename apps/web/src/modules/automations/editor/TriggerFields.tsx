@@ -77,7 +77,7 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
   ];
   return (
     <div className="space-y-3">
-      <OptionTiles label={tr('scheduleType')} className="grid-cols-2 sm:grid-cols-4" options={presets} value={s.preset} onChange={(preset) => set({ preset })} />
+      <OptionTiles label={tr('scheduleType')} className="grid-cols-2" options={presets} value={s.preset} onChange={(preset) => set({ preset })} />
       <div className="grid gap-3 sm:grid-cols-2">
         {(s.preset === 'daily' || s.preset === 'weekdays') && (
           <Field label={tr('time')} error={error}>

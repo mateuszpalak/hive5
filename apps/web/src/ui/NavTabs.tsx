@@ -44,7 +44,7 @@ export function NavTabs<T extends string>({
   const stop = selectedIndex >= 0 ? selectedIndex : 0;
 
   useEffect(() => {
-    refs.current[selectedIndex]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    refs.current[selectedIndex]?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
     measure();
   }, [selectedIndex, items.length, measure]);
 
@@ -63,12 +63,12 @@ export function NavTabs<T extends string>({
   const bar = variant === 'bar';
 
   const row = (
-    <div className="relative">
+    <div className="relative -mx-1">
       <div
         ref={listRef}
         role="tablist"
         aria-label={label}
-        className="relative -m-1 flex gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-x-visible [&::-webkit-scrollbar]:hidden"
+        className="relative -my-1 flex gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-x-visible [&::-webkit-scrollbar]:hidden"
       >
         {items.map((it, i) => {
           const selected = i === selectedIndex;
