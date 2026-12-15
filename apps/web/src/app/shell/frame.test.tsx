@@ -133,10 +133,13 @@ describe('section panel (D113)', () => {
     h.search = {};
   });
 
-  it('Home: the org switcher, the views with counts, the module blocks and the limit meters', () => {
+  it('Home: the org switcher on the top row, the section heading, the views with counts, the module blocks and the limit meters', () => {
     h.search = { tab: 'inbox' };
-    wrap(<SectionPanel item={HOME} />);
-    expect(screen.getByTestId('org-name').textContent).toBe('Acme');
+    const { container } = wrap(<SectionPanel item={HOME} />);
+    const top = container.querySelector('[data-panel-top]')!;
+    expect(top.hasAttribute('data-tauri-drag-region')).toBe(true);
+    expect(within(top as HTMLElement).getByTestId('org-name').textContent).toBe('Acme');
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: 'Home' });
     expect(within(nav).getByRole('link', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page');
     expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
@@ -149,6 +152,7 @@ describe('section panel (D113)', () => {
     h.pathname = '/chat';
     wrap(<SectionPanel item={CHAT} />);
     expect(screen.getByRole('heading', { name: 'Chat' })).toBeTruthy();
+    expect(screen.getByTestId('org-name').textContent).toBe('Acme');
     expect(screen.getByRole('link', { name: 'general' })).toBeTruthy();
     expect(screen.queryByText('Code Reviewer')).toBeNull();
     expect(screen.queryByRole('meter')).toBeNull();

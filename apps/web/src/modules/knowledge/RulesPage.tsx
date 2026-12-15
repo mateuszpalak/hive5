@@ -80,7 +80,11 @@ export function RulesPage() {
 
           <AgentsSee text={rules.data.text} />
           {rules.data.canManage && project && (
-            <MarketplaceRulesDialog open={picking} onClose={() => setPicking(false)} projectId={effective} projectName={project.name} projectRules={rules.data.projectRules} />
+            <MarketplaceRulesDialog
+              open={picking}
+              onClose={() => setPicking(false)}
+              target={{ kind: 'project', projectId: effective, projectName: project.name, projectRules: rules.data.projectRules }}
+            />
           )}
         </>
       )}
@@ -148,6 +152,8 @@ function OrgGuidelines({ projectId, projectName, rules, canManage }: { projectId
   const setDisabled = useSetDisabledGuidelines(projectId);
   const navigate = useNavigate();
   const { hasRole } = useSession();
+  const [picking, setPicking] = useState(false);
+  const isAdmin = hasRole('admin');
   const toggle = (id: string, enabled: boolean) => {
     const disabled = rules.filter((r) => (r.id === id ? !enabled : !r.enabled)).map((r) => r.id);
     setDisabled.mutate(disabled, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) });
@@ -156,13 +162,7 @@ function OrgGuidelines({ projectId, projectName, rules, canManage }: { projectId
     <TabSection
       title={tr('organizationRules')}
       description={tr('rulesOfTheWholeOrganization')}
-      actions={
-        hasRole('admin') && (
-          <Button variant="secondary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never })}>
-            {tr('new')}
-          </Button>
-        )
-      }
+      actions={isAdmin && <RuleActions onMarketplace={() => setPicking(true)} onNew={() => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never })} />}
     >
       {rules.length === 0 ? (
         <ListEmpty
@@ -192,6 +192,7 @@ function OrgGuidelines({ projectId, projectName, rules, canManage }: { projectId
           ))}
         </ul>
       )}
+      {isAdmin && <MarketplaceRulesDialog open={picking} onClose={() => setPicking(false)} target={{ kind: 'org' }} />}
     </TabSection>
   );
 }

@@ -158,7 +158,7 @@ function FullShell() {
         {drawerPresence.mounted && drawerItem && (
           <div ref={drawerPresence.ref} inert={!drawer} className="fixed inset-0 z-40 md:hidden">
             <div data-state={drawerPresence.state} className="absolute inset-0 motion-fade bg-black/55" onClick={() => setDrawer(false)} />
-            <SectionPanel item={drawerItem} className="relative z-10 motion-drawer-left border-r border-line shadow-pop safe-area-pad" />
+            <SectionPanel item={drawerItem} drawer className="relative z-10 motion-drawer-left border-r border-line shadow-pop safe-area-pad" />
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">

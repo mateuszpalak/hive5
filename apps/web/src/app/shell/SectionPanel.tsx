@@ -117,7 +117,9 @@ function PanelBody({ item }: { item: NavItem }) {
   const after = blocks.filter((b) => b.placement !== 'before-views');
   return (
     <>
-      <div className="shrink-0 px-2 pt-2.5 pb-1">{home ? <OrgProjectSwitcher /> : <PanelHeading item={item} />}</div>
+      <div className="shrink-0 px-2 pt-2.5 pb-1">
+        <PanelHeading item={item} />
+      </div>
       <nav aria-label={item.label} className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 pb-3 scrollbar-thin">
         {before.length > 0 && <SectionBlocks blocks={before} />}
         {views.length > 0 && <PanelViews views={views} />}
@@ -128,10 +130,14 @@ function PanelBody({ item }: { item: NavItem }) {
   );
 }
 
-export function SectionPanel({ item, className }: { item: NavItem; className?: string }) {
+export function SectionPanel({ item, className, drawer = false }: { item: NavItem; className?: string; drawer?: boolean }) {
   return (
     <aside id={SECTION_PANEL_ID} aria-label={shellMessages.t('sidebar.panel')} data-section={item.to} className={cn('flex h-full w-section-panel shrink-0 flex-col bg-panel text-ink', className)}>
-      <div className="titlebar-inset" data-tauri-drag-region />
+      <div data-tauri-drag-region data-panel-top className={cn('flex h-topbar shrink-0 items-center border-b border-line px-2', drawer ? 'titlebar-pad' : 'titlebar-pad-rail')}>
+        <div className="min-w-0 flex-1">
+          <OrgProjectSwitcher />
+        </div>
+      </div>
       <PanelBody key={item.to} item={item} />
     </aside>
   );

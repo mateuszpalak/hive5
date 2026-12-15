@@ -9,7 +9,6 @@ import {
   decideAndReportMessages,
   RunnerSettingsLink,
   ServerSandboxWarning,
-  useProjectRepos,
   useServerAgents,
   useRunnerDeviceList,
   useBreadcrumbTail,
@@ -49,10 +48,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
   const [prompt, setPrompt] = useState('');
   const projectId = project?.id ?? '';
   const [runner, setRunner] = useState<string | null>(null);
-  const repoServer = useServerCapability('task-repos') === true;
-  const { repos } = useProjectRepos(repoServer && projectId ? projectId : null);
-  const [repoId, setRepoId] = useState('');
-  const repoValue = repos.some((r) => r.id === repoId) ? repoId : '';
   const ownDevices = (useRunnerDeviceList().data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
   const serverAgents = useServerAgents();
   const shellRunnerServer = tr('start.server');
@@ -86,7 +81,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
       {
         prompt: prompt.trim(),
         ...(projectId ? { projectId } : {}),
-        ...(projectId && repoValue ? { repoId: repoValue } : {}),
         ...(runner ? { runnerTarget: runner } : {}),
         ...(autonomy ? { autonomyLevel: autonomy } : {}),
         ...(!decideOn && planFirst && !agent.planFirst ? { planFirst: true } : {}),
@@ -183,9 +177,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
                 )}
                 <span className="flex-1" aria-hidden />
                 <WhereChips
-                  repos={repos}
-                  repoId={repoValue || undefined}
-                  onRepo={(id) => setRepoId(id ?? '')}
                   devices={ownDevices}
                   runnerTarget={runner ?? undefined}
                   onDevice={(target) => setRunner(target ?? null)}
