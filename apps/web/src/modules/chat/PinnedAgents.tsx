@@ -118,11 +118,11 @@ function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean;
           }
         }}
         className={cn(
-          'flex min-h-10 w-full items-center gap-2.5 rounded-sm px-2 py-1 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-touch',
+          'flex min-h-12 w-full items-center gap-3 rounded-sm px-2 py-1 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-touch',
           active ? 'bg-selected text-ink' : 'hover:bg-selected',
         )}
       >
-        <Avatar name={agent.name} src={agent.avatar} slug={agent.slug} kind="agent" size="md" status={AGENT_STATUSES.find((st) => st === agent.status)} />
+        <Avatar name={agent.name} src={agent.avatar} slug={agent.slug} kind="agent" size="lg" status={AGENT_STATUSES.find((st) => st === agent.status)} />
         <span aria-hidden className={cn('min-w-0 flex-1 truncate', active || unread > 0 ? 'font-medium text-ink' : 'text-muted')}>
           {agent.name}
         </span>
