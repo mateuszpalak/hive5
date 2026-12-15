@@ -931,3 +931,11 @@ a decision, add or move the path here.
 
 - `apps/web/src/modules/workflows/`: `NewWorkflowDialog.tsx`, `DescribeWorkflowDialog.tsx`
 - `apps/web/src/modules/automations/`: `panel.tsx`, `panel.test.tsx`
+
+## D120: Agents are animated plush bees at 40 px and up; the Marketplace gets felt art
+
+- `apps/web/src/ui/`: `Avatar.tsx` (plush by size, felt wings), `mascots.ts`, `mascot-mood.css`, `index.ts`, `mascots.test.tsx`
+- `apps/web/src/lib/`: `agent-mood.test.tsx`
+- `apps/web/src/modules/marketplace/`: `MarketplacePage.tsx` (`KindBanner`), `ItemCard.tsx` (hover)
+- `apps/web/public/mascots/`, `apps/web/public/marketplace/`
+- `docs/DESIGN.md`

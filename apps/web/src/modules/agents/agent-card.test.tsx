@@ -33,10 +33,10 @@ describe('AgentCard (design v2)', () => {
     expect(agentCardMeta(agent({ source: 'marketplace' }))).toEqual(['sonnet', 'Pytaj najpierw', '2 skille', 'Marketplace', 'jeszcze nie pracował']);
   });
 
-  it('draws the bee instead of a stored emoji and a waiting chip for pending decisions', () => {
+  it('draws the plush bee (D120) instead of a stored emoji and a waiting chip for pending decisions', () => {
     const { container } = render(<AgentCard agent={agent()} pending={2} />);
     expect(screen.queryByText('🧪')).toBeNull();
-    expect(container.querySelector('[data-agent-bee]')).toBeTruthy();
+    expect(container.querySelector('[data-plush-bee] img')).toBeTruthy();
     expect(screen.getByLabelText('2 decyzje czekają na Ciebie').getAttribute('data-tone')).toBe('waiting');
   });
 });

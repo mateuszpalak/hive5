@@ -225,6 +225,9 @@ agent page with its live avatar) follow the same rules:
   checked by the server).
 - **Plush bees only on sign-in, first run, onboarding, the desktop pet and the splash** (D114,
   refining D113): `<Avatar plush>`, `PlushArt`, `HiveScene`. Ordinary empty states use the icon tile.
+  Exception (D120): an agent avatar at 40 / 64 px (`lg`, `tile`, `xl`) is always the plush bee with
+  felt wings; at 20 / 26 / 32 px it is the geometric bee. Marketplace kind tabs show a felt banner
+  (`public/marketplace/kind-*.webp`).
 - Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.
 
 ## State lives in a chip, never in the card
@@ -651,10 +654,11 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
 - Only the avatar **in focus** moves (agent page header, run page, profile card: `AgentAvatar live`
   or `Avatar mood`; in chat, the agent of a reply that is still being written). Lists show a still bee
   and, at most, a status dot.
-- The geometric bee animates its body (`.mascot-pose`) and its wings (`.bee-wing`). A plush bee in a
-  brand moment (`<Avatar plush mood>`) also gets eyelids and a wing placed by each mascot's rig in
-  `ui/mascots.ts`. Under `prefers-reduced-motion` nothing moves; the waiting cue stays as a still
-  badge.
+- The geometric bee animates its body (`.mascot-pose`) and its wings (`.bee-wing`). The plush bee
+  (40 px and up, D120) animates its body and two felt wings drawn behind the wingless art
+  (`.mascot-wing`): a slow sway at rest, a buzz while thinking out loud, working, typing or done, a
+  slow sway while waiting, and a buzz on hover inside a `group` card. Under `prefers-reduced-motion`
+  nothing moves; the waiting cue stays as a still badge.
 
 ## Chat appearance (per person)
 

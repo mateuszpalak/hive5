@@ -37,7 +37,7 @@ export function ItemCard({ item, showKind }: { item: CatalogItemView; showKind?:
   const [dialog, setDialog] = useState<null | 'install' | 'update'>(null);
   return (
     <article
-      className="relative flex min-h-44 flex-col gap-2.5 rounded-xl border border-line bg-panel p-4 transition-colors focus-within:border-line-strong hover:border-line-strong hover:bg-selected"
+      className="group relative flex min-h-44 flex-col gap-2.5 rounded-xl border border-line bg-panel p-4 transition-colors focus-within:border-line-strong hover:border-line-strong hover:bg-selected"
       data-testid="marketplace-card"
     >
       <div className="flex items-center gap-3">
