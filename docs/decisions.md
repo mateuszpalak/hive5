@@ -3567,3 +3567,17 @@ follows in code and product), **links**.
 - **Consequences:** `NewWorkflowDialog` and `DescribeWorkflowDialog` send the session project;
   `automations/panel.tsx` renders the list above the templates on every automations page.
 - **Links:** PLQ-731.
+
+<a id="d118"></a>
+## D118 (2026-12-15) Knowledge search always runs hybrid; people do not pick a search mode
+
+- **Context:** PLQ-732. The knowledge search UI offered a Hybrid / Keywords / Semantic choice (pills on
+  Docs, a select on Code and in the filter dialog). The owner decided on 2026-12-15 that this is not a
+  choice for the user.
+- **Decision:** The web UI has no search mode control and always asks for `mode=hybrid` (documents,
+  code and the code teaser on Docs). When semantic search is unavailable the server still falls back
+  to keywords and the page says so.
+- **Consequences:** The `mode` parameter of the knowledge HTTP API, the agent knowledge tools and the
+  MCP server stays, because agents and tools still pass it. A `?mode=` in an old link is ignored by
+  the web UI.
+- **Links:** PLQ-732.

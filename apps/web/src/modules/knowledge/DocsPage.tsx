@@ -7,7 +7,7 @@ import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api'
 import { CodeHitRow } from './code';
 import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
 import { SCOPE_LABEL, TYPE_SHORT, timeAgo } from './labels';
-import { MatchBadges, SearchModeNote, SearchModePills, SearchModeSelect } from './semantic';
+import { MatchBadges, SearchModeNote } from './semantic';
 import { clean, DocTree, parseFilters } from './tree';
 import type { DocFilters, DocSummary, SearchResponse } from './types';
 import { knowledgeMessages } from './messages';
@@ -44,7 +44,7 @@ export function DocsPage() {
       counts={tree.data ?? []}
       filters={filters}
       onSelect={(f) => {
-        setFilters({ ...f, q: filters.q, mode: filters.mode });
+        setFilters({ ...f, q: filters.q });
         setTreeOpen(false);
       }}
     />
@@ -64,7 +64,6 @@ export function DocsPage() {
       <SectionToolbar
         width={KNOWLEDGE_WIDTH}
         search={{ value: query, onChange: setQuery, placeholder: t('searchKnowledgePlaceholder'), label: t('searchKnowledge'), hint: t('searchKnowledgeWordsOrA'), className: 'sm:max-w-none' }}
-        filters={<SearchModePills value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />}
         actions={
           <Button variant="outline" size="icon" className={cn(!panelCollapsed && 'md:hidden')} icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />
         }
@@ -76,14 +75,14 @@ export function DocsPage() {
             {searching ? (
               <>
                 <SearchResults result={search.data} loading={search.isLoading} />
-                <CodeTeaser q={filters.q ?? ''} mode={filters.mode} />
+                <CodeTeaser q={filters.q ?? ''} />
               </>
             ) : (
               <DocList
                 docs={docs.data}
                 loading={docs.isLoading}
                 filtered={!!(filters.scope || filters.projectId || filters.type || filters.tag)}
-                onClear={() => setFilters({ mode: filters.mode })}
+                onClear={() => setFilters({})}
                 onTag={(tag) => setFilters({ ...filters, tag })}
               />
             )}
@@ -91,9 +90,6 @@ export function DocsPage() {
         </section>
       </div>
       <Dialog open={treeOpen} onClose={() => setTreeOpen(false)} title={t('filterDocuments')}>
-        <div className="mb-4">
-          <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="w-full" />
-        </div>
         {tree$}
       </Dialog>
     </div>
@@ -121,7 +117,7 @@ function ActiveFilters({ filters, onChange }: { filters: DocFilters; onChange: (
           {c.label} <span aria-hidden>×</span>
         </button>
       ))}
-      <button type="button" className="px-1 text-muted hover:text-fg" onClick={() => onChange({ q: filters.q, mode: filters.mode })}>
+      <button type="button" className="px-1 text-muted hover:text-fg" onClick={() => onChange({ q: filters.q })}>
         {t('clear')}
       </button>
     </div>
@@ -202,10 +198,10 @@ export function SearchResults({ result, loading }: { result: SearchResponse | un
   );
 }
 
-function CodeTeaser({ q, mode }: { q: string; mode: DocFilters['mode'] }) {
+function CodeTeaser({ q }: { q: string }) {
   const overview = useCodeIndex();
   const indexed = overview.data?.repos.some((r) => r.enabled && r.files > 0) ?? false;
-  const code = useCodeSearch({ q, mode, limit: 3 }, indexed);
+  const code = useCodeSearch({ q, limit: 3 }, indexed);
   if (!overview.data) return null;
   if (!indexed) {
     const connected = overview.data.repos.some((r) => r.source);
@@ -230,7 +226,7 @@ function CodeTeaser({ q, mode }: { q: string; mode: DocFilters['mode'] }) {
       aria-label={t('inTheCode')}
       label={t('inTheCode')}
       actions={
-        <Link to="/knowledge/code" search={{ q, ...(mode ? { mode } : {}) } as never} className="text-xs font-medium text-muted hover:text-fg">
+        <Link to="/knowledge/code" search={{ q } as never} className="text-xs font-medium text-muted hover:text-fg">
           {t('allResultsInTheCode')}
         </Link>
       }

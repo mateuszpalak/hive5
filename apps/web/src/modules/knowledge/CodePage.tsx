@@ -7,9 +7,9 @@ import { CodeLines, CoverageList } from './code';
 import { CodeHitCard } from './CodeHitCard';
 import { CodeRepos } from './CodeRepos';
 import { useSearchParams } from './components';
-import { SearchModeNote, SearchModeSelect, parseMode } from './semantic';
+import { SearchModeNote } from './semantic';
 import { KnowledgeTabPage } from './TabPage';
-import type { CodeIndexOverview, CodeSearchHit, SearchMode } from './types';
+import type { CodeIndexOverview, CodeSearchHit } from './types';
 import { knowledgeMessages } from './messages';
 
 const { t } = knowledgeMessages;
@@ -18,14 +18,13 @@ interface CodeParams {
   q?: string | undefined;
   projectId?: string | undefined;
   repoId?: string | undefined;
-  mode?: SearchMode | undefined;
 }
 
 const clean = (p: CodeParams) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string>;
 
 export function CodePage() {
   const params = useSearchParams();
-  const filters = useMemo<CodeParams>(() => ({ q: params['q'], projectId: params['projectId'], repoId: params['repoId'], mode: parseMode(params['mode']) }), [params]);
+  const filters = useMemo<CodeParams>(() => ({ q: params['q'], projectId: params['projectId'], repoId: params['repoId'] }), [params]);
   const navigate = useNavigate();
   const [query, setQuery] = useState(filters.q ?? '');
   const [open, setOpen] = useState<CodeSearchHit | null>(null);
@@ -88,7 +87,6 @@ export function CodePage() {
             ))}
           </Select>
         )}
-        <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} />
       </div>
       <div className="flex flex-col items-start gap-5 lg:flex-row">
         <section aria-label={searching ? t('results', { length: search.data?.hits.length ?? 0 }) : t('whatTheKnowledgeSearchCovers')} className="flex w-full min-w-0 flex-1 flex-col gap-2.5">
