@@ -24,7 +24,7 @@ import {
   type KnowledgeSemanticInfo,
 } from '@hive/contracts';
 import { api, coreKeys, useSession } from '@/shell';
-import type { CodeIndexOverview, CodeRepoInfo, DocFilters, ScopeInput, SearchMode, SemanticStatus } from './types';
+import type { CodeIndexOverview, CodeRepoInfo, DocFilters, ScopeInput, SemanticStatus } from './types';
 
 const BASE = '/api/knowledge';
 
@@ -67,7 +67,7 @@ export function useSearch(filters: DocFilters & { limit?: number }, enabled = tr
     queryFn: ({ signal }) =>
       api.get(`${BASE}/search`, knowledgeSearchResponseSchema, {
         signal,
-        query: { q: filters.q ?? '', scopes: filters.scope, projectId: filters.projectId, types: filters.type, limit: filters.limit ?? 50, mode: filters.mode },
+        query: { q: filters.q ?? '', scopes: filters.scope, projectId: filters.projectId, types: filters.type, limit: filters.limit ?? 50, mode: 'hybrid' },
       }),
     enabled: enabled && !!filters.q?.trim(),
     placeholderData: keepPreviousData,
@@ -224,7 +224,6 @@ export interface CodeFilters {
   projectId?: string | undefined;
   repoId?: string | undefined;
   language?: string | undefined;
-  mode?: SearchMode | undefined;
   limit?: number | undefined;
 }
 
@@ -245,7 +244,7 @@ export function useCodeSearch(filters: CodeFilters, enabled = true) {
     queryFn: ({ signal }) =>
       api.get(`${BASE}/code/search`, codeSearchResultSchema, {
         signal,
-        query: { q: filters.q ?? '', projectId: filters.projectId, repoId: filters.repoId, language: filters.language, mode: filters.mode, limit: filters.limit ?? 30 },
+        query: { q: filters.q ?? '', projectId: filters.projectId, repoId: filters.repoId, language: filters.language, mode: 'hybrid', limit: filters.limit ?? 30 },
       }),
     enabled: enabled && !!filters.q?.trim(),
     placeholderData: keepPreviousData,
