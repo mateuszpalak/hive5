@@ -920,3 +920,9 @@ a decision, add or move the path here.
 - `apps/web/src/modules/` (PLQ-706, plush removed from empty states): `agents/AgentsPage.tsx`, `tasks/TasksPage.tsx`, `tasks/Board.tsx`, `workflows/WorkflowsPage.tsx`, `knowledge/DocsPage.tsx`, `marketplace/MarketplacePage.tsx`
 - `apps/web/src/app/whats-new/`: `WhatsNewPage.tsx`
 - `docs/DESIGN.md`
+
+## D115: The Home composer is as wide as the page, always stays on Home and shows no payer label
+
+- `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DashboardGrid.tsx`, `HomeGreeting.tsx`, `messages.ts`, `home.messages.ts`, `AskAgentWidget.test.tsx`
+- `packages/contracts/src/dashboard.ts` (`DashboardSettings` without `askStay`)
+- `apps/server/src/modules/dashboard/README.md`

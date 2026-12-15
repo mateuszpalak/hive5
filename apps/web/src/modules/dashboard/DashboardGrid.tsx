@@ -20,7 +20,7 @@ export function DashboardGrid({ widgets, render, lead, after }: { widgets: Resol
   );
   return (
     <div className="flex flex-col gap-7">
-      {top.length > 0 && <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">{top.map(cell)}</div>}
+      {top.length > 0 && <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">{top.map(cell)}</div>}
       {lead && <div className="mx-auto w-full max-w-5xl empty:hidden">{lead}</div>}
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-7 lg:flex-row lg:items-start lg:gap-10">
         <div className="flex min-w-0 flex-1 flex-col gap-7">
