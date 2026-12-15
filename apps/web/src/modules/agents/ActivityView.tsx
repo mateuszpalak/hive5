@@ -56,6 +56,19 @@ function RowTime({ at }: { at: string | undefined }) {
   );
 }
 
+const QUOTED = /^(.*?)\s*"([\s\S]+)"$/;
+
+function ApprovalObject({ text }: { text: string }) {
+  const m = QUOTED.exec(text);
+  if (!m) return <span className="font-mono text-xs break-all text-ink">{text}</span>;
+  return (
+    <>
+      {m[1] && <span className="text-muted">{m[1]} </span>}
+      <span className="font-mono text-xs break-all text-ink">{m[2]}</span>
+    </>
+  );
+}
+
 function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: boolean }) {
   const Icon = row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench);
   const error = row.status === 'error';
@@ -72,7 +85,8 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
   ) : (
     <span className={cn('font-mono text-xs [overflow-wrap:anywhere]', row.status === 'blocked' ? 'text-on-waiting' : 'text-subtle')}>{outcome}</span>
   );
-  const prose = row.verb === 'thought' || row.verb === 'replied' || row.verb === 'asked' || row.verb === 'guarded';
+  const approvalStep = row.verb === 'asked' && Boolean(row.detail?.forRowId);
+  const prose = row.verb === 'thought' || row.verb === 'replied' || row.verb === 'guarded' || (row.verb === 'asked' && !approvalStep);
   return (
     <div className={cn('flex min-w-0 items-start gap-3 text-sm', nested ? 'px-2 py-1.5' : 'min-h-9 px-1 py-2')} data-status={row.status}>
       {!nested && <RowTime at={row.startedAt} />}
@@ -85,10 +99,7 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
           {(row.verb === 'asked' || row.verb === 'allowed') && row.object ? ':' : ''}
         </span>
         {row.object && (
-          <>
-            {' '}
-            <span className={cn('break-all text-ink', prose ? '' : 'font-mono text-xs')}>{object}</span>
-          </>
+          <> {approvalStep && object ? <ApprovalObject text={object} /> : <span className={cn('text-ink', prose ? '[overflow-wrap:anywhere]' : 'font-mono text-xs break-all')}>{object}</span>}</>
         )}
         {outcome && !row.object && (
           <>

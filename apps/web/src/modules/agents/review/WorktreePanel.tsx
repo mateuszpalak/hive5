@@ -35,7 +35,7 @@ export function chatTargetOf(context: AgentRunContext): ComposerTarget | null {
 
 export const runTakesSteers = (run: Pick<WorktreeRun, 'runner' | 'runtime'>) => run.runner.startsWith('device:') || run.runtime === 'core';
 
-export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode: DiffMode; className?: string }) {
+export function WorktreePanel({ run, mode, stacked = false, className }: { run: WorktreeRun; mode: DiffMode; stacked?: boolean; className?: string }) {
   const active = ACTIVE.includes(run.status);
   const worktree = useRunWorktree(run.id, { live: active });
   const scope: CommentScope = { kind: 'run', runId: run.id };
@@ -132,7 +132,7 @@ export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode
           {data.files.length === 0 ? (
             <p className="text-sm text-muted">{t('wt.noChanges', { base: data.base ? baseNote(data.base).replace(' · ', ' ') : '' })}</p>
           ) : (
-            <div className="grid gap-3 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
+            <div className={cn('grid gap-3', !stacked && 'lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]')}>
               <DiffFileList files={data.files} truncated={data.truncated} note={data.base ? baseNote(data.base) : ''} />
               <CommentableDiff files={data.files} mode={mode} scope={scope} comments={all} readOnly={null} onDrafted={() => undefined} />
             </div>

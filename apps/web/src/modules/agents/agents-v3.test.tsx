@@ -36,6 +36,23 @@ const totals = (extra: Partial<Parameters<typeof formatTotals>[0]> = {}) => ({
 });
 
 describe('readable activity', () => {
+  it('an approval step shows its command in mono, like the Ran step; a question stays prose', () => {
+    render(
+      <ActivityView
+        rows={[
+          row({ id: 'b1', verb: 'ran', object: 'git push origin main', status: 'running' }),
+          row({ verb: 'asked', object: 'run a command "git push origin main"', status: 'blocked', detail: { forRowId: 'b1' } }),
+          row({ verb: 'asked', object: 'Which branch should I use?' }),
+        ]}
+      />,
+    );
+    const commands = screen.getAllByText('git push origin main');
+    expect(commands).toHaveLength(2);
+    for (const c of commands) expect(c.className).toContain('font-mono');
+    expect(screen.getByText('run a command', { exact: false }).className).not.toContain('font-mono');
+    expect(screen.getByText('Which branch should I use?').className).not.toContain('font-mono');
+  });
+
   it('folds consecutive reads and searches, never failures', () => {
     const rows = [
       row({ collapsedKind: 'read', object: 'src/a.ts' }),

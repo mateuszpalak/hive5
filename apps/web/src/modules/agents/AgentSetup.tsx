@@ -4,7 +4,8 @@ import { ChevronDown, Circle, CircleCheck, ListChecks, Plug, SlidersHorizontal, 
 import type { AgentSetupState, AgentSetupStep } from '@hive/contracts';
 import { matchesMedia, useSession, type AgentDmSlotProps } from '@/shell';
 import { Button, cn, Dialog, ListRow, Spinner, Textarea, toast } from '@/ui';
-import { defaultValues, PermissionsField, Picker, WhereFields } from './AgentForm';
+import { defaultValues, WhereFields } from './AgentForm';
+import { PermissionsField, Picker } from './form-fields';
 import { useAgent, useAgentOptions, useSaveAgent } from './api';
 import { ackStep, agentSetupOf, agentSetupPatch, setupProgress, setupSteps, type SetupStepView } from './agent-setup';
 import type { AgentDetails, AgentFormValues } from './types';
@@ -169,6 +170,8 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
             icon={step === 'skills' ? <Sparkles /> : <Plug />}
             emptyText={step === 'skills' ? tr('setup.noSkills') : tr('setup.noApps')}
             kindLabel={step === 'skills' ? tr('skills.kind') : tr('apps.kind')}
+            addLabel={step === 'skills' ? tr('skills.add') : tr('apps.add')}
+            defaultOpen
           />
           <p className="text-xs text-muted">
             {tr('setup.missing')}{' '}
