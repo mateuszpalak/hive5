@@ -116,13 +116,21 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   tooltip; a section with something unread (`useBadge`) gets a 6 px honey dot and the count in its
   label. ↑/↓, Home and End move between the buttons.
 - **Section panel** 240 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
-  (Home: the organization and project switcher instead), the section's **views**
+  with an optional 24 px "+" (`NavItem.panelAction`: new message, agent, workflow, automation,
+  document; Home: the organization and project switcher instead), the section's **views**
   (`NavItem.useViews`, rows with a quiet count or a waiting chip; they link to the same routes the
   page's tabs use, so nothing moves; a detail route marks the view it belongs to through
-  `NavView.match`, e.g. a workflow run marks Runs), then the module blocks registered for that section
-  (`sidebarSections` with `nav`; Chat's conversation filters stay above its blocks). Home also lists
-  the agents and channels (blocks from the chat module) and ends with the 5-hour and week limit
-  meters. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
+  `NavView.match`, e.g. a workflow run marks Runs; a view with `onSelect` is an action row, such as
+  Help's Keyboard shortcuts, and is never current), then the module blocks registered for that section
+  (`sidebarSections` with `nav`; `placement: 'before-views'` puts a block above the views, as
+  Knowledge's Documents tree; Chat's conversation filters, text pills with a quiet count, stay above
+  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip), Inbox and
+  My tasks (quiet count); it also lists the agents (waiting and working ones first, then the Guide,
+  then pinned or recent ones) and the channels (a channel with unread messages stays in the list,
+  bold with a quiet count, and is never cut by "+N more"), then due reminders, and ends with the
+  5-hour and week limit meters. A block may follow the route: a workflow run lists recent runs, the
+  workflow editor shows the step palette (it moves back into the page when the panel is collapsed or
+  on a phone), an automation's page lists the automations. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
   (remembered per person on this device); routes without a section have no panel.
 - **Top bar** 44 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (section / view; a detail
   page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
@@ -143,7 +151,8 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   tabs of D105, which stay only on phones); the grouping, the scope chip ("Only you", "Whole
   organization") and the command palette entry per panel stay. A panel that only an admin can open shows a
   quiet "admin" after its name (`NavView.note`), and the breadcrumb reads Settings / group / panel.
-- **Help** is an item at the bottom of the rail; its panel lists Support and What's new.
+- **Help** is an item at the bottom of the rail; its panel lists Support, What's new, Keyboard
+  shortcuts and First steps.
 - Where a section's views are in the panel, the page's own `NavTabs` show only on phones
   (`className="md:hidden"`).
 - The small Guide chat window (desktop companion, `windowRole === 'guide-chat'`) has its own frame:

@@ -3,7 +3,8 @@ import { settingsPanelMessages } from './settings-panel.messages';
 import { BookOpen, Sparkles } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { knowledgeMessages } from './messages';
-import { knowledgeViews } from './views';
+import { knowledgePanelViews } from './views';
+import { KnowledgeTreeBlock, NewDocumentAction } from './panel';
 import { knowledgePaletteSources } from './palette';
 import { KnowledgeRealtime } from './KnowledgeRealtime';
 import { SemanticSettingsPanel } from './SemanticSettingsPanel';
@@ -29,9 +30,11 @@ export default defineWebModule({
       },
       icon: BookOpen,
       order: 50,
-      useViews: knowledgeViews,
+      useViews: knowledgePanelViews,
+      panelAction: NewDocumentAction,
     },
   ],
+  sidebarSections: [{ id: 'knowledge.tree', nav: '/knowledge', order: 10, component: KnowledgeTreeBlock, placement: 'before-views' }],
   settingsPanels: [
     {
       id: 'knowledge-search',

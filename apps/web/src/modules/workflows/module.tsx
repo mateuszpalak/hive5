@@ -7,6 +7,7 @@ import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings';
 import { workflowsMessages } from './messages';
 import { workflowsPaletteSources } from './palette';
+import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
 
@@ -71,8 +72,10 @@ export default defineWebModule({
       order: 30,
       useBadge: usePendingApprovalsBadge,
       useViews: useWorkflowsViews,
+      panelAction: NewWorkflowAction,
     },
   ],
+  sidebarSections: [{ id: 'workflows.panel', nav: '/workflows', order: 10, component: WorkflowsPanelBlock }],
   settingsPanels: [
     {
       id: 'workflows-gate-rules',

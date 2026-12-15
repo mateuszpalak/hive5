@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
-import { dashboardDataSchema, PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { AddDeviceCard, api, useFeature, useSession, ws } from '@/shell';
+import { AlertTriangle, Bot, Hand, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
+import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings } from '@hive/contracts';
+import { AddDeviceCard, useFeature, useSession } from '@/shell';
 import { Button, cn, Dialog, EmptyState, ListGroup, ListRow, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
@@ -11,10 +10,11 @@ import { relativeTime } from './inbox-logic';
 import { useInboxCount } from './inbox-count';
 import { activityMessages } from './activity.messages';
 import { dashboardMessages } from './messages';
+import { dashboardViewMessages } from './views.messages';
 import { useSpaLinks } from './spa-links';
 
 import { CountersWidget } from './CountersWidget';
-import { DASHBOARD_EVENTS, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
+import { failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
 import { DashboardGrid } from './DashboardGrid';
 import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
@@ -24,35 +24,13 @@ import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
 import { OnboardingBar } from './OnboardingBar';
 import { dashboardTab, type DashboardTab } from './tab';
+import { useDashboard } from './dashboard-query';
+import { NeedsView } from './NeedsView';
 import { HOME_CONTENT } from './layout';
 import { HomeGreeting } from './HomeGreeting';
 import { HOME_LIST, HOME_ROW, HomeEmpty, HomeSection } from './HomeSection';
 
 const when = (iso: string) => relativeTime(iso);
-
-function useDashboard(projectId: string | null) {
-  const { org } = useSession();
-  const qc = useQueryClient();
-  const key = useMemo(() => ['dashboard', org.id, projectId ?? ''] as const, [org.id, projectId]);
-  const query = useQuery({ queryKey: key, queryFn: () => api.get('/api/dashboard', dashboardDataSchema, { query: projectId ? { projectId } : {} }), refetchInterval: 120_000 });
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    const refresh = () => {
-      if (timer.current) return;
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        void qc.invalidateQueries({ queryKey: ['dashboard', org.id] });
-      }, 600);
-    };
-    const offs = DASHBOARD_EVENTS.map((type) => ws.on(type as HiveEventType, refresh));
-    return () => {
-      offs.forEach((off) => off());
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = null;
-    };
-  }, [qc, org.id]);
-  return query;
-}
 
 export function DashboardPage() {
   const { t, rich } = dashboardMessages.useT();
@@ -128,19 +106,20 @@ export function DashboardPage() {
       <Dialog open={customizing} onClose={() => setCustomizing(false)} title={t('customize')} description={t('customize.hint')} size="md">
         <DashboardCustomizePanel />
       </Dialog>
-      {inboxOn && (
-        <NavTabs<DashboardTab>
-          label={t('nav')}
-          className="md:hidden"
-          value={tab}
-          items={[
-            { id: 'overview', label: t('view.overview'), icon: <LayoutDashboard />, to: '/dashboard' },
-            { id: 'inbox', label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: inboxCount },
-          ]}
-        />
-      )}
+      <NavTabs<DashboardTab>
+        label={t('nav')}
+        className="md:hidden"
+        value={tab}
+        items={[
+          { id: 'overview', label: t('view.overview'), icon: <LayoutDashboard />, to: '/dashboard' },
+          { id: 'needs', label: dashboardViewMessages.t('needs'), icon: <Hand />, to: '/dashboard', search: { tab: 'needs' } },
+          ...(inboxOn ? [{ id: 'inbox' as const, label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: inboxCount }] : []),
+        ]}
+      />
       {tab === 'inbox' ? (
         <InboxView lead={lead} />
+      ) : tab === 'needs' ? (
+        <NeedsView data={data} loading={q.isLoading} {...(inboxOn ? { onOpenInbox: openInbox } : {})} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className={HOME_CONTENT}>

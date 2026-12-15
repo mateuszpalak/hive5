@@ -31,6 +31,7 @@ import { AgentNetworkPanel, ProjectNetworkSummary } from './egress';
 import { egressMessages } from './egress.messages';
 import './types';
 import { agentsMessages } from './messages';
+import { NewAgentAction } from './panel-action';
 import { continueMessages } from './continue.messages';
 import { RunEndPanel } from './RunEndPanel';
 import { AgentSessionsSection } from './SessionsSidebar';
@@ -64,6 +65,7 @@ export default defineWebModule({
       order: 15,
       useBadge: useAgentsWaiting,
       useViews: useAgentsViews,
+      panelAction: NewAgentAction,
     },
   ],
   sidebarSections: [{ id: 'agents.sessions', nav: '/agents', order: 10, component: AgentSessionsSection }],

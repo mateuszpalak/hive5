@@ -18,6 +18,7 @@ export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, Sideba
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { useBreadcrumbTail, type BreadcrumbInput, type BreadcrumbLink, type BreadcrumbSegment } from './app/shell/breadcrumb';
 export { FormBar, PageBar, TopBarActions, TopBarStatus, type PageBack, type PageBarProps } from './app/shell/PageBar';
+export { usePanelCollapsed } from './app/shell/layout';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { ProjectOverrideRow } from './app/ProjectOverrideRow';
 export { PickProjectState } from './app/PickProjectState';

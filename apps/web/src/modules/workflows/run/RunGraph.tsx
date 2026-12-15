@@ -3,9 +3,7 @@ import { Background, BackgroundVariant, ReactFlow, useReactFlow, useViewportStor
 import { defaultEdgeOptions, edgeTypes } from '../FlowEdge';
 import { nodeTypes } from '../FlowNode';
 import type { HiveFlowEdge, HiveFlowNode } from '../graph-utils';
-import { GraphControls, GRAPH_MIN_ZOOM, useFitGraph } from '../graph-view';
-
-export const READABLE_ZOOM = 0.9;
+import { centerReadable, GraphControls, GRAPH_MIN_ZOOM, useFitGraph } from '../graph-view';
 
 function ReadableFit({ focus }: { focus: string | null }) {
   const flow = useReactFlow<HiveFlowNode>();
@@ -18,13 +16,7 @@ function ReadableFit({ focus }: { focus: string | null }) {
       const nodes = flow.getNodes();
       if (!nodes.length || !nodes.every((n) => n.measured?.width)) return;
       done.current = true;
-      void fit().then(() => {
-        if (flow.getZoom() >= READABLE_ZOOM) return;
-        const target = nodes.find((n) => n.id === focus) ?? nodes.find((n) => n.data.kind === 'start') ?? nodes[0]!;
-        const w = target.measured?.width ?? 240;
-        const h = target.measured?.height ?? 80;
-        void flow.setCenter(target.position.x + w / 2, target.position.y + h / 2, { zoom: READABLE_ZOOM });
-      });
+      void fit().then(() => centerReadable(flow, focus));
     });
     return () => cancelAnimationFrame(id);
   });
