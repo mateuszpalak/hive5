@@ -1,14 +1,11 @@
-import { Fragment, useState } from 'react';
+import { Fragment } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Bot, FolderPlus, Menu as MenuIcon, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Search, SquarePen } from 'lucide-react';
+import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Search, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
-import { useModulesOff } from '@/lib/org-modules';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
 import { ModuleSlot } from '@/lib/slots';
-import { Button, cn, Kbd, Menu, type MenuItem } from '@/ui';
-import { CreateProjectDialog } from '../CreateProjectDialog';
-import { openNewAgent } from '../module-provided';
+import { Button, cn, Kbd } from '@/ui';
 import { registerTopBarSlot, TopBarButton } from '../top-bar-slots';
 import { shellMessages } from '../messages';
 import { useNoViews } from './nav';
@@ -87,30 +84,6 @@ function SearchButton() {
   );
 }
 
-function NewMenu() {
-  const off = useModulesOff();
-  const [creating, setCreating] = useState(false);
-  const items: MenuItem[] = [
-    ...(off.has('chat') ? [] : [{ label: shellMessages.t('nav.newMessage'), icon: <MessageSquarePlus />, onSelect: () => openCommandPalette('new-message') }]),
-    ...(off.has('agents') ? [] : [{ label: shellMessages.t('topbar.newAgent'), icon: <Bot />, onSelect: () => openNewAgent() }]),
-    { label: shellMessages.t('sidebar.newProject'), icon: <FolderPlus />, onSelect: () => setCreating(true) },
-  ];
-  return (
-    <>
-      <Menu
-        align="end"
-        items={items}
-        trigger={(p) => (
-          <Button {...p} variant="neutral" size="sm">
-            {shellMessages.t('topbar.new')}
-          </Button>
-        )}
-      />
-      <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
-    </>
-  );
-}
-
 export function TopBar({ item, collapsed, onTogglePanel }: { item: NavItem | null; collapsed: boolean; onTogglePanel: () => void }) {
   const label = collapsed ? shellMessages.t('sidebar.expand') : shellMessages.t('sidebar.collapse');
   return (
@@ -122,10 +95,11 @@ export function TopBar({ item, collapsed, onTogglePanel }: { item: NavItem | nul
       )}
       {item && <Breadcrumb key={item.to} item={item} />}
       <div ref={centerRef} data-top-bar-slot="center" className="flex h-full min-w-0 flex-1 items-center gap-1" />
-      <SearchButton />
-      <ModuleSlot name="shell.topbar.end" props={{ variant: 'bar' }} />
-      <div ref={actionsRef} data-top-bar-slot="actions" className="flex items-center gap-1 empty:hidden" />
-      <NewMenu />
+      <div ref={actionsRef} data-top-bar-slot="actions" className="flex shrink-0 items-center gap-1 empty:hidden" />
+      <div data-top-bar-cluster="fixed" className="flex shrink-0 items-center gap-2.5">
+        <SearchButton />
+        <ModuleSlot name="shell.topbar.end" props={{ variant: 'bar' }} />
+      </div>
     </header>
   );
 }
