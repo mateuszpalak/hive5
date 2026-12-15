@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DEFAULT_SERVER_URL, platform } from '@/platform';
 import { Button } from '@/ui';
 import { BrandGlow } from './brand/BrandBackdrop';
-import { LogoTile } from './brand/LogoTile';
+import { AppIcon } from './brand/AppIcon';
 import { ChoiceStep, type FirstRunPath } from './first-run/ChoiceStep';
 import { ConnectStep } from './first-run/ConnectStep';
 import { LocalStep } from './first-run/LocalStep';
@@ -39,7 +39,7 @@ export function FirstRunPage({ onDone, onCancel, initial, pollMs = 3000 }: { onD
       <BrandGlow />
       <div className="titlebar-inset" data-tauri-drag-region />
       <main className="relative mx-auto flex w-full max-w-[55rem] flex-col items-center px-4 pt-6 pb-12 sm:pt-14">
-        <LogoTile className="size-13 rounded-[0.875rem]" />
+        <AppIcon className="size-13" />
         <h1 className="mt-5 text-center text-2xl sm:text-3xl">{t('title')}</h1>
         <p className="mt-1.5 text-center text-base text-muted">{t('body')}</p>
         <div className="mt-9 w-full">
