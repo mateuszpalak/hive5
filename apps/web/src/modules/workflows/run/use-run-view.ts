@@ -4,6 +4,7 @@ import { celebrate } from '@/ui/celebrate';
 import { celebrationFor, celebrationSnapshot, type CelebrationSnapshot } from '../gate-decision';
 import { graphToFlow, latestSteps, type HiveFlowNode } from '../graph-utils';
 import type { Catalog, RunDetail, RunStep } from '../types';
+import { runColumnLayout } from './run-layout';
 
 export function useRunCelebrations(detail: RunDetail) {
   const prev = useRef<{ runId: string; snap: CelebrationSnapshot } | null>(null);
@@ -45,7 +46,7 @@ export function useRunGraph(detail: RunDetail, catalog: Catalog | undefined, ini
   const { run, graph } = detail;
   const latest = useMemo(() => latestSteps(run.steps), [run.steps]);
   const names = useAgentNames(catalog);
-  const computed = useMemo(() => graphToFlow(graph, { steps: latest, edgeStates: run.edgeStates, agentNames: names }), [graph, latest, run.edgeStates, names]);
+  const computed = useMemo(() => graphToFlow(runColumnLayout(graph), { steps: latest, edgeStates: run.edgeStates, agentNames: names }), [graph, latest, run.edgeStates, names]);
   const [selected, setSelected] = useState<string | null>(() => (initialNode && graph.nodes.some((n) => n.id === initialNode) ? initialNode : pickFocus(detail)));
   useRunCelebrations(detail);
   const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(computed.nodes);

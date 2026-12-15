@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Bot, ExternalLink, Link2, MoreHorizontal, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffButton, ModuleSlot, platform } from '@/shell';
-import { Button, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState } from '@/ui';
+import { Button, cn, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState } from '@/ui';
 import { useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { Comments } from './Comments';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
-import { ActivitySection, AgentRunsSection, ContextSection, CreatedBy, Description, DrawerSection, EditableTitle, Prop } from './drawer-sections';
+import { ActivitySection, AgentRunsSection, ContextSection, CreatedBy, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD } from './drawer-sections';
 import { dateFromInput, dateInputValue, SOURCE_LABEL } from './format';
 import { ActorAvatar } from './parts';
 import { DueDateField } from './DueDateField';
@@ -119,20 +119,20 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
 
           <dl className="flex flex-col gap-1 text-sm">
             <Prop label={t('status')}>
-              <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className="h-control-sm" />
+              <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className={cn('h-control-sm', QUIET_FIELD)} />
             </Prop>
             <Prop label={t('priority')}>
-              <PrioritySelect value={task.priority} onChange={(priority) => update.mutate({ priority })} className="h-control-sm" />
+              <PrioritySelect value={task.priority} onChange={(priority) => update.mutate({ priority })} className={cn('h-control-sm', QUIET_FIELD)} />
             </Prop>
             <Prop label={t('assignee')}>
               <div className="flex items-center gap-2">
                 <ActorAvatar actor={task.assignee} />
-                <AssigneeSelect value={task.assignee} onChange={(assignee) => update.mutate({ assignee })} className="h-control-sm" />
+                <AssigneeSelect value={task.assignee} onChange={(assignee) => update.mutate({ assignee })} className={cn('h-control-sm', QUIET_FIELD)} />
               </div>
             </Prop>
             {(detail.boards?.length ?? 0) > 1 && (
               <Prop label={t('board2')}>
-                <Select value={task.boardId} onChange={(e) => update.mutate({ boardId: e.target.value })} controlSize="sm" aria-label={t('board2')}>
+                <Select value={task.boardId} onChange={(e) => update.mutate({ boardId: e.target.value })} controlSize="sm" className={QUIET_FIELD} aria-label={t('board2')}>
                   {detail.boards!.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -149,15 +149,22 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
                   onChange={(repoId) => update.mutate({ repoId })}
                   emptyLabel={board && board.defaultRepoIds.length === 1 ? t('boardSDefaultRepository') : t('notSelected')}
                   controlSize="sm"
+                  className={QUIET_FIELD}
                   aria-label={t('repository')}
                 />
               </Prop>
             )}
             <Prop label={t('labels')}>
-              <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} />
+              <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} quiet />
             </Prop>
             <Prop label={t('dueDate')}>
-              <DueDateField className="h-control-sm" aria-label={t('dueDate')} value={dateInputValue(task.dueAt)} onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })} />
+              <DueDateField
+                className="-ml-2 h-control-sm w-[calc(100%+0.5rem)]"
+                quiet
+                aria-label={t('dueDate')}
+                value={dateInputValue(task.dueAt)}
+                onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })}
+              />
             </Prop>
             <Prop label={t('created')}>
               <CreatedBy detail={detail} />

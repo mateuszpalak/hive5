@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { XCircle } from 'lucide-react';
-import { detectMac, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from '@/shell';
-import { Button, HoldButton, Kbd, Textarea } from '@/ui';
+import { detectMac, formatShortcut, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
+import { Button, HoldButton, Textarea } from '@/ui';
 import { workflowsMessages } from '../messages';
 import { runMessages } from './run-messages';
 
@@ -12,40 +13,9 @@ const IS_MAC = detectMac();
 
 export const GATE_SHORTCUTS = { approve: 'mod+enter', reject: 'r', back: 'escape' } as const;
 
-function Keys({ keys }: { keys: string }) {
-  return (
-    <span className="inline-flex items-center" aria-hidden>
-      <Kbd>
-        {shortcutKeys(keys, IS_MAC)
-          .map((k) => (k === 'Enter' ? '↵' : k))
-          .join(IS_MAC ? '' : '+')}
-      </Kbd>
-    </span>
-  );
-}
+export const GateFooterContext = createContext<HTMLElement | null>(null);
 
-function ShortcutHints({ rejecting, canApprove }: { rejecting: boolean; canApprove: boolean }) {
-  const hint = (keys: string, label: string) => (
-    <span className="inline-flex items-center gap-1">
-      <Keys keys={keys} /> {label}
-    </span>
-  );
-  return (
-    <p className="hidden items-center justify-end gap-x-3 gap-y-1 text-xs text-subtle pointer-fine:flex pointer-fine:flex-wrap" data-testid="gate-shortcuts">
-      {rejecting ? (
-        <>
-          {hint(GATE_SHORTCUTS.approve, tr('sendTheRejection'))}
-          {hint(GATE_SHORTCUTS.back, tr('back2'))}
-        </>
-      ) : (
-        <>
-          {canApprove && hint(GATE_SHORTCUTS.approve, tr('approve2'))}
-          {hint(GATE_SHORTCUTS.reject, tr('reject3'))}
-        </>
-      )}
-    </p>
-  );
-}
+const tip = (keys: string) => rt('shortcutHint', { keys: formatShortcut(keys, IS_MAC) });
 
 export function GateActions({
   blockReason,
@@ -101,9 +71,10 @@ export function GateActions({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const footer = useContext(GateFooterContext);
   const modKeys = IS_MAC ? 'Meta+Enter' : 'Control+Enter';
-  return (
-    <div className="sticky bottom-0 z-10 -mx-4 -mb-4 space-y-2 border-t border-line bg-panel px-4 py-3" data-testid="gate-actions">
+  const actions = (
+    <div className={footer ? 'space-y-2 px-4 py-3' : 'space-y-2 border-t border-line pt-3'} data-testid="gate-actions">
       <Textarea
         ref={commentRef}
         aria-label={rejecting ? tr('whatNeedsFixing') : tr('comment')}
@@ -117,27 +88,43 @@ export function GateActions({
       <div className="flex items-center gap-2">
         {rejecting ? (
           <>
-            <Button size="lg" variant="ghost" onClick={() => setRejecting(false)} aria-keyshortcuts="Escape">
+            <Button size="lg" variant="ghost" onClick={() => setRejecting(false)} aria-keyshortcuts="Escape" title={tip(GATE_SHORTCUTS.back)}>
               {tr('back')}
             </Button>
-            <Button size="lg" variant="danger" className="flex-1" disabled={!comment.trim()} loading={pending} onClick={() => void submit('reject')} aria-keyshortcuts={modKeys}>
+            <Button
+              size="lg"
+              variant="danger"
+              className="flex-1"
+              disabled={!comment.trim()}
+              loading={pending}
+              onClick={() => void submit('reject')}
+              aria-keyshortcuts={modKeys}
+              title={tip(GATE_SHORTCUTS.approve)}
+            >
               {tr('reject')}
             </Button>
           </>
         ) : (
           <>
-            <Button size="lg" variant="secondary" icon={<XCircle className="size-3.5" />} onClick={() => setRejecting(true)} aria-keyshortcuts="R">
+            <Button size="lg" variant="secondary" icon={<XCircle className="size-3.5" />} onClick={() => setRejecting(true)} aria-keyshortcuts="R" title={tip(GATE_SHORTCUTS.reject)}>
               {tr('reject2')}
             </Button>
             <span className="flex flex-1 [&>span]:flex-1 [&_button]:w-full">
-              <HoldButton size="lg" variant="primary" disabled={!!blockReason} loading={pending} onConfirm={() => void submit('approve')}>
+              <HoldButton
+                size="lg"
+                variant="primary"
+                hint={rt('holdToApproveHint', { keys: formatShortcut(GATE_SHORTCUTS.approve, IS_MAC) })}
+                disabled={!!blockReason}
+                loading={pending}
+                onConfirm={() => void submit('approve')}
+              >
                 {rt('holdToApprove')}
               </HoldButton>
             </span>
           </>
         )}
       </div>
-      <ShortcutHints rejecting={rejecting} canApprove={!blockReason} />
     </div>
   );
+  return footer ? createPortal(actions, footer) : actions;
 }

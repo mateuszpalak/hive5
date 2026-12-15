@@ -1,4 +1,4 @@
-import { Bot, CheckCircle2, CircleDashed, RefreshCw, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
+import { Bot, CheckCircle2, Clock, RefreshCw, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
 import type { GateRequirementState } from '@hive/contracts';
 import { Avatar, Badge, Button, cn } from '@/ui';
 import { cardHeadline, orderedRequirements, SOURCE_LABEL, STATE_LABEL, STATE_TONE } from './gate-logic';
@@ -55,7 +55,7 @@ function criteriaProps(r: GateRequirement, checklist: ChecklistItem[], canTick: 
   return { checkbox: { checked: !!item.checkedBy, disabled: ticking, onChange: (checked: boolean) => onTick(itemId, checked) } };
 }
 
-const ICON: Record<GateRequirementState, typeof CheckCircle2> = { met: CheckCircle2, pending: CircleDashed, failed: XCircle };
+const ICON: Record<GateRequirementState, typeof CheckCircle2> = { met: CheckCircle2, pending: Clock, failed: XCircle };
 const ICON_CLASS: Record<GateRequirementState, string> = { met: 'text-done', pending: 'text-muted', failed: 'text-danger' };
 
 function RequirementRow({ req, compact, checkbox }: { req: GateRequirement; compact: boolean; checkbox?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void } }) {
@@ -85,7 +85,12 @@ function RequirementRow({ req, compact, checkbox }: { req: GateRequirement; comp
         <Badge tone="neutral" title={t('ruleSource')}>
           {SOURCE_LABEL[req.source]}
         </Badge>
-        {!compact && <Badge tone={STATE_TONE[req.state]}>{STATE_LABEL[req.state]}</Badge>}
+        {!compact && (
+          <Badge tone={STATE_TONE[req.state]}>
+            {req.state === 'pending' && <Clock className="size-3" aria-hidden />}
+            {STATE_LABEL[req.state]}
+          </Badge>
+        )}
       </div>
     </li>
   );

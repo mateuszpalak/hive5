@@ -35,6 +35,8 @@ export function Prop({ label, children }: { label: string; children: ReactNode }
   );
 }
 
+export const QUIET_FIELD = '-ml-2 w-[calc(100%+0.5rem)] border-transparent bg-transparent hover:border-line-strong focus:border-honey [&:not(:hover):not(:focus)]:bg-none';
+
 export function EditableTitle({ value, onSave }: { value: string; onSave: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -101,7 +103,7 @@ export function Description({ value, onSave }: { value: string; onSave: (v: stri
       className="-mx-1 block w-[calc(100%+0.5rem)] rounded-sm px-1 py-0.5 text-left text-sm text-muted transition-colors duration-(--motion-normal) hover:bg-selected motion-reduce:transition-none"
       aria-label={t('editDescription')}
     >
-      {value.trim() ? <Markdown>{value}</Markdown> : <span className="text-subtle">{t('addADescription')}</span>}
+      {value.trim() ? <Markdown className="text-muted">{value}</Markdown> : <span className="text-subtle">{t('addADescription')}</span>}
     </button>
   );
 }

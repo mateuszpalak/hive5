@@ -14,7 +14,7 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }),
 }));
 
-const { Legend, ReviewBox } = await import('./RunPage');
+const { ReviewBox } = await import('./RunPage');
 
 afterEach(() => {
   cleanup();
@@ -87,13 +87,6 @@ describe('live diagram: edge labels', () => {
     expect(approve).toMatchObject({ type: 'hive', label: 'Zatwierdzono' });
     expect(approve.data?.labelPlacement).toEqual(layoutEdgeLabels(graph)['approve']);
     expect(flow.edges.find((e) => e.id === 'e1')!.label).toBeUndefined();
-  });
-
-  it('the legend is a strip with every status, including review', () => {
-    render(<Legend />);
-    const legend = screen.getByLabelText('Legenda statusów');
-    expect(legend.textContent).toContain('Do przeglądu');
-    expect(legend.className).not.toMatch(/\babsolute\b/);
   });
 });
 

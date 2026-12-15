@@ -80,4 +80,15 @@ describe('Board', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pusto, dodaj zadanie' }));
     expect(onAdd).toHaveBeenLastCalledWith('todo');
   });
+
+  it('collapses empty lanes beside an open task and draws done cards like the others', () => {
+    const done = mk(1, { status: 'done' });
+    render(<Board columns={columns} tasks={[done]} allTasks={[done]} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={vi.fn()} selectedId="t1" />);
+    const todo = screen.getByRole('region', { name: 'Do zrobienia' });
+    expect(within(todo).queryByRole('button', { name: 'Pusto, dodaj zadanie' })).toBeNull();
+    expect(within(todo).getByRole('button', { name: 'Dodaj zadanie do „Do zrobienia”' })).toBeTruthy();
+    const card = screen.getByRole('button', { name: 'WEB-1: Zadanie 1' });
+    expect(card.className).not.toMatch(/opacity-80/);
+    expect(within(card).getByText('Zadanie 1').className).not.toMatch(/line-through/);
+  });
 });

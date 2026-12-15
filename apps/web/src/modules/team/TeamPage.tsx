@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Users } from 'lucide-react';
 import type { Handoff, TeamMemberLimits, TeamSettings } from '@hive/contracts';
-import { Badge, Button, Card, ListEmpty, ListGroup, PageHeader, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, Card, cn, ListEmpty, ListGroup, PAGE_WIDTH, PageHeader, Spinner, Switch, toast } from '@/ui';
 import { HandoffDialog, useTeamLimits } from './HandoffDialog';
 import { useDecideHandoff, useHandoffs, useSaveTeamSettings, useTeamSettings } from './api';
 import { HandoffDetailDialog, HandoffRow, when } from './HandoffDetail';
@@ -22,56 +22,58 @@ export function TeamPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader width="full" title={t('page.title')} description={t('page.description')} />
-      <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-4 pb-8 sm:px-6">
-        <SharingBar />
+      <PageHeader width="wide" title={t('page.title')} description={t('page.description')} />
+      <div className="min-h-0 flex-1 overflow-y-auto pb-8">
+        <div className={cn('mx-auto w-full space-y-7 px-4 sm:px-6', PAGE_WIDTH.wide)}>
+          <SharingBar />
 
-        {pendingIn.length > 0 && (
-          <div className="space-y-2">
-            {pendingIn.map((h) => (
-              <RequestCard key={h.id} h={h} onOpen={() => setOpenId(h.id)} />
-            ))}
-          </div>
-        )}
-
-        <section aria-label={t('page.title')}>
-          {limits.isLoading ? (
-            <div className="flex justify-center p-6">
-              <Spinner />
+          {pendingIn.length > 0 && (
+            <div className="space-y-2">
+              {pendingIn.map((h) => (
+                <RequestCard key={h.id} h={h} onOpen={() => setOpenId(h.id)} />
+              ))}
             </div>
-          ) : (
-            <>
-              {members.length > 0 && <MemberTable members={members} suggestedUserId={limits.data?.suggestedUserId ?? null} onAsk={setAskingFor} />}
-              {members.length <= 1 && (
-                <ListEmpty icon={<Users />} className="mt-3">
-                  {t('page.noneSharingHint')}
-                </ListEmpty>
-              )}
-            </>
           )}
-        </section>
 
-        <div className="grid gap-7 lg:grid-cols-2 lg:gap-6">
-          <Section title={t('page.mine')} description={t('page.mineDescription')}>
-            {mine.length === 0 ? (
-              <ListEmpty>{t('page.mineEmpty')}</ListEmpty>
+          <section aria-label={t('page.title')}>
+            {limits.isLoading ? (
+              <div className="flex justify-center p-6">
+                <Spinner />
+              </div>
             ) : (
-              <ListGroup>
-                {mine.map((h) => (
-                  <HandoffRow key={h.id} h={h} onOpen={() => setOpenId(h.id)} />
-                ))}
-              </ListGroup>
+              <>
+                {members.length > 0 && <MemberTable members={members} suggestedUserId={limits.data?.suggestedUserId ?? null} onAsk={setAskingFor} />}
+                {members.length <= 1 && (
+                  <ListEmpty icon={<Users />} className="mt-3">
+                    {t('page.noneSharingHint')}
+                  </ListEmpty>
+                )}
+              </>
             )}
-          </Section>
-          {doneForOthers.length > 0 && (
-            <Section title={t('page.doneForOthers')} description={t('page.doneForOthersDescription')}>
-              <ListGroup>
-                {doneForOthers.map((h) => (
-                  <HandoffRow key={h.id} h={h} incoming onOpen={() => setOpenId(h.id)} />
-                ))}
-              </ListGroup>
+          </section>
+
+          <div className="grid gap-7 lg:grid-cols-2 lg:gap-6">
+            <Section title={t('page.mine')} description={t('page.mineDescription')}>
+              {mine.length === 0 ? (
+                <ListEmpty>{t('page.mineEmpty')}</ListEmpty>
+              ) : (
+                <ListGroup>
+                  {mine.map((h) => (
+                    <HandoffRow key={h.id} h={h} onOpen={() => setOpenId(h.id)} />
+                  ))}
+                </ListGroup>
+              )}
             </Section>
-          )}
+            {doneForOthers.length > 0 && (
+              <Section title={t('page.doneForOthers')} description={t('page.doneForOthersDescription')}>
+                <ListGroup>
+                  {doneForOthers.map((h) => (
+                    <HandoffRow key={h.id} h={h} incoming onOpen={() => setOpenId(h.id)} />
+                  ))}
+                </ListGroup>
+              </Section>
+            )}
+          </div>
         </div>
       </div>
       {askingFor && <HandoffDialog target={{ kind: 'manual', title: t('page.handoffFor', { name: askingFor.name }) }} needsPrompt executorId={askingFor.userId} onClose={() => setAskingFor(null)} />}

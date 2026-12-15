@@ -63,6 +63,11 @@ describe('GateRulesCard', () => {
     expect(ci.textContent).toContain('Nie przeszedł (acme/app@abc1234)');
     expect(document.querySelector('[data-requirement="no_agent_substitute"]')!.textContent).toContain('Organizacja');
     expect(screen.getByText('Kryterium: Testy przechodzą')).toBeTruthy();
+    const pending = document.querySelector('[data-requirement="criteria:c1"]')!;
+    const stateChip = [...pending.querySelectorAll('[data-tone="neutral"]')].at(-1)!;
+    expect(stateChip.textContent).toContain('Oczekuje');
+    expect(stateChip.querySelector('svg')).not.toBeNull();
+    expect(pending.querySelector('[data-tone="warning"]')).toBeNull();
   });
 
   it('lets deciders tick criteria and refresh CI', () => {
