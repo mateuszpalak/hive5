@@ -61,7 +61,6 @@ export interface DashboardActivityItem {
   projectId?: Id | null;
   recapSeenAt?: Record<Id, IsoDate>;
   askAgentId?: Record<Id, Id>;
-  askStay?: boolean;
 }
 
 export interface DashboardQuery {
@@ -115,7 +114,6 @@ export interface DashboardSettings {
   widgets?: { id: DashboardWidgetId; visible: boolean }[];
   recapSeenAt?: Record<Id, IsoDate>;
   askAgentId?: Record<Id, Id>;
-  askStay?: boolean;
 }
 
 export interface ConversationMessage {

@@ -74,8 +74,8 @@ Both are widgets of the dashboard grid (hide / move like the rest) and need no s
 - **Ask an agent** opens the agent's DM (`POST /api/chat/dms`), a new conversation tab
   (`POST /api/chat/channels/:id/conversations`, titled from the request's first line) and posts the
   request there as the person, so the run goes on their Claude limit. The picker remembers the last
-  agent per org in `UserSettings.dashboard.askAgentId`; "Stay on the Dashboard" (`askStay`) follows the
-  run from chat WS events instead of navigating. Shortcut: `/` on the dashboard.
+  agent per org in `UserSettings.dashboard.askAgentId`. Sending always stays on Home and follows the
+  run from chat WS events (D115). Shortcut: `/` on the dashboard.
 - **Since your last visit** is assembled in the browser from `GET /api/dashboard` (decisions + activity),
   grouped, collapsed and deduplicated, with no model call. "Mark as reviewed" stores the feed's
   `generatedAt` per org in `UserSettings.dashboard.recapSeenAt`; without it the recap covers 24 h.
