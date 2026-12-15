@@ -35,6 +35,16 @@ function openMenu() {
   fireEvent.click(screen.getByRole('button', { name: /Ala Smoke/ }));
 }
 
+describe('account menu (PLQ-725)', () => {
+  it('shows sign out as an ordinary ink row with an icon: signing out is not destructive', () => {
+    openMenu();
+    const signOut = screen.getByRole('menuitem', { name: 'Wyloguj' });
+    expect(signOut.className).toContain('text-ink');
+    expect(signOut.className).not.toContain('text-danger');
+    expect(signOut.querySelector('svg')).not.toBeNull();
+  });
+});
+
 describe('account menu theme (PLQ-598)', () => {
   it('saves the theme in the user settings, like Settings → Appearance, so a reload keeps it', () => {
     openMenu();

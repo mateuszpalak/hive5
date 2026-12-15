@@ -238,7 +238,7 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
             <Spinner className="size-4" /> {state.mode === 'control' ? tr('takingControl') : (texts?.connecting ?? tr('connectingHerdr'))}
           </span>
         )}
-        {attached && (control ? <Badge tone="accent">{tr('inControl')}</Badge> : <Badge tone="idle">{tr('viewOnly')}</Badge>)}
+        {attached && (control ? <Badge tone="working">{tr('inControl')}</Badge> : <Badge tone="idle">{tr('viewOnly')}</Badge>)}
         {state.kind === 'ended' && <span className="text-muted">{state.text}</span>}
         {state.kind === 'error' && (
           <Badge tone="warning" className="max-w-full whitespace-normal">

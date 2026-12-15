@@ -139,7 +139,15 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
           ) : (
             <>
               {showGoogle && (
-                <Button variant="secondary" size="lg" className="mt-2 w-full text-sm" onClick={google} loading={busy === 'google'} disabled={!config.data?.google} icon={<GoogleIcon />}>
+                <Button
+                  variant="secondary"
+                  size="xl"
+                  className="mt-2 h-control-field w-full rounded-lg"
+                  onClick={google}
+                  loading={busy === 'google'}
+                  disabled={!config.data?.google}
+                  icon={<GoogleIcon />}
+                >
                   {t('login.google')}
                 </Button>
               )}
@@ -160,10 +168,10 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
                     <FlaskConical className="size-3.5" /> {t('login.dev')}
                   </p>
                   <Field label={t('login.email')}>
-                    {(p) => <Input {...p} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('login.emailPlaceholder')} />}
+                    {(p) => <Input {...p} controlSize="xl" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('login.emailPlaceholder')} />}
                   </Field>
-                  <Field label={t('login.name')}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-                  <Button type="submit" variant="secondary" className="w-full" loading={busy === 'dev'}>
+                  <Field label={t('login.name')}>{(p) => <Input {...p} controlSize="xl" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+                  <Button type="submit" variant="secondary" size="xl" className="w-full" loading={busy === 'dev'}>
                     {t('login.enter')}
                   </Button>
                 </form>

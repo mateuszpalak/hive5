@@ -29,15 +29,12 @@ export function PasswordLoginForm({ onDone }: { onDone: () => Promise<void> | vo
   return (
     <form onSubmit={submit} className="space-y-3" aria-label={t('password.title')}>
       <Field label={t('password.email')}>
-        {(p) => <Input {...p} type="email" required autoComplete="username" inputMode="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} />}
+        {(p) => <Input {...p} controlSize="xl" type="email" required autoComplete="username" inputMode="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} />}
       </Field>
-      <Field label={t('password.password')}>{(p) => <SecretInput {...p} required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <Button type="submit" variant="neutral" size="lg" className="w-full" loading={busy}>
+      <Field label={t('password.password')} error={error && <span role="alert">{error}</span>}>
+        {(p) => <SecretInput {...p} required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+      </Field>
+      <Button type="submit" variant="neutral" size="xl" className="w-full" loading={busy}>
         {t('password.submit')}
       </Button>
     </form>

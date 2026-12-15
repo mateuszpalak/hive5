@@ -4,14 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, RefreshCw, SquareTerminal } from 'lucide-react';
 import { localSessionScreenResponseSchema, type DeviceLocalSessions, type LocalSession } from '@hive/contracts';
 import { api, isFeatureOn, useBreadcrumbTail, useFeatures } from '@/shell';
-import { Badge, Button, EmptyState, FullPageSpinner, PageHeader, Spinner } from '@/ui';
+import { Badge, Button, buttonClass, EmptyState, FullPageSpinner, PageHeader, Spinner } from '@/ui';
 import { findLocalSession, STATUS_WORD, statusTone } from './herdr-live';
 import type { LiveTexts } from './HerdrLiveView';
 import { ExperimentOff } from './ExperimentOff';
 
 const LazyLiveView = lazy(() => import('./HerdrLiveView').then((m) => ({ default: m.HerdrLiveView })));
-
-const backLink = 'inline-flex h-control-md items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium text-muted hover:bg-selected hover:text-ink focus-visible:outline-2 focus-visible:outline-honey';
 
 function safeDecode(s: string): string {
   try {
@@ -111,13 +109,13 @@ export function ToolSessionPage({ featureId, tool, devices, serverLive, texts, t
         title={session ? title(session) : texts.session}
         description={session || device ? <SessionMeta agent={session?.agent} cwd={session?.cwd} device={device?.deviceName} /> : undefined}
         actions={
-          <Link to="/agents" className={backLink}>
+          <Link to="/agents" className={buttonClass({ variant: 'ghost' })}>
             <ArrowLeft className="size-4" aria-hidden /> {texts.backToAgents}
           </Link>
         }
       />
       {!session || !device ? (
-        <EmptyState icon={<SquareTerminal />} title={texts.gone} description={device && !device.online ? texts.deviceOffline(device.deviceName) : texts.goneHint} />
+        <EmptyState className="min-h-0 flex-1" icon={<SquareTerminal />} title={texts.gone} description={device && !device.online ? texts.deviceOffline(device.deviceName) : texts.goneHint} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 sm:px-6 sm:pb-5">
           <div className="flex flex-wrap items-center gap-1.5">

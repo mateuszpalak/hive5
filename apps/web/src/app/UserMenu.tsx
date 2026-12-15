@@ -30,6 +30,7 @@ export function UserMenu() {
   const { t } = shellMessages;
   return (
     <Menu
+      align="beside"
       className="w-70 max-w-[calc(100vw-1rem)]"
       items={[
         {
@@ -60,7 +61,6 @@ export function UserMenu() {
         {
           label: t('account.logout'),
           icon: <LogOut />,
-          danger: true,
           onSelect: () =>
             void logout().then(() => {
               ws.stop();
