@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Code2, ExternalLink, Search } from 'lucide-react';
-import { Dialog, ListEmpty, SearchField, Select, Spinner } from '@/ui';
+import { ChevronRight, Code2, ExternalLink, Search } from 'lucide-react';
+import { Collapse, Dialog, ListEmpty, SearchField, Select, Spinner, cn } from '@/ui';
 import { useCodeFile, useCodeIndex, useCodeSearch } from './api';
 import { CodeLines, CoverageList } from './code';
 import { CodeHitCard } from './CodeHitCard';
@@ -133,16 +133,30 @@ function NothingIndexed({ overview }: { overview: CodeIndexOverview }) {
 }
 
 function Limits({ overview }: { overview: CodeIndexOverview }) {
+  const [open, setOpen] = useState(false);
   if (!overview.available) return null;
   const { limits } = overview;
   return (
-    <section className="space-y-1.5 text-small text-muted">
-      <p>{t('theServerFetchesOnlyThe', { maxFileKb: limits.maxFileKb, maxFiles: limits.maxFiles, maxTotalMb: limits.maxTotalMb })}</p>
-      <p>
-        {overview.intervalMinutes > 0 ? t('commitsEvery', { minutes: overview.intervalMinutes }) : t('commitsOnDemand')}{' '}
-        {overview.semantic ? t('semanticVectorsAreComputedBy') : t('semanticSearchIsOffThe')}
-      </p>
-      <p>{t('everyMemberAndEveryAgent')}</p>
+    <section>
+      <button
+        type="button"
+        className="flex items-center gap-1.5 rounded-sm text-sm text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+      >
+        <ChevronRight className={cn('size-3.5 transition-transform duration-(--motion-layout) motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />
+        {t('howIndexingWorks')}
+      </button>
+      <Collapse open={open}>
+        <div className="mt-2 space-y-1.5 text-small text-muted">
+          <p>{t('theServerFetchesOnlyThe', { maxFileKb: limits.maxFileKb, maxFiles: limits.maxFiles, maxTotalMb: limits.maxTotalMb })}</p>
+          <p>
+            {overview.intervalMinutes > 0 ? t('commitsEvery', { minutes: overview.intervalMinutes }) : t('commitsOnDemand')}{' '}
+            {overview.semantic ? t('semanticVectorsAreComputedBy') : t('semanticSearchIsOffThe')}
+          </p>
+          <p>{t('everyMemberAndEveryAgent')}</p>
+        </div>
+      </Collapse>
     </section>
   );
 }

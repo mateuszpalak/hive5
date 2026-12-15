@@ -26,14 +26,14 @@ export function mcpJson(url: string, token: string, orgId: string | null): strin
 function CopyBlock({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="relative">
-      <pre className="overflow-x-auto rounded-lg border border-line bg-panel py-2.5 pr-11 pl-3 font-mono pointer-coarse:pr-14 text-xs leading-relaxed text-ink scrollbar-thin" aria-label={label}>
+    <div className="flex items-start gap-1.5">
+      <pre className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-line bg-panel px-3 py-2.5 font-mono text-xs leading-relaxed text-ink scrollbar-thin" aria-label={label}>
         {text}
       </pre>
       <Button
         size="icon-sm"
         variant="ghost"
-        className="absolute top-1.5 right-1.5 bg-panel"
+        className="mt-1.5 shrink-0"
         aria-label={tr('copy', { label })}
         onClick={() =>
           void navigator.clipboard.writeText(text).then(() => {
@@ -127,23 +127,6 @@ export function McpPage() {
               </p>
             </div>
           </TabBox>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <TabBox title={tr('availableTools')}>
-            {info.isLoading ? (
-              <Spinner className="mx-auto my-6 size-5" />
-            ) : (
-              <ul role="list" aria-label={tr('availableTools')} className="divide-y divide-line">
-                {info.data?.tools.map((t) => (
-                  <li key={t.name} className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-3">
-                    <code className="shrink-0 font-mono text-xs leading-[19px] text-ink sm:w-36">{t.name}</code>
-                    <span className="min-w-0 text-small text-muted">{t.description}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </TabBox>
 
           <TabBox title={tr('yourTokens')} description={tr('revokeATokenWhenIt')}>
             {tokens.isLoading ? (
@@ -164,6 +147,25 @@ export function McpPage() {
                     <Button variant="ghost" size="icon-sm" aria-label={tr('revoke', { name: t.name })} title={tr('revoke', { name: t.name })} onClick={() => setRevoking(t)}>
                       <Trash2 className="size-4" />
                     </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </TabBox>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <TabBox title={tr('availableTools')}>
+            {info.isLoading ? (
+              <Spinner className="mx-auto my-6 size-5" />
+            ) : (
+              <ul role="list" aria-label={tr('availableTools')} className="divide-y divide-line">
+                {info.data?.tools.map((t) => (
+                  <li key={t.name} className="flex flex-col gap-0.5 px-4 py-2 sm:flex-row sm:items-baseline sm:gap-3">
+                    <code className="shrink-0 font-mono text-xs leading-[19px] text-ink sm:w-36">{t.name}</code>
+                    <span className="min-w-0 truncate text-small text-muted" title={t.description}>
+                      {t.description}
+                    </span>
                   </li>
                 ))}
               </ul>

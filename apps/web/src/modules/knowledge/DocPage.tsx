@@ -91,7 +91,7 @@ function DocArticle({ detail, onHistory }: { detail: DocDetail; onHistory: () =>
           )}
           {doc.tags.length > 0 && <TagList tags={doc.tags} onClick={(tag) => void navigate({ to: '/knowledge', search: { tag } as never })} />}
         </div>
-        <h1 className="text-2xl font-semibold break-words">{doc.title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight break-words sm:text-[28px] sm:leading-9">{doc.title}</h1>
         <p className="mt-1.5 text-sm text-muted">
           {doc.author.kind === 'agent' && <Bot className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />}
           {detail.authorName}

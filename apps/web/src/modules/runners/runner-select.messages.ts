@@ -14,7 +14,10 @@ export const runnerSelectMessages = defineMessages(
     'runWhere.notAuthors': "A device that is not the author's",
     'runWhere.online': 'online',
     'runWhere.offline': 'offline',
-    'runWhere.help':
+    'runWhere.help': 'Automatic starts run here, sandboxed. Offline: they wait up to 24 hours.',
+    'runWhere.more': 'More',
+    'runWhere.less': 'Less',
+    'runWhere.details':
       'Automatic starts (schedule, webhook, event) run on this device of the author, only with a working sandbox and the network restriction. Offline: they wait up to 24 hours, then they are blocked and the author is told. Changing the author does not move the device.',
   },
   {
@@ -29,7 +32,10 @@ export const runnerSelectMessages = defineMessages(
     'runWhere.notAuthors': 'Urządzenie, które nie należy do autora',
     'runWhere.online': 'online',
     'runWhere.offline': 'offline',
-    'runWhere.help':
+    'runWhere.help': 'Starty automatyczne działają tutaj, w sandboxie. Offline: czekają do 24 godzin.',
+    'runWhere.more': 'Więcej',
+    'runWhere.less': 'Mniej',
+    'runWhere.details':
       'Starty automatyczne (harmonogram, webhook, zdarzenie) działają na tym urządzeniu autora, tylko z działającym sandboxem i ograniczeniem sieci. Offline: czekają do 24 godzin, potem są zablokowane, a autor dostaje powiadomienie. Zmiana autora nie przenosi urządzenia.',
   },
 );

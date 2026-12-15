@@ -67,7 +67,7 @@ export function FileDetails({ item, author, onPreview }: { item: FileItem; autho
           <span className="font-mono text-xs">{a.mimeType}</span>
         </Meta>
       </dl>
-      <div className="grid gap-2">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
         <Button icon={<Download className="size-3.5" />} onClick={() => void download(a)}>
           {t('download')}
         </Button>
