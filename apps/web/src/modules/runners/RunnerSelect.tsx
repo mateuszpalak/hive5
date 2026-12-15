@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { devicesResponseSchema, type Device } from '@hive/contracts';
 import { api, RunnerSettingsLink, ServerSandboxWarning, useServerAgents, useSession, type RunnerFieldProps, type RunnerSelectProps, type RunWhereFieldProps } from '@/shell';
@@ -105,10 +106,28 @@ export function RunWhereSelect({
   );
 }
 
+function RunWhereHelp() {
+  const { t } = runnerSelectMessages;
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {open ? t('runWhere.details') : t('runWhere.help')}{' '}
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="rounded-xs font-medium text-ink underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {open ? t('runWhere.less') : t('runWhere.more')}
+      </button>
+    </>
+  );
+}
+
 export function RunWhereField(props: RunWhereFieldProps) {
   const { t } = runnerSelectMessages;
   return (
-    <Field label={t('runWhere.label')} help={t('runWhere.help')}>
+    <Field label={t('runWhere.label')} help={<RunWhereHelp />}>
       {(field) => <RunWhereSelect {...props} id={field.id} {...(field['aria-describedby'] ? { 'aria-describedby': field['aria-describedby'] } : {})} />}
     </Field>
   );
