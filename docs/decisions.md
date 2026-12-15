@@ -3650,3 +3650,22 @@ follows in code and product), **links**.
   `ui/Avatar.tsx` exports `PlushMascot` (the bare bee with wings) and uses it; `CompanionApp` uses it
   instead of `BrandBee`. The files `default-1.webp` … `default-6.webp` stay (onboarding uses one).
 - **Links:** PLQ-740, D71, D111, D120.
+- Superseded in part by D122 (agents are the plush bee at every size).
+
+## D122 (2026-12-15) Agents are plush bees at every size; the app header is the app icon and Hive5
+
+- **Context:** PLQ-741, owner request, 2026-12-15 (chat). The owner wants the plush agent avatars in
+  the whole app, not the drawn geometric bee, and the honey logo tile at the top of the rail, which
+  touched the macOS title bar, replaced by the app icon in the top bar.
+- **Decision:** supersedes D113 points 2 and 6 in part, D120 point 1 and D121 in part.
+  1. `Avatar kind="agent"` is the plush bee at every size (the catalog agent's own art, else the plain
+     bee, D121); an uploaded image is shown as is. At 20 px (`xs`, lists) the wings stay still.
+  2. The bee colour choice is gone: the avatar picker shows the plush bee and offers only an upload; a
+     stored `bee:N` hue is ignored like an emoji.
+  3. The sign-in brand panel, the What's new mark and the small Guide window header show plush bees too.
+  4. The section panel's top row shows the app icon and "Hive5" instead of the organization name; the
+     project switcher stays next to it. The organization is switched in the user menu (unchanged). The
+     honey logo tile at the top of the rail is removed.
+- **Consequences:** `ui/Avatar.tsx` loses the geometric agent face; `BeeMark` stays exported for
+  non-avatar uses; `app/brand/BrandBee.tsx` is deleted.
+- **Links:** PLQ-741, D113, D120, D121.

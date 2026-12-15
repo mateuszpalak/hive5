@@ -168,7 +168,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   something is addressed to me (@mentions, unread dot). Counts of things waiting for me use the
   waiting chip.
 - The D71 pinned-agent tile grid is superseded by D113: pinned (or recent) agents are rows with the
-  20 px geometric avatar, the name and the state word ("waiting" in `on-waiting`, "working").
+  20 px agent avatar, the name and the state word ("waiting" in `on-waiting`, "working").
 
 ## Page header
 
@@ -206,28 +206,24 @@ agent page with its live avatar) follow the same rules:
 
 ## Agents and people (AgentAvatar)
 
-- **Agents are geometric bees on a rounded tile** (`<Avatar kind="agent">`): a honey-family circle
-  with two dark stripes and two translucent wings (`BeeMark`) on a `honey-tint` tile. Each agent keeps
-  its own body hue from `BEE_HUES` (#f5a524, #e8862a, #f0c94a, #d9a23a, #c97a1e), picked from its
-  slug, so a row of agents reads apart without new colours.
+- **Agents are plush felt bees on a rounded tile** (`<Avatar kind="agent">`, D122): the catalog agent's
+  own art (`public/mascots/<slug>.webp`), else the plain bee without props (`default.webp`, D121), at
+  every size, with two felt wings drawn behind the art.
 - **People are round initials** on `raised` (or their photo, round). Shape tells them apart at a
   glance: square tile = agent, circle = person.
 - Sizes: `xs` 20 (radius 6), `sm` 26 (7), `lg` 40 (10), `xl` 64 (16) are the design sizes; `md` 32
   (8) is the dense-row size between them, `tile` is 64. A status dot sits on the lower-right corner
   with a 2 px ring in the ground colour.
 - **An agent's own avatar keeps working:** an uploaded image is drawn on the same tile instead of the
-  bee; an agent with a chosen hue (`bee:<n>`) gets that hue instead of the one from its slug.
-- **No emoji in the UI** (D113): an agent's avatar is the bee with a chosen hue or an uploaded image,
-  a Marketplace item's icon comes from a stroke-icon picker, a person's status is text only. Stored
-  emoji values are ignored by the UI (no data migration): `Avatar` draws the bee for them. The
-  chosen hue is stored as `bee:<n>` (an index into `BEE_HUES`, `beeAvatar(n)`); an uploaded image is
+  bee.
+- **No emoji in the UI** (D113): an agent's avatar is the plush bee or an uploaded image, a
+  Marketplace item's icon comes from a stroke-icon picker, a person's status is text only. Stored
+  emoji and `bee:<n>` hue values are ignored by the UI (no data migration, D122). An uploaded image is
   a 96 px PNG, JPEG or WebP data URL (the agent form's `AvatarPicker`, at most 16 000 characters,
   checked by the server).
-- **Plush bees only on sign-in, first run, onboarding, the desktop pet and the splash** (D114,
-  refining D113): `<Avatar plush>`, `PlushArt`, `HiveScene`. Ordinary empty states use the icon tile.
-  Exception (D120): an agent avatar at 40 / 64 px (`lg`, `tile`, `xl`) is always the plush bee with
-  felt wings; at 20 / 26 / 32 px it is the geometric bee. Marketplace kind tabs show a felt banner
-  (`public/marketplace/kind-*.webp`).
+- **Plush scenes** (`PlushArt`, `HiveScene`) stay for sign-in, first run, onboarding, the desktop pet
+  and the splash (D114); ordinary empty states use the icon tile. Marketplace kind tabs show a felt
+  banner (`public/marketplace/kind-*.webp`).
 - Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.
 
 ## State lives in a chip, never in the card
@@ -525,7 +521,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 The two screens before a session (`app/LoginPage.tsx`, `app/FirstRunPage.tsx`, `app/first-run`) are
 brand moments. The logo is the honey hexagon tile (`app/brand/LogoTile`).
 
-- **Sign-in** is two planes on wide screens: a brand panel on `panel` (logo, three geometric bees on
+- **Sign-in** is two planes on wide screens: a brand panel on `panel` (logo, three plush agent bees on
   `bg` tiles, "People decide. Agents do the work.") and the form column (360 px) on `bg`. On phones
   and narrow windows only the form column shows, with the logo above the title. The title is
   `text-2xl`. In the desktop app a line under the title names the server in mono with a status dot
@@ -654,8 +650,7 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
 - Only the avatar **in focus** moves (agent page header, run page, profile card: `AgentAvatar live`
   or `Avatar mood`; in chat, the agent of a reply that is still being written). Lists show a still bee
   and, at most, a status dot.
-- The geometric bee animates its body (`.mascot-pose`) and its wings (`.bee-wing`). The plush bee
-  (40 px and up, D120) animates its body and two felt wings drawn behind the wingless art
+- The plush bee (D120, D122) animates its body and two felt wings drawn behind the wingless art
   (`.mascot-wing`): a slow sway at rest, a buzz while thinking out loud, working, typing or done, a
   slow sway while waiting, and a buzz on hover inside a `group` card. Under `prefers-reduced-motion`
   nothing moves; the waiting cue stays as a still badge.

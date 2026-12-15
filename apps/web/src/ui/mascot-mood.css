@@ -182,6 +182,10 @@
   animation: bee-flap 0.18s ease-in-out infinite alternate;
 }
 
+.mascot-still .mascot-wing {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-mood] .bee-wing,
   [data-mood] .mascot-pose,
