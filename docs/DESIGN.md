@@ -168,7 +168,8 @@ pages that use it). Screens with a header of their own (the Tasks board with its
 agent page with its live avatar) follow the same rules:
 
 - **A title and one short line**: the title is 17 px on phones, 20 px from `sm` (`text-lg sm:text-xl`),
-  semibold Inter; the description is one muted 13 px line that truncates. No icon tile next
+  semibold Inter (`size="lg"`: 20 / 24 px, the Marketplace heading); the description is one muted
+  13 px line that truncates. No icon tile next
   to the title: the sidebar already shows the section's icon. A detail page may put a back link
   before the title (`back`), never a decorative icon. The agent page keeps its live avatar (a mascot
   moment).
@@ -246,8 +247,10 @@ agent page with its live avatar) follow the same rules:
   12 px medium label (13 at `lg`). Destructive actions live in the "…" menu with a confirmation.
 - **Input / Textarea / Select / Field** (`ui/Input.tsx`): on `panel` with a `line-strong` edge;
   focus turns the edge honey with `shadow-ring-honey`; an error is a `danger` edge and one line of
-  `danger` text saying what to do. The label sits above in 12 px `muted`. A textarea grows from 52 px.
-  Values that are code, URLs or IDs use `font-mono`.
+  `danger` text saying what to do. The label sits above in 12 px `ink` at weight 500 (the help line
+  under the control stays `muted`). A textarea grows from 52 px. A `Select` drops the browser's own
+  arrow (`appearance-none`, the `select-chevron` utility) and draws a 13 px `subtle` chevron at the
+  right, like the board's `h5-input`. Values that are code, URLs or IDs use `font-mono`.
 - **Switch** (`ui/Input.tsx`): a real `button role="switch"`, 34 × 20 (`size="sm"` 26 × 16 for a
   header or a dense list), honey when on, `raised` when off, white knob. The row carries the label
   and a one-line description; the switch has no text of its own.
@@ -261,7 +264,8 @@ agent page with its live avatar) follow the same rules:
 - **LimitMeter** (`ui/LimitMeter.tsx`): a 3 px bar on `raised`, honey for the limit, `danger` when it
   is almost used up; the percentage in mono above it and the reset time under it.
 - **Kbd** (`ui/Card.tsx`): mono 10.5 px, `line-strong` border, `rounded-xs`, `muted`. At most one per
-  row.
+  row, and **one per shortcut**: a combo is one key cap ("Ctrl+Shift+K", "⌘⇧K"), never a cap per key
+  (`ShortcutKeys` in `app/CommandPalette.tsx` formats it with `formatShortcut`).
 - **Card** (`ui/Card.tsx`): `line-strong` edge, `rounded-lg`, 12 px padding; `flush` for a card with
   a `CardHeader` strip (`panel`, `line` divider) and rows.
 - **EmptyState** (`ui/EmptyState.tsx`, PLQ-706): a 44 px icon tile (`panel` with a `line-strong`
@@ -269,7 +273,9 @@ agent page with its live avatar) follow the same rules:
   at most one secondary, and an optional `hint` line in `subtle`. No exclamation marks, no
   illustrations of people. Plush art (`illustration`) only for the D114 brand moments (sign-in, first
   run, onboarding, the desktop pet, the splash); an ordinary empty list, board, column or page uses
-  the icon. `ListEmpty` is the same pattern in a `line` box for a list that has no rows.
+  the icon. `ListEmpty` is the same pattern in a `line` box for a list that has no rows: an optional
+  `title` (15 px semibold `ink`), the sentence (`children`, 13 px `muted`), an icon and at most one
+  action.
 - **ErrorState** (`ui/ErrorState.tsx`): the empty pattern with a `danger` icon. It says what failed
   ("Couldn't load the board"), the server's message (or "Nothing was lost"), the status and code as
   one `subtle` mono line, and one way forward: "Try again" (`neutral`).
@@ -448,8 +454,25 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   section with an actions row uses `SettingsWell`**: no actions floating under the fields on the
   content plane, no hand-made footer. A setting that saves on change (a switch, a radio card, a
   select) has no actions row. Something nested in a well (a sub-list, a code box) sits on `bg-surface` with a
-  `border-border-faint` stroke. Sections are `space-y-8` apart. A create form for a list opens in a
-  dialog (D63), with the create button in the empty state or the section's heading.
+  `border-border-faint` stroke. Sections are 20 px apart (`space-y-5`); a boxed section's description
+  is 12 px (`text-small`). A create form for a list opens in a dialog (D63).
+- **List actions in Settings** (PLQ-724), one pattern for every panel:
+  - The panel's **main create action** ("Invite", "New project", "Create token", "Add stop rule",
+    "Add remote agent", "Pair with a code") is the honey primary in the **page header**, at the right
+    of the panel's title. A panel renders it with `<SettingsPageAction>` from `@/shell`, which portals
+    it there (outside Settings it renders in place). It stays there when the list is empty.
+  - A **secondary list** on the same panel (exceptions, project overrides, decision tokens, "Add a
+    VPS") gets a small `secondary` button in its section header; more ways to do the same thing go
+    into a "…" menu next to it.
+  - **At most one primary per screen** for list actions: no honey button in a section header, in an
+    empty state or in a row (a row's own action is `secondary`). A form's Save in its `SettingsWell`
+    footer stays the primary of that form.
+  - **Every empty list** is a `ListEmpty` with an icon (and a `title` when the list is the panel's
+    main one); it does not repeat the header's button.
+  - A panel's content is always in section boxes: a bare list or empty card gets a `ListSection`
+    with a title (Appearance's "Theme and language", Integrations' "Installed integrations").
+  - In a member list the role column has one width and the remove button's slot is kept on every
+    row, so the owner's row lines up with the rest.
 - **The agent page and the agent form** use the same flat sections: the profile column (About,
   Autonomy, Permission rules, Memory, Usage, Ratings, also in the chat's profile dialog) is
   `ListSection`s with grouped lists and wells, "Delegate a task" is a `SettingsWell` form with "Run" in

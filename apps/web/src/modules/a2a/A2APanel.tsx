@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Copy, FileJson, Globe, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
 import type { RemoteAgent, RemoteAgentTask } from '@hive/contracts';
-import { formatDateParts, useSession } from '@/shell';
+import { SettingsPageAction, formatDateParts, useSession } from '@/shell';
 import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Markdown, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import {
   useCancelRemoteTask,
@@ -48,7 +48,7 @@ function copy(text: string, what: string) {
 
 export function A2APanel() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PublishedAgents />
       <RemoteAgents />
     </div>
@@ -227,14 +227,14 @@ function RemoteAgents() {
           {t('remote.descriptionBefore')} <code className="font-mono text-xs">@slug</code> {t('remote.descriptionAfter')}
         </>
       }
-      actions={
-        isAdmin && (
+    >
+      {isAdmin && (
+        <SettingsPageAction>
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
             {t('remote.add')}
           </Button>
-        )
-      }
-    >
+        </SettingsPageAction>
+      )}
       {remote.isLoading ? (
         <div className="flex justify-center rounded-xl bg-fill p-6">
           <Spinner />

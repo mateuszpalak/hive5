@@ -52,8 +52,7 @@ export function ExperimentalPanel() {
           <Spinner />
         </div>
       ) : features.length === 0 ? (
-        <ListEmpty icon={<FlaskConical />}>
-          <span className="block font-medium text-fg">{t('exp.empty')}</span>
+        <ListEmpty title={t('exp.empty')} icon={<FlaskConical />}>
           {t('exp.emptyBody')}
         </ListEmpty>
       ) : (

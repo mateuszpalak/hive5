@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { LayoutGrid, PackageCheck, Users } from 'lucide-react';
+import { ArrowUpCircle, LayoutGrid, PackageCheck, Users } from 'lucide-react';
 import { useInstallations, useItems, useOrgItems } from './api';
 import { isCatalogKind, KIND_META, KIND_ORDER } from './lib';
 import type { CatalogKind } from './types';
@@ -9,7 +9,7 @@ import { browseMessages } from './browse.messages';
 
 const { t: tr } = marketplaceMessages;
 
-export type MarketplaceTab = 'all' | CatalogKind | 'installed' | 'mine';
+export type MarketplaceTab = 'all' | CatalogKind | 'installed' | 'updates' | 'mine';
 
 export interface MarketplaceTabDef {
   id: MarketplaceTab;
@@ -20,6 +20,7 @@ export interface MarketplaceTabDef {
 
 export function useMarketplaceTabs(): MarketplaceTabDef[] {
   const installations = useInstallations();
+  const installed = installations.data?.length ?? 0;
   const updates = installations.data?.filter((i) => i.updateAvailable).length ?? 0;
   return [
     { id: 'all', label: tr('all2'), icon: <LayoutGrid /> },
@@ -27,7 +28,8 @@ export function useMarketplaceTabs(): MarketplaceTabDef[] {
       const Icon = KIND_META[k].icon;
       return { id: k, label: KIND_META[k].plural, icon: <Icon /> };
     }),
-    { id: 'installed', label: tr('installed4'), icon: <PackageCheck />, count: updates },
+    { id: 'installed', label: tr('installed4'), icon: <PackageCheck />, count: installed },
+    { id: 'updates', label: browseMessages.t('updatesTab'), icon: <ArrowUpCircle />, count: updates },
     { id: 'mine', label: tr('mine'), icon: <Users /> },
   ];
 }
@@ -40,8 +42,8 @@ export function useMarketplaceViews(): NavView[] {
   for (const k of KIND_ORDER) counts[k] = all.filter((i) => i.kind === k).length;
   const { t } = browseMessages;
   return useMarketplaceTabs().map(({ id, label, count }) => {
-    const yours = id === 'installed' || id === 'mine';
-    const shown = id === 'installed' ? count : counts[id];
+    const yours = id === 'installed' || id === 'updates' || id === 'mine';
+    const shown = id === 'installed' || id === 'updates' ? count : counts[id];
     return {
       id,
       label,

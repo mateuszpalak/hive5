@@ -8,6 +8,7 @@ export const modulesMessages = defineMessages(
       'Turn the optional parts of Hive5 on or off for the whole organization. A module that is off disappears for everyone, keeps all its data and starts working again when you turn it back on.',
     optional: 'Optional modules',
     core: 'Always on',
+    experimental: 'Experimental',
     coreDescription: 'The core of Hive5. These modules cannot be turned off.',
     needs: 'Needs: {list}',
     neededBy: 'Needed by: {list}',
@@ -65,13 +66,14 @@ export const modulesMessages = defineMessages(
     'module.workflows.name': 'Workflows',
     'module.workflows.description': 'Multi-step processes of agents and people, with approval gates.',
     'module.workspace-tools.name': 'Workspace tools',
-    'module.workspace-tools.description': 'herdr, Orca and Rex on your devices: their agent sessions in Hive5 and "Open in Orca" on a task. Each tool is still an experiment you switch on yourself.',
+    'module.workspace-tools.description': 'herdr, Orca and Rex on your devices: their agent sessions in Hive5 and "Open in Orca" on a task. You switch each tool on yourself.',
   },
   {
     title: 'Moduły',
     description: 'Włączaj i wyłączaj opcjonalne części Hive5 dla całej organizacji. Wyłączony moduł znika dla wszystkich, zachowuje wszystkie swoje dane i zaczyna znowu działać, gdy go włączysz.',
     optional: 'Moduły opcjonalne',
     core: 'Zawsze włączone',
+    experimental: 'Eksperymentalny',
     coreDescription: 'Rdzeń Hive5. Tych modułów nie da się wyłączyć.',
     needs: 'Wymaga: {list}',
     neededBy: 'Wymagany przez: {list}',
@@ -129,8 +131,7 @@ export const modulesMessages = defineMessages(
     'module.workflows.name': 'Workflow',
     'module.workflows.description': 'Wieloetapowe procesy agentów i ludzi z bramkami zatwierdzeń.',
     'module.workspace-tools.name': 'Narzędzia przestrzeni roboczej',
-    'module.workspace-tools.description':
-      'herdr, Orca i Rex na Twoich urządzeniach: ich sesje agentów w Hive5 i „Otwórz w Orca” przy zadaniu. Każde narzędzie nadal jest eksperymentem, który włączasz sam.',
+    'module.workspace-tools.description': 'herdr, Orca i Rex na Twoich urządzeniach: ich sesje agentów w Hive5 i „Otwórz w Orca” przy zadaniu. Każde narzędzie włączasz sam.',
   },
 );
 

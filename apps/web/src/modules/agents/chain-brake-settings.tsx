@@ -39,7 +39,7 @@ const fromForm = (f: LimitsForm): AgentChainLimits | null => {
 
 export function AgentAutonomyPanel() {
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <OrgAutonomyCard />
       <ChainBrakePanel />
     </div>
@@ -52,7 +52,7 @@ export function ChainBrakePanel() {
     <ChainBrakeForm />
   ) : (
     <ListSection title={t('settings.brake')}>
-      <ListEmpty>{t('settings.unsupported')}</ListEmpty>
+      <ListEmpty icon={<Hash />}>{t('settings.unsupported')}</ListEmpty>
     </ListSection>
   );
 }
@@ -82,13 +82,13 @@ function ChainBrakeForm() {
     setNewLimits(toForm(DEFAULT_AGENT_CHAIN_LIMITS));
   };
   const addButton = (
-    <Button variant={settings.channels.length ? 'outline' : 'primary'} icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+    <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
       {t('settings.addException')}
     </Button>
   );
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <ListSection title={t('settings.brake')} description={t('settings.brakeHelp')}>
         <SettingsWell
           actionsStart={settings.orgIsDefault ? t('settings.defaults', { runs: DEFAULT_AGENT_CHAIN_LIMITS.maxRuns, percent: DEFAULT_AGENT_CHAIN_LIMITS.maxFiveHourPercent }) : t('settings.sameChain')}
@@ -107,9 +107,9 @@ function ChainBrakeForm() {
         </SettingsWell>
       </ListSection>
 
-      <ListSection title={t('settings.exceptions')} description={t('settings.exceptionsHelp')} actions={settings.channels.length > 0 && addButton}>
+      <ListSection title={t('settings.exceptions')} description={t('settings.exceptionsHelp')} actions={addButton}>
         {settings.channels.length === 0 ? (
-          <ListEmpty action={addButton}>{t('settings.noExceptions')}</ListEmpty>
+          <ListEmpty icon={<Hash />}>{t('settings.noExceptions')}</ListEmpty>
         ) : (
           <ListGroup aria-label={t('settings.exceptions')}>
             {settings.channels.map((c) => (

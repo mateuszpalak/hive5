@@ -12,6 +12,7 @@ import { useMarketplaceTabs, type MarketplaceTab } from './tabs';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
 import type { InstallationView, OrgItemSummary, CatalogKind } from './types';
 import { marketplaceMessages } from './messages';
+import { browseMessages } from './browse.messages';
 
 const { t: tr } = marketplaceMessages;
 
@@ -21,7 +22,7 @@ export interface MarketplaceSearch {
   q?: string;
 }
 
-const TABS: MarketplaceTab[] = ['all', ...KIND_ORDER, 'installed', 'mine'];
+const TABS: MarketplaceTab[] = ['all', ...KIND_ORDER, 'installed', 'updates', 'mine'];
 
 export function validateMarketplaceSearch(search: Record<string, unknown>): MarketplaceSearch {
   const tab = typeof search['tab'] === 'string' && (TABS as string[]).includes(search['tab']) ? (search['tab'] as MarketplaceTab) : undefined;
@@ -59,6 +60,7 @@ export function MarketplacePage() {
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader
+        size="lg"
         title={pageTitle(tab)}
         description={isKindTab(tab) ? KIND_META[tab].description : tr('agentsSkillsAppsWorkflowsAutomations')}
         actions={
@@ -71,8 +73,8 @@ export function MarketplacePage() {
       <NavTabs<MarketplaceTab> label={tr('categories')} value={tab} items={tabs} className="md:hidden" />
       <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchTheMarketplace2'), label: tr('searchTheMarketplace'), hint: tr('searchByNameDescriptionOr') }} />
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6">
-        {tab === 'installed' ? (
-          <InstalledTab query={debounced} installations={installations.data} loading={installations.isLoading} />
+        {tab === 'installed' || tab === 'updates' ? (
+          <InstalledTab query={debounced} installations={installations.data} loading={installations.isLoading} onlyUpdates={tab === 'updates'} />
         ) : tab === 'mine' ? (
           <MineTab query={debounced} />
         ) : (
@@ -84,12 +86,13 @@ export function MarketplacePage() {
 }
 
 function isKindTab(tab: MarketplaceTab): tab is CatalogKind {
-  return tab !== 'all' && tab !== 'installed' && tab !== 'mine';
+  return tab !== 'all' && tab !== 'installed' && tab !== 'updates' && tab !== 'mine';
 }
 
 function pageTitle(tab: MarketplaceTab): string {
   if (isKindTab(tab)) return KIND_META[tab].plural;
   if (tab === 'installed') return tr('installed4');
+  if (tab === 'updates') return browseMessages.t('updatesTab');
   if (tab === 'mine') return tr('mine');
   return 'Marketplace';
 }
@@ -174,7 +177,7 @@ function Grid({ children }: { children: React.ReactNode }) {
   return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
 
-function InstalledTab({ query, installations, loading }: { query: string; installations: InstallationView[] | undefined; loading: boolean }) {
+function InstalledTab({ query, installations, loading, onlyUpdates }: { query: string; installations: InstallationView[] | undefined; loading: boolean; onlyUpdates: boolean }) {
   const actor = useMarketplaceActor();
   const patch = usePatchInstallation();
   const [update, setUpdate] = useState<InstallationView | null>(null);
@@ -187,8 +190,13 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
       </div>
     );
   const q = query.toLowerCase();
-  const list = (installations ?? []).filter((i) => (kindFilter === 'all' || i.kind === kindFilter) && (!q || i.name.toLowerCase().includes(q) || i.slug.includes(q)));
   const updates = (installations ?? []).filter((i) => i.updateAvailable);
+  const shown = onlyUpdates ? updates : (installations ?? []);
+  const list = shown.filter((i) => (kindFilter === 'all' || i.kind === kindFilter) && (!q || i.name.toLowerCase().includes(q) || i.slug.includes(q)));
+
+  if (onlyUpdates && installations?.length && !updates.length) {
+    return <EmptyState icon={<ArrowUpCircle />} title={browseMessages.t('noUpdates')} description={browseMessages.t('noUpdatesHint')} />;
+  }
 
   if (!installations?.length) {
     return (
@@ -207,7 +215,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
 
   return (
     <div className="space-y-4">
-      {updates.length > 0 && (
+      {!onlyUpdates && updates.length > 0 && (
         <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-fill px-4 py-2.5 text-sm">
           <ArrowUpCircle className="size-4 text-muted" aria-hidden />
           {tr('updatesAvailable')} {updates.length}
@@ -219,13 +227,13 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
         value={kindFilter}
         onChange={setKindFilter}
         items={(['all', ...KIND_ORDER] as const).flatMap((k) => {
-          const count = k === 'all' ? installations.length : installations.filter((i) => i.kind === k).length;
+          const count = k === 'all' ? shown.length : shown.filter((i) => i.kind === k).length;
           if (k !== 'all' && count === 0) return [];
           return [{ id: k, label: k === 'all' ? tr('all2') : KIND_META[k].plural, badge: <span className="text-subtle tabular-nums">{count}</span> }];
         })}
       />
       {list.length === 0 ? (
-        <ListEmpty>{tr('noResults')}</ListEmpty>
+        <ListEmpty icon={<Search />}>{tr('noResults')}</ListEmpty>
       ) : (
         <ListGroup>
           {list.map((i) => (

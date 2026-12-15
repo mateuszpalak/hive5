@@ -20,7 +20,7 @@ export function AddVpsButton({ initialOpen = false }: { initialOpen?: boolean } 
   if (supported === false) return null;
   return (
     <>
-      <Button size="sm" variant="outline" icon={<Server className="size-4" />} onClick={() => setOpen(true)}>
+      <Button size="sm" variant="secondary" icon={<Server className="size-4" />} onClick={() => setOpen(true)}>
         {t('add')}
       </Button>
       {open && (admin ? <AddVpsDialog onClose={() => setOpen(false)} /> : <AskAdminDialog onClose={() => setOpen(false)} />)}
