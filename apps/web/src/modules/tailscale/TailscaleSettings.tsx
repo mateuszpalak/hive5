@@ -144,7 +144,7 @@ export function TailscalePanel() {
 
   const chip =
     supported === false || !admin || !s ? null : !s.installed ? (
-      <Badge>{t('notInstalledChip')}</Badge>
+      <Badge tone="warning">{t('notInstalledChip')}</Badge>
     ) : !s.connected ? (
       <Badge>{t('notConnected')}</Badge>
     ) : s.secretReadable ? (

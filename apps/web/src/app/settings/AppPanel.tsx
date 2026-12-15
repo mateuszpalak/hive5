@@ -17,7 +17,7 @@ export function AppPanel() {
   const { t } = settingsMessages.useT();
   if (changing) return <FirstRunPage initial={platform.serverUrl()} onCancel={() => setChanging(false)} onDone={() => window.location.reload()} />;
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <ListSection
         title={t('app.title')}
         description={platform.isNative ? t('app.descriptionNative') : t('app.descriptionWeb')}

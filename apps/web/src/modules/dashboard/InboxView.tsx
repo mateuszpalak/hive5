@@ -230,9 +230,8 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
               <Spinner />
             </div>
           ) : query.error ? (
-            <ListEmpty icon={<ShieldAlert className="text-danger" />} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>}>
-              <span className="block font-medium text-fg">{t('inbox.loadFailed')}</span>
-              <span className="block break-words">{(query.error as Error).message}</span>
+            <ListEmpty title={t('inbox.loadFailed')} icon={<ShieldAlert className="text-danger" />} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>}>
+              <span className="break-words">{(query.error as Error).message}</span>
             </ListEmpty>
           ) : (
             <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -265,9 +264,8 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
                 {selected ? (
                   <InboxDetail key={selected.id} item={selected} replyRef={replyRef} onBack={() => setDetailOpen(false)} onState={(patch) => setState.mutate({ items: [selected], patch })} />
                 ) : (
-                  <ListEmpty icon={<MailOpen />} className="w-full">
-                    <span className="block font-medium text-fg">{t('inbox.pick')}</span>
-                    <span className="block">{t('inbox.pickHint')}</span>
+                  <ListEmpty title={t('inbox.pick')} icon={<MailOpen />} className="w-full">
+                    {t('inbox.pickHint')}
                   </ListEmpty>
                 )}
               </section>

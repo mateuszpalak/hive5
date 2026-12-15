@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowUpRight, Check, Copy, Info, Plug, Store, Trash2, TriangleAlert, Wrench, X } from 'lucide-react';
 import type { Json, JsonObject } from '@hive/contracts';
-import { compareText, slotEntries, useSession } from '@/shell';
+import { SettingsPageAction, compareText, slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
-import { Badge, Button, ConfirmDialog, Field, Input, ListEmpty, Select, SettingsWell, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Field, Input, ListEmpty, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
 import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
 import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
@@ -28,15 +28,6 @@ function IntegrationMark({ integration }: { integration: IntegrationSummary }) {
   );
 }
 
-function MarketplaceAppsLink({ className }: { className?: string }) {
-  return (
-    <Link to="/marketplace" search={{ tab: 'app' } as never} className={cn('inline-flex shrink-0 items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline', className)}>
-      {tr('moreIntegrationsInTheMarketplace')}
-      <ArrowUpRight className="size-3.5" aria-hidden />
-    </Link>
-  );
-}
-
 export function IntegrationsPanel() {
   const { hasRole } = useSession();
   const isAdmin = hasRole('admin');
@@ -51,33 +42,32 @@ export function IntegrationsPanel() {
   }
   if (integrations.isError)
     return (
-      <ListEmpty icon={<Plug />}>
-        <span className="block font-medium text-fg">{tr('couldNotLoadTheIntegrations')}</span>
+      <ListEmpty title={tr('couldNotLoadTheIntegrations')} icon={<Plug />}>
         {(integrations.error as Error).message}
       </ListEmpty>
     );
   const list = [...(integrations.data ?? [])].sort((a, b) => Number(b.available) - Number(a.available) || compareText(a.name, b.name));
+  const browse = (
+    <SettingsPageAction>
+      <Button variant={list.length === 0 ? 'primary' : 'secondary'} icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace', search: { tab: 'app' } as never })}>
+        {tr('browseIntegrationsInTheMarketplace')}
+      </Button>
+    </SettingsPageAction>
+  );
   if (list.length === 0) {
     return (
-      <ListEmpty
-        icon={<Plug />}
-        action={
-          <Button variant="primary" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace', search: { tab: 'app' } as never })}>
-            {tr('browseIntegrationsInTheMarketplace')}
-          </Button>
-        }
-      >
-        <span className="block font-medium text-fg">{tr('noIntegrationsInstalled')}</span>
-        {tr('installAnAppGithubSentry')}
-      </ListEmpty>
+      <ListSection title={tr('installedTitle')} description={tr('installedIntegrationsGiveAgentsTools')}>
+        {browse}
+        <ListEmpty title={tr('noIntegrationsInstalled')} icon={<Plug />}>
+          {tr('installAnAppGithubSentry')}
+        </ListEmpty>
+      </ListSection>
     );
   }
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <p className="max-w-prose text-sm text-muted">{tr('installedIntegrationsGiveAgentsTools')}</p>
-        <MarketplaceAppsLink />
-      </div>
+      {browse}
+      <p className="max-w-prose text-sm text-muted">{tr('installedIntegrationsGiveAgentsTools')}</p>
       <div className="divide-y divide-border-faint [&>section]:py-6 [&>section:first-child]:pt-2 [&>section:last-child]:pb-0">
         {list.map((i) => (
           <IntegrationSection key={i.slug} integration={i} canEdit={isAdmin} />

@@ -22,6 +22,7 @@ import { MemberRow } from './settings/MemberRow';
 import { ProjectsPanel } from './settings/ProjectsPanel';
 import { NotificationsPanel, withSlot } from './settings/SlotCards';
 import { useSettingsTab } from './settings/use-settings-tab';
+import { SettingsHeaderSlot, SettingsPageAction } from './settings/header-actions';
 import { GROUP_LABEL, GROUP_ORDER, useSettingsPanelInfos, type CorePanelId, type SettingsPanelInfo } from './settings/panels';
 
 const OpenSection = createContext<(id: string) => void>(() => {});
@@ -38,7 +39,7 @@ function ProfilePanel() {
     projects: projects.length ? t('projectsCount', { count: projects.length }) : undefined,
   };
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <OwnProfileCard />
       {GROUP_ORDER.map((group) => {
         const list = panels.filter((p) => p.group === group);
@@ -89,7 +90,7 @@ function OrgPanel() {
   const [inviting, setInviting] = useState(false);
   const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema) });
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <ListSection
         title={
           <>
@@ -98,18 +99,24 @@ function OrgPanel() {
           </>
         }
         description={isAdmin && invitesSupported ? settingsMessages.t('org.descriptionInvite') : settingsMessages.t('org.description')}
-        actions={
-          isAdmin &&
-          invitesSupported && (
+      >
+        {isAdmin && invitesSupported && (
+          <SettingsPageAction>
             <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
               {settingsMessages.t('org.invite')}
             </Button>
-          )
-        }
-      >
+          </SettingsPageAction>
+        )}
         <ListGroup aria-label={settingsMessages.t('org.members')}>
           {members.data?.members.map((m) => (
-            <MemberRow key={m.userId} m={m} canEdit={isAdmin} isOwner={isOwner} canRemove={isAdmin && invitesSupported && m.userId !== user.id && (isOwner || m.role !== 'owner')} />
+            <MemberRow
+              key={m.userId}
+              m={m}
+              canEdit={isAdmin}
+              isOwner={isOwner}
+              canRemove={isAdmin && invitesSupported && m.userId !== user.id && (isOwner || m.role !== 'owner')}
+              removeSlot={isAdmin && invitesSupported}
+            />
           ))}
         </ListGroup>
       </ListSection>
@@ -148,16 +155,18 @@ function TokensPanel() {
     create.reset();
     setCreating(true);
   };
-  const createButton = (
-    <Button variant="primary" icon={<Plus className="size-4" />} onClick={openCreate}>
-      {t('tokens.create')}
-    </Button>
-  );
   const list = tokens.data?.tokens ?? [];
   return (
-    <ListSection title={t('tokens.title')} description={t('tokens.description')} actions={list.length > 0 && createButton}>
+    <ListSection title={t('tokens.title')} description={t('tokens.description')}>
+      <SettingsPageAction>
+        <Button variant="primary" icon={<Plus className="size-4" />} onClick={openCreate}>
+          {t('tokens.create')}
+        </Button>
+      </SettingsPageAction>
       {tokens.data?.tokens.length === 0 ? (
-        <ListEmpty action={createButton}>{t('tokens.empty')}</ListEmpty>
+        <ListEmpty icon={<KeyRound />} title={t('tokens.emptyTitle')}>
+          {t('tokens.empty')}
+        </ListEmpty>
       ) : (
         list.length > 0 && (
           <ListGroup aria-label={t('tokens.title')}>
@@ -262,18 +271,22 @@ export function SettingsPage() {
   const groups = GROUP_ORDER.map((group) => ({ group, list: panels.filter((p) => p.group === group) })).filter((g) => g.list.length > 0);
   const inGroup = groups.find((g) => g.group === current.group)?.list ?? [];
   const groupTabs: NavTabItem<SettingsGroup>[] = groups.map(({ group, list }) => ({ id: group, label: GROUP_LABEL[group], to: '/settings', search: { tab: list[0]!.id } }));
-  const panelTabs: NavTabItem[] = inGroup.map((p) => ({ id: p.id, label: p.label, icon: <p.icon />, to: '/settings', search: { tab: p.id } }));
+  const panelTabs: NavTabItem[] = inGroup.map((p) => ({ id: p.id, label: p.label, to: '/settings', search: { tab: p.id } }));
+  const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   return (
     <div className="h-full overflow-y-auto">
       <div className="w-full max-w-195 px-4 pt-4 pb-10 sm:px-6 sm:pt-6 lg:px-12 lg:pt-7">
         <div className="-mx-4 mb-4 space-y-3 sm:-mx-6 md:hidden">
           <NavTabs<SettingsGroup> width="full" label={settingsMessages.t('title')} value={current.group} items={groupTabs} />
-          {panelTabs.length > 1 && <NavTabs variant="pill" width="full" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />}
+          {panelTabs.length > 1 && <NavTabs variant="pill" width="full" className="px-4 sm:px-6" label={GROUP_LABEL[current.group]} value={current.id} items={panelTabs} />}
         </div>
-        <header className="mb-6 space-y-2">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight text-ink sm:text-[22px] sm:leading-[30px]">{current.label}</h1>
-            <p className="mt-0.5 text-sm text-pretty text-muted">{current.hint}</p>
+        <header className="mb-5 space-y-2">
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+            <div className="min-w-0 flex-1 basis-64">
+              <h1 className="text-lg font-semibold tracking-tight text-ink sm:text-[22px] sm:leading-[30px]">{current.label}</h1>
+              <p className="mt-0.5 text-sm text-pretty text-muted">{current.hint}</p>
+            </div>
+            <div ref={setActionSlot} data-settings-header-actions className="flex shrink-0 flex-wrap items-center gap-2 empty:hidden sm:pt-0.5" />
           </div>
           <div data-settings-scope={current.scope}>
             <ScopeChip scope={current.scope} />
@@ -281,7 +294,9 @@ export function SettingsPage() {
         </header>
         <BoxedListSections>
           <OpenSection.Provider value={setTab}>
-            <Panel key={current.id} />
+            <SettingsHeaderSlot value={actionSlot}>
+              <Panel key={current.id} />
+            </SettingsHeaderSlot>
           </OpenSection.Provider>
         </BoxedListSections>
       </div>

@@ -31,8 +31,7 @@ export function RunHistory({ automationId }: { automationId: string }) {
           <Spinner />
         </div>
       ) : list.length === 0 ? (
-        <ListEmpty icon={<History />} className="mt-3">
-          <span className="block font-medium text-ink">{t('noRunsYet')}</span>
+        <ListEmpty title={t('noRunsYet')} icon={<History />} className="mt-3">
           {t('runTheAutomationManuallyOr')}
         </ListEmpty>
       ) : (

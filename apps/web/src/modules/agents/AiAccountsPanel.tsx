@@ -271,8 +271,9 @@ function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: Pr
       {devices.length === 0 ? (
         <ListEmpty
           className="py-6"
+          icon={<Laptop />}
           action={
-            <Button variant="primary" icon={<Laptop className="size-4" />} onClick={() => void navigate(DEVICES_SETTINGS)}>
+            <Button variant="secondary" icon={<Laptop className="size-4" />} onClick={() => void navigate(DEVICES_SETTINGS)}>
               {tr('accounts.addDevice')}
             </Button>
           }
@@ -471,7 +472,7 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
             actions={
               hasRole('admin') ? (
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   loading={update.isPending}
                   onClick={() =>
                     update.mutate(provider.id, {
@@ -569,6 +570,7 @@ export function NoProviders() {
   const admin = hasRole('admin');
   return (
     <ListEmpty
+      title={tr('accounts.none')}
       icon={<Sparkles />}
       action={
         <Button variant="primary" icon={<Store className="size-4" />} onClick={() => void navigate(MARKETPLACE_PROVIDERS as never)}>
@@ -576,7 +578,6 @@ export function NoProviders() {
         </Button>
       }
     >
-      <span className="block font-medium text-fg">{tr('accounts.none')}</span>
       {admin ? tr('accounts.noneAdmin') : tr('accounts.noneMember')}
     </ListEmpty>
   );
@@ -607,7 +608,7 @@ export function AiAccountsPanel() {
       ) : installed.length === 0 && stillConnected.length === 0 ? (
         <NoProviders />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <div className="divide-y divide-border-faint [&>section]:py-6 [&>section:first-child]:pt-2 [&>section:last-child]:pb-0">
             {installed.map((p) => (
               <ProviderSection key={p.id} provider={p} />

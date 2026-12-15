@@ -65,18 +65,18 @@ export function DecisionTokensCard() {
     setCreating(true);
   };
   const createButton = (
-    <Button variant="primary" icon={<Plus className="size-4" />} onClick={openCreate}>
+    <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={openCreate}>
       {tr('create')}
     </Button>
   );
   const list = tokens.data ?? [];
 
   return (
-    <ListSection title={tr('title')} description={tr('description')} actions={list.length > 0 && createButton}>
+    <ListSection title={tr('title')} description={tr('description')} actions={createButton}>
       {tokens.isError ? (
-        <ListEmpty>{tr('loadFailed')}</ListEmpty>
+        <ListEmpty icon={<KeyRound />}>{tr('loadFailed')}</ListEmpty>
       ) : tokens.data?.length === 0 ? (
-        <ListEmpty action={createButton}>{tr('empty')}</ListEmpty>
+        <ListEmpty icon={<KeyRound />}>{tr('empty')}</ListEmpty>
       ) : (
         list.length > 0 && (
           <ListGroup aria-label={tr('title')}>

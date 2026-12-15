@@ -22,6 +22,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/app/settings/header-actions')),
   useSession: () => ({ hasRole: () => true, projects }),
   slotEntries: (name: string) =>
     name === 'catalog.icon'
@@ -81,10 +82,11 @@ describe('Settings → Integrations', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/marketplace', search: { tab: 'app' } });
   });
 
-  it('lists installed integrations with a link to more, unavailable ones last and explained', () => {
+  it('lists installed integrations with a secondary way to more, unavailable ones last and explained', () => {
     data = [summary({ slug: 'jira', name: 'Jira', available: false, configured: false }), summary({ slug: 'sentry', name: 'Sentry', enabled: false })];
     render(<IntegrationsPanel />);
-    expect(screen.getByRole('link', { name: /Więcej integracji w Marketplace/ }).getAttribute('href')).toBe('/marketplace?tab=app');
+    fireEvent.click(screen.getByRole('button', { name: /Przeglądaj integracje w Marketplace/ }));
+    expect(navigate).toHaveBeenCalledWith({ to: '/marketplace', search: { tab: 'app' } });
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Sentry', 'Jira']);
     screen.getByText('Wyłączona');
     screen.getByText('Niedostępna');

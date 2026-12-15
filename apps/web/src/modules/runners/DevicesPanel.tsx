@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, KeyRound, Plus } from 'lucide-react';
+import { Copy, KeyRound, Laptop, MoreHorizontal, Plus } from 'lucide-react';
 import type { Device } from '@hive/contracts';
-import { platform, useSession } from '@/shell';
-import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Select, Spinner, toast } from '@/ui';
+import { SettingsPageAction, platform, useSession } from '@/shell';
+import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Menu, Select, Spinner, toast } from '@/ui';
 import { detectOs, useDevices, useRegisterDevice, useRevokeDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
 import { ApprovePairingDialog } from './ApprovePairing';
@@ -40,7 +40,7 @@ export function DevicesPanel() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <ThisDeviceCard devices={devices.data ?? []} />
       <HostClaimCard />
       <ListSection
@@ -49,21 +49,31 @@ export function DevicesPanel() {
         actions={
           <>
             <AddVpsButton initialOpen={addVpsFromLink} />
-            <Button size="sm" variant="secondary" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
-              {t('devices.pairCode')}
-            </Button>
-            <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRegistering(true)}>
-              {t('devices.manualToken')}
-            </Button>
+            <Menu
+              align="end"
+              items={[{ label: t('devices.manualToken'), icon: <Plus className="size-4" />, onSelect: () => setRegistering(true) }]}
+              trigger={(p) => (
+                <Button {...p} size="icon-sm" variant="ghost" aria-label={t('devices.addMore')} title={t('devices.addMore')}>
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              )}
+            />
           </>
         }
       >
+        <SettingsPageAction>
+          <Button variant="primary" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
+            {t('devices.pairCode')}
+          </Button>
+        </SettingsPageAction>
         {devices.isLoading ? (
           <div className="flex justify-center p-6">
             <Spinner />
           </div>
         ) : (devices.data ?? []).length === 0 ? (
-          <ListEmpty>{rich('devices.empty', { command: <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> })}</ListEmpty>
+          <ListEmpty icon={<Laptop />} title={t('devices.emptyTitle')}>
+            {rich('devices.empty', { command: <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> })}
+          </ListEmpty>
         ) : (
           <div data-list-group>
             <DeviceColumns />

@@ -159,7 +159,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
       </aside>
 
       <div className="min-w-0 px-4 pt-4 pb-8 sm:px-10 lg:col-start-1 lg:row-start-2">
-        <Tabs items={tabs} value={tab} onChange={setTab} />
+        <Tabs variant="segmented" className="max-w-full" items={tabs} value={tab} onChange={setTab} />
         <div className="py-5">
           {tab === 'overview' && <ContentView item={item} />}
           {tab === 'deps' && <DependenciesTab item={item} />}

@@ -280,7 +280,8 @@ describe('global shortcuts', () => {
     press('/', { ctrlKey: true, code: 'Slash' });
     expect(await screen.findByText('Skróty klawiaturowe')).toBeTruthy();
     expect(screen.getByText('Poprzedni nieprzeczytany kanał')).toBeTruthy();
-    expect(screen.getAllByText('Ctrl').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^Ctrl\+/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Ctrl')).toBeNull();
     expect(screen.queryByText(/panel opcji/)).toBeNull();
   });
 });

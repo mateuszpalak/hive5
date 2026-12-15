@@ -8,6 +8,7 @@ import { formatDateTime } from './labels';
 import { PHASE_LABEL, indexProgress } from './semantic';
 import type { EmbedderPhase } from './types';
 import { knowledgeMessages } from './messages';
+import { settingsPanelMessages } from './settings-panel.messages';
 
 const { t } = knowledgeMessages;
 
@@ -31,7 +32,7 @@ export function SemanticSettingsPanel() {
   const active = s.available && s.enabled;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <ListSection
         title={
           <>
@@ -74,9 +75,9 @@ export function SemanticSettingsPanel() {
 
           <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
             <div className="flex items-center justify-between gap-2 sm:block">
-              <dt className="text-xs text-subtle">Model</dt>
+              <dt className="text-xs text-subtle">{settingsPanelMessages.t('modelLabel')}</dt>
               <dd className="font-mono text-xs break-all">
-                {s.model} <span className="text-subtle">({s.dimensions} wym.)</span>
+                {s.model} <span className="text-subtle">{settingsPanelMessages.t('modelDimensions', { dimensions: s.dimensions })}</span>
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 sm:block">
@@ -93,7 +94,7 @@ export function SemanticSettingsPanel() {
             </div>
             <div className="flex items-center justify-between gap-2 sm:block">
               <dt className="text-xs text-subtle">{t('lastUpdate')}</dt>
-              <dd>{s.updatedAt ? formatDateTime(s.updatedAt) : '–'}</dd>
+              <dd className="font-mono text-xs tabular-nums">{s.updatedAt ? formatDateTime(s.updatedAt) : '–'}</dd>
             </div>
           </dl>
 
