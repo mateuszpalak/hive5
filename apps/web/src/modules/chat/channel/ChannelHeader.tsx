@@ -1,5 +1,5 @@
 import { ChevronDown, MoreHorizontal, Search, Users } from 'lucide-react';
-import { ModuleSlot } from '@/shell';
+import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail } from '@/shell';
 import { Button, Menu, StatusText } from '@/ui';
 import { ChatProfileLink } from '../components/ProfileLink';
 import { NotificationMenu } from '../components/NotificationMenu';
@@ -52,6 +52,7 @@ export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: 
   const phone = usePhoneWidth();
   const { channel, direct, isMember, canWrite, agentPeer, peer } = vm;
   const hasMembersButton = !peer;
+  useBreadcrumbTail();
   const handoff = agentPeer && isMember ? () => dialogs.setHandoff({ prompt: '', agentId: agentPeer.id }) : null;
   const menuItems = headerMenuItems({
     phone,
@@ -61,52 +62,61 @@ export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: 
     ...(handoff ? { handoff } : {}),
     ...(channel.kind === 'group_dm' && isMember ? { leave: () => dialogs.setLeavingDm(true) } : {}),
   });
-  return (
-    <header className="flex min-h-topbar shrink-0 items-center gap-3 border-b border-line py-1.5 pr-2 pl-4 md:pr-3 md:pl-5" data-testid="chat-header">
-      <HeaderTitle vm={vm} dialogs={dialogs} />
-      <div className="flex shrink-0 items-center gap-0.5">
-        {!direct && (
-          <ModuleSlot
-            name="channel.header"
-            props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt), projectId: channel.projectId }}
-          />
-        )}
-        {handoff && (
-          <Button variant="secondary" size="md" className="mr-1.5 max-sm:hidden" onClick={handoff} data-testid="chat-handoff">
-            {t('handoff')}
-          </Button>
-        )}
-        {isMember && <NotificationMenu channel={channel} />}
-        {hasMembersButton && (
-          <Button
-            variant="ghost"
-            size="md"
-            className="gap-1 px-1.5 text-muted tabular-nums max-sm:hidden"
-            aria-label={t('membersCount', { count: channel.memberCount })}
-            title={t('members')}
-            aria-haspopup="dialog"
-            data-testid="chat-members"
-            onClick={() => dialogs.setMembersOpen(true)}
-          >
-            <Users className="size-4" aria-hidden />
-            <span className="text-xs">{channel.memberCount}</span>
-          </Button>
-        )}
-        <Button variant="ghost" size="icon" className="text-muted max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => dialogs.setSearching(true)}>
-          <Search className="size-4" />
+  const actions = (
+    <div className="flex shrink-0 items-center gap-0.5">
+      {!direct && (
+        <ModuleSlot
+          name="channel.header"
+          props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt), projectId: channel.projectId }}
+        />
+      )}
+      {handoff && (
+        <Button variant="secondary" size="md" className="mr-1.5 max-sm:hidden" onClick={handoff} data-testid="chat-handoff">
+          {t('handoff')}
         </Button>
-        {menuItems.length > 0 && (
-          <Menu
-            align="end"
-            items={menuItems}
-            trigger={(p) => (
-              <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={t('more')} title={t('more')}>
-                <MoreHorizontal className="size-4" />
-              </Button>
-            )}
-          />
-        )}
-      </div>
-    </header>
+      )}
+      {isMember && <NotificationMenu channel={channel} />}
+      {hasMembersButton && (
+        <Button
+          variant="ghost"
+          size="md"
+          className="gap-1 px-1.5 text-muted tabular-nums max-sm:hidden"
+          aria-label={t('membersCount', { count: channel.memberCount })}
+          title={t('members')}
+          aria-haspopup="dialog"
+          data-testid="chat-members"
+          onClick={() => dialogs.setMembersOpen(true)}
+        >
+          <Users className="size-4" aria-hidden />
+          <span className="text-xs">{channel.memberCount}</span>
+        </Button>
+      )}
+      <Button variant="ghost" size="icon" className="text-muted max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => dialogs.setSearching(true)}>
+        <Search className="size-4" />
+      </Button>
+      {menuItems.length > 0 && (
+        <Menu
+          align="end"
+          items={menuItems}
+          trigger={(p) => (
+            <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={t('more')} title={t('more')}>
+              <MoreHorizontal className="size-4" />
+            </Button>
+          )}
+        />
+      )}
+    </div>
+  );
+  return (
+    <>
+      <TopBarStatus>
+        <HeaderTitle vm={vm} dialogs={dialogs} />
+      </TopBarStatus>
+      <TopBarActions>{actions}</TopBarActions>
+      <header className="flex min-h-topbar shrink-0 items-center gap-3 border-b border-line py-1.5 pr-2 pl-4 md:hidden" data-testid="chat-header">
+        <HeaderTitle vm={vm} dialogs={dialogs} />
+        {actions}
+      </header>
+    </>
   );
 }

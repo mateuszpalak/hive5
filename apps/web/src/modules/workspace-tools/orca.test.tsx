@@ -15,6 +15,7 @@ vi.mock('@/shell', async () => ({
   api: { get: (...a: unknown[]) => h.get(...a), patch: (...a: unknown[]) => h.patch(...a) },
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),
   useWsEvent: vi.fn(),
+  useBreadcrumbTail: () => undefined,
   useServerCapability: (id: string) => (id === 'orca-import' ? h.state.capability : id === 'orca-live' || id === 'orca-export' ? h.state.live : true),
   useFeatures: () => ({ features: h.features(), isLoading: false }),
   useFeature: (id: string) => h.isFeatureOn(h.features(), id),

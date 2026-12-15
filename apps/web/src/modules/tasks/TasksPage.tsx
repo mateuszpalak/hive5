@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { FolderKanban } from 'lucide-react';
 import type { Id, Task, TaskSourceKind } from '@hive/contracts';
-import { ApiError, PickProjectState, useSession } from '@/shell';
+import { ApiError, PickProjectState, useBreadcrumbTail, useSession } from '@/shell';
 import { EmptyState, EmptyStateIcon, ErrorState, Spinner, celebrate, toast, usePresence } from '@/ui';
 import { useBoard, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
@@ -14,6 +14,7 @@ import { BoardHeader, FilterBar } from './TasksToolbar';
 import type { BoardView } from './types';
 import { useRememberedBoard } from './view';
 import { matchesView, type TasksSearch } from './views';
+import { SOURCE_LABEL } from './format';
 import { tasksMessages } from './messages';
 
 const { t: tr } = tasksMessages;
@@ -98,6 +99,9 @@ export function TasksPage() {
   const [drawerTaskId, setDrawerTaskId] = useState(taskId);
   if (taskId && taskId !== drawerTaskId) setDrawerTaskId(taskId);
   const drawer = usePresence(!!taskId);
+  const boardTitle = board.data ? (allBoards ? tr('allBoards') : (shownBoard?.name ?? board.data.project.name)) : null;
+  const filterLabel = search.view ? tr(`views.${search.view}`) : search.source ? SOURCE_LABEL[search.source] : null;
+  useBreadcrumbTail(boardTitle, ...(filterLabel ? [filterLabel] : []));
 
   if (projects.length === 0) {
     return <EmptyState className="h-full" icon={<FolderKanban />} title={tr('startWithAProject')} description={tr('aTaskBoardBelongsTo')} />;

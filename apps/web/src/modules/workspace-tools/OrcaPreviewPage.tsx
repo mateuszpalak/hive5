@@ -11,6 +11,7 @@ export function OrcaPreviewPage() {
   const serverLive = useServerCapability('orca-live') === true;
   return (
     <ToolSessionPage
+      tool="Orca"
       featureId={PREVIEW_FEATURE_IDS.orca}
       devices={devices}
       serverLive={serverLive}

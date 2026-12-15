@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { CircleHelp, Gift, LifeBuoy, Settings, type LucideIcon } from 'lucide-react';
-import type { NavItem, NavView, SidebarSection } from '@/module-api';
+import type { NavItem, NavView, SectionRoute, SidebarSection } from '@/module-api';
 import { enabledOnly, isModuleOn, useModulesOff } from '@/lib/org-modules';
 import { moduleOf, navItems, sectionRoutes, sidebarSections } from '../modules';
 import { GROUP_LABEL, useSettingsPanelInfos } from '../settings/panels';
@@ -68,12 +68,25 @@ export const HELP_NAV_ITEM: NavItem = {
   useViews: () => HELP_VIEWS,
 };
 
-const CORE_SECTION_ROUTES: { path: string; nav: string }[] = [{ path: '/people', nav: '/chat' }];
+const CORE_SECTION_ROUTES: SectionRoute[] = [{ path: '/people', nav: '/chat' }];
 
-export function withSectionRoutes(items: readonly NavItem[], routes: readonly { path: string; nav: string }[]): NavItem[] {
+function withRouteViews(useViews: () => readonly NavView[], routes: readonly SectionRoute[]): () => readonly NavView[] {
+  return () => {
+    const views = useViews();
+    return [...views, ...routes.flatMap((r) => (r.view ? [{ ...r.view, label: r.view.label, to: r.path }] : []))];
+  };
+}
+
+export function withSectionRoutes(items: readonly NavItem[], routes: readonly SectionRoute[]): NavItem[] {
   return items.map((item) => {
-    const extra = routes.filter((r) => r.nav === item.to).map((r) => r.path);
-    return extra.length ? { ...item, match: [...(item.match ?? []), ...extra] } : item;
+    const extra = routes.filter((r) => r.nav === item.to);
+    if (!extra.length) return item;
+    const viewRoutes = extra.filter((r) => r.view);
+    return {
+      ...item,
+      match: [...(item.match ?? []), ...extra.map((r) => r.path)],
+      ...(viewRoutes.length ? { useViews: withRouteViews(item.useViews ?? useNoViews, viewRoutes) } : {}),
+    };
   });
 }
 

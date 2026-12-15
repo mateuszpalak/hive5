@@ -13,8 +13,8 @@ import {
   type AgentInvocationPolicy,
   isGuideAgent,
 } from '@hive/contracts';
-import { api, coreKeys, lazyRecord, useLeaveGuard, useSession } from '@/shell';
-import { Avatar, Badge, cn, ConfirmDialog, EmptyState, Field, FormHeader, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
+import { api, coreKeys, FormBar, lazyRecord, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
+import { Avatar, Badge, cn, ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent, type AgentTemplateSource } from './api';
 import { ChipsInput } from './components';
 import { AvatarPicker } from './AvatarPicker';
@@ -479,6 +479,7 @@ export function AgentEditorPage() {
   const [status, setStatus] = useState<AgentFormStatus>({ dirty: false, pending: false });
   const guard = useLeaveGuard(status.dirty);
   const agent = params.agentId ? data?.agent : null;
+  useBreadcrumbTail(...(params.agentId ? [agent && { label: agent.name, to: '/agents/$agentId', params: { agentId: agent.id } }, tr('editor.crumb')] : [tr('newAgent')]));
 
   if (params.agentId && isLoading)
     return (
@@ -491,7 +492,7 @@ export function AgentEditorPage() {
   const leave = () => void (agent ? navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : navigate({ to: '/agents' }));
   return (
     <div className="flex h-full flex-col">
-      <FormHeader
+      <FormBar
         title={agent ? tr('editor.title', { name: agent.name }) : tr('newAgent')}
         onCancel={leave}
         primary={{

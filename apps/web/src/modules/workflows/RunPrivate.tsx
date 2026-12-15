@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft, Ban, Lock, XCircle } from 'lucide-react';
 import { roleAtLeast } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { useBreadcrumbTail, useSession } from '@/shell';
 import { Badge, Button, cn, ConfirmDialog, ListGroup, ListRow, PageHeader, toast } from '@/ui';
 import { useCancelRun } from './api';
 import { latestSteps } from './graph-utils';
@@ -10,6 +10,7 @@ import { formatDateTime, formatDuration, NODE_KIND_META, stepStatusMeta } from '
 import { PrivateRunChip, RunStatusBadge } from './RunsList';
 import type { RunDetail } from './types';
 import { workflowsMessages } from './messages';
+import { runMessages } from './run/run-messages';
 
 const { t } = workflowsMessages;
 
@@ -23,6 +24,7 @@ export function RestrictedRunView({ detail }: { detail: RunDetail }) {
   const active = run.status === 'running' || run.status === 'blocked' || run.status === 'pending';
   const nodes = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end');
   const task = run.context['task'] as { title?: string | null; number?: number | null } | undefined;
+  useBreadcrumbTail(run.workflowName, runMessages.t('runNumber', { id: run.id.slice(0, 8) }));
 
   return (
     <div className="flex h-full min-h-0 flex-col">

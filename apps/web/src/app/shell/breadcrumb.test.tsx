@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import { useBreadcrumbTail, useBreadcrumbTailLabel } from './breadcrumb';
+import { segmentLabel, useBreadcrumbTail, useBreadcrumbTrail, type BreadcrumbInput } from './breadcrumb';
 
 afterEach(cleanup);
 
@@ -9,8 +9,14 @@ function Page({ name }: { name: string | null }) {
   return null;
 }
 
+function Trail({ segments }: { segments: BreadcrumbInput[] }) {
+  useBreadcrumbTail(...segments);
+  return null;
+}
+
 function Crumb() {
-  return <span data-testid="tail">{useBreadcrumbTailLabel() ?? '-'}</span>;
+  const trail = useBreadcrumbTrail();
+  return <span data-testid="tail">{trail ? trail.map(segmentLabel).join(' / ') || '(section)' : '-'}</span>;
 }
 
 describe('page breadcrumb tail', () => {
@@ -38,5 +44,32 @@ describe('page breadcrumb tail', () => {
     expect(screen.getByTestId('tail').textContent).toBe('Release');
     view.rerender(<Crumb />);
     expect(screen.getByTestId('tail').textContent).toBe('-');
+  });
+
+  it('shows every segment of a longer trail and waits until all of them are known', () => {
+    const view = render(
+      <>
+        <Crumb />
+        <Trail segments={[{ label: 'Code Reviewer', to: '/agents/a1' }, undefined]} />
+      </>,
+    );
+    expect(screen.getByTestId('tail').textContent).toBe('-');
+    view.rerender(
+      <>
+        <Crumb />
+        <Trail segments={[{ label: 'Code Reviewer', to: '/agents/a1' }, 'Edit']} />
+      </>,
+    );
+    expect(screen.getByTestId('tail').textContent).toBe('Code Reviewer / Edit');
+  });
+
+  it('lets a page end the trail at the section', () => {
+    render(
+      <>
+        <Crumb />
+        <Trail segments={[]} />
+      </>,
+    );
+    expect(screen.getByTestId('tail').textContent).toBe('(section)');
   });
 });
