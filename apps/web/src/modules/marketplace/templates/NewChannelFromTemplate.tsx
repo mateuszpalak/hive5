@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Clock, FileText, FlaskConical, Hash, LayoutTemplate, Lock, Pin, Plus } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type ChannelTemplateView, type CreateChannelFromTemplateBody, type Id } from '@hive/contracts';
-import { TopBarActions, useBreadcrumbTail, useFeature, useFeatureState, useMediaQuery, useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, Field, Input, FormHeader, Markdown, Select, Spinner, cn, toast } from '@/ui';
+import { useBreadcrumbTail, useFeature, useFeatureState, useSession } from '@/shell';
+import { Badge, Button, Dialog, EmptyState, Field, Input, Markdown, PAGE_WIDTH, PageHeader, Select, Spinner, cn, toast } from '@/ui';
 import { TEMPLATE_TYPE_LABEL } from '../lib';
 import { itemIconGlyph } from '../item-icons';
 import { useChannelTemplates, useCreateFromTemplate, useTemplatePreview } from './api';
 import { marketplaceMessages } from '../messages';
+import { templatePageMessages } from './page.messages';
 
 const { t: tr } = marketplaceMessages;
 
@@ -323,7 +324,6 @@ function TemplateForm({
 }
 
 const TEMPLATE_FORM_ID = 'channel-template-form';
-const TOP_BAR_QUERY = '(min-width: 48rem)';
 
 export function NewChannelFromTemplateDialog({ open, onClose, initialSlug }: { open: boolean; onClose: () => void; initialSlug?: string }) {
   const navigate = useNavigate();
@@ -360,22 +360,24 @@ export function NewChannelFromTemplateButton({ className, label = tr('newChannel
 export function NewChannelFromTemplatePage() {
   const search = useSearch({ strict: false }) as { template?: string };
   const navigate = useNavigate();
-  const wide = useMediaQuery(TOP_BAR_QUERY);
-  const [barActions, setBarActions] = useState<HTMLElement | null>(null);
-  const [rowActions, setRowActions] = useState<HTMLElement | null>(null);
-  const actions = wide ? barActions : rowActions;
+  const [actions, setActions] = useState<HTMLElement | null>(null);
   const leave = () => void navigate({ to: '/chat' });
   useBreadcrumbTail(tr('newChannelFromATemplate'));
   return (
-    <div className="flex h-full flex-col">
-      <TopBarActions>
-        <div ref={setBarActions} className="flex items-center gap-2" />
-      </TopBarActions>
-      <FormHeader topBar title={tr('newChannelFromATemplate')} description={tr('theTemplatePreparesTheChannel')} onCancel={leave} actionsSlot={setRowActions} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
-          <NewChannelFromTemplate initialSlug={search.template} actionsTarget={actions} onCancel={leave} />
-        </div>
+    <div className="h-full overflow-y-auto">
+      <PageHeader
+        width="narrow"
+        back={
+          <Link to="/chat" aria-label={templatePageMessages.t('backToChat')} title={templatePageMessages.t('backToChat')}>
+            <ArrowLeft aria-hidden />
+          </Link>
+        }
+        title={tr('newChannelFromATemplate')}
+        description={tr('theTemplatePreparesTheChannel')}
+        actions={<div ref={setActions} className="flex items-center gap-2" />}
+      />
+      <div className={cn('mx-auto w-full px-4 pb-6 sm:px-6', PAGE_WIDTH.narrow)}>
+        <NewChannelFromTemplate initialSlug={search.template} actionsTarget={actions} onCancel={leave} />
       </div>
     </div>
   );

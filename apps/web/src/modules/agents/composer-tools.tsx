@@ -1,7 +1,7 @@
 import { cloneElement, useEffect, type ReactElement } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ListChecks } from 'lucide-react';
-import { composerOptions, useComposerOptions, type ComposerToolsSlotProps } from '@/shell';
+import { composerOptions, useComposerOptions, type ComposerToolsSlotProps, type DashboardAskToolsSlotProps } from '@/shell';
 import { Button, cn } from '@/ui';
 import { useAgent, useProviders } from './api';
 import { AutonomyButton } from './autonomy';
@@ -17,12 +17,16 @@ export function ComposerAgentTools(props: ComposerToolsSlotProps) {
   return (
     <>
       <PlanChip {...props} />
-      <span className="flex-1" aria-hidden />
+      {!archived && <AutonomyButton chip place={{ channelId }} title={direct ? t('autonomyDm') : guardMessages.t('autonomy.channel', { channel: channelName })} />}
       <ComposerWhere {...props} />
-      {!archived && <AutonomyButton place={{ channelId }} title={direct ? t('autonomyDm') : guardMessages.t('autonomy.channel', { channel: channelName })} />}
+      <span className="flex-1" aria-hidden />
       {agentId && <ModelLabel agentId={agentId} />}
     </>
   );
+}
+
+export function AskAutonomyTool({ agentId, projectId }: DashboardAskToolsSlotProps) {
+  return <AutonomyButton chip place={{ agentId, ...(projectId ? { projectId } : {}) }} title={t('autonomyAsk')} />;
 }
 
 export function PlanChip({ channelId, composerKey, direct, agentId, canWrite, archived }: ComposerToolsSlotProps) {

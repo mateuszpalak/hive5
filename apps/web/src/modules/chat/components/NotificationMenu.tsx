@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AtSign, Bell, BellOff, BellRing, Check } from 'lucide-react';
 import { CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
 import { lazyRecord, useSession } from '@/shell';
-import { Button, Menu, toast, type MenuItem } from '@/ui';
+import { toast, type MenuItem } from '@/ui';
 import { chatApi } from '../api';
 import { patchChannel } from '../cache';
 import { isDirect } from '../format';
@@ -45,11 +45,11 @@ export function useSetNotificationLevel(channel: ChannelSummary) {
   };
 }
 
-export function NotificationMenu({ channel }: { channel: ChannelSummary }) {
+export function useNotificationMenuItems(channel: ChannelSummary): MenuItem[] {
   const set = useSetNotificationLevel(channel);
   const current = effectiveLevel(channel);
   const def = defaultNotificationLevel(channel.kind);
-  const items: MenuItem[] = [
+  return [
     { type: 'label', label: isDirect(channel) ? tr('notify.dm') : tr('notify.channel') },
     ...CHANNEL_NOTIFICATION_LEVELS.map((level): MenuItem => ({
       label: (
@@ -65,22 +65,4 @@ export function NotificationMenu({ channel }: { channel: ChannelSummary }) {
       onSelect: () => set(level),
     })),
   ];
-  return (
-    <Menu
-      align="end"
-      items={items}
-      trigger={(p) => (
-        <Button
-          {...p}
-          variant="ghost"
-          size="icon"
-          className="text-muted"
-          aria-label={tr('notify.current', { level: LEVEL_LABELS[current] })}
-          title={tr('notify.current', { level: LEVEL_LABELS[current] })}
-        >
-          {levelIcon(current)}
-        </Button>
-      )}
-    />
-  );
 }

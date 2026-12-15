@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Hash, Lock } from 'lucide-react';
 import type { Mention } from '@hive/contracts';
 import { moduleMenuItems, useSession } from '@/shell';
-import { Button, Choice, Dialog, Field, Input, Select, toast } from '@/ui';
+import { Button, Choice, Dialog, Field, Input, Menu, Select, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { useMentionCandidates } from '../hooks';
 import { MemberPicker } from './MemberPicker';
@@ -22,6 +22,32 @@ export function normalizeName(input: string): string {
     .replace(/[^\p{L}\p{N}_-]/gu, '')
     .replace(/-{2,}/g, '-')
     .slice(0, 80);
+}
+
+const START_LINK =
+  'mr-auto min-w-0 truncate rounded-xs text-small text-muted underline-offset-2 hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+
+function StartFrom({ onPick }: { onPick: (to: string) => void }) {
+  const items = moduleMenuItems('channel.create');
+  const [only] = items;
+  if (!only) return <span className="mr-auto" />;
+  if (items.length === 1)
+    return (
+      <button type="button" className={START_LINK} onClick={() => onPick(only.to)}>
+        {only.label}
+      </button>
+    );
+  return (
+    <Menu
+      align="start"
+      items={items.map((it) => ({ label: it.label, ...(it.icon ? { icon: <it.icon /> } : {}), onSelect: () => onPick(it.to) }))}
+      trigger={(p) => (
+        <button type="button" {...p} className={START_LINK}>
+          {tr('create.startFrom')}
+        </button>
+      )}
+    />
+  );
 }
 
 export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -64,31 +90,21 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
       onClose={onClose}
       title={tr('create.title')}
       description={tr('create.description')}
+      size="form"
       footer={
         <>
-          <span className="mr-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            {moduleMenuItems('channel.create').map((it) => (
-              <button
-                key={it.id}
-                type="button"
-                className="rounded-xs text-small text-muted underline-offset-2 hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                onClick={() => {
-                  onClose();
-                  void navigate({ to: it.to });
-                }}
-              >
-                {it.label}
-              </button>
-            ))}
-          </span>
-          <span className="ml-auto flex shrink-0 gap-2">
-            <Button variant="secondary" size="lg" onClick={onClose}>
-              {tr('cancel')}
-            </Button>
-            <Button variant="primary" size="lg" loading={create.isPending} disabled={!clean} onClick={() => create.mutate()}>
-              {tr('create.submit')}
-            </Button>
-          </span>
+          <StartFrom
+            onPick={(to) => {
+              onClose();
+              void navigate({ to });
+            }}
+          />
+          <Button variant="secondary" onClick={onClose}>
+            {tr('cancel')}
+          </Button>
+          <Button variant="primary" loading={create.isPending} disabled={!clean} onClick={() => create.mutate()}>
+            {tr('create.submit')}
+          </Button>
         </>
       }
     >
@@ -147,7 +163,7 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
         <div className="space-y-1.5">
           <div className="text-small font-medium text-muted">{tr('create.invite')}</div>
           <InvitedChips candidates={candidates} value={members} onChange={setMembers} />
-          <MemberPicker candidates={candidates} value={members} onChange={setMembers} />
+          <MemberPicker candidates={candidates} value={members} onChange={setMembers} resultsOnSearch />
         </div>
       </form>
     </Dialog>

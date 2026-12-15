@@ -17,6 +17,7 @@ import { useSession } from './session';
 import { shellMessages } from './messages';
 import { activeNavItem, HOME_PATH, useNavItems } from './shell/nav';
 import { usePanelCollapsed } from './shell/layout';
+import { usePhoneChromeHidden } from './shell/phone-chrome';
 import { Rail } from './shell/Rail';
 import { SectionPanel } from './shell/SectionPanel';
 import { PhoneTopBar, TopBar } from './shell/TopBar';
@@ -126,6 +127,7 @@ function FullShell() {
   const drawerItem = active ?? navItems.find((i) => i.to === HOME_PATH) ?? null;
   const [collapsed, toggleCollapsed] = usePanelCollapsed();
   const panelHidden = collapsed || !active;
+  const ownPhoneHeader = usePhoneChromeHidden();
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg text-ink">
@@ -161,7 +163,7 @@ function FullShell() {
         )}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
           <TopBar item={active} collapsed={panelHidden} onTogglePanel={toggleCollapsed} />
-          <PhoneTopBar item={active} onOpenPanel={() => setDrawer(true)} />
+          {!ownPhoneHeader && <PhoneTopBar item={active} onOpenPanel={() => setDrawer(true)} />}
           <ServerContractBanner />
           <ConnectionBanner />
           <ModuleSlot name="shell.banner" props={{}} />
@@ -172,7 +174,7 @@ function FullShell() {
               </ModuleRouteGate>
             </main>
           </div>
-          <BottomNav />
+          {!ownPhoneHeader && <BottomNav />}
         </div>
       </div>
       <StatusBar />

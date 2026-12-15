@@ -12,6 +12,8 @@ vi.mock('@/shell', async () => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
   useSession: () => session(),
   useWsEvent: vi.fn(),
+  useMediaQuery: () => false,
+  ModuleSlot: () => null,
 }));
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push } }), Link: () => null }));
 

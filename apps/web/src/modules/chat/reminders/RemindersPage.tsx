@@ -38,8 +38,9 @@ export function RemindersPage() {
         }
       />
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
-        <div className="border-b border-line pb-2">
+        <div className="pb-3">
           <Tabs<Tab>
+            variant="pill"
             value={current}
             onChange={setTab}
             items={[

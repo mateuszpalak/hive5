@@ -1,5 +1,5 @@
 import type { ChatConversationSummary, Id } from '@hive/contracts';
-import { EmptyState } from '@/ui';
+import { Button, EmptyState } from '@/ui';
 import { conversationLabel } from '../conversations';
 import { chatViewMessages } from '../view.messages';
 import { ChannelIcon } from './ChannelIcon';
@@ -9,9 +9,10 @@ const { t } = chatViewMessages;
 
 const sentence = (text: string | null | undefined, before: string, after: string) => (text ? `${before}${text.replace(/[.!?]?$/, '.')}${after}` : '');
 
-export function ChannelWelcome({ vm, conversationId }: { vm: ChannelViewModel; conversationId: Id | null }) {
-  const { agentPeer, direct, title, channel, me, peer, grouped } = vm;
+export function ChannelWelcome({ vm, conversationId, onInvite }: { vm: ChannelViewModel; conversationId: Id | null; onInvite?: () => void }) {
+  const { agentPeer, direct, title, channel, me, peer, grouped, canManage, isMember } = vm;
   const pictured = Boolean(peer || grouped);
+  const canInvite = Boolean(onInvite) && !direct && !conversationId && !channel.archivedAt && (isMember || canManage);
   return (
     <EmptyState
       className="flex-1"
@@ -36,6 +37,18 @@ export function ChannelWelcome({ vm, conversationId }: { vm: ChannelViewModel; c
             : direct
               ? t('welcome.dmHint')
               : t('welcome.channelHint', { topic: sentence(channel.topic, '', ' ') })
+      }
+      action={
+        canInvite ? (
+          <>
+            <Button variant="neutral" onClick={onInvite}>
+              {t('welcome.invite')}
+            </Button>
+            <Button variant="secondary" onClick={onInvite}>
+              {t('welcome.addAgent')}
+            </Button>
+          </>
+        ) : undefined
       }
     />
   );

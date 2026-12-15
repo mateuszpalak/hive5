@@ -63,7 +63,7 @@ export function ChannelDialogs({ vm, conversationId, dialogs, chatDialogs, tabs 
           <ChannelOptions channel={channel} canManage={canManage} />
         </Dialog>
       )}
-      {!peer && <MembersDialog channel={channel} canManage={canManage} open={dialogs.membersOpen} onClose={() => dialogs.setMembersOpen(false)} />}
+      {!peer && <MembersDialog channel={channel} canManage={canManage} open={Boolean(dialogs.membersOpen)} adding={dialogs.membersOpen === 'add'} onClose={() => dialogs.setMembersOpen(false)} />}
       {channel.kind === 'group_dm' && <LeaveConversationDialog channel={channel} open={dialogs.leavingDm} onClose={() => dialogs.setLeavingDm(false)} />}
       <ChatProfileDialog resetKey={channel.id} />
 
