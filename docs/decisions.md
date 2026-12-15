@@ -3502,6 +3502,7 @@ follows in code and product), **links**.
   The landing page (D47, D73) is not changed.
 - **Links:** PLQ-694, PLQ-695, D15, D44, D59, D61, D68, D69, D71, D105, D111.
 - Refined by D114 (point 2: empty states use the icon pattern, not plush art).
+- Superseded in part by D120 (point 2: agents are plush bees at 40 px and up).
 
 <a id="d114"></a>
 ## D114 (2026-12-14) Empty states use the v2 icon pattern; plush bees only on sign-in, first run, onboarding, the desktop pet and the splash
@@ -3519,6 +3520,7 @@ follows in code and product), **links**.
   new empty states draw the icon. Other plush art outside that list (the What's new dialog and page
   header) moves to the v2 look in a follow-up. `docs/DESIGN.md` lists the plush moments.
 - **Links:** PLQ-706, D113, D111.
+- Superseded in part by D120 (point 2: agent avatars at 40 px and up are plush bees).
 
 <a id="d115"></a>
 ## D115 (2026-12-15) The Home composer is as wide as the page, always stays on Home and shows no payer label
@@ -3597,3 +3599,32 @@ follows in code and product), **links**.
   primary (the `Button` variant and the direct `btn-primary` users) changes together. Light theme
   uses a softer drop shadow than dark.
 - **Links:** PLQ-738.
+
+<a id="d120"></a>
+## D120 (2026-12-15) Agents are animated plush bees at 40 px and up; the Marketplace gets felt art
+
+- **Context:** PLQ-739, owner request. The owner wanted nicer agent avatars in the felt style of the
+  landing page bees, animated and moving while the agent works, and illustrations for the
+  Marketplace. Asked on 2026-12-15, the owner chose plush bees at the large sizes and the geometric
+  bee at the small ones.
+- **Decision:** supersedes D113 point 2 and D114 point 2 in part.
+  1. An agent's avatar at 40 / 64 px (`Avatar` sizes `lg`, `tile`, `xl`: agent page, profile card,
+     Marketplace cards and item pages) is the plush felt bee: the catalog agent's own art, else one
+     of six default bees picked from the slug (D71). At 20 / 26 / 32 px (lists, chat, nodes) it stays
+     the geometric bee. An uploaded image is shown as is at every size.
+  2. The new plush art has no wings: the app draws two felt wings behind the bee. They sway slowly
+     at rest, buzz while the agent thinks out loud, works or types and when it is done, and slow down
+     while it waits for a person. The body keeps the mood motion (breathe, ponder, busy, lean, hop).
+     Marketplace agent cards buzz on hover. Under `prefers-reduced-motion` nothing moves.
+  3. A stored emoji is ignored at the plush sizes too (D113 point 6): no emoji badge; the bee is the
+     default plush bee for that agent.
+  4. Each Marketplace kind tab (agents, skills, workflows, automations, apps, channel templates)
+     shows a felt banner illustration above its list; rules and providers have none.
+  5. The art is generated (Codex image generation) from the existing splash and mascot art as
+     style references: no third-party assets.
+- **Consequences:** `ui/Avatar.tsx` chooses plush by size and draws the wings; `ui/mascot-mood.css`
+  animates them and its mood selectors match the pose inside the tile (they did not before, so the
+  geometric bee now moves too); the per-image eye rigs are removed with the old art.
+  `public/mascots/*` is replaced, `hive5-guide.webp` is added; `public/marketplace/kind-*.webp` are new.
+  The landing page is not changed.
+- **Links:** PLQ-739, D71, D113, D114.

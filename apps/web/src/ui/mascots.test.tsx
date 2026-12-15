@@ -50,10 +50,10 @@ describe('resolveAgentAvatar', () => {
 });
 
 describe('Avatar (agent)', () => {
-  it('draws a catalog agent as the geometric bee on a rounded tile, without an emoji badge', () => {
-    const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" />);
+  it('draws a catalog agent as the geometric bee on a rounded tile up to 32 px, without an emoji badge', () => {
+    const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="md" />);
     expect(screen.getByRole('img', { name: 'Code Reviewer' })).toBeTruthy();
-    expect(container.querySelector('[data-agent-tile]')?.className).toContain('rounded-[10px]');
+    expect(container.querySelector('[data-agent-tile]')?.className).toContain('rounded-[8px]');
     expect(container.querySelector('[data-agent-bee]')).toBeTruthy();
     expect(container.querySelector('img')).toBeNull();
     expect(screen.queryByText('🔍')).toBeNull();
@@ -64,6 +64,20 @@ describe('Avatar (agent)', () => {
     expect(beeHue('code-reviewer')).toBe(beeHue('code-reviewer'));
     const seen = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map(beeHue));
     expect(seen.size).toBeGreaterThan(2);
+  });
+
+  it('draws the plush bee with felt wings at 40 px and up (D120), resting until it works', () => {
+    const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" />);
+    expect(container.querySelector('[data-agent-bee]')).toBeNull();
+    expect(container.querySelector('[data-plush-bee] img')?.getAttribute('src')).toBe('/mascots/code-reviewer.webp');
+    expect(container.querySelector('[data-plush-bee]')?.className).toContain('mascot-rest');
+    expect(container.querySelectorAll('.mascot-wing')).toHaveLength(2);
+    expect(screen.queryByText('🔍')).toBeNull();
+    const guide = render(<Avatar kind="agent" name="Hive5 Guide" slug="hive5-guide" size="xl" />);
+    expect(guide.container.querySelector('img')?.getAttribute('src')).toBe('/mascots/hive5-guide.webp');
+    const fox = render(<Avatar kind="agent" name="Lis" src="🦊" size="lg" />);
+    expect(fox.container.querySelector('img')?.getAttribute('src')).toBe(defaultMascotFor('Lis'));
+    expect(fox.container.textContent).not.toContain('🦊');
   });
 
   it('keeps the plush bee for brand moments', () => {

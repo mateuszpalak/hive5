@@ -5,7 +5,7 @@ import { lazyRecord } from '@/lib/i18n';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 import { StatusDot } from './Badge';
-import { isImageAvatar, mascotRig, resolveAgentAvatar, type AgentMood, type MascotRig } from './mascots';
+import { DEFAULT_MASCOT, defaultMascotFor, isImageAvatar, resolveAgentAvatar, type AgentMood } from './mascots';
 import './mascot-mood.css';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'tile' | 'xl';
@@ -28,8 +28,6 @@ export const AGENT_RADIUS: Readonly<Record<Size, string>> = {
   xl: 'rounded-[16px]',
 };
 const GLYPH: Record<Size, string> = { xs: 'size-3.5', sm: 'size-[18px]', md: 'size-[22px]', lg: 'size-7', tile: 'size-[46px]', xl: 'size-[46px]' };
-const PLUSH_EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-[15px]', md: 'text-lg', lg: 'text-2xl', tile: 'text-[1.75rem]', xl: 'text-[2rem]' };
-const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-[18px] text-[11px]', lg: 'size-6 text-[13px]', tile: 'size-6 text-sm', xl: 'size-7 text-base' };
 const DOT: Record<Size, string> = { xs: 'size-1.5', sm: 'size-2', md: 'size-2', lg: 'size-2.5', tile: 'size-3', xl: 'size-3' };
 
 export const BEE_HUES = ['#f5a524', '#e8862a', '#f0c94a', '#d9a23a', '#c97a1e'] as const;
@@ -99,21 +97,21 @@ export interface AvatarProps {
 }
 
 const LIVE_SIZES: ReadonlySet<Size> = new Set(['sm', 'md', 'lg', 'tile', 'xl']);
+const PLUSH_SIZES: ReadonlySet<Size> = new Set(['lg', 'tile', 'xl']);
 
 const MOOD_LABEL: Readonly<Record<AgentMood, string>> = lazyRecord(['idle', 'thinking', 'working', 'typing', 'waiting', 'done'], (m) => uiMessages.t(`mood.${m}`));
 
-function Wing({ rig }: { rig: MascotRig }) {
-  const [x, y] = rig.wing;
+function Wings() {
   return (
-    <svg aria-hidden viewBox="0 0 40 40" className="mascot-wing" style={{ left: `${x - 17}%`, top: `${y - 17}%` }}>
-      <path d="M34 34C22 33 6 24 5 13 4.5 7 10 4.5 16 7c9 4 16 15 18 27Z" fill="rgb(255 255 255 / 0.62)" stroke="rgb(150 170 190 / 0.55)" strokeWidth="1.2" />
-      <path d="M34 34C27 26 16 18 10 13" fill="none" stroke="rgb(150 170 190 / 0.4)" strokeWidth="0.9" strokeDasharray="2 2" />
+    <svg aria-hidden viewBox="0 0 100 100" className="mascot-wings">
+      <g className="mascot-wing mascot-wing-back">
+        <ellipse cx="22" cy="30" rx="11" ry="19" transform="rotate(-48 22 30)" />
+      </g>
+      <g className="mascot-wing">
+        <ellipse cx="32" cy="22" rx="10" ry="18" transform="rotate(-22 32 22)" />
+      </g>
     </svg>
   );
-}
-
-function Lids({ rig }: { rig: MascotRig }) {
-  return rig.eyes.map(([cx, cy, rx, ry], i) => <span key={i} aria-hidden className="mascot-lid" style={{ left: `${cx - rx}%`, top: `${cy - ry}%`, width: `${rx * 2}%`, height: `${ry * 2}%` }} />);
 }
 
 function WaitingCue() {
@@ -157,52 +155,37 @@ interface FaceProps {
   onBroken: (src: string) => void;
 }
 
+function plushImage(src: string | null | undefined, slug: string | null | undefined, name: string, broken: string | null): string {
+  const resolved = resolveAgentAvatar(src, slug, slug || name || null).image;
+  const fallback = defaultMascotFor(slug || name);
+  if (resolved && resolved !== broken) return resolved;
+  return fallback !== broken ? fallback : DEFAULT_MASCOT;
+}
+
 function PlushAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps) {
-  const r = resolveAgentAvatar(src, slug, slug || name);
-  const image = r.image && r.image !== broken ? r.image : null;
-  const emoji = r.emoji;
-  const mascot = !!image && image.startsWith('/mascots/');
-  const prop = image && emoji ? PROP[size] : null;
-  const rig = live && mascot ? mascotRig(image) : null;
-  const face = image ? (
+  const image = plushImage(src, slug, name, broken);
+  const mascot = image.startsWith('/mascots/');
+  const art = (
     <img
       src={image}
       alt=""
       draggable={false}
       referrerPolicy="no-referrer"
       onError={() => onBroken(image)}
-      className={cn('size-full', mascot ? 'translate-y-[3%] scale-[1.05] object-contain drop-shadow-[0_1px_1.5px_rgb(120_53_15/0.35)]' : 'object-cover')}
+      className={cn('relative size-full', mascot ? 'object-contain drop-shadow-[0_1px_1.5px_rgb(120_53_15/0.35)]' : 'object-cover')}
     />
-  ) : emoji ? (
-    <span className={cn('leading-none select-none', PLUSH_EMOJI[size])}>{emoji}</span>
-  ) : (
-    monogram(name, size)
   );
   return (
-    <>
-      <span className={cn(sizes[size], 'relative inline-flex items-center justify-center overflow-hidden font-semibold', PLUSH, (size === 'lg' || size === 'tile' || size === 'xl') && STITCH)}>
-        {live ? (
-          <span className="mascot-pose absolute inset-0 grid place-items-center">
-            {rig && <Wing rig={rig} />}
-            {rig ? (
-              <span className="absolute inset-0 translate-y-[3%] scale-[1.05]">
-                <img src={image!} alt="" draggable={false} onError={() => onBroken(image!)} className="size-full object-contain drop-shadow-[0_1px_1.5px_rgb(120_53_15/0.35)]" />
-                <Lids rig={rig} />
-              </span>
-            ) : (
-              face
-            )}
-          </span>
-        ) : (
-          face
-        )}
-      </span>
-      {prop && (
-        <span aria-hidden className={cn('absolute -bottom-1 -left-1 grid place-items-center rounded-full bg-surface leading-none shadow-sm ring-1 ring-amber-900/15 dark:ring-amber-200/15', prop)}>
-          {emoji}
+    <span className={cn(sizes[size], 'relative inline-flex items-center justify-center overflow-hidden', PLUSH, (size === 'lg' || size === 'tile' || size === 'xl') && STITCH)}>
+      {mascot ? (
+        <span data-plush-bee className={cn('mascot-pose absolute inset-[4%] translate-y-[3%]', !live && 'mascot-rest')}>
+          <Wings />
+          {art}
         </span>
+      ) : (
+        art
       )}
-    </>
+    </span>
   );
 }
 
@@ -233,7 +216,7 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
 
   if (kind === 'agent') {
     const live = mood && LIVE_SIZES.has(size) ? mood : null;
-    const Face = plush ? PlushAgent : BeeAgent;
+    const Face = plush || PLUSH_SIZES.has(size) ? PlushAgent : BeeAgent;
     return (
       <AgentFrame name={name} live={live} dot={dot} className={className}>
         <Face name={name} src={src} slug={slug} size={size} live={live} broken={broken} onBroken={setBroken} />
