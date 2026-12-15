@@ -939,3 +939,9 @@ a decision, add or move the path here.
 - `apps/web/src/modules/marketplace/`: `MarketplacePage.tsx` (`KindBanner`), `ItemCard.tsx` (hover)
 - `apps/web/public/mascots/`, `apps/web/public/marketplace/`
 - `docs/DESIGN.md`
+
+## D121: One plain plush bee for agents without their own art; the Guide keeps its own bee, also on the desktop
+
+- `apps/web/src/ui/`: `mascots.ts` (slug art over a catalog emoji, the plain bee), `Avatar.tsx` (`PlushMascot`), `index.ts`, `mascots.test.tsx`
+- `apps/web/src/app/companion/`: `CompanionApp.tsx`, `companion-app.test.tsx`
+- `apps/web/public/marketplace/`: `kind-automations.webp`, `kind-channel-templates.webp`

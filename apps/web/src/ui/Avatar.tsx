@@ -5,7 +5,7 @@ import { lazyRecord } from '@/lib/i18n';
 import { cn } from './cn';
 import { uiMessages } from './messages';
 import { StatusDot } from './Badge';
-import { DEFAULT_MASCOT, defaultMascotFor, isImageAvatar, resolveAgentAvatar, type AgentMood } from './mascots';
+import { DEFAULT_MASCOT, isImageAvatar, resolveAgentAvatar, type AgentMood } from './mascots';
 import './mascot-mood.css';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'tile' | 'xl';
@@ -157,33 +157,40 @@ interface FaceProps {
 
 function plushImage(src: string | null | undefined, slug: string | null | undefined, name: string, broken: string | null): string {
   const resolved = resolveAgentAvatar(src, slug, slug || name || null).image;
-  const fallback = defaultMascotFor(slug || name);
-  if (resolved && resolved !== broken) return resolved;
-  return fallback !== broken ? fallback : DEFAULT_MASCOT;
+  return resolved && resolved !== broken ? resolved : DEFAULT_MASCOT;
+}
+
+export interface PlushMascotProps {
+  image: string;
+  live: boolean;
+  onBroken?: (src: string) => void;
+  className?: string;
+}
+
+export function PlushMascot({ image, live, onBroken, className }: PlushMascotProps) {
+  return (
+    <span data-plush-bee className={cn('mascot-pose absolute', !live && 'mascot-rest', className)}>
+      <Wings />
+      <img
+        src={image}
+        alt=""
+        draggable={false}
+        referrerPolicy="no-referrer"
+        onError={() => onBroken?.(image)}
+        className="relative size-full object-contain drop-shadow-[0_1px_1.5px_rgb(120_53_15/0.35)]"
+      />
+    </span>
+  );
 }
 
 function PlushAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps) {
   const image = plushImage(src, slug, name, broken);
-  const mascot = image.startsWith('/mascots/');
-  const art = (
-    <img
-      src={image}
-      alt=""
-      draggable={false}
-      referrerPolicy="no-referrer"
-      onError={() => onBroken(image)}
-      className={cn('relative size-full', mascot ? 'object-contain drop-shadow-[0_1px_1.5px_rgb(120_53_15/0.35)]' : 'object-cover')}
-    />
-  );
   return (
     <span className={cn(sizes[size], 'relative inline-flex items-center justify-center overflow-hidden', PLUSH, (size === 'lg' || size === 'tile' || size === 'xl') && STITCH)}>
-      {mascot ? (
-        <span data-plush-bee className={cn('mascot-pose absolute inset-[4%] translate-y-[3%]', !live && 'mascot-rest')}>
-          <Wings />
-          {art}
-        </span>
+      {image.startsWith('/mascots/') ? (
+        <PlushMascot image={image} live={!!live} onBroken={onBroken} className="inset-[4%] translate-y-[3%]" />
       ) : (
-        art
+        <img src={image} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => onBroken(image)} className="relative size-full object-cover" />
       )}
     </span>
   );

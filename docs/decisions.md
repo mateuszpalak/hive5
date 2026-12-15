@@ -3628,3 +3628,25 @@ follows in code and product), **links**.
   `public/mascots/*` is replaced, `hive5-guide.webp` is added; `public/marketplace/kind-*.webp` are new.
   The landing page is not changed.
 - **Links:** PLQ-739, D71, D113, D114.
+- Superseded in part by D121 (point 1: no seeded default bees; point 3: the plain bee).
+
+## D121 (2026-12-15) One plain plush bee for agents without their own art; the Guide keeps its own bee, also on the desktop
+
+- **Context:** PLQ-740, owner request, 2026-12-15 (chat). The Guide showed the Product Discovery bee because
+  both catalog agents carry the 🧭 emoji, the desktop Guide was still the flat brand bee on a tile,
+  and the automations and channel templates Marketplace banners drew a bee with a different head.
+  The owner wants a generic agent that someone creates to be a bee without props (no magnifier,
+  compass and the like).
+- **Decision:** supersedes D120 points 1 and 3 in part.
+  1. An agent without its own art (no avatar, or an emoji that is not a catalog agent's) shows the
+     plain plush bee `default.webp`, the same one for every such agent. The six seeded default bees
+     with props are no longer picked for agents.
+  2. A catalog slug with its own art wins over another catalog agent's emoji, so the Guide always
+     shows `hive5-guide.webp`.
+  3. The desktop Guide companion (D111) is that plush bee with its felt wings, without a tile or
+     background, breathing and swaying gently (nothing moves under `prefers-reduced-motion`).
+  4. The automations and channel templates banners are redrawn with the same bee as the others.
+- **Consequences:** `ui/mascots.ts` drops `defaultMascotFor` and `DEFAULT_MASCOT_VARIANTS`;
+  `ui/Avatar.tsx` exports `PlushMascot` (the bare bee with wings) and uses it; `CompanionApp` uses it
+  instead of `BrandBee`. The files `default-1.webp` … `default-6.webp` stay (onboarding uses one).
+- **Links:** PLQ-740, D71, D111, D120.
