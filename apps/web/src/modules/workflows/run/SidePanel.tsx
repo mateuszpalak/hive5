@@ -7,6 +7,7 @@ import { Button, Dialog, Field, Input, ListGroup, ListRow, Markdown, Tabs, Texta
 import { useAddArtifact } from '../api';
 import { workflowsMessages } from '../messages';
 import type { Artifact, Catalog, RunDetail } from '../types';
+import { GateFooterContext } from './gate-actions';
 import { JsonBlock, StepDetails } from './StepDetails';
 
 const { t: tr } = workflowsMessages;
@@ -20,8 +21,9 @@ export function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; node
   }, [nodeId]);
   const run = detail.run;
   const decisions = Boolean(run.longFlow || run.revisionOf) && slotEntries('workflow.run.decisions').length > 0;
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   return (
-    <>
+    <GateFooterContext.Provider value={tab === 'step' ? footer : null}>
       <Tabs<PanelTab>
         className="shrink-0 border-b border-line px-3"
         value={tab}
@@ -39,7 +41,8 @@ export function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; node
         {tab === 'context' && <JsonBlock value={detail.run.context} />}
         {tab === 'decisions' && decisions && <ModuleSlot name="workflow.run.decisions" props={{ workflowRunId: run.id, flowId: run.flowId ?? run.id }} />}
       </div>
-    </>
+      <div ref={setFooter} className="shrink-0 border-t border-line bg-panel empty:hidden" />
+    </GateFooterContext.Provider>
   );
 }
 

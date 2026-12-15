@@ -4,7 +4,6 @@ import { defaultEdgeOptions, edgeTypes } from '../FlowEdge';
 import { nodeTypes } from '../FlowNode';
 import type { HiveFlowEdge, HiveFlowNode } from '../graph-utils';
 import { GraphControls, GRAPH_MIN_ZOOM, useFitGraph } from '../graph-view';
-import { Legend } from './run-header';
 
 export const READABLE_ZOOM = 0.9;
 
@@ -71,7 +70,6 @@ export function RunGraph({ nodes, edges, onNodesChange, selected, onSelect }: Ru
           <ReadableFit focus={selected} />
         </ReactFlow>
       </div>
-      <Legend />
     </div>
   );
 }

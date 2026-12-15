@@ -116,11 +116,15 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
           </div>
         )
       )}
-      <p className="text-small text-muted">
-        {tr('approversList', { names: approval.approverIds.map(memberName).join(', ') || '–' })}
-        {approval.mode === 'all' ? tr('approversAll') : approval.minApprovals && approval.minApprovals > 1 ? tr('approversRequired', { count: approval.minApprovals }) : ''}
-        {(approval.deciderIds ?? []).length > 0 && <> {tr('othersWhoCanDecide', { value: (approval.deciderIds ?? []).map(memberName).join(', ') })}</>}
-      </p>
+      {approval.card ? (
+        (approval.deciderIds ?? []).length > 0 && <p className="text-small text-muted">{rt('othersCanDecide', { names: (approval.deciderIds ?? []).map(memberName).join(', ') })}</p>
+      ) : (
+        <p className="text-small text-muted">
+          {tr('approversList', { names: approval.approverIds.map(memberName).join(', ') || '–' })}
+          {approval.mode === 'all' ? tr('approversAll') : approval.minApprovals && approval.minApprovals > 1 ? tr('approversRequired', { count: approval.minApprovals }) : ''}
+          {(approval.deciderIds ?? []).length > 0 && <> {tr('othersWhoCanDecide', { value: (approval.deciderIds ?? []).map(memberName).join(', ') })}</>}
+        </p>
+      )}
       <AgentOpinions opinions={approval.agentOpinions ?? []} memberName={memberName} />
       {detail.artifacts.length > 0 && (
         <div>

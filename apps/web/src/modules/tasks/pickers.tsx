@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import type { Actor, TaskPriority } from '@hive/contracts';
-import { Input, Select } from '@/ui';
+import { cn, Input, Select } from '@/ui';
 import { useAssignees } from './api';
 import { PRIORITIES, PRIORITY_LABEL } from './format';
 import { actorKey } from './logic';
@@ -83,7 +83,7 @@ export function StatusSelect({ value, onChange, columns, id, className }: { valu
   );
 }
 
-export function LabelsInput({ value, onChange, suggestions = [], id }: { value: string[]; onChange: (labels: string[]) => void; suggestions?: string[]; id?: string }) {
+export function LabelsInput({ value, onChange, suggestions = [], id, quiet = false }: { value: string[]; onChange: (labels: string[]) => void; suggestions?: string[]; id?: string; quiet?: boolean }) {
   const [draft, setDraft] = useState('');
   const listId = useId();
   const add = (raw: string) => {
@@ -102,7 +102,12 @@ export function LabelsInput({ value, onChange, suggestions = [], id }: { value: 
   };
   const available = suggestions.filter((s) => !value.some((v) => v.toLowerCase() === s.toLowerCase()));
   return (
-    <div className="flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border border-border-strong bg-surface px-2 py-0.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+    <div
+      className={cn(
+        'flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border px-2 py-0.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25',
+        quiet ? '-ml-2 w-[calc(100%+0.5rem)] border-transparent bg-transparent hover:border-line-strong' : 'border-border-strong bg-surface',
+      )}
+    >
       {value.map((l) => (
         <LabelChip key={l} label={l} onRemove={() => onChange(value.filter((x) => x !== l))} />
       ))}

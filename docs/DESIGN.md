@@ -184,7 +184,7 @@ agent page with its live avatar) follow the same rules:
   content's `mx-auto max-w-* p-4 sm:p-6`). So the title, the first tab, the search field and the list
   start at the same x.
 - **One width per section** (D69): the header and the tab row have the same width on every tab of a
-  section, the section's widest (Agents, Workflows, Automations, Tasks, Knowledge and Files `wide`, Settings and Support `narrow`; D78), so
+  section, the section's widest (Agents, Workflows, Automations, Tasks, Knowledge, Files and Team `wide`, Settings and Support `narrow`; D78), so
   the title never jumps when you switch tabs. A tab whose content is narrower (Agents → What Hive5
   decided, Knowledge → My memory) keeps the section's frame and **left-aligns** its narrower column
   in it: `<div className={cn('mx-auto w-full p-4 sm:p-6', PAGE_WIDTH[section])}><div

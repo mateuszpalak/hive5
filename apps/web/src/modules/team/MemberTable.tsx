@@ -5,7 +5,7 @@ import { when } from './HandoffDetail';
 import { memberLimitState, memberWindows } from './limits';
 import { teamMessages } from './messages';
 
-const COLUMNS = 'md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,14rem)_9rem_7rem]';
+const COLUMNS = 'md:grid-cols-[minmax(0,1fr)_200px_200px_110px_7rem]';
 
 export function MemberTable({ members, suggestedUserId, onAsk }: { members: TeamMemberLimits[]; suggestedUserId: string | null; onAsk: (m: TeamMemberLimits) => void }) {
   const { t } = teamMessages.useT();

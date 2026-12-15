@@ -9,7 +9,7 @@ export const SOURCE_LABEL: Readonly<Record<GateRequirementSource, string>> = laz
 export const STATE_LABEL: Readonly<Record<GateRequirementState, string>> = lazyRecord(['met', 'pending', 'failed'], (k) => t(`ruleState.${k}`));
 const TRIGGER_LABEL = lazyRecord(RUN_TRIGGER_KINDS, (k) => t(`trigger.${k}`));
 
-export const STATE_TONE: Record<GateRequirementState, 'success' | 'warning' | 'danger'> = { met: 'success', pending: 'warning', failed: 'danger' };
+export const STATE_TONE: Record<GateRequirementState, 'success' | 'neutral' | 'danger'> = { met: 'success', pending: 'neutral', failed: 'danger' };
 
 const ROLES = ['member', 'admin', 'owner'] as const satisfies readonly OrgRole[];
 export const ROLE_OPTIONS: readonly { readonly value: OrgRole; readonly label: string }[] = ROLES.map((value) => ({
