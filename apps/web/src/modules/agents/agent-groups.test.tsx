@@ -66,15 +66,16 @@ describe('agent groups on the overview (U8, D59)', () => {
     expect(headings()).toEqual(['Wszystkie agenty, 1 agent']);
   });
 
-  it('a collapsed group hides its cards and counts the agents waiting for you', () => {
-    groups = [{ id: 'prod', name: 'Produkt', items: ['a1', 'a2'] }];
-    collapsed = ['prod'];
-    render(<AgentGroups agents={[agent('a1', 'Pisarka', 'blocked'), agent('a2', 'Tester')]} pending={new Map([['a2', 1]])} query="" />);
-    const toggle = screen.getByRole('button', { name: 'Produkt, 2 agenty, 2 agenty czekają na Ciebie' });
+  it('agents waiting for you count as working now; collapsed, the group still counts them', () => {
+    groups = [{ id: 'prod', name: 'Produkt', items: ['a1', 'a2', 'a3'] }];
+    collapsed = [WORKING_GROUP];
+    render(<AgentGroups agents={[agent('a1', 'Pisarka', 'blocked'), agent('a2', 'Tester'), agent('a3', 'Planista')]} pending={new Map([['a2', 1]])} query="" />);
+    const toggle = screen.getByRole('button', { name: 'Pracują teraz, 2 w pracy, 2 agenty czekają na Ciebie' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('Tester')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Produkt, 1 agent' })).toBeTruthy();
     fireEvent.click(toggle);
-    expect(setCollapsed).toHaveBeenCalledWith('prod', false);
+    expect(setCollapsed).toHaveBeenCalledWith(WORKING_GROUP, false);
   });
 
   it('"Przenieś do grupy" in the card menu moves the agent', () => {

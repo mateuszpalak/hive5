@@ -4,7 +4,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { AgentRunEvent } from '@hive/contracts';
 import { ChipsInput } from './components';
 import { formatUsage, preview, relativeTime } from './format';
-import { Picker, defaultValues } from './AgentForm';
+import { defaultValues } from './AgentForm';
+import { Picker } from './form-fields';
 import { toAgentBody } from './api';
 import { buildTranscript, mergeEvents, splitToolName } from './transcript';
 
@@ -107,8 +108,10 @@ describe('components', () => {
         icon={null}
         emptyText="brak"
         kindLabel="skill"
+        addLabel="Dodaj skill"
       />,
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj skill' }));
     fireEvent.click(screen.getByText('Review'));
     expect(onChange).toHaveBeenLastCalledWith(['gone', 'review']);
     expect((screen.getByText('Deploy').closest('button') as HTMLButtonElement).disabled).toBe(true);

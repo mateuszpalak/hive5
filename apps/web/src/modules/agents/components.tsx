@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { X } from 'lucide-react';
 import type { AgentStatus, Id, RunStatus } from '@hive/contracts';
 import { useAgentMood } from '@/shell';
 import { Avatar, Badge, STATUS_LABEL, StatusDot } from '@/ui';
@@ -33,6 +35,23 @@ export function RunStatusBadge({ status, queued = false }: { status: RunStatus; 
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
+export function RemovableChip({ label, onRemove, children }: { label: string; onRemove: () => void; children: ReactNode }) {
+  return (
+    <span className="inline-flex h-5 max-w-full min-w-0 items-center gap-0.5 rounded-xs border border-line pr-px pl-1.5 text-xs font-medium text-muted pointer-coarse:h-control-sm">
+      <span className="min-w-0 truncate">{children}</span>
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        className="grid size-4 shrink-0 place-items-center rounded-[3px] text-subtle hover:bg-selected hover:text-ink pointer-coarse:size-touch"
+        onClick={onRemove}
+      >
+        <X className="size-3" aria-hidden />
+      </button>
+    </span>
+  );
+}
+
 export function ChipsInput({ value, onChange, placeholder, max = 20, id }: { value: string[]; onChange: (v: string[]) => void; placeholder?: string; max?: number; id?: string }) {
   const add = (raw: string) => {
     const items = raw
@@ -46,17 +65,9 @@ export function ChipsInput({ value, onChange, placeholder, max = 20, id }: { val
   return (
     <div className="flex min-h-control-md flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface px-2 py-1.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
       {value.map((chip) => (
-        <span key={chip} className="inline-flex items-center gap-1 rounded-md bg-surface-2 py-0.5 pr-1 pl-2 text-sm">
+        <RemovableChip key={chip} label={agentsMessages.t('removeChip', { chip })} onRemove={() => onChange(value.filter((c) => c !== chip))}>
           {chip}
-          <button
-            type="button"
-            aria-label={agentsMessages.t('removeChip', { chip })}
-            className="grid size-5 place-items-center rounded text-muted hover:bg-surface-3 hover:text-fg"
-            onClick={() => onChange(value.filter((c) => c !== chip))}
-          >
-            ×
-          </button>
-        </span>
+        </RemovableChip>
       ))}
       <input
         id={id}

@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Laptop, Server, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { payerBlockReason, type AgentRunSandbox, type Device } from '@hive/contracts';
 import { api } from '@/shell';
 import { NoSandboxBadge, SandboxBadge, useServerSandbox } from './ServerSandbox';
-import { Badge, cn, ComposerField, toast } from '@/ui';
+import { cn, ComposerField, toast } from '@/ui';
+import { FactChip } from './run/FactChip';
 import { useRunnerDevices } from './api';
 import type { AgentRunDetails } from './types';
 import { runMessages } from './run.messages';
@@ -77,24 +78,22 @@ export function RunSandboxNote({ run, notices }: { run: Pick<AgentRunDetails, 'r
   );
 }
 
-export function RunWhereBadge({ run }: { run: AgentRunDetails }) {
+export function RunWhereFact({ run }: { run: AgentRunDetails }) {
   const devices = useRunnerDevices();
   const serverSandbox = useServerSandbox();
   const where = describeRunLocation(run, devices.data ?? []);
   const noSandbox = where.kind === 'server' && serverRunSandbox(run, serverSandbox) === 'none';
   const onDevice = where.kind === 'device' ? deviceRunSandbox(run) : undefined;
-  const Icon = where.kind === 'server' ? (run.runtime === 'core' && !noSandbox ? ShieldCheck : Server) : Laptop;
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-xs text-muted" title={where.detail}>
-      <span className="inline-flex min-w-0 items-center gap-1.5">
-        <Icon className="size-3.5 shrink-0" />
-        <span className="truncate">{where.label}</span>
-      </span>
-      {where.online !== null && <Badge tone={where.online ? 'success' : 'neutral'}>{where.online ? 'online' : 'offline'}</Badge>}
+    <>
+      <FactChip label={tr('fact.runsOn')} title={where.detail}>
+        {where.label}
+        {where.online !== null && <span className="text-subtle"> · {where.online ? tr('where.online') : tr('where.offline')}</span>}
+      </FactChip>
       {noSandbox && <NoSandboxBadge />}
       {onDevice === 'none' && <NoSandboxBadge device />}
       {(onDevice === 'bwrap' || onDevice === 'seatbelt') && <SandboxBadge kind={onDevice} />}
-    </span>
+    </>
   );
 }
 

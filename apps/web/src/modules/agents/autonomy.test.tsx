@@ -81,6 +81,18 @@ describe('autonomy levels UI (PLQ-430)', () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: 'full' }, autonomyUpdateResponseSchema));
   });
 
+  it('the compact picker is a segmented control with one hint line; Full still needs the hold', async () => {
+    wrap(<AutonomyPicker place={{ agentId: 'a1' }} compact />);
+    const ask = await screen.findByRole('tab', { name: 'Ask' });
+    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.click(ask);
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: 'ask' }, autonomyUpdateResponseSchema));
+    put.mockClear();
+    fireEvent.click(screen.getByRole('tab', { name: 'Full' }));
+    expect(put).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Przytrzymaj, aby włączyć Full/ })).toBeTruthy();
+  });
+
   it('„Dziedzicz” removes my own value', async () => {
     current = view({ settings: [{ id: 's2', orgId: 'o1', scope: 'agent', scopeId: 'a1', userId: 'u1', level: 'auto', setBy: 'u1', setAt: new Date().toISOString() }] });
     wrap(<AutonomyPicker place={{ agentId: 'a1' }} />);
