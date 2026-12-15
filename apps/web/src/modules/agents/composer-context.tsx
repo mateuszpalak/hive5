@@ -61,7 +61,7 @@ function useSavedWhere(userId: Id, channelId: Id): SavedWhere {
   );
 }
 
-const TRIGGER =
+export const COMPOSER_CHIP =
   'inline-flex h-control-sm max-w-40 min-w-0 shrink-0 items-center gap-1 rounded-[5px] border border-line px-[7px] text-small text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-control-md [&_svg]:size-3.5 [&_svg]:shrink-0';
 
 export function ComposerWhere({ channelId, composerKey, projectId: channelProjectId, canWrite, archived, continuedSession }: ComposerToolsSlotProps) {
@@ -130,7 +130,7 @@ export function WhereChips({
         key="repo"
         items={items}
         trigger={(p) => (
-          <button type="button" {...p} className={TRIGGER} title={t('repoTitle')} data-testid="context-repo">
+          <button type="button" {...p} className={COMPOSER_CHIP} title={t('repoTitle')} data-testid="context-repo">
             <FolderGit2 aria-hidden />
             <span className="truncate">{repo ? repo.name : t('repoAuto')}</span>
             <ChevronDown aria-hidden />
@@ -154,7 +154,7 @@ export function WhereChips({
           <button
             type="button"
             {...p}
-            className={cn(TRIGGER, account && 'sm:max-w-72', labelled && 'max-w-56')}
+            className={cn(COMPOSER_CHIP, account && 'sm:max-w-72', labelled && 'max-w-56')}
             title={device && account ? t('deviceAccountTitle', { device: device.name, email: account }) : t('deviceTitle')}
             data-testid="context-device"
           >

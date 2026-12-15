@@ -71,6 +71,7 @@ export default defineWebModule({
       icon: Workflow,
       order: 30,
       useBadge: usePendingApprovalsBadge,
+      badgeTone: 'waiting',
       useViews: useWorkflowsViews,
       panelAction: NewWorkflowAction,
     },

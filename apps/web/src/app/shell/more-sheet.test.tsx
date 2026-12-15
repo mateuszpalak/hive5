@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const nav = vi.hoisted(() => ({ pathname: '/dashboard' }));
 
@@ -12,7 +12,16 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: nav.pathname, search: {} } }),
 }));
 vi.mock('../session', () => ({
-  useSession: () => ({ user: { id: 'me', name: 'Ala Smoke', email: 'ala@smoke.test', avatarUrl: null }, org: { id: 'o1', name: 'Acme', role: 'owner' }, hasRole: () => true }),
+  useSession: () => ({
+    user: { id: 'me', name: 'Ala Smoke', email: 'ala@smoke.test', avatarUrl: null },
+    org: { id: 'o1', name: 'Acme', role: 'owner' },
+    orgs: [{ id: 'o1', name: 'Acme', role: 'owner' }],
+    projects: [],
+    project: null,
+    setOrg: vi.fn(),
+    setProject: vi.fn(),
+    hasRole: () => true,
+  }),
 }));
 vi.mock('../status-bar/data', () => ({ useStatusDashboard: () => ({ data: undefined }) }));
 vi.mock('../modules', async () => {
@@ -44,7 +53,8 @@ describe('phone „Więcej” sheet (PLQ-467)', () => {
     const first = sheet.querySelector('a');
     expect(first?.getAttribute('aria-label')).toBe('Mój profil: Ala Smoke');
     expect(first?.getAttribute('href')).toBe('/people/me');
-    expect(first?.textContent).toContain('Właściciel · Acme');
+    expect(first?.textContent).toContain('Właściciel · Acme · Wszystkie projekty');
+    expect(within(sheet).getByRole('button', { name: 'Przełącz organizację albo projekt' })).toBeTruthy();
   });
 
   it('lists the other sections, Marketplace, Settings and Help’s pages as tiles', () => {

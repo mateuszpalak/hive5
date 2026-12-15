@@ -1,24 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from '@tanstack/react-router';
-import {
-  AlertTriangle,
-  Battery,
-  BatteryCharging,
-  BatteryLow,
-  BatteryWarning,
-  Bot,
-  Check,
-  CircleCheck,
-  CircleHelp,
-  Cpu,
-  Inbox,
-  Laptop,
-  MemoryStick,
-  OctagonAlert,
-  RefreshCw,
-  Sparkles,
-} from 'lucide-react';
+import { Check } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
 import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
@@ -50,12 +33,6 @@ import { statusBarMessages } from './messages';
 const WARN_INK = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
 
 const LIMIT_INK: Record<LimitLevel, string> = { plenty: 'text-muted', low: WARN_INK, critical: 'text-danger', unknown: 'text-subtle' };
-const LIMIT_ICON: Record<LimitLevel, ReactNode> = {
-  plenty: <CircleCheck aria-hidden />,
-  low: <AlertTriangle aria-hidden />,
-  critical: <OctagonAlert aria-hidden />,
-  unknown: <CircleHelp aria-hidden />,
-};
 const LOAD_INK: Record<LoadTone, string> = { ok: '', high: WARN_INK, critical: 'text-danger' };
 const DOT: Record<ConnectionState, string> = { online: 'bg-success', connecting: 'bg-status-blocked', offline: 'bg-danger' };
 
@@ -83,7 +60,7 @@ function BarItem({
   const router = useRouter();
   const tipId = useId();
   const cls = cn(
-    'group/item relative inline-flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-150 hover:bg-selected hover:text-ink focus-visible:bg-selected focus-visible:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none [&_svg]:size-3 [&_svg]:shrink-0',
+    'group/item relative inline-flex h-full shrink-0 items-center gap-1.5 px-1.5 whitespace-nowrap transition-colors duration-150 hover:bg-selected hover:text-ink focus-visible:bg-selected focus-visible:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none [&_svg]:size-3 [&_svg]:shrink-0',
     className,
   );
   const tipEl = (
@@ -124,24 +101,18 @@ function BarItem({
   );
 }
 
-const Divider = () => <span aria-hidden className="mx-1 h-3 w-px shrink-0 bg-line" />;
-
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
   const level = worstLevel(limits.map((l) => l.level));
   const { t } = statusBarMessages;
   const tip = limits.length ? t('limits.tip', { lines: limits.map((l) => l.description).join('\n') }) : t('limits.tipUnknown');
   const label = limits.length ? t('limits.label', { lines: limits.map((l) => l.description).join('. ') }) : t('limits.labelUnknown');
   return (
-    <BarItem item="limits" label={label} tip={tip} to="/settings?tab=ai-accounts" className={cn(level === 'critical' && 'text-danger')}>
+    <BarItem item="limits" label={label} tip={tip} to="/settings?tab=ai-accounts" className={cn('gap-4', level === 'critical' && 'text-danger')}>
       {limits.length === 0 ? (
-        <>
-          <CircleHelp aria-hidden className="text-subtle" />
-          <span>{loading ? t('limits.loading') : t('limits.unknown')}</span>
-        </>
+        <span>{loading ? t('limits.loading') : t('limits.unknown')}</span>
       ) : (
         limits.map((l) => (
           <span key={l.id} data-limit-level={l.level} className="inline-flex items-center gap-1">
-            <span className={cn('inline-flex', LIMIT_INK[l.level])}>{LIMIT_ICON[l.level]}</span>
             <span>{l.short}</span>
             <span className={cn('font-medium tabular-nums', LIMIT_INK[l.level])}>{l.left === null ? statusBarMessages.t('limits.leftUnknown') : `${l.left}%`}</span>
           </span>
@@ -155,45 +126,34 @@ function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSumm
   if (!summary) return null;
   const { working, blocked, decisions, autoDecided } = summary;
   const { t } = statusBarMessages;
+  const waiting = Math.max(blocked, decisions);
   const workingText = working ? t('agents.working', { count: working }) : t('agents.nobody');
   const agentsLabel = [working ? t('agents.agentsWorking', { count: working }) : t('agents.noAgent'), blocked ? t('agents.waitingForYou', { count: blocked }) : null].filter(Boolean).join(', ');
   return (
     <>
-      <BarItem item="agents" label={t('agents.label', { summary: agentsLabel })} tip={t('agents.tip', { summary: agentsLabel })} to="/dashboard">
-        <Bot aria-hidden className={working ? 'text-status-working' : 'text-subtle'} />
+      <BarItem item="agents" label={t('agents.label', { summary: agentsLabel })} tip={t('agents.tip', { summary: agentsLabel })} to="/dashboard" className={working ? 'text-muted' : undefined}>
         <span className="tabular-nums">{workingText}</span>
-        {blocked > 0 && <span className="text-on-waiting tabular-nums">· {t('agents.waiting', { count: blocked })}</span>}
       </BarItem>
-      {decisions > 0 && (
+      {waiting > 0 && (
         <BarItem
           item="decisions"
-          label={t('decisions.label', { count: decisions })}
+          label={decisions > 0 ? t('decisions.label', { count: decisions }) : t('agents.waitingForYou', { count: waiting })}
           tip={inbox ? t('decisions.tipInbox') : t('decisions.tipDashboard')}
           to={inbox ? '/dashboard?tab=inbox' : '/dashboard'}
           className="text-on-waiting"
         >
-          <Inbox aria-hidden />
-          <span className="font-medium tabular-nums">{decisions}</span>
-          <span className="@max-3xl:hidden">{t('decisions.word', { count: decisions })}</span>
+          <span className="tabular-nums">{t('agents.waitingForYou', { count: waiting })}</span>
         </BarItem>
       )}
       {autoDecided > 0 && (
         <BarItem item="auto-decided" label={t('auto.label', { count: autoDecided })} tip={t('auto.tip', { label: t('auto.label', { count: autoDecided }) })} to="/agents/decided">
-          <Sparkles aria-hidden />
-          <span className="font-medium tabular-nums">{autoDecided}</span>
-          <span className="@max-3xl:hidden">{t('auto.short', { count: autoDecided })}</span>
+          <span className="tabular-nums">
+            {autoDecided} <span className="@max-3xl:hidden">{t('auto.short', { count: autoDecided })}</span>
+          </span>
         </BarItem>
       )}
     </>
   );
-}
-
-function BatteryIcon({ b }: { b: NonNullable<HostMetrics['battery']> }) {
-  if (b.charging) return <BatteryCharging aria-hidden />;
-  const tone = batteryTone(b);
-  if (tone === 'critical') return <BatteryWarning aria-hidden />;
-  if (tone === 'high') return <BatteryLow aria-hidden />;
-  return <Battery aria-hidden />;
 }
 
 function HostItem({ metrics, failed }: { metrics: HostMetrics | undefined; failed: boolean }) {
@@ -201,8 +161,7 @@ function HostItem({ metrics, failed }: { metrics: HostMetrics | undefined; faile
   if (!metrics) {
     return (
       <BarItem item="host" label={t('host.noReading')} tip={failed ? t('host.failed') : t('host.reading')} to="/settings?tab=devices" align="end">
-        <Cpu aria-hidden className="text-subtle" />
-        <span>{failed ? t('host.noReadingShort') : 'CPU…'}</span>
+        <span>{failed ? t('host.noReadingShort') : 'cpu…'}</span>
       </BarItem>
     );
   }
@@ -217,18 +176,16 @@ function HostItem({ metrics, failed }: { metrics: HostMetrics | undefined; faile
   return (
     <BarItem item="host" label={t('host.label', { lines: lines.join('. ') })} tip={lines.join('\n')} to="/settings?tab=devices" align="end">
       <span className={cn('inline-flex items-center gap-1', LOAD_INK[loadTone(cpu)])}>
-        <Cpu aria-hidden />
-        <span className="@max-2xl:hidden">CPU</span>
-        <span className="min-w-[3.5ch] text-right tabular-nums">{cpu}%</span>
+        <span>cpu</span>
+        <span className="tabular-nums">{cpu}%</span>
       </span>
       <span className={cn('inline-flex items-center gap-1', LOAD_INK[loadTone(ram)])}>
-        <MemoryStick aria-hidden />
-        <span className="@max-2xl:hidden">RAM</span>
-        <span className="min-w-[3.5ch] text-right tabular-nums">{ram}%</span>
+        <span>ram</span>
+        <span className="tabular-nums">{ram}%</span>
       </span>
       {b && (
         <span className={cn('inline-flex items-center gap-1', LOAD_INK[batteryTone(b)])}>
-          <BatteryIcon b={b} />
+          <span>{t('host.batteryShort')}</span>
           <span className="tabular-nums">{b.percent}%</span>
         </span>
       )}
@@ -276,25 +233,12 @@ function ConnectionItem({
       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[state])} />
       <span>{CONNECTION_LABEL[state]}</span>
       {state === 'online' && latencyMs !== null && <span className="tabular-nums @max-3xl:hidden">{latencyMs} ms</span>}
-      {syncing.length > 0 && (
-        <span className="inline-flex items-center gap-1 text-status-working">
-          <RefreshCw aria-hidden className="motion-safe:animate-spin [animation-duration:2.4s]" />
-          <span className="@max-3xl:hidden">{t('conn.indexingShort')}</span>
-        </span>
-      )}
-      {devices && devices.total > 0 && (
-        <span className="inline-flex items-center gap-1 @max-2xl:hidden">
-          <Laptop aria-hidden />
-          <span className="tabular-nums">
-            {devices.online}/{devices.total}
-          </span>
-        </span>
-      )}
+      {syncing.length > 0 && <span className="text-status-working @max-3xl:hidden">{t('conn.indexingShort')}</span>}
+      {devices && devices.total > 0 && <span className="tabular-nums @max-2xl:hidden">{t('conn.devicesShort', { online: devices.online, total: devices.total })}</span>}
       {serverVersion && <span className="tabular-nums @max-4xl:hidden">v{serverVersion}</span>}
       {summary.short && (
-        <span data-testid="contract-mismatch" className={cn('inline-flex items-center gap-1', WARN_INK)}>
-          <AlertTriangle aria-hidden />
-          <span className="@max-3xl:hidden">{summary.short}</span>
+        <span data-testid="contract-mismatch" className={WARN_INK}>
+          {summary.short}
         </span>
       )}
     </BarItem>
@@ -482,7 +426,6 @@ export function StatusBar() {
       />
     ),
   ].filter(Boolean);
-  const withDividers = (nodes: ReactNode[]) => nodes.flatMap((n, i) => (i ? [<Divider key={`d${i}`} />, n] : [n]));
 
   return (
     <footer
@@ -491,8 +434,8 @@ export function StatusBar() {
       onContextMenu={onContextMenu}
       className="@container hidden h-statusbar shrink-0 items-stretch border-t border-line bg-bg px-1.5 font-mono text-[11px] text-subtle select-none md:flex"
     >
-      <div className="flex min-w-0 items-center">{withDividers(left)}</div>
-      <div className="ml-auto flex min-w-0 items-center">{withDividers(right)}</div>
+      <div className="flex min-w-0 items-center gap-2">{left}</div>
+      <div className="ml-auto flex min-w-0 items-center gap-2">{right}</div>
       <div role="status" aria-live="polite" className="sr-only">
         {said}
       </div>

@@ -55,6 +55,14 @@ describe('chat "…" menus list each action once', () => {
     expect(headerMenuItems({ phone: false, search: noop })).toEqual([]);
   });
 
+  it('header menu: the channel notification levels live in "…", so the top bar keeps one bell (PLQ-720)', () => {
+    const level = { label: 'Muted', onSelect: noop };
+    const items = headerMenuItems({ phone: false, search: noop, openDetails: noop, notifications: [{ type: 'label', label: 'Notifications' }, level] });
+    expect(items.at(-1)).toBe(level);
+    expect(items.some((it) => it.type === 'separator')).toBe(true);
+    expect(headerMenuItems({ phone: false, search: noop, notifications: [level] })).toEqual([level]);
+  });
+
   it('message menu and sheet: no duplicates; Reply in thread only in the sheet (the toolbar has its own button)', () => {
     for (const a of allMessageActions()) {
       const menu = labels(messageMenuItems(a, 'menu'));

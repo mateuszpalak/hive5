@@ -22,6 +22,7 @@ const empty = (): Registry => ({
   'profile.agent': [],
   'dashboard.decision': [],
   'dashboard.limits': [],
+  'dashboard.ask.tools': [],
   'workflow.run.decisions': [],
   'devices.hostRunner': [],
   'onboarding.device': [],

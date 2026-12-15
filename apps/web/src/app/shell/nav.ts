@@ -192,6 +192,7 @@ export interface MoreEntry {
   icon: LucideIcon;
   shortLabel?: string;
   useBadge?: () => number;
+  badgeTone?: NavItem['badgeTone'];
 }
 
 export function moreEntries(items: readonly NavItem[]): MoreEntry[] {

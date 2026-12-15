@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft, BookOpenCheck, FileText, History, Pencil, Save } from 'lucide-react';
 import { CANVAS_CONFLICT_CODE, CANVAS_MAX_BYTES, type CanvasConflictDetails, type CanvasDocument, type Id } from '@hive/contracts';
 import { ApiError, useWsTopic } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, Markdown, shortcutTooltip, Spinner, cn, toast } from '@/ui';
+import { Badge, Button, buttonClass, ConfirmDialog, EmptyState, Markdown, shortcutTooltip, Spinner, cn, toast } from '@/ui';
 import { canvasApi, useActorName, useCanvas, useStoreCanvas } from './api';
 import { CanvasEditor, type EditorView } from './CanvasEditor';
 import { CanvasFrame } from './CanvasFrame';
@@ -123,7 +123,9 @@ function DocumentView({ canvas, layout, canWrite, meta, onEdit }: { canvas: Canv
           </div>
         )
       )}
-      <Markdown>{canvas.body}</Markdown>
+      <div className="[&_h2]:text-[15px] [&_h2]:leading-6">
+        <Markdown>{canvas.body}</Markdown>
+      </div>
     </article>
   );
 }
@@ -155,7 +157,18 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
         {q.isLoading ? (
           <Spinner className="mx-auto my-10 size-5" />
         ) : (
-          <EmptyState icon={<FileText />} title={disabled ? t('error.disabled') : t('error.load')} description={disabled ? t('error.disabledHint') : (err as Error | null)?.message} />
+          <EmptyState
+            icon={<FileText />}
+            title={disabled ? t('error.disabled') : t('error.load')}
+            description={disabled ? t('error.disabledHint') : (err as Error | null)?.message}
+            action={
+              page ? (
+                <Link to="/chat/$channelId" params={{ channelId }} className={buttonClass({ variant: 'neutral' })}>
+                  {t('backToChannel')}
+                </Link>
+              ) : undefined
+            }
+          />
         )}
       </CanvasFrame>
     );

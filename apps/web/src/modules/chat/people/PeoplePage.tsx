@@ -184,7 +184,7 @@ function PeopleRowItem({ row }: { row: PeopleRow }) {
           <span className="block truncate text-sm font-medium text-ink">{row.name}</span>
           <span className="block truncate text-small text-muted">{secondary}</span>
         </span>
-        <span className={cn('hidden w-30 shrink-0 truncate text-small sm:inline', status === 'blocked' ? 'text-on-waiting' : 'text-muted')}>{STATUS_LABEL[status]}</span>
+        <span className={cn('shrink-0 truncate text-small sm:inline sm:w-30', status === 'blocked' ? 'text-on-waiting' : 'hidden text-muted')}>{STATUS_LABEL[status]}</span>
       </button>
       <MessageButton target={target} name={row.name} />
     </li>

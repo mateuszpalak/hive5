@@ -14,12 +14,12 @@ import { chatPanelMessages } from './messages';
 
 const { t: tr } = chatPanelMessages;
 
-export function ConversationMembers({ channel, canManage }: { channel: ChannelSummary; canManage: boolean }) {
+export function ConversationMembers({ channel, canManage, adding: startAdding = false }: { channel: ChannelSummary; canManage: boolean; adding?: boolean }) {
   const { org, user } = useSession();
   const qc = useQueryClient();
   const candidates = useMentionCandidates();
   const [adding, setAdding] = useState<Mention[]>([]);
-  const [showAdd, setShowAdd] = useState(false);
+  const [showAdd, setShowAdd] = useState(startAdding);
   const direct = isDirect(channel);
   const members = useQuery({ queryKey: chatKeys.members(channel.id), queryFn: () => chatApi.members(channel.id) });
   const invalidate = () => {
@@ -99,10 +99,10 @@ export function ConversationMembers({ channel, canManage }: { channel: ChannelSu
   );
 }
 
-export function MembersDialog({ channel, canManage, open, onClose }: { channel: ChannelSummary; canManage: boolean; open: boolean; onClose: () => void }) {
+export function MembersDialog({ channel, canManage, open, adding = false, onClose }: { channel: ChannelSummary; canManage: boolean; open: boolean; adding?: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onClose={onClose} title={tr('membersTitle', { count: channel.memberCount })} size="md">
-      <ConversationMembers channel={channel} canManage={canManage} />
+      <ConversationMembers channel={channel} canManage={canManage} adding={adding} />
     </Dialog>
   );
 }
