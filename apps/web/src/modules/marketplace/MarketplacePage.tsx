@@ -165,12 +165,30 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
   }
 
   return (
-    <Grid>
-      {shown.map((i) => (
-        <ItemCard key={`${i.kind}:${i.slug}`} item={i} showKind={!kind} />
-      ))}
-    </Grid>
+    <div className="space-y-5">
+      {kind && !query && <KindBanner kind={kind} />}
+      <Grid>
+        {shown.map((i) => (
+          <ItemCard key={`${i.kind}:${i.slug}`} item={i} showKind={!kind} />
+        ))}
+      </Grid>
+    </div>
   );
+}
+
+const KIND_ART: Partial<Record<CatalogKind, string>> = {
+  agent: '/marketplace/kind-agents.webp',
+  skill: '/marketplace/kind-skills.webp',
+  workflow: '/marketplace/kind-workflows.webp',
+  automation: '/marketplace/kind-automations.webp',
+  app: '/marketplace/kind-apps.webp',
+  'channel-template': '/marketplace/kind-channel-templates.webp',
+};
+
+function KindBanner({ kind }: { kind: CatalogKind }) {
+  const art = KIND_ART[kind];
+  if (!art) return null;
+  return <img src={art} alt="" draggable={false} data-kind-banner className="aspect-[3/1] w-full rounded-xl border border-line object-cover object-[100%_55%] select-none sm:aspect-[4/1]" />;
 }
 
 function Grid({ children }: { children: React.ReactNode }) {

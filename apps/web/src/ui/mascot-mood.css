@@ -3,24 +3,45 @@
   will-change: auto;
 }
 
-.mascot-lid {
+.mascot-wings {
   position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(120% 90% at 50% 15%, #f9cc95 0%, #efb173 70%, #e4a062 100%);
-  box-shadow: inset 0 -1.5px 0 rgb(92 50 18 / 0.78);
-  transform-origin: 50% 0;
-  transform: scaleY(0);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
 }
-
 .mascot-wing {
-  position: absolute;
-  width: 34%;
-  height: 34%;
-  transform-origin: 85% 85%;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 240ms ease-out;
+  transform-box: fill-box;
+  transform-origin: 92% 96%;
+  fill: rgb(236 248 255 / 0.82);
+  stroke: rgb(168 126 78 / 0.75);
+  stroke-width: 1;
+  stroke-dasharray: 2.4 2;
+  stroke-linecap: round;
+  animation: mascot-wing-rest 3.2s ease-in-out infinite;
+  animation-delay: var(--mascot-phase, 0s);
+}
+.mascot-wing-back {
+  fill: rgb(214 236 252 / 0.7);
+  animation-delay: calc(var(--mascot-phase, 0s) - 0.4s);
+}
+@keyframes mascot-wing-rest {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+}
+@keyframes mascot-wing-buzz {
+  from {
+    transform: rotate(8deg) scaleY(0.78);
+  }
+  to {
+    transform: rotate(-22deg) scaleY(1.04);
+  }
 }
 
 .mascot-cue {
@@ -36,23 +57,8 @@
     transform: scale(1.022) translateY(-0.6%);
   }
 }
-@keyframes mascot-blink {
-  0%,
-  93%,
-  100% {
-    transform: scaleY(0);
-  }
-  95.5%,
-  96.5% {
-    transform: scaleY(1);
-  }
-}
-[data-mood='idle'] > .mascot-pose {
+[data-mood='idle'] .mascot-pose {
   animation: mascot-breathe 4.8s ease-in-out infinite;
-}
-[data-mood] .mascot-lid {
-  animation: mascot-blink 5.6s linear infinite;
-  animation-delay: var(--mascot-phase, 0s);
 }
 
 @keyframes mascot-ponder {
@@ -70,18 +76,10 @@
     transform: rotate(4deg) translateX(1.5%);
   }
 }
-[data-mood='thinking'] > .mascot-pose {
+[data-mood='thinking'] .mascot-pose {
   animation: mascot-ponder 4.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
-@keyframes mascot-flutter {
-  from {
-    transform: rotate(-16deg) scaleY(0.92);
-  }
-  to {
-    transform: rotate(10deg) scaleY(1);
-  }
-}
 @keyframes mascot-busy {
   0%,
   100% {
@@ -91,29 +89,21 @@
     transform: translateY(-1.8%);
   }
 }
-@keyframes mascot-squint {
-  0%,
-  90%,
-  100% {
-    transform: scaleY(0.42);
-  }
-  94%,
-  95% {
-    transform: scaleY(1);
-  }
-}
-[data-mood='working'] > .mascot-pose,
-[data-mood='typing'] > .mascot-pose {
+[data-mood='working'] .mascot-pose,
+[data-mood='typing'] .mascot-pose {
   animation: mascot-busy 0.9s ease-in-out infinite;
 }
 [data-mood='working'] .mascot-wing,
-[data-mood='typing'] .mascot-wing {
-  opacity: 0.85;
-  animation: mascot-flutter 0.16s ease-in-out infinite alternate;
+[data-mood='typing'] .mascot-wing,
+[data-mood='done'] .mascot-wing,
+.group:hover .mascot-rest .mascot-wing {
+  animation: mascot-wing-buzz 0.11s ease-in-out infinite alternate;
 }
-[data-mood='typing'] .mascot-lid {
-  animation: mascot-squint 4.4s linear infinite;
-  animation-delay: var(--mascot-phase, 0s);
+.mascot-wing-back {
+  animation-direction: alternate-reverse;
+}
+[data-mood='waiting'] .mascot-wing {
+  animation-duration: 5.4s;
 }
 
 @keyframes mascot-lean {
@@ -144,7 +134,7 @@
     transform: scale(1) rotate(0deg);
   }
 }
-[data-mood='waiting'] > .mascot-pose {
+[data-mood='waiting'] .mascot-pose {
   animation: mascot-lean 3.6s ease-in-out infinite;
 }
 [data-mood='waiting'] .mascot-cue {
@@ -171,7 +161,7 @@
     transform: translateY(0) scale(1, 1);
   }
 }
-[data-mood='done'] > .mascot-pose {
+[data-mood='done'] .mascot-pose {
   animation: mascot-hop 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
 }
 
@@ -194,16 +184,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-mood] .bee-wing,
-  [data-mood] > .mascot-pose,
-  [data-mood] .mascot-lid,
-  [data-mood] .mascot-wing,
-  [data-mood] .mascot-cue {
+  [data-mood] .mascot-pose,
+  [data-mood] .mascot-cue,
+  .mascot-wing {
     animation: none !important;
-  }
-  [data-mood] .mascot-wing {
-    opacity: 0;
-  }
-  [data-mood='typing'] .mascot-lid {
-    transform: scaleY(0.42);
   }
 }

@@ -6,19 +6,7 @@ export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
 export { Menu, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, type MenuItem, type MenuItemAction } from './Menu';
 export { AGENT_RADIUS, Avatar, avatarTone, BEE_HUES, BeeMark, beeAvatar, beeHue, chosenBeeHue, initials, type AvatarProps, type AvatarSize } from './Avatar';
 export { AvatarStack, stackSlots, type AvatarStackMember, type AvatarStackProps } from './AvatarStack';
-export {
-  CATALOG_MASCOTS,
-  DEFAULT_MASCOT,
-  DEFAULT_MASCOT_VARIANTS,
-  MASCOT_ART,
-  defaultMascotFor,
-  isImageAvatar,
-  mascotRig,
-  resolveAgentAvatar,
-  type AgentMood,
-  type MascotRig,
-  type ResolvedAvatar,
-} from './mascots';
+export { CATALOG_MASCOTS, DEFAULT_MASCOT, DEFAULT_MASCOT_VARIANTS, MASCOT_ART, defaultMascotFor, isImageAvatar, resolveAgentAvatar, type AgentMood, type ResolvedAvatar } from './mascots';
 export { Badge, badgeVariant, CountBadge, StatusDot, STATUS_LABEL, type BadgeProps, type BadgeTone, type BadgeVariant } from './Badge';
 export { Tabs, type TabItem } from './Tabs';
 export { NavTabs, pillClass, type NavTabItem } from './NavTabs';
