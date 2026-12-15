@@ -112,7 +112,8 @@ pub(super) async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, Stri
                 let Ok(msg) = serde_json::from_str::<Value>(buf.trim_end()) else { continue };
                 match msg.get("id").and_then(Value::as_u64) {
                     Some(id) if msg.get("method").is_none() => {
-                        if let Some(tx) = pending.lock().await.remove(&id) {
+                        let waiting = pending.lock().await.remove(&id);
+                        if let Some(tx) = waiting {
                             let res = match msg.get("error") {
                                 Some(e) => Err(CommandError::from_rpc(e)),
                                 None => Ok(msg.get("result").cloned().unwrap_or(Value::Null)),
