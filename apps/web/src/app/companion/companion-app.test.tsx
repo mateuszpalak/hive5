@@ -33,11 +33,13 @@ describe('Guide companion window (PLQ-692)', () => {
     expect(screen.getByRole('button', { name: 'Czat: Guide. Guide ma coś dla Ciebie' })).toBeTruthy();
   });
 
-  it('draws the brand bee, never the stored emoji avatar (D113)', async () => {
+  it('draws the plush Guide bee with moving wings, never the stored emoji avatar (D113)', async () => {
     const { win } = fakeWindow({ name: 'Guide', avatar: '🧭', attention: false });
     render(<CompanionApp win={win} />);
     const bee = await screen.findByTestId('companion-bee');
-    expect(bee.querySelector('svg')).toBeTruthy();
+    expect(bee.querySelector('img')?.getAttribute('src')).toBe('/mascots/hive5-guide.webp');
+    expect(bee.querySelectorAll('.mascot-wing')).toHaveLength(2);
+    expect(bee.dataset.mood).toBe('idle');
     expect(document.body.textContent).not.toContain('🧭');
   });
 
