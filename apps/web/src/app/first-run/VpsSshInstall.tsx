@@ -28,6 +28,8 @@ function problemText(p: SshProblem): string {
 
 type Reach = 'tailscale' | 'url';
 
+const ADDRESS_INPUT = { controlSize: 'xl', autoComplete: 'off', spellCheck: false, autoCapitalize: 'off' } as const;
+
 export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onBack?: (() => void) | undefined; onConnected: () => void; onTerminal: () => void; pollMs: number }) {
   const { t } = firstRunMessages.useT();
   const [state, dispatch] = useReducer(vpsSshReducer, { kind: 'form' });
@@ -178,19 +180,7 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
         {header}
         <p className="text-sm text-muted">{t('vpsSsh.intro')}</p>
         <Field label={t('vpsSsh.host')} help={t('vpsSsh.hostHelp')} error={touched && !hostOk ? t('vpsSsh.hostInvalid') : undefined}>
-          {(p) => (
-            <Input
-              {...p}
-              value={host}
-              onChange={(e) => setHost(e.target.value)}
-              placeholder="root@203.0.113.10"
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="off"
-              className="font-mono"
-              data-testid="vps-ssh-host"
-            />
-          )}
+          {(p) => <Input {...p} {...ADDRESS_INPUT} value={host} onChange={(e) => setHost(e.target.value)} placeholder="root@203.0.113.10" className="font-mono" data-testid="vps-ssh-host" />}
         </Field>
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm font-medium">{t('vpsSsh.reach')}</legend>
@@ -203,17 +193,7 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
         {reach === 'url' && (
           <Field label={t('vpsSsh.url')} help={t('vpsSsh.urlHelp')} error={touched && !urlOk ? t('vpsSsh.urlInvalid') : undefined}>
             {(p) => (
-              <Input
-                {...p}
-                value={publicUrl}
-                onChange={(e) => setPublicUrl(e.target.value)}
-                placeholder="https://hive.example.com"
-                inputMode="url"
-                autoComplete="off"
-                spellCheck={false}
-                autoCapitalize="off"
-                data-testid="vps-ssh-url"
-              />
+              <Input {...p} {...ADDRESS_INPUT} value={publicUrl} onChange={(e) => setPublicUrl(e.target.value)} placeholder="https://hive.example.com" inputMode="url" data-testid="vps-ssh-url" />
             )}
           </Field>
         )}
@@ -225,12 +205,12 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
           <Switch checked={installDocker} onChange={setInstallDocker} label={t('vpsSsh.docker')} />
         </div>
         <p className="text-xs text-muted">{t('vpsSsh.requirements')}</p>
-        <div className="space-y-2">
-          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={touched && (!hostOk || !urlOk)}>
-            {t('vpsSsh.install')}
-          </Button>
-          <Button variant="ghost" className="w-full" icon={<TerminalSquare className="size-4" />} onClick={onTerminal}>
+        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+          <Button variant="ghost" size="xl" icon={<TerminalSquare className="size-4" />} onClick={onTerminal}>
             {t('vpsSsh.manual')}
+          </Button>
+          <Button type="submit" variant="primary" size="xl" disabled={touched && (!hostOk || !urlOk)}>
+            {t('vpsSsh.install')}
           </Button>
         </div>
       </form>

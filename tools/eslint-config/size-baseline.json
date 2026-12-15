@@ -154,7 +154,7 @@
   },
   "apps/web/src/app/first-run/VpsSshInstall.tsx": {
     "functions": {
-      "VpsSshInstall": 266
+      "VpsSshInstall": 244
     }
   },
   "apps/web/src/app/profile/OwnProfileCard.tsx": {

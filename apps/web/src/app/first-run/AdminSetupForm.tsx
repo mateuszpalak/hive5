@@ -95,9 +95,9 @@ export function AdminSetupForm({
           </h2>
           <p className="mt-1 text-sm text-muted">{t('admin.body')}</p>
         </div>
-        <Field label={t('admin.name')}>{(p) => <Input {...p} required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />}</Field>
+        <Field label={t('admin.name')}>{(p) => <Input {...p} controlSize="xl" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />}</Field>
         <Field label={t('admin.email')}>
-          {(p) => <Input {...p} type="email" required autoComplete="email" inputMode="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} />}
+          {(p) => <Input {...p} controlSize="xl" type="email" required autoComplete="email" inputMode="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} />}
         </Field>
         <Field label={t('admin.password')} help={t('admin.passwordRule', { min: PASSWORD_MIN_LENGTH })} error={passwordError}>
           {(p) => <SecretInput {...p} required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
@@ -127,7 +127,7 @@ export function AdminSetupForm({
             {error}
           </p>
         )}
-        <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy}>
+        <Button type="submit" variant="primary" size="xl" className="w-full" loading={busy}>
           {t('admin.submit')}
         </Button>
       </form>

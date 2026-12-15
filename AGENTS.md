@@ -179,8 +179,9 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 - Agents are the geometric bee (`<Avatar kind="agent">`), people round initials; plush bees only
   for brand moments (`plush`). No emoji in the UI (D113).
 - **Three control heights** (D68, D113): with a mouse `h-control-sm` 24 px, `h-control-md` 28 px
-  (default), `h-control-lg` 32 px; on touch screens 44 px, so nothing tappable is under 44 px. Use
-  the `Button` / `Input` / `Select` / `Tabs` sizes; no `h-7/h-8/h-9`.
+  (default), `h-control-lg` 32 px; on touch screens 44 px, so nothing tappable is under 44 px.
+  Brand forms (sign-in, first run) alone use `xl` 40 px. Use the `Button` / `Input` / `Select` /
+  `Tabs` sizes; no `h-7/h-8/h-9`.
 - Use `@/ui` components and Tailwind tokens from `styles.css`; no hard-coded hex colours. Light and
   dark themes both work; every page works at phone width; respect `prefers-reduced-motion`.
 - Things that need me while I'm elsewhere go to the Notice Island, not to a toast.

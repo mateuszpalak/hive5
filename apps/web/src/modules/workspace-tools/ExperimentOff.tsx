@@ -1,27 +1,28 @@
 import { Link } from '@tanstack/react-router';
 import { FlaskConical, MonitorSmartphone } from 'lucide-react';
-import { EmptyState } from '@/ui';
+import { buttonClass, EmptyState } from '@/ui';
 
-const linkClass = 'inline-flex h-control-md items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent';
+const ICON = 'size-4';
 
 export function ExperimentOff({ title, hint, openExperimental, openDevices }: { title: string; hint: string; openExperimental: string; openDevices: string }) {
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col">
       <EmptyState
+        className="flex-1"
         icon={<FlaskConical />}
         title={title}
         description={hint}
         action={
-          <div className="flex flex-wrap justify-center gap-2">
-            <Link to="/settings" search={{ tab: 'experimental' } as never} className={linkClass}>
-              <FlaskConical className="size-4" aria-hidden />
+          <>
+            <Link to="/settings" search={{ tab: 'experimental' } as never} className={buttonClass({ variant: 'primary' })}>
+              <FlaskConical className={ICON} aria-hidden />
               {openExperimental}
             </Link>
-            <Link to="/settings" search={{ tab: 'devices' } as never} className={linkClass}>
-              <MonitorSmartphone className="size-4" aria-hidden />
+            <Link to="/settings" search={{ tab: 'devices' } as never} className={buttonClass()}>
+              <MonitorSmartphone className={ICON} aria-hidden />
               {openDevices}
             </Link>
-          </div>
+          </>
         }
       />
     </div>

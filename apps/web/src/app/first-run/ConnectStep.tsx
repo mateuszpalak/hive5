@@ -38,6 +38,7 @@ export function ConnectStep({ url, onUrl, onBack, onConnected }: { url: string; 
         {(p) => (
           <Input
             {...p}
+            controlSize="xl"
             value={url}
             onChange={(e) => onUrl(e.target.value)}
             placeholder={DEFAULT_SERVER_URL || 'https://hive.example.com'}
@@ -55,7 +56,7 @@ export function ConnectStep({ url, onUrl, onBack, onConnected }: { url: string; 
           <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', busy ? 'bg-working' : 'bg-idle')} />
           <span className="min-w-0">{busy ? t('connect.connecting') : t('connect.addressHelp')}</span>
         </p>
-        <Button type="submit" variant="primary" size="lg" loading={busy} className="max-sm:w-full">
+        <Button type="submit" variant="primary" size="xl" loading={busy} className="max-sm:w-full">
           {t('connect.submit')}
         </Button>
       </div>
