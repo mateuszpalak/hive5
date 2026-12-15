@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { CircleAlert, Sparkles } from 'lucide-react';
-import { WORKFLOW_DRAFT_DESCRIPTION_MAX, type Id } from '@hive/contracts';
+import { WORKFLOW_DRAFT_DESCRIPTION_MAX } from '@hive/contracts';
 import { useServerCapability, useSession } from '@/shell';
-import { Button, Dialog, Field, Select, Spinner, Textarea } from '@/ui';
+import { Button, Dialog, Field, Spinner, Textarea } from '@/ui';
 import { requestWorkflowDraft } from './api';
 import { draftErrorView, draftStore, isAbort, type DraftErrorView } from './draft';
 import { workflowsMessages } from './messages';
@@ -57,10 +57,9 @@ export function DraftWorking({ seconds, label }: { seconds: number; label: strin
 }
 
 export function DescribeWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { projects, project } = useSession();
+  const { project } = useSession();
   const navigate = useNavigate();
   const [description, setDescription] = useState('');
-  const [projectId, setProjectId] = useState<Id | ''>(project?.id ?? '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<DraftErrorView | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -88,9 +87,9 @@ export function DescribeWorkflowDialog({ open, onClose }: { open: boolean; onClo
     setPending(true);
     setError(null);
     try {
-      const response = await requestWorkflowDraft({ description: text, projectId: projectId || null }, controller.signal);
+      const response = await requestWorkflowDraft({ description: text, projectId: project?.id ?? null }, controller.signal);
       if (controller.signal.aborted) return;
-      draftStore.set({ description: text, projectId: projectId || null, response });
+      draftStore.set({ description: text, projectId: project?.id ?? null, response });
       setPending(false);
       abort.current = null;
       onClose();
@@ -147,18 +146,6 @@ export function DescribeWorkflowDialog({ open, onClose }: { open: boolean; onClo
               placeholder={tr('draft.placeholder')}
               data-autofocus
             />
-          )}
-        </Field>
-        <Field label={tr('project')}>
-          {(p) => (
-            <Select {...p} value={projectId} disabled={pending} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">{tr('allProjects')}</option>
-              {projects.map((pr) => (
-                <option key={pr.id} value={pr.id}>
-                  {pr.name}
-                </option>
-              ))}
-            </Select>
           )}
         </Field>
         {pending && <DraftWorking seconds={seconds} label={tr('draft.working')} />}
