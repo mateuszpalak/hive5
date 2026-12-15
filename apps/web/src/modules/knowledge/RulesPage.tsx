@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, FolderKanban, Plus, ScrollText, Store } from 'lucide-react';
-import { PickProjectState, TopBarSlot, useSession, useWsEvent, queryClient } from '@/shell';
+import { PickProjectState, useSession, useWsEvent, queryClient } from '@/shell';
 import { Badge, Button, Collapse, EmptyState, ListEmpty, Markdown, Select, Spinner, Switch, cn, toast } from '@/ui';
 import { kKeys, useRules, useSetDisabledGuidelines } from './api';
 import { timeAgo } from './labels';
@@ -40,14 +40,7 @@ export function RulesPage() {
   const [picking, setPicking] = useState(false);
   useWsEvent('knowledge.rules.changed', () => void queryClient.invalidateQueries({ queryKey: [...kKeys.org(org.id), 'rules'] }));
 
-  const picker = (
-    <>
-      <TopBarSlot name="actions">
-        <ProjectPicker value={effective} onChange={setPicked} />
-      </TopBarSlot>
-      <ProjectPicker value={effective} onChange={setPicked} className="md:hidden" />
-    </>
-  );
+  const picker = <ProjectPicker value={effective} onChange={setPicked} />;
 
   return (
     <KnowledgeTabPage section="rules" title={tr('projectRules')} description={project ? tr('theRulesOfTheOrganization', { name: project.name }) : tr('theRulesOfTheOrganization2')} aside={picker}>
