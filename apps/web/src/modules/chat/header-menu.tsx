@@ -18,6 +18,7 @@ export interface HeaderMenuOptions {
   members?: () => void;
   handoff?: () => void;
   leave?: () => void;
+  notifications?: MenuItem[];
 }
 
 export function headerMenuItems(o: HeaderMenuOptions): MenuItem[] {
@@ -27,6 +28,7 @@ export function headerMenuItems(o: HeaderMenuOptions): MenuItem[] {
     ...(o.phone ? [{ label: t('search'), icon: <Search />, onSelect: o.search }] : []),
     ...(o.phone && o.handoff ? [{ label: t('handoff'), icon: <Forward />, onSelect: o.handoff }] : []),
   ];
+  if (o.notifications?.length) items.push(...(items.length ? [{ type: 'separator' as const }] : []), ...o.notifications);
   if (o.leave) items.push(...(items.length ? [{ type: 'separator' as const }] : []), { label: t('leaveDm'), icon: <LogOut />, onSelect: o.leave, danger: true });
   return items;
 }
