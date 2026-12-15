@@ -261,6 +261,10 @@ const runViewSchema = conforms<WorkflowRunViewWire>()(
     updatedAt: isoDateSchema,
     idempotencyKey: z.string().nullable().optional(),
     provenance: unvalidatedObject<RunProvenance>().nullable().optional(),
+    payer: z
+      .looseObject({ userId: idSchema, rule: tolerantEnum(['caller', 'handoff', 'workflow', 'automation_owner'], 'workflow') })
+      .nullable()
+      .optional(),
     longFlow: unvalidatedObject<WorkflowRunLongFlow>().nullable().optional(),
     flowId: idSchema.optional(),
     revisionOf: unvalidatedObject<WorkflowRunRevision>().nullable().optional(),
