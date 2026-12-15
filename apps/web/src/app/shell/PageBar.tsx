@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
-import { cn, FormHeader, FormHeaderActions, type FormHeaderProps } from '@/ui';
+import { cn, FormHeader, type FormHeaderProps } from '@/ui';
 import { TopBarSlot } from '../top-bar-slots';
 import { shellMessages } from '../messages';
 
@@ -54,11 +54,13 @@ export function TopBarActions({ children }: { children: ReactNode }) {
 export function PageBar({ title, heading = true, status, actions, back, className }: PageBarProps) {
   return (
     <>
-      {status && <TopBarStatus>{status}</TopBarStatus>}
-      {actions && <TopBarActions>{actions}</TopBarActions>}
       <div
         data-page-header
-        className={cn('flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-1.5', heading && title ? 'md:sr-only' : 'md:hidden', className)}
+        className={cn(
+          'flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-1.5 md:px-3',
+          !status && !actions && (heading && title ? 'md:sr-only' : 'md:hidden'),
+          className,
+        )}
       >
         {back && (
           <span className="contents md:hidden">
@@ -67,26 +69,17 @@ export function PageBar({ title, heading = true, status, actions, back, classNam
         )}
         {title &&
           (heading ? (
-            <h1 className="min-w-0 flex-1 basis-32 truncate text-sm font-medium text-ink">{title}</h1>
+            <h1 className={cn('min-w-0 flex-1 basis-32 truncate text-sm font-medium text-ink', (status || actions) && 'md:sr-only')}>{title}</h1>
           ) : (
             <p className="min-w-0 flex-1 basis-32 truncate text-sm font-medium text-ink md:hidden">{title}</p>
           ))}
-        {status && <div className="flex shrink-0 items-center gap-2 md:hidden">{status}</div>}
-        {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2 md:hidden">{actions}</div>}
+        {status && <div className="flex min-w-0 shrink-0 items-center gap-2">{status}</div>}
+        {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </>
   );
 }
 
 export function FormBar(props: FormHeaderProps) {
-  const { status, onCancel, cancelLabel, secondary, primary, more } = props;
-  return (
-    <>
-      {status && <TopBarStatus>{status}</TopBarStatus>}
-      <TopBarActions>
-        <FormHeaderActions onCancel={onCancel} cancelLabel={cancelLabel} secondary={secondary} primary={primary} more={more} />
-      </TopBarActions>
-      <FormHeader {...props} topBar />
-    </>
-  );
+  return <FormHeader {...props} />;
 }

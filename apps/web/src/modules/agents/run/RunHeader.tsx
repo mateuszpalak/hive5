@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowLeft, Lock } from 'lucide-react';
 import type { AgentDetails, AgentRunDetails, RunStatus } from '@hive/contracts';
-import { TopBarSlot } from '@/shell';
 import { Button, cn } from '@/ui';
 import { AgentAvatar, RunStatusBadge } from '../components';
 import { duration, formatUsage, relativeTime, RUN_TRIGGER_LABEL, runTitle } from '../format';
@@ -41,14 +40,7 @@ export function RunHeader({
         </div>
         <div className="mt-2 flex flex-wrap items-start gap-x-3 gap-y-2">
           <h1 className="line-clamp-2 min-w-[min(14rem,100%)] flex-1 text-lg font-semibold [overflow-wrap:anywhere] sm:text-xl">{title}</h1>
-          {actions && (
-            <>
-              <div className="flex w-full flex-wrap items-center gap-2 md:hidden">{actions}</div>
-              <TopBarSlot name="actions">
-                <div className="flex items-center gap-2 pr-1">{actions}</div>
-              </TopBarSlot>
-            </>
-          )}
+          {actions && <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">{actions}</div>}
         </div>
         {children && <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>}
       </div>

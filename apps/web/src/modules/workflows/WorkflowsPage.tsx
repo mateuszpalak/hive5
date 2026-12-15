@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CircleDashed, History, ListChecks, Plus, ShieldCheck, Workflow } from 'lucide-react';
-import { ProjectScopeSelect, TopBarSlot, useProjectScope, useSession } from '@/shell';
+import { ProjectScopeSelect, useProjectScope, useSession } from '@/shell';
 import { Button, cn, EmptyState, ListEmpty, NavTabs, PageHeader, SectionToolbar, Select, Spinner } from '@/ui';
 import { useCatalog, usePendingApprovals, useWorkflows } from './api';
 import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
@@ -183,10 +183,7 @@ export function WorkflowsPage() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <TopBarSlot name="actions">
-        <div className="flex items-center gap-2 pr-1">{actions}</div>
-      </TopBarSlot>
-      <PageHeader title={tr('nav')} description={tr('processesWithAgentsAndApproval')} actions={<div className="flex items-center gap-2 md:hidden">{actions}</div>} />
+      <PageHeader title={tr('nav')} description={tr('processesWithAgentsAndApproval')} actions={<div className="flex items-center gap-2">{actions}</div>} />
       <NavTabs<Tab>
         label={tr('nav')}
         className="md:hidden"
