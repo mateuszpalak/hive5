@@ -3,6 +3,7 @@ import type { WorkflowLongFlowDefault, WorkflowRunLongFlow } from './agent-decis
 import type { Id, IsoDate, JsonObject } from './primitives.ts';
 import type { Actor } from './identity.ts';
 import type { RunProvenance } from './runs.ts';
+import type { RunPayer } from './payer.ts';
 
 export type WorkflowNodeKind = 'start' | 'end' | 'agent' | 'approval' | 'condition' | 'action' | 'human_task' | 'decision';
 
@@ -94,6 +95,7 @@ export interface WorkflowRun {
   steps: WorkflowStep[];
   idempotencyKey?: string | null;
   provenance?: RunProvenance | null;
+  payer?: Omit<RunPayer, 'name'> | null;
   longFlow?: WorkflowRunLongFlow | null;
   flowId?: Id;
   revisionOf?: WorkflowRunRevision | null;

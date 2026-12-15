@@ -43,7 +43,7 @@ export function RunPage() {
       />
     );
   }
-  if (q.data.restricted) return <RestrictedRunView detail={q.data} />;
+  if (q.data.restricted) return <RestrictedRunView detail={q.data} catalog={catalog.data} />;
   return (
     <ReactFlowProvider>
       <RunView detail={q.data} catalog={catalog.data} initialNode={search.gate} />
