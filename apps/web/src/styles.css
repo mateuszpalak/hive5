@@ -75,11 +75,13 @@
   --control-sm: 1.5rem;
   --control-md: 1.75rem;
   --control-lg: 2rem;
+  --control-xl: 2.5rem;
   --control-field: 2.75rem;
   --control-touch: 2.75rem;
   --spacing-control-sm: var(--control-sm);
   --spacing-control-md: var(--control-md);
   --spacing-control-lg: var(--control-lg);
+  --spacing-control-xl: var(--control-xl);
   --spacing-control-field: var(--control-field);
   --spacing-touch: var(--control-touch);
   --spacing-rail: 3.25rem;
@@ -201,6 +203,7 @@
     --control-sm: 2.75rem;
     --control-md: 2.75rem;
     --control-lg: 2.75rem;
+    --control-xl: 2.75rem;
     --control-field: 3rem;
   }
 }

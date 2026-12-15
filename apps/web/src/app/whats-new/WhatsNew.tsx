@@ -14,13 +14,15 @@ import { APP_VERSION } from './version';
 
 const STRETCH = 'outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring';
 
-function HighlightTitle({ highlight, onNavigate }: { highlight: ReleaseHighlight; onNavigate?: () => void }) {
+const CHEVRON = 'size-3.5 shrink-0 text-subtle transition-transform duration-(--motion-exit) group-hover/hl:translate-x-0.5 motion-reduce:transition-none';
+
+function HighlightTitle({ highlight, onNavigate, chevron = true }: { highlight: ReleaseHighlight; onNavigate?: () => void; chevron?: boolean }) {
   const title = releaseMessages.tKey(highlight.title);
   if (!highlight.link) return <p className="text-sm font-semibold text-ink">{title}</p>;
   return (
     <Link to={highlight.link} onClick={onNavigate} className={cn('flex items-center gap-1 text-sm font-semibold text-ink', STRETCH)}>
       {title}
-      <ChevronRight className="size-3.5 text-subtle transition-transform duration-(--motion-exit) group-hover/hl:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+      {chevron && <ChevronRight className={CHEVRON} aria-hidden />}
     </Link>
   );
 }
@@ -61,8 +63,11 @@ export function ReleaseHighlightCards({ release }: { release: Release }) {
             key={h.id}
             className="group/hl relative flex flex-col gap-1.5 rounded-lg border border-line bg-panel p-3.5 transition-colors duration-(--motion-exit) has-[a]:hover:border-line-strong has-[a]:hover:bg-selected motion-reduce:transition-none"
           >
-            <Icon className="size-4 text-muted" aria-hidden />
-            <HighlightTitle highlight={h} />
+            <span className="flex items-center justify-between gap-2">
+              <Icon className="size-4 text-muted" aria-hidden />
+              {h.link && <ChevronRight className={CHEVRON} aria-hidden data-testid="highlight-chevron" />}
+            </span>
+            <HighlightTitle highlight={h} chevron={false} />
             <p className="text-xs leading-normal text-pretty text-muted">{releaseMessages.tKey(h.body)}</p>
             {h.image && <img src={h.image} alt="" loading="lazy" className="mt-1 w-full rounded-md border border-line" />}
           </li>

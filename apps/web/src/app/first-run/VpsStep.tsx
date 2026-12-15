@@ -109,6 +109,7 @@ function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack?: (()
         {(p) => (
           <Input
             {...p}
+            controlSize="xl"
             required
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -117,6 +118,7 @@ function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack?: (()
             autoCapitalize="off"
             autoCorrect="off"
             disabled={Boolean(checking)}
+            className="font-mono"
           />
         )}
       </Field>
@@ -131,20 +133,22 @@ function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack?: (()
               {t('vps.waiting', { url: checking.url })} {checking.attempt > 1 && <span className="tabular-nums">({t('vps.attempt', { count: checking.attempt })})</span>}
             </span>
           </p>
-          <Button variant="outline" className="w-full" onClick={cancel}>
-            {t('cancel')}
-          </Button>
+          <div className="flex justify-end">
+            <Button variant="secondary" size="xl" className="max-sm:w-full" onClick={cancel}>
+              {t('cancel')}
+            </Button>
+          </div>
         </div>
       ) : (
-        <div className="space-y-2">
-          <Button type="submit" variant="primary" size="lg" className="w-full" icon={<Radar className="size-4" />}>
-            {t('vps.check')}
-          </Button>
+        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
           {onSsh && (
-            <Button variant="ghost" className="w-full" icon={<TerminalSquare className="size-4" />} onClick={onSsh}>
+            <Button variant="ghost" size="xl" icon={<TerminalSquare className="size-4" />} onClick={onSsh}>
               {t('vpsSsh.backToSsh')}
             </Button>
           )}
+          <Button type="submit" variant="primary" size="xl" icon={<Radar className="size-4" />}>
+            {t('vps.check')}
+          </Button>
         </div>
       )}
     </form>

@@ -116,6 +116,22 @@ describe("What's new (D77)", () => {
     expect(screen.getByText(/Strona agenta podąża za projektem/)).toBeTruthy();
   });
 
+  it('puts the chevron of every linked feature card in the same corner, and the release title is semibold (PLQ-725)', () => {
+    const linked: Release = {
+      ...older,
+      version: '0.1.0',
+      highlights: [
+        { id: 'a', icon: Sparkles, title: '0.1.0.h.chat.title', body: '0.1.0.h.chat.body', link: '/chat' },
+        { id: 'b', icon: Sparkles, title: '0.1.0.h.chat.title', body: '0.1.0.h.chat.body' },
+      ],
+    };
+    render(<WhatsNewPage version="0.1.0" releases={[linked]} />);
+    const chevrons = screen.getAllByTestId('highlight-chevron');
+    expect(chevrons).toHaveLength(1);
+    expect(chevrons[0]?.closest('a')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2 }).className).toContain('font-semibold');
+  });
+
   it('shows a brand empty state when no release is written yet', () => {
     render(<WhatsNewPage version="0.0.1" />);
     expect(screen.getByText('Opis zmian w tej wersji jeszcze nie powstał.')).toBeTruthy();

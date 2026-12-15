@@ -110,7 +110,8 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - **Rail** 52 px on `bg` (`shell/Rail.tsx`): the honey logo tile (`brand/LogoTile`), one 36 px
   icon button per section from the module registry (`navItems`; a module that is off drops out),
   then at the bottom Marketplace, Help and Settings (`placement: 'footer'`, by `order`) and the
-  account avatar (`UserMenu`: profile, organizations, first steps, theme, sign out). The current
+  account avatar (`UserMenu`: profile, organizations, first steps, theme, sign out; it opens beside
+  the rail, `Menu align="beside"`, and sign out is an ink row with an icon, not danger). The current
   section is on `selected` with `aria-current="page"`; the name is the accessible label and a
   tooltip; a section with something unread (`useBadge`) gets a 6 px honey dot and the count in its
   label. ↑/↓, Home and End move between the buttons.
@@ -244,13 +245,16 @@ agent page with its live avatar) follow the same rules:
   `neutral` (`ink` fill: page-level create actions in the top bar such as New, Sign in), `secondary`
   (the default: `line-strong` outline, every other action), `ghost` (`muted` text: Later, Cancel in
   dense rows), `danger` (only inside a confirmation). `outline` is the same as `secondary`. Radius 6,
-  12 px medium label (13 at `lg`). Destructive actions live in the "…" menu with a confirmation.
+  12 px medium label (13 at `lg`, 14 at `xl`). Destructive actions live in the "…" menu with a
+  confirmation. A link that looks like a button uses `buttonClass({ variant, size })` on the `Link`.
 - **Input / Textarea / Select / Field** (`ui/Input.tsx`): on `panel` with a `line-strong` edge;
   focus turns the edge honey with `shadow-ring-honey`; an error is a `danger` edge and one line of
-  `danger` text saying what to do. The label sits above in 12 px `ink` at weight 500 (the help line
-  under the control stays `muted`). A textarea grows from 52 px. A `Select` drops the browser's own
-  arrow (`appearance-none`, the `select-chevron` utility) and draws a 13 px `subtle` chevron at the
-  right, like the board's `h5-input`. Values that are code, URLs or IDs use `font-mono`.
+  `danger` text saying what to do (`Field error`, which sets `aria-invalid`). The label sits above in
+  12 px `ink` at weight 500 (the help line under the control stays `muted`). A textarea grows from
+  52 px. A `Select` drops the browser's own arrow (`appearance-none`, the `select-chevron` utility)
+  and draws a 13 px `subtle` chevron at the right, like the board's `h5-input`. A secret field
+  (`first-run/SecretInput`) keeps its show / hide eye inside the field. Values that are code, URLs or
+  IDs use `font-mono`.
 - **Switch** (`ui/Input.tsx`): a real `button role="switch"`, 34 × 20 (`size="sm"` 26 × 16 for a
   header or a dense list), honey when on, `raised` when off, white knob. The row carries the label
   and a one-line description; the switch has no text of its own.
@@ -333,9 +337,10 @@ so nothing tappable is under 44 px there (D113).
 | `--control-sm` (`h-control-sm`) | 24 px | 44 px | pills, segmented tabs, inline chips, dense toolbars |
 | `--control-md` (`h-control-md`) | 28 px | 44 px | the default: buttons, inputs, selects, pill tabs and filters |
 | `--control-lg` (`h-control-lg`) | 32 px | 44 px | dialog footers and the screen's main action, underline tabs |
+| `--control-xl` (`h-control-xl`) | 40 px | 44 px | brand forms only: sign-in and first run fields and buttons (14 px text) |
 | `--control-field` (`min-h-control-field`) | 44 px | 48 px | the big input boxes: the chat composer, the command palette |
 
-- `Button` (`sm` / `md` / `lg`, `icon-sm` / `icon`), `Input` / `Select` (`controlSize`) and `Tabs` /
+- `Button` (`sm` / `md` / `lg` / `xl`, `icon-sm` / `icon`), `Input` / `Select` (`controlSize`) and `Tabs` /
   `NavTabs` already follow it. Don't set `h-7` / `h-8` / `h-9` on them; pick a size. Icons in
   controls are 14 to 16 px (`size-3.5` / `size-4`), stroke icons on a 24 px grid in `currentColor`.
 - The touch values come from the tokens themselves, so a component needs no `pointer-coarse:`

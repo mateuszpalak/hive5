@@ -50,7 +50,7 @@ export function ListSection({ title, description, actions, children, className }
     return (
       <section data-list-section="boxed" className={cn('overflow-hidden rounded-xl border border-line-strong', className)}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-3">
-          <div className="min-w-0 flex-1 basis-96">
+          <div className="min-w-0 flex-1 basis-60">
             <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>
             {description && <p className="mt-0.5 text-small text-pretty text-muted">{description}</p>}
           </div>

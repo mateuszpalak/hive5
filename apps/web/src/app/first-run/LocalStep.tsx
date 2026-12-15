@@ -137,7 +137,7 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
           {error}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
         {s?.state === 'dockerMissing' && (
           <Button variant="primary" onClick={() => void platform.openExternal(DOCKER_INSTALL_URL)} icon={<ExternalLink className="size-4" />}>
             {t('local.installDocker')}
@@ -150,12 +150,12 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
         )}
         {(status.isError || (s && DOCKER_PROBLEMS.has(s.state))) && recheck}
         {s?.state === 'running' ? (
-          <Button variant="primary" size="lg" className="w-full" loading={busy} onClick={() => void connect(s.url)}>
+          <Button variant="primary" size="xl" loading={busy} onClick={() => void connect(s.url)}>
             {t('local.continue')}
           </Button>
         ) : (
           (canStart || inProgress) && (
-            <Button variant="primary" size="lg" className="w-full" loading={inProgress} onClick={() => void start()} icon={<Play className="size-4" />}>
+            <Button variant="primary" size="xl" loading={inProgress} onClick={() => void start()} icon={<Play className="size-4" />}>
               {t('local.start')}
             </Button>
           )
