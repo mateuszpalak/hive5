@@ -170,7 +170,7 @@ impl Mapper {
         }
         let text = texts.join("");
         if let Some(err) = m.get("error").and_then(Value::as_str).filter(|e| *e != "unknown") {
-            let msg = assistant_error(err).map(str::to_string).unwrap_or_else(|| if text.is_empty() { format!("Claude error: {err}") } else { text.clone() });
+            let msg = assistant_error(err).map_or_else(|| if text.is_empty() { format!("Claude error: {err}") } else { text.clone() }, str::to_string);
             self.last_error = Some(msg.clone());
             self.error_emitted = true;
             out.events.extend(rest);

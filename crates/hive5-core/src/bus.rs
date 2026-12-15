@@ -57,7 +57,7 @@ impl Bus {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn head_seq(&self) -> u64 {
@@ -119,7 +119,7 @@ impl Bus {
         let inner = &mut *g;
         let labels = event.session_id.as_ref().and_then(|id| inner.labels.get(id));
         let mut dropped = Vec::new();
-        for (sub_id, sub) in inner.subs.iter_mut() {
+        for (sub_id, sub) in &mut inner.subs {
             if !sub.filter.matches(&event, labels) {
                 continue;
             }

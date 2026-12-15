@@ -53,7 +53,7 @@ impl LiveRequest {
 }
 
 /// Result of `herdr.attach` (and of the runner's `local.attach`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveAttach {
     pub attachment_id: String,
@@ -134,7 +134,7 @@ fn unknown_attachment() -> RpcError {
 
 impl LiveHub {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Entry>> {
-        self.entries.lock().unwrap_or_else(|e| e.into_inner())
+        self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn count(&self) -> usize {
@@ -377,7 +377,7 @@ pub fn paint(text: &str) -> Vec<u8> {
 // `crates/herdr-core/src/wire.rs` (https://github.com/herdrdev/herdr-core, Apache-2.0; see
 // NOTICE).
 pub(crate) mod hc {
-    use super::*;
+    use super::{json, kind, mpsc, Cmd, DetachReason, HerdrApi, LiveEvent, LiveMode, Value, HC_HISTORY, MAX_FRAME};
     use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
     pub fn encode(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -517,16 +517,13 @@ pub(crate) mod hc {
         let (ftx, mut frx) = mpsc::channel::<Option<(u32, u8, Vec<u8>)>>(64);
         let read_task = tokio::spawn(async move {
             loop {
-                match read_frame(&mut reader).await {
-                    Ok(Some(f)) => {
-                        if ftx.send(Some(f)).await.is_err() {
-                            return;
-                        }
-                    }
-                    _ => {
-                        let _ = ftx.send(None).await;
+                if let Ok(Some(f)) = read_frame(&mut reader).await {
+                    if ftx.send(Some(f)).await.is_err() {
                         return;
                     }
+                } else {
+                    let _ = ftx.send(None).await;
+                    return;
                 }
             }
         });
@@ -590,7 +587,7 @@ pub(crate) mod hc {
 
 pub(crate) mod legacy {
     use super::super::adapter::{poll_loop, Flow, Polled, Screen};
-    use super::*;
+    use super::{json, mpsc, Cmd, DetachReason, Duration, HerdrApi, LiveEvent, Value, MAX_READ_FAILURES};
 
     pub async fn read_visible<A: HerdrApi>(api: &A, pane: &str) -> Result<(u64, String), String> {
         let r = api.call("pane.read", json!({"pane_id": pane, "source": "visible", "format": "ansi", "strip_ansi": false})).await?;

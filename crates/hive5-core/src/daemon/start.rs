@@ -11,7 +11,10 @@ use crate::isolation::{self, Plan};
 use crate::session::{PrivateState, Session, SessionState};
 use crate::store;
 use crate::terminal;
-use crate::types::*;
+use crate::types::{
+    AgentEvent, AgentSessionSpec, CoreAgentInfo, CoreIsolationApplied, CoreSession, CoreTerminalInfo, Lifecycle, SessionKind, SessionStartParams,
+    SessionStatus, TerminalSessionSpec,
+};
 use crate::util::now_iso;
 
 impl Daemon {
@@ -100,7 +103,7 @@ impl Daemon {
             SessionKind::Agent => self.launch_agent(&session, &p, &plan, &notices).await,
             SessionKind::Terminal => self.launch_terminal(&session),
         };
-        if result.is_err() && !self.sessions.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&id) {
+        if result.is_err() && !self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(&id) {
             self.stop_egress(&id);
             let _ = std::fs::remove_dir_all(&dir);
             let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&id));
@@ -236,7 +239,7 @@ impl Daemon {
         let attachments = p.agent.as_ref().and_then(|a| a.attachments.clone()).unwrap_or_default();
         match agent::create(self.clone(), session.clone(), true).await {
             Ok(handle) => {
-                self.agents.lock().unwrap_or_else(|e| e.into_inner()).insert(session.id.clone(), handle.clone());
+                self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(session.id.clone(), handle.clone());
                 self.register(session);
                 let snap = {
                     let mut st = session.lock();
@@ -294,7 +297,7 @@ impl Daemon {
     fn launch_terminal(self: &Arc<Self>, session: &Arc<Session>) -> RpcResult<(CoreSession, bool)> {
         match terminal::spawn(self.clone(), session.clone()) {
             Ok(t) => {
-                self.terminals.lock().unwrap_or_else(|e| e.into_inner()).insert(session.id.clone(), t);
+                self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(session.id.clone(), t);
                 self.register(session);
                 let mut st = session.lock();
                 st.info.lifecycle = Lifecycle::Running;

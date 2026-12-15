@@ -1082,7 +1082,7 @@ async fn provider_login_driven_by_the_server() {
     send(&mut ws, json!({"t": "provider.login.start", "loginId": "l5", "provider": "codex"})).await;
     let unsupported = recv_until(&mut ws, |m| m["t"] == "provider.login.done" && m["loginId"] == "l5").await.pop().unwrap();
     assert_eq!(unsupported["code"], "unsupported");
-    let left = std::fs::read_dir(d.state.join("login")).map(|r| r.count()).unwrap_or(0);
+    let left = std::fs::read_dir(d.state.join("login")).map_or(0, std::iter::Iterator::count);
     assert_eq!(left, 0);
 }
 

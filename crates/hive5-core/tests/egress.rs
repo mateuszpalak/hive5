@@ -46,7 +46,7 @@ async fn proxy_mode_sets_the_proxy_variables_and_reports_refusals() {
     }
 
     let https = ask(&mut c, &sid, "env:HTTPS_PROXY").await;
-    let addr = https.strip_prefix("http://127.0.0.1:").map(|p| format!("127.0.0.1:{p}")).unwrap_or_else(|| panic!("HTTPS_PROXY = {https}"));
+    let addr = https.strip_prefix("http://127.0.0.1:").map_or_else(|| panic!("HTTPS_PROXY = {https}"), |p| format!("127.0.0.1:{p}"));
     assert_eq!(ask(&mut c, &sid, "env:ALL_PROXY").await, format!("socks5h://{addr}"));
     assert_eq!(ask(&mut c, &sid, "env:NO_PROXY").await, "localhost,127.0.0.1,::1");
     assert!(std::fs::read_dir(d.state.join("sessions").join(&sid)).unwrap().flatten().any(|e| e.file_name() == "egress.sock"));

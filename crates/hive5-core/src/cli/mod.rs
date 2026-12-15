@@ -44,13 +44,14 @@ pub fn main() -> ExitCode {
                 }
             })
         }
-        Cmd::SandboxExec { seccomp, argv } => match hive5_core::seccomp::Profile::parse(&seccomp) {
-            Some(p) => i32::from(hive5_core::sandbox::sandbox_exec(p, &argv)),
-            None => {
+        Cmd::SandboxExec { seccomp, argv } => {
+            if let Some(p) = hive5_core::seccomp::Profile::parse(&seccomp) {
+                i32::from(hive5_core::sandbox::sandbox_exec(p, &argv))
+            } else {
                 eprintln!("hive5-core sandbox-exec: unknown seccomp profile {seccomp}");
                 exit::USAGE
             }
-        },
+        }
         Cmd::EgressBridge { socket, listen, forwards, argv } => i32::from(hive5_core::sandbox::egress_bridge(&socket, listen, &forwards, &argv)),
         Cmd::Schema { json_schema } => {
             print!("{}", if json_schema { hive5_core::protocol::json_schema_pretty() } else { hive5_core::openrpc::pretty() });

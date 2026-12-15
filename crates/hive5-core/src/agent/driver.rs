@@ -19,7 +19,7 @@ use crate::rpc::framing::{FrameError, LineReader};
 use crate::sandbox::Helpers;
 use crate::session::{QueuedSend, Session, SessionState, MAX_QUEUE};
 use crate::store;
-use crate::types::*;
+use crate::types::{AttachmentInput, Lifecycle, SendMode, SessionStatus, TokenUsage};
 use crate::util::{now_iso, tail_utf8};
 
 const STDERR_RING: usize = 64 * 1024;
@@ -118,7 +118,7 @@ impl<D: Driver> Actor<D> {
     pub(super) fn new(d: Arc<Daemon>, s: Arc<Session>, drv: D) -> (Self, AgentHandle) {
         let (tx, rx) = mpsc::unbounded_channel();
         let (proc_tx, proc_rx) = mpsc::unbounded_channel();
-        let actor = Actor {
+        let actor = Self {
             d,
             s,
             rx,
@@ -325,7 +325,7 @@ impl<D: Driver> Actor<D> {
 
     async fn start_turn(&mut self, text: String, mode: &str, attachments: Vec<AttachmentInput>) -> RpcResult<u32> {
         self.idle_at = None;
-        let number = self.s.lock().info.agent.as_ref().map(|a| a.turns + 1).unwrap_or(1);
+        let number = self.s.lock().info.agent.as_ref().map_or(1, |a| a.turns + 1);
         let state = D::begin_turn(self, &text, &attachments, number)?;
         {
             let mut st = self.s.lock();
@@ -342,7 +342,7 @@ impl<D: Driver> Actor<D> {
         let spawned = self.proc.is_none();
         if spawned {
             if let Err(e) = self.spawn(true) {
-                self.finish_turn("failed", None, Some(e.message.clone()));
+                self.finish_turn("failed", None, Some(e.message));
                 return Ok(number);
             }
         }
@@ -433,13 +433,13 @@ impl<D: Driver> Actor<D> {
     }
 
     pub(super) fn stderr_tail(&self) -> String {
-        let ring = self.stderr.lock().unwrap_or_else(|e| e.into_inner());
+        let ring = self.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let bytes: Vec<u8> = ring.iter().copied().collect();
         tail_utf8(&bytes, 2000)
     }
 
     pub(super) fn clear_stderr(&self) {
-        self.stderr.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
     }
 
     async fn on_exit(&mut self, code: Option<i32>, signal: Option<String>) {
@@ -528,7 +528,7 @@ impl<D: Driver> Actor<D> {
                 match status {
                     "succeeded" => self.d.set_status(&self.s, &mut st, SessionStatus::Done, None),
                     "cancelled" => self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("interrupted".into())),
-                    _ => self.d.set_status(&self.s, &mut st, SessionStatus::Error, error.clone()),
+                    _ => self.d.set_status(&self.s, &mut st, SessionStatus::Error, error),
                 }
             }
             self.s.persist_locked(&st);
@@ -638,7 +638,7 @@ fn spawn_stderr_reader(stderr: Option<ChildStderr>, err_path: PathBuf, ring: Arc
                         use std::io::Write;
                         let _ = f.write_all(&buf[..n]);
                     }
-                    let mut r = ring.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut r = ring.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     r.extend(&buf[..n]);
                     while r.len() > STDERR_RING {
                         r.pop_front();

@@ -12,7 +12,7 @@ use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::session::{ApprovalAnswer, Session, SessionState};
-use crate::types::*;
+use crate::types::{AttachmentInput, PermissionMode, SessionKind, TokenUsage, VERSION};
 
 const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Nested;
 const FEATURES_OFF: &[&str] = &["hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation", "in_app_browser"];
@@ -333,17 +333,14 @@ impl Actor<Codex> {
         if let Some(m) = codex_model(model.as_deref()) {
             params["model"] = json!(m);
         }
-        match self.drv.thread_id.clone() {
-            Some(t) => {
-                params["threadId"] = json!(t);
-                params["excludeTurns"] = json!(true);
-                self.drv.resuming = true;
-                self.request("thread/resume", params, Pending::Thread).await;
-            }
-            None => {
-                self.drv.resuming = false;
-                self.request("thread/start", params, Pending::Thread).await;
-            }
+        if let Some(t) = self.drv.thread_id.clone() {
+            params["threadId"] = json!(t);
+            params["excludeTurns"] = json!(true);
+            self.drv.resuming = true;
+            self.request("thread/resume", params, Pending::Thread).await;
+        } else {
+            self.drv.resuming = false;
+            self.request("thread/start", params, Pending::Thread).await;
         }
     }
 
@@ -375,7 +372,7 @@ impl Actor<Codex> {
             return;
         }
         let mapped = self.drv.mapper.map(method, params);
-        let n = self.turn.as_ref().map(|t| t.number).unwrap_or(0);
+        let n = self.turn.as_ref().map_or(0, |t| t.number);
         if !mapped.events.is_empty() {
             let mut st = self.s.lock();
             for ev in &mapped.events {
@@ -401,7 +398,7 @@ impl Actor<Codex> {
                 if let Some(r) = p.get("reason").and_then(Value::as_str).filter(|r| !r.is_empty()) {
                     input["reason"] = json!(r);
                 }
-                Some(("Bash".into(), input, json!({"decision": "accept"}), decline_cmd.clone(), p.get("itemId").and_then(Value::as_str).map(str::to_string)))
+                Some(("Bash".into(), input, json!({"decision": "accept"}), decline_cmd, p.get("itemId").and_then(Value::as_str).map(str::to_string)))
             }
             "item/fileChange/requestApproval" => {
                 let mut with_type = item.clone();
@@ -417,26 +414,25 @@ impl Actor<Codex> {
                 if let Some(r) = p.get("reason").and_then(Value::as_str).filter(|r| !r.is_empty()) {
                     input["reason"] = json!(r);
                 }
-                Some((tool, input, json!({"decision": "accept"}), decline_cmd.clone(), p.get("itemId").and_then(Value::as_str).map(str::to_string)))
+                Some((tool, input, json!({"decision": "accept"}), decline_cmd, p.get("itemId").and_then(Value::as_str).map(str::to_string)))
             }
             "mcpServer/elicitation/request" => {
                 let meta = p.get("_meta").or_else(|| p.get("meta")).cloned().unwrap_or(Value::Null);
                 let decline = json!({"action": "decline", "content": null, "_meta": null});
-                match (meta.get("codex_approval_kind").and_then(Value::as_str), meta.get("tool_name").and_then(Value::as_str)) {
-                    (Some("mcp_tool_call"), Some(name)) => {
-                        let server = p.get("serverName").and_then(Value::as_str).unwrap_or("mcp");
-                        Some((
-                            format!("mcp__{server}__{name}"),
-                            meta.get("tool_params").cloned().unwrap_or_else(|| json!({})),
-                            json!({"action": "accept", "content": {}, "_meta": null}),
-                            decline,
-                            None,
-                        ))
-                    }
-                    _ => {
-                        self.answer(id, decline);
-                        return;
-                    }
+                if let (Some("mcp_tool_call"), Some(name)) =
+                    (meta.get("codex_approval_kind").and_then(Value::as_str), meta.get("tool_name").and_then(Value::as_str))
+                {
+                    let server = p.get("serverName").and_then(Value::as_str).unwrap_or("mcp");
+                    Some((
+                        format!("mcp__{server}__{name}"),
+                        meta.get("tool_params").cloned().unwrap_or_else(|| json!({})),
+                        json!({"action": "accept", "content": {}, "_meta": null}),
+                        decline,
+                        None,
+                    ))
+                } else {
+                    self.answer(id, decline);
+                    return;
                 }
             }
             "item/permissions/requestApproval" => {

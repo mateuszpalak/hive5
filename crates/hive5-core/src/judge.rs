@@ -46,7 +46,7 @@ pub struct JudgeParams {
 }
 
 /// `judge.run` result
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JudgeResult {
     /// the answer (at most 100 000 characters)
@@ -68,7 +68,7 @@ impl Slot {
                 return None;
             }
             match RUNNING.compare_exchange(n, n + 1, Ordering::SeqCst, Ordering::SeqCst) {
-                Ok(_) => return Some(Slot),
+                Ok(_) => return Some(Self),
                 Err(now) => n = now,
             }
         }
@@ -83,7 +83,7 @@ impl Drop for Slot {
 
 pub fn validate(p: &JudgeParams) -> RpcResult<Duration> {
     match p.provider.as_deref() {
-        None | Some("") | Some("claude") => {}
+        None | Some("" | "claude") => {}
         Some(other) => {
             return Err(RpcError::invalid_params_reason(ErrorReason::InvalidProvider, format!("A judge job runs only on Claude, not on {other}")));
         }

@@ -120,8 +120,7 @@ async fn clones_into_a_partial_folder_then_moves_it_into_place() {
     assert!(!partial_path(&dir).exists());
     assert_eq!(origin_of(&dir).await.as_deref(), Some(url.as_str()));
     let hooks = std::fs::read_dir(dir.join(".git/hooks"))
-        .map(|r| r.filter_map(Result::ok).filter(|e| !e.file_name().to_string_lossy().ends_with(".sample")).count())
-        .unwrap_or(0);
+        .map_or(0, |r| r.filter_map(Result::ok).filter(|e| !e.file_name().to_string_lossy().ends_with(".sample")).count());
     assert_eq!(hooks, 0);
 
     let again = clone_repo(&spec, "file", idle(), |_, _| {}).await.unwrap_err();

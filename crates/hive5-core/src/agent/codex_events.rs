@@ -93,7 +93,7 @@ fn tool_result(item: &Value) -> Option<(Value, bool)> {
             Some((Value::String(text), status != "completed"))
         }
         "mcpToolCall" => {
-            let err = item.get("error").map(|e| s(e, "message")).unwrap_or("");
+            let err = item.get("error").map_or("", |e| s(e, "message"));
             if !err.is_empty() {
                 return Some((Value::String(clip(err)), true));
             }
@@ -118,11 +118,10 @@ pub fn normalize_rate_limits(snapshot: &Value, prev: Option<&ProviderLimits>) ->
         let Some(w) = snapshot.get(key).filter(|w| w.is_object()) else { continue };
         let Some(used) = w.get("usedPercent").and_then(Value::as_f64) else { continue };
         let minutes = w.get("windowDurationMins").and_then(Value::as_f64).unwrap_or(if key == "primary" { 300.0 } else { 10080.0 });
-        let (id, label) = WINDOWS
-            .iter()
-            .find(|(m, _, _)| (*m - minutes).abs() < 0.5)
-            .map(|(_, id, label)| ((*id).to_string(), (*label).to_string()))
-            .unwrap_or_else(|| (format!("window_{}", minutes as u64), format!("Window {} h", (minutes / 60.0).round() as u64)));
+        let (id, label) = WINDOWS.iter().find(|(m, _, _)| (*m - minutes).abs() < 0.5).map_or_else(
+            || (format!("window_{}", minutes as u64), format!("Window {} h", (minutes / 60.0).round() as u64)),
+            |(_, id, label)| ((*id).to_string(), (*label).to_string()),
+        );
         let resets_at = w.get("resetsAt").and_then(Value::as_f64).and_then(iso_from_epoch_secs);
         let win = ProviderLimitWindow { id: id.clone(), label, used_percent: Some(used.clamp(0.0, 100.0)), resets_at };
         match windows.iter_mut().find(|x| x.id == id) {
@@ -161,7 +160,7 @@ pub fn turn_error(e: &Value) -> String {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TurnEnd {
     pub status: &'static str,
     pub error: Option<String>,
@@ -204,7 +203,7 @@ impl CodexMapper {
         match method {
             "turn/started" => {
                 if self.turn_id.is_none() {
-                    let id = p.get("turn").map(|t| s(t, "id")).unwrap_or("");
+                    let id = p.get("turn").map_or("", |t| s(t, "id"));
                     if !id.is_empty() {
                         self.turn_id = Some(id.into());
                     }

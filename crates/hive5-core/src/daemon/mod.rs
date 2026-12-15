@@ -18,7 +18,10 @@ use crate::protocol::{DaemonInfo, IsolationInfo, SandboxKind, SessionsCounts};
 use crate::session::{ApprovalAnswer, DetachReason, PendingApproval, PrivateState, Session, SessionState};
 use crate::store;
 use crate::terminal::{self, Terminal};
-use crate::types::*;
+use crate::types::{
+    labels_match, CoreApproval, CoreRunnerInfo, CoreSession, Labels, Lifecycle, PermissionMode, SessionKind, SessionSendParams, SessionStatus,
+    PROTOCOL_VERSION, VERSION,
+};
 use crate::util::{now_iso, parse_iso, short_id};
 
 mod attach;
@@ -144,12 +147,12 @@ impl Daemon {
         }
         roots.push(self.paths.scratch());
         roots.push(self.paths.worktrees());
-        roots.extend(self.extra_roots.read().unwrap_or_else(|e| e.into_inner()).iter().cloned());
+        roots.extend(self.extra_roots.read().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned());
         roots
     }
 
     pub fn set_extra_roots(&self, roots: Vec<PathBuf>) {
-        *self.extra_roots.write().unwrap_or_else(|e| e.into_inner()) = roots;
+        *self.extra_roots.write().unwrap_or_else(std::sync::PoisonError::into_inner) = roots;
     }
 
     pub fn attachment_allowed(&self, canon: &Path) -> bool {
@@ -159,33 +162,33 @@ impl Daemon {
     }
 
     pub fn get(&self, id: &str) -> RpcResult<Arc<Session>> {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned().ok_or_else(|| RpcError::session_not_found(id))
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned().ok_or_else(|| RpcError::session_not_found(id))
     }
 
     pub fn all_sessions(&self) -> Vec<Arc<Session>> {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect()
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect()
     }
 
     fn agent_handle(&self, id: &str) -> Option<AgentHandle> {
-        self.agents.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
+        self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned()
     }
 
     fn terminal(&self, id: &str) -> Option<Arc<Terminal>> {
-        self.terminals.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
+        self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned()
     }
 
     fn register(&self, s: &Arc<Session>) {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(s.id.clone(), s.clone());
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(s.id.clone(), s.clone());
     }
 
     fn unregister(&self, id: &str) {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-        self.agents.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-        self.terminals.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
+        self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
+        self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     }
 
     pub fn forget_agent(&self, id: &str) {
-        self.agents.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     }
 
     pub fn emit(&self, s: &Session, st: &mut SessionState, kind: &str, data: Value) -> u64 {
@@ -488,7 +491,7 @@ impl Daemon {
             st.pending.insert(approval.request_id.clone(), PendingApproval { approval: approval.clone(), tx });
             st.refresh_pending();
             self.emit(&s, &mut st, "approval.requested", json!({"approval": approval}));
-            self.set_status(&s, &mut st, SessionStatus::Blocked, Some(approval.title.clone()));
+            self.set_status(&s, &mut st, SessionStatus::Blocked, Some(approval.title));
             s.persist_locked(&st);
             rx
         };
@@ -501,15 +504,14 @@ impl Daemon {
         match format {
             "screen" => {
                 let t = self.terminal(&s.id);
-                let screen = match t {
-                    Some(t) => t.screen(p.scrollback_lines.unwrap_or(0)),
-                    None => {
-                        let st = s.lock();
-                        let Some(ti) = &st.info.terminal else {
-                            return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "Only terminal sessions have a screen"));
-                        };
-                        terminal::saved_screen(&s.dir, ti)
-                    }
+                let screen = if let Some(t) = t {
+                    t.screen(p.scrollback_lines.unwrap_or(0))
+                } else {
+                    let st = s.lock();
+                    let Some(ti) = &st.info.terminal else {
+                        return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "Only terminal sessions have a screen"));
+                    };
+                    terminal::saved_screen(&s.dir, ti)
                 };
                 Ok(json!({"format": "screen", "screen": screen}))
             }
@@ -521,7 +523,7 @@ impl Daemon {
                 let from = p.from_seq.unwrap_or(0);
                 let limit = p.limit.unwrap_or(500).clamp(1, 5000) as usize;
                 let (events, more) = read_session_events(&s.dir, from, limit);
-                let next = events.last().map(|e| e.seq).unwrap_or(from);
+                let next = events.last().map_or(from, |e| e.seq);
                 Ok(json!({"format": "events", "events": events, "nextSeq": next, "more": more}))
             }
             other => Err(RpcError::invalid_params(format!("Unknown format {other}"))),
@@ -579,14 +581,14 @@ impl Daemon {
     }
 
     pub fn runner_info(&self) -> CoreRunnerInfo {
-        match self.runner.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        match self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
             Some(r) => r.info(),
             None => crate::runner::RunnerHandle::info_from_disk(&self.paths),
         }
     }
 
     pub fn report_providers(&self) -> bool {
-        match self.runner.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        match self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
             Some(r) => {
                 r.report_providers();
                 true
@@ -661,12 +663,12 @@ impl Daemon {
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
         }
-        if let Some(r) = self.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        if let Some(r) = self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             r.stop();
         }
-        let agents: Vec<AgentHandle> = self.agents.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
-        futures_util::future::join_all(agents.iter().map(|h| h.suspend())).await;
-        let terminals: Vec<Arc<Terminal>> = self.terminals.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
+        let agents: Vec<AgentHandle> = self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
+        futures_util::future::join_all(agents.iter().map(super::agent::AgentHandle::suspend)).await;
+        let terminals: Vec<Arc<Terminal>> = self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
         futures_util::future::join_all(terminals.iter().map(|t| t.kill("TERM", "daemon_restart"))).await;
         for s in self.all_sessions() {
             s.detach_all(DetachReason::Shutdown);

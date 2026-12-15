@@ -25,7 +25,7 @@ pub fn clamp_max_runs(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(MAX_RUNS_LIMIT).clamp(1, MAX_RUNS_LIMIT)
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunnerConfig {
     pub server: Option<String>,
@@ -88,7 +88,7 @@ pub struct RunnerShared {
 
 impl RunnerShared {
     pub fn set_state(&self, state: &str, error: Option<String>) {
-        let mut i = self.info.lock().unwrap_or_else(|e| e.into_inner());
+        let mut i = self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         i.state = state.into();
         if state == "online" {
             i.connected_at = Some(now_iso());
@@ -102,15 +102,15 @@ impl RunnerShared {
     }
 
     pub fn set_active(&self, n: u32) {
-        self.info.lock().unwrap_or_else(|e| e.into_inner()).active_runs = n;
+        self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).active_runs = n;
     }
 
     pub fn set_max_runs(&self, n: u32) {
-        self.info.lock().unwrap_or_else(|e| e.into_inner()).max_concurrent_runs = n;
+        self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).max_concurrent_runs = n;
     }
 
     pub fn set_device(&self, id: &str) {
-        self.info.lock().unwrap_or_else(|e| e.into_inner()).device_id = Some(id.to_string());
+        self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).device_id = Some(id.to_string());
     }
 }
 
@@ -121,7 +121,7 @@ pub struct RunnerHandle {
 
 impl RunnerHandle {
     pub fn info(&self) -> CoreRunnerInfo {
-        self.shared.info.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.shared.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     pub fn stop(&self) {
@@ -156,7 +156,7 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No device token: pair the device"))?;
     let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No Hive5 server address"))?;
     let url = ws_url(&server)?;
-    if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
+    if let Some(old) = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
         old.stop();
     }
     let info = CoreRunnerInfo {
@@ -171,7 +171,7 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()), report_providers: tokio::sync::Notify::new() });
     let (stop_tx, stop_rx) = watch::channel(false);
     let handle = RunnerHandle { shared: shared.clone(), stop: stop_tx };
-    *d.runner.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
+    *d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
     tokio::spawn(client::run(d.clone(), shared, stop_rx, client::Connection { url, server, token }));
     Ok(info)
 }
@@ -248,7 +248,7 @@ pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRun
     if enable {
         start(d)
     } else {
-        if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        if let Some(old) = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             old.stop();
         }
         Ok(d.runner_info())
@@ -256,7 +256,7 @@ pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRun
 }
 
 pub async fn disable(d: &Arc<Daemon>, forget: bool) -> RpcResult<CoreRunnerInfo> {
-    if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
+    if let Some(old) = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
         old.stop();
     }
     let mut cfg = RunnerConfig::load(&d.paths);

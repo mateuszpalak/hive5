@@ -8,7 +8,7 @@ use super::{Job, Runner};
 use crate::daemon::ApproveParams;
 use crate::error::{ErrorReason, RpcError};
 use crate::runner::RunnerConfig;
-use crate::types::*;
+use crate::types::{SendMode, SessionSendParams};
 
 fn device_settings_for(msg: &Value, tool: &str) -> Option<crate::workspace::IntegrationSettings> {
     let parse = |v: &Value| serde_json::from_value::<crate::workspace::IntegrationSettings>(v.clone()).ok();
@@ -19,7 +19,7 @@ impl Runner {
     pub(super) async fn on_server(&mut self, v: Value) {
         let t = v.get("t").and_then(Value::as_str).unwrap_or("");
         let run_id = v.get("runId").and_then(Value::as_str).unwrap_or("").to_string();
-        let session_of = |r: &Runner| r.runs.runs.get(&run_id).and_then(|x| x.session_id.clone());
+        let session_of = |r: &Self| r.runs.runs.get(&run_id).and_then(|x| x.session_id.clone());
         match t {
             "run.start" => match serde_json::from_value::<Job>(v.get("job").cloned().unwrap_or(Value::Null)) {
                 Ok(job) => self.start_job(job),

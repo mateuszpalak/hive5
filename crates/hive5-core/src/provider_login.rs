@@ -37,15 +37,15 @@ pub enum Code {
 impl Code {
     pub fn as_str(self) -> &'static str {
         match self {
-            Code::Invalid => "invalid",
-            Code::Unsupported => "unsupported",
-            Code::Unavailable => "unavailable",
-            Code::NoLink => "no_link",
-            Code::NotWaiting => "not_waiting",
-            Code::Expired => "expired",
-            Code::Refused => "refused",
-            Code::Cancelled => "cancelled",
-            Code::Failed => "failed",
+            Self::Invalid => "invalid",
+            Self::Unsupported => "unsupported",
+            Self::Unavailable => "unavailable",
+            Self::NoLink => "no_link",
+            Self::NotWaiting => "not_waiting",
+            Self::Expired => "expired",
+            Self::Refused => "refused",
+            Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
         }
     }
 }

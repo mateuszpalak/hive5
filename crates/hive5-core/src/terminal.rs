@@ -17,7 +17,7 @@ use crate::isolation;
 use crate::rpc::conn::{ConnHandle, OUTBOUND_CAP};
 use crate::session::{DetachReason, Session};
 use crate::store;
-use crate::types::*;
+use crate::types::{CoreScreen, CoreScreenCursor, CoreTerminalInfo, Lifecycle, SessionStatus, TerminalSessionSpec};
 use crate::util::now_iso;
 
 pub const DEFAULT_COLS: u16 = 120;
@@ -79,7 +79,7 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
     };
     let program = isolation::resolve_program(&argv[0], env.get("PATH").map(String::as_str))
         .ok_or_else(|| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Program {} not found", argv[0])))?;
-    let mut full = argv.clone();
+    let mut full = argv;
     full[0] = program.to_string_lossy().into_owned();
     let helpers = d.sandbox_helpers(&s.id, crate::seccomp::Profile::Strict);
     let full = isolation::sandbox_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full, &helpers, &env);
@@ -220,14 +220,14 @@ async fn pump(
 
 impl Terminal {
     fn push_output(&self, bytes: &[u8]) -> bool {
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         vt.pending.extend_from_slice(bytes);
         vt.last_output = Some(Instant::now());
         vt.pending.len() >= FLUSH_BYTES
     }
 
     fn flush(&self) {
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if vt.pending.is_empty() {
             return;
         }
@@ -242,7 +242,7 @@ impl Terminal {
                 ConnHandle::notification_line("terminal.output", json!({"attachmentId": aid, "sessionId": self.s.id, "outputSeq": seq, "dataBase64": b64}));
             if !conn.send_capped(line, OUTBOUND_CAP) {
                 self.s.remove_attachment(&aid);
-                conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(&aid);
+                conn.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&aid);
                 conn.notify("session.detached", json!({"attachmentId": aid, "sessionId": self.s.id, "reason": DetachReason::Slow}));
             }
         }
@@ -257,7 +257,7 @@ impl Terminal {
 
     fn housekeeping(&self, d: &Daemon, last_snapshot: &mut Instant) {
         let (quiet, title, dirty) = {
-            let vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+            let vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             (vt.last_output.is_none_or(|t| t.elapsed() >= QUIET_AFTER), vt.parser.callbacks().title.clone(), vt.dirty)
         };
         {
@@ -267,7 +267,7 @@ impl Terminal {
             }
             let current = st.info.terminal.as_ref().and_then(|t| t.title.clone()).unwrap_or_default();
             if current != title {
-                let v = if title.is_empty() { None } else { Some(title.clone()) };
+                let v = if title.is_empty() { None } else { Some(title) };
                 if let Some(ti) = st.info.terminal.as_mut() {
                     ti.title = v.clone();
                 }
@@ -282,7 +282,7 @@ impl Terminal {
 
     fn save_snapshot(&self) {
         let text = {
-            let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+            let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             vt.dirty = false;
             screen_lines(&mut vt.parser, 0).join("\n")
         };
@@ -294,7 +294,7 @@ impl Terminal {
     fn on_exit(&self, d: &Daemon, code: Option<i64>, signal: Option<String>) {
         self.exited.store(true, Ordering::SeqCst);
         self.save_snapshot();
-        let reason = self.kill_reason.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let reason = self.kill_reason.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         {
             let mut st = self.s.lock();
             if let Some(ti) = st.info.terminal.as_mut() {
@@ -306,7 +306,7 @@ impl Terminal {
                 st.info.ended_at = Some(now_iso());
                 d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": code, "signal": signal, "reason": reason}));
                 let ok = code == Some(0) && reason.is_none();
-                let why = reason.clone().or_else(|| signal.clone()).or_else(|| code.filter(|c| *c != 0).map(|c| format!("code {c}")));
+                let why = reason.or_else(|| signal.clone()).or_else(|| code.filter(|c| *c != 0).map(|c| format!("code {c}")));
                 d.set_status(&self.s, &mut st, if ok { SessionStatus::Done } else { SessionStatus::Error }, if ok { None } else { why });
             }
             self.s.persist_locked(&st);
@@ -324,17 +324,17 @@ impl Terminal {
         if self.is_exited() {
             return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"));
         }
-        let mut w = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+        let mut w = self.writer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         w.write_all(data).and_then(|_| w.flush()).map_err(|e| RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {e}")))
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> RpcResult<()> {
         self.master
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| RpcError::internal(e.to_string()))?;
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         vt.parser.screen_mut().set_size(rows, cols);
         Ok(())
     }
@@ -343,7 +343,7 @@ impl Terminal {
         if self.is_exited() {
             return;
         }
-        *self.kill_reason.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason.to_string());
+        *self.kill_reason.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason.to_string());
         let notified = self.exit_notify.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
@@ -365,7 +365,7 @@ impl Terminal {
     }
 
     pub fn screen(&self, scrollback: usize) -> CoreScreen {
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         self.build_screen(&mut vt, scrollback)
     }
 
@@ -387,7 +387,7 @@ impl Terminal {
 
     pub fn attach_snapshot(&self, register: impl FnOnce()) -> CoreScreen {
         self.flush();
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let screen = self.build_screen(&mut vt, 0);
         register();
         screen

@@ -141,7 +141,7 @@ where
         let next = tokio::select! {
             l = lines.next_line() => l,
             _ = shutdown.changed() => {
-                if *shutdown.borrow() { break; } else { continue; }
+                if *shutdown.borrow() { break; }                continue;
             }
         };
         let line = match next {
@@ -156,12 +156,11 @@ where
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        let msg: Value = match serde_json::from_slice(&line) {
-            Ok(v) => v,
-            Err(_) => {
-                conn.respond_error(&Value::Null, &RpcError::parse_error());
-                continue;
-            }
+        let msg: Value = if let Ok(v) = serde_json::from_slice(&line) {
+            v
+        } else {
+            conn.respond_error(&Value::Null, &RpcError::parse_error());
+            continue;
         };
         if msg.is_array() {
             conn.respond_error(&Value::Null, &RpcError::invalid_request(ErrorReason::BatchUnsupported, "Batches are not supported"));
@@ -169,9 +168,9 @@ where
         }
         let id = msg.get("id").cloned();
         let method = msg.get("method").and_then(Value::as_str).map(str::to_string);
-        let valid_id = matches!(id, Some(Value::Number(_)) | Some(Value::String(_)));
+        let valid_id = matches!(id, Some(Value::Number(_) | Value::String(_)));
         if msg.get("jsonrpc").and_then(Value::as_str) != Some("2.0") || method.is_none() {
-            conn.respond_error(&id.clone().unwrap_or(Value::Null), &RpcError::invalid_request(ErrorReason::InvalidRequest, "Invalid request"));
+            conn.respond_error(&id.unwrap_or(Value::Null), &RpcError::invalid_request(ErrorReason::InvalidRequest, "Invalid request"));
             continue;
         }
         if !valid_id {

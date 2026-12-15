@@ -27,7 +27,7 @@ fn state() -> &'static Mutex<State> {
 }
 
 fn snapshot() -> CommandResult<HostMetrics> {
-    let mut st = state().lock().unwrap_or_else(|e| e.into_inner());
+    let mut st = state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if st.sys.is_none() {
         return Err(CommandError::io("system metrics are not available on this machine".to_owned()));
     }

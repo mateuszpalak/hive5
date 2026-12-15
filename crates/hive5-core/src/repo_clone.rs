@@ -50,7 +50,7 @@ const SCRUBBED_ENV: [&str; 9] = [
     "GIT_EXEC_PATH",
 ];
 
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RepoCloneParams {
     pub repo_id: String,
@@ -60,14 +60,14 @@ pub struct RepoCloneParams {
     pub dir: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoCloneResult {
     pub clone_id: String,
     pub dir: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RepoCloneCancelResult {
     pub cancelled: bool,
 }
@@ -98,7 +98,7 @@ pub enum CloneErrorCode {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoCloneProgressNotification {
     pub clone_id: String,
@@ -107,7 +107,7 @@ pub struct RepoCloneProgressNotification {
     pub percent: Option<u8>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoCloneDoneNotification {
     pub clone_id: String,
@@ -153,7 +153,7 @@ pub struct CloneHub {
 
 impl CloneHub {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Running>> {
-        self.running.lock().unwrap_or_else(|e| e.into_inner())
+        self.running.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn reserve(&self, clone_id: &str, repo_id: &str, dir: &Path) -> RpcResult<watch::Receiver<bool>> {

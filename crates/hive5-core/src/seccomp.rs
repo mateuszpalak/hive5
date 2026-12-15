@@ -10,15 +10,15 @@ pub enum Profile {
 impl Profile {
     pub fn as_str(self) -> &'static str {
         match self {
-            Profile::Strict => "strict",
-            Profile::Nested => "nested",
+            Self::Strict => "strict",
+            Self::Nested => "nested",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
         match s {
-            "strict" => Some(Profile::Strict),
-            "nested" => Some(Profile::Nested),
+            "strict" => Some(Self::Strict),
+            "nested" => Some(Self::Nested),
             _ => None,
         }
     }
