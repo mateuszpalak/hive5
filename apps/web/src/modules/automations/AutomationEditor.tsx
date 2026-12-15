@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Braces } from 'lucide-react';
-import { ApiError, RunWhereField, TopBarSlot, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
+import { ApiError, RunWhereField, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
 import { Button, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation } from './api';
 import { VariableChips } from './components';
@@ -206,9 +206,6 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
   const triggered = draft.triggerKind !== 'schedule';
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TopBarSlot name="actions">
-        <div className="flex items-center gap-2 pr-1">{actions}</div>
-      </TopBarSlot>
       <form
         id={AUTOMATION_FORM_ID}
         className="min-h-0 flex-1 overflow-y-auto"
@@ -232,6 +229,7 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
                 <h1 className="truncate text-lg sm:text-xl">{id ? tr('editAutomation') : tr('newAutomation')}</h1>
                 <p className="truncate text-sm text-muted">{draft.name || tr('triggerActions')}</p>
               </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
             </div>
             {serverError && <FieldErrorText text={serverError} className="text-sm" />}
             <BasicsFields draft={draft} update={update} errors={shown} />

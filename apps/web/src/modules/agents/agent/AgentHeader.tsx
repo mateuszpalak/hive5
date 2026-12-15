@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Pencil, Pin } from 'lucide-react';
 import { isGuideAgent } from '@hive/contracts';
-import { PublishButton, TopBarSlot, useOrgMembers, usePinnedAgents, pinAgentLabel, useSession } from '@/shell';
+import { PublishButton, useOrgMembers, usePinnedAgents, pinAgentLabel, useSession } from '@/shell';
 import { Badge, Button, StatusText, Switch, agentStatus } from '@/ui';
 import { agentPublishPayload } from '../publish';
 import { AgentAvatar, AgentStatusBadge } from '../components';
@@ -90,9 +90,6 @@ export function AgentHeader({
   const actions = <Actions agent={agent} canManage={canManage} busy={busy} onToggle={onToggle} />;
   return (
     <div data-page-header className="w-full shrink-0">
-      <TopBarSlot name="actions">
-        <div className="flex items-center gap-2 pr-1">{actions}</div>
-      </TopBarSlot>
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-4 sm:px-6 sm:pt-6 xl:px-8">
         <div className="flex min-w-[min(16rem,100%)] flex-1 items-center gap-4">
           <AgentAvatar agent={agent} size="xl" withStatus live runId={activeRunId} />
@@ -107,7 +104,7 @@ export function AgentHeader({
           </div>
           {chip}
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 md:hidden">{actions}</div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">{actions}</div>
       </div>
     </div>
   );

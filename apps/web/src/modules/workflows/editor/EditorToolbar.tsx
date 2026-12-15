@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft, Gauge, History, Laptop, ListChecks, MoreHorizontal, Play, Save, Sparkles, Store, TriangleAlert, XCircle } from 'lucide-react';
-import { PublishButton, TopBarActions, TopBarStatus, useBreadcrumbTail } from '@/shell';
+import { PublishButton, useBreadcrumbTail } from '@/shell';
 import { Badge, Button, cn, Input, Menu, shortcutTooltip } from '@/ui';
 import { graphToWorkflowFile } from '../graph-utils';
 import { LongFlowChip } from '../LongFlowSettings';
@@ -98,17 +98,11 @@ export function EditorToolbar(props: ToolbarProps) {
   useBreadcrumbTail();
   return (
     <>
-      <TopBarStatus>
-        <NameAndState {...props} />
-      </TopBarStatus>
-      <TopBarActions>
-        <ToolbarActions {...props} />
-      </TopBarActions>
-      <div data-editor-toolbar className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-1.5 md:hidden">
+      <div data-editor-toolbar className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-1.5 md:px-3">
         <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
           <Link
             to="/workflows"
-            className="grid size-control-md shrink-0 place-items-center rounded-sm text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:outline-2 focus-visible:outline-honey"
+            className="grid size-control-md shrink-0 place-items-center rounded-sm text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:outline-2 focus-visible:outline-honey md:hidden"
             aria-label={tr('backToTheWorkflowList')}
             title={tr('backToTheWorkflowList')}
           >
