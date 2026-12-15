@@ -19,7 +19,7 @@ export type MenuItem =
 export interface MenuProps {
   trigger: (props: { onClick: () => void; 'aria-haspopup': 'menu'; 'aria-expanded': boolean; ref: (el: HTMLElement | null) => void }) => ReactElement;
   items: MenuItem[];
-  align?: 'start' | 'end';
+  align?: 'start' | 'end' | 'beside';
   className?: string;
 }
 
@@ -105,8 +105,12 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
     if (!open || sheet || !triggerEl.current) return;
     const r = triggerEl.current.getBoundingClientRect();
     const width = menuEl.current?.offsetWidth ?? 200;
-    const left = align === 'end' ? Math.max(8, r.right - width) : Math.min(r.left, window.innerWidth - width - 8);
     const height = menuEl.current?.offsetHeight ?? 0;
+    if (align === 'beside') {
+      setPos({ top: Math.max(8, Math.min(r.bottom - height, window.innerHeight - height - 8)), left: Math.min(r.right + 16, window.innerWidth - width - 8), minWidth: 0, above: true });
+      return;
+    }
+    const left = align === 'end' ? Math.max(8, r.right - width) : Math.min(r.left, window.innerWidth - width - 8);
     const above = r.bottom + 4 + height > window.innerHeight;
     const top = above ? Math.max(8, r.top - height - 4) : r.bottom + 4;
     setPos({ top, left, minWidth: r.width, above });

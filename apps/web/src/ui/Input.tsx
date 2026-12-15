@@ -1,11 +1,12 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from './cn';
 
-export type ControlSize = 'sm' | 'md' | 'lg';
+export type ControlSize = 'sm' | 'md' | 'lg' | 'xl';
 const HEIGHT: Record<ControlSize, string> = {
   sm: 'h-control-sm px-2',
   md: 'h-control-md',
   lg: 'h-control-lg',
+  xl: 'h-control-xl px-3 text-base',
 };
 
 const control =
