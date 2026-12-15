@@ -75,13 +75,7 @@ export function ComposerWhere({ channelId, composerKey, canWrite, archived, cont
   }, [composerKey, runnerTarget]);
 
   if (!active) return null;
-  return (
-    <WhereChips
-      devices={own}
-      runnerTarget={runnerTarget}
-      onDevice={(target) => savedWhere.set(user.id, channelId, { runnerTarget: target })}
-    />
-  );
+  return <WhereChips devices={own} runnerTarget={runnerTarget} onDevice={(target) => savedWhere.set(user.id, channelId, { runnerTarget: target })} />;
 }
 
 export function WhereChips({
