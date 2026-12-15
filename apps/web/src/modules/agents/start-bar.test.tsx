@@ -29,13 +29,13 @@ describe('D84: the agent page start field uses the chat composer parts', () => {
     setLocalePreference('en');
     const onDevice = vi.fn();
     const devices = [{ id: 'd1', name: 'MacBook', online: true }];
-    const { rerender } = render(<WhereChips repos={[]} repoId={undefined} onRepo={vi.fn()} devices={devices} runnerTarget={undefined} onDevice={onDevice} />);
+    const { rerender } = render(<WhereChips devices={devices} runnerTarget={undefined} onDevice={onDevice} />);
     fireEvent.click(screen.getByTestId('context-device'));
     expect(screen.queryByRole('menuitem', { name: /Hive5 server/ })).toBeNull();
     fireEvent.click(screen.getByRole('menuitem', { name: /MacBook/ }));
     expect(onDevice).toHaveBeenLastCalledWith('device:d1');
 
-    rerender(<WhereChips repos={[]} repoId={undefined} onRepo={vi.fn()} devices={[]} runnerTarget="server" onDevice={onDevice} server={{ label: 'Hive5 server' }} />);
+    rerender(<WhereChips devices={[]} runnerTarget="server" onDevice={onDevice} server={{ label: 'Hive5 server' }} />);
     expect(screen.getByTestId('context-device').textContent).toContain('Hive5 server');
     fireEvent.click(screen.getByTestId('context-device'));
     fireEvent.click(screen.getByRole('menuitem', { name: /Preferred device/ }));

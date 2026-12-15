@@ -1,11 +1,11 @@
 import { openedDmResponseSchema, openedConversationResponseSchema, sentMessageResponseSchema, agentsResponseSchema } from '@hive/contracts';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { ArrowUp, Check, ChevronDown, House, ListChecks, MessageSquareText, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ListChecks, MessageSquareText, X } from 'lucide-react';
 import type { DashboardSettings, Id, Message } from '@hive/contracts';
 import { api, isModalOpen, isTypingEvent, lazyRecord, ModuleSlot, useMediaQuery, useSession, useWsEvent } from '@/shell';
-import { Avatar, Button, cn, Kbd, Menu, Spinner, Switch, toast, type MenuItem } from '@/ui';
+import { Avatar, Button, cn, Kbd, Menu, Spinner, toast, type MenuItem } from '@/ui';
 import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, isAskKey, type AskAgent, type AskProgress } from './ask';
 import { dashboardMessages } from './messages';
 import { homeMessages } from './home.messages';
@@ -21,15 +21,15 @@ interface PhoneToggle {
   fixed?: boolean;
 }
 
-function phoneOptions({ plan, stay }: { plan: PhoneToggle; stay: PhoneToggle }): MenuItem[] {
-  const row = (o: PhoneToggle, icon: ReactNode): MenuItem => ({
+function phoneOptions(plan: PhoneToggle): MenuItem[] {
+  const row = (o: PhoneToggle): MenuItem => ({
     label: o.label,
-    icon,
+    icon: <ListChecks />,
     hint: o.on ? <Check className="size-4 text-accent-hover" aria-hidden /> : undefined,
     disabled: o.fixed ?? false,
     onSelect: o.toggle,
   });
-  return [{ type: 'separator' }, row(plan, <ListChecks />), row(stay, <House />)];
+  return [{ type: 'separator' }, row(plan)];
 }
 
 function AgentMenu({ agents, agent, extra, onPick }: { agents: AskAgent[]; agent: AskAgent | null | undefined; extra: MenuItem[]; onPick: (id: Id) => void }) {
@@ -66,7 +66,6 @@ function AgentMenu({ agents, agent, extra, onPick }: { agents: AskAgent[]; agent
 export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void }) {
   const { t, rich } = dashboardMessages.useT();
   const { org, project } = useSession();
-  const router = useRouter();
   const ids = useId();
   const agentsQ = useQuery({
     queryKey: ['dashboard', org.id, 'ask-agents'],
@@ -83,7 +82,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
   const planFirst = planAlways || planPicked;
   const [focused, setFocused] = useState(false);
   const showHint = !focused && !text;
-  const stay = settings.askStay === true;
   const [runs, setRuns] = useState<AskProgress[]>([]);
   const busy = runs.some((r) => r.status === 'sending');
   const canSend = !!text.trim() && !!agent && !busy;
@@ -126,7 +124,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
       setText('');
       setPlanPicked(false);
       if (settings.askAgentId?.[org.id] !== agent.id) onSave({ askAgentId: { ...settings.askAgentId, [org.id]: agent.id } });
-      if (!stay) router.history.push(askLink({ channelId: channel.id, conversationId: conversation.id })!);
     } catch (err) {
       patchRun(id, { status: 'failed', note: (err as Error).message });
       toast.error(t('ask.sendFailed'), { description: (err as Error).message });
@@ -186,10 +183,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
               agent={agent}
               extra={
                 phone
-                  ? phoneOptions({
-                      plan: { on: planFirst, fixed: planAlways, label: home.t('composer.planFirst'), toggle: () => setPlanPicked((v) => !v) },
-                      stay: { on: stay, label: t('ask.stay'), toggle: () => onSave({ askStay: !stay }) },
-                    })
+                  ? phoneOptions({ on: planFirst, fixed: planAlways, label: home.t('composer.planFirst'), toggle: () => setPlanPicked((v) => !v) })
                   : []
               }
               onPick={(id) => {
@@ -221,15 +215,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
               </span>
             )}
             <span className="ml-auto inline-flex items-center gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-2 pl-1 text-xs text-muted max-sm:hidden">
-                <Switch checked={stay} onChange={(v) => onSave({ askStay: v })} label={t('ask.stay')} />
-                <span aria-hidden className="whitespace-nowrap">
-                  {t('ask.stay')}
-                </span>
-              </label>
-              <span className="text-xs whitespace-nowrap text-subtle" title={home.t('composer.payerHint')}>
-                {home.t('composer.payer')}
-              </span>
               <Button
                 type="submit"
                 size="icon"
