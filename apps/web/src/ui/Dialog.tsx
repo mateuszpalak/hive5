@@ -14,11 +14,11 @@ export interface DialogProps {
   children?: ReactNode;
   footer?: ReactNode;
   closeButton?: boolean;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'form' | 'lg' | 'xl';
   persistent?: boolean;
 }
 
-const widths = { sm: 'sm:max-w-[360px]', md: 'sm:max-w-[440px]', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' };
+const widths = { sm: 'sm:max-w-[360px]', md: 'sm:max-w-[440px]', form: 'sm:max-w-[540px]', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' };
 
 export function Dialog({ open, onClose, title, description, children, footer, closeButton = true, size = 'md', persistent }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);

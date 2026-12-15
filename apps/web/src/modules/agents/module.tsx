@@ -21,7 +21,7 @@ import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { AgentProfileSlot } from './AgentProfileSlot';
 import { PermissionRulesPanel } from './permission-rules';
-import { ComposerAgentTools } from './composer-tools';
+import { AskAutonomyTool, ComposerAgentTools } from './composer-tools';
 import { ChannelPlanFirstOption, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
 import { ProjectAutonomySlot } from './autonomy';
 import { ProjectStopRulesSummary, StopRulesPanel } from './stop-rules';
@@ -64,6 +64,7 @@ export default defineWebModule({
       icon: Bot,
       order: 15,
       useBadge: useAgentsWaiting,
+      badgeTone: 'waiting',
       useViews: useAgentsViews,
       panelAction: NewAgentAction,
     },
@@ -276,6 +277,7 @@ export default defineWebModule({
     ],
     'profile.agent': [{ id: 'agents.profile', order: 10, component: AgentProfileSlot }],
     'chat.composer.tools': [{ id: 'agents.composer', order: 10, component: ComposerAgentTools }],
+    'dashboard.ask.tools': [{ id: 'agents.autonomy', order: 10, component: AskAutonomyTool }],
     'channel.options': [{ id: 'agents.plan-first', order: 10, component: ChannelPlanFirstOption }],
     'project.settings': [
       { id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot },

@@ -33,6 +33,7 @@ export interface NavItem {
   icon: LucideIcon;
   order: number;
   useBadge?: () => number;
+  badgeTone?: 'waiting' | 'quiet';
   match?: readonly string[];
   placement?: 'footer';
   commands?: PaletteCommand[];
@@ -168,6 +169,11 @@ export interface WorkflowRunDecisionsSlotProps {
 
 export type DashboardLimitsSlotProps = Record<string, never>;
 
+export interface DashboardAskToolsSlotProps {
+  agentId: Id;
+  projectId: Id | null;
+}
+
 export interface DecisionSlotProps {
   decision: { kind: string; ref: Record<string, string> };
   onDecided: () => void;
@@ -234,6 +240,7 @@ export interface ModuleSlotProps {
   'profile.agent': AgentProfileSlotProps;
   'dashboard.decision': DecisionSlotProps;
   'dashboard.limits': DashboardLimitsSlotProps;
+  'dashboard.ask.tools': DashboardAskToolsSlotProps;
   'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
   'devices.hostRunner': HostRunnerSlotProps;
   'onboarding.device': OnboardingStepSlotProps;

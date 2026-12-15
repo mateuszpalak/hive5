@@ -164,7 +164,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
             loadingMore={messages.isFetchingNextPage}
             onLoadMore={() => void messages.fetchNextPage()}
             highlightId={search.thread ? null : (search.message ?? null)}
-            header={flat.length === 0 && !messages.hasNextPage ? <ChannelWelcome vm={vm} conversationId={conversationId} /> : <ChannelIntro vm={vm} currentTab={currentTab} />}
+            header={
+              flat.length === 0 && !messages.hasNextPage ? (
+                <ChannelWelcome vm={vm} conversationId={conversationId} onInvite={() => dialogs.setMembersOpen('add')} />
+              ) : (
+                <ChannelIntro vm={vm} currentTab={currentTab} />
+              )
+            }
           />
         )}
 
