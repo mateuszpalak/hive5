@@ -17,6 +17,7 @@ import type {
   WorkflowNodeKind,
   WorkflowRun,
 } from '@hive/contracts';
+import { workflowRunResponseSchema } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { FakeRunners } from '../../../test/fake-runners.ts';
 import { WorkflowEngine } from './engine.ts';
@@ -649,7 +650,7 @@ describe('engine', () => {
     await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/agent step/);
   });
 
-  it('PLQ-414: event / schedule starts act on (and pay from) the workflow author, never the org owner', async () => {
+  it('PLQ-414, PLQ-717: event / schedule starts act on (and pay from) the workflow author, never the org owner; the run shows who pays', async () => {
     agents.add(agentFixture(orgId, 'author-pays'), () => ({ result: 'ok' }));
     const graph = { nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'author-pays', instruction: 'x' }, 'Work'), n('end', 'end')], edges: [e('start', 'work'), e('work', 'end')] };
     const created = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(member.token), payload: { name: 'The author pays', graph } });
@@ -657,8 +658,13 @@ describe('engine', () => {
     const workflowId = (created.json() as { workflow: { id: Id } }).workflow.id;
 
     const byEvent = await t.services.workflows.startRun({ workflowId, orgId, startedBy: { kind: 'system' }, context: {} });
-    expect((await waitFor(byEvent.id, settled)).status).toBe('succeeded');
+    const eventRun = await waitFor(byEvent.id, settled);
+    expect(eventRun.status).toBe('succeeded');
     expect(agents.callsFor('author-pays').at(-1)!.options.actingUserId).toBe(member.id);
+    expect(eventRun.payer).toEqual({ userId: member.id, rule: 'workflow' });
+    const eventDetail = await t.app.inject({ method: 'GET', url: `/api/workflows/runs/${byEvent.id}`, headers: t.bearer(member.token) });
+    expect(eventDetail.statusCode, eventDetail.body).toBe(200);
+    expect(workflowRunResponseSchema.parse(eventDetail.json()).run.payer).toEqual({ userId: member.id, rule: 'workflow' });
 
     const bySchedule = await t.services.workflows.startRun({
       workflowId,
@@ -671,9 +677,11 @@ describe('engine', () => {
     expect(run.status).toBe('succeeded');
     expect(run.provenance?.onBehalfOfOwner).toBe(false);
     expect(agents.callsFor('author-pays').at(-1)!.options).toMatchObject({ actingUserId: member.id, runnerTarget: `device:${memberDevice}` });
+    expect(run.payer).toEqual({ userId: member.id, rule: 'workflow' });
 
-    await waitFor((await start(workflowId)).id, settled);
+    const manual = await waitFor((await start(workflowId)).id, settled);
     expect(agents.callsFor('author-pays').at(-1)!.options.actingUserId).toBe(owner.id);
+    expect(manual.payer).toEqual({ userId: owner.id, rule: 'workflow' });
   });
 
   it('rejects an invalid step runner', () => {

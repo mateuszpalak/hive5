@@ -51,10 +51,10 @@ export function MessageHeader({
         {timeLabel(m.createdAt)}
       </time>
       {rating && <MyRatingMark rating={rating} />}
-      {payerId && payerId !== me && !m.metadata?.['payerBlocked'] && (
+      {payerId && !m.metadata?.['payerBlocked'] && (
         <>
           {dot}
-          <PayerLabel payerId={payerId} lookup={lookup} />
+          <PayerLabel payerId={payerId} me={me} lookup={lookup} />
         </>
       )}
     </div>

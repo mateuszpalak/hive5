@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { PageBar, useBreadcrumbTail } from '@/shell';
+import { PageBar, useBreadcrumbTail, useSession } from '@/shell';
 import { Badge, cn } from '@/ui';
 import { AUTHORITY_TEXT, provenanceView } from '../gate-logic';
 import { LongFlowChip } from '../LongFlowSettings';
@@ -7,6 +7,7 @@ import { formatDateTime, formatDuration } from '../meta';
 import { workflowsMessages } from '../messages';
 import type { Catalog, RunDetail } from '../types';
 import { runMessages } from './run-messages';
+import { runPayerFact } from './run-payer';
 
 const { t: tr } = workflowsMessages;
 const { t: rt } = runMessages;
@@ -45,12 +46,18 @@ export function RunFacts({ detail, catalog }: { detail: RunDetail; catalog: Cata
   const actor = p?.actorId ? (catalog?.members.find((m) => m.id === p.actorId)?.name ?? catalog?.agents.find((a) => a.id === p.actorId)?.name) : undefined;
   const v = provenanceView(p, { actor });
   const task = run.context['task'] as { title?: string; number?: number } | undefined;
+  const pays = runPayerFact(run, catalog, useSession().user.id);
   return (
     <div aria-label={rt('facts')} role="group" className="pointer-events-none flex flex-wrap gap-1.5 [&>*]:pointer-events-auto">
       <Fact label={rt('startedBy')}>
         <span title={v.trusted ? AUTHORITY_TEXT.trusted : AUTHORITY_TEXT.untrusted}>{v.detail ? `${v.label} · ${v.detail}` : v.label}</span>
       </Fact>
       {!v.trusted && <Badge tone="warning">{tr('withoutOwnerPermissions')}</Badge>}
+      {pays && (
+        <Fact label={rt('pays')}>
+          <span title={pays.title}>{pays.text}</span>
+        </Fact>
+      )}
       <Fact label={rt('started')}>
         <span className="font-mono text-xs">{formatDateTime(run.startedAt)}</span>
       </Fact>

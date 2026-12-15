@@ -43,4 +43,14 @@ describe('AutomationRow owner (PLQ-633)', () => {
     expect(container.querySelector('img[alt="Ala Nowak"]')).toBeNull();
     expect(container.querySelector('[aria-label="Ala Nowak"]')?.textContent).toBe('A');
   });
+
+  it('shows who the automation runs on behalf of at every width (D9, PLQ-717)', () => {
+    const { container } = render(<AutomationRow automation={automation} flow="Manual" projectName={undefined} owner={{ name: 'Ala Nowak', avatarUrl: null }} canEdit={false} />);
+    const column = container.querySelector('[aria-label="Ala Nowak"]')?.closest('li > span');
+    expect(column?.className).toContain('@lg:flex');
+    expect(column?.className).not.toContain('@3xl');
+    const inline = container.querySelector('[data-testid="automation-owner-inline"]');
+    expect(inline?.textContent).toContain('Ala Nowak');
+    expect(inline?.parentElement?.className).toContain('@lg:hidden');
+  });
 });

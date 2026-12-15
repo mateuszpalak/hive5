@@ -14,7 +14,7 @@ import type {
   WorkflowStep,
   WorkflowStepStatus,
 } from '@hive/contracts';
-import { canonicalJson, runDeviceHold } from '@hive/contracts';
+import { canonicalJson, resolveRunPayer, runDeviceHold } from '@hive/contracts';
 import { toDefinition, type DefinitionRow, type DefinitionView } from './definition-row.ts';
 import { parseRunLongFlow } from './long-flow.ts';
 import { revisionOfRow } from './stored-json.ts';
@@ -474,6 +474,7 @@ export function toRunView(row: RunRow, log: JsonColumnLog, steps: StepRow[], wor
     updatedAt: row.updatedAt,
     idempotencyKey: row.idempotencyKey ?? null,
     provenance: row.provenance ?? null,
+    payer: row.actingUserId ? resolveRunPayer({ actingUserId: row.actingUserId, context: { workflowRunId: row.id } }) : null,
     longFlow: runLongFlowOf(row),
     flowId: row.flowId ?? row.id,
     revisionOf: revisionOfRow(row, log),
@@ -484,8 +485,7 @@ export function toRunView(row: RunRow, log: JsonColumnLog, steps: StepRow[], wor
 
 export function runLongFlowOf(row: Pick<RunRow, 'longFlow'>): WorkflowRunLongFlow | null {
   const lf = parseRunLongFlow(row.longFlow);
-  if (!lf) return null;
-  return { settings: lf.settings, enabledBy: lf.enabledBy, via: lf.via, source: lf.source };
+  return lf ? { settings: lf.settings, enabledBy: lf.enabledBy, via: lf.via, source: lf.source } : null;
 }
 
 export async function insertApproval(
