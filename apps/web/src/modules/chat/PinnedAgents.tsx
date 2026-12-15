@@ -21,24 +21,38 @@ export interface AgentTile {
   dm: ChannelSummary | null;
 }
 
-export function agentTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id, firstId: Id | null = null): { tiles: AgentTile[]; recent: boolean } {
-  const base = listedTiles(pinned, agents, dms, me);
-  const first = firstId ? agents.find((a) => a.id === firstId) : undefined;
-  if (!first) return base;
-  const dm = dms.find((c) => {
-    const peer = dmPeer(c, me);
-    return peer?.kind === 'agent' && peer.id === first.id;
-  });
-  return { tiles: [{ agent: first, dm: dm ?? null }, ...base.tiles.filter((x) => x.agent.id !== first.id)], recent: base.recent };
+export const LIVE_AGENTS = 6;
+
+function liveAgents(agents: readonly DirectoryAgent[]): DirectoryAgent[] {
+  return [...agents.filter((a) => a.status === 'blocked'), ...agents.filter((a) => a.status === 'working')].slice(0, LIVE_AGENTS);
 }
 
-function listedTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id): { tiles: AgentTile[]; recent: boolean } {
-  const byId = new Map(agents.map((a) => [a.id, a]));
+export function agentTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id, firstId: Id | null = null): { tiles: AgentTile[]; recent: boolean } {
+  const base = listedTiles(pinned, agents, dms, me);
+  const dmOf = agentDms(dms, me);
+  const first = firstId ? agents.find((a) => a.id === firstId) : undefined;
+  const lead = [...liveAgents(agents), ...(first ? [first] : [])].map((agent) => ({ agent, dm: dmOf.get(agent.id) ?? null }));
+  const seen = new Set<Id>();
+  const tiles = [...lead, ...base.tiles].filter((tile) => {
+    if (seen.has(tile.agent.id)) return false;
+    seen.add(tile.agent.id);
+    return true;
+  });
+  return { tiles, recent: base.recent };
+}
+
+function agentDms(dms: readonly ChannelSummary[], me: Id): Map<Id, ChannelSummary> {
   const dmOf = new Map<Id, ChannelSummary>();
   for (const c of dms) {
     const peer = dmPeer(c, me);
     if (peer?.kind === 'agent' && !dmOf.has(peer.id)) dmOf.set(peer.id, c);
   }
+  return dmOf;
+}
+
+function listedTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id): { tiles: AgentTile[]; recent: boolean } {
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  const dmOf = agentDms(dms, me);
   if (pinned.length) {
     const tiles = pinned.flatMap((id) => {
       const agent = byId.get(id);
@@ -74,7 +88,7 @@ function onListKeyDown(e: KeyboardEvent<HTMLElement>) {
 
 function StateWord({ agent }: { agent: DirectoryAgent }) {
   if (agent.status !== 'working' && agent.status !== 'blocked') return null;
-  return <span className={cn('shrink-0 text-xs', agent.status === 'blocked' ? 'text-on-waiting' : 'text-muted')}>{STATUS_LABEL[agent.status].toLowerCase()}</span>;
+  return <span className={cn('shrink-0 text-xs', agent.status === 'blocked' ? 'text-on-waiting' : 'text-muted')}>{t(agent.status === 'blocked' ? 'state.waiting' : 'state.working')}</span>;
 }
 
 function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean; pins: PinnedAgentsApi; onOpen: () => void }) {
@@ -144,14 +158,19 @@ function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean;
   );
 }
 
-export function PinnedAgentsSection({ dms, activeId }: { dms: readonly ChannelSummary[]; activeId: string | null }) {
+export function useAgentTiles(dms: readonly ChannelSummary[]): { tiles: AgentTile[]; recent: boolean } {
   const { user } = useSession();
   const { data } = useDirectory();
+  const { pinned } = usePinnedAgents();
+  const guideId = useAgentList().data?.find((a) => a.builtIn)?.id ?? null;
+  return useMemo(() => agentTiles(pinned, data?.agents ?? [], dms, user.id, guideId), [pinned, data?.agents, dms, user.id, guideId]);
+}
+
+export function PinnedAgentsSection({ dms, activeId }: { dms: readonly ChannelSummary[]; activeId: string | null }) {
   const pins = usePinnedAgents();
   const navigate = useNavigate();
   const openDm = useOpenDm();
-  const guideId = useAgentList().data?.find((a) => a.builtIn)?.id ?? null;
-  const { tiles, recent } = useMemo(() => agentTiles(pins.pinned, data?.agents ?? [], dms, user.id, guideId), [pins.pinned, data?.agents, dms, user.id, guideId]);
+  const { tiles, recent } = useAgentTiles(dms);
   if (!tiles.length) return null;
   const label = recent ? t('recent.label') : t('pinned.label');
   return (

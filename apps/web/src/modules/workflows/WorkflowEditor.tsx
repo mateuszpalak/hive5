@@ -5,7 +5,7 @@ import { ReactFlowProvider, useEdgesState, useNodesState, useReactFlow } from '@
 import { Sparkles } from 'lucide-react';
 import { workflowVersionResponseSchema, type WorkflowDraftResponse } from '@hive/contracts';
 import { api, useLeaveGuard, useServerCapability, useSession } from '@/shell';
-import { EmptyState, FullPageSpinner, toast } from '@/ui';
+import { cn, EmptyState, FullPageSpinner, toast } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCatalog, useWorkflow, wfKeys } from './api';
 import { keepNodePositions, mergeGateChanges, useDraftSession, type DraftSession } from './draft';
@@ -22,6 +22,7 @@ import { useGraphEdits } from './editor/use-graph-edits';
 import { useEditorRefs, useEditorSave, useSavedState } from './editor/use-editor-save';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { StepPalette } from './editor/StepPalette';
+import { useProvidePaletteTarget } from './editor/palette-target';
 import { EditorCanvas } from './editor/EditorCanvas';
 import { EditorSidePanel } from './editor/EditorSidePanel';
 import { IssuesDialog } from './editor/IssuesDialog';
@@ -135,6 +136,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const saving = useEditorSave({ detail, isDraft, name, graph, view, draftDef, leaving, setIssues }, saved);
   useSaveShortcut(dirty, saving.doSave);
   const edits = useGraphEdits({ nodes, setNodes, setEdges, names, selection, setSelection, flow });
+  const panelCollapsed = useProvidePaletteTarget(decideSupported, edits.addNode);
 
   const restoreVersion = async (version: number) => {
     try {
@@ -248,7 +250,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       />
 
       <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
-        <StepPalette decideSupported={decideSupported} onAdd={edits.addNode} />
+        <StepPalette decideSupported={decideSupported} onAdd={edits.addNode} className={cn(!panelCollapsed && 'md:hidden')} />
         <EditorCanvas
           nodes={nodes}
           edges={edges}

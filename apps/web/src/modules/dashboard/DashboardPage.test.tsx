@@ -133,11 +133,11 @@ describe('DashboardPage Inbox tab counter', () => {
     await waitFor(() => expect(inboxTab().textContent).toContain('99+'));
   });
 
-  it('without the Inbox preview: no tabs and no count request', async () => {
+  it('without the Inbox preview: no Inbox tab and no count request', async () => {
     get.mockResolvedValue(data);
     renderPage();
     await screen.findByTestId('grid');
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Skrzynka/ })).toBeNull();
     expect(get).not.toHaveBeenCalledWith('/api/dashboard/inbox/count', inboxCountResponseSchema, expect.anything());
   });
 });

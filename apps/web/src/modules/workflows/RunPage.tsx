@@ -18,7 +18,7 @@ import { RunGraph } from './run/RunGraph';
 import { SidePanel } from './run/SidePanel';
 
 export { RevisionLinks, withSettingsLinks } from './run/run-header';
-export { READABLE_ZOOM } from './run/RunGraph';
+export { READABLE_ZOOM } from './graph-view';
 export { ReviewBox } from './run/ReviewBox';
 
 const { t: tr } = workflowsMessages;

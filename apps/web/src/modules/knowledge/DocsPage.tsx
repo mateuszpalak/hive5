@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Code2, Library, ListFilter, Plus, Search, Store } from 'lucide-react';
-import { formatDateTime, useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, ListEmpty, ListGroup, SectionToolbar, Spinner } from '@/ui';
+import { formatDateTime, usePanelCollapsed, useSession } from '@/shell';
+import { Badge, Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, SectionToolbar, Spinner } from '@/ui';
 import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api';
 import { CodeHitRow } from './code';
 import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
@@ -20,6 +20,7 @@ export function DocsPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState(filters.q ?? '');
   const [treeOpen, setTreeOpen] = useState(false);
+  const [panelCollapsed] = usePanelCollapsed();
 
   const setFilters = (next: DocFilters, replace = false) => void navigate({ to: '/knowledge', search: clean(next) as never, replace });
 
@@ -64,13 +65,12 @@ export function DocsPage() {
         width={KNOWLEDGE_WIDTH}
         search={{ value: query, onChange: setQuery, placeholder: t('searchKnowledgePlaceholder'), label: t('searchKnowledge'), hint: t('searchKnowledgeWordsOrA') }}
         filters={<SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />}
-        actions={<Button variant="outline" size="icon" className="lg:hidden" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />}
+        actions={
+          <Button variant="outline" size="icon" className={cn(!panelCollapsed && 'md:hidden')} icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />
+        }
         below={<ActiveFilters filters={filters} onChange={setFilters} />}
       />
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1">
-        <aside aria-label={t('filterDocuments')} className="hidden w-64 shrink-0 overflow-y-auto border-r border-border-faint px-2 py-3 lg:block">
-          {tree$}
-        </aside>
         <section className="min-w-0 flex-1 overflow-y-auto">
           <div className="px-4 py-3 sm:px-6">
             {searching ? (

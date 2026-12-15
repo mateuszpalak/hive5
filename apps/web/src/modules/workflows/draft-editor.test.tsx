@@ -14,6 +14,7 @@ vi.mock('@/shell', async () => {
     api: apiModule.api,
     ApiError: apiModule.ApiError,
     useServerCapability: () => true,
+    usePanelCollapsed: () => [false, () => {}],
     useSession: () => ({ projects: [], project: null, org: { id: 'org-1' }, user: { id: 'u1' }, hasRole: env.hasRole }),
     PublishButton: () => null,
     useBreadcrumbTail: () => {},

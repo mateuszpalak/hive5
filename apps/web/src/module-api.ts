@@ -17,6 +17,7 @@ export interface NavView {
   group?: string;
   note?: string;
   icon?: LucideIcon;
+  onSelect?: () => void;
 }
 
 export interface SectionRoute {
@@ -36,6 +37,7 @@ export interface NavItem {
   placement?: 'footer';
   commands?: PaletteCommand[];
   useViews?: () => readonly NavView[];
+  panelAction?: ComponentType;
 }
 
 export interface PaletteCommandContext {
@@ -64,6 +66,7 @@ export interface SidebarSection {
   order: number;
   component: ComponentType;
   filters?: readonly SidebarFilter[];
+  placement?: 'before-views';
 }
 
 export type SettingsGroup = 'account' | 'agents' | 'safety' | 'team' | 'connections' | 'app';

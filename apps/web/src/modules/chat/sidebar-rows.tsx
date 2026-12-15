@@ -1,70 +1,34 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Hash, Lock, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { formatDateParts, formatTime, usePresence } from '@/shell';
-import { Avatar, AvatarStack, CountBadge, RowMenu, StatusMark, agentStatus, cn, handleRowKey, personStatus, useRowMenu, type MenuItem } from '@/ui';
-import { dmPeer, groupMembers, isDirect, type NameLookup } from './format';
+import { usePresence } from '@/shell';
+import { Avatar, CountBadge, RowMenu, StatusMark, agentStatus, cn, handleRowKey, personStatus, useRowMenu, type MenuItem } from '@/ui';
+import { dmPeer, isDirect } from './format';
 import { useDirectory } from './hooks';
 import type { ChannelSummary } from './types';
 import { chatSidebarMessages } from './sidebar.messages';
 
 const { t } = chatSidebarMessages;
 
-const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-
-export function compactTime(iso: string, now: Date = new Date()): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  if (dayKey(d) === dayKey(now)) return formatTime(d);
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (dayKey(d) === dayKey(yesterday)) return t('yesterday');
-  const weekAgo = new Date(now);
-  weekAgo.setDate(now.getDate() - 6);
-  weekAgo.setHours(0, 0, 0, 0);
-  if (d >= weekAgo && d <= now) return formatDateParts(d, { weekday: 'short' });
-  return formatDateParts(d, { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
-}
-
-export function previewLine(c: ChannelSummary, me: Id, lookup: NameLookup): string | null {
-  const m = c.lastMessage;
-  if (m === undefined) return null;
-  if (m === null) return c.lastMessageAt ? null : t('preview.empty');
-  const text = m.text || (m.attachments > 0 ? t('preview.files', { count: m.attachments }) : t('preview.writing'));
-  if (m.author.kind === 'user' && m.author.id === me) return t('preview.you', { text });
-  if (c.kind === 'dm') return text;
-  const name = m.author.kind === 'system' ? '' : lookup.actorName(m.author).split(/\s+/)[0];
-  return name ? t('preview.author', { name, text }) : text;
-}
-
 export function ConversationFace({ channel, me }: { channel: ChannelSummary; me: Id }) {
   const { data } = useDirectory();
   const peer = isDirect(channel) ? dmPeer(channel, me) : null;
   const presence = usePresence(peer?.kind === 'user' ? peer.id : null);
-  if (!isDirect(channel)) {
-    const Icon = channel.kind === 'private' ? Lock : Hash;
+  if (!isDirect(channel) || !peer) {
+    const Icon = !isDirect(channel) ? (channel.kind === 'private' ? Lock : Hash) : Users;
     return (
-      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[32%] bg-sidebar-ink/6 text-sidebar-muted">
-        <Icon className="size-4" />
-      </span>
-    );
-  }
-  const group = peer ? [] : groupMembers(channel, me, data);
-  if (group.length) return <AvatarStack members={group} layout="cluster" ringClassName="ring-sidebar" />;
-  if (!peer) {
-    return (
-      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-sidebar-ink/6 text-sidebar-muted">
-        <Users className="size-4" />
+      <span aria-hidden className="grid size-5 shrink-0 place-items-center text-subtle">
+        <Icon className="size-3.5" />
       </span>
     );
   }
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
     const live = a?.status === 'working' || a?.status === 'blocked' ? a.status : undefined;
-    return <Avatar name={a?.name ?? t('agent')} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="md" {...(live ? { status: live } : {})} />;
+    return <Avatar name={a?.name ?? t('agent')} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="xs" {...(live ? { status: live } : {})} />;
   }
   const u = data?.users.find((x) => x.id === peer.id);
-  return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="md" status={presence} />;
+  return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />;
 }
 
 function PeerStatus({ channel, me }: { channel: ChannelSummary; me: Id }) {
@@ -84,7 +48,6 @@ export interface ConversationRowProps {
   channel: ChannelSummary;
   me: Id;
   title: string;
-  lookup: NameLookup;
   active: boolean;
   unread: boolean;
   onOpen: () => void;
@@ -92,10 +55,8 @@ export interface ConversationRowProps {
   extra?: ReactNode;
 }
 
-export function ConversationRow({ channel: c, me, title, lookup, active, unread, onOpen, menu, extra }: ConversationRowProps) {
+export function ConversationRow({ channel: c, me, title, active, unread, onOpen, menu, extra }: ConversationRowProps) {
   const rowMenu = useRowMenu(menu);
-  const preview = previewLine(c, me, lookup);
-  const time = c.lastMessage?.createdAt ?? c.lastMessageAt;
   const hasMenu = rowMenu.has;
   return (
     <li data-chat-row className="group/row relative" onContextMenu={rowMenu.onContextMenu}>
@@ -106,31 +67,21 @@ export function ConversationRow({ channel: c, me, title, lookup, active, unread,
         onClick={onOpen}
         onKeyDown={(e) => handleRowKey(e, hasMenu ? { onMenu: rowMenu.open } : {})}
         className={cn(
-          'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-13',
-          active ? 'bg-selected' : 'hover:bg-hover',
+          'flex min-h-[30px] w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch',
+          active ? 'bg-selected text-ink' : 'hover:bg-selected',
         )}
       >
         <ConversationFace channel={c} me={me} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-sm', unread ? 'font-semibold text-sidebar-ink' : active ? 'font-medium text-sidebar-ink' : 'font-medium text-sidebar-fg')}>
-              <span className="min-w-0 truncate">{title}</span>
-              {isDirect(c) && <PeerStatus channel={c} me={me} />}
-              {extra}
-            </span>
-            {time && (
-              <span className={cn('shrink-0 text-xs text-sidebar-muted tabular-nums', hasMenu && 'group-focus-within/row:invisible group-hover/row:invisible pointer-coarse:invisible')}>
-                {compactTime(time)}
-              </span>
-            )}
-          </span>
-          {(preview !== null || unread) && (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className={cn('min-w-0 flex-1 truncate text-xs', unread ? 'text-sidebar-fg' : 'text-sidebar-muted')}>{preview}</span>
-              {unread && <RowBadge unread={isDirect(c) ? Math.max(c.unread, c.mentions) : c.unread} mentions={isDirect(c) ? 0 : c.mentions} />}
-            </span>
-          )}
+        <span className={cn('flex min-w-0 flex-1 items-center gap-1', unread ? 'font-medium text-ink' : active ? 'text-ink' : 'text-muted')}>
+          <span className="min-w-0 truncate">{title}</span>
+          {isDirect(c) && <PeerStatus channel={c} me={me} />}
+          {extra}
         </span>
+        {unread && (
+          <span className={cn('shrink-0', hasMenu && 'group-focus-within/row:invisible group-hover/row:invisible pointer-coarse:invisible')}>
+            <RowBadge unread={isDirect(c) ? Math.max(c.unread, c.mentions) : c.unread} mentions={isDirect(c) ? 0 : c.mentions} />
+          </span>
+        )}
       </button>
       {menu && hasMenu && (
         <RowMenu
@@ -138,8 +89,8 @@ export function ConversationRow({ channel: c, me, title, lookup, active, unread,
           buttonRef={rowMenu.ref}
           label={t('row.options', { name: title })}
           isolate={false}
-          wrapClassName="absolute top-1 right-1.5 hidden group-focus-within/row:flex group-hover/row:flex has-[[aria-expanded=true]]:flex pointer-coarse:flex"
-          className="grid size-5 place-items-center rounded-md text-sidebar-muted hover:bg-hover hover:text-sidebar-ink pointer-coarse:size-8"
+          wrapClassName="absolute top-1/2 right-1 hidden -translate-y-1/2 group-focus-within/row:flex group-hover/row:flex has-[[aria-expanded=true]]:flex pointer-coarse:flex"
+          className="grid size-5 place-items-center rounded-sm text-muted hover:bg-hover hover:text-ink pointer-coarse:size-8"
         />
       )}
     </li>

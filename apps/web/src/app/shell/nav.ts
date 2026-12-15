@@ -1,13 +1,17 @@
 import { useMemo } from 'react';
-import { CircleHelp, Gift, LifeBuoy, Settings, type LucideIcon } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { CircleHelp, Gift, Keyboard, LifeBuoy, ListChecks, Settings, type LucideIcon } from 'lucide-react';
 import type { NavItem, NavView, SectionRoute, SidebarSection } from '@/module-api';
 import { enabledOnly, isModuleOn, useModulesOff } from '@/lib/org-modules';
+import { openShortcutsHelp } from '@/lib/commands';
+import { useSession } from '../session';
 import { moduleOf, navItems, sectionRoutes, sidebarSections } from '../modules';
 import { GROUP_LABEL, useSettingsPanelInfos } from '../settings/panels';
 import { shellMessages } from '../messages';
 import { settingsMessages } from '../settings.messages';
 
 export const HOME_PATH = '/dashboard';
+const HELP_PATH = '/support';
 
 function useSettingsViews(): NavView[] {
   const panels = useSettingsPanelInfos();
@@ -20,7 +24,6 @@ function useSettingsViews(): NavView[] {
         ...(i === 0 ? {} : { search: { tab: p.id } }),
         group: GROUP_LABEL[p.group],
         ...(p.adminOnly ? { note: settingsMessages.t('adminOnly') } : {}),
-        icon: p.icon,
       })),
     [panels],
   );
@@ -45,6 +48,28 @@ export const HELP_VIEWS: readonly NavView[] = [
   },
 ];
 
+function useHelpViews(): readonly NavView[] {
+  const { org, settings, updateSettings } = useSession();
+  const navigate = useNavigate();
+  return useMemo(
+    () => [
+      ...HELP_VIEWS,
+      { id: 'shortcuts', label: shellMessages.t('shortcuts.title'), to: HELP_PATH, icon: Keyboard, onSelect: openShortcutsHelp },
+      {
+        id: 'first-steps',
+        label: shellMessages.t('account.firstSteps'),
+        to: HOME_PATH,
+        icon: ListChecks,
+        onSelect: () => {
+          void updateSettings({ onboarding: { ...(settings.onboarding ?? {}), [org.id]: { resumed: true } } });
+          void navigate({ to: HOME_PATH });
+        },
+      },
+    ],
+    [org.id, settings.onboarding, updateSettings, navigate],
+  );
+}
+
 export const SETTINGS_NAV_ITEM: NavItem = {
   to: '/settings',
   get label() {
@@ -57,7 +82,7 @@ export const SETTINGS_NAV_ITEM: NavItem = {
 };
 
 export const HELP_NAV_ITEM: NavItem = {
-  to: '/support',
+  to: HELP_PATH,
   get label() {
     return shellMessages.t('nav.help');
   },
@@ -65,7 +90,7 @@ export const HELP_NAV_ITEM: NavItem = {
   order: 1010,
   placement: 'footer',
   match: ['/whats-new'],
-  useViews: () => HELP_VIEWS,
+  useViews: useHelpViews,
 };
 
 const CORE_SECTION_ROUTES: SectionRoute[] = [{ path: '/people', nav: '/chat' }];
@@ -136,7 +161,7 @@ export function activeNavItem<T extends Pick<NavItem, 'to' | 'match'>>(pathname:
   return best;
 }
 
-export function activeView<T extends Pick<NavView, 'to' | 'search' | 'match'>>(views: readonly T[], pathname: string, search: Readonly<Record<string, unknown>>): T | null {
+export function activeView<T extends Pick<NavView, 'to' | 'search' | 'match' | 'onSelect'>>(views: readonly T[], pathname: string, search: Readonly<Record<string, unknown>>): T | null {
   let best: T | null = null;
   let bestScore = -1;
   const consider = (view: T, score: number) => {
@@ -146,6 +171,7 @@ export function activeView<T extends Pick<NavView, 'to' | 'search' | 'match'>>(v
     }
   };
   for (const view of views) {
+    if (view.onSelect) continue;
     for (const prefix of view.match ?? []) if (within(pathname, prefix)) consider(view, prefix.length * 100);
     if (!within(pathname, view.to)) continue;
     const entries = Object.entries(view.search ?? {});
